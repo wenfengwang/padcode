@@ -96,7 +96,6 @@ vi.mock("../../state/entities", () => ({
 }));
 vi.mock("../../state/projects", () => ({
   useAgentProjects: () => [regular, scratch],
-  useAgentProjectsReady: () => true,
   projectEnvironment: { openScratch: {} },
 }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => harness.openScratch }));

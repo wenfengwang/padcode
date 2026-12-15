@@ -691,6 +691,10 @@
       "types": "./src/agents/threadFacts.ts",
       "default": "./src/agents/threadFacts.ts"
     },
+    "./agents/session-lists": {
+      "types": "./src/agents/sessionLists.ts",
+      "default": "./src/agents/sessionLists.ts"
+    },
     "./paddock-thread-commands": {
       "types": "./src/paddockThreadCommands.ts",
       "default": "./src/paddockThreadCommands.ts"

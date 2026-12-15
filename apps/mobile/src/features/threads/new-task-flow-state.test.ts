@@ -9,7 +9,6 @@ import {
   pruneNewTaskFlowStates,
   readNewTaskFlowState,
   resolveRouteDraft,
-  stampedEnvironmentProjectsLoading,
   updateNewTaskFlowState,
 } from "./new-task-flow-state";
 
@@ -119,21 +118,5 @@ describe("resolveRouteDraft", () => {
     expect(
       resolveRouteDraft({ ...base, projects: [{ environmentId, id: ProjectId.make("other") }] }),
     ).toEqual({ kind: "pickProject" });
-  });
-});
-
-describe("stampedEnvironmentProjectsLoading", () => {
-  const settled = { agentsReady: true, listed: true, projectsReady: true };
-
-  it("waits for the agents, then for the stamped agent's session list", () => {
-    expect(stampedEnvironmentProjectsLoading({ ...settled, agentsReady: false })).toBe(true);
-    expect(stampedEnvironmentProjectsLoading({ ...settled, projectsReady: false })).toBe(true);
-  });
-
-  it("settles once the agent's list answered, or for an agent that is not listed", () => {
-    expect(stampedEnvironmentProjectsLoading(settled)).toBe(false);
-    expect(
-      stampedEnvironmentProjectsLoading({ ...settled, listed: false, projectsReady: false }),
-    ).toBe(false);
   });
 });

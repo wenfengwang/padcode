@@ -85,7 +85,6 @@ vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => harness.c
 vi.mock("../../state/entities", () => ({ useProjects: () => useSnapshot().projects }));
 vi.mock("../../state/projects", () => ({
   useAgentProjects: () => useSnapshot().projects,
-  useAgentProjectsReady: () => true,
 }));
 vi.mock("../../state/workspace", () => ({
   useWorkspaceState: () => ({ state: useSnapshot().catalog }),

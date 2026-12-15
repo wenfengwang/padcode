@@ -6,7 +6,7 @@ import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { padcodeAuthAtom } from "./padcodeAuthState";
-import { agentSessionsLoadedAtom } from "./paddockSessions";
+import { agentSessionListsAnsweredAtom } from "./paddockSessions";
 
 export const environmentShell = createEnvironmentShellAtoms(connectionAtomRuntime);
 export const environmentSnapshotAtom = createEnvironmentSnapshotAtom(environmentShell.stateAtom);
@@ -18,5 +18,5 @@ export const environmentSnapshotAtom = createEnvironmentSnapshotAtom(environment
 export const shellCachesReadAtom = Atom.make((get) => {
   const auth = get(padcodeAuthAtom);
   if (auth.status === "loading") return false;
-  return auth.status === "signedOut" || get(agentSessionsLoadedAtom);
+  return auth.status === "signedOut" || get(agentSessionListsAnsweredAtom);
 }).pipe(Atom.withLabel("mobile-shell-caches-read"));

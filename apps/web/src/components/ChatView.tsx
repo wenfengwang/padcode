@@ -315,7 +315,7 @@ import {
   draftSessionHarness,
   PADCODE_HARNESS,
 } from "@t3tools/client-runtime/paddock-session-config";
-import { useEnvironmentShellHasSnapshot } from "../state/shell";
+import { agentSessionsReadAtom } from "../state/paddockSessions";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import {
   buildComposerPromptHistoryEntries,
@@ -1251,8 +1251,8 @@ export default function ChatView(props: ChatViewProps) {
     });
   };
   const handleOpenDraftProjectSettingsStable = useStableCallback(handleOpenDraftProjectSettings);
-  const activeEnvironmentBootstrapComplete = useEnvironmentShellHasSnapshot(
-    activeThread?.environmentId ?? null,
+  const activeEnvironmentBootstrapComplete = useAtomValue(
+    agentSessionsReadAtom(activeThread?.environmentId ?? null),
   );
   const activeProjectKey = activeProject
     ? `${activeProject.environmentId}:${activeProject.workspaceRoot}`

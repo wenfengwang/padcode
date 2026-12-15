@@ -8,7 +8,7 @@ import type { AtomRegistry } from "effect/reactivity";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { createLiveRegion } from "../hooks/useLiveRegion";
 import { followUpQueuesAtom } from "../state/followUpQueue";
-import { liveShellEnvironmentIdsAtom } from "../state/shell";
+import { readAgentIdsAtom } from "../state/paddockSessions";
 import { environmentThreadShells } from "../state/threads";
 import { resolveActiveThreadRouteRef, resolveThreadRouteTarget } from "../threadRoutes";
 import {
@@ -42,7 +42,7 @@ export function startBackgroundThreadAnnouncements(
 
   const update = () => {
     const threads = registry.get(environmentThreadShells.quietThreadShellsAtom);
-    const liveEnvironmentIds = registry.get(liveShellEnvironmentIdsAtom);
+    const liveEnvironmentIds = registry.get(readAgentIdsAtom);
     const followUpQueues = registry.get(followUpQueuesAtom);
     const now = new Date().toISOString();
     const snapshots: BackgroundThreadSnapshot[] = [];
@@ -76,7 +76,7 @@ export function startBackgroundThreadAnnouncements(
 
   const unsubscribes = [
     registry.subscribe(environmentThreadShells.quietThreadShellsAtom, update),
-    registry.subscribe(liveShellEnvironmentIdsAtom, update),
+    registry.subscribe(readAgentIdsAtom, update),
     registry.subscribe(followUpQueuesAtom, update),
     router.subscribe("onResolved", updateOpenThread),
     useComposerDraftStore.subscribe(updateOpenThread),

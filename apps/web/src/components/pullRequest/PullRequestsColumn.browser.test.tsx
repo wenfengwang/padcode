@@ -73,8 +73,16 @@ vi.mock(import("~/state/environments"), async (original) => ({
 vi.mock(import("~/state/entities"), async (original) => ({
   ...(await original()),
   useProjects: () => prPageState.projects,
-  useAllEnvironmentShellsBootstrapped: () => true,
 }));
+vi.mock(import("~/state/paddockSessions"), async (original) => {
+  const actual = await original();
+  const { Atom } = await import("effect/reactivity");
+  return {
+    ...actual,
+    agentSessionsReadAtom: (() => Atom.make(true)) as never,
+    allAgentSessionsReadAtom: Atom.make(true) as never,
+  };
+});
 vi.mock(import("~/state/pullRequests"), async (original) => ({
   ...(await original()),
   usePullRequestHostList: (() => prPageState.hostList) as never,

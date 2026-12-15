@@ -19,8 +19,9 @@ import {
   transitionFirstRunGateState,
   type FirstRunGateState,
 } from "../../onboarding/firstRun.logic";
-import { useAllEnvironmentShellsBootstrapped, useProjects } from "../../state/entities";
+import { useProjects } from "../../state/entities";
 import { useEnvironments } from "../../state/environments";
+import { agentSessionListsAnsweredAtom } from "../../state/paddockSessions";
 import { environmentProjects } from "../../state/projects";
 import { primaryServerConfigAtom, primaryServerWelcomeAtom } from "../../state/server";
 import { environmentShell } from "../../state/shell";
@@ -79,7 +80,7 @@ export function FirstRunGate({
   const hydrationStatus = useClientSettingsHydrationStatus();
   const hydrated = hydrationStatus === "ready";
   const onboardingCompletedAt = useClientSettings((settings) => settings.onboardingCompletedAt);
-  const bootstrapped = useAllEnvironmentShellsBootstrapped();
+  const bootstrapped = useAtomValue(agentSessionListsAnsweredAtom);
   const { isReady: environmentCatalogReady } = useEnvironments();
   const projects = useProjects();
   const threadCount = useAtomValue(threadCountAtom);

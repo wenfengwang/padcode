@@ -594,14 +594,6 @@ export function sessionsRetryDelayMs(failures: number): number {
   return Math.min(SESSIONS_RETRY_MAX_MS, SESSIONS_RETRY_BASE_MS * 2 ** failures);
 }
 
-/** Whether an agent's session list holds every session: all pages read and the last read succeeded. */
-export function paddockSessionsReadInFull(list: {
-  readonly hasMore: boolean;
-  readonly error: unknown;
-}): boolean {
-  return !list.hasMore && list.error === null;
-}
-
 /**
  * An agent's sessions as its shell snapshot: no projects, archived threads apart. By session id:
  * `visitedAt` the read watermark (`lastVisitedAt`), `liveModels` the harness-reported model and

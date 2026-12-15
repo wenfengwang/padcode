@@ -49,7 +49,7 @@ vi.mock("../../../native/NativeWorkspaceColumns", () => ({
   nativeWorkspaceColumnsSupportedFor: () => true,
 }));
 vi.mock("../../../lib/layout", () => ({ deriveLayout: () => ({ usesSplitView: true }) }));
-// The agent list and the chat's snapshot have not loaded yet, as on a cold start.
+// The agent list and the chat's sessions have not been read yet, as on a cold start.
 vi.mock("../../../state/agents", () => ({
   agentListAtom: { isReady: false },
 }));
@@ -58,11 +58,11 @@ vi.mock("../../../state/atom-registry", () => ({
   appAtomRegistry: { get: (atom: unknown) => atom },
 }));
 const agentThreads = vi.hoisted(() => ({
-  snapshot: null as object | null,
+  read: false,
   index: new Set<string>(),
 }));
 vi.mock("../../../state/paddockSessions", () => ({
-  agentShellSnapshotAtom: () => agentThreads.snapshot,
+  agentSessionsReadAtom: () => agentThreads.read,
 }));
 vi.mock("../../../state/threads", () => ({
   environmentThreadShells: { environmentThreadIndexAtom: () => agentThreads.index },
@@ -85,14 +85,14 @@ it("reopens a remembered chat whose id has reserved characters at that same chat
   });
 });
 
-it("forgets a remembered chat once its agent's sessions have loaded without it", () => {
+it("forgets a remembered chat only once its agent's sessions are read in full without it", () => {
   const selection = { environmentId: ENVIRONMENT_ID, threadId: MCP_THREAD_ID };
-  agentThreads.snapshot = null;
-  expect(workspaceSelectionCheck.thread(selection)).toBe(true);
-  agentThreads.snapshot = { threads: [] };
+  agentThreads.read = false;
   agentThreads.index = new Set();
+  expect(workspaceSelectionCheck.thread(selection)).toBe(true);
+  agentThreads.read = true;
   expect(workspaceSelectionCheck.thread(selection)).toBe(false);
   agentThreads.index = new Set([MCP_THREAD_ID]);
   expect(workspaceSelectionCheck.thread(selection)).toBe(true);
-  agentThreads.snapshot = null;
+  agentThreads.read = false;
 });

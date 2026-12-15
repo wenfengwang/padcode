@@ -45,12 +45,12 @@ vi.mock(import("../state/agents"), async (original) => {
     }) as never,
   };
 });
-vi.mock(import("../state/shell"), async (original) => {
+vi.mock(import("../state/paddockSessions"), async (original) => {
   const actual = await original();
   const { Atom } = await import("effect/reactivity");
   return {
     ...actual,
-    liveShellEnvironmentIdsAtom: Atom.make(new Set(["remote"])) as never,
+    readAgentIdsAtom: Atom.make(new Set(["remote"])) as never,
   };
 });
 vi.mock(import("../state/entities"), async (original) => ({

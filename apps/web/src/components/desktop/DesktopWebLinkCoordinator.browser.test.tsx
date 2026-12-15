@@ -54,11 +54,11 @@ vi.mock(import("../../state/server"), async (original) => {
     ) as never,
   };
 });
-vi.mock(import("../../state/shell"), async (original) => {
+vi.mock(import("../../state/paddockSessions"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   return {
     ...(await original()),
-    allEnvironmentShellsBootstrappedAtom: Atom.make(false).pipe(Atom.keepAlive),
+    allAgentSessionsReadAtom: Atom.make(false).pipe(Atom.keepAlive),
   };
 });
 vi.mock(import("../../state/entities"), async (original) => ({
@@ -100,7 +100,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => {
 });
 
 import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
-import { allEnvironmentShellsBootstrappedAtom } from "../../state/shell";
+import { allAgentSessionsReadAtom } from "../../state/paddockSessions";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "../../diffPanelStore";
 import {
   selectActiveRightPanel,
@@ -109,7 +109,7 @@ import {
 } from "../../rightPanelStore";
 import { DesktopWebLinkCoordinator } from "./DesktopWebLinkCoordinator";
 
-const discoverySettled = allEnvironmentShellsBootstrappedAtom as Atom.Writable<boolean>;
+const discoverySettled = allAgentSessionsReadAtom as Atom.Writable<boolean>;
 const environmentId = EnvironmentId.make("local");
 const projectId = ProjectId.make("effect");
 const project = {

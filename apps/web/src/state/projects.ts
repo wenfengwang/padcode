@@ -12,12 +12,8 @@ import { connectionAtomRuntime } from "../connection/runtime";
 import { parseScopedProjectKey } from "@t3tools/client-runtime/environment";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { updateAgentProjects } from "../padcodeApi";
-import { agentDirectoryAtom, agentListAtom, refreshAgentDirectory } from "./agents";
-import {
-  agentSessionsAtom,
-  agentSessionsErrorAtom,
-  agentSessionsPagedAtom,
-} from "./paddockSessions";
+import { agentDirectoryAtom, refreshAgentDirectory } from "./agents";
+import { agentSessionsAtom, agentSessionsReadAtom } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
 import { readPaddockClient } from "./paddockClient";
 import { updateUserWorkspaces, userWorkspaceRecordsAtom } from "./userSettings";
@@ -78,7 +74,7 @@ export const agentProjectCommands = createAgentProjectCommands({
   workspacesAtom: userWorkspacesAtom,
   saveWorkspaces: updateUserWorkspaces,
   sessionsAtom: agentSessionsAtom,
-  sessionsPagedAtom: agentSessionsPagedAtom,
+  sessionsReadAtom: agentSessionsReadAtom,
   deleteSession: (sessionId) => readPaddockClient().session(sessionId).delete(),
 });
 
@@ -93,13 +89,6 @@ export const projectEnvironment = {
 export const defaultProjectFallbackReadyAtom = Atom.family((projectKey: string | null) =>
   Atom.make((get) => {
     const remembered = projectKey === null ? null : parseScopedProjectKey(projectKey);
-    if (!remembered) return true;
-    const agents = get(agentListAtom);
-    if (!agents.isReady) return false;
-    if (!agents.entries.has(remembered.environmentId)) return true;
-    return (
-      get(agentSessionsAtom(remembered.environmentId)) !== null ||
-      get(agentSessionsErrorAtom(remembered.environmentId)) !== null
-    );
+    return !remembered || get(agentSessionsReadAtom(remembered.environmentId));
   }).pipe(Atom.withLabel(`web-default-project-fallback-ready:${projectKey}`)),
 );

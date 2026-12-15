@@ -1,5 +1,9 @@
 import type { Session } from "@paddockai/client";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
+import {
+  type AgentSessionListFailure,
+  createAgentSessionLists,
+} from "@t3tools/client-runtime/agents/session-lists";
 import { sessionVisitWatermark } from "@t3tools/client-runtime/padcode-read-state";
 import {
   createPaddockQuestionTimes,
@@ -9,32 +13,27 @@ import {
 import type { EnvironmentId, OrchestrationV2ArchivedShellSnapshot } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 
-import { agentListAtom } from "./agents";
+import { agentEntryAtom, agentListAtom } from "./agents";
 import { pullRequestStatusesAtom } from "./github";
 import { readPaddockClient } from "./paddockClient";
 import { readStateAtom } from "./readState";
 
-export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make<ReadonlyArray<Session> | null>(null).pipe(
-    Atom.keepAlive,
-    Atom.withLabel(`mobile-agent-sessions:${environmentId}`),
-  ),
-);
+export const paddockQuestionTimes = createPaddockQuestionTimes(readPaddockClient);
 
-/** Whether the agent's session list has been read to its last page. */
-export const agentSessionsPagedAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make(false).pipe(
-    Atom.keepAlive,
-    Atom.withLabel(`mobile-agent-sessions-paged:${environmentId}`),
-  ),
-);
-
-export const agentSessionsErrorAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make<string | null>(null).pipe(
-    Atom.keepAlive,
-    Atom.withLabel(`mobile-agent-sessions-error:${environmentId}`),
-  ),
-);
+export const {
+  agentSessionListsAtom,
+  agentSessionListAtom,
+  agentSessionsAtom,
+  agentSessionsReadAtom,
+  agentSessionListsAnsweredAtom,
+  failedAgentSessionListsAtom,
+  reconnectAgentSessionLists,
+} = createAgentSessionLists({
+  client: readPaddockClient,
+  directory: { agentListAtom, agentEntryAtom },
+  onSessions: paddockQuestionTimes.read,
+  label: "mobile-agent-sessions",
+});
 
 function listedSession(get: Atom.AtomContext, key: string): Session | null {
   const [environmentId, sessionId] = JSON.parse(key) as [EnvironmentId, string];
@@ -80,8 +79,6 @@ export function sessionCwdAtom(environmentId: EnvironmentId, sessionId: string) 
   return sessionCwdFamily(JSON.stringify([environmentId, sessionId]));
 }
 
-export const paddockQuestionTimes = createPaddockQuestionTimes(readPaddockClient);
-
 /** An agent's live sessions as its T3 shell snapshot, with the user's visits as `lastVisitedAt`. */
 export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
@@ -99,21 +96,6 @@ export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId)
   }).pipe(Atom.withLabel(`mobile-agent-shell-snapshot:${environmentId}`)),
 );
 
-/** True once the agents are listed and every agent's first session page has loaded or failed. */
-export const agentSessionsLoadedAtom = Atom.make((get) => {
-  const list = get(agentListAtom);
-  if (!list.isReady) return false;
-  let loaded = true;
-  for (const environmentId of list.entries.keys()) {
-    if (
-      get(agentSessionsAtom(environmentId)) === null &&
-      get(agentSessionsErrorAtom(environmentId)) === null
-    )
-      loaded = false;
-  }
-  return loaded;
-}).pipe(Atom.withLabel("mobile-agent-sessions-loaded"));
-
 export const agentSessionsListedAtom = Atom.make((get) => {
   const list = get(agentListAtom);
   if (!list.isReady) return false;
@@ -124,24 +106,19 @@ export const agentSessionsListedAtom = Atom.make((get) => {
   return false;
 }).pipe(Atom.withLabel("mobile-agent-sessions-listed"));
 
-export const agentSessionsFirstErrorAtom = Atom.make((get): string | null => {
-  for (const environmentId of get(agentListAtom).entries.keys()) {
-    const error = get(agentSessionsErrorAtom(environmentId));
-    if (error !== null) return error;
-  }
-  return null;
-}).pipe(Atom.withLabel("mobile-agent-sessions-first-error"));
+export function agentSessionListFailureText(failure: AgentSessionListFailure): string {
+  return `${failure.agentName}: ${failure.error}`;
+}
 
 /** An agent's archived sessions (metadata `archived` set), read from its live session list. */
 export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot, string> => {
-    const sessions = get(agentSessionsAtom(environmentId));
+    const { sessions, read } = get(agentSessionListAtom(environmentId));
     if (sessions !== null) {
       return AsyncResult.success(paddockArchivedShellSnapshot(sessions), {
-        waiting: !get(agentSessionsPagedAtom(environmentId)),
+        waiting: read.state !== "read",
       });
     }
-    const error = get(agentSessionsErrorAtom(environmentId));
-    return error === null ? AsyncResult.initial(true) : AsyncResult.fail(error);
+    return read.state === "failed" ? AsyncResult.fail(read.error) : AsyncResult.initial(true);
   }).pipe(Atom.withLabel(`mobile-agent-archived-shell-snapshot:${environmentId}`)),
 );

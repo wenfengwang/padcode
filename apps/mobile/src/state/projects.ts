@@ -9,17 +9,12 @@ import {
 } from "@t3tools/client-runtime/paddock-projects";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { createProjectEnvironmentAtoms } from "@t3tools/client-runtime/state/projects";
-import type { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { updateAgentProjects } from "../padcodeApi";
 import { agentDirectoryAtom, refreshAgents } from "./agents";
-import {
-  agentSessionsAtom,
-  agentSessionsErrorAtom,
-  agentSessionsPagedAtom,
-} from "./paddockSessions";
+import { agentSessionsAtom, agentSessionsReadAtom } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
 import { readPaddockClient } from "./paddockClient";
 import { updateUserWorkspaces, userWorkspaceRecordsAtom } from "./userSettings";
@@ -55,7 +50,7 @@ export const agentProjectCommands = createAgentProjectCommands({
   workspacesAtom: userWorkspacesAtom,
   saveWorkspaces: updateUserWorkspaces,
   sessionsAtom: agentSessionsAtom,
-  sessionsPagedAtom: agentSessionsPagedAtom,
+  sessionsReadAtom: agentSessionsReadAtom,
   deleteSession: (sessionId) => readPaddockClient().session(sessionId).delete(),
 });
 
@@ -69,17 +64,4 @@ export const projectEnvironment = {
 
 export function useAgentProjects(): ReadonlyArray<EnvironmentProject> {
   return useAtomValue(environmentProjects.projectsAtom);
-}
-
-const agentProjectsReadyAtom = Atom.family((environmentId: EnvironmentId | null) =>
-  Atom.make(
-    (get) =>
-      environmentId === null ||
-      get(agentSessionsPagedAtom(environmentId)) ||
-      get(agentSessionsErrorAtom(environmentId)) !== null,
-  ).pipe(Atom.withLabel(`mobile-agent-projects-ready:${environmentId}`)),
-);
-
-export function useAgentProjectsReady(environmentId: EnvironmentId | null): boolean {
-  return useAtomValue(agentProjectsReadyAtom(environmentId));
 }

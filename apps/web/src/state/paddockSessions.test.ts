@@ -1,20 +1,27 @@
 import type { Session } from "@paddockai/client";
+import type { EnvironmentListState } from "@t3tools/client-runtime/state/connections";
 import { EnvironmentId } from "@t3tools/contracts";
 import { AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import {
-  agentSessionsAtom,
-  agentSessionsPagedAtom,
-  deletedThreadWorktree,
-  sessionQueuedAtom,
-} from "./paddockSessions";
+import { agentSessionListAtom, deletedThreadWorktree, sessionQueuedAtom } from "./paddockSessions";
 
 const list = vi.fn();
 vi.mock("./paddockClient", () => ({
   readPaddockClient: () => ({ agent: () => ({ sessions: { list } }) }),
 }));
+vi.mock("./agents", async (importOriginal) => {
+  const { Atom } = await import("effect/reactivity");
+  const listed: EnvironmentListState = {
+    isReady: true,
+    entries: new Map([[EnvironmentId.make("agt_w1_delete"), { enabled: true }]]),
+  };
+  return {
+    ...(await importOriginal<typeof import("./agents")>()),
+    agentListAtom: Atom.make(listed),
+  };
+});
 
 const AGENT = EnvironmentId.make("agt_w1_test");
 
@@ -33,10 +40,13 @@ describe("sessionQueuedAtom", () => {
   it("reads the queued input count Paddock lists for the session", () => {
     const atoms = registry();
     expect(atoms.get(sessionQueuedAtom(AGENT, "ses_1"))).toBe(0);
-    atoms.set(agentSessionsAtom(AGENT), [
-      { id: "ses_1", summary: { queued: 2 } } as Session,
-      { id: "ses_2", summary: { queued: 0 } } as Session,
-    ]);
+    atoms.set(agentSessionListAtom(AGENT), {
+      sessions: [
+        { id: "ses_1", summary: { queued: 2 } } as Session,
+        { id: "ses_2", summary: { queued: 0 } } as Session,
+      ],
+      read: { state: "read" },
+    });
     expect(atoms.get(sessionQueuedAtom(AGENT, "ses_1"))).toBe(2);
     expect(atoms.get(sessionQueuedAtom(AGENT, "ses_2"))).toBe(0);
   });
@@ -58,28 +68,30 @@ describe("deletedThreadWorktree", () => {
       yield* sessions;
     },
   });
+  const listed = (sessions: ReadonlyArray<Session>, state: "reading" | "read") =>
+    appAtomRegistry.set(agentSessionListAtom(agent), { sessions, read: { state } });
 
   afterEach(() => {
     list.mockReset();
-    appAtomRegistry.set(agentSessionsAtom(agent), null);
-    appAtomRegistry.set(agentSessionsPagedAtom(agent), false);
+    appAtomRegistry.set(agentSessionListAtom(agent), {
+      sessions: null,
+      read: { state: "reading" },
+    });
   });
 
-  it("decides from the loaded list when it is complete or already shows the worktree shared", async () => {
-    appAtomRegistry.set(agentSessionsAtom(agent), [deleting]);
-    appAtomRegistry.set(agentSessionsPagedAtom(agent), true);
+  it("decides from the loaded list when it is read in full or already shows the worktree shared", async () => {
+    listed([deleting], "read");
     expect(await deletedThreadWorktree(agent, "ses_1")).toEqual({ orphaned: worktree });
-    appAtomRegistry.set(agentSessionsPagedAtom(agent), false);
-    appAtomRegistry.set(agentSessionsAtom(agent), [
-      deleting,
-      session("ses_2", ".worktrees/app/t3-1-0", "/home/user/workspace/app"),
-    ]);
+    listed(
+      [deleting, session("ses_2", ".worktrees/app/t3-1-0", "/home/user/workspace/app")],
+      "reading",
+    );
     expect(await deletedThreadWorktree(agent, "ses_1")).toEqual({ orphaned: null });
     expect(list).not.toHaveBeenCalled();
   });
 
   it("reads the pages the list has not before offering a worktree as unused", async () => {
-    appAtomRegistry.set(agentSessionsAtom(agent), [deleting]);
+    listed([deleting], "reading");
     list.mockReturnValue(
       pages([deleting, session("ses_9", ".worktrees/app/t3-1-0", "/home/user/workspace/app")]),
     );
@@ -89,7 +101,7 @@ describe("deletedThreadWorktree", () => {
   });
 
   it("reports the worktree unchecked when the rest of the list cannot be read", async () => {
-    appAtomRegistry.set(agentSessionsAtom(agent), [deleting]);
+    listed([deleting], "reading");
     const error = new Error("offline");
     list.mockReturnValue({
       // oxlint-disable-next-line require-yield -- a list whose first page fails

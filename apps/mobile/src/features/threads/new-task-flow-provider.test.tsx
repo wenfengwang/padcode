@@ -22,7 +22,6 @@ import type { ComposerDraft } from "../../state/use-composer-drafts";
 const mocks = vi.hoisted(() => ({
   restoreModelOptions: vi.fn((value: unknown) => value),
   projects: vi.fn(),
-  projectsReady: vi.fn(),
   status: vi.fn(),
   refs: vi.fn(),
   readFile: vi.fn(),
@@ -62,7 +61,6 @@ vi.mock("../../state/vcs", () => ({
 vi.mock("../../state/filesystem", () => ({ filesystemEnvironment: {} }));
 vi.mock("../../state/projects", () => ({
   useAgentProjects: mocks.projects,
-  useAgentProjectsReady: mocks.projectsReady,
   projectEnvironment: { readFile: mocks.readFile, openScratch: {} },
 }));
 vi.mock("../../state/session", () => ({
@@ -112,9 +110,18 @@ vi.mock("../../state/use-composer-drafts", () => ({
 
 vi.mock("../../state/project-has-threads", () => ({ useProjectHasThreads: () => false }));
 vi.mock("../../state/workspace", () => ({
-  useConnectionsReady: () => true,
   useWorkspaceEnvironments: mocks.workspaceEnvironments,
 }));
+vi.mock("../../state/paddockSessions", async () => {
+  const reactivity = await import("effect/reactivity");
+  const projectsReadyAtom = reactivity.Atom.make(true);
+  const notRead = reactivity.Atom.make(false);
+  return {
+    projectsReadyAtom,
+    agentSessionsReadAtom: (environmentId: string | null) =>
+      environmentId === null ? notRead : projectsReadyAtom,
+  };
+});
 vi.mock("../../lib/clock", () => ({ useNowMinuteMs: () => 0 }));
 vi.mock("../../lib/appState", () => ({
   subscribeAppActive: (onActive: () => void) => {
@@ -126,7 +133,16 @@ vi.mock("../../state/use-worktree-repository-choices", () => ({
   useWorktreeRepositoryChoices: () => mocks.repositoryChoices(),
 }));
 
+import * as paddockSessions from "../../state/paddockSessions";
 import { NewTaskFlowProvider, useNewTaskFlow } from "./new-task-flow-provider";
+
+const { projectsReadyAtom } = paddockSessions as unknown as {
+  readonly projectsReadyAtom: Atom.Writable<boolean>;
+};
+
+function setProjectsReady(ready: boolean): void {
+  act(() => mocks.registry().set(projectsReadyAtom, ready));
+}
 
 function project(environment: string, id: string): EnvironmentProject {
   return {
@@ -157,7 +173,6 @@ function setup() {
   mocks.registry.mockReturnValue(registry);
   const projects = [project("one", "a"), project("one", "b"), project("two", "b")];
   mocks.projects.mockReturnValue(projects);
-  mocks.projectsReady.mockReturnValue(true);
   mocks.workspaceEnvironments.mockReturnValue([
     { environmentId: EnvironmentId.make("one"), environmentLabel: "Studio" },
     { environmentId: EnvironmentId.make("two"), environmentLabel: "Laptop" },
@@ -346,11 +361,11 @@ it("sends a reopened draft on a missing folder to the picker once its agent's se
       createdAt: "2026-12-15T00:00:00.000Z",
     },
   });
-  mocks.projectsReady.mockReturnValue(false);
+  setProjectsReady(false);
   await screen.renderRoute("new-task:gone");
   expect(screen.current.unopenableRouteDraft).toBeNull();
 
-  mocks.projectsReady.mockReturnValue(true);
+  setProjectsReady(true);
   await screen.renderRoute("new-task:gone");
   expect(screen.current.unopenableRouteDraft).toEqual({
     draftId: "new-task:gone",
@@ -361,7 +376,7 @@ it("sends a reopened draft on a missing folder to the picker once its agent's se
 it("waits for the session lists before choosing for a draft on a folder not listed yet", async () => {
   using screen = setup();
   const folder = project("one", "/home/user/workspace/added");
-  mocks.projectsReady.mockReturnValue(false);
+  setProjectsReady(false);
   await screen.render(false, folder);
   expect(mocks.createDraft).toHaveBeenCalledExactlyOnceWith({
     environmentId: "one",
@@ -370,7 +385,7 @@ it("waits for the session lists before choosing for a draft on a folder not list
   expect(screen.current.selectedProject).toBeNull();
 
   mocks.projects.mockReturnValue([...screen.projects, folder]);
-  mocks.projectsReady.mockReturnValue(true);
+  setProjectsReady(true);
   await screen.render(true);
   expect(screen.current.selectedProject).toEqual(folder);
 });

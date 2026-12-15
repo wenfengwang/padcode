@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { createContext, use, useEffect, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, View } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
@@ -7,7 +8,8 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useDeadlinePassed } from "../../lib/clock";
-import { useWorkspaceState } from "../../state/workspace";
+import { reconnectAgentSessionLists } from "../../state/paddockSessions";
+import { sessionListFailureAtom, useWorkspaceState } from "../../state/workspace";
 import {
   workspaceConnectionStatusPresentation,
   type WorkspaceConnectionStatusPresentation,
@@ -19,6 +21,7 @@ const FADE_IN_MS = 250;
 type ConnectionStatus = WorkspaceConnectionStatusPresentation & {
   /** Only while the status first appears. A header that shows it later shows it at once. */
   readonly fadeIn: boolean;
+  readonly retry: (() => void) | null;
 };
 
 const ConnectionStatusContext = createContext<ConnectionStatus | null>(null);
@@ -31,6 +34,7 @@ const ConnectionStatusContext = createContext<ConnectionStatus | null>(null);
  */
 export function WorkspaceConnectionStatusProvider(props: { readonly children: ReactNode }) {
   const { state } = useWorkspaceState();
+  const sessionListFailure = useAtomValue(sessionListFailureAtom);
   const m = useMessages();
   const presentation = workspaceConnectionStatusPresentation(state, m);
   const hasStatus = presentation !== null;
@@ -51,7 +55,12 @@ export function WorkspaceConnectionStatusProvider(props: { readonly children: Re
   const status =
     label === undefined || since === null || !fadeStarted
       ? null
-      : { label, showsProgress, fadeIn: !fadeEnded };
+      : {
+          label,
+          showsProgress,
+          fadeIn: !fadeEnded,
+          retry: label === sessionListFailure ? reconnectAgentSessionLists : null,
+        };
   return <ConnectionStatusContext value={status}>{props.children}</ConnectionStatusContext>;
 }
 
@@ -120,12 +129,12 @@ export function WorkspaceConnectionTitle(props: {
   return (
     <StatusFadeIn animate={status.fadeIn} grow={props.grow} maxWidth={props.maxWidth}>
       <Pressable
-        accessibilityHint={gt`Opens server settings`}
+        accessibilityHint={status.retry === null ? gt`Opens server settings` : gt`Try again`}
         accessibilityLabel={status.label}
         accessibilityRole="button"
-        disabled={props.onPress === undefined}
+        disabled={status.retry === null && props.onPress === undefined}
         hitSlop={8}
-        onPress={props.onPress}
+        onPress={status.retry ?? props.onPress}
         className="flex-row items-center gap-2"
         style={[
           { flexShrink: 1, marginLeft: props.statusOffset ?? 0 },
