@@ -1,0 +1,387 @@
+// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics globalDate:off
+import * as NodeCrypto from "node:crypto";
+import * as NodeHttp from "node:http";
+import type * as NodeNet from "node:net";
+
+import type { Session } from "@paddockai/server";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, describe, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import * as AutoSettle from "../src/autoSettle.ts";
+import * as ApiConfig from "../src/config.ts";
+import * as Credentials from "../src/credentials.ts";
+import * as Db from "../src/db.ts";
+import * as Store from "../src/store.ts";
+
+const DAY_MS = 24 * 60 * 60_000;
+const NOW = Date.parse("2026-12-15T12:00:00.000Z");
+const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
+const ago = (days: number) => iso(NOW - days * DAY_MS);
+
+type SessionInput = {
+  readonly metadata?: Record<string, unknown>;
+  readonly summary?: Partial<Session["summary"]>;
+  readonly createdAt?: string;
+  readonly lastTurnStartedAt?: string;
+};
+
+const session = (input: SessionInput = {}) =>
+  ({
+    createdAt: input.createdAt ?? ago(30),
+    deleted: false,
+    metadata: input.metadata ?? {},
+    summary: {
+      running: false,
+      lastTurn:
+        input.lastTurnStartedAt === undefined
+          ? null
+          : {
+              id: "trn_1",
+              state: "completed",
+              reason: null,
+              startedAt: { occurredAt: input.lastTurnStartedAt, recordedAt: null },
+              endedAt: null,
+            },
+      queued: 0,
+      pendingQuestions: [],
+      background: { threads: [], tasks: [] },
+      turns: 1,
+      turnsDurationMs: 0,
+      lastActivityAt: ago(10),
+      ...input.summary,
+    },
+  }) as unknown as Session;
+
+const RULES: AutoSettle.AutoSettleRules = { afterDays: 7, onMerge: true, keepPullRequests: false };
+
+const decide = (
+  input: SessionInput,
+  rules: Partial<AutoSettle.AutoSettleRules> = {},
+  pullRequest: AutoSettle.LinkedPullRequest | null = null,
+) =>
+  AutoSettle.autoSettleAt({
+    session: session(input),
+    rules: { ...RULES, ...rules },
+    pullRequest,
+    nowMs: NOW,
+  });
+
+describe("autoSettleAt", () => {
+  it("settles a thread idle for the configured days, at its last activity", () => {
+    assert.strictEqual(decide({}), ago(10));
+    assert.strictEqual(decide({ summary: { lastActivityAt: ago(6) } }), null);
+    assert.strictEqual(decide({}, { afterDays: null }), null);
+    assert.strictEqual(decide({}, { afterDays: 11 }), null);
+  });
+
+  it("leaves threads the user keeps or that are busy", () => {
+    const left: ReadonlyArray<SessionInput> = [
+      { metadata: { autoSettleDisabled: ago(20) } },
+      { metadata: { pinned: ago(20) } },
+      { metadata: { archived: ago(20) } },
+      { metadata: { archived: "true" } },
+      { metadata: { purpose: "text-generation" } },
+      { summary: { running: true } },
+      {
+        summary: {
+          pendingQuestions: [
+            { id: "q", turnId: "t" },
+          ] as unknown as Session["summary"]["pendingQuestions"],
+        },
+      },
+      { summary: { background: { threads: [], tasks: [{ kind: "shell", count: 1 }] } } },
+      {
+        summary: { background: { threads: [{ count: 1 }], tasks: [] } },
+      } as unknown as SessionInput,
+    ];
+    for (const input of left) assert.strictEqual(decide(input), null, JSON.stringify(input));
+  });
+
+  it("settles no earlier than the last turn started, so clients read it as settled", () => {
+    assert.strictEqual(decide({ lastTurnStartedAt: ago(9.5) }), ago(9.5));
+  });
+
+  it("does not settle a settled thread again until a turn starts after it", () => {
+    assert.strictEqual(decide({ metadata: { settled: ago(9) } }), null);
+    assert.strictEqual(
+      decide({ metadata: { settled: ago(20) }, lastTurnStartedAt: ago(12) }),
+      ago(10),
+    );
+  });
+
+  it("never re-settles a thread the user un-settled until it runs again", () => {
+    const unsettled = { unsettled: ago(1) };
+    assert.strictEqual(decide({ metadata: unsettled, lastTurnStartedAt: ago(12) }), null);
+    assert.strictEqual(
+      decide({ metadata: unsettled }, {}, { state: "merged", closedAt: ago(2) }),
+      null,
+    );
+    assert.strictEqual(
+      decide({ metadata: { unsettled: ago(20) }, lastTurnStartedAt: ago(12) }),
+      ago(10),
+    );
+  });
+
+  it("waits for a snooze; inactivity counts from when it woke", () => {
+    assert.strictEqual(decide({ metadata: { snoozedUntil: ago(-1) } }), null);
+    assert.strictEqual(decide({ metadata: { snoozedUntil: ago(3) } }), null);
+    assert.strictEqual(decide({ metadata: { snoozedUntil: ago(8) } }), ago(8));
+  });
+
+  it("settles a thread whose pull request merged or closed after the user last wrote", () => {
+    const recent = { summary: { lastActivityAt: ago(1) } };
+    assert.strictEqual(decide(recent, {}, { state: "merged", closedAt: ago(1) }), ago(1));
+    assert.strictEqual(
+      decide(recent, { onMerge: false }, { state: "merged", closedAt: ago(1) }),
+      null,
+    );
+    assert.strictEqual(
+      decide(recent, { onMerge: false }, { state: "closed", closedAt: ago(1) }),
+      ago(1),
+    );
+    assert.strictEqual(decide(recent, {}, { state: "open", closedAt: null }), null);
+    assert.strictEqual(
+      decide(
+        { ...recent, metadata: { latestUserMessageAt: ago(0.5) } },
+        {},
+        { state: "merged", closedAt: ago(1) },
+      ),
+      null,
+    );
+    assert.strictEqual(
+      decide(
+        { ...recent, metadata: { snoozedUntil: ago(-1) } },
+        {},
+        { state: "merged", closedAt: ago(1) },
+      ),
+      ago(1),
+    );
+  });
+
+  it("keeps idle threads with a pull request when the user asks to", () => {
+    const keep = { keepPullRequests: true };
+    assert.strictEqual(
+      decide({ metadata: { prUrl: "https://github.com/o/r/pull/1" } }, keep),
+      null,
+    );
+    assert.strictEqual(decide({}, keep, { state: "open", closedAt: null }), null);
+    assert.strictEqual(decide({}, keep), ago(10));
+  });
+});
+
+const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error("PADCODE_TEST_DATABASE_URL must point at a Postgres database the tests may use");
+}
+
+const run = NodeCrypto.randomBytes(4).toString("hex");
+const PROJECT = `prj_as_${run}`;
+
+interface FakeSession {
+  id: string;
+  agentId: string;
+  metadata: Record<string, unknown>;
+  lastActivityAt: string;
+}
+
+const readBody = (req: NodeHttp.IncomingMessage) =>
+  new Promise<string>((resolve) => {
+    const chunks: Array<Buffer> = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+  });
+
+const send = (res: NodeHttp.ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+};
+
+const makeFakePaddock = Effect.gen(function* () {
+  const agentId = `agt_${run}`;
+  const sessions = new Map<string, FakeSession>();
+  const view = (fake: FakeSession) => ({
+    ...session({ metadata: fake.metadata, summary: { lastActivityAt: fake.lastActivityAt } }),
+    id: fake.id,
+    agentId: fake.agentId,
+    externalId: null,
+    harness: "claude-code",
+    cwd: null,
+    config: {},
+  });
+  const server = yield* Effect.acquireRelease(
+    Effect.promise(
+      () =>
+        new Promise<NodeHttp.Server>((resolve) => {
+          const server = NodeHttp.createServer(async (req, res) => {
+            const url = new URL(req.url ?? "/", "http://localhost");
+            const [root, id, sub] = url.pathname.split("/").filter(Boolean).slice(1);
+            const method = req.method ?? "GET";
+            if (root === "projects" && id === PROJECT && sub === "agents") {
+              return send(res, 200, {
+                data: [{ id: agentId, projectId: PROJECT, metadata: { app: "padcode" } }],
+                nextCursor: null,
+              });
+            }
+            if (root === "projects" && id === PROJECT && sub === "sessions") {
+              return send(res, 200, {
+                data: [...sessions.values()].map(view),
+                nextCursor: null,
+                watchCursor: "c",
+              });
+            }
+            const fake = root === "sessions" && id !== undefined ? sessions.get(id) : undefined;
+            if (fake !== undefined && method === "GET") return send(res, 200, view(fake));
+            if (fake !== undefined && method === "PATCH") {
+              const patch = JSON.parse(await readBody(req)) as {
+                metadata: Record<string, unknown>;
+              };
+              for (const [key, value] of Object.entries(patch.metadata)) {
+                if (value === null) delete fake.metadata[key];
+                else fake.metadata[key] = value;
+              }
+              return send(res, 200, view(fake));
+            }
+            send(res, 404, { error: { code: "not_found", message: "no route" } });
+          });
+          server.listen(0, "127.0.0.1", () => resolve(server));
+        }),
+    ),
+    (server) =>
+      Effect.promise(
+        () =>
+          new Promise<void>((resolve) => {
+            server.closeAllConnections();
+            server.close(() => resolve());
+          }),
+      ),
+  );
+  const url = `http://127.0.0.1:${(server.address() as NodeNet.AddressInfo).port}`;
+  const add = (metadata: Record<string, unknown>, lastActivityAt: string) => {
+    const id = `ses_${NodeCrypto.randomBytes(6).toString("hex")}`;
+    sessions.set(id, { id, agentId, metadata, lastActivityAt });
+    return id;
+  };
+  return { url, sessions, add };
+});
+
+class FakePaddock extends Context.Service<FakePaddock, Effect.Success<typeof makeFakePaddock>>()(
+  "@t3tools/padcode-api/test/autoSettle.test/FakePaddock",
+) {}
+
+const layerFakePaddock = Layer.effect(FakePaddock)(makeFakePaddock);
+
+const layerCredentials = Layer.effect(Credentials.PaddockCredentials)(
+  Effect.gen(function* () {
+    const paddock = yield* FakePaddock;
+    return Credentials.PaddockCredentials.of({
+      forUser: () =>
+        Effect.succeed({
+          baseUrl: paddock.url,
+          projectId: PROJECT,
+          credential: async () => "pdk_sk_user",
+        }),
+    });
+  }),
+);
+
+const layerTest = AutoSettle.layer.pipe(
+  Layer.provideMerge(layerCredentials),
+  Layer.provideMerge(Db.layer),
+  Layer.provide(ApiConfig.layer),
+  Layer.provide(
+    ConfigProvider.layer(
+      ConfigProvider.fromUnknown({
+        DATABASE_URL: databaseUrl,
+        PADCODE_SECRETS_DIR: "/nonexistent",
+        PADCODE_PUBLIC_URL: "http://api.test",
+        PADCODE_WEB_URL: "http://web.test",
+        PADCODE_DEV_LOGIN: "1",
+        PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100",
+        PADCODE_DEV_PADDOCK_PROJECT: "prj_dev_test",
+        PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev_static",
+        PADCODE_VOICE_KEY_SECRET: "00".repeat(32),
+      }),
+    ),
+  ),
+  Layer.provideMerge(layerFakePaddock),
+  Layer.provide(NodeServices.layer),
+);
+
+let users = 0;
+const signUp = (settings: Record<string, unknown>) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const userId = `user_as_${run}_${++users}`;
+    yield* Store.bindUser({ userId, email: null, projectId: PROJECT });
+    yield* sql`
+      INSERT INTO user_settings (user_id, schema_version, settings)
+      VALUES (${userId}, 1, ${JSON.stringify(settings)}::jsonb)
+    `;
+    return userId;
+  });
+
+describe("AutoSettle", () => {
+  it.layer(layerTest, { excludeTestServices: true })((it) => {
+    it.effect("settles the user's idle threads and leaves opted-out and un-settled ones", () =>
+      Effect.gen(function* () {
+        const paddock = yield* FakePaddock;
+        const autoSettle = yield* AutoSettle.AutoSettle;
+        const userId = yield* signUp({ sidebarAutoSettleAfterDays: 1 });
+        const now = yield* Clock.currentTimeMillis;
+        const idleAt = iso(now - 2 * DAY_MS);
+        const idle = paddock.add({ snoozedUntil: idleAt }, idleAt);
+        const optedOut = paddock.add({ autoSettleDisabled: idleAt }, idleAt);
+        const unsettled = paddock.add({ unsettled: iso(now) }, idleAt);
+        const active = paddock.add({}, iso(now));
+
+        assert.strictEqual(yield* autoSettle.sweepUser(userId), 1);
+        assert.deepStrictEqual(paddock.sessions.get(idle)?.metadata, { settled: idleAt });
+        assert.deepStrictEqual(paddock.sessions.get(optedOut)?.metadata, {
+          autoSettleDisabled: idleAt,
+        });
+        assert.strictEqual(paddock.sessions.get(unsettled)?.metadata.settled, undefined);
+        assert.deepStrictEqual(paddock.sessions.get(active)?.metadata, {});
+        assert.strictEqual(yield* autoSettle.sweepUser(userId), 0);
+        for (const id of [idle, optedOut, unsettled, active]) paddock.sessions.delete(id);
+      }),
+    );
+
+    it.effect("settles nothing when both rules are off", () =>
+      Effect.gen(function* () {
+        const paddock = yield* FakePaddock;
+        const autoSettle = yield* AutoSettle.AutoSettle;
+        const userId = yield* signUp({
+          sidebarAutoSettleAfterDays: null,
+          sidebarAutoSettleOnMerge: false,
+        });
+        const now = yield* Clock.currentTimeMillis;
+        const idle = paddock.add({}, iso(now - 30 * DAY_MS));
+        assert.strictEqual(yield* autoSettle.sweepUser(userId), 0);
+        assert.deepStrictEqual(paddock.sessions.get(idle)?.metadata, {});
+        paddock.sessions.delete(idle);
+      }),
+    );
+
+    it.effect("claims each due user once per sweep interval", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const autoSettle = yield* AutoSettle.AutoSettle;
+        const userId = yield* signUp({});
+        yield* sql`UPDATE users SET auto_settle_at = 'epoch' WHERE user_id = ${userId}`;
+        yield* autoSettle.sweepDue;
+        const [first] = yield* sql<{ readonly due: boolean }>`
+          SELECT auto_settle_at > now() AS due FROM users WHERE user_id = ${userId}
+        `;
+        assert.strictEqual(first?.due, true);
+      }),
+    );
+  });
+});

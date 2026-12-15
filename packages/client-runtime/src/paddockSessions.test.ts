@@ -349,6 +349,13 @@ describe("settled", () => {
       snoozedUntil: null,
     });
   });
+
+  it("un-settling records when, so auto-settle leaves the thread until it runs again", () => {
+    expect(sessionMetadataPatch.unsettle("2026-12-09T12:00:00.000Z")).toEqual({
+      settled: null,
+      unsettled: "2026-12-09T12:00:00.000Z",
+    });
+  });
 });
 
 describe("paddockShellSnapshot", () => {
