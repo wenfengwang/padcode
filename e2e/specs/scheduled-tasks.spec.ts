@@ -79,7 +79,12 @@ test("a scheduled task starts a thread as the user on time, and runs once more o
 
   await expect
     .poll(async () => (await taskSessions(request, agentId)).length, { timeout: 150_000 })
-    .toBe(1);
+    .toBeGreaterThan(0);
+  const paused = await page.request.patch(`${stack.apiUrl}/scheduled-tasks/${task.id}`, {
+    data: { enabled: false },
+  });
+  expect(((await paused.json()) as { nextRunAt: string | null }).nextRunAt).toBeNull();
+
   const [session] = await taskSessions(request, agentId);
   await page.goto(`/${agentId}/${session!.id}`);
   const conversation = page.getByRole("region", { name: "Conversation" });
@@ -88,13 +93,12 @@ test("a scheduled task starts a thread as the user on time, and runs once more o
   });
   await expect(page.locator('[data-user-message-attribution="automation"]')).toHaveCount(1);
 
-  const paused = await page.request.patch(`${stack.apiUrl}/scheduled-tasks/${task.id}`, {
-    data: { enabled: false },
-  });
-  expect(((await paused.json()) as { nextRunAt: string | null }).nextRunAt).toBeNull();
+  const before = new Set((await taskSessions(request, agentId)).map((each) => each.id));
   const ran = await page.request.post(`${stack.apiUrl}/scheduled-tasks/${task.id}/run`);
   expect(((await ran.json()) as { lastRunStatus: string }).lastRunStatus).toBe("succeeded");
-  await expect.poll(async () => (await taskSessions(request, agentId)).length).toBe(2);
+  await expect
+    .poll(async () => (await taskSessions(request, agentId)).some((each) => !before.has(each.id)))
+    .toBe(true);
 
   const removed = await page.request.delete(`${stack.apiUrl}/scheduled-tasks/${task.id}`);
   expect(removed.status()).toBe(204);

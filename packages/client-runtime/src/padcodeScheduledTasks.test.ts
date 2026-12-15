@@ -167,7 +167,7 @@ const fakeApi = (initial: ScheduledTaskList) => {
 };
 
 describe("createPadcodeScheduledTasks", () => {
-  const setup = (initial: ScheduledTaskList) => {
+  const setup = (initial: ScheduledTaskList, agentsLoaded = true) => {
     const registry = AtomRegistry.make();
     const api = fakeApi(initial);
     let listener: ScheduledTasksEventsListener | null = null;
@@ -181,7 +181,7 @@ describe("createPadcodeScheduledTasks", () => {
           listener = null;
         };
       },
-      newSession: () => ({}),
+      newSession: () => (agentsLoaded ? {} : null),
     });
     return { registry, api, tasks, listener: () => listener! };
   };
@@ -202,10 +202,38 @@ describe("createPadcodeScheduledTasks", () => {
     ]);
     expect(AsyncResult.isSuccess(listed) && listed.value.timeZone).toBe("Asia/Tokyo");
 
+    listener().onRun({
+      id: "sct_1",
+      enabled: false,
+      nextRunAt: null,
+      lastRunAt: "2026-12-16T00:00:00.000Z",
+      lastRunStatus: "failed",
+      lastRunError: "The agent no longer exists.",
+    });
+    const ran = registry.get(tasks.agentTasksAtom(agent));
+    expect(AsyncResult.isSuccess(ran) && ran.value.tasks[0]).toMatchObject({
+      title: "Morning report",
+      prompt: "Summarize yesterday.",
+      enabled: false,
+      lastRunStatus: "failed",
+      lastRunError: "The agent no longer exists.",
+    });
+
     listener().onChange({ tasks: [], timeZone: null });
     const pushed = registry.get(tasks.agentTasksAtom(agent));
     expect(AsyncResult.isSuccess(pushed) && pushed.value).toEqual({ tasks: [] });
     stop();
+  });
+
+  it("does not save a task before the user's agents are known", async () => {
+    const { api, tasks, listener } = setup({ tasks: [], timeZone: null }, false);
+    tasks.startScheduledTaskSync();
+    listener().onLoad();
+    await Promise.resolve();
+    await Promise.resolve();
+    const saved = await tasks.save({ environmentId: agent, input: upsert() });
+    expect(saved._tag).toBe("Failure");
+    expect(api.calls.map(({ method }) => method)).toEqual(["GET"]);
   });
 
   it("creates, replaces, pauses, runs and deletes through the API and shows each answer", async () => {

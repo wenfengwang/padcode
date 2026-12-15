@@ -1,3 +1,4 @@
+import * as ByteSize from "effect/ByteSize";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -35,9 +36,12 @@ const json = (body: unknown) => HttpServerResponse.jsonUnsafe(body, { headers: n
 const invalid = (message: string) =>
   new ApiError({ status: 422, code: "invalid_request", message });
 
+const MAX_BODY_BYTES = 64 * 1024;
+
 const readInput = HttpServerRequest.schemaBodyJson(ScheduledTaskInput, {
   onExcessProperty: "error",
 }).pipe(
+  Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_BODY_BYTES)),
   Effect.mapError(
     (error) => new ApiError({ status: 400, code: "invalid_request", message: error.message }),
   ),
@@ -46,6 +50,7 @@ const readInput = HttpServerRequest.schemaBodyJson(ScheduledTaskInput, {
 const readEnabled = HttpServerRequest.schemaBodyJson(ScheduledTaskEnabled, {
   onExcessProperty: "error",
 }).pipe(
+  Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_BODY_BYTES)),
   Effect.mapError(
     () => new ApiError({ status: 400, code: "invalid_request", message: "Expected {enabled}" }),
   ),

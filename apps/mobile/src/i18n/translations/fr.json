@@ -165,6 +165,7 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " activé"],
   "c3ebf54d06929c29": [["label"], " désactivé"],
+  "055bca78ff4f9f1e": "Vos agents sont encore en cours de chargement. Réessayez.",
   "39a1bd316c5cea3a": "Padcode n'exécute pas encore de tâches webhook.",
   "b1fc778288e1a823": "Padcode exécute les tâches planifiées dans le checkout de l'espace de travail.",
   "151c342d587d346a": "Cette tâche n'existe plus.",

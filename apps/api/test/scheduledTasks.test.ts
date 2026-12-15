@@ -10,8 +10,11 @@ import * as Clock from "effect/Clock";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -20,12 +23,17 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as ApiConfig from "../src/config.ts";
 import type { ScheduledTaskSchedule } from "../src/contract/scheduledTasks.ts";
 import * as Credentials from "../src/credentials.ts";
+import { deriveKey } from "../src/crypto.ts";
 import * as Db from "../src/db.ts";
+import { ApiError } from "../src/http.ts";
 import * as Runner from "../src/scheduledTasks/runner.ts";
 import {
   fireMessageId,
   fireTime,
+  followingRunAt,
+  MISSED_FIXED_TIME_GRACE_MS,
   nextRunAt,
+  retryLimit,
   sameSchedule,
   timeZoneOf,
 } from "../src/scheduledTasks/schedule.ts";
@@ -44,12 +52,28 @@ describe("schedule times", () => {
     timeOfDay,
     ...(weekdays === undefined ? {} : { weekdays }),
   });
+  const interval = { type: "interval", everyMs: 300_000 } as const;
 
   it("counts an interval from the time it is asked after", () => {
-    const interval = { type: "interval", everyMs: 300_000 } as const;
     assert.strictEqual(
       nextRunAt(interval, newYork, at("2026-12-15T10:00:00Z")),
       at("2026-12-15T10:05:00Z"),
+    );
+  });
+
+  it("keeps an interval on its grid after a late run, skipping the times already past", () => {
+    const fireAt = at("2026-12-15T10:00:00Z");
+    assert.strictEqual(
+      followingRunAt(interval, newYork, fireAt, fireAt + 1_000),
+      at("2026-12-15T10:05:00Z"),
+    );
+    assert.strictEqual(
+      followingRunAt(interval, newYork, fireAt, at("2026-12-15T10:17:00Z")),
+      at("2026-12-15T10:20:00Z"),
+    );
+    assert.strictEqual(
+      followingRunAt(interval, newYork, fireAt, at("2026-12-15T10:20:00Z")),
+      at("2026-12-15T10:25:00Z"),
     );
   });
 
@@ -91,18 +115,29 @@ describe("schedule times", () => {
     assert.isNull(nextRunAt(once, tokyo, at("2026-12-20T00:00:00Z")));
   });
 
-  it("skips a fixed-time slot missed by more than ten minutes unless a later one is on time", () => {
+  it("runs a fixed time up to exactly ten minutes late and skips it a moment later", () => {
     const due = at("2026-12-15T00:00:00Z");
-    assert.strictEqual(fireTime(daily("09:00"), tokyo, due, due + 9 * 60_000), due);
-    assert.isNull(fireTime(daily("09:00"), tokyo, due, due + 11 * 60_000));
-    const twice = daily("09:00");
+    assert.strictEqual(fireTime(daily("09:00"), tokyo, due, due + MISSED_FIXED_TIME_GRACE_MS), due);
+    assert.isNull(fireTime(daily("09:00"), tokyo, due, due + MISSED_FIXED_TIME_GRACE_MS + 1));
     assert.strictEqual(
-      fireTime(twice, tokyo, due - 24 * 3_600_000, due + 5 * 60_000),
+      fireTime(daily("09:00"), tokyo, due - 24 * 3_600_000, due + 5 * 60_000),
       due,
       "back in time for today's slot after missing yesterday's",
     );
-    const interval = { type: "interval", everyMs: 60_000 } as const;
     assert.strictEqual(fireTime(interval, tokyo, due, due + 3_600_000), due);
+  });
+
+  it("retries a run until the task's next time, a fixed time only within its grace", () => {
+    const fireAt = at("2026-12-15T00:00:00Z");
+    assert.strictEqual(retryLimit(interval, tokyo, fireAt), fireAt + 300_000);
+    assert.strictEqual(
+      retryLimit(daily("09:00"), tokyo, fireAt),
+      fireAt + MISSED_FIXED_TIME_GRACE_MS,
+    );
+    assert.strictEqual(
+      retryLimit({ type: "once", runAt: "2026-12-15T00:00:00Z" }, tokyo, fireAt),
+      fireAt + 3_600_000,
+    );
   });
 
   it("keeps the next time for an edit that fires at the same times", () => {
@@ -111,10 +146,15 @@ describe("schedule times", () => {
     assert.isFalse(sameSchedule(daily("09:00"), daily("09:30")));
   });
 
-  it("derives one message id per task and time", () => {
-    assert.strictEqual(fireMessageId("sct_a", 1000), fireMessageId("sct_a", 1000));
-    assert.notStrictEqual(fireMessageId("sct_a", 1000), fireMessageId("sct_a", 2000));
-    assert.notStrictEqual(fireMessageId("sct_a", 1000), fireMessageId("sct_b", 1000));
+  it("derives one message id per task and time, which another key does not give", () => {
+    const key = new Uint8Array(32).fill(1);
+    assert.strictEqual(fireMessageId(key, "sct_a", 1000), fireMessageId(key, "sct_a", 1000));
+    assert.notStrictEqual(fireMessageId(key, "sct_a", 1000), fireMessageId(key, "sct_a", 2000));
+    assert.notStrictEqual(fireMessageId(key, "sct_a", 1000), fireMessageId(key, "sct_b", 1000));
+    assert.notStrictEqual(
+      fireMessageId(key, "sct_a", 1000),
+      fireMessageId(new Uint8Array(32).fill(2), "sct_a", 1000),
+    );
   });
 });
 
@@ -131,7 +171,7 @@ interface FakeSession {
   readonly agentId: string;
   readonly creator: string | null;
   deleted: boolean;
-  queue: Array<Record<string, unknown>>;
+  running: boolean;
 }
 
 interface Write {
@@ -158,11 +198,16 @@ const paddockError = (code: string, reason: string | null = null) => ({
 });
 
 const makeFakePaddock = Effect.gen(function* () {
-  const agents = new Set<string>();
+  const agents = new Map<string, { padcode: boolean }>();
   const sessions = new Map<string, FakeSession>();
   const writes: Array<Write> = [];
   const messageIds = new Set<string>();
-  const state = { failNext: null as { status: number; code: string } | null };
+  const state = {
+    failNext: null as { status: number; code: string; reason?: string } | null,
+    gate: null as Promise<void> | null,
+    entered: () => {},
+    signedOut: new Set<string>(),
+  };
 
   const view = (session: FakeSession) => ({
     id: session.id,
@@ -173,37 +218,52 @@ const makeFakePaddock = Effect.gen(function* () {
     metadata: {},
     createdAt: "2026-12-15T00:00:00.000Z",
     deleted: session.deleted,
+    summary: {
+      running: session.running,
+      lastTurn: { id: "trn_1", state: session.running ? "running" : "completed" },
+      queued: 0,
+      pendingQuestions: [],
+      background: { threads: [], tasks: [] },
+    },
   });
 
   const handler = async (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const [root, id, sub] = url.pathname.split("/").filter(Boolean).slice(1);
     const method = req.method ?? "GET";
-    const author = req.headers["paddock-author"];
+    const header = req.headers["paddock-author"];
+    const author = typeof header === "string" ? (JSON.parse(header) as Write["author"]) : null;
     const write = method === "POST" ? JSON.parse((await readBody(req)) || "{}") : null;
     if (write !== null && state.failNext !== null) {
       const failure = state.failNext;
       state.failNext = null;
-      return reply(res, failure.status, paddockError(failure.code));
+      return reply(res, failure.status, paddockError(failure.code, failure.reason ?? null));
     }
     if (root === "agents" && id !== undefined) {
-      if (!agents.has(id)) return reply(res, 404, paddockError("not_found"));
+      const agent = agents.get(id);
+      if (agent === undefined) return reply(res, 404, paddockError("not_found"));
       if (sub === undefined) {
-        return reply(res, 200, { id, projectId: PROJECT, metadata: { app: "padcode" } });
+        return reply(res, 200, {
+          id,
+          projectId: PROJECT,
+          metadata: agent.padcode ? { app: "padcode" } : {},
+        });
       }
       if (sub === "sessions" && write !== null) {
-        const existing = [...sessions.values()].find(
-          (session) => session.id === `ses_${write.externalId}`,
-        );
-        const creator = typeof author === "string" ? (JSON.parse(author) as Write["author"]) : null;
-        writes.push({ kind: "create", target: id, body: write, author: creator });
-        if (existing !== undefined) return reply(res, 200, { session: view(existing) });
+        writes.push({ kind: "create", target: id, body: write, author });
+        if (state.gate !== null) {
+          state.entered();
+          await state.gate;
+        }
+        const existing = sessions.get(`ses_${write.externalId}`);
+        if (existing !== undefined)
+          return reply(res, 200, { session: view(existing), created: false });
         const session: FakeSession = {
           id: `ses_${write.externalId}`,
           agentId: id,
-          creator: creator?.id ?? null,
+          creator: author?.id ?? null,
           deleted: false,
-          queue: [],
+          running: false,
         };
         sessions.set(session.id, session);
         messageIds.add(write.message.messageId);
@@ -235,28 +295,12 @@ const makeFakePaddock = Effect.gen(function* () {
         nextCursor: null,
       });
     }
-    if (sub === "view") {
-      return reply(res, 200, {
-        ...view(session),
-        queue: session.queue.map((metadata, index) => ({
-          id: `inp_${index}`,
-          kind: "input",
-          state: "queued",
-          message: { kind: "user.text", text: "queued", target: null, reason: null, metadata },
-        })),
-      });
-    }
     if (sub === "messages" && write !== null) {
+      writes.push({ kind: "send", target: session.id, body: write, author });
       if (messageIds.has(write.message.messageId)) {
         return reply(res, 409, paddockError("conflict", "message_id_exists"));
       }
       messageIds.add(write.message.messageId);
-      writes.push({
-        kind: "send",
-        target: session.id,
-        body: write,
-        author: typeof author === "string" ? JSON.parse(author) : null,
-      });
       return reply(res, 200, { messageId: write.message.messageId, sessionId: session.id });
     }
     return reply(res, 404, paddockError("not_found"));
@@ -279,14 +323,14 @@ const makeFakePaddock = Effect.gen(function* () {
           }),
       ),
   );
-  const addAgent = () => {
+  const addAgent = (padcode = true) => {
     const id = `agt_${NodeCrypto.randomBytes(8).toString("hex")}`;
-    agents.add(id);
+    agents.set(id, { padcode });
     return id;
   };
-  const addSession = (agentId: string, creator: string | null) => {
-    const id = `ses_${NodeCrypto.randomBytes(8).toString("hex")}`;
-    sessions.set(id, { id, agentId, creator, deleted: false, queue: [] });
+  const addSession = (agentId: string, creator: string | null, sessionId?: string) => {
+    const id = sessionId ?? `ses_${NodeCrypto.randomBytes(8).toString("hex")}`;
+    sessions.set(id, { id, agentId, creator, deleted: false, running: false });
     return id;
   };
   return {
@@ -294,6 +338,7 @@ const makeFakePaddock = Effect.gen(function* () {
     agents,
     sessions,
     writes,
+    messageIds,
     state,
     addAgent,
     addSession,
@@ -311,17 +356,25 @@ const layerApp = HttpRouter.serve(Server.layerRoutes).pipe(
       Effect.map(FakePaddock, (fake) =>
         Credentials.PaddockCredentials.of({
           forUser: (userId) =>
-            Effect.succeed({
-              baseUrl: fake.url,
-              projectId: PROJECT,
-              credential: async () => `pdk_sk_${userId}`,
-            }),
+            fake.state.signedOut.has(userId)
+              ? Effect.fail(
+                  new ApiError({
+                    status: 409,
+                    code: "no_paddock_credential",
+                    message: "Sign in again",
+                  }),
+                )
+              : Effect.succeed({
+                  baseUrl: fake.url,
+                  projectId: PROJECT,
+                  credential: async () => `pdk_sk_${userId}`,
+                }),
         }),
       ),
     ),
   ),
   Layer.provideMerge(Db.layer),
-  Layer.provide(ApiConfig.layer),
+  Layer.provideMerge(ApiConfig.layer),
   Layer.provide(
     ConfigProvider.layer(
       ConfigProvider.fromUnknown({
@@ -379,13 +432,24 @@ const taskInput = (agentId: string, overrides: Record<string, unknown> = {}) => 
   ...overrides,
 });
 
-const makeDue = (taskId: string) =>
+const runDueFor = (...userIds: Array<string>) => Runner.runDue({ users: userIds });
+
+const makeDue = (taskId: string, ago = "1 minute") =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
-      UPDATE scheduled_tasks SET next_run_at = now() - interval '1 minute'
+      UPDATE scheduled_tasks SET next_run_at = now() - ${ago}::interval
       WHERE task_id = ${taskId}
     `;
+  });
+
+const dueAt = (taskId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ readonly due: Date }>`
+      SELECT next_run_at AS due FROM scheduled_tasks WHERE task_id = ${taskId}
+    `;
+    return row!.due.getTime();
   });
 
 const taskRow = (taskId: string) =>
@@ -393,21 +457,56 @@ const taskRow = (taskId: string) =>
     const sql = yield* SqlClient.SqlClient;
     const [row] = yield* sql<{
       readonly attempts: number;
-      readonly retry_at: string | null;
+      readonly failures: number;
+      readonly retry_at: Date | null;
       readonly enabled: boolean;
+      readonly claim: string | null;
+      readonly claimed_until: Date | null;
       readonly last_run_status: string;
       readonly last_run_error: string | null;
       readonly next_run_at: Date | null;
     }>`
-      SELECT attempts, retry_at, enabled, last_run_status, last_run_error, next_run_at
+      SELECT attempts, failures, retry_at, enabled, claim, claimed_until, last_run_status,
+        last_run_error, next_run_at
       FROM scheduled_tasks WHERE task_id = ${taskId}
     `;
     return row;
   });
 
+const messageKey = Effect.map(ApiConfig.ApiConfig, (config) =>
+  deriveKey(Redacted.value(config.voiceKeySecret), "padcode-scheduled-task-message"),
+);
+
+const userEvents = (userId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ readonly event: { type: string; [key: string]: any } }>`
+      SELECT event FROM user_events WHERE user_id = ${userId} ORDER BY seq
+    `;
+    return rows.map(({ event }) => event);
+  });
+
+/** Holds the next creates until `open`; `entered` settles once one reached the fake. */
+const holdCreates = (fake: Effect.Success<typeof makeFakePaddock>) => {
+  let release = () => {};
+  fake.state.gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const entered = new Promise<void>((resolve) => {
+    fake.state.entered = resolve;
+  });
+  return {
+    entered: Effect.promise(() => entered),
+    open: () => {
+      fake.state.gate = null;
+      release();
+    },
+  };
+};
+
 describe("scheduled tasks", () => {
   it.layer(layerApp, { excludeTestServices: true })((it) => {
-    it.effect("creates, lists, edits, pauses and deletes the user's own tasks", () =>
+    it.effect("creates, lists, edits, pauses and deletes only the user's own tasks", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
@@ -418,55 +517,51 @@ describe("scheduled tasks", () => {
         assert.strictEqual(created.status, 200);
         assert.match(created.body.id, /^sct_/);
         assert.strictEqual(created.body.lastRunStatus, "never");
-        const nextRun = Date.parse(created.body.nextRunAt);
         const now = yield* Clock.currentTimeMillis;
-        assert.isTrue(Math.abs(nextRun - (now + 300_000)) < 10_000);
+        assert.isTrue(Math.abs(Date.parse(created.body.nextRunAt) - (now + 300_000)) < 10_000);
 
         const listed = yield* request(owner.token, "GET", "/scheduled-tasks");
         assert.deepStrictEqual(
           listed.body.tasks.map((task: { id: string }) => task.id),
           [created.body.id],
         );
-        assert.isNull(listed.body.timeZone);
         assert.deepStrictEqual((yield* request(other.token, "GET", "/scheduled-tasks")).body, {
           tasks: [],
           timeZone: null,
         });
 
+        const path = `/scheduled-tasks/${created.body.id}`;
+        for (const [method, body] of [
+          ["PUT", taskInput(agentId, { title: "Taken" })],
+          ["PATCH", { enabled: false }],
+          ["POST", undefined],
+          ["DELETE", undefined],
+        ] as const) {
+          const foreign = yield* request(
+            other.token,
+            method,
+            method === "POST" ? `${path}/run` : path,
+            body,
+          );
+          assert.strictEqual(foreign.status, 404, `${method} by another user`);
+        }
+        assert.deepStrictEqual(fake.writes, [], "another user's run now sent nothing");
+
         const renamed = yield* request(
           owner.token,
           "PUT",
-          `/scheduled-tasks/${created.body.id}`,
+          path,
           taskInput(agentId, { title: "Daily report" }),
         );
         assert.strictEqual(renamed.body.title, "Daily report");
         assert.strictEqual(renamed.body.nextRunAt, created.body.nextRunAt);
-
-        const paused = yield* request(owner.token, "PATCH", `/scheduled-tasks/${created.body.id}`, {
-          enabled: false,
-        });
+        const paused = yield* request(owner.token, "PATCH", path, { enabled: false });
         assert.isFalse(paused.body.enabled);
         assert.isNull(paused.body.nextRunAt);
+        assert.strictEqual((yield* request(owner.token, "DELETE", path)).status, 204);
 
-        const foreign = yield* request(
-          other.token,
-          "DELETE",
-          `/scheduled-tasks/${created.body.id}`,
-        );
-        assert.strictEqual(foreign.status, 404);
-        const removed = yield* request(
-          owner.token,
-          "DELETE",
-          `/scheduled-tasks/${created.body.id}`,
-        );
-        assert.strictEqual(removed.status, 204);
-
-        const sql = yield* SqlClient.SqlClient;
-        const events = yield* sql<{ readonly event: { type: string; list: { tasks: unknown[] } } }>`
-          SELECT event FROM user_events WHERE user_id = ${owner.userId} ORDER BY seq
-        `;
         assert.deepStrictEqual(
-          events.map(({ event }) => [event.type, event.list.tasks.length]),
+          (yield* userEvents(owner.userId)).map((event) => [event.type, event.list.tasks.length]),
           [
             ["scheduledTasks.changed", 1],
             ["scheduledTasks.changed", 1],
@@ -477,61 +572,49 @@ describe("scheduled tasks", () => {
       }),
     );
 
-    it.effect("refuses threads the user did not start, foreign agents and bad schedules", () =>
+    it.effect("refuses other users' threads and agents, big prompts and bad schedules", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
         const agentId = fake.addAgent();
-        const theirs = fake.addSession(agentId, "someone_else");
-        const byAgent = fake.addSession(agentId, null);
-        for (const sessionId of [theirs, byAgent]) {
-          const refused = yield* request(
-            owner.token,
-            "POST",
-            "/scheduled-tasks",
-            taskInput(agentId, { sessionId }),
-          );
+        const save = (overrides: Record<string, unknown>) =>
+          request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId, overrides));
+        for (const sessionId of [
+          fake.addSession(agentId, "someone_else"),
+          fake.addSession(agentId, null),
+        ]) {
+          const refused = yield* save({ sessionId });
           assert.strictEqual(refused.status, 422);
           assert.strictEqual(
             refused.body.error.message,
             "You can only schedule into threads you started.",
           );
         }
-        const foreignAgent = yield* request(
-          owner.token,
-          "POST",
-          "/scheduled-tasks",
-          taskInput("agt_missing"),
+        const elsewhere = yield* save({
+          sessionId: fake.addSession(fake.addAgent(), owner.userId),
+        });
+        assert.strictEqual(elsewhere.status, 422);
+        assert.strictEqual(elsewhere.body.error.message, "The thread is on another agent.");
+        assert.strictEqual(
+          (yield* request(owner.token, "POST", "/scheduled-tasks", taskInput("agt_missing")))
+            .status,
+          422,
         );
-        assert.strictEqual(foreignAgent.status, 422);
-        const webhook = yield* request(
-          owner.token,
-          "POST",
-          "/scheduled-tasks",
-          taskInput(agentId, { schedule: { type: "webhook", signature: null } }),
+        assert.strictEqual((yield* save({ prompt: "x".repeat(32 * 1024 + 1) })).status, 400);
+        assert.strictEqual((yield* save({ prompt: "x".repeat(70 * 1024) })).status, 400);
+        assert.strictEqual(
+          (yield* save({ schedule: { type: "webhook", signature: null } })).status,
+          400,
         );
-        assert.strictEqual(webhook.status, 400);
-        const tooOften = yield* request(
-          owner.token,
-          "POST",
-          "/scheduled-tasks",
-          taskInput(agentId, { schedule: { type: "interval", everyMs: 30_000 } }),
+        assert.strictEqual(
+          (yield* save({ schedule: { type: "interval", everyMs: 30_000 } })).status,
+          400,
         );
-        assert.strictEqual(tooOften.status, 400);
-        const past = yield* request(
-          owner.token,
-          "POST",
-          "/scheduled-tasks",
-          taskInput(agentId, { schedule: { type: "once", runAt: "2020-01-01T00:00:00Z" } }),
+        assert.strictEqual(
+          (yield* save({ schedule: { type: "once", runAt: "2020-01-01T00:00:00Z" } })).status,
+          422,
         );
-        assert.strictEqual(past.status, 422);
-        const zone = yield* request(
-          owner.token,
-          "POST",
-          "/scheduled-tasks",
-          taskInput(agentId, { timeZone: "Mars/Olympus" }),
-        );
-        assert.strictEqual(zone.status, 422);
+        assert.strictEqual((yield* save({ timeZone: "Mars/Olympus" })).status, 422);
       }),
     );
 
@@ -548,6 +631,11 @@ describe("scheduled tasks", () => {
           taskInput(agentId, { schedule: daily, timeZone: "Asia/Tokyo" }),
         );
         assert.match(tokyo.body.nextRunAt, /T00:00:00\.000Z$/);
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          UPDATE scheduled_tasks SET claim = 'running', claimed_until = now() + interval '1 minute'
+          WHERE task_id = ${tokyo.body.id}
+        `;
         yield* request(
           owner.token,
           "POST",
@@ -569,21 +657,21 @@ describe("scheduled tasks", () => {
         assert.strictEqual(listed.body.timeZone, "America/New_York");
         const moved = listed.body.tasks.find((task: { id: string }) => task.id === tokyo.body.id);
         assert.match(moved.nextRunAt, /T14:00:00\.000Z$/);
+        assert.isNull((yield* taskRow(tokyo.body.id))!.claim, "a zone move ends the claim");
       }),
     );
 
-    it.effect("starts a new thread as the user, once per time across concurrent runners", () =>
+    it.effect("starts a new thread as the user with an id only the server can tell", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
         const agentId = fake.addAgent();
         const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
         yield* makeDue(created.body.id);
-        yield* Effect.all([Runner.runDue(), Runner.runDue()], { concurrency: 2 });
+        const due = yield* dueAt(created.body.id);
+        yield* runDueFor(owner.userId);
 
-        const writes = fake.writes.filter((write) => write.target === agentId);
-        assert.strictEqual(writes.length, 1);
-        const [write] = writes;
+        const [write] = fake.writes.filter((each) => each.target === agentId);
         assert.deepStrictEqual(write!.author, { id: owner.userId, name: null });
         assert.strictEqual(write!.body.cwd, "reports");
         assert.deepStrictEqual(write!.body.config, {
@@ -591,15 +679,64 @@ describe("scheduled tasks", () => {
           permissionMode: "bypass",
         });
         assert.deepStrictEqual(write!.body.metadata, { title: "Morning report" });
-        assert.strictEqual(write!.body.externalId, write!.body.message.messageId);
+        const messageId = fireMessageId(yield* messageKey, created.body.id, due);
+        assert.strictEqual(write!.body.message.messageId, messageId);
+        assert.strictEqual(write!.body.externalId, messageId);
         assert.deepStrictEqual(write!.body.message.metadata, { scheduledTask: created.body.id });
         const row = yield* taskRow(created.body.id);
         assert.strictEqual(row!.last_run_status, "succeeded");
-        assert.isTrue(row!.next_run_at!.getTime() > (yield* Clock.currentTimeMillis) + 200_000);
+        assert.strictEqual(row!.next_run_at!.getTime(), due + 300_000);
+
+        const ran = (yield* userEvents(owner.userId)).at(-1)!;
+        assert.strictEqual(ran.type, "scheduledTasks.run");
+        assert.deepStrictEqual(Object.keys(ran.run).toSorted(), [
+          "enabled",
+          "id",
+          "lastRunAt",
+          "lastRunError",
+          "lastRunStatus",
+          "nextRunAt",
+        ]);
       }),
     );
 
-    it.effect("retries a transient failure with the same message, then records a final one", () =>
+    it.effect("leaves a task another runner holds in a transaction to that runner", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const owner = yield* signIn;
+        const agentId = fake.addAgent();
+        const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
+        yield* makeDue(created.body.id);
+        const sql = yield* SqlClient.SqlClient;
+        const locked = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const holder = yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              yield* sql`SELECT 1 FROM scheduled_tasks WHERE task_id = ${created.body.id} FOR UPDATE`;
+              yield* Deferred.succeed(locked, undefined);
+              yield* Deferred.await(release);
+            }),
+          )
+          .pipe(Effect.forkChild);
+        yield* Deferred.await(locked);
+        yield* runDueFor(owner.userId).pipe(Effect.timeout("5 seconds"));
+        assert.deepStrictEqual(
+          fake.writes.filter((each) => each.target === agentId),
+          [],
+        );
+        assert.isNull((yield* taskRow(created.body.id))!.claim);
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(holder);
+
+        yield* Effect.all([runDueFor(owner.userId), runDueFor(owner.userId)], {
+          concurrency: 2,
+        });
+        assert.strictEqual(fake.writes.filter((each) => each.target === agentId).length, 1);
+      }),
+    );
+
+    it.effect("retries a transient failure with the same message until the next time", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
@@ -607,36 +744,108 @@ describe("scheduled tasks", () => {
         const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
         const sql = yield* SqlClient.SqlClient;
         yield* makeDue(created.body.id);
-        const [first] = yield* sql<{ readonly due: Date }>`
-          SELECT next_run_at AS due FROM scheduled_tasks WHERE task_id = ${created.body.id}
-        `;
+        const due = yield* dueAt(created.body.id);
         fake.state.failNext = { status: 503, code: "unavailable" };
-        yield* Runner.runDue();
+        yield* runDueFor(owner.userId);
         const retrying = yield* taskRow(created.body.id);
         assert.strictEqual(retrying!.attempts, 1);
         assert.isNotNull(retrying!.retry_at);
         assert.strictEqual(retrying!.last_run_status, "never");
 
         yield* sql`UPDATE scheduled_tasks SET retry_at = now() WHERE task_id = ${created.body.id}`;
-        yield* Runner.runDue();
-        const [write] = fake.writes.filter((each) => each.target === agentId);
-        assert.strictEqual(
-          write!.body.message.messageId,
-          fireMessageId(created.body.id, first!.due.getTime()),
+        yield* runDueFor(owner.userId);
+        const messageId = fireMessageId(yield* messageKey, created.body.id, due);
+        assert.deepStrictEqual(
+          fake.writes
+            .filter((each) => each.target === agentId)
+            .map((each) => each.body.message.messageId),
+          [messageId],
         );
         assert.strictEqual((yield* taskRow(created.body.id))!.last_run_status, "succeeded");
 
         yield* makeDue(created.body.id);
+        yield* sql`UPDATE scheduled_tasks SET attempts = 4 WHERE task_id = ${created.body.id}`;
+        fake.state.failNext = { status: 503, code: "unavailable" };
+        yield* runDueFor(owner.userId);
+        const exhausted = yield* taskRow(created.body.id);
+        assert.strictEqual(exhausted!.last_run_status, "failed", "8 minutes is past the interval");
+        assert.strictEqual(exhausted!.last_run_error, "unavailable by the test");
+        assert.strictEqual(exhausted!.attempts, 0);
+
+        yield* makeDue(created.body.id, "6 minutes");
+        yield* sql`
+          UPDATE scheduled_tasks SET attempts = 1, retry_at = now() - interval '1 second'
+          WHERE task_id = ${created.body.id}
+        `;
+        const before = fake.writes.length;
+        yield* runDueFor(owner.userId);
+        assert.strictEqual(fake.writes.length, before, "a retry past its limit does not send");
+        assert.strictEqual(
+          (yield* taskRow(created.body.id))!.last_run_error,
+          "Paddock did not take the message before the task's next time.",
+        );
+
+        yield* makeDue(created.body.id);
         fake.state.failNext = { status: 400, code: "invalid_request" };
-        yield* Runner.runDue();
+        yield* runDueFor(owner.userId);
         const failed = yield* taskRow(created.body.id);
         assert.strictEqual(failed!.last_run_status, "failed");
         assert.strictEqual(failed!.last_run_error, "invalid_request by the test");
-        assert.strictEqual(failed!.attempts, 0);
+        assert.strictEqual(failed!.failures, 1);
       }),
     );
 
-    it.effect("sends to the user's thread, skipping a time while its last message waits", () =>
+    it.effect("redoes a run whose claim lapsed with the same message, as one thread", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const owner = yield* signIn;
+        const agentId = fake.addAgent();
+        const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
+        yield* makeDue(created.body.id);
+        const due = yield* dueAt(created.body.id);
+        yield* runDueFor(owner.userId);
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          UPDATE scheduled_tasks SET next_run_at = ${isoOf(due)}::timestamptz,
+            last_run_status = 'never'
+          WHERE task_id = ${created.body.id}
+        `;
+        yield* runDueFor(owner.userId);
+        const creates = fake.writes.filter((each) => each.target === agentId);
+        assert.strictEqual(creates.length, 2);
+        assert.strictEqual(creates[0]!.body.externalId, creates[1]!.body.externalId);
+        assert.strictEqual(
+          [...fake.sessions.values()].filter((each) => each.agentId === agentId).length,
+          1,
+        );
+        assert.strictEqual((yield* taskRow(created.body.id))!.last_run_status, "succeeded");
+      }),
+    );
+
+    it.effect("refuses a thread the external id names that someone else started", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const owner = yield* signIn;
+        const agentId = fake.addAgent();
+        const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
+        yield* makeDue(created.body.id);
+        const messageId = fireMessageId(
+          yield* messageKey,
+          created.body.id,
+          yield* dueAt(created.body.id),
+        );
+        fake.addSession(agentId, "intruder", `ses_${messageId}`);
+        yield* runDueFor(owner.userId);
+        const row = yield* taskRow(created.body.id);
+        assert.strictEqual(row!.last_run_status, "failed");
+        assert.strictEqual(
+          row!.last_run_error,
+          "Paddock answered with a thread someone else started.",
+        );
+      }),
+    );
+
+    it.effect("queues a run behind a busy thread's turn and skips times while it waits", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
@@ -648,67 +857,132 @@ describe("scheduled tasks", () => {
           "/scheduled-tasks",
           taskInput(agentId, { sessionId }),
         );
-        assert.strictEqual(created.status, 200);
-        fake.sessions.get(sessionId)!.queue = [{ scheduledTask: created.body.id }];
+        fake.sessions.get(sessionId)!.running = true;
         yield* makeDue(created.body.id);
-        yield* Runner.runDue();
+        const due = yield* dueAt(created.body.id);
+        yield* runDueFor(owner.userId);
         assert.deepStrictEqual(
-          fake.writes.filter((write) => write.target === sessionId),
+          fake.writes.filter((each) => each.target === sessionId),
           [],
         );
-        const skipped = yield* taskRow(created.body.id);
-        assert.strictEqual(skipped!.last_run_status, "never");
-        assert.isTrue(skipped!.next_run_at!.getTime() > (yield* Clock.currentTimeMillis));
+        const sql = yield* SqlClient.SqlClient;
+        const queued = yield* sql<{ readonly message_id: string; readonly metadata: unknown }>`
+          SELECT message_id, metadata FROM queued_messages WHERE session_id = ${sessionId}
+        `;
+        assert.deepStrictEqual(queued, [
+          {
+            message_id: fireMessageId(yield* messageKey, created.body.id, due),
+            metadata: { scheduledTask: created.body.id },
+          },
+        ]);
+        assert.strictEqual((yield* taskRow(created.body.id))!.last_run_status, "succeeded");
 
-        fake.sessions.get(sessionId)!.queue = [{ other: true }];
         yield* makeDue(created.body.id);
-        yield* Runner.runDue();
-        const sent = fake.writes.filter((write) => write.target === sessionId);
-        assert.strictEqual(sent.length, 1);
+        yield* runDueFor(owner.userId);
+        assert.strictEqual(
+          (yield* sql`SELECT 1 FROM queued_messages WHERE session_id = ${sessionId}`).length,
+          1,
+          "a time while the last one waits is skipped",
+        );
+
+        yield* sql`UPDATE queue_sessions SET held = true WHERE session_id = ${sessionId}`;
+        yield* makeDue(created.body.id);
+        yield* runDueFor(owner.userId);
+        assert.strictEqual(
+          (yield* taskRow(created.body.id))!.last_run_error,
+          "A previous run is held in the thread's queue. Resume or remove it to run this task again.",
+        );
+
+        yield* sql`DELETE FROM queue_sessions WHERE session_id = ${sessionId}`;
+        fake.sessions.get(sessionId)!.running = false;
+        yield* makeDue(created.body.id);
+        yield* runDueFor(owner.userId);
+        const sent = fake.writes.filter((each) => each.target === sessionId);
+        assert.strictEqual(sent.length, 1, "an idle thread gets the message now");
         assert.deepStrictEqual(sent[0]!.author, { id: owner.userId, name: null });
-        assert.strictEqual(sent[0]!.body.message.text, "Summarize yesterday's pull requests.");
       }),
     );
 
-    it.effect("drops a deleted thread's tasks and pauses the tasks of a deleted agent", () =>
+    it.effect("counts a message Paddock already has as sent", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const owner = yield* signIn;
+        const agentId = fake.addAgent();
+        const sessionId = fake.addSession(agentId, owner.userId);
+        const created = yield* request(
+          owner.token,
+          "POST",
+          "/scheduled-tasks",
+          taskInput(agentId, { sessionId }),
+        );
+        yield* makeDue(created.body.id);
+        fake.messageIds.add(
+          fireMessageId(yield* messageKey, created.body.id, yield* dueAt(created.body.id)),
+        );
+        yield* runDueFor(owner.userId);
+        assert.strictEqual(fake.writes.filter((each) => each.target === sessionId).length, 1);
+        assert.strictEqual((yield* taskRow(created.body.id))!.last_run_status, "succeeded");
+      }),
+    );
+
+    it.effect("drops a deleted thread's tasks and pauses tasks whose agent left", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
         const agentId = fake.addAgent();
         const kept = fake.addSession(agentId, owner.userId);
         const doomed = fake.addSession(agentId, owner.userId);
-        const bound = yield* request(
-          owner.token,
-          "POST",
-          "/scheduled-tasks",
-          taskInput(agentId, { sessionId: doomed }),
-        );
-        const watched = yield* request(
-          owner.token,
-          "POST",
-          "/scheduled-tasks",
-          taskInput(agentId, { sessionId: kept }),
-        );
+        const save = (overrides: Record<string, unknown>) =>
+          request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId, overrides));
+        const bound = yield* save({ sessionId: doomed });
+        const watched = yield* save({ sessionId: kept });
         fake.sessions.get(doomed)!.deleted = true;
         yield* makeDue(bound.body.id);
-        yield* Runner.runDue();
+        yield* runDueFor(owner.userId);
         assert.isUndefined(yield* taskRow(bound.body.id));
-
         yield* Runner.dropThreadTasks(owner.userId, kept);
         assert.isUndefined(yield* taskRow(watched.body.id));
 
-        const fresh = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
+        const gone = yield* save({});
         fake.agents.delete(agentId);
-        yield* makeDue(fresh.body.id);
-        yield* Runner.runDue();
-        const paused = yield* taskRow(fresh.body.id);
+        yield* makeDue(gone.body.id);
+        yield* runDueFor(owner.userId);
+        const paused = yield* taskRow(gone.body.id);
         assert.isFalse(paused!.enabled);
-        assert.isNull(paused!.next_run_at);
         assert.strictEqual(paused!.last_run_error, "The agent no longer exists.");
+
+        const otherAgent = fake.addAgent();
+        const left = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(otherAgent));
+        yield* Runner.pauseLeftAgents(owner.userId, new Set([fake.addAgent()]));
+        const leftRow = yield* taskRow(left.body.id);
+        assert.isFalse(leftRow!.enabled);
+        assert.strictEqual(
+          leftRow!.last_run_error,
+          "The agent is no longer one of your Padcode agents.",
+        );
       }),
     );
 
-    it.effect("waits while the user is signed out and skips a fixed time missed for long", () =>
+    it.effect("pauses a task after three failed runs in a row on an agent that left", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const owner = yield* signIn;
+        const agentId = fake.addAgent();
+        const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
+        fake.agents.set(agentId, { padcode: false });
+        for (const expected of [true, true, false]) {
+          yield* makeDue(created.body.id);
+          yield* runDueFor(owner.userId);
+          assert.strictEqual((yield* taskRow(created.body.id))!.enabled, expected);
+        }
+        assert.deepStrictEqual(
+          fake.writes.filter((each) => each.target === agentId),
+          [],
+        );
+      }),
+    );
+
+    it.effect("waits while signed out, catches up once, and names why a time was missed", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
@@ -721,12 +995,14 @@ describe("scheduled tasks", () => {
           taskInput(agentId),
         );
         yield* sql`UPDATE users SET signed_out_at = now() WHERE user_id = ${owner.userId}`;
-        yield* makeDue(interval.body.id);
-        yield* Runner.runDue();
+        yield* makeDue(interval.body.id, "50 minutes");
+        const due = yield* dueAt(interval.body.id);
+        yield* runDueFor(owner.userId);
         assert.strictEqual((yield* taskRow(interval.body.id))!.last_run_status, "never");
-        yield* sql`UPDATE users SET signed_out_at = NULL WHERE user_id = ${owner.userId}`;
-        yield* Runner.runDue();
-        assert.strictEqual((yield* taskRow(interval.body.id))!.last_run_status, "succeeded");
+        const [parked] = yield* sql<{ readonly waiting_sign_in: boolean }>`
+          SELECT waiting_sign_in FROM scheduled_tasks WHERE task_id = ${interval.body.id}
+        `;
+        assert.isTrue(parked!.waiting_sign_in);
 
         const daily = yield* request(
           owner.token,
@@ -734,20 +1010,115 @@ describe("scheduled tasks", () => {
           "/scheduled-tasks",
           taskInput(agentId, { schedule: { type: "fixed_time", timeOfDay: "09:00" } }),
         );
-        yield* sql`
-          UPDATE scheduled_tasks SET next_run_at = next_run_at - interval '2 days'
-          WHERE task_id = ${daily.body.id}
-        `;
-        const before = fake.writes.length;
-        yield* Runner.runDue();
-        assert.strictEqual(fake.writes.length, before);
-        const missed = yield* taskRow(daily.body.id);
-        assert.strictEqual(missed!.last_run_status, "failed");
+        yield* makeDue(daily.body.id, "2 days");
+        yield* runDueFor(owner.userId);
+        yield* sql`UPDATE users SET signed_out_at = NULL WHERE user_id = ${owner.userId}`;
+        yield* runDueFor(owner.userId);
         assert.strictEqual(
-          missed!.last_run_error,
-          "Missed a scheduled run because the server was not running at that time.",
+          fake.writes.filter((each) => each.target === agentId).length,
+          1,
+          "ten missed intervals run once",
         );
-        assert.isTrue(missed!.next_run_at!.getTime() > (yield* Clock.currentTimeMillis));
+        const caughtUp = yield* taskRow(interval.body.id);
+        assert.strictEqual(caughtUp!.last_run_status, "succeeded");
+        const now = yield* Clock.currentTimeMillis;
+        assert.strictEqual((caughtUp!.next_run_at!.getTime() - due) % 300_000, 0);
+        assert.isTrue(caughtUp!.next_run_at!.getTime() > now);
+        assert.strictEqual(
+          (yield* taskRow(daily.body.id))!.last_run_error,
+          "Missed a scheduled run because you were signed out at that time.",
+        );
+
+        yield* sql`UPDATE scheduled_tasks SET resumed_at = NULL WHERE task_id = ${daily.body.id}`;
+        yield* sql`
+          UPDATE scheduled_task_runner SET scanned_at = now() - interval '5 minutes'
+        `;
+        yield* makeDue(daily.body.id, "2 days");
+        yield* runDueFor(owner.userId);
+        assert.strictEqual(
+          (yield* taskRow(daily.body.id))!.last_run_error,
+          "Missed a scheduled run because Padcode was not running at that time.",
+        );
+
+        yield* sql`UPDATE scheduled_task_runner SET alive_since = now() - interval '3 days'`;
+        yield* makeDue(daily.body.id, "2 days");
+        yield* runDueFor(owner.userId);
+        assert.strictEqual(
+          (yield* taskRow(daily.body.id))!.last_run_error,
+          "Missed a scheduled run because Padcode was more than 10 minutes behind.",
+        );
+        assert.strictEqual(fake.writes.filter((each) => each.target === agentId).length, 1);
+      }),
+    );
+
+    it.effect("puts a run off without spending it when the user's credential is refused", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const owner = yield* signIn;
+        const agentId = fake.addAgent();
+        const created = yield* request(
+          owner.token,
+          "POST",
+          "/scheduled-tasks",
+          taskInput(agentId, {
+            schedule: { type: "once", runAt: isoOf((yield* Clock.currentTimeMillis) + 3_600_000) },
+          }),
+        );
+        yield* makeDue(created.body.id);
+        const due = yield* dueAt(created.body.id);
+        fake.state.signedOut.add(owner.userId);
+        yield* runDueFor(owner.userId);
+        const putOff = yield* taskRow(created.body.id);
+        assert.strictEqual(putOff!.next_run_at!.getTime(), due);
+        assert.strictEqual(putOff!.attempts, 0);
+        assert.strictEqual(putOff!.last_run_status, "never");
+        assert.isNull(putOff!.claim);
+        assert.isTrue(putOff!.claimed_until!.getTime() > (yield* Clock.currentTimeMillis));
+
+        fake.state.signedOut.delete(owner.userId);
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE scheduled_tasks SET claimed_until = NULL WHERE task_id = ${created.body.id}`;
+        yield* runDueFor(owner.userId);
+        assert.isUndefined(yield* taskRow(created.body.id), "the one-time task ran, then went");
+      }),
+    );
+
+    it.effect("drops a run's write-back once an edit or an interruption ends its claim", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const owner = yield* signIn;
+        const agentId = fake.addAgent();
+        const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
+        const creates = () => fake.writes.filter((each) => each.target === agentId).length;
+
+        yield* makeDue(created.body.id);
+        const first = holdCreates(fake);
+        const edited = yield* runDueFor(owner.userId).pipe(Effect.forkChild);
+        yield* first.entered;
+        assert.strictEqual(creates(), 1);
+        const renamed = yield* request(
+          owner.token,
+          "PUT",
+          `/scheduled-tasks/${created.body.id}`,
+          taskInput(agentId, { title: "Renamed" }),
+        );
+        assert.strictEqual(renamed.status, 200);
+        assert.isNull((yield* taskRow(created.body.id))!.claim, "an edit ends the claim");
+        first.open();
+        yield* Fiber.join(edited);
+        assert.strictEqual((yield* taskRow(created.body.id))!.last_run_status, "never");
+
+        yield* makeDue(created.body.id);
+        const second = holdCreates(fake);
+        const interrupted = yield* runDueFor(owner.userId).pipe(Effect.forkChild);
+        yield* second.entered;
+        assert.strictEqual(creates(), 2);
+        assert.isNotNull((yield* taskRow(created.body.id))!.claim);
+        yield* Fiber.interrupt(interrupted);
+        second.open();
+        const released = yield* taskRow(created.body.id);
+        assert.isNull(released!.claim);
+        assert.isNull(released!.claimed_until);
       }),
     );
 
@@ -787,8 +1158,13 @@ describe("scheduled tasks", () => {
             schedule: { type: "once", runAt: isoOf((yield* Clock.currentTimeMillis) + 3_600_000) },
           }),
         );
+        assert.strictEqual(
+          (yield* request(owner.token, "POST", `/scheduled-tasks/${once.body.id}/run`)).status,
+          200,
+        );
+        assert.isDefined(yield* taskRow(once.body.id), "running a one-time task early keeps it");
         yield* makeDue(once.body.id);
-        yield* Runner.runDue();
+        yield* runDueFor(owner.userId);
         assert.isUndefined(yield* taskRow(once.body.id));
       }),
     );

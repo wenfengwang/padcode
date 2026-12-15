@@ -27,6 +27,9 @@ export function decrypt(key: Uint8Array, sealed: Uint8Array, aad: string): strin
   return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString("utf8");
 }
 
+export const hmacSha256 = (key: Uint8Array, value: string) =>
+  NodeCrypto.createHmac("sha256", key).update(value, "utf8").digest();
+
 export const deriveKey = (secret: Uint8Array, purpose: string) =>
   Buffer.from(NodeCrypto.hkdfSync("sha256", secret, Buffer.alloc(0), purpose, 32));
 

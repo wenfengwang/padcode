@@ -14,6 +14,7 @@ import type {
   ScheduledTaskInput,
   ScheduledTaskList,
   ScheduledTaskNewSession,
+  ScheduledTaskRun,
 } from "@t3tools/padcode-api/contract/scheduledTasks";
 import * as Cause from "effect/Cause";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
@@ -130,6 +131,7 @@ export interface ScheduledTaskCommand<I> {
 /** One subscriber of the app's `/events` stream, reduced to scheduled-task changes. */
 export interface ScheduledTasksEventsListener {
   readonly onChange: (list: ScheduledTaskList) => void;
+  readonly onRun: (run: ScheduledTaskRun) => void;
   readonly onLoad: () => void;
 }
 
@@ -150,8 +152,8 @@ export function createPadcodeScheduledTasks(input: {
   readonly label: string;
   readonly request: PadcodeApiRequest;
   readonly subscribe: (listener: ScheduledTasksEventsListener) => () => void;
-  /** The create fields a new thread of the agent needs beyond its config. */
-  readonly newSession: (agentId: string) => Pick<ScheduledTaskNewSession, "harness">;
+  /** The create fields a new thread of the agent needs beyond its config; null until known. */
+  readonly newSession: (agentId: string) => Pick<ScheduledTaskNewSession, "harness"> | null;
 }) {
   const { registry, request } = input;
   const listAtom = Atom.make<AsyncResult.AsyncResult<ScheduledTaskList, Error>>(
@@ -210,12 +212,18 @@ export function createPadcodeScheduledTasks(input: {
         failed<ScheduledTaskView>(resolve(msg("This task no longer exists."))),
       );
     }
+    const newSession = input.newSession(target.environmentId);
+    if (newSession === null) {
+      return Promise.resolve(
+        failed<ScheduledTaskView>(resolve(msg("Your agents are still loading. Try again."))),
+      );
+    }
     const body = scheduledTaskInput(
       target.input,
       {
         agentId: target.environmentId,
         current: existing,
-        newSession: input.newSession(target.environmentId),
+        newSession,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       },
       resolve,
@@ -283,6 +291,14 @@ export function createPadcodeScheduledTasks(input: {
       onChange: (list) => {
         loading += 1;
         apply(list);
+      },
+      onRun: (run) => {
+        const list = current();
+        if (list === null) return;
+        apply({
+          ...list,
+          tasks: list.tasks.map((task) => (task.id === run.id ? { ...task, ...run } : task)),
+        });
       },
       onLoad: load,
     });
