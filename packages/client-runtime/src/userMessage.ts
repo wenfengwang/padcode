@@ -14,7 +14,6 @@ import {
   replaceComposerContextReferences,
 } from "@t3tools/shared/composerContextReferences";
 import { filePreviewKind } from "@t3tools/shared/filePreview";
-import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 import { msg } from "gt-i18n";
 
@@ -41,7 +40,6 @@ export function resolveUserMessageFileCards(message: {
   const files = message.attachments.filter(
     (attachment): attachment is ChatFileAttachment =>
       attachment.type === "file" &&
-      imageMimeType(attachment) === null &&
       videoMimeType(attachment) === null &&
       filePreviewKind(attachment) !== "audio",
   );

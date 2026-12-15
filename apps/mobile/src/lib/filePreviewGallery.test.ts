@@ -68,6 +68,24 @@ describe("image preview groups", () => {
     },
   );
 
+  it("leaves a sent file of an image type out of the message's images", () => {
+    const gallery = messageImageGallery(
+      {
+        text: "",
+        attachments: [
+          { type: "file", id: "scan", name: "scan.png", mimeType: "image/png", sizeBytes: 3 },
+          { type: "image", id: "shot", name: "shot.png", mimeType: "image/png", sizeBytes: 3 },
+        ],
+      },
+      {
+        environmentId: EnvironmentId.make("test"),
+        threadId: ThreadId.make("thread"),
+        workspaceRoot: null,
+      },
+    );
+    expect(gallery.map((item) => item.name)).toEqual(["shot.png"]);
+  });
+
   it("gives every remote image page its own media actions", () => {
     const environmentId = EnvironmentId.make("test");
     const ids = ["a", "b"];

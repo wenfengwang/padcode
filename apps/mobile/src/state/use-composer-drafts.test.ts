@@ -9,6 +9,7 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
+  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   ProviderInstanceId,
   RuntimeRequestId,
   ThreadId,
@@ -882,6 +883,20 @@ describe("mobile composer drafts", () => {
       expect(getComposerDraftSnapshot(textKey).text).toBe(
         "Look at ![photo.png](t3-context://v1/image/photo) ",
       );
+    });
+
+    it("chips a picture too large to send as an image as the file it is sent as", () => {
+      const key = "environment-1:large-picture-draft";
+      const large = {
+        ...pickedImage,
+        id: "large",
+        name: "large.jpg",
+        sizeBytes: PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1,
+      };
+      expect(appendComposerDraftAttachments(key, [large], options)).toBe(0);
+      const draft = getComposerDraftSnapshot(key);
+      expect(draft.text).toBe("[large.jpg](t3-context://v1/file/large) ");
+      expect(draft.context?.records).toMatchObject([{ kind: "file", attachmentId: "large" }]);
     });
 
     it("treats a prompt holding only chips as empty and leaves its selected chip in place", () => {

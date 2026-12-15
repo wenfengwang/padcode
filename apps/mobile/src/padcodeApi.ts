@@ -283,13 +283,17 @@ export function queuedAttachmentUrl(sessionId: string, messageId: string, index:
   return padcodeApiUrl(queuedAttachmentPath(sessionId, messageId, index));
 }
 
+/** A queued attachment's bytes and the type it was queued with. */
 export async function fetchQueuedAttachment(
   sessionId: string,
   messageId: string,
   index: number,
-): Promise<Uint8Array> {
+): Promise<{ readonly data: Uint8Array; readonly mediaType: string }> {
   const response = await respond(queuedAttachmentPath(sessionId, messageId, index));
-  return new Uint8Array(await response.arrayBuffer());
+  return {
+    data: new Uint8Array(await response.arrayBuffer()),
+    mediaType: response.headers.get("content-type") ?? "",
+  };
 }
 
 export function fetchVoiceConfig(): Promise<VoiceConfig> {

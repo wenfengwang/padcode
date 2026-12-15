@@ -126,7 +126,7 @@ export async function resumeFollowUpQueue(
   return applied(await resumeQueue(sessionId, options));
 }
 
-/** The kept attachments of an edit, read back from the server so the save can send them again. */
+/** The kept attachments of an edit, read back from the server as they were queued. */
 export function readQueuedEditAttachments(
   sessionId: string,
   messageId: string,
@@ -135,8 +135,7 @@ export function readQueuedEditAttachments(
   return Promise.all(
     attachments.map(async (attachment) => ({
       name: attachment.name,
-      mediaType: attachment.mimeType,
-      data: await fetchQueuedAttachment(sessionId, messageId, queuedAttachmentIndex(attachment.id)),
+      ...(await fetchQueuedAttachment(sessionId, messageId, queuedAttachmentIndex(attachment.id))),
     })),
   );
 }

@@ -50,6 +50,32 @@ describe("sentChatAttachment", () => {
     ).toMatchObject({ type: "image", mimeType: "image/png" });
   });
 
+  it("lets a chip keep an attachment a file but never make one an image", () => {
+    const [svg, html, png] = attachmentRecords(
+      recordsOf(chip("image", "logo.svg"), chip("image", "page.html"), chip("file", "shot.png")),
+      [
+        { name: "logo.svg", size: 3 },
+        { name: "page.html", size: 3 },
+        { name: "shot.png", size: 3 },
+      ],
+    );
+    expect(
+      sentChatAttachment("a0", { name: "logo.svg", mediaType: "image/svg+xml", size: 3 }, svg),
+    ).toEqual({
+      type: "file",
+      id: "a0",
+      name: "logo.svg",
+      mimeType: "image/svg+xml",
+      sizeBytes: 3,
+    });
+    expect(
+      sentChatAttachment("a1", { name: "page.html", mediaType: "text/html", size: 3 }, html),
+    ).toMatchObject({ type: "file", mimeType: "text/html" });
+    expect(
+      sentChatAttachment("a2", { name: "shot.png", mediaType: "image/png", size: 3 }, png),
+    ).toMatchObject({ type: "file", mimeType: "image/png" });
+  });
+
   it("without a chip, types an attachment as its bytes and shows provider-readable images as images", () => {
     const shown = (name: string, mediaType: string) =>
       sentChatAttachment("a0", { name, mediaType, size: 0 }, undefined);
@@ -63,6 +89,14 @@ describe("sentChatAttachment", () => {
     expect(shown("shot.PNG", "IMAGE/PNG")).toMatchObject({ type: "image", mimeType: "image/png" });
     expect(shown("logo.svg", "image/svg+xml")).toMatchObject({ type: "file" });
     expect(shown("raw.dng", "image/x-adobe-dng")).toMatchObject({ type: "file" });
+    expect(shown("page.png.html", "application/octet-stream")).toMatchObject({
+      type: "file",
+      mimeType: "text/html",
+    });
+    expect(shown("shot.html.png", "application/octet-stream")).toMatchObject({
+      type: "image",
+      mimeType: "image/png",
+    });
     expect(shown("notes", "application/octet-stream")).toEqual({
       type: "file",
       id: "a0",

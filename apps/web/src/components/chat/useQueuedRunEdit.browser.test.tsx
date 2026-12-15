@@ -167,6 +167,10 @@ describe("useQueuedRunEdit", () => {
       metadata: { text: "edited" },
       files: [{ name: "a.png", data: image }],
     });
+    expect(mocks.fetchFollowUpAttachment).toHaveBeenCalledWith(THREAD.threadId, MESSAGE, {
+      index: 0,
+      name: "a.png",
+    });
     expect(setThreadError).toHaveBeenCalledWith(THREAD.threadId, null);
     expect(current().isEditing).toBe(false);
     expect(mocks.sendFollowUpNow).not.toHaveBeenCalled();

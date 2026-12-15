@@ -4,7 +4,7 @@ import { OrchestrationMessageContext } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { createRef, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 const api = vi.hoisted(() => ({
   sendFollowUpNow: vi.fn<(sessionId: string, messageId: string) => Promise<unknown>>(),
@@ -215,4 +215,24 @@ it("shows a queued attachment as the chip it was queued with and edits it as one
       ],
     }),
   );
+});
+
+it("offers to move a queued command to the front only when it carries no attachments", async () => {
+  const withFile = {
+    ...followUp("msg_c", "/review"),
+    attachments: [{ name: "notes.txt", mediaType: "text/plain", size: 3 }],
+  };
+  await using _screen = await render(
+    <QueuedRunsControl
+      {...baseProps}
+      followUps={{ ...followUps, messages: [followUp("msg_d", "/review"), withFile] }}
+    />,
+  );
+  const items = page.getByRole("listitem");
+  await userEvent.hover(items.nth(0).getByRole("button", { name: "Send now" }));
+  await expect
+    .element(page.getByText("Move this command to the front of the queue", { exact: true }))
+    .toBeVisible();
+  await userEvent.hover(items.nth(1).getByRole("button", { name: "Send now" }));
+  await expect.element(page.getByText("Send into the current turn", { exact: true })).toBeVisible();
 });

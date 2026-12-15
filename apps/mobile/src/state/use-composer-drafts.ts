@@ -37,7 +37,6 @@ import {
   sanitizeComposerContextLabel,
   replaceComposerContextReferences,
 } from "@t3tools/shared/composerContextReferences";
-import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 import { DraftComposerAttachmentSchema } from "../lib/composer-image-schema";
 import {
@@ -48,6 +47,7 @@ import {
   registerComposerAttachmentUnusedHandler,
   retainComposerAttachmentFileForPreview,
 } from "../lib/composerAttachmentPreviewRetention";
+import { isComposerImageAttachment } from "../lib/composerImageAttachment";
 import type { DraftComposerAttachment, FileBackedComposerAttachment } from "../lib/composerImages";
 import { SerializedAsyncQueue } from "../lib/serialized-async-queue";
 import { appAtomRegistry } from "./atom-registry";
@@ -617,10 +617,6 @@ export function resetComposerDraftsLoadState(): void {
   persistRetryNeeded = false;
 }
 
-function isImageDraftAttachment(attachment: DraftComposerAttachment): boolean {
-  return attachment.type === "image" || imageMimeType(attachment) !== null;
-}
-
 function attachmentContextRecord(
   attachment: DraftComposerAttachment,
   contextId = ComposerContextId.make(attachment.id),
@@ -634,8 +630,7 @@ function attachmentContextRecord(
     mimeType: attachment.mimeType,
     sizeBytes: attachment.sizeBytes,
   };
-  // Document pickers label images as files; promote the record so every client can open them as images.
-  return isImageDraftAttachment(attachment)
+  return isComposerImageAttachment(attachment)
     ? { ...common, kind: "image" as const }
     : {
         ...common,
@@ -660,12 +655,7 @@ function restoreMissingComposerFileReferences(
   let text = draft.text;
   let changed = false;
   for (const attachment of attachments) {
-    if (
-      attachment.type === "image" ||
-      imageMimeType(attachment) !== null ||
-      videoMimeType(attachment) !== null
-    )
-      continue;
+    if (isComposerImageAttachment(attachment) || videoMimeType(attachment) !== null) continue;
     let record = records.find(
       (candidate) =>
         candidate.kind === "file" &&
@@ -1484,7 +1474,7 @@ export function appendComposerDraftAttachments(
       replaceComposerContextReferences(existing.text, () => "").trim().length === 0;
     const needsReference = (attachment: DraftComposerAttachment) =>
       options?.appendReference === true &&
-      !(skipImageReferences && isImageDraftAttachment(attachment));
+      !(skipImageReferences && isComposerImageAttachment(attachment));
     const plan = (retained: ComposerDraft, allowReferences: boolean) => {
       const seen = [...retained.attachments];
       const unique = options?.restore

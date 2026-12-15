@@ -368,8 +368,8 @@ describe("composerStripAttachments", () => {
   });
 
   it("keeps oversized document-picked images visible while sending them as files", async () => {
-    const { composerStripAttachments, isComposerImageAttachment } =
-      await import("./composerImages");
+    const { composerStripAttachments } = await import("./composerImages");
+    const { isComposerImageAttachment } = await import("./composerImageAttachment");
     const oversizedImage = {
       ...video,
       id: "large-image",

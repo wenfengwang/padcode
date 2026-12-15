@@ -310,7 +310,6 @@ export function useQueuedRunEdit(input: {
           fetchFollowUpAttachment(edit.threadId, edit.messageId, {
             index: queuedAttachmentIndex(attachment.id),
             name: attachment.name,
-            mediaType: attachment.mimeType,
           }),
         ),
       );

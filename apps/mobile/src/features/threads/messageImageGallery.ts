@@ -1,5 +1,4 @@
 import type { ChatAttachment, EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { imageMimeType } from "@t3tools/shared/image";
 import type { FilePreviewItem } from "../../components/ui/FilePreviewModal.types";
 import { remoteAttachmentImageSource } from "../../lib/filePreviewGallery";
 import { markdownImageSources } from "../../lib/markdownImageSources";
@@ -15,7 +14,7 @@ export function messageImageGallery(
 ): FilePreviewItem[] {
   const images: FilePreviewItem[] = [];
   for (const attachment of message.attachments ?? []) {
-    if (attachment.type !== "image" && imageMimeType(attachment) === null) continue;
+    if (attachment.type !== "image") continue;
     images.push(
       remoteAttachmentImageSource(
         context.environmentId,
