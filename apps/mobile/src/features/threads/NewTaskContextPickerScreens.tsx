@@ -29,7 +29,9 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
+import { useAtomValue } from "@effect/atom-react";
 import { useAgentAccess } from "../../state/agentFiles";
+import { agentEntryAtom } from "../../state/agents";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsEnvironment } from "../../state/vcs";
 import { useRefreshBranchesOnFocus } from "./use-refresh-branches-on-focus";
@@ -64,12 +66,24 @@ function EnvironmentPickerRow(props: {
   const messages = useMessages();
   const [expanded, setExpanded] = useState(false);
   const { presentation } = useEnvironmentPresentation(props.environmentId);
-  const { diagnosis, state } = useConnectionDiagnosis(props.environmentId, presentation);
+  const agent = useAtomValue(agentEntryAtom(props.environmentId));
+  const connectionDiagnosis = useConnectionDiagnosis(props.environmentId, presentation);
+  const { state } = connectionDiagnosis;
+  const diagnosis = agent === null ? connectionDiagnosis.diagnosis : null;
   const { onReconnectEnvironment } = useRemoteConnections();
   const connection = presentation?.connection;
+  const sandboxState = agent?.agent.sandbox.state;
   const status =
-    diagnosis?.headline ??
-    (connection ? environmentStatusText({ ...connection, error: null }, messages) : gt`Offline`);
+    agent !== null
+      ? sandboxState === "awake"
+        ? gt`Awake`
+        : sandboxState === "sleeping"
+          ? gt`Sleeping`
+          : gt`Sandbox lost`
+      : (diagnosis?.headline ??
+        (connection
+          ? environmentStatusText({ ...connection, error: null }, messages)
+          : gt`Offline`));
   return (
     <View className={cn("bg-grouped-card", !props.isLast && "border-b border-border-subtle")}>
       <View className="flex-row items-center">

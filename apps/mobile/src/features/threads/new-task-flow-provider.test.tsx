@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   prepareTriage: vi.fn(),
   repositoryChoices: vi.fn(),
   refreshRepositoryChoices: vi.fn(),
+  workspaceEnvironments: vi.fn(),
   appActive: new Set<() => void>(),
 }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
@@ -81,7 +82,6 @@ vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => mocks.openScratch }));
 vi.mock("../triage/usePrepareTriage", () => ({ usePrepareTriage: () => mocks.prepareTriage }));
 vi.mock("../../state/use-remote-environment-registry", () => ({
-  useSavedRemoteConnections: () => ({ savedConnectionsById: {} }),
   useRemoteConnectionStatus: () => ({ connectedEnvironments: [] }),
   setPendingConnectionError: vi.fn(),
 }));
@@ -113,9 +113,8 @@ vi.mock("../../state/use-composer-drafts", () => ({
 vi.mock("../../state/project-has-threads", () => ({ useProjectHasThreads: () => false }));
 vi.mock("../../state/workspace", () => ({
   useConnectionsReady: () => true,
-  useWorkspaceEnvironments: () => [],
+  useWorkspaceEnvironments: mocks.workspaceEnvironments,
 }));
-vi.mock("../../state/shell", () => ({ useEnvironmentShellReadiness: () => ({}) }));
 vi.mock("../../lib/clock", () => ({ useNowMinuteMs: () => 0 }));
 vi.mock("../../lib/appState", () => ({
   subscribeAppActive: (onActive: () => void) => {
@@ -159,6 +158,10 @@ function setup() {
   const projects = [project("one", "a"), project("one", "b"), project("two", "b")];
   mocks.projects.mockReturnValue(projects);
   mocks.projectsReady.mockReturnValue(true);
+  mocks.workspaceEnvironments.mockReturnValue([
+    { environmentId: EnvironmentId.make("one"), environmentLabel: "Studio" },
+    { environmentId: EnvironmentId.make("two"), environmentLabel: "Laptop" },
+  ]);
   mocks.presentation.mockReturnValue({
     isReady: true,
     presentation: { connection: { phase: "connected", error: null } },
@@ -309,6 +312,15 @@ it("keeps the draft on a project the screen picks as it mounts", async () => {
     environmentId: "two",
     projectId: "b",
   });
+});
+
+it("offers each agent holding the workspace as a machine, by its machine label", async () => {
+  using screen = setup();
+  await screen.render(true, screen.projects[2]);
+  expect(screen.current.environments).toEqual([
+    { environmentId: "one", environmentLabel: "Studio" },
+    { environmentId: "two", environmentLabel: "Laptop" },
+  ]);
 });
 
 it("waits for the session lists before choosing for a draft on a folder not listed yet", async () => {

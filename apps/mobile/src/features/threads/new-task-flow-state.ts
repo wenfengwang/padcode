@@ -1,5 +1,3 @@
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
@@ -116,27 +114,14 @@ export function resolveRouteDraft(input: {
   };
 }
 
-/**
- * Whether the stamped environment may still deliver its project list. An
- * unknown, offline, or failed environment is settled, so a project it lacks
- * sends the route back to the picker. Mirrors `threadRouteIsHydrating`.
- */
+/** Whether the stamped agent may still deliver its project list; an unknown or answered one is settled. */
 export function stampedEnvironmentProjectsLoading(input: {
-  readonly connectionsReady: boolean;
-  readonly connectionState: EnvironmentConnectionPhase | null;
-  readonly shellCacheRead: boolean;
-  readonly shellStatus: EnvironmentShellStatus;
-  readonly shellHasError: boolean;
+  readonly agentsReady: boolean;
+  readonly listed: boolean;
+  readonly projectsReady: boolean;
 }): boolean {
-  if (input.shellHasError) return false;
-  if (!input.connectionsReady) return true;
-  if (input.connectionState === null) return false;
-  if (!input.shellCacheRead) return true;
-  // Only a first attempt is worth waiting out; a reconnecting environment's
-  // retries leave its shell synchronizing.
-  if (input.connectionState === "connecting") return true;
-  if (input.connectionState !== "connected") return false;
-  return input.shellStatus === "synchronizing" || input.shellStatus === "empty";
+  if (!input.agentsReady) return true;
+  return input.listed && !input.projectsReady;
 }
 
 interface NavigationRoutes {
