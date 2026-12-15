@@ -5928,6 +5928,8 @@
   "730483f0d07d3c11": "Inmatningsfältet är upptaget; försök igen när det är redo.",
   "271a3606de81e9f3": "Meddelanden från appar kräver en startad tråd.",
   "28846ef77c2a6f87": "Meddelandet skickades inte",
+  "8866178faf1a5007": "Meddelandet är inte bekräftat",
+  "5396e0cd4387b9b7": "Skicka igen för att försöka på nytt. Om det redan har kommit fram skickas det inte två gånger.",
   "a3bf0c85c10be78d": "Sidochattar kan inte starta sidochattar.",
   "809d0e3585ae77f9": "Subagenttrådar kan inte starta sidochattar.",
   "4744106a2102bcb9": "Agenttrådar har inga sidochattar än.",

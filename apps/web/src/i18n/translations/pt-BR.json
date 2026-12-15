@@ -5967,6 +5967,8 @@
   "730483f0d07d3c11": "O editor de mensagens está ocupado; tente novamente quando estiver pronto.",
   "271a3606de81e9f3": "Mensagens de apps precisam de uma thread iniciada.",
   "28846ef77c2a6f87": "Mensagem não enviada",
+  "8866178faf1a5007": "Mensagem não confirmada",
+  "5396e0cd4387b9b7": "Envie novamente para tentar de novo. Se ela já tiver chegado, não será enviada duas vezes.",
   "a3bf0c85c10be78d": "Chats paralelos não podem iniciar chats paralelos.",
   "809d0e3585ae77f9": "Threads de subagentes não podem iniciar chats paralelos.",
   "4744106a2102bcb9": "Threads de agentes ainda não têm chats paralelos.",

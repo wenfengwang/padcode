@@ -6027,6 +6027,8 @@
   "730483f0d07d3c11": "Das Eingabefeld ist beschäftigt; versuche es erneut, sobald es bereit ist.",
   "271a3606de81e9f3": "Nachrichten von Apps brauchen einen gestarteten Thread.",
   "28846ef77c2a6f87": "Nachricht nicht gesendet",
+  "8866178faf1a5007": "Nachricht nicht bestätigt",
+  "5396e0cd4387b9b7": "Sende erneut, um es noch einmal zu versuchen. Falls sie schon angekommen ist, wird sie nicht doppelt gesendet.",
   "a3bf0c85c10be78d": "Nebenchats können keine Nebenchats starten.",
   "809d0e3585ae77f9": "Subagenten-Threads können keine Nebenchats starten.",
   "4744106a2102bcb9": "Agenten-Threads haben noch keine Nebenchats.",

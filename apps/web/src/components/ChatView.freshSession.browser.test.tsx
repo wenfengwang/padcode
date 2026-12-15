@@ -215,6 +215,15 @@ it("Retry after a dropped /clear create replays the same create without reading 
   await using _app = app;
   await clearAndSend("ses_dropped", "Send it once");
   creates.settle!.reject(new PaddockConnectionError("dropped"));
+  await expect.element(page.getByText("Message not confirmed").first()).toBeVisible();
+  await expect
+    .element(
+      page
+        .getByText("Send again to retry. If it already went through, it won't be sent twice.")
+        .first(),
+    )
+    .toBeVisible();
+  await expect.element(page.getByText("Message not sent")).not.toBeInTheDocument();
 
   await userEvent.click(page.getByRole("button", { name: "Retry" }));
   await vi.waitFor(() => expect(creates.requests).toHaveLength(2));

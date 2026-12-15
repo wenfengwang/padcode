@@ -10,12 +10,15 @@ const harness = vi.hoisted(() => ({
   create: vi.fn<(request: Record<string, unknown>) => Promise<unknown>>(),
   dispatch: vi.fn(),
   shownThreadId: "ses_old",
+  pending: [] as unknown[],
 }));
 
 vi.mock("@paddockai/react", () => {
   const composer = {
     text: "",
-    pending: [],
+    get pending() {
+      return harness.pending;
+    },
     attachments: [],
     attachmentProblem: null,
     setText: () => {},
@@ -125,7 +128,7 @@ vi.mock("expo-file-system", () => ({
   Paths: { document: { uri: "file:///documents" } },
 }));
 
-import { alert } from "../components/ui/Dialog";
+import { alert, confirm } from "../components/ui/Dialog";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { appAtomRegistry } from "./atom-registry";
 import {
@@ -181,7 +184,9 @@ function setup() {
   harness.create.mockReset();
   harness.dispatch.mockReset();
   harness.shownThreadId = "ses_old";
+  harness.pending = [];
   vi.mocked(alert).mockReset();
+  vi.mocked(confirm).mockReset();
   setFreshSessionPending(threadKey, false);
   setComposerDraftText(threadKey, "");
 }
@@ -300,4 +305,33 @@ it("a /clear resend after leaving the thread keeps its message id, and a send wh
   expect(await out).toBe("msg_new");
   expect(isFreshSessionPending(threadKey)).toBe(false);
   expect(getComposerDraftSnapshot(threadKey).text).toBe("");
+});
+
+it("a failed send says whether Paddock refused it or its outcome is unknown", async () => {
+  setup();
+  const failed = (messageId: string, error: unknown) => ({
+    messageId,
+    text: "hello",
+    attachments: [],
+    metadata: null,
+    state: "failed",
+    error,
+  });
+  harness.pending = [
+    failed("msg_dropped", new PaddockConnectionError("dropped")),
+    failed(
+      "msg_refused",
+      new PaddockError({ status: 400, code: "invalid_request", message: "too long", reason: null }),
+    ),
+  ];
+  using _composerState = await renderComposerState();
+  expect(
+    vi.mocked(confirm).mock.calls.map(([options]) => [options.title, options.message]),
+  ).toEqual([
+    [
+      "Message not confirmed",
+      "Send again to retry. If it already went through, it won't be sent twice.",
+    ],
+    ["Message not sent", "too long"],
+  ]);
 });

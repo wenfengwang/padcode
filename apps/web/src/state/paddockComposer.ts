@@ -8,7 +8,10 @@ import {
 import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
+import {
+  PADDOCK_SEND_FAILURE_COPY,
+  paddockSendRefused,
+} from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockMessageView,
   paddockSendFailureMessage,
@@ -69,17 +72,26 @@ export function paddockSendRefusal(input: {
   return null;
 }
 
-/** Why a send to the agent failed, for its "Message not sent" toast. */
-export function paddockSendFailureText(
+/** The toast of a failed send to the agent: refused, or an outcome that is not known. */
+export function paddockSendFailureNotice(
   agentId: EnvironmentId,
   error: unknown,
   cwd: string,
-): string {
-  return (
-    reportSandboxWakeFailure(agentId, error) ??
-    paddockSendFailureMessage(error instanceof Error ? error : null, cwd) ??
-    m(msg("Failed to send message."))
-  );
+): { readonly title: string; readonly description: string } {
+  const wake = reportSandboxWakeFailure(agentId, error);
+  if (!paddockSendRefused(error)) {
+    return {
+      title: m(PADDOCK_SEND_FAILURE_COPY.unknownTitle),
+      description: wake ?? m(PADDOCK_SEND_FAILURE_COPY.unknownDescription),
+    };
+  }
+  return {
+    title: m(PADDOCK_SEND_FAILURE_COPY.refusedTitle),
+    description:
+      wake ??
+      paddockSendFailureMessage(error instanceof Error ? error : null, cwd) ??
+      m(msg("Failed to send message.")),
+  };
 }
 
 export function paddockPendingMessage(input: {
@@ -241,21 +253,18 @@ export function usePaddockPendingMessages(
       const { messageId } = input;
       if (input.state !== "failed" || failureToasts.current.has(messageId)) continue;
       if (restoredFirstSends.current.has(messageId)) continue;
-      const description = paddockSendFailureText(agentId, input.error, cwd);
+      const notice = paddockSendFailureNotice(agentId, input.error, cwd);
       if (targetKey !== null && paddockSendRefused(input.error)) {
         restoredFirstSends.current.add(messageId);
         takeFirstSendRestore(targetKey)?.();
         discard(messageId);
-        toastManager.add(
-          stackedThreadToast({ type: "error", title: m(msg("Message not sent")), description }),
-        );
+        toastManager.add(stackedThreadToast({ type: "error", ...notice }));
         continue;
       }
       const toastId = toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: m(msg("Message not sent")),
-          description,
+          ...notice,
           timeout: 0,
           actionProps: {
             children: m(msg("Retry")),

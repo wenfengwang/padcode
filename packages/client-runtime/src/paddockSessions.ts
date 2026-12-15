@@ -313,6 +313,18 @@ function paddockPullRequestLink(
   };
 }
 
+/**
+ * What every client shows for a failed send: refused, "Message not sent" over Paddock's reason; any
+ * other failure may have reached Paddock, so "Message not confirmed" and that a resend is safe.
+ */
+export const PADDOCK_SEND_FAILURE_COPY = {
+  refusedTitle: msg("Message not sent"),
+  unknownTitle: msg("Message not confirmed"),
+  unknownDescription: msg(
+    "Send again to retry. If it already went through, it won't be sent twice.",
+  ),
+};
+
 /** Whether Paddock certainly refused a send or create; any other failure may have reached it. */
 export function paddockSendRefused(error: unknown): boolean {
   return (

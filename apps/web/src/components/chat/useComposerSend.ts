@@ -12,7 +12,7 @@ import { prepareDraftWorktree } from "../../state/draftWorktree";
 import {
   holdPaddockFirstSend,
   paddockAttachmentProblemText,
-  paddockSendFailureText,
+  paddockSendFailureNotice,
   type PaddockSendRefusal,
 } from "../../state/paddockComposer";
 import { msg } from "gt-react";
@@ -927,8 +927,7 @@ export function useComposerSend(input: ComposerSendInput) {
           toastManager.add(
             stackedThreadToast({
               type: "error",
-              title: m(msg("Message not sent")),
-              description: paddockSendFailureText(environmentId, error, cwd),
+              ...paddockSendFailureNotice(environmentId, error, cwd),
             }),
           );
         },
@@ -936,8 +935,7 @@ export function useComposerSend(input: ComposerSendInput) {
           const toastId = toastManager.add(
             stackedThreadToast({
               type: "error",
-              title: m(msg("Message not sent")),
-              description: paddockSendFailureText(environmentId, error, cwd),
+              ...paddockSendFailureNotice(environmentId, error, cwd),
               timeout: 0,
               actionProps: {
                 children: m(msg("Retry")),
