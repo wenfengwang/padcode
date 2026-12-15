@@ -27,7 +27,8 @@ import { isTriagePrompt, replaceTriagePlaybookLink } from "@t3tools/shared/triag
 import * as Arr from "effect/Array";
 import { pipe } from "effect/Function";
 
-import { useAgentProjects, useAgentProjectsReady } from "../../state/projects";
+import { agentSessionsReadAtom } from "../../state/paddockSessions";
+import { useAgentProjects } from "../../state/projects";
 import { useServerConfigs, useThreadShells } from "../../state/entities";
 import type { TurnCommandMetadata } from "../../lib/commandMetadata";
 import type { DraftComposerAttachment } from "../../lib/composerImages";
@@ -107,7 +108,6 @@ import {
   readNewTaskFlowState,
   resolveRouteDraft,
   type RouteDraftResolution,
-  stampedEnvironmentProjectsLoading,
   updateNewTaskFlowState,
 } from "./new-task-flow-state";
 import { usePrepareTriage } from "../triage/usePrepareTriage";
@@ -117,7 +117,7 @@ import {
   type WorktreeRepositoryChoice,
   type WorktreeRepositorySelection,
 } from "@t3tools/client-runtime/state/thread-repositories";
-import { useConnectionsReady, useWorkspaceEnvironments } from "../../state/workspace";
+import { useWorkspaceEnvironments } from "../../state/workspace";
 
 type WorkspaceMode = "local" | "worktree";
 
@@ -272,19 +272,10 @@ export function NewTaskFlowProvider(
   const routeDraft = useComposerDraft(
     storedFlowState.draftKey === null ? (props.routeDraftId ?? null) : null,
   );
-  // Readiness of the environment the route's draft is stamped to; another
-  // environment's projects loading first says nothing about it.
-  const stampedEnvironmentId = routeDraft.project?.environmentId ?? null;
   const workspaceEnvironments = useWorkspaceEnvironments();
-  const agentsReady = useConnectionsReady();
-  const stampedProjectsReady = useAgentProjectsReady(stampedEnvironmentId);
-  const stampedEnvironmentLoading = stampedEnvironmentProjectsLoading({
-    agentsReady,
-    listed: workspaceEnvironments.some(
-      (environment) => environment.environmentId === stampedEnvironmentId,
-    ),
-    projectsReady: stampedProjectsReady,
-  });
+  const stampedEnvironmentLoading = !useAtomValue(
+    agentSessionsReadAtom(routeDraft.project?.environmentId ?? null),
+  );
   const resolveRoute = (
     flow: NewTaskFlowState,
     loaded: boolean,
@@ -327,7 +318,7 @@ export function NewTaskFlowProvider(
   // A draft's project stamp is the selection: picking a project writes it, and uploads and
   // the send read it, so the screen cannot show one project while the draft holds another.
   const draftStamp = useComposerDraft(activeDraftKey).project;
-  const projectsReady = useAgentProjectsReady(draftStamp?.environmentId ?? null);
+  const projectsReady = useAtomValue(agentSessionsReadAtom(draftStamp?.environmentId ?? null));
   const stampedProject =
     draftStamp === undefined
       ? undefined

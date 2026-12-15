@@ -147,7 +147,6 @@ import {
 import {
   readEnvironmentSupportsAutoSettleOptOut,
   readThreadShell,
-  useAllEnvironmentProjectSnapshotsReady,
   useDelegatedUnderParent,
   useProjects,
   useQuietThreadShells,
@@ -160,7 +159,12 @@ import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/older
 import { useThreadSearch } from "../state/queries";
 import { useAtomCommand } from "../state/use-atom-command";
 import { paddockThreadCommands, paddockTitleRegeneration } from "../state/paddockThreadCommands";
-import { agentSessionsAtom, agentSessionsFailedAtom } from "../state/paddockSessions";
+import {
+  agentSessionsAtom,
+  agentSessionsFailedAtom,
+  allAgentSessionsReadAtom,
+} from "../state/paddockSessions";
+import { AgentSessionListFailures } from "./AgentSessionListFailures";
 import { agentEnvironmentIdsAtom } from "../state/agents";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
@@ -1063,7 +1067,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     { open: false, query: "" },
   );
   const projectScopeFilter = useComboboxFilter();
-  const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
+  const allProjectSnapshotsReady = useAtomValue(allAgentSessionsReadAtom);
   const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
   // Safari may click after Ctrl+click opens settings; suppress that selection until the picker reopens.
   const suppressNextScopeChangeRef = useRef(false);
@@ -3413,6 +3417,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
+          <AgentSessionListFailures />
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext

@@ -88,7 +88,6 @@ export function resolveRouteDraft(input: {
     readonly environmentId: EnvironmentId;
     readonly id: ProjectId;
   }>;
-  /** See `stampedEnvironmentProjectsLoading`. */
   readonly stampedEnvironmentLoading: boolean;
 }): RouteDraftResolution {
   const { routeDraftId, stamp } = input;
@@ -112,16 +111,6 @@ export function resolveRouteDraft(input: {
       draftKey: routeDraftId,
     },
   };
-}
-
-/** Whether the stamped agent may still deliver its project list; an unknown or answered one is settled. */
-export function stampedEnvironmentProjectsLoading(input: {
-  readonly agentsReady: boolean;
-  readonly listed: boolean;
-  readonly projectsReady: boolean;
-}): boolean {
-  if (!input.agentsReady) return true;
-  return input.listed && !input.projectsReady;
 }
 
 interface NavigationRoutes {

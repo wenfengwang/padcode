@@ -332,7 +332,7 @@ describe("agent workspace records", () => {
         registry.set(workspacesAtom, applyWorkspacesPatch(registry.get(workspacesAtom), patch));
       },
       sessionsAtom: () => Atom.make(sessions as ReadonlyArray<Session>),
-      sessionsPagedAtom: () => Atom.make(paged),
+      sessionsReadAtom: () => Atom.make(paged),
       deleteSession,
     });
     return { built, registry, saved, update, refreshAgents, deleteSession, workspacesAtom };
@@ -523,7 +523,7 @@ describe("agent workspace records", () => {
         throw new Error("offline");
       },
       sessionsAtom: () => Atom.make(null),
-      sessionsPagedAtom: () => Atom.make(true),
+      sessionsReadAtom: () => Atom.make(true),
       deleteSession: vi.fn(),
     });
     const result = await runAtomCommand(registry, failing.removeWorkspace, {

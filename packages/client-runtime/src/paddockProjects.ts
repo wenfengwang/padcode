@@ -393,7 +393,7 @@ export function createAgentProjectCommands(options: {
   readonly workspacesAtom: Atom.Atom<AgentWorkspaces>;
   readonly saveWorkspaces: (patch: WorkspacesPatch) => Promise<unknown>;
   readonly sessionsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlyArray<Session> | null>;
-  readonly sessionsPagedAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
+  readonly sessionsReadAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
   readonly deleteSession: (sessionId: string) => Promise<unknown>;
 }): {
   readonly addFolder: AtomCommand<
@@ -467,7 +467,7 @@ export function createAgentProjectCommands(options: {
         if (folder === AGENT_WORKSPACE_PATH) {
           return yield* refused("The agent's own workspace cannot be removed.");
         }
-        if (!registry.get(options.sessionsPagedAtom(environmentId))) {
+        if (!registry.get(options.sessionsReadAtom(environmentId))) {
           return yield* refused("The workspace's threads could not all be read yet.");
         }
         const sessions = folderSessions(registry, environmentId, folder);

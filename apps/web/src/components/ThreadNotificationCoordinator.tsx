@@ -29,8 +29,7 @@ import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings
 import { isWindowsPlatform } from "../lib/utils";
 import { agentEnvironmentIdsAtom } from "../state/agents";
 import { followUpQueuesAtom } from "../state/followUpQueue";
-import { agentSessionsPagedAtom } from "../state/paddockSessions";
-import { liveShellEnvironmentIdsAtom } from "../state/shell";
+import { agentSessionsReadAtom } from "../state/paddockSessions";
 import { environmentThreadShells } from "../state/threads";
 import {
   hasDesktopNotifications,
@@ -62,8 +61,7 @@ type ToastId = ReturnType<typeof toastManager.add>;
 
 const liveThreadsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): ReadonlyArray<OrchestrationV2ThreadShell> | null =>
-    get(liveShellEnvironmentIdsAtom).has(environmentId) &&
-    get(agentSessionsPagedAtom(environmentId))
+    get(agentSessionsReadAtom(environmentId))
       ? get(environmentThreadShells.environmentThreadsAtom(environmentId))
       : null,
   ).pipe(Atom.withLabel(`web-thread-notifications-live-threads:${environmentId}`)),

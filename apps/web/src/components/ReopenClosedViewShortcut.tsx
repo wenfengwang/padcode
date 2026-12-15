@@ -40,7 +40,7 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readProject, readThreadShell } from "../state/entities";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { agentListAtom } from "../state/agents";
-import { liveShellEnvironmentIdsAtom } from "../state/shell";
+import { readAgentIdsAtom } from "../state/paddockSessions";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import {
   buildDraftThreadRouteParams,
@@ -111,7 +111,7 @@ export function ReopenClosedViewShortcut() {
   /** Plans from live state, limited to the history this press started with. */
   const planReopen = (requested: ReadonlySet<string>) => {
     const agents = appAtomRegistry.get(agentListAtom);
-    const liveAgentIds = appAtomRegistry.get(liveShellEnvironmentIdsAtom);
+    const liveAgentIds = appAtomRegistry.get(readAgentIdsAtom);
     const drafts = useComposerDraftStore.getState();
     const panelsByThread = useRightPanelStore.getState().byThreadKey;
     const entries = useClosedViewStore

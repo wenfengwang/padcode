@@ -1,0 +1,362 @@
+import { PaddockClient, type Session, type SessionsUpdate } from "@paddockai/client";
+import { EnvironmentId } from "@t3tools/contracts";
+import { Atom, AtomRegistry } from "effect/reactivity";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+
+import type { EnvironmentListState } from "../state/connections.ts";
+import type { AgentEntry } from "./directory.ts";
+import { createAgentSessionLists } from "./sessionLists.ts";
+
+const PAGE = 50;
+const ONE = EnvironmentId.make("agt_one");
+const TWO = EnvironmentId.make("agt_two");
+
+function session(index: number): Session {
+  return {
+    id: `ses_${String(100_000 - index)}`,
+    createdAt: String(100_000 - index).padStart(7, "0"),
+    summary: {},
+  } as unknown as Session;
+}
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+function fakeWatch() {
+  let pending: {
+    resolve: (result: IteratorResult<SessionsUpdate>) => void;
+    reject: (error: unknown) => void;
+  } | null = null;
+  const queued: Array<() => Promise<IteratorResult<SessionsUpdate>>> = [];
+  const take = () => {
+    const next = queued.shift();
+    return next === undefined
+      ? new Promise<IteratorResult<SessionsUpdate>>((resolve, reject) => {
+          pending = { resolve, reject };
+        })
+      : next();
+  };
+  const deliver = (next: () => Promise<IteratorResult<SessionsUpdate>>) => {
+    const waiting = pending;
+    pending = null;
+    if (waiting === null) queued.push(next);
+    else next().then(waiting.resolve, waiting.reject);
+  };
+  return {
+    reconnects: 0,
+    push(update: SessionsUpdate) {
+      deliver(async () => ({ value: update, done: false }));
+    },
+    stop(error: Error) {
+      deliver(async () => {
+        throw error;
+      });
+    },
+    subscription() {
+      const watch = this;
+      return {
+        close: () => undefined,
+        reconnect: () => {
+          watch.reconnects += 1;
+        },
+        [Symbol.asyncIterator]: () => ({ next: take }),
+      };
+    },
+  };
+}
+
+function fakeAgent(pages: number) {
+  const all = Array.from({ length: pages * PAGE }, (_, index) => session(index));
+  return {
+    all,
+    reads: [] as Array<string>,
+    follows: 0,
+    failOnce: new Map<string, Error>(),
+    hold: new Map<string, Promise<void>>(),
+    watches: [] as Array<ReturnType<typeof fakeWatch>>,
+    async list(cursor: string | null | undefined) {
+      const key = cursor ?? "first";
+      this.reads.push(key);
+      const failure = this.failOnce.get(key);
+      if (failure !== undefined) {
+        this.failOnce.delete(key);
+        throw failure;
+      }
+      const held = this.hold.get(key);
+      if (held !== undefined) {
+        this.hold.delete(key);
+        await held;
+      }
+      const start = cursor ? Number(cursor) : 0;
+      const end = start + PAGE;
+      return {
+        data: this.all.slice(start, end),
+        nextCursor: end < this.all.length ? String(end) : null,
+        watchCursor: "w",
+      };
+    },
+    watch() {
+      const watch = fakeWatch();
+      this.watches.push(watch);
+      return watch.subscription();
+    },
+  };
+}
+
+function harness(agents: Record<string, ReturnType<typeof fakeAgent>>) {
+  const real = new PaddockClient({
+    baseUrl: "http://paddock.invalid",
+    token: async () => ({ token: "t", expiresAt: "2099-01-01T00:00:00.000Z" }) as never,
+  });
+  const client = {
+    agent: (id: string) => {
+      const fake = agents[id]!;
+      const handle = real.agent(id);
+      const follow = handle.sessions.follow.bind(handle.sessions);
+      Object.assign(handle.sessions, {
+        list: ({ cursor }: { readonly cursor?: string | null }) => fake.list(cursor),
+        watch: () => fake.watch(),
+        follow: (params: Parameters<typeof follow>[0]) => {
+          fake.follows += 1;
+          return follow(params);
+        },
+      });
+      return handle;
+    },
+  } as unknown as PaddockClient;
+  const agentListAtom = Atom.make<EnvironmentListState>({ isReady: false, entries: new Map() });
+  const agentEntryAtom = Atom.family((id: EnvironmentId) =>
+    Atom.make({ displayName: `Agent ${id}` } as AgentEntry | null),
+  );
+  const seen: Array<ReadonlyArray<Session>> = [];
+  const lists = createAgentSessionLists({
+    client: () => client,
+    directory: { agentListAtom, agentEntryAtom },
+    onSessions: (_registry, sessions) => seen.push(sessions),
+    label: "test",
+  });
+  const registry = AtomRegistry.make();
+  const listAgents = (...ids: ReadonlyArray<EnvironmentId>) =>
+    registry.set(agentListAtom, {
+      isReady: true,
+      entries: new Map(ids.map((id) => [id, { enabled: true }])),
+    });
+  return { lists, registry, listAgents, seen };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("agent session lists", () => {
+  it("reads every page in turn and only then counts as read", async () => {
+    const one = fakeAgent(5);
+    const h = harness({ [ONE]: one });
+    h.listAgents(ONE);
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe(false);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("read"),
+    );
+    expect(h.registry.get(h.lists.agentSessionsAtom(ONE))).toHaveLength(5 * PAGE);
+    expect(one.reads).toEqual(["first", "50", "100", "150", "200"]);
+    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe(true);
+    expect(h.registry.get(h.lists.allAgentSessionsReadAtom)).toBe(true);
+    expect(h.seen.at(-1)).toHaveLength(5 * PAGE);
+    unmount();
+  });
+
+  it("answers for null, an unread directory and an agent that is not listed", () => {
+    const h = harness({});
+    expect(h.registry.get(h.lists.agentSessionsReadAtom(null))).toBe(false);
+    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe(false);
+    expect(h.registry.get(h.lists.allAgentSessionsReadAtom)).toBe(false);
+    h.listAgents();
+    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe(true);
+    expect(h.registry.get(h.lists.allAgentSessionsReadAtom)).toBe(true);
+    expect(h.registry.get(h.lists.agentSessionListsAnsweredAtom)).toBe(true);
+  });
+
+  it("stays failed through the retry of a failed page, then reads on from its cursor", async () => {
+    vi.useFakeTimers();
+    const one = fakeAgent(4);
+    one.failOnce.set("100", new Error("page 3 failed"));
+    const h = harness({ [ONE]: one });
+    h.listAgents(ONE);
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read).toEqual({
+        state: "failed",
+        error: "page 3 failed",
+      }),
+    );
+    expect(h.registry.get(h.lists.agentSessionsAtom(ONE))).toHaveLength(2 * PAGE);
+    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe(false);
+    expect(h.registry.get(h.lists.failedAgentSessionListsAtom)).toEqual([
+      { environmentId: ONE, agentName: `Agent ${ONE}`, error: "page 3 failed" },
+    ]);
+
+    const retried = deferred();
+    one.hold.set("100", retried.promise);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(one.reads.at(-1)).toBe("100");
+    expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("failed");
+
+    retried.resolve();
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("read"),
+    );
+    expect(one.reads).toEqual(["first", "50", "100", "100", "150"]);
+    expect(h.registry.get(h.lists.agentSessionsAtom(ONE))).toHaveLength(4 * PAGE);
+    expect(h.registry.get(h.lists.failedAgentSessionListsAtom)).toEqual([]);
+    unmount();
+  });
+
+  it("reads the list again from its first page when the watch stops while a page is read", async () => {
+    vi.useFakeTimers();
+    const one = fakeAgent(4);
+    const third = deferred();
+    one.hold.set("100", third.promise);
+    const h = harness({ [ONE]: one });
+    h.listAgents(ONE);
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    await vi.waitFor(() => expect(one.reads).toEqual(["first", "50", "100"]));
+
+    one.watches[0]!.stop(new Error("watch lost"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("reading");
+    third.resolve();
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read).toEqual({
+        state: "failed",
+        error: "watch lost",
+      }),
+    );
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("read"),
+    );
+    expect(one.reads.slice(3)).toEqual(["first", "50", "100", "150"]);
+    expect(h.registry.get(h.lists.agentSessionsAtom(ONE))).toHaveLength(4 * PAGE);
+    unmount();
+  });
+
+  it("fails a read list whose watch stops, with no sessions lost from view", async () => {
+    vi.useFakeTimers();
+    const one = fakeAgent(2);
+    const h = harness({ [ONE]: one });
+    h.listAgents(ONE);
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("read"),
+    );
+    one.watches[0]!.stop(new Error("watch lost"));
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.failedAgentSessionListsAtom)).toEqual([
+        { environmentId: ONE, agentName: `Agent ${ONE}`, error: "watch lost" },
+      ]),
+    );
+    expect(h.registry.get(h.lists.agentSessionsAtom(ONE))).toHaveLength(2 * PAGE);
+    expect(h.registry.get(h.lists.readAgentIdsAtom).has(ONE)).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.waitFor(() => expect(h.registry.get(h.lists.readAgentIdsAtom).has(ONE)).toBe(true));
+    unmount();
+  });
+
+  it("keeps a first page that failed as no sessions, and reads it on retry", async () => {
+    vi.useFakeTimers();
+    const one = fakeAgent(1);
+    one.failOnce.set("first", new Error("unavailable"));
+    const h = harness({ [ONE]: one });
+    h.listAgents(ONE);
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(ONE))).toEqual({
+        sessions: null,
+        read: { state: "failed", error: "unavailable" },
+      }),
+    );
+    expect(h.registry.get(h.lists.agentSessionListsAnsweredAtom)).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("read"),
+    );
+    unmount();
+  });
+
+  it("retries a failed list at once on reconnect, and only resumes the watch of a read one", async () => {
+    const one = fakeAgent(2);
+    const two = fakeAgent(2);
+    two.failOnce.set("50", new Error("page 2 failed"));
+    const h = harness({ [ONE]: one, [TWO]: two });
+    h.listAgents(ONE, TWO);
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    await vi.waitFor(() => {
+      expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("read");
+      expect(h.registry.get(h.lists.agentSessionListAtom(TWO)).read.state).toBe("failed");
+    });
+    const reads = one.reads.length;
+    h.lists.reconnectAgentSessionLists();
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(TWO)).read.state).toBe("read"),
+    );
+    expect(one.reads).toHaveLength(reads);
+    expect(one.watches[0]!.reconnects).toBe(1);
+    unmount();
+  });
+
+  it("opens a list per agent without reopening the others, and resets the lists it closes", async () => {
+    const one = fakeAgent(1);
+    const two = fakeAgent(1);
+    const h = harness({ [ONE]: one, [TWO]: two });
+    h.listAgents(ONE);
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    await vi.waitFor(() => expect(h.registry.get(h.lists.allAgentSessionsReadAtom)).toBe(true));
+
+    h.listAgents(ONE, TWO);
+    expect(h.registry.get(h.lists.allAgentSessionsReadAtom)).toBe(false);
+    await vi.waitFor(() => expect(h.registry.get(h.lists.allAgentSessionsReadAtom)).toBe(true));
+    expect(one.follows).toBe(1);
+    expect(two.follows).toBe(1);
+
+    h.listAgents(TWO);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(ONE))).toEqual({
+        sessions: null,
+        read: { state: "reading" },
+      }),
+    );
+    expect(h.registry.get(h.lists.readAgentIdsAtom)).toEqual(new Set([TWO]));
+
+    unmount();
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(TWO)).sessions).toBeNull(),
+    );
+  });
+
+  it("keeps a read list read when the watch adds a session", async () => {
+    const one = fakeAgent(1);
+    const h = harness({ [ONE]: one });
+    h.listAgents(ONE);
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("read"),
+    );
+    one.watches[0]!.push({
+      kind: "session",
+      session: session(-1),
+      cursor: "w2",
+    } as unknown as SessionsUpdate);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionsAtom(ONE))).toHaveLength(PAGE + 1),
+    );
+    expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("read");
+    unmount();
+  });
+});

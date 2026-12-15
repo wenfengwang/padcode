@@ -45,14 +45,19 @@ const sources = await vi.hoisted(async () => {
   }
   const shellAtom = Atom.family((_id: string) => Atom.make<TestShell | null>(null));
   const environmentIdsAtom = Atom.make<ReadonlyArray<string>>([]);
+  const pagedAtom = Atom.family((_id: string) => Atom.make(true));
   return {
     shellAtom,
     environmentIdsAtom,
-    pagedAtom: Atom.family((_id: string) => Atom.make(true)),
+    pagedAtom,
     agentIdsAtom: Atom.make((get) => new Set(get(environmentIdsAtom))),
-    liveIdsAtom: Atom.make(
-      (get) =>
-        new Set(get(environmentIdsAtom).filter((id) => get(shellAtom(id))?.status === "live")),
+    readAtom: Atom.family((id: string) =>
+      Atom.make(
+        (get) =>
+          get(environmentIdsAtom).includes(id) &&
+          get(shellAtom(id))?.status === "live" &&
+          get(pagedAtom(id)),
+      ),
     ),
     threadsAtom: Atom.family((id: string) =>
       Atom.make((get) => {
@@ -64,17 +69,13 @@ const sources = await vi.hoisted(async () => {
     ),
   };
 });
-vi.mock(import("../state/shell"), async (original) => ({
-  ...(await original()),
-  liveShellEnvironmentIdsAtom: sources.liveIdsAtom as never,
-}));
 vi.mock(import("../state/agents"), async (original) => ({
   ...(await original()),
   agentEnvironmentIdsAtom: sources.agentIdsAtom as never,
 }));
 vi.mock(import("../state/paddockSessions"), async (original) => ({
   ...(await original()),
-  agentSessionsPagedAtom: sources.pagedAtom as never,
+  agentSessionsReadAtom: sources.readAtom as never,
 }));
 vi.mock(import("../state/threads"), async (original) => {
   const actual = await original();

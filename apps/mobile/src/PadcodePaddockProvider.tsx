@@ -10,7 +10,7 @@ import { startFollowUpQueueSync } from "./state/followUpQueue";
 import { usePadcodeAuth } from "./state/padcodeAuthState";
 import { paddockClientFor } from "./state/paddockClient";
 import { PaddockRecentSessions } from "./state/paddockRecentSessions";
-import { PaddockSessionsFeed } from "./state/paddockSessionsFeed";
+import { agentSessionListsAtom, reconnectAgentSessionLists } from "./state/paddockSessions";
 import { startReadStateSync } from "./state/readState";
 import { startUserSettingsSync } from "./state/userSettings";
 
@@ -38,24 +38,25 @@ function SignedInPaddockProvider({
 }) {
   const client = paddockClientFor(me, fetchAgentToken);
   useAtomMount(agentDirectoryAtom);
+  useAtomMount(agentSessionListsAtom);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the signed-in user's settings in step with the API and /events while the shell is mounted
   useEffect(() => startUserSettingsSync(me.userId), [me.userId]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's read state (unread markers) in step with the API and /events while the shell is mounted
   useEffect(() => startReadStateSync(), []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's follow-up queues in step with the API and /events while the shell is mounted
   useEffect(() => startFollowUpQueueSync(), []);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back in the foreground, the /events stream resumes from its cursor and the agent list is read again
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back in the foreground, the /events stream and the session lists resume, and the agent list is read again
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") return;
       reconnectPadcodeEvents();
+      reconnectAgentSessionLists();
       refreshAgents();
     });
     return () => subscription.remove();
   }, []);
   return (
     <PaddockProvider client={client}>
-      <PaddockSessionsFeed />
       <PaddockRecentSessions userId={me.userId} />
       {children}
     </PaddockProvider>

@@ -19,7 +19,7 @@ import type { WorkspaceSelections } from "../../../persistence/mobile-preference
 import { appAtomRegistry } from "../../../state/atom-registry";
 import { agentListAtom } from "../../../state/agents";
 import { environmentPresentations } from "../../../state/presentation";
-import { agentShellSnapshotAtom } from "../../../state/paddockSessions";
+import { agentSessionsReadAtom } from "../../../state/paddockSessions";
 import { environmentThreadShells, startOpeningEnvironmentThread } from "../../../state/threads";
 import {
   rememberedSettingsPage,
@@ -107,13 +107,13 @@ function environmentRemoved(environmentId: string) {
 
 /**
  * A remembered chat is gone once its environment was removed, or once that environment's
- * snapshot has loaded without it. Before it loads there is nothing to contradict it.
+ * sessions are read in full without it. Before then there is nothing to contradict it.
  */
 export const workspaceSelectionCheck: WorkspaceSelectionCheck = {
   thread: (selection) => {
     if (environmentRemoved(selection.environmentId)) return false;
     const environmentId = selection.environmentId as EnvironmentId;
-    if (!appAtomRegistry.get(agentShellSnapshotAtom(environmentId))) return true;
+    if (!appAtomRegistry.get(agentSessionsReadAtom(environmentId))) return true;
     return appAtomRegistry
       .get(environmentThreadShells.environmentThreadIndexAtom(environmentId))
       .has(selection.threadId as ThreadId);

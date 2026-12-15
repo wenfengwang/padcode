@@ -40,7 +40,7 @@ import { isAgentAtom } from "../../state/agents";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { terminalEnvironment } from "../../state/terminal";
 import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
-import { agentSessionsAtom } from "../../state/paddockSessions";
+import { agentSessionsReadAtom } from "../../state/paddockSessions";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { uuidv4 } from "../../lib/uuid";
@@ -432,7 +432,7 @@ function ThreadTerminal(props: {
   const isAgentEnvironment = useAtomValue(isAgentAtom(routeEnvironmentId));
   const { selectedThreadCwd: workspaceRoot } = useSelectedThreadWorktree();
   const isEnvironmentReady = !accessPending;
-  const sessionsListed = useAtomValue(agentSessionsAtom(selectedThread.environmentId)) !== null;
+  const sessionsRead = useAtomValue(agentSessionsReadAtom(selectedThread.environmentId));
   // Any new positive value triggers capture, even on remount. Pass one only while pending and keep increasing it.
   const captureSequenceRef = useRef(0);
   const [captureRequest, setCaptureRequest] = useState(0);
@@ -832,7 +832,7 @@ function ThreadTerminal(props: {
     }
   };
 
-  if (!sessionsListed) {
+  if (workspaceRoot === null && !sessionsRead) {
     return <LoadingScreen message={gt`Opening terminal…`} />;
   }
 

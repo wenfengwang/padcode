@@ -17,15 +17,11 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/
 import { SidebarInset } from "../components/ui/sidebar";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
-import {
-  readProject,
-  useAllEnvironmentShellsBootstrapped,
-  useProjects,
-  useVisibleThreadShells,
-} from "../state/entities";
+import { readProject, useProjects, useVisibleThreadShells } from "../state/entities";
 import { SignInRequiredSurface } from "../components/auth/SignInRequiredSurface";
 import { isPadcodeApiError } from "../padcodeApi";
 import { agentDirectoryAtom } from "../state/agents";
+import { allAgentSessionsReadAtom } from "../state/paddockSessions";
 
 function ChatIndexRouteView() {
   const agentEnvironments = useAtomValue(agentDirectoryAtom);
@@ -47,7 +43,7 @@ function ChatIndexRouteView() {
 function IndexDraftLanding() {
   const projects = useProjects();
   const threads = useVisibleThreadShells();
-  const bootstrapped = useAllEnvironmentShellsBootstrapped();
+  const bootstrapped = useAtomValue(allAgentSessionsReadAtom);
   const handleNewThread = useNewThreadHandler();
   const router = useRouter();
   // Read at effect time; this page can stay mounted while the router is already navigating away.

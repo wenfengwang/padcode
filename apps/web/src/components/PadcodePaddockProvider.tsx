@@ -6,7 +6,7 @@ import type { Me } from "../padcodeApi";
 import { agentDirectoryAtom, fetchAgentToken } from "../state/agents";
 import { paddockClientFor } from "../state/paddockClient";
 import { PaddockRecentSessions } from "../state/paddockRecentSessions";
-import { PaddockSessionsFeed } from "../state/paddockSessions";
+import { agentSessionListsAtom } from "../state/paddockSessions";
 import { startFollowUpQueueSync } from "../state/followUpQueue";
 import { startReadStateSync } from "../state/readState";
 import { startUserSettingsSync } from "../state/userSettings";
@@ -21,6 +21,7 @@ export function PadcodePaddockProvider({
 }) {
   const [client] = useState(() => paddockClientFor(me, fetchAgentToken));
   useAtomMount(agentDirectoryAtom);
+  useAtomMount(agentSessionListsAtom);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the signed-in user's settings in step with the API and /events while the shell is mounted
   useEffect(() => {
     const stopSettings = startUserSettingsSync(me.userId);
@@ -36,7 +37,6 @@ export function PadcodePaddockProvider({
   useEffect(() => startFollowUpQueueSync(), []);
   return (
     <PaddockProvider client={client}>
-      <PaddockSessionsFeed />
       <PaddockRecentSessions />
       {children}
     </PaddockProvider>

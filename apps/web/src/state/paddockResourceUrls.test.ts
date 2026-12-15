@@ -3,7 +3,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { agentSessionsAtom } from "./paddockSessions";
+import { agentSessionListAtom } from "./paddockSessions";
 import { paddockResourceUrls } from "./paddockResourceUrls";
 
 const reads = vi.hoisted(() => [] as string[]);
@@ -29,9 +29,10 @@ vi.mock(import("./paddockClient"), async (original) => ({
 
 it("reads a thread's file under its session's cwd into a Blob URL typed by its extension", async () => {
   const agentId = EnvironmentId.make("agt_files");
-  appAtomRegistry.set(agentSessionsAtom(agentId), [
-    { id: "ses_1", cwd: "app" } as unknown as Session,
-  ]);
+  appAtomRegistry.set(agentSessionListAtom(agentId), {
+    sessions: [{ id: "ses_1", cwd: "app" } as unknown as Session],
+    read: { state: "read" },
+  });
   const lease = await paddockResourceUrls.open(agentId, {
     _tag: "media-file",
     threadId: ThreadId.make("ses_1"),

@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
@@ -15,8 +16,9 @@ import {
 } from "@t3tools/contracts";
 import { useEffect, useState } from "react";
 
-import { useAllEnvironmentShellsBootstrapped, useProjects } from "~/state/entities";
+import { useProjects } from "~/state/entities";
 import { useEnvironments } from "~/state/environments";
+import { agentSessionsReadAtom, allAgentSessionsReadAtom } from "~/state/paddockSessions";
 import {
   applyPullRequestOverrides,
   findProjectForRepository,
@@ -75,7 +77,6 @@ export function usePullRequestScope(
 ) {
   const { environments } = useEnvironments();
   const allProjects = useProjects();
-  const projectsKnown = useAllEnvironmentShellsBootstrapped();
   const capableEnvironments = environments
     .filter(
       (environment) => environment.serverConfig?.environment.capabilities.pullRequests === true,
@@ -84,6 +85,9 @@ export function usePullRequestScope(
   const scopedEnvironmentId =
     capableEnvironments.find((environment) => environment.environmentId === search.environmentId)
       ?.environmentId ?? null;
+  const scopedProjectsKnown = useAtomValue(agentSessionsReadAtom(scopedEnvironmentId));
+  const allProjectsKnown = useAtomValue(allAgentSessionsReadAtom);
+  const projectsKnown = scopedEnvironmentId === null ? allProjectsKnown : scopedProjectsKnown;
   const knownEnvironmentIds = new Set(environments.map((environment) => environment.environmentId));
   const environmentIds = capableEnvironments
     .filter(

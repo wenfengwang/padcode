@@ -5,9 +5,10 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { environmentCatalog } from "../connection/catalog";
 import { agentDirectoryAtom } from "./agents";
 import {
-  agentSessionsFirstErrorAtom,
+  agentSessionListFailureText,
+  agentSessionListsAnsweredAtom,
   agentSessionsListedAtom,
-  agentSessionsLoadedAtom,
+  failedAgentSessionListsAtom,
 } from "./paddockSessions";
 import {
   projectWorkspaceConnectionState,
@@ -40,15 +41,20 @@ const agentsErrorAtom = Atom.make((get): string | null => {
   return AsyncResult.isFailure(agents) ? String(Cause.squash(agents.cause)) : null;
 }).pipe(Atom.withLabel("mobile:workspace-agents-error"));
 
+export const sessionListFailureAtom = Atom.make((get): string | null => {
+  const [failure] = get(failedAgentSessionListsAtom);
+  return failure === undefined ? null : agentSessionListFailureText(failure);
+}).pipe(Atom.withLabel("mobile:workspace-session-list-failure"));
+
 const loadErrorAtom = Atom.make(
-  (get): string | null => get(agentsErrorAtom) ?? get(agentSessionsFirstErrorAtom),
+  (get): string | null => get(agentsErrorAtom) ?? get(sessionListFailureAtom),
 ).pipe(Atom.withLabel("mobile:workspace-load-error"));
 
 const sessionsUnreachableAtom = Atom.make(
   (get) =>
-    get(agentSessionsLoadedAtom) &&
+    get(agentSessionListsAnsweredAtom) &&
     !get(agentSessionsListedAtom) &&
-    get(agentSessionsFirstErrorAtom) !== null,
+    get(sessionListFailureAtom) !== null,
 ).pipe(Atom.withLabel("mobile:workspace-sessions-unreachable"));
 
 function withLoadError<S extends WorkspaceConnectionState>(
@@ -90,7 +96,7 @@ export function useConnectionsReady() {
 }
 
 export const workspaceStateAtom = Atom.make((get) => {
-  const sessionsLoaded = get(agentSessionsLoadedAtom);
+  const sessionsLoaded = get(agentSessionListsAnsweredAtom);
   const loadError = get(loadErrorAtom);
   const state = projectWorkspaceState({
     isReady: get(isReadyAtom),
