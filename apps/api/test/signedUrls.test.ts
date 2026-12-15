@@ -396,6 +396,15 @@ describe("signed agent file URLs", () => {
           { path: LOG, range: `bytes=65536-${size - 1}` },
         ]);
 
+        const fromWeb = yield* HttpClient.execute(
+          HttpClientRequest.get(new URL(body.url).pathname).pipe(
+            HttpClientRequest.setHeaders({ origin: "http://web.test", range: "bytes=0-9" }),
+          ),
+        );
+        assert.strictEqual(fromWeb.status, 206);
+        assert.strictEqual(fromWeb.headers["access-control-allow-origin"], "http://web.test");
+        assert.strictEqual(fromWeb.headers["access-control-expose-headers"], "content-range");
+
         const tail = yield* read(body.url, "bytes=-100000");
         assert.strictEqual(tail.status, 206);
         assert.strictEqual(
