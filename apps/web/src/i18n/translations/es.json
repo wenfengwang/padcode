@@ -8189,6 +8189,13 @@
   "e7948a6f2bea1555": "No se pudo deshacer el archivado",
   "99a1e8b0fadf39c2": "Este hilo es el único vinculado a este worktree:",
   "82c8341b89d7abbf": "¿Eliminar también el worktree?",
+  "c3c4324ee5c80e58": "Worktree conservado",
+  "64d19977d718ec41": [
+    "No se pudo comprobar si otros hilos usan ",
+    ["path"],
+    ", así que se ha conservado. ",
+    ["message"]
+  ],
   "e0cbb5c79ac6b295": "No se pudo eliminar el worktree",
   "172d26ad9ab3c6e3": ["No se pudo quitar ", ["path"], ". ", ["message"]],
   "397b79de870fa784": "Se fijó 1 hilo",

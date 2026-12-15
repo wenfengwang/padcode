@@ -8052,6 +8052,13 @@
   "e7948a6f2bea1555": "Failed to undo archive",
   "99a1e8b0fadf39c2": "This thread is the only one linked to this worktree:",
   "82c8341b89d7abbf": "Delete the worktree too?",
+  "c3c4324ee5c80e58": "Worktree kept",
+  "64d19977d718ec41": [
+    "Could not check whether other threads use ",
+    ["path"],
+    ", so it was kept. ",
+    ["message"]
+  ],
   "e0cbb5c79ac6b295": "Failed to delete worktree",
   "172d26ad9ab3c6e3": ["Could not remove ", ["path"], ". ", ["message"]],
   "397b79de870fa784": "Pinned 1 thread",

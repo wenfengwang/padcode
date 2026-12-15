@@ -8241,6 +8241,13 @@
   "e7948a6f2bea1555": "Échec de l’annulation de l’archivage",
   "99a1e8b0fadf39c2": "Ce fil est le seul lié à ce worktree :",
   "82c8341b89d7abbf": "Supprimer aussi le worktree ?",
+  "c3c4324ee5c80e58": "Worktree conservé",
+  "64d19977d718ec41": [
+    "Impossible de vérifier si d’autres fils utilisent ",
+    ["path"],
+    ", il a donc été conservé. ",
+    ["message"]
+  ],
   "e0cbb5c79ac6b295": "Échec de la suppression du worktree",
   "172d26ad9ab3c6e3": ["Impossible de supprimer ", ["path"], ". ", ["message"]],
   "397b79de870fa784": "1 fil épinglé",

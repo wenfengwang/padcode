@@ -9089,6 +9089,13 @@
   "e7948a6f2bea1555": "Nie udało się cofnąć archiwizacji",
   "99a1e8b0fadf39c2": "Ten wątek jest jedynym powiązanym z tym worktree:",
   "82c8341b89d7abbf": "Usunąć też worktree?",
+  "c3c4324ee5c80e58": "Worktree zachowany",
+  "64d19977d718ec41": [
+    "Nie udało się sprawdzić, czy inne wątki używają ",
+    ["path"],
+    ", więc został zachowany. ",
+    ["message"]
+  ],
   "e0cbb5c79ac6b295": "Nie udało się usunąć worktree",
   "172d26ad9ab3c6e3": ["Nie udało się usunąć ", ["path"], ". ", ["message"]],
   "397b79de870fa784": "Przypięto 1 wątek",

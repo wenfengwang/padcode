@@ -8253,6 +8253,13 @@
   "e7948a6f2bea1555": "Archivieren konnte nicht rückgängig gemacht werden",
   "99a1e8b0fadf39c2": "Dieser Thread ist als einziger mit diesem Worktree verknüpft:",
   "82c8341b89d7abbf": "Den Worktree auch löschen?",
+  "c3c4324ee5c80e58": "Worktree behalten",
+  "64d19977d718ec41": [
+    "Es konnte nicht geprüft werden, ob andere Threads ",
+    ["path"],
+    " verwenden, daher wurde er behalten. ",
+    ["message"]
+  ],
   "e0cbb5c79ac6b295": "Worktree konnte nicht gelöscht werden",
   "172d26ad9ab3c6e3": [["path"], " konnte nicht entfernt werden. ", ["message"]],
   "397b79de870fa784": "1 Thread angeheftet",

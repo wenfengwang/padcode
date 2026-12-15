@@ -8213,6 +8213,13 @@
   "e7948a6f2bea1555": "Falha ao desfazer o arquivamento",
   "99a1e8b0fadf39c2": "Esta conversa é a única vinculada a este worktree:",
   "82c8341b89d7abbf": "Excluir o worktree também?",
+  "c3c4324ee5c80e58": "Worktree mantido",
+  "64d19977d718ec41": [
+    "Não foi possível verificar se outros threads usam ",
+    ["path"],
+    ", então ele foi mantido. ",
+    ["message"]
+  ],
   "e0cbb5c79ac6b295": "Falha ao excluir o worktree",
   "172d26ad9ab3c6e3": ["Não foi possível remover ", ["path"], ". ", ["message"]],
   "397b79de870fa784": "1 thread fixada",

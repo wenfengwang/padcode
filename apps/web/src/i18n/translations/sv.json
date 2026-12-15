@@ -8146,6 +8146,13 @@
   "e7948a6f2bea1555": "Det gick inte att ångra arkiveringen",
   "99a1e8b0fadf39c2": "Den här tråden är den enda som är kopplad till detta worktree:",
   "82c8341b89d7abbf": "Ta bort worktree också?",
+  "c3c4324ee5c80e58": "Worktree behölls",
+  "64d19977d718ec41": [
+    "Det gick inte att kontrollera om andra trådar använder ",
+    ["path"],
+    ", så den behölls. ",
+    ["message"]
+  ],
   "e0cbb5c79ac6b295": "Det gick inte att ta bort worktree",
   "172d26ad9ab3c6e3": ["Det gick inte att ta bort ", ["path"], ". ", ["message"]],
   "397b79de870fa784": "Fäste 1 tråd",

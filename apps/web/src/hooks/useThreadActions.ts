@@ -17,9 +17,8 @@ import { useRouter } from "@tanstack/react-router";
 
 import { getFallbackThreadIdAfterDelete, pinOrderKeyBetween } from "../components/Sidebar.logic";
 import { useComposerDraftStore } from "../composerDraftStore";
-import { paddockOrphanedWorktree } from "@t3tools/client-runtime/paddock-sessions";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { agentSessionsAtom, agentSessionsPagedAtom } from "../state/paddockSessions";
+import { deletedThreadWorktree } from "../state/paddockSessions";
 import { environmentServerConfigsAtom } from "../state/server";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { projectEnvironment } from "../state/projects";
@@ -322,13 +321,11 @@ export function useThreadActions() {
             }),
           )
         : new Set<ThreadId>();
-    const orphanedWorktreePath =
-      thread === null || !appAtomRegistry.get(agentSessionsPagedAtom(target.environmentId))
-        ? null
-        : paddockOrphanedWorktree(
-            appAtomRegistry.get(agentSessionsAtom(target.environmentId)) ?? [],
-            target.threadId,
-          );
+    const worktree =
+      thread === null
+        ? { orphaned: null }
+        : await deletedThreadWorktree(target.environmentId, target.threadId);
+    const orphanedWorktreePath = "orphaned" in worktree ? worktree.orphaned : null;
     const displayWorktreePath =
       orphanedWorktreePath === null ? null : formatWorktreePathForDisplay(orphanedWorktreePath);
     const localApi = readLocalApi();
@@ -400,6 +397,19 @@ export function useThreadActions() {
               replace: true,
             })
           : router.navigate({ to: "/", replace: true }),
+      );
+    }
+    if ("unchecked" in worktree) {
+      const path = formatWorktreePathForDisplay(worktree.unchecked);
+      const message = thrownErrorMessage(worktree.error, m) ?? m(msg("An error occurred."));
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          title: m(msg("Worktree kept")),
+          description: m(
+            msg`Could not check whether other threads use ${{ path }}, so it was kept. ${{ message }}`,
+          ),
+        }),
       );
     }
     if (!shouldDeleteWorktree || orphanedWorktreePath === null || thread === null) {
