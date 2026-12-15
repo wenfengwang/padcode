@@ -338,14 +338,9 @@ function GuestThread({ share }: { readonly share: GuestShare }) {
         fileName: file.name,
         mimeType: file.mimeType,
       })
+      .then((url) => (url === null ? undefined : saveAsFile(url, file.name)))
       .then(
-        (url) => {
-          if (url === null) return;
-          const anchor = document.createElement("a");
-          anchor.href = url;
-          anchor.download = file.name;
-          anchor.click();
-        },
+        () => undefined,
         (error: unknown) =>
           toastManager.add({
             type: "error",
@@ -418,10 +413,24 @@ const BUBBLE =
   "flex min-w-0 max-w-[80%] flex-col gap-2 rounded-2xl p-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]";
 
 const openInNewTab = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
-/** Guests have no image viewer; the browser shows the picture in its own tab. */
+
+/** Saves bytes this page holds without ever rendering them at the app's origin. */
+async function saveAsFile(url: string, name: string) {
+  const blob = await (await fetch(url)).blob();
+  const saved = URL.createObjectURL(new Blob([blob], { type: "application/octet-stream" }));
+  const anchor = document.createElement("a");
+  anchor.href = saved;
+  anchor.download = name;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(saved), 60_000);
+}
+
+/** Guests have no image viewer: a web image opens in its own tab, bytes held here are saved. */
 const openExpandedImage = (preview: ExpandedImagePreview) => {
-  const src = preview.images[preview.index]?.src;
-  if (src) openInNewTab(src);
+  const image = preview.images[preview.index];
+  if (!image?.src) return;
+  if (/^https?:/i.test(image.src)) openInNewTab(image.src);
+  else void saveAsFile(image.src, image.name);
 };
 
 /** A guest message the owner has not sent yet, or chose not to send. */
