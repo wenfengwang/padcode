@@ -2,11 +2,8 @@ import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useParams } from "@tanstack/react-router";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import {
-  getAddProjectInitialQuery,
-  getCloneDestinationPath,
-  getCloneDirectoryPath,
-} from "@t3tools/client-runtime/operations/projects";
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
+import { agentCloneFolder } from "@t3tools/client-runtime/paddock-workspace-commands";
 import { resolvePastedPath } from "@t3tools/shared/path";
 import {
   type EnvironmentId,
@@ -37,10 +34,8 @@ import {
 } from "../lib/addProjectToMachine";
 import { formatBytes } from "../lib/formatBytes";
 import { seedDraftModelSelection } from "../lib/seedDraftModelSelection";
-import { newProjectId } from "../lib/utils";
 import { readProject, subscribeProject, useProject } from "../state/entities";
 import { useEnvironments } from "../state/environments";
-import { holdProjectCloneToasts, silenceProjectCloneToasts } from "../state/projectClones";
 import { projectEnvironment } from "../state/projects";
 import { useDebouncedValue } from "../state/queries";
 import { useEnvironmentQuery } from "../state/query";
@@ -126,14 +121,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
   const remoteUrl =
     (protocol === "ssh" ? sshUrl : protocol === "https" ? httpsUrl : null) ?? sourceUrl;
 
-  const targetEnvironment = environments.find((env) => env.environmentId === target?.environmentId);
-  const defaultPath = getCloneDestinationPath(
-    getAddProjectInitialQuery(targetEnvironment?.serverConfig?.settings.addProjectBaseDirectory),
-    getCloneDirectoryPath(
-      sourceUrl,
-      targetEnvironment?.serverConfig?.settings.ghqCloneLayout === true,
-    ),
-  );
+  const defaultPath = agentCloneFolder(sourceUrl) ?? `${AGENT_WORKSPACE_PATH}/`;
   const [pathOverride, setPathOverride] = useState<string | null>(null);
   const destinationPath = pathOverride ?? defaultPath;
 
@@ -229,11 +217,6 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
     }
     setSubmitting(true);
     setError(null);
-    const requestedId = newProjectId();
-    // The clone list can arrive before the start reply.
-    const releaseToastHold = holdProjectCloneToasts(
-      scopeProjectRef(target.environmentId, requestedId),
-    );
     try {
       const projectId = await addProjectToMachine(
         {
@@ -243,8 +226,6 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
             project.workspaceRoot,
           ),
           target: { environmentId: target.environmentId, label: target.label },
-          projectId: requestedId,
-          title: project.title,
           remoteUrl,
           destinationPath: destinationPath.trim(),
           files: [...selectedFiles.keys()],
@@ -255,16 +236,12 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
         const targetRef = scopeProjectRef(target.environmentId, projectId);
         close();
         if (request.onReady) request.onReady(targetRef);
-        else {
-          silenceProjectCloneToasts(targetRef);
-          openClonedProject(targetRef);
-        }
+        else openClonedProject(targetRef);
       }
     } catch (cause) {
       setError(thrownErrorMessage(cause, m) ?? gt`Could not start the clone.`);
       setSubmitting(false);
     }
-    releaseToastHold();
   };
 
   return (

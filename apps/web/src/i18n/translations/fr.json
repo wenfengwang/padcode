@@ -7959,13 +7959,6 @@
   "7c785ec68fc205f5": "Enregistrement…",
   "374caa799474ba78": "Enregistrer les modifications",
   "e075244ca816ebf6": "Enregistrer l’action",
-  "8775bd380b7c0af6": ["Donner à ", ["appName"], " l’accès à ", ["owner"]],
-  "2705d52ee06ccf36": [
-    "L’app n’y est pas installée, les requêtes GitHub pour ",
-    ["repository"],
-    " utilisent donc votre propre connexion et sa limite de débit plus basse."
-  ],
-  "00170ec99e166656": "Installer",
   "6a8b89b94e69fc3b": "Copier",
   "c5fc2d75a8e09dbd": "Chemin",
   "e33e526a47f7ef55": "Branche",
@@ -11857,6 +11850,7 @@
   "d555ef79e7e50037": "Vérifier T3 Connect",
   "13cf23e550bff7c3": "T3 Connect est activé, mais l’app ne parvient pas à joindre cet ordinateur.",
   "2a87380f9cfca8b4": "Connecté. Partagez cet ordinateur pour que l’app puisse le joindre.",
+  "00170ec99e166656": "Installer",
   "0ff2465b58b32b0c": "Non installé",
   "cbd74fb932556cd7": "Vérifiez la commande, puis appuyez sur Enter pour l’exécuter.",
   "e0d076c5eb27f9e9": "Impossible d’ouvrir le terminal de configuration.",

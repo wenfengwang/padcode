@@ -7772,13 +7772,6 @@
   "7c785ec68fc205f5": "Saving…",
   "374caa799474ba78": "Save changes",
   "e075244ca816ebf6": "Save action",
-  "8775bd380b7c0af6": ["Give ", ["appName"], " access to ", ["owner"]],
-  "2705d52ee06ccf36": [
-    "It isn't installed there, so GitHub requests for ",
-    ["repository"],
-    " use your own login and its lower rate limit."
-  ],
-  "00170ec99e166656": "Install",
   "6a8b89b94e69fc3b": "Copy",
   "c5fc2d75a8e09dbd": "Path",
   "e33e526a47f7ef55": "Branch",
@@ -11600,6 +11593,7 @@
   "d555ef79e7e50037": "Check T3 Connect",
   "13cf23e550bff7c3": "T3 Connect is on, but the app cannot reach this computer.",
   "2a87380f9cfca8b4": "Signed in. Share this computer so the app can reach it.",
+  "00170ec99e166656": "Install",
   "0ff2465b58b32b0c": "Not installed",
   "cbd74fb932556cd7": "Review the command, then press Enter to run it.",
   "e0d076c5eb27f9e9": "Could not open the setup terminal.",
