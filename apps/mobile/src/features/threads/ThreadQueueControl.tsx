@@ -1,6 +1,7 @@
 import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import { useAtomValue } from "@effect/atom-react";
 import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
+import { queuedChatAttachments } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
@@ -279,7 +280,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                       sessionId={target.threadId}
                       messageId={messageId}
                       updatedAt={queued.updatedAt}
-                      attachments={attachments}
+                      attachments={queuedChatAttachments({ messageId, attachments, ...queued })}
                       onPressPreview={setPreviewFile}
                     />
                     <View className="min-w-0 flex-1 gap-0.5">

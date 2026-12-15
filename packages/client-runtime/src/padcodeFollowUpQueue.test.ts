@@ -1,4 +1,6 @@
+import { OrchestrationMessageContext } from "@t3tools/contracts";
 import { AtomRegistry } from "effect/reactivity";
+import * as Schema from "effect/Schema";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -10,6 +12,9 @@ import {
   queuedChatAttachments,
   resolveFollowUpDispatch,
 } from "./padcodeFollowUpQueue.ts";
+import { paddockMessageMetadata } from "./paddockTimeline.ts";
+
+const decodeMessageContext = Schema.decodeSync(OrchestrationMessageContext);
 
 const queue = (
   sessionId: string,
@@ -140,6 +145,8 @@ describe("queuedChatAttachments", () => {
   it("names each queued attachment by its message and index, as the chat would show it", () => {
     const attachments = queuedChatAttachments({
       messageId: "msg_1",
+      text: "see these",
+      metadata: {},
       attachments: [
         { name: "shot.png", mediaType: "image/png", size: 3 },
         { name: "raw.dng", mediaType: "image/x-adobe-dng", size: 4 },
@@ -153,6 +160,41 @@ describe("queuedChatAttachments", () => {
     ]);
     expect(attachments.map((attachment) => queuedAttachmentIndex(attachment.id))).toEqual([
       0, 1, 2,
+    ]);
+  });
+
+  it("shows each attachment as the chip it was queued with, else as the type of its bytes", () => {
+    const record = (kind: "image" | "file", name: string, mimeType: string) => ({
+      version: 1,
+      contextId: `ctx_${kind}`,
+      kind,
+      label: name,
+      attachmentId: `local-${kind}`,
+      name,
+      mimeType,
+      sizeBytes: 3,
+    });
+    const context = decodeMessageContext({
+      version: 1,
+      records: [
+        record("file", "scan.png", "image/png"),
+        record("image", "photo.jpg", "image/jpeg"),
+      ],
+    });
+    const attachments = queuedChatAttachments({
+      messageId: "msg_1",
+      text: "see these",
+      metadata: paddockMessageMetadata("see these", context),
+      attachments: [
+        { name: "scan.png", mediaType: "image/png", size: 3 },
+        { name: "photo.jpg", mediaType: "image/jpeg", size: 3 },
+        { name: "shot.png", mediaType: "application/octet-stream", size: 3 },
+      ],
+    });
+    expect(attachments).toMatchObject([
+      { type: "file", name: "scan.png", mimeType: "image/png" },
+      { type: "image", name: "photo.jpg", mimeType: "image/jpeg" },
+      { type: "image", name: "shot.png", mimeType: "image/png" },
     ]);
   });
 });

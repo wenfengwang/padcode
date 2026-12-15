@@ -240,6 +240,14 @@ export function isWorkspaceFontPreviewPath(path: string): boolean {
   return /\.(ttf|otf|woff2?)$/i.test(path);
 }
 
+/** The type a file's bytes are: its declared type, or its extension's when the declared type is generic. */
+export function effectiveMediaType(name: string, declared: string): string {
+  const type = declared.split(";", 1)[0]!.trim().toLowerCase();
+  if (type !== "" && !GENERIC_MIME_TYPES.has(type) && type !== "text/plain") return type;
+  const dot = name.lastIndexOf(".");
+  return (dot > 0 ? hostPreviewMimeTypeFromExtension(name.slice(dot)) : null) ?? type;
+}
+
 export function hostPreviewMimeTypeFromExtension(extension: string): string | null {
   if (!/^\.[a-z0-9-]+$/i.test(extension)) return null;
   return (

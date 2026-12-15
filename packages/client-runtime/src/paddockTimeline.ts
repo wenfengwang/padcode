@@ -33,6 +33,7 @@ import {
   ThreadId,
   TurnItemId,
   type ChatAttachment,
+  type ComposerContextRecord,
   type FileContextRecord,
   type ImageContextRecord,
   type OrchestrationV2FileChangeDetail,
@@ -65,7 +66,7 @@ import * as Schema from "effect/Schema";
 
 import type { PendingUserInputDraftAnswer } from "./state/pendingUserInput.ts";
 import type { ThreadPendingUserInput, ThreadUserInputQuestion } from "./state/threadRequests.ts";
-import { chatAttachmentKind } from "./chatAttachmentKind.ts";
+import { attachmentRecords, sentChatAttachment } from "./sentAttachment.ts";
 
 /**
  * One entry of a Paddock thread timeline as the React SDK lists it: a turn with its items and
@@ -323,31 +324,11 @@ function attachmentOf(
   attachment: InputItem["attachments"][number],
   context: OrchestrationMessageContext | undefined,
 ): ChatAttachment {
-  const id = ChatAttachmentId.make(ref.id);
   const record = context?.records.find(
     (candidate): candidate is ImageContextRecord | FileContextRecord =>
       "attachmentId" in candidate && candidate.attachmentId === ref.id,
   );
-  if ((record?.kind ?? chatAttachmentKind(attachment.mediaType)) === "image") {
-    const source = record?.kind === "image" ? record.source : undefined;
-    return {
-      type: "image",
-      id,
-      name: attachment.name,
-      mimeType: attachment.mediaType,
-      sizeBytes: attachment.size,
-      ...(source === undefined ? {} : { source }),
-    };
-  }
-  const source = record?.kind === "file" ? record.source : undefined;
-  return {
-    type: "file",
-    id,
-    name: attachment.name,
-    mimeType: attachment.mediaType,
-    sizeBytes: Math.max(attachment.size, 1),
-    ...(source === undefined ? {} : { source }),
-  };
+  return sentChatAttachment(ChatAttachmentId.make(ref.id), attachment, record);
 }
 
 type AssistantPhase = "commentary" | "partial_answer" | "final_answer";
@@ -493,16 +474,14 @@ function attachmentBoundView(
   refs: ReadonlyArray<PaddockAttachmentRef>,
 ): ReturnType<typeof paddockMessageView> {
   if (view.context === undefined) return view;
-  const unused = new Set(refs.keys());
+  const ids = new Map<ComposerContextRecord, string>(
+    attachmentRecords(view.context.records, item.attachments).flatMap((record, index) =>
+      record === undefined ? [] : [[record, refs[index]!.id]],
+    ),
+  );
   const records = view.context.records.map((record) => {
-    if (!("attachmentId" in record)) return record;
-    const { name, sizeBytes } = record;
-    const named = [...unused].filter((index) => item.attachments[index]?.name === name);
-    const index =
-      named.find((candidate) => item.attachments[candidate]?.size === sizeBytes) ?? named[0];
-    if (index === undefined) return record;
-    unused.delete(index);
-    return { ...record, attachmentId: refs[index]!.id };
+    const id = ids.get(record);
+    return id === undefined ? record : { ...record, attachmentId: id };
   });
   return { ...view, context: { ...view.context, records } };
 }

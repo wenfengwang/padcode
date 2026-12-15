@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   filePreviewKind,
   decodeFilePreviewText,
+  effectiveMediaType,
   epubPreviewRequest,
   epubPreviewUrl,
   FILE_TEXT_PREVIEW_MAX_BYTES,
@@ -186,6 +187,21 @@ describe("media path parsing", () => {
     ["archive.zip", null],
   ])("classifies the decoded pathname of %s", (source, kind) => {
     expect(mediaKindFromPath(source)).toBe(kind);
+  });
+});
+
+describe("effectiveMediaType", () => {
+  it.each([
+    ["shot.png", "image/jpeg", "image/jpeg"],
+    ["shot.png", "application/octet-stream", "image/png"],
+    ["shot.PNG", "", "image/png"],
+    ["page.html", "text/plain; charset=utf-8", "text/html"],
+    ["notes.md", "text/plain", "text/plain"],
+    ["clip.mp4", "Video/MP4", "video/mp4"],
+    ["notes", "application/octet-stream", "application/octet-stream"],
+    [".png", "", ""],
+  ])("types %s declared %j as %s", (name, declared, type) => {
+    expect(effectiveMediaType(name, declared)).toBe(type);
   });
 });
 

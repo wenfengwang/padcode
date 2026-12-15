@@ -3,10 +3,7 @@ import { withUniqueAttachmentNames } from "@t3tools/client-runtime/attachment-na
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
-import {
-  queuedAttachmentIndex,
-  queuedChatAttachments,
-} from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { queuedAttachmentIndex } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { makeQueuedRunEditStore } from "@t3tools/client-runtime/queued-run-edit";
 import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import {
@@ -185,10 +182,6 @@ export function useQueuedRunEdit(input: {
     store.clearComposerContent(target);
     store.clearDraftThread(target);
     store.setPrompt(target, text);
-    const attachments = queuedChatAttachments({
-      messageId: request.messageId,
-      attachments: request.attachments,
-    });
     queuedRunEdits.begin(
       editKey,
       {
@@ -196,8 +189,8 @@ export function useQueuedRunEdit(input: {
         runId: request.runId,
         messageId: request.messageId,
         originalText: text,
-        originalAttachments: attachments,
-        existingAttachments: attachments,
+        originalAttachments: request.attachments,
+        existingAttachments: request.attachments,
         updatedAt: request.updatedAt,
       },
       {
