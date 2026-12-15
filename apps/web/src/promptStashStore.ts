@@ -8,7 +8,7 @@ import { create } from "zustand";
 
 import { PersistedComposerImageAttachment } from "./composerDraftStore";
 import { createMemoryStorage, type StateStorage } from "./lib/storage";
-import { pruneStashFiles } from "./promptStashFiles";
+import { stashFiles } from "./promptStashFiles";
 
 export const PROMPT_STASH_STORAGE_KEY = "t3code:prompt-stash:v2";
 const LEGACY_PROMPT_STASH_STORAGE_KEY = "t3code:prompt-stash:v1";
@@ -132,6 +132,17 @@ function readStoredEntries(): ReadonlyArray<PromptStashEntry> | null {
   }
 }
 
+function readStoredEntryIds(): ReadonlySet<string> | null {
+  try {
+    const raw = baseStashStorage.getItem(PROMPT_STASH_STORAGE_KEY);
+    if (typeof raw !== "string" || raw.length === 0) return new Set();
+  } catch {
+    return null;
+  }
+  const entries = readStoredEntries();
+  return entries === null ? null : new Set(entries.map((entry) => entry.id));
+}
+
 function readPersistedEntries(): ReadonlyArray<PromptStashEntry> | null {
   return readStoredEntries()?.map(clearOrphanedPendingImages) ?? null;
 }
@@ -240,7 +251,7 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
   if (persisted) {
     usePromptStashStore.setState({ entries: persisted });
   }
-  pruneStashFiles(new Set(persisted?.map((entry) => entry.id))).catch(() => {});
+  stashFiles.prune(readStoredEntryIds).catch(() => {});
   // Storage events fire only for other tabs' writes; a null key means storage was cleared.
   if (storageIsDurable && typeof window !== "undefined") {
     window.addEventListener("storage", (event) => {
