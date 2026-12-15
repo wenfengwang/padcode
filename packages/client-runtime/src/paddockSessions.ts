@@ -126,17 +126,24 @@ export function clearedSessionRequest(
   };
 }
 
-/** Starts the session `/clear` armed after `session`, on that session's own config layer as it is now. */
-export async function createClearedSession(
+/**
+ * The create of the session `/clear` starts after `session`. Each call sends it: the first call
+ * that reads the session's own config layer builds the request, and later calls replay it as is.
+ */
+export function clearedSessionCreate(
   client: Pick<PaddockClient, "agent" | "session">,
   session: Pick<Session, "id" | "agentId" | "harness" | "cwd" | "metadata">,
   message: SessionMessage & { readonly messageId: string },
   config?: LayerConfigInput,
-): Promise<CreateSessionResult> {
-  const layers = await client.session(session.id).config.get();
-  return client
-    .agent(session.agentId)
-    .sessions.create(clearedSessionRequest(session, layers.session, message, config));
+): () => Promise<CreateSessionResult> {
+  let request: (CreateSessionRequest & { readonly message: SessionMessage }) | null = null;
+  return async () => {
+    if (request === null) {
+      const layers = await client.session(session.id).config.get();
+      request = clearedSessionRequest(session, layers.session, message, config);
+    }
+    return client.agent(session.agentId).sessions.create(request);
+  };
 }
 
 function byName<E extends { readonly name: string }, I>(

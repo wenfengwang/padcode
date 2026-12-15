@@ -8,7 +8,7 @@ import type {
 import type { AttachmentProblem } from "@paddockai/react";
 import { AGENT_MAX_ATTACHMENT_BYTES } from "@t3tools/client-runtime/agents/capabilities";
 import { withUniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
-import { createClearedSession, paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
+import { clearedSessionCreate, paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockModelConfig,
   paddockPermissionMode,
@@ -219,7 +219,7 @@ export async function sendPaddockDraftAfterClear(input: {
   if (message.kind !== "ready") return message;
   let created: CreateSessionResult;
   try {
-    created = await createClearedSession(
+    created = await clearedSessionCreate(
       input.paddock,
       input.cleared,
       {
@@ -229,7 +229,7 @@ export async function sendPaddockDraftAfterClear(input: {
         ...(message.metadata === undefined ? {} : { metadata: message.metadata }),
       },
       paddockSendConfig(input.cleared, input.draft) ?? {},
-    );
+    )();
   } catch (error) {
     if (!paddockSendRefused(error)) return { kind: "unknown" };
     return {
