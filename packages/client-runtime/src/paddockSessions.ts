@@ -285,12 +285,16 @@ function turnFailure(
   };
 }
 
-/** The sidebar tracks all running child threads and the task kinds reported by the summary. */
+/**
+ * The sidebar tracks the running child threads the main thread spawned and the task kinds the
+ * summary reports.
+ */
 export function paddockBackgroundWork(
   session: Session,
 ): ReadonlyArray<OrchestrationV2PendingBackgroundTask> {
   const { threads, tasks } = session.summary.background;
-  const threadCount = threads?.reduce((total, group) => total + group.count, 0) ?? 0;
+  const threadCount =
+    threads?.reduce((total, group) => total + (group.direct ? group.count : 0), 0) ?? 0;
   const pending: OrchestrationV2PendingBackgroundTask[] = Array.from(
     { length: threadCount },
     (_, index) => ({ taskId: `${session.id}:thread:${index}`, kind: "subagent" }),

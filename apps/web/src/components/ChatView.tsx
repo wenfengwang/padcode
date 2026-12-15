@@ -296,6 +296,7 @@ import { AGENT_WORKSPACE_PATH, agentFolderPath } from "@t3tools/client-runtime/a
 import { newSessionCheckout } from "@t3tools/client-runtime/paddock-sessions";
 import { downloadPaddockResource } from "../state/paddockResourceUrls";
 import {
+  agentAccessAtom,
   agentDirectoryAtom,
   isAgentAtom,
   useAgentCapability,
@@ -588,6 +589,7 @@ export default function ChatView(props: ChatViewProps) {
   const paddockTimeline = usePaddockThreadTimeline();
   const paddockTurnItems = paddockTimeline?.visibleTurnItems ?? NO_PADDOCK_TURN_ITEMS;
   const canOperateThread = routeKind === "draft" || paddockThread !== null;
+  const canStopBackgroundWork = useAtomValue(agentAccessAtom(environmentId)).canOperateThreads;
   const serverThreadShell = routeKind === "server" ? (paddockThread?.shell ?? null) : null;
   const routeThreadDetailRef = resolveThreadDetailRef(routeThreadRef, {
     shellExists: serverThreadShell !== null,
@@ -2542,6 +2544,7 @@ export default function ChatView(props: ChatViewProps) {
     routeThreadKey,
     currentRouteThreadKeyRef,
     canOperateThread,
+    canStopBackgroundWork,
     activeThread,
     activeThreadId,
     activeThreadRef,

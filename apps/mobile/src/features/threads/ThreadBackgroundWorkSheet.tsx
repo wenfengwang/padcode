@@ -1,17 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
-import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import {
-  derivePaddockThreadBackground,
-  paddockPendingBackgroundWork,
-} from "@t3tools/client-runtime/paddock-background";
-import { paddockMainChildThreads } from "@t3tools/client-runtime/paddock-child-threads";
+import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { paddockPendingBackgroundWork } from "@t3tools/client-runtime/paddock-background";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   presentPendingBackgroundWork,
   type PendingBackgroundWorkItem,
 } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import * as Haptics from "expo-haptics";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,7 +17,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { paddockThreadFacts } from "../../state/threads";
 import { subagentThreadTarget, type SubagentThreadTarget } from "./threadAgentsPresentation";
-import { useOpenThreadInspector } from "./thread-inspector-navigation";
+import { useOpenSubagentThread } from "./useOpenSubagentThread";
 
 const KIND_LABELS = {
   subagent: msg("Subagent"),
@@ -35,7 +30,6 @@ type BackgroundWorkTarget = { readonly environmentId: EnvironmentId; readonly th
 
 export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<BackgroundWorkTarget>) {
   const navigation = useNavigation();
-  const openInspector = useOpenThreadInspector();
   const insets = useSafeAreaInsets();
   const gt = useGT();
   const m = useMessages();
@@ -45,37 +39,14 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
     facts === null
       ? null
       : presentPendingBackgroundWork(
-          paddockPendingBackgroundWork(
-            derivePaddockThreadBackground(
-              target.threadId,
-              paddockMainChildThreads(facts.threads.values()),
-              facts.tasks,
-            ),
-          ),
+          paddockPendingBackgroundWork(target.threadId, facts.threads.values(), facts.tasks),
           m,
         );
   const rows = (presentation?.items ?? []).map((item) => ({
     item,
     childThreadId: item.childThreadId ?? null,
   }));
-  const openThread = (child: SubagentThreadTarget) => {
-    void Haptics.selectionAsync();
-    if (
-      openInspector(target, {
-        type: "thread",
-        environmentId: child.environmentId,
-        threadId: child.threadId,
-      })
-    )
-      return;
-    // A thread replaces the leaf sheet so workspace back navigation still works.
-    navigation.dispatch(
-      StackActions.replace("Thread", {
-        environmentId: child.environmentId,
-        threadId: child.threadId,
-      }),
-    );
-  };
+  const openThread = useOpenSubagentThread(target);
   const content = (
     <ScrollView
       nestedScrollEnabled

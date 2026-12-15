@@ -588,7 +588,11 @@ function ThreadDetailBody(
   });
   const runStatusAction = async (action: "stop" | "wake" | "unsettle" | "dismiss") => {
     const permitted =
-      action === "wake" || action === "unsettle" ? canTriageThread : props.canOperateThread;
+      action === "wake" || action === "unsettle"
+        ? canTriageThread
+        : action === "stop"
+          ? props.onStopBackgroundWork !== undefined
+          : props.canOperateThread;
     if (statusPending || !permitted) return;
     const request: BackgroundWorkStopRequest = {
       threadKey: selectedThreadKey,
@@ -672,7 +676,7 @@ function ThreadDetailBody(
       action: {
         label: statusPending ? gt`Stopping...` : gt({ context: "verb, button" })`Stop`,
         accessibilityLabel: gt`Stop background work`,
-        disabled: !props.canOperateThread || statusPending,
+        disabled: props.onStopBackgroundWork === undefined || statusPending,
         onPress: () => void runStatusAction("stop"),
       },
     };

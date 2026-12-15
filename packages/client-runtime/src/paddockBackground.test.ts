@@ -67,21 +67,36 @@ describe("derivePaddockThreadBackground", () => {
       },
     ]);
     expect(background.shells).toMatchObject([
-      { kind: "shell", taskId: "task_1", label: "sleep 240", status: "running" },
+      { kind: "shell", taskId: "task_1", description: null, command: "sleep 240" },
     ]);
-    expect(background.monitors).toMatchObject([{ kind: "monitor", label: "watch logs" }]);
+    expect(background.monitors).toMatchObject([{ kind: "monitor", description: "watch logs" }]);
     expect(background.completed.map((row) => row.id)).toEqual(["agent_0", "task_3"]);
   });
 
-  it("counts the tasks a subagent started and carries the end of what each task wrote", () => {
+  it("carries the end of what each task wrote", () => {
     const output = { text: "tick 3\n", totalBytes: 2048, truncated: true };
-    const background = derivePaddockThreadBackground(
+    const background = derivePaddockThreadBackground("ses_1", [], [task({ output })]);
+    expect(background.shells).toMatchObject([{ taskId: "task_1", output }]);
+  });
+});
+
+describe("paddockPendingBackgroundWork", () => {
+  it("lists the background subagents of the main thread and every running task by its kind", () => {
+    const pending = paddockPendingBackgroundWork(
       "ses_1",
-      [thread({})],
-      [task({ id: "task_sub", threadId: "agent_1", output })],
+      [
+        thread({}),
+        thread({ id: "agent_fg", background: false }),
+        thread({ id: "agent_nested", parentThreadId: "agent_1" }),
+      ],
+      [
+        task({ id: "task_sub", threadId: "agent_1" }),
+        task({ id: "task_mon", kind: "monitor", command: null, description: "watch logs" }),
+        task({ id: "task_other", kind: "other", command: null }),
+        task({ id: "task_done", state: "completed" }),
+      ],
     );
-    expect(background.shells).toMatchObject([{ taskId: "task_sub", output }]);
-    expect(paddockPendingBackgroundWork(background)).toEqual([
+    expect(pending).toEqual([
       {
         taskId: "agent_1",
         kind: "subagent",
@@ -89,6 +104,8 @@ describe("derivePaddockThreadBackground", () => {
         childThreadId: "ses_1~agent_1",
       },
       { taskId: "task_sub", kind: "command", description: "sleep 240", command: "sleep 240" },
+      { taskId: "task_other", kind: "background_task" },
+      { taskId: "task_mon", kind: "monitor", description: "watch logs" },
     ]);
   });
 });

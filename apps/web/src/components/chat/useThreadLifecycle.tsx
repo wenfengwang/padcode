@@ -101,6 +101,7 @@ interface ThreadLifecycleInput {
   readonly routeThreadKey: string;
   readonly currentRouteThreadKeyRef: { readonly current: string | null };
   readonly canOperateThread: boolean;
+  readonly canStopBackgroundWork: boolean;
   readonly activeThread: EnvironmentThreadShell | undefined;
   readonly activeThreadId: ThreadId | null;
   readonly activeThreadRef: ScopedThreadRef | null;
@@ -145,6 +146,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     routeThreadKey,
     currentRouteThreadKeyRef,
     canOperateThread,
+    canStopBackgroundWork,
     activeThread,
     activeThreadId,
     activeThreadRef,
@@ -373,7 +375,8 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     useDeadlinePassed(backgroundWorkStop?.retryAt ?? null),
   );
   const handleStopBackgroundWork = async () => {
-    if (isStoppingBackgroundWork || !activeThread || !paddockThread) return;
+    if (isStoppingBackgroundWork || !canStopBackgroundWork || !activeThread || !paddockThread)
+      return;
     const request: BackgroundWorkStopRequest = {
       threadKey: `${environmentId}:${activeThread.id}`,
       taskIds: pendingBackgroundTasks.map((task) => task.taskId),
@@ -536,7 +539,8 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
           tasks: activeBackgroundTasks,
           turnItems,
           // Interrupt stops the active run first, not this work; the composer owns that Stop.
-          stopDisabled: runIsLive || !canOperateThread || isStoppingBackgroundWork,
+          stopDisabled:
+            runIsLive || !canOperateThread || !canStopBackgroundWork || isStoppingBackgroundWork,
           stopping: isStoppingBackgroundWork,
           onStop: handleStopBackgroundWorkStable,
           onOpenThread: onOpenRelatedThreadStable,

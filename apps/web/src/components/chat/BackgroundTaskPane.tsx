@@ -71,7 +71,8 @@ function PaddockBackgroundTaskPane(props: {
   );
   const row = [...background.shells, ...background.monitors, ...background.completed].find(
     (candidate): candidate is BackgroundTaskRow =>
-      (candidate.kind === "shell" || candidate.kind === "monitor") &&
+      candidate.kind !== "agent" &&
+      candidate.kind !== "workflow" &&
       candidate.id === props.surface.itemId,
   );
   const paddockThread = usePaddockThread();

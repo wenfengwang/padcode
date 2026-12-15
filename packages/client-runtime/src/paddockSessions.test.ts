@@ -69,7 +69,7 @@ describe("paddockBackgroundWork", () => {
       summary: { ...session().summary, background },
     });
 
-  it("counts all child thread groups and preserves task kinds", () => {
+  it("counts the child threads the main thread spawned and preserves task kinds", () => {
     const work = withBackground({
       threads: [
         { kind: "subagent", direct: true, count: 1 },
@@ -83,7 +83,6 @@ describe("paddockBackgroundWork", () => {
     });
     expect(paddockBackgroundWork(work)).toEqual([
       { taskId: "ses_1:thread:0", kind: "subagent" },
-      { taskId: "ses_1:thread:1", kind: "subagent" },
       { taskId: "ses_1:task:0", kind: "command" },
       { taskId: "ses_1:task:1", kind: "monitor" },
       { taskId: "ses_1:task:2", kind: "background_task" },
