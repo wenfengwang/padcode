@@ -2297,9 +2297,12 @@ it("loads an edited HTML file outside the workspace from a renewed URL", async (
     waiting: true,
   });
   await screen.rerender(preview("second"));
-  expect(assetUrlState).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "second", {
-    root: null,
-  });
+  expect(assetUrlState).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.anything(),
+    "second",
+    {},
+  );
   expect(screen.container.querySelector("iframe")).toBe(opened);
 
   assetUrlState.mockReturnValue({ _tag: "Success", url: "data:text/html,edited", expiresAt: 0 });
@@ -2334,6 +2337,8 @@ it("keeps an unchanged workspace HTML page loaded across commands and renews its
   await using screen = await render(preview("first"));
   const opened = screen.container.querySelector("iframe");
   expect(shownSrc(screen)).toMatch(/^data:text\/html,original/);
+  // The page's URL reads only its own folder, never the whole workspace.
+  expect(assetUrlState).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "first", {});
 
   // Agent commands re-mint the URL; the page and everything it loaded are unchanged.
   minted("data:text/html,renewed", "one", expiresAt + 30 * 60_000);
