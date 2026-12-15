@@ -298,6 +298,7 @@ describe("agent model catalog", () => {
       fetchAgentConfig.mockImplementation(async () => {
         throw Object.assign(new Error("unavailable"), {
           status: 503,
+          // @effect-diagnostics-next-line globalDate:off - The fake clock's now, as the API would stamp it.
           retryAt: new Date(Date.now() + 20_000).toISOString(),
         });
       });
