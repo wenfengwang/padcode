@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
 import { readStack, runDir } from "./stack.ts";
+import { linkedPullRequests, pullRequestMetadataKey } from "../../apps/api/src/contract/github.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
@@ -36,6 +37,13 @@ async function paddock<T>(
   expect(response.ok(), await response.text()).toBe(true);
   return (await response.json()) as T;
 }
+
+const linkMetadata = (url: string, linkedAt: string) => ({
+  [pullRequestMetadataKey(url)!]: { url, source: "manual", linkedAt },
+});
+
+const linkedUrls = (metadata: Record<string, unknown>) =>
+  linkedPullRequests(metadata).map((link) => link.url);
 
 const readSession = (request: APIRequestContext, sessionId: string) =>
   paddock<PaddockSession>(request, "GET", `/sessions/${sessionId}`);
@@ -207,7 +215,7 @@ test("an agent's pull requests open from the sidebar, the palette and the list p
   await shot(page, "01-list-page");
 });
 
-test("a thread's linked pull request shows on its row and in its panel, with checks and Merge", async ({
+test("a thread's linked pull requests show on its row and in its panel, with checks and Merge, and unlink one by one", async ({
   page,
   request,
 }) => {
@@ -222,6 +230,8 @@ test("a thread's linked pull request shows on its row and in its panel, with che
   });
   expect(settings.ok(), await settings.text()).toBe(true);
   const title = `PR linked ${run}`;
+  const first = "https://github.com/acme/widgets/pull/4242";
+  const second = "https://github.com/acme/widgets/pull/4243";
   const { session } = await paddock<{ session: { id: string } }>(
     request,
     "POST",
@@ -230,8 +240,8 @@ test("a thread's linked pull request shows on its row and in its panel, with che
       cwd: folder,
       metadata: {
         title,
-        prUrl: "https://github.com/acme/widgets/pull/4242",
-        prLinkedAt: "2026-12-15T00:00:00.000Z",
+        ...linkMetadata(first, "2026-12-15T00:00:00.000Z"),
+        ...linkMetadata(second, "2026-12-15T01:00:00.000Z"),
       },
     },
   );
@@ -240,22 +250,28 @@ test("a thread's linked pull request shows on its row and in its panel, with che
   const sidebar = page.getByRole("navigation", { name: "Threads" });
   const row = sidebar.locator("li", { has: page.getByText(title, { exact: true }) });
   await expect(row).toBeVisible({ timeout: 60_000 });
-  await expect(row.getByRole("link", { name: /PR #4242/ })).toBeVisible({ timeout: 30_000 });
+  await expect(row.getByRole("button", { name: /^PR #4243, .*1 more linked/ })).toBeVisible({
+    timeout: 30_000,
+  });
   await shot(page, "02-thread-row");
 
   await page.goto(`/${agentId}/${session.id}`);
   const details = page.getByRole("region", { name: "Thread details" });
-  await expect(details.getByRole("button", { name: "Pull request #4242" })).toBeVisible({
+  await expect(details.getByRole("button", { name: /^Pull request #4243\b/ })).toBeVisible({
     timeout: 60_000,
   });
-  await expect(details.getByRole("button", { name: /checks/i })).toBeVisible({ timeout: 60_000 });
-  await expect(details.getByRole("button", { name: "Merge", exact: true })).toBeVisible({
+  await details.getByRole("button", { name: "Show 1 more" }).click();
+  await expect(details.getByRole("button", { name: /^Pull request #4242\b/ })).toBeVisible();
+  await expect(details.getByRole("button", { name: /checks/i }).first()).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(details.getByRole("button", { name: "Merge", exact: true }).first()).toBeVisible({
     timeout: 30_000,
   });
   expect(reads).toContain("4242");
   await shot(page, "03-thread-details");
 
-  await details.getByRole("button", { name: "Pull request #4242" }).click();
+  await details.getByRole("button", { name: /^Pull request #4242\b/ }).click();
   const panel = page.getByRole("region", { name: "Workspace panel" });
   await expect(panel.getByText("Add the widget").first()).toBeVisible({ timeout: 60_000 });
   await shot(page, "04-pull-request-tab");
@@ -268,13 +284,14 @@ test("a thread's linked pull request shows on its row and in its panel, with che
   await linked.click({ button: "right" });
   await page.getByRole("menuitem", { name: /Unlink from thread/ }).click();
   await expect
-    .poll(async () => (await readSession(request, session.id)).metadata.prUrl ?? null, {
+    .poll(async () => linkedUrls((await readSession(request, session.id)).metadata), {
       timeout: 30_000,
     })
-    .toBeNull();
+    .toEqual([second]);
   await page.goto("/");
   await expect(row).toBeVisible({ timeout: 60_000 });
-  await expect(row.getByRole("link", { name: /PR #4242/ })).toHaveCount(0, { timeout: 30_000 });
+  await expect(row.getByRole("link", { name: /PR #4243/ })).toBeVisible({ timeout: 30_000 });
+  await expect(row.getByRole("link", { name: /PR #4242/ })).toHaveCount(0);
 });
 
 test("switching a started agent thread's branch records it on the thread", async ({

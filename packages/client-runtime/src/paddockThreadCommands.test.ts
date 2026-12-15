@@ -5,6 +5,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { vi } from "vite-plus/test";
 
 import type { PaddockClient } from "@paddockai/client";
+import { pullRequestMetadataKey } from "@t3tools/padcode-api/contract/github";
 
 import {
   createPaddockThreadCommands,
@@ -108,13 +109,21 @@ describe("createPaddockThreadCommands pull request and branch", () => {
       const url = "https://github.com/acme/widgets/pull/42";
 
       yield* commands.linkPullRequest.run(registry, sessionTarget({ url }));
-      yield* commands.unlinkPullRequest.run(registry, sessionTarget({}));
+      yield* commands.unlinkPullRequest.run(registry, sessionTarget({ url }));
       yield* commands.setBranch.run(registry, sessionTarget({ branch: "feature/thing" }));
 
       expect(session.mock.calls.map(([id]) => id)).toEqual(["ses_1", "ses_1", "ses_1"]);
       expect(update.mock.calls.map(([patch]) => patch)).toEqual([
-        { metadata: { prUrl: url, prLinkedAt: expect.any(String) } },
-        { metadata: { prUrl: null, prLinkedAt: expect.any(String) } },
+        {
+          metadata: {
+            [pullRequestMetadataKey(url)!]: {
+              url,
+              source: "manual",
+              linkedAt: expect.any(String),
+            },
+          },
+        },
+        { metadata: { [pullRequestMetadataKey(url)!]: null } },
         { metadata: { branch: "feature/thing" } },
       ]);
     }),

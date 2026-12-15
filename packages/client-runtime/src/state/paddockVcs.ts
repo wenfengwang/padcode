@@ -174,6 +174,7 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
       .update({
         metadata: sessionMetadataPatch.linkPullRequest(
           url,
+          "created",
           DateTime.formatIso(DateTime.nowUnsafe()),
         ),
       })

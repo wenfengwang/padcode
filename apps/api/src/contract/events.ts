@@ -22,16 +22,17 @@ export const GitHubChanged = Schema.Struct({
   github: GitHubStatus,
 });
 
-/** The tracked pull request of a thread (`metadata.prUrl`) changed on GitHub. */
+/** A pull request a thread links changed on GitHub. */
 export const PullRequestStatusChanged = Schema.Struct({
   type: Schema.Literal("github.pr.status"),
   pullRequest: PullRequestStatus,
 });
 
-/** The thread no longer has a readable linked pull request: drop its badge. */
+/** The thread no longer links the pull request at `url`, or it cannot be read: drop its status. */
 export const PullRequestStatusRemoved = Schema.Struct({
   type: Schema.Literal("github.pr.removed"),
   sessionId: Schema.String,
+  url: Schema.String,
 });
 
 /** A thread's follow-up queue changed: the whole queue as it is now. */

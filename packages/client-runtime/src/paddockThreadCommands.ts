@@ -86,12 +86,14 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
       "set-auto-settle",
       ({ enabled }, now) => sessionMetadataPatch.setAutoSettle(enabled, now),
     ),
-    linkPullRequest: metadataCommand<{ readonly url: string }>(
-      "link-pull-request",
-      ({ url }, now) => sessionMetadataPatch.linkPullRequest(url, now),
+    linkPullRequest: metadataCommand<{
+      readonly url: string;
+      readonly source?: "manual" | "created";
+    }>("link-pull-request", ({ url, source }, now) =>
+      sessionMetadataPatch.linkPullRequest(url, source ?? "manual", now),
     ),
-    unlinkPullRequest: metadataCommand("unlink-pull-request", (_command, now) =>
-      sessionMetadataPatch.unlinkPullRequest(now),
+    unlinkPullRequest: metadataCommand<{ readonly url: string }>("unlink-pull-request", ({ url }) =>
+      sessionMetadataPatch.unlinkPullRequest(url),
     ),
     setBranch: metadataCommand<{ readonly branch: string | null }>("set-branch", ({ branch }) =>
       sessionMetadataPatch.branch(branch),

@@ -131,6 +131,8 @@ import { ThreadVisitWatermark } from "./ThreadVisitWatermark";
 import { buildThreadFeed, createThreadFeedCache } from "../../lib/threadActivity";
 import { DEFAULT_FOLLOW_UP_BEHAVIOR } from "../../lib/followUpBehavior";
 
+const NO_PULL_REQUEST_STATUSES: ReadonlyArray<never> = [];
+
 function firstRouteParam(value: string | string[] | undefined): string | null {
   const first = Array.isArray(value) ? value[0] : value;
   return first === undefined || first.trim().length === 0 ? null : first;
@@ -740,8 +742,10 @@ function PaddockThreadRoute(
   const { selectedThread: listedThread, selectedEnvironmentConnection } = useThreadSelection();
   const environmentLabel =
     useAtomValue(agentEntryAtom(props.environmentId))?.machineLabel ?? props.environmentId;
-  const pullRequestStatus = useAtomValue(pullRequestStatusesAtom, (statuses) =>
-    session === null ? null : (statuses.get(session.id) ?? null),
+  const pullRequestStatuses = useAtomValue(pullRequestStatusesAtom, (statuses) =>
+    session === null
+      ? NO_PULL_REQUEST_STATUSES
+      : (statuses.get(session.id) ?? NO_PULL_REQUEST_STATUSES),
   );
   const [shownSessionId, setShownSessionId] = useState<string | null>(null);
   if (session !== null && shownSessionId !== session.id) setShownSessionId(session.id);
@@ -793,7 +797,7 @@ function PaddockThreadRoute(
   }
   const shell = presentThreadShell(
     EnvironmentId.make(session.agentId),
-    paddockThreadShell(session, undefined, null, undefined, pullRequestStatus),
+    paddockThreadShell(session, undefined, null, undefined, pullRequestStatuses),
   );
   const thread: EnvironmentThreadShell =
     listedThread?.id === session.id
@@ -804,7 +808,7 @@ function PaddockThreadRoute(
       <ThreadRouteContent
         {...props}
         thread={thread}
-        pullRequestStatus={pullRequestStatus}
+        pullRequestStatuses={pullRequestStatuses}
         connectionPhase={paddockConnectionPhase(connection)}
         environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? environmentLabel}
       />
@@ -815,7 +819,7 @@ function PaddockThreadRoute(
 function ThreadRouteContent(
   props: ThreadRouteScreenProps & {
     readonly thread: EnvironmentThreadShell;
-    readonly pullRequestStatus: PaddockPullRequestStatus | null;
+    readonly pullRequestStatuses: ReadonlyArray<PaddockPullRequestStatus>;
     readonly connectionPhase: EnvironmentConnectionPhase;
     readonly environmentLabel: string;
   },
@@ -839,7 +843,7 @@ function ThreadRouteContent(
   const liveModel = useLive(selectedThread.id)?.facts.model ?? null;
   usePublishPaddockThreadFacts(timeline, {
     liveModel,
-    pullRequestStatus: props.pullRequestStatus,
+    pullRequestStatuses: props.pullRequestStatuses,
   });
   const serverConfig = useAgentSessionServerConfig({
     environmentId: selectedThread.environmentId,

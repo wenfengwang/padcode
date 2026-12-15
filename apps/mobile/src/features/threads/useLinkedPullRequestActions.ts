@@ -85,7 +85,7 @@ export function useLinkedPullRequestActions(input: {
               other: "Couldn't unlink this pull request",
             },
           )}`,
-      linked ? link({ ...target, input: { ...target.input, url: reference.url } }) : unlink(target),
+      (linked ? link : unlink)({ ...target, input: { ...target.input, url: reference.url } }),
     );
   };
 

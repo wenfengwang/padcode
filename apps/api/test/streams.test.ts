@@ -20,6 +20,7 @@ import * as Consumer from "../src/streams/consumer.ts";
 import { handler, type StreamHandler, StreamHandlers } from "../src/streams/handlers.ts";
 import * as Titles from "../src/streams/titles.ts";
 import * as CreatedPullRequests from "../src/streams/createdPullRequests.ts";
+import { pullRequestMetadataKey } from "../src/contract/github.ts";
 import * as UserMessages from "../src/streams/userMessages.ts";
 import { fakeSessionsPaddock } from "./fakes.ts";
 
@@ -721,81 +722,66 @@ describe("agent session watch consumer", () => {
     );
 
     it.effect(
-      "links the pull request a thread's own gh pr create opened, unless the log changed the link since",
+      "links each pull request a thread's own gh pr create opened, unless the log changed its link since",
       () =>
         Effect.gen(function* () {
           const fake = yield* FakePaddock;
           const { userId, agentId } = yield* bindUser;
+          const pr = (number: number) => `https://github.com/acme/app/pull/${number}`;
+          const key = (number: number) => pullRequestMetadataKey(pr(number))!;
           const session = fake.startSession(agentId, "Open a PR");
-          fake.shellRun(
-            session,
-            "gh pr view 7 --json url --jq .url",
-            "https://github.com/acme/app/pull/7\n",
-          );
-          fake.shellRun(
-            session,
-            "gh pr create --fill",
-            "https://github.com/acme/app/pull/12\n",
-            "thr_child",
-          );
+          fake.shellRun(session, "gh pr view 7 --json url --jq .url", `${pr(7)}\n`);
+          fake.shellRun(session, "gh pr create --fill", `${pr(12)}\n`, "thr_child");
           const created = fake.shellRun(
             session,
             "git push -u origin feature && gh pr create --fill",
-            { output: "https://github.com/acme/app/pull/13\n", exitCode: 0 },
+            { output: `${pr(13)}\n`, exitCode: 0 },
           );
           for (let index = 0; index < 120; index++) {
             fake.message(session, "assistant.text", `Watching CI ${index}`);
           }
-          const linkedLater = fake.startSession(agentId, "Linked by hand after");
-          const kept = fake.shellRun(
-            linkedLater,
-            "gh pr create --fill",
-            "https://github.com/acme/app/pull/14\n",
+          const both = fake.shellRun(
+            session,
+            "gh pr create --fill && gh pr create --fill --base other",
+            `${pr(18)}\n${pr(19)}\n`,
           );
+          const linkedLater = fake.startSession(agentId, "Linked by hand after");
+          const kept = fake.shellRun(linkedLater, "gh pr create --fill", `${pr(14)}\n`);
           fake.updateMetadata(linkedLater, {
-            prUrl: "https://github.com/acme/app/pull/2",
-            prLinkedAt: "2000-01-01T00:00:00.000Z",
+            [key(14)]: { url: pr(14), source: "manual", linkedAt: "2000-01-01T00:00:00.000Z" },
           });
           const unlinkedLater = fake.startSession(agentId, "Unlinked by hand after");
-          const unlinked = fake.shellRun(
-            unlinkedLater,
-            "gh pr create --fill",
-            "https://github.com/acme/app/pull/15\n",
-          );
+          const unlinked = fake.shellRun(unlinkedLater, "gh pr create --fill", `${pr(15)}\n`);
           fake.updateMetadata(unlinkedLater, {
-            prUrl: null,
-            prLinkedAt: "2000-01-01T00:00:00.000Z",
+            [key(15)]: { url: pr(15), source: "manual", linkedAt: "2000-01-01T00:00:00.000Z" },
           });
-          const lagged = fake.startSession(agentId, "Two PRs, linked late");
-          const first = fake.shellRun(
-            lagged,
-            "gh pr create --fill",
-            "https://github.com/acme/app/pull/16\n",
-          );
-          const second = fake.shellRun(
-            lagged,
-            "gh pr create --fill --base other",
-            "https://github.com/acme/app/pull/17\n",
-          );
+          fake.updateMetadata(unlinkedLater, { [key(15)]: null });
+          const crowded = fake.startSession(agentId, "No room left in its metadata");
+          fake.full.add(crowded);
+          const skipped = fake.shellRun(crowded, "gh pr create --fill", `${pr(20)}\n`);
+          const lagged = fake.startSession(agentId, "Two PRs, one linked by hand");
+          fake.shellRun(lagged, "gh pr create --fill", `${pr(16)}\n`);
+          const second = fake.shellRun(lagged, "gh pr create --fill --base other", `${pr(17)}\n`);
           fake.updateMetadata(lagged, {
-            prUrl: "https://github.com/acme/app/pull/16",
-            prLinkedAt: first.recordedAt,
+            [key(16)]: { url: pr(16), source: "manual", linkedAt: "2000-01-01T00:00:00.000Z" },
           });
           const createdPullRequests = yield* CreatedPullRequests.make;
           yield* Effect.scoped(
             Effect.gen(function* () {
               yield* startConsumer("created-prs", [createdPullRequests]);
-              for (const linked of [session, lagged]) {
+              for (const [linked, number] of [
+                [session, 19],
+                [lagged, 17],
+              ] as const) {
                 yield* Effect.repeat(
-                  Effect.sync(() => fake.sessions.get(linked)?.metadata.prLinkedAt),
-                  {
-                    until: (at) => at === created.recordedAt || at === second.recordedAt,
-                  },
+                  Effect.sync(() => fake.sessions.get(linked)?.metadata[key(number)]),
+                  { until: (link) => link !== undefined },
                 );
               }
               for (const [sessionId, result] of [
                 [linkedLater, kept],
                 [unlinkedLater, unlinked],
+                [crowded, skipped],
               ] as const) {
                 yield* Effect.repeat(cursorOf(userId, sessionId), {
                   until: (cursor) => (cursor ?? 0) >= (result.seq ?? 0),
@@ -803,19 +789,27 @@ describe("agent session watch consumer", () => {
               }
             }),
           );
+          const createdLink = (number: number, linkedAt: string) => ({
+            [key(number)]: { url: pr(number), source: "created", linkedAt },
+          });
           assert.deepStrictEqual(
             fake.patches
-              .filter((patch) => "prUrl" in patch.metadata)
+              .filter((patch) =>
+                Object.values(patch.metadata).some(
+                  (value) =>
+                    typeof value === "object" &&
+                    value !== null &&
+                    (value as { readonly source?: unknown }).source === "created",
+                ),
+              )
               .map((patch) => [patch.sessionId, patch.metadata]),
             [
+              [session, createdLink(13, created.recordedAt)],
               [
                 session,
-                { prUrl: "https://github.com/acme/app/pull/13", prLinkedAt: created.recordedAt },
+                { ...createdLink(18, both.recordedAt), ...createdLink(19, both.recordedAt) },
               ],
-              [
-                lagged,
-                { prUrl: "https://github.com/acme/app/pull/17", prLinkedAt: second.recordedAt },
-              ],
+              [lagged, createdLink(17, second.recordedAt)],
             ],
           );
         }),

@@ -24,7 +24,7 @@ import {
   type PullRequestReviewGuideResult,
   type PullRequestSummary,
 } from "@t3tools/contracts";
-import { linkedPullRequest } from "@t3tools/padcode-api/contract/github";
+import { linkedPullRequests } from "@t3tools/padcode-api/contract/github";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
@@ -287,8 +287,12 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
     if (sessions === null) return AsyncResult.initial(true);
     const threads = sessions.flatMap((session): PullRequestLinkedThreadsResult["threads"] => {
       const { title, archived } = session.metadata;
-      const linked = linkedPullRequest(session.metadata);
-      if (session.deleted || linked === undefined || !pullRequestUrlMatches(linked.url, reference))
+      if (
+        session.deleted ||
+        !linkedPullRequests(session.metadata).some((link) =>
+          pullRequestUrlMatches(link.url, reference),
+        )
+      )
         return [];
       return [
         {

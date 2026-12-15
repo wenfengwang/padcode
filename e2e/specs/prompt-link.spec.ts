@@ -7,6 +7,7 @@ import * as NodePath from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
 import { readStack } from "./stack.ts";
+import { pullRequestMetadataKey } from "../../apps/api/src/contract/github.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
@@ -104,8 +105,11 @@ test("a pull request link opens the thread already linked to that pull request",
       cwd: folder,
       metadata: {
         title: `Widgets ${run}`,
-        prUrl: pullRequest,
-        prLinkedAt: "2026-12-15T00:00:00.000Z",
+        [pullRequestMetadataKey(pullRequest)!]: {
+          url: pullRequest,
+          source: "manual",
+          linkedAt: "2026-12-15T00:00:00.000Z",
+        },
       },
     },
   );

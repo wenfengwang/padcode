@@ -57,7 +57,7 @@ export function usePullRequestLinking(environmentId: EnvironmentId | null | unde
     };
     const result = await (linked
       ? link({ ...target, input: { ...target.input, url } })
-      : unlink(target));
+      : unlink({ ...target, input: { ...target.input, url } }));
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) throw new Error(m(msg("Link update interrupted.")));
       throw squashAtomCommandFailure(result);

@@ -309,6 +309,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
     const seqs = new Map<string, number>();
     const changes: Array<FakeChange> = [];
     const unreadable = new Set<string>();
+    const full = new Set<string>();
     const watchers = new Set<{
       readonly agentId: string;
       readonly res: NodeHttp.ServerResponse;
@@ -452,6 +453,18 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       if (session === undefined || session.deleted) return notFound(res, "no such session");
       if (parts.length === 2 && method === "GET") return json(res, 200, view(session));
       if (parts.length === 2 && method === "PATCH") {
+        if (full.has(session.id)) {
+          return json(res, 413, {
+            error: {
+              code: "payload_too_large",
+              message: "metadata too large",
+              reason: null,
+              details: {},
+              retryable: false,
+              retryAfterMs: null,
+            },
+          });
+        }
         const body = JSON.parse(await readBody(req)) as { metadata: Record<string, unknown> };
         patches.push({ sessionId: session.id, metadata: body.metadata });
         session.metadata = { ...session.metadata, ...body.metadata };
@@ -734,5 +747,6 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       setApp: (agentId: string, app: string) => appOf.set(agentId, app),
       titled: (sessionId: string) => signals.waitFor(`titled:${sessionId}`),
       unreadable,
+      full,
     };
   });

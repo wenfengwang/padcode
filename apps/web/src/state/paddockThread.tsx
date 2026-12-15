@@ -58,6 +58,8 @@ import { paddockThreadFacts } from "./threads";
 import type { SessionPhase } from "../types";
 import { usePaddockVisibleTurnItems } from "./paddockTimeline";
 
+const NO_PULL_REQUEST_STATUSES: ReadonlyArray<never> = [];
+
 export interface PaddockThread {
   readonly session: Session;
   readonly shell: EnvironmentThreadShell;
@@ -221,9 +223,9 @@ function PaddockThreadGate({
   const { canStop } = useThread("main");
   const live = useLive(sessionId);
   const liveModel = live?.facts.model ?? null;
-  const pullRequestStatus = useAtomValue(
+  const pullRequestStatuses = useAtomValue(
     pullRequestStatusesAtom,
-    (statuses) => statuses.get(sessionId) ?? null,
+    (statuses) => statuses.get(sessionId) ?? NO_PULL_REQUEST_STATUSES,
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the model the harness reports for the open session, so its sidebar row and hover card name the same model as the thread
   useEffect(() => {
@@ -232,7 +234,7 @@ function PaddockThreadGate({
   const shell =
     session === null
       ? null
-      : paddockThreadShell(session, undefined, live?.facts ?? null, m, pullRequestStatus);
+      : paddockThreadShell(session, undefined, live?.facts ?? null, m, pullRequestStatuses);
   const thread: Omit<PaddockThread, "backgroundTasks" | "tokenUsage"> | null =
     session === null || shell === null
       ? null
@@ -259,7 +261,7 @@ function PaddockThreadGate({
         environmentId={environmentId}
         sessionId={sessionId}
         thread={thread}
-        shellInputs={{ liveModel, pullRequestStatus }}
+        shellInputs={{ liveModel, pullRequestStatuses }}
       >
         {children}
       </PaddockTimelineScope>

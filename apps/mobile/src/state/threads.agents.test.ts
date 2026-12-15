@@ -86,7 +86,7 @@ const snapshot = (edit: Partial<PaddockTimelineSnapshot>): PaddockTimelineSnapsh
   segments: [{ turn: null, rows: edit.visibleTurnItems ?? [] }],
 });
 
-const noShell = { liveModel: null, pullRequestStatus: null };
+const noShell = { liveModel: null, pullRequestStatuses: [] as ReadonlyArray<never> };
 
 const child = (id: string, state: Thread["state"], position: string): Thread =>
   ({ id, kind: "subagent", parentThreadId: "main", state, position, model: null }) as Thread;

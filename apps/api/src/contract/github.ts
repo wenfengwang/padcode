@@ -1,15 +1,62 @@
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 /**
- * The session metadata key that links a thread to its pull request: the PR's web URL. The client
- * sets it when it creates or attaches a pull request, the server when the thread's own command
- * opens one; while a github.com one is linked and the user has GitHub connected, the server tracks
- * that pull request and pushes its status as `github.pr.status`.
+ * A pull request a thread links, under its own session metadata key (`pullRequestMetadataKey`);
+ * unlinking sets the key to null. The server tracks each github.com one for a user who connected
+ * GitHub and pushes its status as `github.pr.status`.
  */
-export const PR_URL_METADATA_KEY = "prUrl";
+export const PullRequestLink = Schema.Struct({
+  url: Schema.String,
+  source: Schema.Literals(["manual", "created"]),
+  linkedAt: Schema.String,
+});
+export type PullRequestLink = typeof PullRequestLink.Type;
 
-/** When the thread's link last changed, as an ISO time: set with `prUrl`, kept when it unlinks. */
-export const PR_LINKED_AT_METADATA_KEY = "prLinkedAt";
+const PULL_REQUEST_METADATA_PREFIX = "pr:";
+
+const CHANGE_REQUEST_URL =
+  /^https?:\/\/(?:www\.)?([^/?#\s]+)(\/[^?#\s]*?)\/(?:-\/)?(?:pulls?|merge_requests|pull-requests|pullrequest)\/([1-9]\d{0,9})(?:[/?#]|$)/i;
+
+function digest(text: string): string {
+  let hash = 0xcbf29ce484222325n;
+  for (let index = 0; index < text.length; index++) {
+    hash ^= BigInt(text.charCodeAt(index));
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return hash.toString(16).padStart(16, "0");
+}
+
+/**
+ * The session metadata key that links the pull request at `url`, the same for every form of its
+ * URL (a tab, a comment, another letter case); null when `url` names no pull request.
+ */
+export function pullRequestMetadataKey(url: string): string | null {
+  const match = CHANGE_REQUEST_URL.exec(url.trim());
+  if (match === null) return null;
+  const [, host = "", path = "", number = ""] = match;
+  const repository = path.toLowerCase().replaceAll("%40", "@");
+  return `${PULL_REQUEST_METADATA_PREFIX}${digest(`${host.toLowerCase()}${repository}#${number}`)}`;
+}
+
+const decodeLink = Schema.decodeUnknownOption(PullRequestLink);
+
+/** The pull requests a session's metadata links, in the order they were linked. */
+export function linkedPullRequests(
+  metadata: Readonly<Record<string, unknown>>,
+): ReadonlyArray<PullRequestLink> {
+  const links: Array<PullRequestLink> = [];
+  for (const [key, value] of Object.entries(metadata)) {
+    if (!key.startsWith(PULL_REQUEST_METADATA_PREFIX)) continue;
+    const link = decodeLink(value);
+    if (Option.isNone(link) || Number.isNaN(Date.parse(link.value.linkedAt))) continue;
+    links.push(link.value);
+  }
+  return links.sort(
+    (left, right) =>
+      Date.parse(left.linkedAt) - Date.parse(right.linkedAt) || left.url.localeCompare(right.url),
+  );
+}
 
 /** `GET /github`: whether GitHub connect is available and the user's connected account. */
 export const GitHubStatus = Schema.Struct({
@@ -69,17 +116,3 @@ export const GitHubMediaUrlRequest = Schema.Struct({
   repository: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[\w.-]+\/[\w.-]+$/))),
 });
 export type GitHubMediaUrlRequest = typeof GitHubMediaUrlRequest.Type;
-
-/** The pull request a session's metadata links: its `prUrl` with its `prLinkedAt`. */
-export const linkedPullRequest = (
-  metadata: Readonly<Record<string, unknown>>,
-): { readonly url: string; readonly linkedAt: string } | undefined => {
-  const url = metadata[PR_URL_METADATA_KEY];
-  const linkedAt = metadata[PR_LINKED_AT_METADATA_KEY];
-  return typeof url === "string" &&
-    url.trim().length > 0 &&
-    typeof linkedAt === "string" &&
-    !Number.isNaN(Date.parse(linkedAt))
-    ? { url: url.trim(), linkedAt }
-    : undefined;
-};

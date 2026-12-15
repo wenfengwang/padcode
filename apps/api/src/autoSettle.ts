@@ -13,7 +13,11 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
-import { linkedPullRequest, PullRequestStatus } from "./contract/github.ts";
+import {
+  linkedPullRequests,
+  PullRequestStatus,
+  pullRequestMetadataKey,
+} from "./contract/github.ts";
 import { Settings } from "./contract/settings.ts";
 import {
   AUTO_SETTLE_DISABLED_METADATA_KEY,
@@ -33,6 +37,7 @@ const USERS_PER_TICK = 25;
 const USER_CONCURRENCY = 4;
 const MAX_LIST_AGENTS = 100;
 const USER_SWEEP_TIMEOUT = Duration.minutes(2);
+const NO_PULL_REQUESTS: ReadonlyMap<string, TrackedPullRequest | null> = new Map();
 const OWNER_LOOKUP_CONCURRENCY = 8;
 
 /** The user's auto-settle settings. */
@@ -52,8 +57,8 @@ export interface AutoSettleClocks {
   readonly mergeSince: number | null;
 }
 
-/** The state of a thread's linked pull request, as the pull request tracker last read it. */
-export interface LinkedPullRequest {
+/** A pull request the tracker follows for a thread, as it last read it; GitHub sets `closedAt` when it merges too. */
+export interface TrackedPullRequest {
   readonly state: PullRequestStatus["state"];
   readonly closedAt: string | null;
 }
@@ -81,6 +86,34 @@ const holdsSince = (session: AutoSettleSession, at: number | null) => {
 const earliest = (a: number | null, b: number | null) =>
   a === null ? b : b === null ? a : Math.min(a, b);
 
+/**
+ * The pull request whose ending can settle the thread, among the tracked ones it linked before
+ * they finished: `wait` while one is unread, none while one is open, else the last to finish.
+ * `tracked` holds the tracker's reads by metadata key, null for one not read yet.
+ */
+function finishedPullRequest(
+  metadata: Readonly<Record<string, unknown>>,
+  tracked: ReadonlyMap<string, TrackedPullRequest | null>,
+): TrackedPullRequest | null | "wait" {
+  let open = false;
+  let latest: { readonly status: TrackedPullRequest; readonly at: number } | null = null;
+  for (const link of linkedPullRequests(metadata)) {
+    const key = pullRequestMetadataKey(link.url);
+    if (key === null || !tracked.has(key)) continue;
+    const status = tracked.get(key) ?? null;
+    if (status === null) return "wait";
+    if (status.state === "open") {
+      open = true;
+      continue;
+    }
+    const at = time(status.closedAt);
+    const linkedAt = time(link.linkedAt);
+    if (at === null || linkedAt === null || at <= linkedAt) continue;
+    if (latest === null || at > latest.at) latest = { status, at };
+  }
+  return open ? null : (latest?.status ?? null);
+}
+
 const hasBackgroundWork = (session: AutoSettleSession) => {
   const { threads, tasks } = session.summary.background;
   return (
@@ -99,10 +132,10 @@ export function autoSettleAt(input: {
   readonly session: AutoSettleSession;
   readonly rules: AutoSettleRules;
   readonly clocks: AutoSettleClocks;
-  readonly pullRequest: LinkedPullRequest | null;
+  readonly pullRequests: ReadonlyMap<string, TrackedPullRequest | null>;
   readonly nowMs: number;
 }): string | null {
-  const { session, rules, clocks, pullRequest, nowMs } = input;
+  const { session, rules, clocks, nowMs } = input;
   const { metadata, summary } = session;
   if (session.deleted || metadata.purpose === TEXT_GENERATION_PURPOSE) return null;
   if (time(metadata.archived) !== null || time(metadata.pinned) !== null) return null;
@@ -115,6 +148,8 @@ export function autoSettleAt(input: {
   ) {
     return null;
   }
+  const pullRequest = finishedPullRequest(metadata, input.pullRequests);
+  if (pullRequest === "wait") return null;
   const unsettledAt = time(metadata[UNSETTLED_METADATA_KEY]);
   if (holdsSince(session, time(metadata.settled))) return null;
   if (holdsSince(session, unsettledAt)) return null;
@@ -144,12 +179,7 @@ export function autoSettleAt(input: {
 
   const snoozedUntil = time(metadata.snoozedUntil);
   if (snoozedUntil !== null && snoozedUntil > nowMs) return null;
-  if (
-    rules.keepPullRequests &&
-    (pullRequest !== null || linkedPullRequest(metadata) !== undefined)
-  ) {
-    return null;
-  }
+  if (rules.keepPullRequests && linkedPullRequests(metadata).length > 0) return null;
   if (rules.afterDays === null || clocks.idleSince === null) return null;
   const idleSince = Math.max(activityAt, snoozedUntil ?? 0);
   return Math.max(idleSince, clocks.idleSince) < nowMs - rules.afterDays * DAY_MS
@@ -221,19 +251,23 @@ const make = Effect.gen(function* () {
   });
 
   const readPullRequests = Effect.fn("AutoSettle.readPullRequests")(function* (userId: string) {
-    const rows = yield* sql<{ readonly session_id: string; readonly status: unknown }>`
-      SELECT session_id, status FROM github_pull_requests
-      WHERE user_id = ${userId} AND status IS NOT NULL AND NOT missing
+    const rows = yield* sql<{
+      readonly session_id: string;
+      readonly pr_key: string;
+      readonly status: unknown;
+    }>`
+      SELECT session_id, pr_key, status FROM github_pull_requests
+      WHERE user_id = ${userId} AND NOT missing
     `;
-    const tracked = new Map<string, LinkedPullRequest>();
+    const tracked = new Map<string, Map<string, TrackedPullRequest | null>>();
     for (const row of rows) {
-      const status = decodeStatus(row.status);
-      if (Option.isSome(status)) {
-        tracked.set(row.session_id, {
-          state: status.value.state,
-          closedAt: status.value.closedAt,
-        });
-      }
+      const status = Option.getOrNull(decodeStatus(row.status));
+      const session = tracked.get(row.session_id) ?? new Map<string, TrackedPullRequest | null>();
+      session.set(
+        row.pr_key,
+        status === null ? null : { state: status.state, closedAt: status.closedAt },
+      );
+      tracked.set(row.session_id, session);
     }
     return tracked;
   });
@@ -323,7 +357,7 @@ const make = Effect.gen(function* () {
           session,
           rules,
           clocks,
-          pullRequest: pullRequests.get(session.id) ?? null,
+          pullRequests: pullRequests.get(session.id) ?? NO_PULL_REQUESTS,
           nowMs,
         });
       const known = knownCreators(userId, sessions);

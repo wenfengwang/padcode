@@ -33,7 +33,8 @@ const AGENT = EnvironmentId.make(session.agentId);
 const THREAD = ThreadId.make(session.id);
 const ref: ScopedThreadRef = { environmentId: AGENT, threadId: THREAD };
 const shell = paddockThreadShell(session);
-const noShell = { liveModel: null, pullRequestStatus: null } as const;
+const NO_PULL_REQUESTS: ReadonlyArray<never> = [];
+const noShell = { liveModel: null, pullRequestStatuses: NO_PULL_REQUESTS } as const;
 const noMore = async () => {};
 
 /** The recorded turn repeated `count` times, as the SDK hooks publish it to the sink. */
@@ -365,16 +366,25 @@ describe("createPaddockThreadFacts", () => {
     const timeline = recordedTimeline(1);
     const view = h.facts.owner(h.registry);
     const factsAtom = h.facts.factsAtom(threadKey(ref));
-    view.publish(timeline.sink.snapshot(), { liveModel: "opus", pullRequestStatus: null });
+    view.publish(timeline.sink.snapshot(), {
+      liveModel: "opus",
+      pullRequestStatuses: NO_PULL_REQUESTS,
+    });
     const first = h.registry.get(factsAtom);
-    view.publish(timeline.sink.snapshot(), { liveModel: "opus", pullRequestStatus: null });
+    view.publish(timeline.sink.snapshot(), {
+      liveModel: "opus",
+      pullRequestStatuses: NO_PULL_REQUESTS,
+    });
     expect(h.registry.get(factsAtom)).toBe(first);
     expect(first?.shell.modelSelection.model).toBe("opus");
     const thread = h.projection().thread;
     timeline.setView({
       session: { ...session, metadata: { ...session.metadata, title: "  Renamed  " } },
     });
-    view.publish(timeline.sink.snapshot(), { liveModel: "opus", pullRequestStatus: null });
+    view.publish(timeline.sink.snapshot(), {
+      liveModel: "opus",
+      pullRequestStatuses: NO_PULL_REQUESTS,
+    });
     expect(h.projection().thread).not.toBe(thread);
     expect(h.projection().thread.title).toBe("Renamed");
     view.release();
@@ -404,7 +414,10 @@ describe("createPaddockThreadFacts", () => {
       const h = harness();
       const timeline = recordedTimeline(300);
       const view = h.facts.owner(h.registry);
-      view.publish(timeline.sink.snapshot(), { liveModel: "m", pullRequestStatus: null });
+      view.publish(timeline.sink.snapshot(), {
+        liveModel: "m",
+        pullRequestStatuses: NO_PULL_REQUESTS,
+      });
       return { h, timeline, view };
     };
 
@@ -424,7 +437,10 @@ describe("createPaddockThreadFacts", () => {
         ...reply,
         text: `${(reply as { text: string }).text}!`,
       } as Item);
-      view.publish(timeline.sink.snapshot(), { liveModel: "m", pullRequestStatus: null });
+      view.publish(timeline.sink.snapshot(), {
+        liveModel: "m",
+        pullRequestStatuses: NO_PULL_REQUESTS,
+      });
       const after = h.projection();
       expect(after).not.toBe(before);
       const changed = after.visibleTurnItems.filter(
@@ -471,7 +487,10 @@ describe("createPaddockThreadFacts", () => {
       const factsAtom = h.facts.factsAtom(threadKey(ref));
       const facts = h.registry.get(factsAtom);
       const state = h.registry.get(h.state);
-      view.publish(timeline.sink.snapshot(), { liveModel: "m", pullRequestStatus: null });
+      view.publish(timeline.sink.snapshot(), {
+        liveModel: "m",
+        pullRequestStatuses: NO_PULL_REQUESTS,
+      });
       expect(h.registry.get(factsAtom)).toBe(facts);
       expect(h.registry.get(h.state)).toBe(state);
       view.release();
