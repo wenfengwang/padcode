@@ -58,6 +58,8 @@ const store = createUserSettingsStore({
 });
 
 export const {
+  confirmedAtom: userConfirmedSettingsAtom,
+  pendingKeysAtom: userPendingSettingKeysAtom,
   serverSettingsAtom: userServerSettingsAtom,
   modelPreferencesAtom: userModelPreferencesAtom,
   hiddenThreadTagsAtom: userHiddenThreadTagsAtom,
