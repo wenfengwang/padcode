@@ -21,9 +21,12 @@ vi.mock(import("../padcodeEvents"), () => ({
   },
 }));
 
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   __resetUserSettingsForTests,
+  __setUserSettingsForTests,
   startUserSettingsSync,
+  userKeybindingsAtom,
   whenUserSettingsLoaded,
 } from "./userSettings";
 
@@ -38,4 +41,15 @@ it("resumes a caller waiting before the sync starts, after the sync restarts mid
   api.loads[1]!({ settings: DEFAULT_SETTINGS, cursor: 1 });
   await waiting;
   stopSecond();
+});
+
+it("keeps the user's keybindings while other settings change", () => {
+  __resetUserSettingsForTests();
+  const unmount = appAtomRegistry.mount(userKeybindingsAtom);
+  const before = appAtomRegistry.get(userKeybindingsAtom);
+  __setUserSettingsForTests({ hideTaggedThreads: true });
+  expect(appAtomRegistry.get(userKeybindingsAtom)).toBe(before);
+  __setUserSettingsForTests({ keybindings: [{ key: "mod+shift+y", command: "chat.new" }] });
+  expect(appAtomRegistry.get(userKeybindingsAtom)).not.toBe(before);
+  unmount();
 });

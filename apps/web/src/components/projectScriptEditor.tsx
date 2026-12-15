@@ -288,10 +288,11 @@ function ProjectScriptEditorForm({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { canEditActions, canChangeKeybinding: canWriteSettings } = useWorkspaceActionsAccess(
-    environmentId,
-    editScope,
-  );
+  const {
+    canEditActions,
+    canChangeKeybinding: canWriteSettings,
+    runsLifecycleActions,
+  } = useWorkspaceActionsAccess(environmentId, editScope);
   const formId = React.useId();
   const [name, setName] = useState(request.initial.name);
   const [command, setCommand] = useState(request.initial.command);
@@ -555,44 +556,66 @@ function ProjectScriptEditorForm({
                 <T>Open this URL in the in-app preview when this action runs.</T>
               </p>
             </div>
-            <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
+            {runsLifecycleActions ? null : (
+              <p className="text-xs text-muted-foreground">
+                <T>
+                  Agent workspaces don't run actions on worktree creation or when a thread settles.
+                </T>
+              </p>
+            )}
+            <label
+              className={`flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035] ${
+                runsLifecycleActions ? "" : "opacity-60"
+              }`}
+            >
               <span>
                 <T>Run automatically on worktree creation</T>
               </span>
               <Switch
-                checked={runOnWorktreeCreate}
+                checked={runsLifecycleActions && runOnWorktreeCreate}
+                disabled={!runsLifecycleActions}
                 onCheckedChange={(checked) => setRunOnWorktreeCreate(Boolean(checked))}
               />
             </label>
             <label
               className={`flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035] ${
-                runOnWorktreeCreate ? "" : "opacity-60"
+                runsLifecycleActions && runOnWorktreeCreate ? "" : "opacity-60"
               }`}
             >
               <span>
                 <T>Wait for it to finish before the agent starts</T>
               </span>
               <Switch
-                checked={waitForSetup}
-                disabled={!runOnWorktreeCreate}
+                checked={runsLifecycleActions && waitForSetup}
+                disabled={!runsLifecycleActions || !runOnWorktreeCreate}
                 onCheckedChange={(checked) => setWaitForSetup(Boolean(checked))}
               />
             </label>
-            <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
+            <label
+              className={`flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035] ${
+                runsLifecycleActions ? "" : "opacity-60"
+              }`}
+            >
               <span>
                 <T>Run in the thread's worktree when the thread settles</T>
               </span>
               <Switch
-                checked={runOnSettle}
+                checked={runsLifecycleActions && runOnSettle}
+                disabled={!runsLifecycleActions}
                 onCheckedChange={(checked) => setRunOnSettle(Boolean(checked))}
               />
             </label>
-            <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
+            <label
+              className={`flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035] ${
+                runsLifecycleActions ? "" : "opacity-60"
+              }`}
+            >
               <span>
                 <T>Stop this action when the thread settles</T>
               </span>
               <Switch
-                checked={stopOnSettle}
+                checked={runsLifecycleActions && stopOnSettle}
+                disabled={!runsLifecycleActions}
                 onCheckedChange={(checked) => setStopOnSettle(Boolean(checked))}
               />
             </label>
