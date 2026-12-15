@@ -741,7 +741,9 @@ describe("paddockSendRefused", () => {
         prUrl: "https://github.com/acme/app/pull/7",
       },
     });
-    expect(clearedSessionRequest(cleared)).toMatchObject({
+    expect(
+      clearedSessionRequest(cleared, { messageId: "msg_1", text: "start over" }),
+    ).toMatchObject({
       cwd: ".worktrees/app/t3-1234abcd-0011",
       metadata: {
         clearedFrom: "ses_old",

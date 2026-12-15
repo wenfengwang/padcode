@@ -527,6 +527,13 @@ export function BranchToolbarBranchSelector({
     )
       return;
 
+    if (hasServerThread && selectionTarget.nextWorktreePath !== latest.worktreePath) {
+      toastManager.add(
+        stackedThreadToast({ type: "warning", title: messages(THREAD_FOLDER_FIXED_MESSAGE) }),
+      );
+      return;
+    }
+
     if (
       selectionTarget.reuseExistingWorktree &&
       !(selectionTarget.staysInActiveCheckout && canWriteSourceControl)

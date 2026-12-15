@@ -29,7 +29,11 @@ import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { AGENT_WORKSPACE_PATH, agentFolderPath } from "../agentFiles.ts";
 import type { GitExec } from "../paddockGit.ts";
-import { paddockArchivedAt, paddockSessionFolder } from "../paddockSessions.ts";
+import {
+  paddockArchivedAt,
+  paddockLinkedPullRequestUrl,
+  paddockSessionFolder,
+} from "../paddockSessions.ts";
 import {
   commentOnPullRequest,
   listPullRequests,
@@ -289,8 +293,9 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
   ): AsyncResult.AsyncResult<PullRequestLinkedThreadsResult, PullRequestError> {
     if (sessions === null) return AsyncResult.initial(true);
     const threads = sessions.flatMap((session): PullRequestLinkedThreadsResult["threads"] => {
-      const { prUrl, title, archived } = session.metadata;
-      if (session.deleted || typeof prUrl !== "string" || !pullRequestUrlMatches(prUrl, reference))
+      const { title, archived } = session.metadata;
+      const linked = paddockLinkedPullRequestUrl(session);
+      if (session.deleted || linked === null || !pullRequestUrlMatches(linked.url, reference))
         return [];
       return [
         {

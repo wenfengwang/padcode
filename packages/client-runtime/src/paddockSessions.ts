@@ -225,13 +225,28 @@ function pullRequestSnapshot(status: PaddockPullRequestStatus): ThreadPullReques
   };
 }
 
+/** The pull request a session links (`prUrl` with its `prLinkedAt`), else null. */
+export function paddockLinkedPullRequestUrl(session: Pick<Session, "metadata">): {
+  readonly url: string;
+  readonly linkedAt: string;
+} | null {
+  const url = session.metadata.prUrl;
+  const linkedAt = session.metadata.prLinkedAt;
+  return typeof url === "string" &&
+    url.trim() !== "" &&
+    typeof linkedAt === "string" &&
+    !Number.isNaN(Date.parse(linkedAt))
+    ? { url: url.trim(), linkedAt }
+    : null;
+}
+
 function paddockPullRequestLink(
   session: Session,
   status: PaddockPullRequestStatus | null | undefined,
 ): ThreadPullRequestLink | null {
-  const url = metadataText(session, "prUrl")?.trim() ?? null;
-  const linkedAt = metadataText(session, "prLinkedAt");
-  if (url === null || linkedAt === null || Number.isNaN(Date.parse(linkedAt))) return null;
+  const linked = paddockLinkedPullRequestUrl(session);
+  if (linked === null) return null;
+  const { url, linkedAt } = linked;
   const link = sourceControlClients.parseChangeRequestUrl(url)?.link;
   if (link === undefined) return null;
   return {
