@@ -2,7 +2,7 @@ import { createUserSettingsStore } from "@t3tools/client-runtime/user-settings";
 import type { SettingsPatch } from "@t3tools/padcode-api/contract/settings";
 import { Atom } from "effect/reactivity";
 
-import { fetchSettings, patchSettings } from "../padcodeApi";
+import { fetchSettings, patchSettings, patchWorkspaces } from "../padcodeApi";
 import { subscribePadcodeEvents } from "../padcodeEvents";
 import { appAtomRegistry } from "./atom-registry";
 
@@ -11,6 +11,7 @@ const store = createUserSettingsStore({
   source: {
     fetch: () => fetchSettings(),
     patch: (patch) => patchSettings(patch),
+    patchWorkspaces: (patch) => patchWorkspaces(patch),
     subscribe: ({ onChanged, onLoad }) =>
       subscribePadcodeEvents({
         onEvent: (event, cursor) => {
@@ -29,6 +30,7 @@ export const {
   hiddenThreadTagsAtom: userHiddenThreadTagsAtom,
   usagePriceSettingsAtom: userUsagePriceSettingsAtom,
   start: startUserSettingsSync,
+  updateWorkspaces: updateUserWorkspaces,
 } = store;
 
 /** Shows the change at once and saves it; false when the save failed and the change was dropped. */

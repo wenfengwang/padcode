@@ -9,6 +9,7 @@ import {
   type RepositoryIdentity,
   ThreadEnvMode,
 } from "@t3tools/contracts";
+import type { WorkspaceRecordPatch, WorkspacesPatch } from "@t3tools/padcode-api/contract/settings";
 import { repositoryPathFromRemoteUrl } from "@t3tools/source-control-core/server/SourceControlProvider";
 import { withoutRemoteUrlCredentials } from "@t3tools/shared/cloneUrl";
 import { parseGitRemoteRepository } from "@t3tools/shared/git";
@@ -109,7 +110,7 @@ export type AgentWorkspaces = Readonly<Record<string, AgentWorkspace>>;
 export const agentWorkspaceKey = (environmentId: EnvironmentId, folder: string): string =>
   `${environmentId}:${folder}`;
 
-const decodeTitle = Schema.decodeUnknownOption(Schema.String);
+const decodeString = Schema.decodeUnknownOption(Schema.String);
 const decodeIcon = Schema.decodeUnknownOption(ProjectIconOverride);
 const decodeScripts = Schema.decodeUnknownOption(Schema.Array(ProjectScript));
 const decodeModelSelection = Schema.decodeUnknownOption(ModelSelection);
@@ -130,11 +131,11 @@ export function decodeAgentWorkspaces(
     Object.entries(raw).map(([key, record]) => [
       key,
       {
-        ...decodedField("title", decodeTitle(record.title)),
+        ...decodedField("title", decodeString(record.title)),
         ...decodedField("projectIcon", decodeIcon(record.projectIcon)),
-        ...decodedField("faviconPath", decodeTitle(record.faviconPath)),
-        ...decodedField("pinnedAt", decodeTitle(record.pinnedAt)),
-        ...decodedField("archivedAt", decodeTitle(record.archivedAt)),
+        ...decodedField("faviconPath", decodeString(record.faviconPath)),
+        ...decodedField("pinnedAt", decodeString(record.pinnedAt)),
+        ...decodedField("archivedAt", decodeString(record.archivedAt)),
         ...decodedField("scripts", decodeScripts(record.scripts)),
         ...decodedField(
           "defaultModelSelection",
@@ -369,43 +370,40 @@ const UNSUPPORTED_UPDATES = [
   "untrackFolders",
 ] as const;
 
-function updatedAgentWorkspace(
+function agentWorkspacePatch(
   current: AgentWorkspace | undefined,
   update: WorkspaceUpdate,
   now: string,
-): AgentWorkspace | null {
-  const next: Record<string, unknown> = { ...current };
-  const set = (key: keyof AgentWorkspace, value: unknown) => {
-    if (value === null || value === undefined) delete next[key];
-    else next[key] = value;
+): WorkspaceRecordPatch {
+  return {
+    ...(update.title === undefined ? {} : { title: update.title.trim() || null }),
+    ...(update.projectIcon === undefined ? {} : { projectIcon: update.projectIcon }),
+    ...(update.faviconPath === undefined ? {} : { faviconPath: update.faviconPath }),
+    ...(update.pinned === undefined || update.pinned === (current?.pinnedAt !== undefined)
+      ? {}
+      : { pinnedAt: update.pinned ? now : null }),
+    ...(update.archived === undefined || update.archived === (current?.archivedAt !== undefined)
+      ? {}
+      : { archivedAt: update.archived ? now : null }),
+    ...(update.scripts === undefined
+      ? {}
+      : { scripts: update.scripts.length > 0 ? update.scripts : null }),
+    ...(update.defaultModelSelection === undefined
+      ? {}
+      : { defaultModelSelection: update.defaultModelSelection }),
+    ...(update.defaultThreadEnvMode === undefined
+      ? {}
+      : { defaultThreadEnvMode: update.defaultThreadEnvMode }),
   };
-  if (update.title !== undefined) set("title", update.title.trim() || null);
-  if (update.projectIcon !== undefined) set("projectIcon", update.projectIcon);
-  if (update.faviconPath !== undefined) set("faviconPath", update.faviconPath);
-  if (update.pinned !== undefined)
-    set("pinnedAt", update.pinned ? (current?.pinnedAt ?? now) : null);
-  if (update.archived !== undefined) {
-    set("archivedAt", update.archived ? (current?.archivedAt ?? now) : null);
-  }
-  if (update.scripts !== undefined)
-    set("scripts", update.scripts.length > 0 ? update.scripts : null);
-  if (update.defaultModelSelection !== undefined) {
-    set("defaultModelSelection", update.defaultModelSelection);
-  }
-  if (update.defaultThreadEnvMode !== undefined) {
-    set("defaultThreadEnvMode", update.defaultThreadEnvMode);
-  }
-  return Object.keys(next).length === 0 ? null : (next as AgentWorkspace);
 }
 
 export function createAgentProjectCommands(options: {
   readonly update: (environmentId: EnvironmentId, change: AgentProjectsChange) => Promise<unknown>;
   readonly refreshAgents: (registry: AtomRegistry.AtomRegistry) => void;
   readonly workspacesAtom: Atom.Atom<AgentWorkspaces>;
-  readonly saveWorkspaces: (
-    registry: AtomRegistry.AtomRegistry,
-    workspaces: AgentWorkspaces,
-  ) => Promise<unknown>;
+  readonly saveWorkspaces: (patch: WorkspacesPatch) => Promise<unknown>;
+  readonly sessionsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlyArray<Session> | null>;
+  readonly deleteSession: (sessionId: string) => Promise<unknown>;
 }): {
   readonly addFolder: AtomCommand<
     { readonly environmentId: EnvironmentId; readonly folder: string },
@@ -429,22 +427,19 @@ export function createAgentProjectCommands(options: {
       detail: cause instanceof Error ? cause.message : String(cause),
     });
   let saving: Promise<unknown> = Promise.resolve();
-  const saveWorkspace = (
-    registry: AtomRegistry.AtomRegistry,
-    key: string,
-    change: (current: AgentWorkspace | undefined) => AgentWorkspace | null,
-  ) => {
-    const saved = saving.then(() => {
-      const { [key]: current, ...rest } = registry.get(options.workspacesAtom);
-      const workspace = change(current);
-      return options.saveWorkspaces(
-        registry,
-        workspace === null ? rest : { ...rest, [key]: workspace },
-      );
-    });
+  const save = (patch: WorkspacesPatch) => {
+    const saved = saving.then(() => options.saveWorkspaces(patch));
     saving = saved.catch(() => undefined);
     return saved;
   };
+  const folderSessions = (
+    registry: AtomRegistry.AtomRegistry,
+    environmentId: EnvironmentId,
+    folder: string,
+  ) =>
+    (registry.get(options.sessionsAtom(environmentId)) ?? []).filter(
+      (session) => !session.deleted && paddockSessionFolder(session) === folder,
+    );
   return {
     updateWorkspace: {
       label: "agent-projects:update",
@@ -461,15 +456,16 @@ export function createAgentProjectCommands(options: {
         }
         const key = agentWorkspaceKey(environmentId, folder);
         return DateTime.now.pipe(
-          Effect.flatMap((now) =>
-            Effect.tryPromise({
-              try: () =>
-                saveWorkspace(registry, key, (current) =>
-                  updatedAgentWorkspace(current, input, DateTime.formatIso(now)),
-                ),
-              catch: failure(folder),
-            }),
-          ),
+          Effect.flatMap((now) => {
+            const patch = agentWorkspacePatch(
+              registry.get(options.workspacesAtom)[key],
+              input,
+              DateTime.formatIso(now),
+            );
+            return Object.keys(patch).length === 0
+              ? Effect.void
+              : Effect.tryPromise({ try: () => save({ [key]: patch }), catch: failure(folder) });
+          }),
           Effect.asVoid,
         );
       },
@@ -486,13 +482,23 @@ export function createAgentProjectCommands(options: {
             }),
           );
         }
+        const sessions = folderSessions(registry, environmentId, folder);
+        if (sessions.length > 0 && input.force !== true) {
+          return Effect.fail(
+            new AgentProjectsUpdateError({
+              folder,
+              detail: "The workspace still has threads.",
+            }),
+          );
+        }
         return Effect.tryPromise({
           try: async () => {
+            for (const session of sessions) await options.deleteSession(session.id);
             await options.update(environmentId, { remove: [folder] });
-            await saveWorkspace(registry, agentWorkspaceKey(environmentId, folder), () => null);
+            await save({ [agentWorkspaceKey(environmentId, folder)]: null });
           },
           catch: failure(folder),
-        }).pipe(Effect.tap(() => Effect.sync(() => options.refreshAgents(registry))));
+        }).pipe(Effect.ensuring(Effect.sync(() => options.refreshAgents(registry))));
       },
     },
     addFolder: {
