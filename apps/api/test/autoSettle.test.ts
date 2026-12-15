@@ -87,9 +87,9 @@ describe("autoSettleAt", () => {
       { metadata: { autoSettleDisabled: ago(20) } },
       { metadata: { pinned: ago(20) } },
       { metadata: { archived: ago(20) } },
-      { metadata: { archived: "true" } },
       { metadata: { purpose: "text-generation" } },
       { summary: { running: true } },
+      { summary: { queued: 1 } },
       {
         summary: {
           pendingQuestions: [
@@ -128,6 +128,26 @@ describe("autoSettleAt", () => {
       decide({ metadata: { unsettled: ago(20) }, lastTurnStartedAt: ago(12) }),
       ago(10),
     );
+  });
+
+  it("leaves a thread the user unpinned or woke after the rule settled it, until it runs again", () => {
+    const autoSettledAt = ago(10);
+    const unpinned = { settled: autoSettledAt, unsettled: ago(0.5) };
+    const woken = { unsettled: ago(0.5) };
+    for (const metadata of [unpinned, woken]) {
+      assert.strictEqual(decide({ metadata }), null);
+      assert.strictEqual(decide({ metadata }, {}, { state: "merged", closedAt: ago(9) }), null);
+    }
+  });
+
+  it("does not let a non-user turn after an un-settle re-settle it for a PR that finished before", () => {
+    const afterTrigger = {
+      metadata: { unsettled: ago(3) },
+      summary: { lastActivityAt: ago(2) },
+      lastTurnStartedAt: ago(2),
+    };
+    assert.strictEqual(decide(afterTrigger, {}, { state: "merged", closedAt: ago(4) }), null);
+    assert.strictEqual(decide(afterTrigger, {}, { state: "merged", closedAt: ago(1) }), ago(2));
   });
 
   it("waits for a snooze; inactivity counts from when it woke", () => {
@@ -207,6 +227,7 @@ const send = (res: NodeHttp.ServerResponse, status: number, body: unknown) => {
 const makeFakePaddock = Effect.gen(function* () {
   const agentId = `agt_${run}`;
   const sessions = new Map<string, FakeSession>();
+  const failing = new Set<string>();
   const view = (fake: FakeSession) => ({
     ...session({ metadata: fake.metadata, summary: { lastActivityAt: fake.lastActivityAt } }),
     id: fake.id,
@@ -236,6 +257,9 @@ const makeFakePaddock = Effect.gen(function* () {
                 nextCursor: null,
                 watchCursor: "c",
               });
+            }
+            if (root === "sessions" && id !== undefined && failing.has(id)) {
+              return send(res, 500, { error: { code: "internal", message: "down" } });
             }
             const fake = root === "sessions" && id !== undefined ? sessions.get(id) : undefined;
             if (fake !== undefined && method === "GET") return send(res, 200, view(fake));
@@ -269,7 +293,7 @@ const makeFakePaddock = Effect.gen(function* () {
     sessions.set(id, { id, agentId, metadata, lastActivityAt });
     return id;
   };
-  return { url, sessions, add };
+  return { url, sessions, failing, add };
 });
 
 class FakePaddock extends Context.Service<FakePaddock, Effect.Success<typeof makeFakePaddock>>()(
@@ -351,6 +375,24 @@ describe("AutoSettle", () => {
         assert.deepStrictEqual(paddock.sessions.get(active)?.metadata, {});
         assert.strictEqual(yield* autoSettle.sweepUser(userId), 0);
         for (const id of [idle, optedOut, unsettled, active]) paddock.sessions.delete(id);
+      }),
+    );
+
+    it.effect("keeps sweeping the user's threads past one that cannot be read", () =>
+      Effect.gen(function* () {
+        const paddock = yield* FakePaddock;
+        const autoSettle = yield* AutoSettle.AutoSettle;
+        const userId = yield* signUp({ sidebarAutoSettleAfterDays: 1 });
+        const now = yield* Clock.currentTimeMillis;
+        const idleAt = iso(now - 2 * DAY_MS);
+        const broken = paddock.add({}, idleAt);
+        const idle = paddock.add({}, idleAt);
+        paddock.failing.add(broken);
+
+        assert.strictEqual(yield* autoSettle.sweepUser(userId), 1);
+        assert.deepStrictEqual(paddock.sessions.get(idle)?.metadata, { settled: idleAt });
+        paddock.failing.delete(broken);
+        for (const id of [broken, idle]) paddock.sessions.delete(id);
       }),
     );
 

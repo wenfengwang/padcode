@@ -29,7 +29,6 @@ import { m } from "../i18n/messages";
 import { readLocalApi } from "../localApi";
 import {
   readDelegatedUnderParent,
-  readEnvironmentSupportsAutoSettleOptOut,
   readEnvironmentThreadRefs,
   readProject,
   readThreadShell,
@@ -84,22 +83,6 @@ function topOfPinnedRunOrderKey(): string | undefined {
     if (firstKey === null || shell.pinOrderKey < firstKey) firstKey = shell.pinOrderKey;
   }
   return pinOrderKeyBetween(null, firstKey) ?? undefined;
-}
-
-export class ThreadAutoSettleOptOutUnsupportedError extends Schema.TaggedError<ThreadAutoSettleOptOutUnsupportedError>()(
-  "ThreadAutoSettleOptOutUnsupportedError",
-  {
-    environmentId: EnvironmentId,
-    threadId: ThreadId,
-  },
-) {
-  override get message(): string {
-    return m(
-      msg(
-        "This environment's server does not support turning auto-settle off per thread yet. Update the server to use it.",
-      ),
-    );
-  }
 }
 
 async function requestThreadUnpinConfirmation(input: {
@@ -197,12 +180,9 @@ export function useThreadActions() {
   const unpinThreadMutation = useAtomCommand(paddockThreadCommands.unpin, {
     reportFailure: false,
   });
-  const setThreadAutoSettleOptOutMutation = useAtomCommand(
-    paddockThreadCommands.setAutoSettleOptOut,
-    {
-      reportFailure: false,
-    },
-  );
+  const setThreadAutoSettleMutation = useAtomCommand(paddockThreadCommands.setAutoSettle, {
+    reportFailure: false,
+  });
   const reorderPinnedThreadMutation = useAtomCommand(paddockThreadCommands.reorderPin, {
     reportFailure: false,
   });
@@ -447,22 +427,11 @@ export function useThreadActions() {
     });
   };
 
-  const setThreadAutoSettle = async (target: ScopedThreadRef, enabled: boolean) => {
-    if (!readEnvironmentSupportsAutoSettleOptOut(target.environmentId)) {
-      return AsyncResult.failure(
-        Cause.fail(
-          new ThreadAutoSettleOptOutUnsupportedError({
-            environmentId: target.environmentId,
-            threadId: target.threadId,
-          }),
-        ),
-      );
-    }
-    return setThreadAutoSettleOptOutMutation({
+  const setThreadAutoSettle = async (target: ScopedThreadRef, enabled: boolean) =>
+    setThreadAutoSettleMutation({
       environmentId: target.environmentId,
-      input: { threadId: target.threadId, optedOut: !enabled },
+      input: { threadId: target.threadId, enabled },
     });
-  };
 
   const sendPin = async (target: ScopedThreadRef, opts: { orderKey?: string | null } = {}) => {
     const orderKey =

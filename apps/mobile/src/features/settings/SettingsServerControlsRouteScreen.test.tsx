@@ -10,6 +10,9 @@ const { Children, mocks } = vi.hoisted(() => ({
   mocks: {
     branchNaming: { onChange: (_patch: ServerSettingsPatch) => {} },
     updateSettings: vi.fn(),
+    updateUserSettings: vi.fn(),
+    onMerge: true,
+    afterDays: 7 as number | null,
     alert: vi.fn(),
     targets: [] as ReturnType<typeof environment>[],
     readOnly: new Set<string>(),
@@ -37,9 +40,23 @@ vi.mock("react-native", () => ({
   ),
 }));
 vi.mock("@effect/atom-react", () => ({
-  useAtomValue: () => AsyncResult.success({}),
+  useAtomValue: (atom: unknown) =>
+    atom === "user-on-merge"
+      ? mocks.onMerge
+      : atom === "user-after-days"
+        ? mocks.afterDays
+        : atom === "user-settings-loaded"
+          ? true
+          : AsyncResult.success({}),
   useAtomSet: () => () => {},
 }));
+vi.mock("../../state/userSettings", () => ({
+  userAutoSettleOnMergeAtom: "user-on-merge",
+  userAutoSettleAfterDaysAtom: "user-after-days",
+  userSettingsLoadedAtom: "user-settings-loaded",
+  updateUserSettings: mocks.updateUserSettings,
+}));
+vi.mock("../../components/ui/Dialog", () => ({ alert: mocks.alert }));
 vi.mock("../../state/preferences", () => ({
   mobilePreferencesAtom: {},
   saveMobilePreferences: {},
@@ -182,6 +199,10 @@ beforeEach(() => {
   mocks.alert.mockReset();
   mocks.updateSettings.mockReset();
   mocks.updateSettings.mockResolvedValue(AsyncResult.success(undefined));
+  mocks.updateUserSettings.mockReset();
+  mocks.updateUserSettings.mockResolvedValue(true);
+  mocks.onMerge = true;
+  mocks.afterDays = 7;
 });
 
 afterEach(() => {
@@ -209,35 +230,33 @@ describe("SettingsServerControlsRouteScreen", () => {
     });
   });
 
-  it("holds auto-settle changes until a pending project override write settles", async () => {
-    mocks.projectSelected = true;
-    const pending = Promise.withResolvers<AsyncResult.Success<void>>();
-    mocks.updateSettings.mockReturnValueOnce(pending.promise);
+  const toggle = (label: string) =>
+    [...container.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find(
+      (button) => button.textContent === label,
+    )!;
+
+  it("shows and saves the auto-settle rules as Padcode user settings with no environment", async () => {
+    mocks.targets = [];
+    const pending = Promise.withResolvers<boolean>();
+    mocks.updateUserSettings.mockReturnValueOnce(pending.promise);
     act(() => root.render(<SettingsThreadsRouteScreen />));
-    const toggle = (label: string) =>
-      [...container.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find(
-        (button) => button.textContent === label,
-      )!;
+
+    act(() => toggle("Auto-settle merged threads").click());
+    expect(mocks.updateUserSettings).toHaveBeenCalledExactlyOnceWith({
+      sidebarAutoSettleOnMerge: false,
+    });
+    expect(toggle("Auto-settle inactive threads").disabled).toBe(true);
+    await act(async () => pending.resolve(true));
 
     act(() => toggle("Auto-settle inactive threads").click());
-    act(() => toggle("Auto-settle merged threads").click());
-
-    // Both rewrite the whole project override, so a second write planned now would drop the first.
-    expect(mocks.updateSettings).toHaveBeenCalledOnce();
-    await act(async () => pending.resolve(AsyncResult.success(undefined)));
+    expect(mocks.updateUserSettings).toHaveBeenLastCalledWith({ sidebarAutoSettleAfterDays: null });
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
   });
 
-  it("disables auto-settle when a selected environment cannot save settings", () => {
-    const remote = environment("remote", "Remote");
-    // Auto-settle rows skip a server without auto-settlement, but the page still saves to it.
-    remote.serverConfig.environment.capabilities.threadAutoSettlement = false;
-    mocks.targets = [environment("local", "Local"), remote];
-    mocks.readOnly = new Set(["remote"]);
+  it("says when an auto-settle rule could not be saved", async () => {
+    mocks.updateUserSettings.mockResolvedValueOnce(false);
     act(() => root.render(<SettingsThreadsRouteScreen />));
-
-    const autoSettle = [...container.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find(
-      (button) => button.textContent === "Auto-settle merged threads",
-    )!;
-    expect(autoSettle.disabled).toBe(true);
+    await act(async () => toggle("Auto-settle merged threads").click());
+    expect(mocks.alert).toHaveBeenCalledWith("Setting not saved", "An error occurred.");
   });
 });

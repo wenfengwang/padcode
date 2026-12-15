@@ -61,6 +61,14 @@ export const userSnoozePresetsAtom = Atom.make((get) => get(userSettingsAtom).sn
   Atom.withLabel("mobile-user-snooze-presets"),
 );
 
+export const userAutoSettleOnMergeAtom = Atom.make(
+  (get) => get(userSettingsAtom).sidebarAutoSettleOnMerge,
+).pipe(Atom.withLabel("mobile-user-auto-settle-on-merge"));
+
+export const userAutoSettleAfterDaysAtom = Atom.make(
+  (get) => get(userSettingsAtom).sidebarAutoSettleAfterDays,
+).pipe(Atom.withLabel("mobile-user-auto-settle-after-days"));
+
 function publish(settings: Settings): void {
   appAtomRegistry.set(userSettingsAtom, settings);
 }

@@ -80,6 +80,11 @@ test("turning auto-settle off for a thread is stored on its session and survives
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Auto-settle behavior" }).click();
   await page.getByRole("menuitemradio", { name: "Never" }).click();
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Auto-settle behavior" }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Never" })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   await expect
     .poll(
       async () =>
@@ -115,10 +120,12 @@ test("the command palette does not offer Restart agent session on an agent threa
   await page.goto(`/${agentId}/${id}`);
   await expect(page.getByText(title).first()).toBeVisible({ timeout: 60_000 });
   await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("combobox", {
+    name: "Search commands, workspaces, and threads...",
+  });
+  await expect(search).toBeFocused();
   await page.keyboard.type("Restart agent session");
-  await expect(
-    page.getByRole("option", { name: /Share with guest|Go to file/ }).first(),
-  ).toBeVisible();
+  await expect(search).toHaveValue("Restart agent session");
   await expect(page.getByRole("option", { name: /Restart agent session/ })).toHaveCount(0);
   await expect(page.getByText("Agent session will restart")).toHaveCount(0);
 });

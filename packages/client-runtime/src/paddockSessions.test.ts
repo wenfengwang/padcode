@@ -519,13 +519,6 @@ describe("settled", () => {
       snoozedUntil: null,
     });
   });
-
-  it("un-settling records when, so auto-settle leaves the thread until it runs again", () => {
-    expect(sessionMetadataPatch.unsettle("2026-12-09T12:00:00.000Z")).toEqual({
-      settled: null,
-      unsettled: "2026-12-09T12:00:00.000Z",
-    });
-  });
 });
 
 describe("paddockShellSnapshot", () => {
@@ -594,9 +587,24 @@ describe("sessionMetadataPatch", () => {
       pinOrder: "a0",
       settled: null,
       snoozedUntil: null,
+      unsettled: "2026-12-09T12:00:00.000Z",
     });
-    expect(sessionMetadataPatch.unpin()).toEqual({ pinned: null, pinOrder: null });
   });
+
+  it.each([
+    ["unpin", { pinned: null, pinOrder: null }],
+    ["unsnooze", { snoozedUntil: null }],
+    ["unarchive", { archived: null }],
+    ["unsettle", { settled: null }],
+  ] as const)(
+    "%s records when the user brought the thread back, so auto-settle leaves it until it runs",
+    (action, cleared) => {
+      expect(sessionMetadataPatch[action]("2026-12-09T12:00:00.000Z")).toEqual({
+        ...cleared,
+        unsettled: "2026-12-09T12:00:00.000Z",
+      });
+    },
+  );
 
   it('archives with the time of archiving; the legacy "true" falls back to the last activity', () => {
     const at = "2026-12-13T08:00:00.000Z";
@@ -609,16 +617,15 @@ describe("sessionMetadataPatch", () => {
     );
     expect(paddockThreadShell(session({ metadata: { archived: "no" } })).archivedAt).toBeNull();
     expect(paddockThreadShell(session({ metadata: { archived: "2026" } })).archivedAt).toBeNull();
-    expect(sessionMetadataPatch.unarchive()).toEqual({ archived: null });
   });
 
   it("turns auto-settle off with the time it was turned off, and on again by removing it", () => {
     const at = "2026-12-15T08:00:00.000Z";
     const off = paddockThreadShell(
-      session({ metadata: sessionMetadataPatch.disableAutoSettle(at) }),
+      session({ metadata: sessionMetadataPatch.setAutoSettle(false, at) }),
     );
     expect(iso(off.autoSettleDisabledAt)).toBe(at);
-    expect(sessionMetadataPatch.enableAutoSettle()).toEqual({ autoSettleDisabled: null });
+    expect(sessionMetadataPatch.setAutoSettle(true, at)).toEqual({ autoSettleDisabled: null });
     expect(paddockThreadShell(session()).autoSettleDisabledAt).toBeNull();
   });
 });

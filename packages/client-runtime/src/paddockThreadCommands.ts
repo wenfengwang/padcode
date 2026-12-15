@@ -10,7 +10,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { sessionMetadataPatch, type SessionMetadataPatch } from "./paddockSessions.ts";
-import { readPaddockThreadTranscript } from "./paddockTranscript.ts";
+import {
+  readPaddockThreadTranscript,
+  isThreadTranscriptTooLargeError,
+  type ThreadTranscriptTooLargeError,
+} from "./paddockTranscript.ts";
 import type { AtomCommand } from "./state/runtime.ts";
 
 interface ThreadCommandInput<I> {
@@ -60,17 +64,17 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
       sessionMetadataPatch.rename(title),
     ),
     archive: metadataCommand("archive", (_command, now) => sessionMetadataPatch.archive(now)),
-    unarchive: metadataCommand("unarchive", sessionMetadataPatch.unarchive),
+    unarchive: metadataCommand("unarchive", (_command, now) => sessionMetadataPatch.unarchive(now)),
     settle: metadataCommand("settle", (_command, now) => sessionMetadataPatch.settle(now)),
     unsettle: metadataCommand("unsettle", (_command, now) => sessionMetadataPatch.unsettle(now)),
     snooze: metadataCommand<{ readonly snoozedUntil: string }>("snooze", ({ snoozedUntil }) =>
       sessionMetadataPatch.snooze(snoozedUntil),
     ),
-    unsnooze: metadataCommand("unsnooze", sessionMetadataPatch.unsnooze),
+    unsnooze: metadataCommand("unsnooze", (_command, now) => sessionMetadataPatch.unsnooze(now)),
     pin: metadataCommand<{ readonly orderKey?: string }>("pin", ({ orderKey }, now) =>
       sessionMetadataPatch.pin(now, orderKey ?? null),
     ),
-    unpin: metadataCommand("unpin", sessionMetadataPatch.unpin),
+    unpin: metadataCommand("unpin", (_command, now) => sessionMetadataPatch.unpin(now)),
     reorderPin: metadataCommand<{ readonly orderKey: string }>("reorder-pin", ({ orderKey }) =>
       sessionMetadataPatch.reorderPin(orderKey),
     ),
@@ -78,12 +82,9 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
       "reorder-active",
       ({ orderKey }) => sessionMetadataPatch.reorderActive(orderKey),
     ),
-    setAutoSettleOptOut: metadataCommand<{ readonly optedOut: boolean }>(
-      "set-auto-settle-opt-out",
-      ({ optedOut }, now) =>
-        optedOut
-          ? sessionMetadataPatch.disableAutoSettle(now)
-          : sessionMetadataPatch.enableAutoSettle(),
+    setAutoSettle: metadataCommand<{ readonly enabled: boolean }>(
+      "set-auto-settle",
+      ({ enabled }, now) => sessionMetadataPatch.setAutoSettle(enabled, now),
     ),
     linkPullRequest: metadataCommand<{ readonly url: string }>(
       "link-pull-request",
@@ -109,12 +110,13 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
       run: (_registry, { input: command }) =>
         Effect.tryPromise({
           try: (signal) => readPaddockThreadTranscript(input.client(), command.threadId, signal),
-          catch: toPaddockSessionError,
+          catch: (cause) =>
+            isThreadTranscriptTooLargeError(cause) ? cause : toPaddockSessionError(cause),
         }),
     } satisfies AtomCommand<
       ThreadCommandInput<object>,
       OrchestrationV2ThreadTranscript,
-      PaddockSessionError
+      PaddockSessionError | ThreadTranscriptTooLargeError
     >,
   };
 }

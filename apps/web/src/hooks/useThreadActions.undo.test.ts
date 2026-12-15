@@ -19,6 +19,7 @@ const commands = vi.hoisted(() => ({
   snooze: vi.fn(),
   unsnooze: vi.fn(),
   reorderActive: vi.fn(),
+  setAutoSettle: vi.fn(),
 }));
 const router = vi.hoisted(() => {
   const listeners = new Set<(event: { action: { type: string } }) => void>();
@@ -99,6 +100,8 @@ vi.mock("../state/use-atom-command", () => ({
         return commands.unsnooze;
       case paddockThreadCommands.reorderActive:
         return commands.reorderActive;
+      case paddockThreadCommands.setAutoSettle:
+        return commands.setAutoSettle;
       default:
         return vi.fn();
     }
@@ -157,6 +160,28 @@ describe("concurrent thread action Undo", () => {
       expect(commands[inverse]).toHaveBeenCalledOnce();
     },
   );
+});
+
+describe("auto-settle", () => {
+  it("turns auto-settle off and on for the thread through its Paddock session", async () => {
+    const actions = useThreadActions();
+    await actions.setThreadAutoSettle(target, false);
+    await actions.setThreadAutoSettle(target, true);
+    expect(commands.setAutoSettle.mock.calls).toEqual([
+      [
+        {
+          environmentId: target.environmentId,
+          input: { threadId: target.threadId, enabled: false },
+        },
+      ],
+      [
+        {
+          environmentId: target.environmentId,
+          input: { threadId: target.threadId, enabled: true },
+        },
+      ],
+    ]);
+  });
 });
 
 describe("pin", () => {

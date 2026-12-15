@@ -130,7 +130,16 @@ it("unpins a thread through its session metadata", async () => {
   await userEvent.click(bravo.getByRole("button", { name: "Unpin thread" }));
   await expect
     .poll(() => paddock.update.mock.calls[0])
-    .toEqual([{ metadata: { pinned: null, pinOrder: null } }, expect.anything()]);
+    .toEqual([
+      {
+        metadata: {
+          pinned: null,
+          pinOrder: null,
+          unsettled: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        },
+      },
+      expect.anything(),
+    ]);
 });
 
 it("loads the next page while an agent's list has more", async () => {

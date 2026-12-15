@@ -11,6 +11,10 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 
 import { computeThreadMoveAvailability, createThreadMovePlanner } from "./threadOrder";
 import { makeThreadShellFixture } from "../../test-fixtures";
+import {
+  AGENT_CAPABILITIES,
+  type AgentCapabilities,
+} from "@t3tools/client-runtime/agents/capabilities";
 import { createThreadListEnvironmentsAtom } from "../../state/thread-list-environments";
 
 import { resolveThreadProviderInstance } from "./thread-provider-instance";
@@ -151,9 +155,11 @@ describe("createThreadListEnvironmentsAtom", () => {
     ]);
     const harnesses = new Map([[agentId, Atom.make("claude-code,codex")]]);
     const noHarnesses = Atom.make("");
+    const capabilities = Atom.make<AgentCapabilities | null>(AGENT_CAPABILITIES);
     const environments = createThreadListEnvironmentsAtom(
       agents,
       (environmentId) => harnesses.get(environmentId) ?? noHarnesses,
+      () => capabilities,
       presets,
     );
     const registry = AtomRegistry.make();
@@ -170,6 +176,9 @@ describe("createThreadListEnvironmentsAtom", () => {
       ]) {
         expect(ids.has(agentId)).toBe(true);
       }
+      registry.set(capabilities, { ...AGENT_CAPABILITIES, threadAutoSettleOptOut: false });
+      expect(registry.get(environments).autoSettleOptOutEnvironmentIds.has(agentId)).toBe(false);
+      registry.set(capabilities, AGENT_CAPABILITIES);
       expect(current.titleRegenerationEnvironmentIds.has(agentId)).toBe(true);
       expect(current.snoozePresetsByEnvironmentId.get(agentId)).toEqual([
         { kind: "after", minutes: 60 },

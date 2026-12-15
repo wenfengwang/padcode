@@ -15,9 +15,15 @@ import type * as SqlError from "effect/sql/SqlError";
 
 import { PR_URL_METADATA_KEY, PullRequestStatus } from "./contract/github.ts";
 import { Settings } from "./contract/settings.ts";
+import {
+  AUTO_SETTLE_DISABLED_METADATA_KEY,
+  TEXT_GENERATION_PURPOSE,
+  UNSETTLED_METADATA_KEY,
+} from "./contract/threads.ts";
 import { PaddockCredentials } from "./credentials.ts";
 import { ApiError } from "./http.ts";
 import { call, collect, listPadcodeAgents, paddockFor, type UserPaddock } from "./paddock.ts";
+import { LATEST_USER_MESSAGE_AT } from "./streams/userMessages.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 const SWEEP_EVERY = Duration.minutes(10);
@@ -26,7 +32,6 @@ const USERS_PER_TICK = 25;
 const USER_CONCURRENCY = 4;
 const MAX_LIST_AGENTS = 100;
 const USER_SWEEP_TIMEOUT = Duration.minutes(2);
-const TEXT_GENERATION_PURPOSE = "text-generation";
 
 /** The user's auto-settle settings. */
 export interface AutoSettleRules {
@@ -61,11 +66,6 @@ const holdsSince = (session: AutoSettleSession, at: number | null) => {
   return turnAt === null || turnAt <= at;
 };
 
-const isArchived = (metadata: Readonly<Record<string, unknown>>) => {
-  const value = metadata.archived;
-  return value === "true" || time(value) !== null;
-};
-
 const hasBackgroundWork = (session: AutoSettleSession) => {
   const { threads, tasks } = session.summary.background;
   return (
@@ -76,8 +76,8 @@ const hasBackgroundWork = (session: AutoSettleSession) => {
 
 /**
  * When the user's auto-settle rules settle a thread, as its last activity; null to leave it. A
- * thread the user un-settled stays until it runs again; a finished pull request settles a thread
- * whose user last wrote before it finished, inactivity one idle for `afterDays` and not snoozed.
+ * thread the user brought back stays until it runs again; a finished pull request settles a thread
+ * whose user last acted before it finished, inactivity one idle for `afterDays` and not snoozed.
  */
 export function autoSettleAt(input: {
   readonly session: AutoSettleSession;
@@ -88,13 +88,19 @@ export function autoSettleAt(input: {
   const { session, rules, pullRequest, nowMs } = input;
   const { metadata, summary } = session;
   if (session.deleted || metadata.purpose === TEXT_GENERATION_PURPOSE) return null;
-  if (isArchived(metadata) || time(metadata.pinned) !== null) return null;
-  if (time(metadata.autoSettleDisabled) !== null) return null;
-  if (summary.running || summary.pendingQuestions.length > 0 || hasBackgroundWork(session)) {
+  if (time(metadata.archived) !== null || time(metadata.pinned) !== null) return null;
+  if (time(metadata[AUTO_SETTLE_DISABLED_METADATA_KEY]) !== null) return null;
+  if (
+    summary.running ||
+    summary.queued > 0 ||
+    summary.pendingQuestions.length > 0 ||
+    hasBackgroundWork(session)
+  ) {
     return null;
   }
+  const unsettledAt = time(metadata[UNSETTLED_METADATA_KEY]);
   if (holdsSince(session, time(metadata.settled))) return null;
-  if (holdsSince(session, time(metadata.unsettled))) return null;
+  if (holdsSince(session, unsettledAt)) return null;
 
   const activityAt = time(summary.lastActivityAt) ?? time(session.createdAt);
   if (activityAt === null) return null;
@@ -105,7 +111,11 @@ export function autoSettleAt(input: {
   const finished =
     pullRequest !== null &&
     (pullRequest.state === "closed" || (pullRequest.state === "merged" && rules.onMerge));
-  const userAt = Math.max(time(session.createdAt) ?? 0, time(metadata.latestUserMessageAt) ?? 0);
+  const userAt = Math.max(
+    time(session.createdAt) ?? 0,
+    time(metadata[LATEST_USER_MESSAGE_AT]) ?? 0,
+    unsettledAt ?? 0,
+  );
   if (finished && finishedAt !== null && finishedAt >= userAt) return settleAt(activityAt);
 
   const snoozedUntil = time(metadata.snoozedUntil);
@@ -216,7 +226,17 @@ const make = Effect.gen(function* () {
       const decide = (session: Session) =>
         autoSettleAt({ session, rules, pullRequest: pullRequests.get(session.id) ?? null, nowMs });
       const due = sessions.filter((session) => decide(session) !== null);
-      const settled = yield* Effect.forEach(due, (session) => settle(user, session.id, decide));
+      const settled = yield* Effect.forEach(due, (session) =>
+        settle(user, session.id, decide).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("auto-settle could not settle a thread", {
+              userId,
+              sessionId: session.id,
+              code: error.code,
+            }).pipe(Effect.as(false)),
+          ),
+        ),
+      );
       return settled.filter(Boolean).length;
     },
     (effect, userId) =>

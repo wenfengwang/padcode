@@ -4,6 +4,7 @@ import type {
   ServerConfig,
   ServerProvider,
 } from "@t3tools/contracts";
+import type { AgentCapabilities } from "@t3tools/client-runtime/agents/capabilities";
 import { paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
 import { Atom } from "effect/reactivity";
 
@@ -26,14 +27,10 @@ function harnessThreadListProviders(harnesses: string): ReadonlyArray<ThreadList
   return providers;
 }
 
-/**
- * What the thread lists may offer per environment. Every agent supports the Paddock thread
- * actions (metadata on its sessions, auto-settle opt-out included), runs in the cloud and lists
- * its sessions' harnesses as providers, and regenerates titles through the Padcode API.
- */
 export function createThreadListEnvironmentsAtom(
   agentIdsAtom: Atom.Atom<ReadonlySet<EnvironmentId>>,
   agentHarnessesAtom: (environmentId: EnvironmentId) => Atom.Atom<string>,
+  agentCapabilitiesAtom: (environmentId: EnvironmentId) => Atom.Atom<AgentCapabilities | null>,
   snoozePresetsAtom: Atom.Atom<SnoozePresets>,
 ) {
   return Atom.make((get) => {
@@ -55,7 +52,11 @@ export function createThreadListEnvironmentsAtom(
       settlementEnvironmentIds: agentIds,
       snoozeEnvironmentIds: agentIds,
       pinningEnvironmentIds: agentIds,
-      autoSettleOptOutEnvironmentIds: agentIds,
+      autoSettleOptOutEnvironmentIds: new Set(
+        [...agentIds].filter(
+          (environmentId) => get(agentCapabilitiesAtom(environmentId))?.threadAutoSettleOptOut,
+        ),
+      ),
       pinReorderEnvironmentIds: agentIds,
       activeReorderEnvironmentIds: agentIds,
       titleRegenerationEnvironmentIds: agentIds,

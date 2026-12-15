@@ -9,6 +9,7 @@ import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import {
+  agentCapabilitiesAtom,
   agentEntryAtom,
   agentEnvironmentIdsAtom,
   agentListAtom,
@@ -35,6 +36,7 @@ export const { connectedEnvironmentIdsAtom } = createEnvironmentSummaryAtoms({
 export const threadListEnvironmentsAtom = createThreadListEnvironmentsAtom(
   agentEnvironmentIdsAtom,
   agentHarnessesAtom,
+  agentCapabilitiesAtom,
   userSnoozePresetsAtom,
 );
 

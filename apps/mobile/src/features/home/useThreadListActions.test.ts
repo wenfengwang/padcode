@@ -67,9 +67,6 @@ vi.mock("../archive/useArchivedThreadSnapshots", () => ({
 vi.mock("../../state/agents", () => ({
   agentEnvironmentIdsAtom: "agent-environments",
 }));
-vi.mock("../../state/server", () => ({
-  environmentServerConfigsAtom: "server-configs",
-}));
 vi.mock("../../state/atom-registry", async () => {
   const registry = (await import("effect/reactivity")).AtomRegistry.make();
   const stub = {
@@ -96,7 +93,6 @@ vi.mock("../../state/atom-registry", async () => {
                           threadPinning: true,
                           threadPinReorder: true,
                           threadTitleRegeneration: true,
-                          threadAutoSettleOptOut: true,
                         },
                       },
                     },
@@ -148,7 +144,7 @@ const commandMocks = vi.hoisted(
             threadId: string;
             orderKey?: string;
             currentTitle?: string;
-            optedOut?: boolean;
+            enabled?: boolean;
           };
         }) => {
           state.requests.push({ action, ...request });
@@ -185,7 +181,7 @@ vi.mock("../../state/paddockThreadCommands", () => ({
       "reorderPin",
       "reorderActive",
       "rename",
-      "setAutoSettleOptOut",
+      "setAutoSettle",
     ],
     false,
   ),
@@ -289,12 +285,12 @@ it("turns auto-settle off and on for a thread in its Paddock session", async () 
   expect(await actions.setThreadAutoSettle(thread, true)).toBe(true);
   expect(state.requests).toEqual([
     expect.objectContaining({
-      action: "setAutoSettleOptOut",
-      input: { threadId: thread.id, optedOut: true },
+      action: "setAutoSettle",
+      input: { threadId: thread.id, enabled: false },
     }),
     expect.objectContaining({
-      action: "setAutoSettleOptOut",
-      input: { threadId: thread.id, optedOut: false },
+      action: "setAutoSettle",
+      input: { threadId: thread.id, enabled: true },
     }),
   ]);
 });
