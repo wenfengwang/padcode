@@ -1,4 +1,10 @@
-import type { AgentHarness, ConfigLayers, Model, PaddockClient } from "@paddockai/client";
+import {
+  type AgentHarness,
+  type ConfigLayers,
+  type Model,
+  type PaddockClient,
+  PaddockError,
+} from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -134,7 +140,7 @@ describe("agent model catalog", () => {
       const registry = AtomRegistry.make();
       const first = await settled(registry, catalog.agentModelCatalogAtom(AGENT));
       expect(AsyncResult.isFailure(first)).toBe(true);
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(7_500);
       await vi.waitFor(() =>
         expect(registry.get(catalog.agentProvidersAtom(AGENT)).map((p) => p.instanceId)).toEqual([
           "claude-code",
@@ -146,12 +152,17 @@ describe("agent model catalog", () => {
     }
   });
 
-  it("stops reading again after a refusal, and waits longer after each failure", async () => {
+  it("stops reading again after an error Paddock does not retry, and waits longer after each failure", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const refused = fixture({
         harnesses: async () => {
-          throw Object.assign(new Error("not found"), { status: 404 });
+          throw new PaddockError({
+            status: 404,
+            code: "not_found",
+            message: "not found",
+            retryable: false,
+          });
         },
       });
       const registry = AtomRegistry.make();
@@ -165,12 +176,77 @@ describe("agent model catalog", () => {
         },
       });
       await settled(registry, offline.catalog.agentModelCatalogAtom(AGENT_TWO));
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(7_500);
       await vi.waitFor(() => expect(offline.harnesses).toHaveBeenCalledTimes(2));
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(7_500);
       expect(offline.harnesses).toHaveBeenCalledTimes(2);
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(7_500);
       await vi.waitFor(() => expect(offline.harnesses).toHaveBeenCalledTimes(3));
+      registry.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits at least as long as a retryable Paddock error asks", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { catalog, harnesses } = fixture({
+        harnesses: async () => {
+          throw new PaddockError({
+            status: 429,
+            code: "rate_limited",
+            message: "slow down",
+            retryable: true,
+            retryAfterMs: 20_000,
+          });
+        },
+      });
+      const registry = AtomRegistry.make();
+      await settled(registry, catalog.agentModelCatalogAtom(AGENT));
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(harnesses).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => expect(harnesses).toHaveBeenCalledTimes(2));
+      registry.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("starts the pauses over after a refresh", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { catalog, harnesses } = fixture({
+        harnesses: async () => {
+          throw new Error("offline");
+        },
+      });
+      const registry = AtomRegistry.make();
+      await settled(registry, catalog.agentModelCatalogAtom(AGENT));
+      await vi.advanceTimersByTimeAsync(7_500);
+      await vi.waitFor(() => expect(harnesses).toHaveBeenCalledTimes(2));
+      catalog.reloadAgentModels(registry, AGENT);
+      await vi.waitFor(() => expect(harnesses).toHaveBeenCalledTimes(3));
+      await vi.advanceTimersByTimeAsync(7_500);
+      await vi.waitFor(() => expect(harnesses).toHaveBeenCalledTimes(4));
+      registry.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not read the agent config again after the Padcode API refuses it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { catalog, fetchAgentConfig } = fixture();
+      fetchAgentConfig.mockImplementation(async () => {
+        throw Object.assign(new Error("forbidden"), { status: 403 });
+      });
+      const registry = AtomRegistry.make();
+      await settled(registry, catalog.agentConfigAtom(AGENT));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetchAgentConfig).toHaveBeenCalledTimes(1);
       registry.dispose();
     } finally {
       vi.useRealTimers();
@@ -221,6 +297,9 @@ describe("agent model catalog", () => {
     const result = await settled(registry, catalog.agentSessionCatalogAtom(AGENT, "claude-code"));
     expect(AsyncResult.isSuccess(result)).toBe(true);
     if (AsyncResult.isSuccess(result)) {
+      expect(result.value.harnesses[0]?.probe?.commands?.map((command) => command.name)).toEqual([
+        "review",
+      ]);
       const provider = agentSessionProvider(result.value, {
         harness: "claude-code",
         live: null,
@@ -272,8 +351,8 @@ describe("agent model catalog", () => {
 describe("agentSessionProvider", () => {
   const catalog = {
     harnesses: [
-      { harness: harness("claude-code"), models: CLAUDE_MODELS },
-      { harness: harness("codex"), models: CODEX_MODELS },
+      { harness: "claude-code", probe: harness("claude-code"), models: CLAUDE_MODELS },
+      { harness: "codex", probe: harness("codex"), models: CODEX_MODELS },
     ],
     defaultModel: "claude-opus-5-5",
     failingProviders: [],

@@ -299,7 +299,6 @@ type ThreadSettingsSubmenuPage =
 
 type ThreadSettingsSessionProps = {
   readonly environmentId: EnvironmentId | null;
-  /** The config the sheet's models come from, when it is not the environment's own. */
   readonly serverConfig?: ServerConfig | null;
   readonly cwd: string | null;
   readonly providerInstanceId?: ProviderInstanceId;

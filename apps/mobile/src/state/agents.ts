@@ -2,12 +2,10 @@ import { createAgentAccess } from "@t3tools/client-runtime/agents/access";
 import { createAgentCapabilities } from "@t3tools/client-runtime/agents/capabilities";
 import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
 import {
-  type AgentModelCatalog,
   agentSessionProvider,
   createAgentModelCatalog,
   EMPTY_AGENT_MODEL_CATALOG,
 } from "@t3tools/client-runtime/agents/models";
-import type { PaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 import { useAtomValue } from "@effect/atom-react";
 import type { Harness } from "@paddockai/client";
 import { useLive } from "@paddockai/react";
@@ -92,10 +90,6 @@ export const {
   label: "mobile-agent-models",
 });
 
-const NO_SESSION_CATALOG = Atom.make(
-  AsyncResult.initial<AgentModelCatalog, PaddockSessionError>(),
-).pipe(Atom.withLabel("mobile-agent-models:no-session-catalog"));
-
 /**
  * The agent's config for a session's composer and pickers: one provider, the session's harness in
  * the agent's catalog, with what the session runs now on top. Null until the agent is listed.
@@ -108,9 +102,7 @@ export function useAgentSessionServerConfig(input: {
 }): ServerConfig | null {
   const config = useAtomValue(agentServerConfigAtom(input.environmentId));
   const catalog = useAtomValue(
-    config === null
-      ? NO_SESSION_CATALOG
-      : agentSessionCatalogAtom(input.environmentId, input.harness),
+    agentSessionCatalogAtom(config === null ? null : input.environmentId, input.harness),
   );
   const live = useLive(input.sessionId)?.facts ?? null;
   if (config === null) return null;

@@ -55,10 +55,11 @@ it("lists each harness of the agent with its name, icon provider and model count
     AsyncResult.success({
       harnesses: [
         {
-          harness: harnessEntry("claude-code"),
+          harness: "claude-code",
+          probe: harnessEntry("claude-code"),
           models: Array.from({ length: 12 }, (_, i) => model(`m${i}`)),
         },
-        { harness: harnessEntry("codex"), models: null },
+        { harness: "codex", probe: harnessEntry("codex"), models: null },
       ],
       defaultModel: null,
       failingProviders: [],
