@@ -18,7 +18,6 @@ import {
   agentDirectoryAtom,
   agentEntryAtom,
   agentEnvironmentIdsAtom,
-  agentListAtom,
 } from "./agents";
 import { environmentPresentations } from "./presentation";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query";
@@ -29,7 +28,7 @@ export type { IssueListTarget };
 
 const issues = createPaddockIssueAtoms({
   tracker: createIssueEnvironmentAtoms(connectionAtomRuntime),
-  agents: { agentDirectoryAtom, agentEntryAtom, agentListAtom, agentEnvironmentIdsAtom },
+  directory: { agentDirectoryAtom, agentEntryAtom, agentEnvironmentIdsAtom },
   exec: agentGitExec,
   sandbox: sandboxActivity,
   canWrite: (environmentId) =>

@@ -14,7 +14,6 @@ import {
   agentDirectoryAtom,
   agentEntryAtom,
   agentEnvironmentIdsAtom,
-  agentListAtom,
 } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
 import { environmentPresentations } from "./presentation";
@@ -24,7 +23,7 @@ import { agentGitExec } from "./vcs";
 
 const issues = createPaddockIssueAtoms({
   tracker: createIssueEnvironmentAtoms(connectionAtomRuntime),
-  agents: { agentDirectoryAtom, agentEntryAtom, agentListAtom, agentEnvironmentIdsAtom },
+  directory: { agentDirectoryAtom, agentEntryAtom, agentEnvironmentIdsAtom },
   exec: agentGitExec,
   sandbox: sandboxActivity,
   canWrite: (environmentId) =>

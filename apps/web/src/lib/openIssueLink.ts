@@ -44,7 +44,7 @@ export function useOpenIssueLink(
     const target = resolveServedIssueLink({
       url: targetUrl,
       environmentId,
-      projects: allProjects.filter((project) => project.environmentId === environmentId),
+      projects: allProjects,
       trackers,
       servesIssues,
     });

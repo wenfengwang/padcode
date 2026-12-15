@@ -153,7 +153,7 @@ import {
 } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { resolvePullRequestPreviewTarget } from "@t3tools/client-runtime/change-request-links";
 import {
-  readsIssueTrackerBindings,
+  needsIssueTrackerBindings,
   resolveServedIssueLink,
 } from "@t3tools/client-runtime/issue-links";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
@@ -644,11 +644,9 @@ function useChatMarkdownState(
   const canPreviewFiles =
     threadRef !== undefined && canOperatePreview && isPreviewSupportedInRuntime();
   const projects = useProjects();
-  const issueProjects = projects.filter((project) => project.environmentId === environmentId);
-  // Only text naming a standalone tracker asks for its bindings, whose read probes the tracker.
   const issueTrackers =
     useEnvironmentQuery(
-      environmentId !== null && readsIssueTrackerBindings(text, environmentId, servesIssues)
+      environmentId !== null && needsIssueTrackerBindings(text, environmentId, servesIssues)
         ? issueTrackerEnvironment.connections({ environmentId, input: {} })
         : null,
     ).data ?? undefined;
@@ -956,7 +954,6 @@ function useChatMarkdownState(
     openExternalLinkInPreview,
     openMarkdownMedia,
     projects,
-    issueProjects,
     issueTrackers,
     linkedThreadPullRequestFor,
     resolveThreadPullRequest,
@@ -1159,7 +1156,6 @@ const CHAT_MARKDOWN_COMPONENTS = {
       openExternalLink,
       openExternalLinkInPreview,
       projects,
-      issueProjects,
       issueTrackers,
       linkedThreadPullRequestFor,
       resolveThreadPullRequest,
@@ -1234,7 +1230,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
           ? resolveServedIssueLink({
               url: href,
               environmentId,
-              projects: issueProjects,
+              projects,
               trackers: issueTrackers,
               servesIssues,
             })

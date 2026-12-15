@@ -1,6 +1,6 @@
 import { useNavigation, useRoute, StackActions } from "@react-navigation/native";
 import {
-  readsIssueTrackerBindings,
+  needsIssueTrackerBindings,
   resolveServedIssueLink,
 } from "@t3tools/client-runtime/issue-links";
 import {
@@ -55,9 +55,8 @@ export function useNavigateToPullRequest(options?: { readonly replace?: boolean 
       // An issue link from the same text opens the issue; anything else leaves for the browser.
       const environmentId = context && EnvironmentId.make(context.environmentId);
       const servesIssues = readServesIssues();
-      // Only a standalone tracker's link needs the bindings, whose read probes the tracker.
       const connections =
-        environmentId !== null && readsIssueTrackerBindings(url, environmentId, servesIssues)
+        environmentId !== null && needsIssueTrackerBindings(url, environmentId, servesIssues)
           ? await readTrackerConnections({ environmentId, input: {} })
           : null;
       if (!isLatestPress()) return true;
@@ -66,7 +65,7 @@ export function useNavigateToPullRequest(options?: { readonly replace?: boolean 
           ? resolveServedIssueLink({
               url,
               environmentId,
-              projects: projects.filter((project) => project.environmentId === environmentId),
+              projects,
               preferredProjectId: context.projectId,
               trackers: connections?._tag === "Success" ? connections.value : undefined,
               servesIssues,

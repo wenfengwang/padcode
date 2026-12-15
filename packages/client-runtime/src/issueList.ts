@@ -168,8 +168,7 @@ export async function rereadIssuePage(
 
 /**
  * Starts one reread per newer first page an environment shows. Only the reread of the first page
- * it shows last runs to the end and is committed: a newer one, or the list going away
- * (`dispose`), aborts it, so an older one cannot overwrite it or wait on behind it.
+ * it shows last is committed, so an older one that answers later cannot overwrite it.
  */
 export function createIssuePageRereader() {
   const latest = new Map<

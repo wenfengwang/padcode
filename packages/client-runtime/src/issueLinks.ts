@@ -78,8 +78,7 @@ const LINEAR_LINK_HINT_PATTERN = new RegExp(
 
 export type ServesIssues = (environmentId: EnvironmentId, tracker?: string) => boolean;
 
-/** A cheap pre-check, so text without such a link never asks for the bindings. */
-export function readsIssueTrackerBindings(
+export function needsIssueTrackerBindings(
   text: string,
   environmentId: EnvironmentId,
   servesIssues: ServesIssues,
@@ -145,7 +144,7 @@ function resolveStandaloneIssueLink<Project extends LinkProject>(
  * its credentials for a read-only view. The same rule as the server's `IssueService.resolveUrl`,
  * applied on the client so a lookalike hostname matches no project and stays an ordinary link.
  */
-export function resolveIssueLinkTarget<Project extends LinkProject>(input: {
+function resolveIssueLinkTarget<Project extends LinkProject>(input: {
   readonly url: string;
   /** The projects of the environment the link is read in. */
   readonly projects: ReadonlyArray<Project>;
@@ -195,7 +194,6 @@ export function resolveIssueLinkTarget<Project extends LinkProject>(input: {
   };
 }
 
-/** The issue a link names, when the environment it is read in opens that tracker's issues. */
 export function resolveServedIssueLink<Project extends LinkProject>(input: {
   readonly url: string;
   readonly environmentId: EnvironmentId;
@@ -204,7 +202,10 @@ export function resolveServedIssueLink<Project extends LinkProject>(input: {
   readonly trackers?: IssueTrackerConnectionList | undefined;
   readonly servesIssues: ServesIssues;
 }): { readonly project: Project; readonly ref: IssueRef } | null {
-  const target = resolveIssueLinkTarget(input);
+  const target = resolveIssueLinkTarget({
+    ...input,
+    projects: input.projects.filter((project) => project.environmentId === input.environmentId),
+  });
   return target !== null && input.servesIssues(input.environmentId, target.ref.tracker)
     ? target
     : null;

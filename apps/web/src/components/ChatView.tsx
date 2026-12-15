@@ -3366,7 +3366,7 @@ export default function ChatView(props: ChatViewProps) {
             ? addPullRequestsSurfaceStable
             : undefined,
       }}
-      issuesSupported={issuesServed}
+      issueSupport={serverConfig === null ? "unknown" : issuesServed ? "served" : "unavailable"}
       files={{
         projectId: activeProject?.id,
         projectName:

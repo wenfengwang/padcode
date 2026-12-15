@@ -19,6 +19,7 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { AGENT_WORKSPACE_PATH } from "../agentFiles.ts";
 import type { AgentDirectory } from "../agents/directory.ts";
 import type { EnvironmentServerConfig } from "../connection/presentation.ts";
+import type { ServesIssues } from "../issueLinks.ts";
 import { type FreshIssue, type FreshIssues, freshIssueKey, freshIssueOf } from "../issueList.ts";
 import type { GitExec } from "../paddockGit.ts";
 import {
@@ -57,9 +58,9 @@ export type IssueTrackerAtoms = ReturnType<typeof createIssueEnvironmentAtoms<ne
 export interface PaddockIssueOptions {
   readonly tracker: IssueTrackerAtoms;
   /** The user's agents; an agent's environment id is its agent id. */
-  readonly agents: Pick<
+  readonly directory: Pick<
     AgentDirectory<Error>,
-    "agentDirectoryAtom" | "agentEntryAtom" | "agentListAtom" | "agentEnvironmentIdsAtom"
+    "agentDirectoryAtom" | "agentEntryAtom" | "agentEnvironmentIdsAtom"
   >;
   /** Runs `gh` in the agent's sandbox. */
   readonly exec: (environmentId: EnvironmentId) => GitExec;
@@ -180,26 +181,33 @@ export function dedupeAgentGitHubScopes(
 export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
   const { tracker, sandbox } = options;
 
-  const { agents } = options;
+  const { directory } = options;
 
-  const agentEnvironmentIdsAtom = Atom.make((get): ReadonlySet<EnvironmentId> | null =>
-    get(agents.agentListAtom).isReady ? get(agents.agentEnvironmentIdsAtom) : null,
-  ).pipe(Atom.withLabel("paddock-issues:agent-environment-ids"));
+  const listedAgentIdsAtom = Atom.make((get): ReadonlySet<EnvironmentId> | null =>
+    AsyncResult.isInitial(get(directory.agentDirectoryAtom))
+      ? null
+      : get(directory.agentEnvironmentIdsAtom),
+  ).pipe(Atom.withLabel("paddock-issues:listed-agent-ids"));
 
   const agentLabelAtom = Atom.family((environmentId: EnvironmentId) =>
-    Atom.map(agents.agentEntryAtom(environmentId), (entry) => entry?.displayName ?? environmentId),
+    Atom.map(
+      directory.agentEntryAtom(environmentId),
+      (entry) => entry?.displayName ?? environmentId,
+    ),
   );
 
-  const agentEnvironmentIds = (
+  const listedAgentIds = (
     registry: AtomRegistry.AtomRegistry,
   ): Effect.Effect<ReadonlySet<EnvironmentId>> =>
     Effect.scoped(
       Effect.gen(function* () {
-        yield* AtomRegistry.mount(registry, agents.agentDirectoryAtom);
-        const entries = yield* AtomRegistry.getResult(registry, agents.agentDirectoryAtom, {});
-        return new Set<EnvironmentId>(entries.map((entry) => entry.environmentId));
+        yield* AtomRegistry.mount(registry, listedAgentIdsAtom);
+        yield* AtomRegistry.getResult(registry, directory.agentDirectoryAtom, {}).pipe(
+          Effect.ignore,
+        );
+        return registry.get(listedAgentIdsAtom) ?? new Set<EnvironmentId>();
       }),
-    ).pipe(Effect.orElseSucceed(() => new Set<EnvironmentId>()));
+    );
 
   function issueEffect<A>(
     operation: string,
@@ -263,8 +271,9 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
     environmentId: EnvironmentId,
     detail: IssueDetail,
   ) => {
+    const listed = registry.get(listedAgentIdsAtom);
+    if (listed?.has(environmentId) !== true) return;
     const key = freshIssueKey(detail);
-    const listed = registry.get(agentEnvironmentIdsAtom);
     const all = registry.get(readIssuesAtom);
     const read = new Map([...all].filter(([, entry]) => listed?.has(entry.environmentId) === true));
     const known = read.get(key)?.issue;
@@ -274,7 +283,7 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
   };
 
   const freshIssuesAtom = Atom.make((get): FreshIssues => {
-    const agents = get(agentEnvironmentIdsAtom);
+    const agents = get(listedAgentIdsAtom);
     return new Map(
       [...get(readIssuesAtom)].flatMap(([key, entry]) =>
         agents?.has(entry.environmentId) === true ? [[key, entry.issue] as const] : [],
@@ -395,7 +404,7 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
       let viaGitHub = false;
       const routed: Routed<K> = Atom.readable(
         (get) => {
-          const agents = get(agentEnvironmentIdsAtom);
+          const agents = get(listedAgentIdsAtom);
           if (agents === null) return AsyncResult.initial(true);
           viaGitHub = route.isGitHub(target.input) && agents.has(target.environmentId);
           if (viaGitHub) {
@@ -451,7 +460,7 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
         registry: AtomRegistry.AtomRegistry,
         target: IssueTarget<I>,
       ): Effect.Effect<A, E | IssueOperationError> =>
-        agentEnvironmentIds(registry).pipe(
+        listedAgentIds(registry).pipe(
           Effect.flatMap((agents): Effect.Effect<A, E | IssueOperationError> =>
             route.isGitHub(target.input) && agents.has(target.environmentId)
               ? (route.access === "user"
@@ -532,7 +541,7 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
       target: IssueListTarget,
       mode: "manual" | "background",
     ) {
-      if (registry.get(agentEnvironmentIdsAtom)?.has(target.environmentId) !== true) {
+      if (registry.get(listedAgentIdsAtom)?.has(target.environmentId) !== true) {
         tracker.refreshList(registry, target, mode);
       } else if (mode === "manual") {
         sandbox.userAction(target.environmentId);
@@ -623,8 +632,7 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
 
   const servedTrackersAtom = Atom.make((get): ReadonlyMap<EnvironmentId, "every" | "github"> => {
     const next = new Map<EnvironmentId, "every" | "github">();
-    for (const environmentId of get(agentEnvironmentIdsAtom) ?? [])
-      next.set(environmentId, "github");
+    for (const environmentId of get(listedAgentIdsAtom) ?? []) next.set(environmentId, "github");
     for (const [environmentId, config] of get(options.serverConfigsAtom)) {
       if (config.environment.capabilities.issues === true) next.set(environmentId, "every");
     }
@@ -638,18 +646,19 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
 
   const servesIssuesAtom = Atom.map(
     servedTrackersAtom,
-    (served) => (environmentId: EnvironmentId, tracker?: string) => {
-      const trackers = served.get(environmentId);
-      return (
-        trackers === "every" ||
-        (trackers === "github" && (tracker === undefined || tracker === GITHUB_TRACKER))
-      );
-    },
+    (served): ServesIssues =>
+      (environmentId, tracker) => {
+        const trackers = served.get(environmentId);
+        return (
+          trackers === "every" ||
+          (trackers === "github" && (tracker === undefined || tracker === GITHUB_TRACKER))
+        );
+      },
   ).pipe(Atom.withLabel("paddock-issues:serves-issues"));
 
   const mergedIssueLists = createMergedIssueListAtoms(issueEnvironment, options.formatError);
   const dedupedIssueLists = Atom.family((merged: Atom.Atom<MergedIssueList>) =>
-    Atom.make((get) => dedupeAgentGitHubScopes(get(merged), get(agentEnvironmentIdsAtom))),
+    Atom.make((get) => dedupeAgentGitHubScopes(get(merged), get(listedAgentIdsAtom))),
   );
 
   return {

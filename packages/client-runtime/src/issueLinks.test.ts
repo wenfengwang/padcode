@@ -8,8 +8,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  readsIssueTrackerBindings,
-  resolveIssueLinkTarget,
+  needsIssueTrackerBindings,
   resolveServedIssueLink,
   type ServesIssues,
 } from "./issueLinks.ts";
@@ -28,7 +27,16 @@ const project = (id: string, repository: string, origin?: string) =>
     },
   }) as never;
 
-describe("resolveIssueLinkTarget", () => {
+const environmentId = EnvironmentId.make("env");
+const servedByAgent: ServesIssues = (_environmentId, tracker) =>
+  tracker === undefined || tracker === "github";
+const servedByServer: ServesIssues = () => true;
+
+const resolveLink = (
+  input: Omit<Parameters<typeof resolveServedIssueLink>[0], "environmentId" | "servesIssues">,
+) => resolveServedIssueLink({ ...input, environmentId, servesIssues: servedByServer });
+
+describe("issue link resolution", () => {
   const projects = [project("p1", "acme/api"), project("p2", "acme/web")];
 
   it.each([
@@ -43,12 +51,12 @@ describe("resolveIssueLinkTarget", () => {
       expected: { projectId: "p1", scope: "other/repo", key: "9" },
     },
   ])("$name", ({ url, expected }) => {
-    const target = resolveIssueLinkTarget({ url, projects });
+    const target = resolveLink({ url, projects });
     expect(target?.ref).toMatchObject({ tracker: "github", host: "github.com", ...expected });
   });
 
   it("reads a fork's own issue through the fork, not as a borrowed repository", () => {
-    const target = resolveIssueLinkTarget({
+    const target = resolveLink({
       url: "https://github.com/me/web/issues/3",
       projects: [project("p1", "acme/api"), project("fork", "acme/web", "me/web")],
     });
@@ -60,10 +68,8 @@ describe("resolveIssueLinkTarget", () => {
     const original = project("p1", "acme/api");
     const replacement = project("p1", "acme/mobile");
     const lender = project("p3", "acme/web");
-    expect(resolveIssueLinkTarget({ url, projects: [lender, original] })?.ref.projectId).toBe("p1");
-    expect(resolveIssueLinkTarget({ url, projects: [lender, replacement] })?.ref.projectId).toBe(
-      "p3",
-    );
+    expect(resolveLink({ url, projects: [lender, original] })?.ref.projectId).toBe("p1");
+    expect(resolveLink({ url, projects: [lender, replacement] })?.ref.projectId).toBe("p3");
   });
 
   it("prefers the project bound to the link's own port over one on the bare hostname", () => {
@@ -79,7 +85,7 @@ describe("resolveIssueLinkTarget", () => {
           name: "web",
         },
       }) as never;
-    const target = resolveIssueLinkTarget({
+    const target = resolveLink({
       url: "https://github.example.com:8443/acme/web/issues/7",
       projects: [
         enterprise("bare", "github.example.com"),
@@ -89,7 +95,7 @@ describe("resolveIssueLinkTarget", () => {
     expect(target?.ref.projectId).toBe("ported");
 
     // An Enterprise Server's hostname need not say "github"; its project vouches for it.
-    const custom = resolveIssueLinkTarget({
+    const custom = resolveLink({
       url: "https://code.acme.test/acme/web/issues/7",
       projects: [enterprise("custom", "code.acme.test")],
     });
@@ -121,7 +127,7 @@ describe("resolveIssueLinkTarget", () => {
         },
       },
     };
-    const resolve = (url: string) => resolveIssueLinkTarget({ url, projects, trackers });
+    const resolve = (url: string) => resolveLink({ url, projects, trackers });
     expect(resolve("https://linear.app/acme/issue/WEB-17/fix-it")?.ref).toEqual({
       projectId: "p2",
       tracker: "linear",
@@ -141,15 +147,13 @@ describe("resolveIssueLinkTarget", () => {
     expect(resolve("https://linear.app.evil.example/acme/issue/WEB-17")).toBeNull();
     // Team keys repeat across workspaces; only the connected one's links are its issues.
     expect(resolve("https://linear.app/othercorp/issue/WEB-17")).toBeNull();
-    expect(
-      resolveIssueLinkTarget({ url: "https://linear.app/acme/issue/WEB-17", projects }),
-    ).toBeNull();
+    expect(resolveLink({ url: "https://linear.app/acme/issue/WEB-17", projects })).toBeNull();
 
     // A second account reaches its own workspace, through only the projects bound with it.
     const accountId = IssueTrackerAccountId.make("second");
     const [p1, p2] = [ProjectId.make("p1"), ProjectId.make("p2")];
     const both = (url: string) =>
-      resolveIssueLinkTarget({
+      resolveLink({
         url,
         projects,
         trackers: {
@@ -169,14 +173,9 @@ describe("resolveIssueLinkTarget", () => {
     "https://github.com.evil.example/acme/web/issues/7",
     "https://github.com/acme/web/pull/7",
   ])("leaves %s an ordinary link", (url) => {
-    expect(resolveIssueLinkTarget({ url, projects })).toBeNull();
+    expect(resolveLink({ url, projects })).toBeNull();
   });
 });
-
-const environmentId = EnvironmentId.make("env");
-const servedByAgent: ServesIssues = (_environmentId, tracker) =>
-  tracker === undefined || tracker === "github";
-const servedByServer: ServesIssues = () => true;
 
 describe("resolveServedIssueLink", () => {
   const projects = [project("p1", "acme/api")];
@@ -208,10 +207,18 @@ describe("resolveServedIssueLink", () => {
     expect(tracker("https://linear.app/acme/issue/API-4", servedByAgent)).toBeNull();
     expect(tracker("https://linear.app/acme/issue/API-4", servedByServer)).toBe("linear");
     expect(tracker("https://github.com/acme/api/issues/7", () => false)).toBeNull();
+    expect(
+      resolveServedIssueLink({
+        url: "https://github.com/acme/api/issues/7",
+        environmentId: EnvironmentId.make("env-2"),
+        projects,
+        servesIssues: servedByServer,
+      }),
+    ).toBeNull();
   });
 });
 
-describe("readsIssueTrackerBindings", () => {
+describe("needsIssueTrackerBindings", () => {
   const served = { server: servedByServer, agent: servedByAgent };
   it.each([
     ["[issue](https://linear.app/acme/issue/WEB-17)", "server", true],
@@ -220,6 +227,6 @@ describe("readsIssueTrackerBindings", () => {
     ["[issue](https://linear.app/acme/issue/WEB-17)", "agent", false],
     ["[issue](https://github.com/acme/web/issues/7)", "server", false],
   ] as const)("asks for the bindings behind %s in a %s: %s", (text, by, expected) => {
-    expect(readsIssueTrackerBindings(text, environmentId, served[by])).toBe(expected);
+    expect(needsIssueTrackerBindings(text, environmentId, served[by])).toBe(expected);
   });
 });
