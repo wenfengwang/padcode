@@ -1,5 +1,6 @@
 import { agentTokenRefusal, createAgentAccess } from "@t3tools/client-runtime/agents/access";
 import { createAgentCapabilities } from "@t3tools/client-runtime/agents/capabilities";
+import { createAgentCommands } from "@t3tools/client-runtime/agents/commands";
 import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
 import {
   agentSessionProvider,
@@ -15,11 +16,15 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import { m } from "../i18n/messages";
 import {
+  createAgent,
+  deleteAgent,
   fetchAgentConfig,
   fetchAgents,
   fetchModelProviders,
   fetchPaddockToken,
+  renameAgent,
   toPadcodeApiError,
+  upgradeAgent,
 } from "../padcodeApi";
 import { appAtomRegistry } from "./atom-registry";
 import { padcodeAuthAtom, padcodeUserIdAtom } from "./padcodeAuthState";
@@ -54,6 +59,13 @@ const agentDirectory = {
   agentEntryAtom,
   refreshAgentDirectory,
 };
+
+export const agentCommands = createAgentCommands({
+  api: { createAgent, renameAgent, deleteAgent, upgradeAgent },
+  toError: toPadcodeApiError,
+  isGone: (error) => error.status === 404,
+  directory: agentDirectory,
+});
 
 const agentAccess = createAgentAccess({
   directory: agentDirectory,

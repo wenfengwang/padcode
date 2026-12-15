@@ -10,6 +10,10 @@ vi.mock("../padcodeApi", () => ({
   fetchPaddockToken: vi.fn(),
   fetchAgentConfig: vi.fn(),
   fetchModelProviders: vi.fn(),
+  createAgent: vi.fn(),
+  renameAgent: vi.fn(),
+  deleteAgent: vi.fn(),
+  upgradeAgent: vi.fn(),
   toPadcodeApiError: (cause: unknown) => cause,
 }));
 vi.mock("./padcodeAuthState", async () => {

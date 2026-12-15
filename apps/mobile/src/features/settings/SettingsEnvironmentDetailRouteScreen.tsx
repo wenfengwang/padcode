@@ -11,7 +11,11 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import { canUpgradeAgent } from "@t3tools/client-runtime/agent-template";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  runAtomCommand,
+  settlePromise,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { providerIconDriverKind } from "@t3tools/client-runtime/state/provider-instance-display";
 import { sessionPermissionsUnavailableMessage } from "@t3tools/shared/authScopeOptions";
@@ -27,7 +31,7 @@ import { m } from "../../i18n/messages";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
-import { toPadcodeApiError, upgradeAgent } from "../../padcodeApi";
+import { toPadcodeApiError } from "../../padcodeApi";
 import {
   agentHarnessRowsAtom,
   noTemplateAtom,
@@ -37,10 +41,10 @@ import {
 import { useAgentAccess } from "../../state/agentFiles";
 import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
 import {
+  agentCommands,
   agentDirectoryAtom,
   agentSandboxStatusAtom,
   refreshAgentModels,
-  refreshAgents,
 } from "../../state/agents";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentPresentations } from "../../state/presentation";
@@ -273,19 +277,21 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
     if (upgradingRef.current) return;
     upgradingRef.current = true;
     setUpgrading(true);
-    upgradeAgent(environmentId)
-      .then(
-        () => {
-          refreshAgents();
-          refreshAgentHarnesses(environmentId);
-        },
-        (cause: unknown) =>
-          Dialog.alert(gt`Could not upgrade ${{ label }}`, toPadcodeApiError(cause).message),
-      )
-      .finally(() => {
-        upgradingRef.current = false;
-        setUpgrading(false);
-      });
+    void runAtomCommand(
+      appAtomRegistry,
+      agentCommands.upgrade,
+      { environmentId },
+      { reportFailure: false },
+    ).then((result) => {
+      upgradingRef.current = false;
+      setUpgrading(false);
+      if (result._tag === "Success") refreshAgentHarnesses(environmentId);
+      else
+        Dialog.alert(
+          gt`Could not upgrade ${{ label }}`,
+          toPadcodeApiError(squashAtomCommandFailure(result)).message,
+        );
+    });
   }
 
   return (

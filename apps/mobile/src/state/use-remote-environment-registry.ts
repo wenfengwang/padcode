@@ -168,13 +168,7 @@ export function useRemoteConnections() {
   const onUpdateEnvironment = (
     environmentId: EnvironmentId,
     updates: { readonly label: string; readonly displayUrl: string },
-  ) =>
-    renameAgentTo(
-      environmentId,
-      connectedEnvironments.find((candidate) => candidate.environmentId === environmentId)
-        ?.environmentLabel ?? "",
-      updates.label,
-    );
+  ) => renameAgentTo(environmentId, updates.label);
 
   const onRemoveEnvironmentPress = (environmentId: EnvironmentId, onRemoved?: () => void) => {
     const environment = connectedEnvironments.find(

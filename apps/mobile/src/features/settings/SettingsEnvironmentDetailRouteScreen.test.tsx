@@ -140,12 +140,29 @@ vi.mock("../../state/use-remote-environment-registry", async () => {
     }),
   };
 });
-vi.mock("../../state/agents", () => ({
-  agentDirectoryAtom: harness.atom("agents"),
-  agentSandboxStatusAtom: () => harness.atom("sandbox"),
-  refreshAgentModels: { label: "refresh-agent-models", run: vi.fn() },
-  refreshAgents: harness.refreshAgents,
-}));
+vi.mock("../../state/agents", async () => {
+  const { createAgentCommands } = await import("@t3tools/client-runtime/agents/commands");
+  const { toPadcodeApiError } = await import("../../padcodeApi");
+  return {
+    agentDirectoryAtom: harness.atom("agents"),
+    agentSandboxStatusAtom: () => harness.atom("sandbox"),
+    refreshAgentModels: { label: "refresh-agent-models", run: vi.fn() },
+    agentCommands: createAgentCommands({
+      api: {
+        createAgent: vi.fn(),
+        renameAgent: vi.fn(),
+        deleteAgent: vi.fn(),
+        upgradeAgent: harness.upgradeAgent,
+      },
+      toError: toPadcodeApiError,
+      isGone: () => false,
+      directory: {
+        agentEntryAtom: harness.atom as never,
+        refreshAgentDirectory: harness.refreshAgents,
+      },
+    }),
+  };
+});
 vi.mock("../../state/agentFiles", () => ({
   useAgentAccess: () => ({
     canReadFiles: true,
@@ -162,10 +179,6 @@ vi.mock("../../state/agentDetail", () => ({
   agentHarnessRowsAtom: (agentId: string | null) =>
     harness.atom(agentId === null ? "noHarnessRows" : "harnessRows"),
   refreshAgentHarnesses: harness.refreshAgentHarnesses,
-}));
-vi.mock("../../padcodeApi", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../padcodeApi")>()),
-  upgradeAgent: harness.upgradeAgent,
 }));
 
 import { EnvironmentId } from "@t3tools/contracts";

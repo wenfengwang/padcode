@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { agentTokenRefusal, createAgentAccess } from "@t3tools/client-runtime/agents/access";
 import { createAgentCapabilities } from "@t3tools/client-runtime/agents/capabilities";
+import { createAgentCommands } from "@t3tools/client-runtime/agents/commands";
 import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
 import {
   agentSessionProvider,
@@ -8,18 +9,28 @@ import {
 } from "@t3tools/client-runtime/agents/models";
 import type { Harness, LiveFacts } from "@paddockai/client";
 import type { AgentSandboxStatus } from "@t3tools/client-runtime/state/paddock-sandbox";
+import {
+  type AtomCommand,
+  runAtomCommand,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import {
+  createAgent,
+  deleteAgent,
   fetchAgentConfig,
   fetchAgents,
   fetchAgentSecrets,
   fetchPaddockToken,
   fetchModelProviders,
   fetchPadcodeTemplate,
+  type PadcodeApiError,
+  renameAgent,
   toPadcodeApiError,
+  upgradeAgent,
 } from "../padcodeApi";
 import { APP_VERSION } from "../branding";
 import { m } from "../i18n/messages";
@@ -53,6 +64,23 @@ export const agentSandboxStatusesAtom = Atom.make((get) => {
   }
   return statuses;
 }).pipe(Atom.withLabel("web-agent-sandbox-statuses"));
+
+export const agentCommands = createAgentCommands({
+  api: { createAgent, renameAgent, deleteAgent, upgradeAgent },
+  toError: toPadcodeApiError,
+  isGone: (error) => error.status === 404,
+  directory: { agentEntryAtom, refreshAgentDirectory },
+});
+
+/** Runs an agent command for a view that reports its failure itself: a failure is thrown. */
+export async function runAgentCommand<W>(
+  registry: AtomRegistry.AtomRegistry,
+  command: AtomCommand<W, void, PadcodeApiError>,
+  input: W,
+): Promise<void> {
+  const result = await runAtomCommand(registry, command, input, { reportFailure: false });
+  if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+}
 
 const agentDirectory = {
   agentDirectoryAtom,
