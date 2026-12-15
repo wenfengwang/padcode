@@ -652,7 +652,7 @@ describe("signed URLs", () => {
     vi.setSystemTime(Date.UTC(2030, 0, 1, 0, 0));
     h.expiresAt = Date.UTC(2030, 0, 1, 1, 0);
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, page, null, { root: "/w/app" });
+    const atom = resources.view(agentId, page, null, {});
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
     h.awake = false;
@@ -674,7 +674,7 @@ describe("signed URLs", () => {
     vi.setSystemTime(Date.UTC(2030, 0, 1, 0, 0));
     h.expiresAt = Date.UTC(2030, 0, 1, 1, 0);
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, page, null, { root: "/w/app" });
+    const atom = resources.view(agentId, page, null, {});
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
     h.signFailures = 1;
@@ -695,13 +695,13 @@ describe("signed URLs", () => {
     vi.setSystemTime(Date.UTC(2030, 0, 1, 0, 0));
     h.expiresAt = Date.UTC(2030, 0, 1, 1, 0);
     const { registry, resources } = setup();
-    const lease = await resources.open(agentId, page, { signing: { root: "/w/app" } });
+    const lease = await resources.open(agentId, page, { signing: {} });
     await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
     expect(h.signedFiles).toHaveLength(1);
     lease.release();
 
     h.expiry = "not a time";
-    const atom = resources.view(agentId, page, "rev-9", { root: "/w/app" });
+    const atom = resources.view(agentId, page, "rev-9", {});
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(atom))).toBe(true));
     await vi.advanceTimersByTimeAsync(60 * 60_000);
