@@ -33,6 +33,27 @@ describe("FileSearchResults", () => {
     ]);
   });
 
+  it("shows a short note beside its path and a long one below it", async () => {
+    const long = `src/a.ts:1:${"x".repeat(200)}`;
+    await using screen = await render(
+      <div>
+        <FileSearchResults
+          pattern="x"
+          workspaceRoot={undefined}
+          results={[{ fileName: "src", preview: "(2 more)" }]}
+        />
+        <FileSearchResults
+          pattern="x"
+          workspaceRoot={undefined}
+          results={[{ fileName: "src", preview: long }]}
+        />
+      </div>,
+      { router: false },
+    );
+    const pres = Array.from(screen.container.querySelectorAll("pre"), (pre) => pre.textContent);
+    expect(pres).toEqual([long]);
+  });
+
   it("falls back to a case-insensitive highlight and skips patterns JavaScript can't run safely", async () => {
     await using screen = await render(
       <div>

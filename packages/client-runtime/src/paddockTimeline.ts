@@ -803,7 +803,7 @@ function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem
       const pattern = text(args.pattern) ?? text(args.query);
       const results = item.result
         ? paddockFileSearchResults(
-            { tool: item.tool, rawName: item.rawName, args, isError: item.result.isError },
+            { tool: item.tool, args, isError: item.result.isError },
             output ?? "",
           )
         : [];

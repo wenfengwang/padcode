@@ -76,6 +76,8 @@ function FilePath(props: { readonly path: string; readonly className?: string })
 const resultsClassName =
   "max-h-96 overflow-y-auto font-mono text-(length:--font-size-code,var(--text-2xs)) leading-relaxed select-text";
 
+const INLINE_NOTE_MAX_CHARS = 80;
+
 export function FileSearchResults(props: {
   readonly pattern: string | undefined;
   readonly results: ReadonlyArray<OrchestrationV2FileSearchResult>;
@@ -113,6 +115,7 @@ export function FileSearchResults(props: {
           lines.length === 0 &&
           notes.length === 1 &&
           firstNote !== undefined &&
+          firstNote.length <= INLINE_NOTE_MAX_CHARS &&
           !firstNote.includes("\n");
         return (
           <section key={group.fileName} className="min-w-0 px-2.5 py-1.5">

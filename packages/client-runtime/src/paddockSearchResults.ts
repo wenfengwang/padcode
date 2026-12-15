@@ -6,14 +6,12 @@ import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 
 interface SearchCall {
   readonly tool: string;
-  readonly rawName: string;
   readonly args: Readonly<Record<string, unknown>>;
   readonly isError: boolean;
 }
 
 const PREVIEW_MAX_CHARS = 8_000;
-const SUMMARY_LINE =
-  /^(?:Found \d+ files?(?: limit: \d+)?(?:,? offset: \d+)?|No files found(?: matching pattern)?|No entries at this offset\..*)$/;
+const SUMMARY_LINE = /^No files found(?: matching pattern)?$/;
 const NOTE_LINE = /^(?:\(.*\)|\[.*\])$/;
 
 const nonEmpty = (value: unknown): string | undefined =>
@@ -28,11 +26,6 @@ const preview = (text: string) =>
     splitsSurrogatePair(text, PREVIEW_MAX_CHARS) ? PREVIEW_MAX_CHARS - 1 : PREVIEW_MAX_CHARS,
   );
 
-const listsFiles = (call: SearchCall) =>
-  call.tool === "glob" ||
-  (call.rawName === "Grep" &&
-    (call.args.output_mode === undefined || call.args.output_mode === "files_with_matches"));
-
 export function paddockFileSearchResults(
   call: SearchCall,
   output: string,
@@ -40,7 +33,7 @@ export function paddockFileSearchResults(
   const text = output.trim();
   if (text === "") return [];
   const root = nonEmpty(call.args.path) ?? ".";
-  if (call.isError || !listsFiles(call)) return [{ fileName: root, preview: preview(text) }];
+  if (call.isError || call.tool !== "glob") return [{ fileName: root, preview: preview(text) }];
   const files: OrchestrationV2FileSearchResult[] = [];
   const notes: string[] = [];
   for (const line of output.split(/\r?\n/)) {

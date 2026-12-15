@@ -807,7 +807,7 @@ describe("search results and attachment sources", () => {
     return row!.item;
   };
 
-  it("lists the files of a Claude Code Glob and a files-with-matches Grep", () => {
+  it("lists the files of a Glob and keeps a Grep listing whole", () => {
     expect(
       searchRow({
         tool: "glob",
@@ -835,7 +835,20 @@ describe("search results and attachment sources", () => {
         input: { pattern: "needle" },
         output: "Found 2 files limit: 100, offset: 0\nsrc/a.ts\nsrc/b.ts",
       }),
-    ).toMatchObject({ results: [{ fileName: "src/a.ts" }, { fileName: "src/b.ts" }] });
+    ).toMatchObject({
+      results: [
+        { fileName: ".", preview: "Found 2 files limit: 100, offset: 0\nsrc/a.ts\nsrc/b.ts" },
+      ],
+    });
+    const counted = "src/a.ts:3\nFound 3 total occurrences across 1 file.\nNote: -c means count.";
+    expect(
+      searchRow({
+        tool: "grep",
+        rawName: "Grep",
+        input: { pattern: "x", "-c": true },
+        output: counted,
+      }),
+    ).toMatchObject({ results: [{ fileName: ".", preview: counted }] });
   });
 
   it("keeps the text of a content Grep whole under the searched path", () => {
@@ -875,10 +888,7 @@ describe("search results and attachment sources", () => {
         { fileName: "/w", preview: "(Showing 1 of 523 matching files; use a narrower pattern.)" },
       ],
     });
-    for (const output of [
-      "No files found matching pattern",
-      "No entries at this offset. [Showing results with pagination = limit: 10, offset: 50]",
-    ]) {
+    for (const output of ["No files found matching pattern", "No files found"]) {
       expect(
         searchRow({ tool: "glob", rawName: "find", input: { pattern: "*.x" }, output }),
       ).not.toHaveProperty("results");
