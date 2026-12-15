@@ -8,6 +8,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
+import { GENERIC_MIME_TYPES } from "@t3tools/shared/image";
 import { MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH, toolOutputImages } from "@t3tools/shared/toolOutput";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -260,9 +261,12 @@ function extensionMimeType(name: string): string {
   return dot <= 0 ? "" : (hostPreviewMimeTypeFromExtension(name.slice(dot)) ?? "");
 }
 
+/** The bytes are served as the type their viewer was chosen by; the name decides only a generic type. */
 function specFile({ ref, mimeType }: ByteSpec): PaddockResourceFile {
   const name = ref.kind === "attachment" ? ref.name : ref.path.slice(ref.path.lastIndexOf("/") + 1);
-  return { name, mimeType: extensionMimeType(name) || mimeType || "" };
+  const declared = mimeType?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  const generic = !declared || GENERIC_MIME_TYPES.has(declared) || declared === "text/plain";
+  return { name, mimeType: generic ? extensionMimeType(name) || declared : declared };
 }
 
 const isKeptImage = (spec: ByteSpec) =>

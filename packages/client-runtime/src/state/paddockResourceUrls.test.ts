@@ -375,9 +375,9 @@ describe("open", () => {
     second.release();
   });
 
-  it("shares an attachment's one read between views and opens, named and typed by its file name", async () => {
+  it("shares an attachment's one read between views and opens, named by its file name", async () => {
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, { ...image, mimeType: "image/jpeg" });
+    const atom = resources.view(agentId, image);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
     const lease = await resources.open(agentId, image);
@@ -386,6 +386,28 @@ describe("open", () => {
     lease.release();
     lease.release();
     unmount();
+  });
+
+  it("serves bytes as the type their viewer was chosen by, whatever the name says", async () => {
+    const { resources } = setup();
+    for (const [fileName, mimeType] of [
+      ["cat.svg", "image/png"],
+      ["notes.html", "application/pdf"],
+      ["page.html", "application/octet-stream"],
+    ] as const) {
+      const lease = await resources.open(agentId, {
+        ...image,
+        attachmentId: `itm-${fileName}-0`,
+        fileName,
+        mimeType,
+      });
+      lease.release();
+    }
+    expect(h.written.map(({ name, mimeType }) => [name, mimeType])).toEqual([
+      ["cat.svg", "image/png"],
+      ["notes.html", "application/pdf"],
+      ["page.html", "text/html"],
+    ]);
   });
 
   it("stops the read and lets go when the caller aborts", async () => {
