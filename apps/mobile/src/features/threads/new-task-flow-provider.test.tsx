@@ -269,6 +269,20 @@ function setup() {
       holdStatus = true;
     },
     snapshot,
+    seedDraft(key: string, patch: Partial<ComposerDraft>) {
+      write(key, patch);
+    },
+    async renderRoute(routeDraftId: string) {
+      await act(async () =>
+        root.render(
+          <RegistryContext.Provider value={registry}>
+            <NewTaskFlowProvider active flowKey="test-route-flow" routeDraftId={routeDraftId}>
+              <Probe />
+            </NewTaskFlowProvider>
+          </RegistryContext.Provider>,
+        ),
+      );
+    },
     clearWorkspace(key: string) {
       act(() => write(key, { workspaceSelection: undefined }));
     },
@@ -321,6 +335,27 @@ it("offers each agent holding the workspace as a machine, by its machine label",
     { environmentId: "one", environmentLabel: "Studio" },
     { environmentId: "two", environmentLabel: "Laptop" },
   ]);
+});
+
+it("sends a reopened draft on a missing folder to the picker once its agent's sessions are read", async () => {
+  using screen = setup();
+  screen.seedDraft("new-task:gone", {
+    project: {
+      environmentId: EnvironmentId.make("one"),
+      projectId: ProjectId.make("/gone"),
+      createdAt: "2026-12-15T00:00:00.000Z",
+    },
+  });
+  mocks.projectsReady.mockReturnValue(false);
+  await screen.renderRoute("new-task:gone");
+  expect(screen.current.unopenableRouteDraft).toBeNull();
+
+  mocks.projectsReady.mockReturnValue(true);
+  await screen.renderRoute("new-task:gone");
+  expect(screen.current.unopenableRouteDraft).toEqual({
+    draftId: "new-task:gone",
+    kind: "pickProject",
+  });
 });
 
 it("waits for the session lists before choosing for a draft on a folder not listed yet", async () => {
