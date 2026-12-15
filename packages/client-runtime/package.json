@@ -235,6 +235,10 @@
       "types": "./src/attachmentNames.ts",
       "default": "./src/attachmentNames.ts"
     },
+    "./chat-attachment-kind": {
+      "types": "./src/chatAttachmentKind.ts",
+      "default": "./src/chatAttachmentKind.ts"
+    },
     "./webhook-address": {
       "types": "./src/webhookAddress.ts",
       "default": "./src/webhookAddress.ts"

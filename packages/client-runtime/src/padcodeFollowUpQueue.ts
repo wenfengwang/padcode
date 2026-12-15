@@ -1,5 +1,8 @@
 // @effect-diagnostics globalTimers:off - Queue sync runs in web and native clients, outside an Effect runtime.
+import type { ChatAttachment } from "@t3tools/contracts";
 import { Atom, type AtomRegistry } from "effect/reactivity";
+
+import { chatAttachmentKind } from "./chatAttachmentKind.ts";
 
 export interface QueuedFollowUpAttachment {
   readonly name: string;
@@ -30,6 +33,24 @@ export interface FollowUpQueue {
 export interface FollowUpQueueEventsListener {
   readonly onChange: (queue: FollowUpQueue) => void;
   readonly onLoad: () => void;
+}
+
+export const queuedAttachmentId = (messageId: string, index: number) => `${messageId}:${index}`;
+
+export const queuedAttachmentIndex = (attachmentId: string) =>
+  Number(attachmentId.slice(attachmentId.lastIndexOf(":") + 1));
+
+/** A queued message's attachments as chat attachments; each id names the attachment's index on the server. */
+export function queuedChatAttachments(
+  message: Pick<QueuedFollowUp, "messageId" | "attachments">,
+): ReadonlyArray<ChatAttachment> {
+  return message.attachments.map((attachment, index): ChatAttachment => ({
+    type: chatAttachmentKind(attachment.mediaType),
+    id: queuedAttachmentId(message.messageId, index),
+    name: attachment.name,
+    mimeType: attachment.mediaType,
+    sizeBytes: attachment.size,
+  }));
 }
 
 const LOAD_RETRY_MS = 5_000;

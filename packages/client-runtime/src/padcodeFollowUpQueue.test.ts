@@ -6,6 +6,8 @@ import {
   type FollowUpQueue,
   type FollowUpQueueEventsListener,
   followUpsPending,
+  queuedAttachmentIndex,
+  queuedChatAttachments,
   resolveFollowUpDispatch,
 } from "./padcodeFollowUpQueue.ts";
 
@@ -131,5 +133,26 @@ describe("followUpsPending", () => {
     expect(followUpsPending(queue("ses_1", ["next"], true))).toBe(false);
     expect(followUpsPending(queue("ses_1", []))).toBe(false);
     expect(followUpsPending(undefined)).toBe(false);
+  });
+});
+
+describe("queuedChatAttachments", () => {
+  it("names each queued attachment by its message and index, as the chat would show it", () => {
+    const attachments = queuedChatAttachments({
+      messageId: "msg_1",
+      attachments: [
+        { name: "shot.png", mediaType: "image/png", size: 3 },
+        { name: "raw.dng", mediaType: "image/x-adobe-dng", size: 4 },
+        { name: "notes.pdf", mediaType: "application/pdf", size: 5 },
+      ],
+    });
+    expect(attachments).toEqual([
+      { type: "image", id: "msg_1:0", name: "shot.png", mimeType: "image/png", sizeBytes: 3 },
+      { type: "file", id: "msg_1:1", name: "raw.dng", mimeType: "image/x-adobe-dng", sizeBytes: 4 },
+      { type: "file", id: "msg_1:2", name: "notes.pdf", mimeType: "application/pdf", sizeBytes: 5 },
+    ]);
+    expect(attachments.map((attachment) => queuedAttachmentIndex(attachment.id))).toEqual([
+      0, 1, 2,
+    ]);
   });
 });

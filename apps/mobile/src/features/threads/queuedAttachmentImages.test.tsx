@@ -20,7 +20,7 @@ vi.mock("react-native", () => ({
     onPress: () => void;
   }) => {
     rendered.presses.set(props.accessibilityLabel ?? "", props.onPress);
-    return props.children;
+    return <button aria-label={props.accessibilityLabel}>{props.children}</button>;
   },
 }));
 vi.mock("expo-image", () => ({
@@ -130,6 +130,16 @@ it("shows the photo placeholder for a thumbnail that fails, and previews the gal
   );
   act(() => rendered.failures[0]?.());
   expect(rendered.symbols).toEqual(["photo"]);
+  // The failed thumbnail is one button that retries; no second button sits inside it.
+  expect(list.container.querySelector("button button")).toBeNull();
+  expect([...list.container.querySelectorAll("button")].map((button) => button.ariaLabel)).toEqual([
+    "Retry",
+    "Open b.png",
+  ]);
+  rendered.images = [];
+  act(() => rendered.presses.get("Retry")?.());
+  expect(rendered.images.map((source) => source.uri)).toEqual([url(0)]);
+  expect(previews).toEqual([]);
 
   act(() => rendered.presses.get("Open b.png")?.());
   expect(previews.at(-1)).toMatchObject({
@@ -141,5 +151,15 @@ it("shows the photo placeholder for a thumbnail that fails, and previews the gal
       { kind: "image", uri: url(1), name: "b.png" },
     ],
   });
+  list.unmount();
+});
+
+it("leaves out a queued file the chat would not show as an image", () => {
+  const list = renderThumbnails("2026-12-15T10:00:00.000Z", [
+    { name: "raw.dng", mediaType: "image/x-adobe-dng", size: 3 },
+    image("a.png"),
+  ]);
+  expect(rendered.images.map((source) => source.uri)).toEqual([url(1)]);
+  expect(list.container.textContent).toBe("+1");
   list.unmount();
 });
