@@ -9,6 +9,7 @@ import {
 import {
   type EnvironmentId,
   type FilesystemBrowseInput,
+  type FilesystemEntryMetadata,
   type FilesystemBrowseResult,
   ProjectListEntriesError,
   type ProjectListEntriesInput,
@@ -33,11 +34,15 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import {
   AGENT_FILE_LIST_COMMAND,
+  AGENT_HOME_PATH,
   AGENT_WORKSPACE_PATH,
   AGENT_FILE_READ_MAX_BYTES,
+  agentAbsolutePath,
   agentContentSearchCommand,
   agentContentSearchResult,
+  agentEntryMetadata,
   agentFolderPath,
+  agentParentPath,
   agentFileListPaths,
   agentProjectEntries,
   agentSandboxPath,
@@ -57,7 +62,6 @@ export interface AgentFilesTarget<I> {
 
 const EXEC_TIMEOUT_SECONDS = 30;
 const LIST_MAX_ENTRIES = 5000;
-const AGENT_HOME_PATH = AGENT_WORKSPACE_PATH.slice(0, AGENT_WORKSPACE_PATH.lastIndexOf("/"));
 const WATCH_THROTTLE_MS = 250;
 const REPOSITORY_SCAN_DEPTH = 3;
 const REPOSITORY_SCAN_MAX = 200;
@@ -65,6 +69,12 @@ const REPOSITORY_SCAN_SCRIPT = `find . -mindepth 2 -maxdepth ${REPOSITORY_SCAN_D
 const WATCH_RETRY_MS = 5000;
 const READ_IDLE_TTL_MS = 5 * 60_000;
 const CONFIG_STALE_MS = 60_000;
+const METADATA_STALE_MS = 60_000;
+const ROOT_METADATA = Atom.make(
+  AsyncResult.success<FilesystemEntryMetadata | null, ProjectListEntriesError>({
+    kind: "directory",
+  }),
+).pipe(Atom.withLabel("agent-files:metadata:root"));
 
 const errorMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
@@ -233,6 +243,72 @@ export function createPaddockAgentFileAtoms(
     },
     error: (_target, cause) => (cause instanceof Error ? cause : new Error(errorMessage(cause))),
   });
+
+  async function readFolderMetadata(
+    environmentId: EnvironmentId,
+    folder: string,
+    signal: AbortSignal | undefined,
+  ): Promise<ReadonlyMap<string, FilesystemEntryMetadata>> {
+    const entries = new Map<string, FilesystemEntryMetadata>();
+    for await (const entry of agent(environmentId).files.list(
+      { path: folder, limit: 200 },
+      signal ? { signal } : undefined,
+    )) {
+      entries.set(agentFolderPath(entry.path), agentEntryMetadata(entry));
+      if (entries.size === LIST_MAX_ENTRIES) break;
+    }
+    return entries;
+  }
+
+  async function readAgentFileMetadata(
+    environmentId: EnvironmentId,
+    path: string,
+    signal?: AbortSignal,
+  ): Promise<FilesystemEntryMetadata | null> {
+    const target = agentAbsolutePath(path);
+    if (target === "/") return { kind: "directory" };
+    try {
+      const entries = await readFolderMetadata(environmentId, agentParentPath(target), signal);
+      return entries.get(target) ?? null;
+    } catch (cause) {
+      sandbox.reportFailure(environmentId, cause);
+      throw cause;
+    }
+  }
+
+  const folderMetadata = queryFamily<
+    { readonly folder: string },
+    ReadonlyMap<string, FilesystemEntryMetadata>,
+    ProjectListEntriesError
+  >({
+    sandbox,
+    label: "agent-files:folder-metadata",
+    staleTimeMs: METADATA_STALE_MS,
+    idleTtlMs: 60_000,
+    run: ({ environmentId, input }, signal) =>
+      readFolderMetadata(environmentId, input.folder, signal),
+    error: ({ input }, cause) =>
+      new ProjectListEntriesError({
+        cwd: input.folder,
+        failure: "directory_list_failed",
+        detail: errorMessage(cause),
+        cause,
+      }),
+  });
+
+  const metadataFamily = Atom.family((key: string) => {
+    const [environmentId, path] = JSON.parse(key) as [EnvironmentId, string];
+    if (path === "/") return ROOT_METADATA;
+    const folder = folderMetadata({ environmentId, input: { folder: agentParentPath(path) } });
+    return Atom.readable(
+      (get): AsyncResult.AsyncResult<FilesystemEntryMetadata | null, ProjectListEntriesError> =>
+        AsyncResult.map(get(folder), (entries) => entries.get(path) ?? null),
+      (refresh) => refresh(folder),
+    ).pipe(Atom.withLabel(`agent-files:metadata:${key}`));
+  });
+
+  const agentFileMetadata = (target: AgentFilesTarget<{ readonly path: string }>) =>
+    metadataFamily(JSON.stringify([target.environmentId, agentAbsolutePath(target.input.path)]));
 
   const listAgentRepositories = queryFamily<
     WorkspaceListFoldersInput,
@@ -493,6 +569,8 @@ export function createPaddockAgentFileAtoms(
     listAgentEntries,
     browseAgentFolders,
     listAgentRepositories,
+    agentFileMetadata,
+    readAgentFileMetadata,
     readAgentFile,
     readAgentFileQuery,
     searchAgentEntries,

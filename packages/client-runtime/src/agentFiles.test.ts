@@ -2,9 +2,11 @@ import { type ExecResult, type FileEntry, PaddockError } from "@paddockai/client
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  agentAbsolutePath,
   agentContentSearchCommand,
   agentContentSearchResult,
   agentFileListPaths,
+  agentParentPath,
   agentProjectEntries,
   agentRelativePath,
   AgentFileTooLargeError,
@@ -56,6 +58,17 @@ describe("agent sandbox paths", () => {
     expect(agentRelativePath("/home/user/workspace", "/home/user/workspace2/a.ts")).toBe(
       "/home/user/workspace2/a.ts",
     );
+  });
+});
+
+describe("agent absolute paths", () => {
+  it("reads ~ as the agent's home and a relative path as under the workspace", () => {
+    expect(agentAbsolutePath("~/notes/a.md")).toBe("/home/user/notes/a.md");
+    expect(agentAbsolutePath("~")).toBe("/home/user");
+    expect(agentAbsolutePath("src/../a.md")).toBe("/home/user/workspace/a.md");
+    expect(agentAbsolutePath("/etc/hosts/")).toBe("/etc/hosts");
+    expect(agentParentPath("/home/user/workspace/a.md")).toBe("/home/user/workspace");
+    expect(agentParentPath("/etc")).toBe("/");
   });
 });
 

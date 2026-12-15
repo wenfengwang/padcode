@@ -1,5 +1,6 @@
 import { type ExecResult, type FileContent, type FileEntry, PaddockError } from "@paddockai/client";
 import type {
+  FilesystemEntryMetadata,
   ProjectContentMatch,
   ProjectEntry,
   ProjectSearchContentsInput,
@@ -18,6 +19,7 @@ import {
 } from "@t3tools/shared/searchRanking";
 
 export const AGENT_WORKSPACE_PATH = "/home/user/workspace";
+export const AGENT_HOME_PATH = AGENT_WORKSPACE_PATH.slice(0, AGENT_WORKSPACE_PATH.lastIndexOf("/"));
 export const AGENT_FILE_READ_MAX_BYTES = 1024 * 1024;
 const AGENT_FILE_CHUNK_BYTES = 4 * 1024 * 1024;
 const CONTENT_MATCHES_PER_FILE = 100;
@@ -49,6 +51,21 @@ export function agentFolderPath(cwd: string | null | undefined): string {
     else parts.push(part);
   }
   return `/${parts.join("/")}`;
+}
+
+export function agentAbsolutePath(path: string): string {
+  return agentFolderPath(path.trim().replace(/^~(?=\/|$)/, AGENT_HOME_PATH));
+}
+
+export function agentParentPath(path: string): string {
+  return path.slice(0, path.lastIndexOf("/")) || "/";
+}
+
+export function agentEntryMetadata(entry: FileEntry): FilesystemEntryMetadata {
+  const type = entry.type === "symlink" ? entry.targetType : entry.type;
+  if (type === "directory") return { kind: "directory" };
+  if (type === "file") return { kind: "file", byteLength: entry.size };
+  return { kind: "other" };
 }
 
 /** `Session.cwd` for a new session in `folder`: none for the workspace, relative inside it, else absolute. */

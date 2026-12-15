@@ -108,3 +108,85 @@ describe("agentRepositoryFolders", () => {
     expect(agentRepositoryFolders("/home/user/workspace", "")).toEqual([]);
   });
 });
+
+describe("file metadata", () => {
+  const listing = [
+    { path: `${workspace}/src`, type: "directory", size: 4096, targetType: null },
+    { path: `${workspace}/a.md`, type: "file", size: 12, targetType: null },
+    { path: `${workspace}/link`, type: "symlink", size: 0, targetType: "directory" },
+    { path: `${workspace}/fifo`, type: "other", size: 0, targetType: null },
+  ];
+
+  function listingClient(state: string, fail = false) {
+    const calls: string[] = [];
+    const client = {
+      agent: () => ({
+        get: async () => {
+          calls.push("get");
+          return { sandbox: { state } };
+        },
+        files: {
+          list: async function* (params: { readonly path: string; readonly limit: number }) {
+            calls.push(`list ${params.path} ${params.limit}`);
+            if (fail) throw new Error("sandbox unavailable");
+            yield* listing;
+          },
+        },
+      }),
+    } as unknown as PaddockClient;
+    const atoms = createPaddockAgentFileAtoms(
+      () => client,
+      async () => {
+        throw new Error("no exec");
+      },
+      createPaddockSandboxActivity(() => client),
+    );
+    return { atoms, calls };
+  }
+
+  it("reads what each path is from one listing of their folder", async () => {
+    const { atoms, calls } = listingClient("awake");
+    const registry = AtomRegistry.make();
+    const read = async (path: string) => {
+      const atom = atoms.agentFileMetadata({ environmentId: agentId, input: { path } });
+      const unmount = registry.mount(atom);
+      await expect.poll(() => AsyncResult.isSuccess(registry.get(atom))).toBe(true);
+      const value = AsyncResult.getOrElse(registry.get(atom), () => undefined);
+      unmount();
+      return value;
+    };
+    expect(await read(`${workspace}/src/`)).toEqual({ kind: "directory" });
+    expect(await read("~/workspace/a.md")).toEqual({ kind: "file", byteLength: 12 });
+    expect(await read(`${workspace}/link`)).toEqual({ kind: "directory" });
+    expect(await read(`${workspace}/fifo`)).toEqual({ kind: "other" });
+    expect(await read(`${workspace}/gone.txt`)).toBeNull();
+    expect(await read("/")).toEqual({ kind: "directory" });
+    expect(calls).toEqual(["get", `list ${workspace} 200`]);
+  });
+
+  it("does not list a folder, or wake the sandbox, while it sleeps", async () => {
+    const { atoms, calls } = listingClient("sleeping");
+    const atom = atoms.agentFileMetadata({
+      environmentId: agentId,
+      input: { path: `${workspace}/a.md` },
+    });
+    const { registry, unmount } = await settle(atom);
+    await expect.poll(() => calls.length).toBe(1);
+    expect(calls).toEqual(["get"]);
+    expect(AsyncResult.isInitial(registry.get(atom))).toBe(true);
+    unmount();
+  });
+
+  it("reads one path on demand; a missing path is null and a failed listing rejects", async () => {
+    const { atoms, calls } = listingClient("sleeping");
+    await expect(atoms.readAgentFileMetadata(agentId, `${workspace}/a.md`)).resolves.toEqual({
+      kind: "file",
+      byteLength: 12,
+    });
+    await expect(atoms.readAgentFileMetadata(agentId, `${workspace}/b.md`)).resolves.toBeNull();
+    expect(calls).toEqual([`list ${workspace} 200`, `list ${workspace} 200`]);
+    await expect(
+      listingClient("awake", true).atoms.readAgentFileMetadata(agentId, `${workspace}/a.md`),
+    ).rejects.toThrow("sandbox unavailable");
+  });
+});
