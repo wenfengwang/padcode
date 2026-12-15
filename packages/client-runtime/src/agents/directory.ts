@@ -1,4 +1,4 @@
-import type { Agent } from "@paddockai/client";
+import type { Agent, Grant } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -10,10 +10,15 @@ import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import type { EnvironmentListState } from "../state/connections.ts";
 import { type PaddockSandboxActivity, sandboxConnectionPhase } from "../state/paddockSandbox.ts";
 
+/** An agent as `GET /paddock/agents` lists it: the Paddock agent and the grants of its agent token. */
+export interface ListedAgent extends Agent {
+  readonly grants: ReadonlyArray<Grant>;
+}
+
 /** A Paddock agent in the slot of a T3 environment: `environmentId` is the agent id. */
 export interface AgentEntry {
   readonly environmentId: EnvironmentId;
-  readonly agent: Agent;
+  readonly agent: ListedAgent;
   /** metadata.name, else the id. */
   readonly displayName: string;
   /** metadata.machineName, else the display name. */
@@ -51,7 +56,7 @@ function sameEntry(left: AgentEntry, right: AgentEntry): boolean {
  * list stays while a refresh retries until it answers. `refresh` reads it again at once.
  */
 export function createAgentDirectory<E>(input: {
-  readonly fetchAgents: () => Promise<ReadonlyArray<Agent>>;
+  readonly fetchAgents: () => Promise<ReadonlyArray<ListedAgent>>;
   readonly toError: (cause: unknown) => E;
   readonly sandbox: Pick<PaddockSandboxActivity, "isAsleep" | "wakeFailure" | "subscribe">;
   /** The signed-in user: undefined while sign-in is unknown, null when signed out. Absent: signed in. */
@@ -63,7 +68,7 @@ export function createAgentDirectory<E>(input: {
       const read = Effect.tryPromise({ try: input.fetchAgents, catch: input.toError });
       if (
         Option.exists(
-          get.self<AsyncResult.AsyncResult<ReadonlyArray<Agent>, E>>(),
+          get.self<AsyncResult.AsyncResult<ReadonlyArray<ListedAgent>, E>>(),
           AsyncResult.isSuccess,
         )
       ) {
@@ -79,8 +84,8 @@ export function createAgentDirectory<E>(input: {
       );
     }).pipe(Atom.withLabel(`${input.label}:agents:${userId}`)),
   );
-  const unknownUser = AsyncResult.initial<ReadonlyArray<Agent>, E>();
-  const signedOut = AsyncResult.success<ReadonlyArray<Agent>, E>([]);
+  const unknownUser = AsyncResult.initial<ReadonlyArray<ListedAgent>, E>();
+  const signedOut = AsyncResult.success<ReadonlyArray<ListedAgent>, E>([]);
 
   const agentDirectoryAtom = Atom.make(
     (get): AsyncResult.AsyncResult<ReadonlyArray<AgentEntry>, E> => {

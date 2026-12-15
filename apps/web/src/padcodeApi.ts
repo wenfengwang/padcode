@@ -12,6 +12,7 @@ import type {
   TokenScope,
 } from "@paddockai/client";
 import type { ModelProvider, ProviderTest } from "@paddockai/server";
+import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import type { PullRequestStatus } from "@t3tools/padcode-api/contract/github";
 import type { QueuedAttachmentUpload, SessionQueue } from "@t3tools/padcode-api/contract/queue";
@@ -158,8 +159,8 @@ export function fetchPaddockToken(scope: TokenScope): Promise<ClientToken> {
   });
 }
 
-export async function fetchAgents(): Promise<ReadonlyArray<Agent>> {
-  return (await request<{ readonly data: ReadonlyArray<Agent> }>("/paddock/agents")).data;
+export async function fetchAgents(): Promise<ReadonlyArray<ListedAgent>> {
+  return (await request<{ readonly data: ReadonlyArray<ListedAgent> }>("/paddock/agents")).data;
 }
 
 export function execInAgent(

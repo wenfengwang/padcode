@@ -42,6 +42,21 @@ async function writeFile(request: APIRequestContext, agentId: string, path: stri
   expect(response.ok(), await response.text()).toBe(true);
 }
 
+async function deleteSession(request: APIRequestContext, sessionId: string) {
+  await request.delete(`${stack.paddockUrl}/v1/sessions/${sessionId}`, { headers: authorization });
+}
+
+async function waitForTurnEnd(request: APIRequestContext, sessionId: string) {
+  await expect
+    .poll(
+      async () =>
+        (await paddock<{ summary: { running: boolean } }>(request, "GET", `/sessions/${sessionId}`))
+          .summary.running,
+      { timeout: 120_000 },
+    )
+    .toBe(false);
+}
+
 async function seedAgent(page: Page): Promise<string> {
   const listed = await page.request.get(`${stack.apiUrl}/paddock/agents`);
   expect(listed.status()).toBe(200);
@@ -114,6 +129,7 @@ test("an agent thread opens content-search matches, settles and un-settles, and 
   );
   try {
     const conversation = await openRepliedThread(page, agentId, session.id, "ACCESS-OK");
+    await waitForTurnEnd(request, session.id);
 
     const answer = conversation
       .locator("[data-timeline-row-id]")
@@ -128,10 +144,8 @@ test("an agent thread opens content-search matches, settles and un-settles, and 
     await shot(page, "01-reply-actions");
 
     const search = page.getByTestId("project-content-search");
-    await expect(async () => {
-      await page.keyboard.press("ControlOrMeta+Shift+F");
-      await expect(search).toBeVisible({ timeout: 2_000 });
-    }).toPass({ timeout: 30_000 });
+    await page.keyboard.press("ControlOrMeta+Shift+F");
+    await expect(search).toBeVisible({ timeout: 30_000 });
     const input = search.locator("input").first();
     await expect(input).toBeEnabled({ timeout: 30_000 });
     await input.fill(word);
@@ -183,6 +197,7 @@ test("an agent thread opens content-search matches, settles and un-settles, and 
       )
       .toBeNull();
   } finally {
+    await deleteSession(request, session.id);
     await request.delete(
       `${stack.paddockUrl}/v1/agents/${agentId}/files/${marker}?recursive=true`,
       {
@@ -214,6 +229,7 @@ test("an agent thread in a git folder offers its branches and a new branch", asy
     workspace,
     `mkdir -p ${folder} && cd ${folder} && git init --quiet -b main && git config user.name 'Padcode E2E' && git config user.email e2e@padcode.invalid && echo one > tracked.txt && git add -A && git commit --quiet -m initial && git branch rb-330-other`,
   );
+  let sessionId: string | null = null;
   try {
     const { session } = await paddock<{ session: { id: string } }>(
       request,
@@ -221,6 +237,7 @@ test("an agent thread in a git folder offers its branches and a new branch", asy
       `/agents/${agentId}/sessions`,
       { cwd: folder, message: { text: "Reply with exactly the word BRANCH-OK and nothing else." } },
     );
+    sessionId = session.id;
     await openRepliedThread(page, agentId, session.id, "BRANCH-OK");
 
     const picker = page.getByRole("combobox", { name: /^Branch: / }).first();
@@ -241,6 +258,7 @@ test("an agent thread in a git folder offers its branches and a new branch", asy
     await shot(page, "10-branch-picker");
     await page.keyboard.press("Escape");
   } finally {
+    if (sessionId !== null) await deleteSession(request, sessionId);
     await sh(workspace, `rm -rf ${folder}`);
   }
   expectNoPageErrors(seen);
@@ -268,26 +286,33 @@ test("a background shell task of an agent thread shows its output and stops from
       },
     },
   );
-  await openRepliedThread(page, agentId, session.id, "BG-STARTED");
+  try {
+    await openRepliedThread(page, agentId, session.id, "BG-STARTED");
 
-  const details = page.locator("[data-thread-details-card]");
-  await expect(details).toBeVisible({ timeout: 30_000 });
-  const shells = details.locator('[data-background-category="shells"]');
-  await expect(shells).toBeVisible({ timeout: 60_000 });
-  await shells.click();
-  const row = details.locator('[data-background-row="shell"]').first();
-  await expect(row).toBeVisible();
-  await row.getByRole("button").first().click();
-  const pane = page.getByTestId("background-task-pane");
-  await expect(pane).toBeVisible({ timeout: 30_000 });
-  await expect(pane.getByText(/tick-\d+/).first()).toBeVisible({ timeout: 120_000 });
-  const stop = pane.getByRole("button", { name: "Stop" });
-  await expect(stop).toBeVisible({ timeout: 15_000 });
-  await shot(page, "20-background-task");
-  await stop.click();
-  await expect(pane.getByRole("button", { name: "Stop" })).toHaveCount(0, { timeout: 60_000 });
-  await expect(pane.getByText(/Stopped/)).toBeVisible();
-  await expect(page.getByText("Could not stop the task")).toHaveCount(0);
-  await shot(page, "21-background-stopped");
+    const details = page.locator("[data-thread-details-card]");
+    await expect(details).toBeVisible({ timeout: 30_000 });
+    const shells = details.locator('[data-background-category="shells"]');
+    await expect(shells).toBeVisible({ timeout: 60_000 });
+    await shells.click();
+    const row = details.locator('[data-background-row="shell"]').first();
+    await expect(row).toBeVisible();
+    await row.getByRole("button").first().click();
+    const pane = page.getByTestId("background-task-pane");
+    await expect(pane).toBeVisible({ timeout: 30_000 });
+    await expect(pane.getByText(/tick-\d+/).first()).toBeVisible({ timeout: 120_000 });
+    const stop = pane.getByRole("button", { name: "Stop" });
+    await expect(stop).toBeVisible({ timeout: 15_000 });
+    await shot(page, "20-background-task");
+    await stop.click();
+    await expect(pane.getByRole("button", { name: "Stop" })).toHaveCount(0, { timeout: 60_000 });
+    await expect(pane.getByText(/Stopped/)).toBeVisible();
+    await expect(page.getByText("Could not stop the task")).toHaveCount(0);
+    await shot(page, "21-background-stopped");
+  } finally {
+    await deleteSession(request, session.id);
+    await paddock(request, "POST", `/agents/${agentId}/exec`, {
+      command: ["sh", "-c", "pkill -f 'tick-' || true"],
+    });
+  }
   expectNoPageErrors(seen);
 });

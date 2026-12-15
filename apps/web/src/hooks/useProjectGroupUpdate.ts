@@ -1,5 +1,9 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { AuthOrchestrationOperateScope, type ProjectIconOverride } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type EnvironmentId,
+  type ProjectIconOverride,
+} from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,
   mapAtomCommandResult,
@@ -13,6 +17,7 @@ import { msg } from "gt-react";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { m } from "../i18n/messages";
 import type { SidebarProjectGroupMember } from "../sidebarProjectGrouping";
+import { readAgentCapability, useEnvironmentsWithAgentCapability } from "../state/agents";
 import { useProjects, useServerConfigs } from "../state/entities";
 import { projectEnvironment } from "../state/projects";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../state/session";
@@ -116,13 +121,24 @@ export function useProjectPin() {
   };
 }
 
+/** The environments among `members` where this connection may change workspaces. */
+export function useWorkspaceEditableIds(
+  members: ReadonlyArray<{ readonly environmentId: EnvironmentId }>,
+): ReadonlySet<EnvironmentId> {
+  const operable = useEnvironmentsWithScope(members, AuthOrchestrationOperateScope);
+  const editing = useEnvironmentsWithAgentCapability(members, "workspaceEditing");
+  return new Set([...operable].filter((environmentId) => editing.has(environmentId)));
+}
+
 /** Reports the first member this connection cannot change, and returns that failure. */
 export function checkProjectAccess(
   members: ReadonlyArray<ProjectGroupMember>,
   failureTitle: string,
 ): AtomCommandResult<void, unknown> | null {
   const denied = members.find(
-    (member) => !readEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope),
+    (member) =>
+      !readEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope) ||
+      !readAgentCapability(member.environmentId, "workspaceEditing"),
   );
   return denied
     ? failWith(

@@ -5864,6 +5864,7 @@
   "28846ef77c2a6f87": "Message not sent",
   "a3bf0c85c10be78d": "Side chats cannot start side chats.",
   "809d0e3585ae77f9": "Subagent threads cannot start side chats.",
+  "4744106a2102bcb9": "Agent threads do not have side chats yet.",
   "2bf8fbd744403f7e": "Side chats are not ready yet. Try again in a moment.",
   "737f8150c86e7109": "Update this environment's Padcode server to use side chats.",
   "04c97ae61f290b83": "Side chats start after the first message.",

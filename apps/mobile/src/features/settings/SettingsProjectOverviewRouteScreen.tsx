@@ -36,6 +36,11 @@ import {
   useEnvironmentsWithScope,
 } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import {
+  readAgentCapability,
+  useAgentCapability,
+  useEnvironmentsWithAgentCapability,
+} from "../../state/agents";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
@@ -157,9 +162,13 @@ function ProjectOverviewContent(props: {
   const [isSaving, setIsSaving] = useState(false);
   const threads = useThreadShells();
   const allMembers = props.group.members.map((member) => member.project);
-  const removableEnvironments = useEnvironmentsWithScope(allMembers, AuthOrchestrationOperateScope);
-  const canRemoveGroup = props.members.every((member) =>
-    removableEnvironments.has(member.environmentId),
+  const operableEnvironments = useEnvironmentsWithScope(allMembers, AuthOrchestrationOperateScope);
+  const editingEnvironments = useEnvironmentsWithAgentCapability(allMembers, "workspaceEditing");
+  const editableEnvironments = new Set(
+    [...operableEnvironments].filter((environmentId) => editingEnvironments.has(environmentId)),
+  );
+  const canEditGroup = props.members.every((member) =>
+    editableEnvironments.has(member.environmentId),
   );
   const deleteProject = useAtomCommand(projectEnvironment.delete, { reportFailure: false });
   const updateProject = useAtomCommand(projectEnvironment.update, {
@@ -180,7 +189,7 @@ function ProjectOverviewContent(props: {
   const canOrganize =
     allMembers.every(
       (member, index) =>
-        memberTargets[index] === undefined || removableEnvironments.has(member.environmentId),
+        memberTargets[index] === undefined || editableEnvironments.has(member.environmentId),
     ) &&
     memberTargets.every(
       (target) =>
@@ -215,11 +224,13 @@ function ProjectOverviewContent(props: {
     setIsOrganizing(false);
   };
   const nextName = (draftName ?? displayName).trim();
-  const canSave = !isSaving && nextName.length > 0 && nextName !== displayName;
+  const canSave = canEditGroup && !isSaving && nextName.length > 0 && nextName !== displayName;
 
   const checkRemovalAccess = (members: readonly EnvironmentProject[]) => {
     const denied = members.find(
-      (member) => !readEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope),
+      (member) =>
+        !readEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope) ||
+        !readAgentCapability(member.environmentId, "workspaceEditing"),
     );
     if (!denied) return true;
     const environment = props.environments.find(
@@ -361,7 +372,7 @@ function ProjectOverviewContent(props: {
               onChangeText={setDraftName}
               onSubmitEditing={saveName}
               returnKeyType="done"
-              editable={!isSaving}
+              editable={canEditGroup && !isSaving}
             />
             {canSave ? (
               <Button
@@ -441,7 +452,8 @@ function ProjectOverviewContent(props: {
           );
         })}
       </SettingsSection>
-      {props.members.map((member) => {
+      {props.members.flatMap((member) => {
+        if (!editingEnvironments.has(member.environmentId)) return [];
         const environment = props.environments.find(
           (entry) => entry.environmentId === member.environmentId,
         )?.label;
@@ -480,7 +492,7 @@ function ProjectOverviewContent(props: {
                 : gt`Deletes the workspace entry and its threads. Files on disk are not touched.`
           }
           tone="danger"
-          disabled={!canRemoveGroup || isRemoving}
+          disabled={!canEditGroup || isRemoving}
           loading={isRemoving}
           onPress={() => removeMembers(props.members)}
         />
@@ -495,12 +507,13 @@ function RemoveCheckoutAction(props: {
   readonly onPress: () => void;
 }) {
   const gt = useGT();
-  const canRemove = useEnvironmentScope(props.member.environmentId, AuthOrchestrationOperateScope);
+  const canOperate = useEnvironmentScope(props.member.environmentId, AuthOrchestrationOperateScope);
+  const canEdit = useAgentCapability(props.member.environmentId, "workspaceEditing");
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={gt`Remove checkout ${{ path: props.member.workspaceRoot }}`}
-      disabled={props.disabled || !canRemove}
+      disabled={props.disabled || !canOperate || !canEdit}
       onPress={props.onPress}
       className="self-start rounded-full border border-border bg-card px-3 py-1.5 disabled:opacity-40"
     >

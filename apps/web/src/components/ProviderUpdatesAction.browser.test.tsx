@@ -42,6 +42,10 @@ vi.mock(import("@t3tools/client-runtime/state/session"), async (original) => {
       ...actual.createEnvironmentSessionAtoms(...args),
       sessionStateAtom: (id: EnvironmentId) => state.sessions.get(id)!,
     })) as typeof actual.createEnvironmentSessionAtoms,
+    environmentSessionAtoms: ((...args: Parameters<typeof actual.environmentSessionAtoms>) => ({
+      ...actual.environmentSessionAtoms(...args),
+      sessionStateAtom: (id: EnvironmentId) => state.sessions.get(id)!,
+    })) as typeof actual.environmentSessionAtoms,
   };
 });
 vi.mock(import("~/state/server"), () => ({

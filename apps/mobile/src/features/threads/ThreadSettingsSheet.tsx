@@ -364,7 +364,7 @@ function ThreadSettingsSessionProvider(
   const pendingHidden = useRef(new Set<string>());
   const [pendingHiddenKeys, setPendingHiddenKeys] = useState<ReadonlySet<string>>(() => new Set());
   const providerGroups =
-    manageHidden && config
+    manageHidden && config && config.providers.length > 0
       ? groupByProvider(
           buildModelOptions(
             serverConfigForCwd(config, props.cwd),

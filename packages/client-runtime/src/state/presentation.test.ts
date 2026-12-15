@@ -31,7 +31,7 @@ function entry(environmentId: EnvironmentId, label = environmentId as string) {
 function config(cwd = "/workspace"): ServerConfig {
   return {
     cwd,
-    environment: { capabilities: {}, platform: { machine: "desktop" } },
+    environment: { capabilities: { pullRequests: true }, platform: { machine: "desktop" } },
   } as ServerConfig;
 }
 function harness() {
@@ -52,13 +52,12 @@ function harness() {
   const agentEntryAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => get(agents).find((agent) => agent.environmentId === environmentId) ?? null),
   );
-  const isAgentAtom = Atom.family((environmentId: EnvironmentId | null) =>
-    Atom.make((get) => environmentId !== null && get(agentListAtom).entries.has(environmentId)),
-  );
-  const agentServerConfigAtom = Atom.family((environmentId: EnvironmentId) =>
+  const serverConfigValueAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
       const agent = get(agentEntryAtom(environmentId));
-      return agent === null ? null : agentServerConfig({ agent, providers: [], version: "1.0.0" });
+      return agent === null
+        ? get(configs(environmentId))
+        : agentServerConfig({ agent, providers: [], version: "1.0.0" });
     }),
   );
   const stateAtoms = new Set<EnvironmentId>();
@@ -68,8 +67,8 @@ function harness() {
       stateAtoms.add(environmentId);
       return state;
     },
-    serverConfigValueAtom: configs,
-    agents: { agentListAtom, agentEntryAtom, isAgentAtom, agentServerConfigAtom },
+    serverConfigValueAtom,
+    agents: { agentListAtom, agentEntryAtom },
   });
   const summaries = createEnvironmentSummaryAtoms({
     environmentIdsAtom: full.environmentIdsAtom,

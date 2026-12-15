@@ -1,4 +1,4 @@
-import type { Agent, ModelUsage, PaddockClient } from "@paddockai/client";
+import type { ModelUsage, PaddockClient } from "@paddockai/client";
 import {
   EnvironmentId,
   USAGE_CONTRACT_VERSION,
@@ -404,7 +404,7 @@ describe("createPaddockUsage", () => {
 
   const entry = (id: string, name: string): AgentEntry => ({
     environmentId: EnvironmentId.make(id),
-    agent: { id, metadata: { name } } as unknown as Agent,
+    agent: { id, metadata: { name } } as unknown as AgentEntry["agent"],
     displayName: name,
     machineLabel: name,
     connection: "connected",

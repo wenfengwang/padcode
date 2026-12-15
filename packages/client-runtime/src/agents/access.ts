@@ -11,18 +11,29 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg, type M } from "gt-i18n";
 
-import type { AgentDirectory } from "./directory.ts";
+import type { AgentDirectory, ListedAgent } from "./directory.ts";
 
-/** What the signed-in user may do on an agent: the grants on the agent token the Padcode API issues. */
+/**
+ * What the signed-in user may do on an agent: the grants the agent directory lists for it, as the
+ * latest agent token carries them. `sessions:send` alone allows nothing here, since T3's
+ * thread-operate scope also creates, renames and deletes threads, which needs `sessions:manage`.
+ */
 export interface AgentAccess {
   readonly canReadFiles: boolean;
   readonly canWriteFiles: boolean;
   readonly canOperateThreads: boolean;
   readonly canUseTerminal: boolean;
-  readonly canReadUsage: boolean;
   readonly isPending: boolean;
   readonly error: string | null;
 }
+
+/** How an agent authenticates in the T3 views: no T3 sign-in, only the Padcode session. */
+export const AGENT_AUTH: AuthSessionState["auth"] = {
+  policy: "remote-reachable",
+  bootstrapMethods: [],
+  sessionMethods: [],
+  sessionCookieName: "padcode",
+};
 
 /**
  * The T3 scopes an agent's access stands for, so T3's permission checks answer for agents. A T3
@@ -37,16 +48,9 @@ function agentSessionScopes(access: AgentAccess): ReadonlyArray<AuthEnvironmentS
   ];
 }
 
-const AGENT_SESSION_AUTH: AuthSessionState["auth"] = {
-  policy: "remote-reachable",
-  bootstrapMethods: [],
-  sessionMethods: [],
-  sessionCookieName: "padcode",
-};
-
 export function agentSessionState(access: AgentAccess): AuthSessionState {
   const permissions = [...agentSessionScopes(access)];
-  return { authenticated: true, auth: AGENT_SESSION_AUTH, scopes: permissions, permissions };
+  return { authenticated: true, auth: AGENT_AUTH, scopes: permissions, permissions };
 }
 
 function accessFromGrants(grants: ReadonlyArray<Grant>): AgentAccess {
@@ -55,7 +59,6 @@ function accessFromGrants(grants: ReadonlyArray<Grant>): AgentAccess {
     canWriteFiles: grants.includes("files:write"),
     canOperateThreads: grants.includes("sessions:manage"),
     canUseTerminal: grants.includes("terminal"),
-    canReadUsage: grants.includes("usage:read"),
     isPending: false,
     error: null,
   };
@@ -66,45 +69,59 @@ const denied = (error: string | null, isPending = false): AgentAccess => ({
   canWriteFiles: false,
   canOperateThreads: false,
   canUseTerminal: false,
-  canReadUsage: false,
   isPending,
   error,
 });
 
+/** The last agent token fetch for a listed agent: its grants, or null when it failed. */
+interface TokenOutcome {
+  readonly agent: ListedAgent;
+  readonly grants: ReadonlyArray<Grant> | null;
+}
+
 /**
- * Each agent's access, from the grants on the last agent token the app's token callback fetched
- * (`recordToken`). Until a token for the agent has been seen its access is pending.
+ * Each agent's access, from the grants the agent directory lists for it. An agent token fetched
+ * since the list was read replaces them, and a failed fetch is an error until one succeeds.
  */
 export function createAgentAccess<E>(input: {
   readonly directory: Pick<
     AgentDirectory<E>,
-    "agentDirectoryAtom" | "agentListAtom" | "refreshAgentDirectory"
+    "agentDirectoryAtom" | "agentEntryAtom" | "agentListAtom" | "refreshAgentDirectory"
   >;
   readonly label: string;
   readonly resolve?: M;
 }) {
   const resolve = input.resolve ?? mFallback;
-  const grantsAtom = Atom.family((environmentId: EnvironmentId) =>
-    Atom.make<ReadonlyArray<Grant> | null>(null).pipe(
+  const tokenOutcomeAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make<TokenOutcome | null>(null).pipe(
       Atom.keepAlive,
-      Atom.withLabel(`${input.label}:grants:${environmentId}`),
+      Atom.withLabel(`${input.label}:token:${environmentId}`),
     ),
   );
+
+  const recordOutcome = (
+    registry: AtomRegistry.AtomRegistry,
+    scope: TokenScope,
+    grants: ReadonlyArray<Grant> | null,
+  ): void => {
+    if (!("agentIds" in scope)) return;
+    for (const agentId of scope.agentIds) {
+      const environmentId = EnvironmentId.make(agentId);
+      const entry = registry.get(input.directory.agentEntryAtom(environmentId));
+      if (entry !== null)
+        registry.set(tokenOutcomeAtom(environmentId), { agent: entry.agent, grants });
+    }
+  };
 
   const recordToken = (
     registry: AtomRegistry.AtomRegistry,
     scope: TokenScope,
     token: Pick<ClientToken, "grants">,
-  ): void => {
-    if (!("agentIds" in scope)) return;
-    for (const agentId of scope.agentIds) {
-      registry.set(grantsAtom(EnvironmentId.make(agentId)), token.grants);
-    }
-  };
+  ): void => recordOutcome(registry, scope, token.grants);
 
   /**
-   * The Paddock client's token callback over `fetchToken`: it records each agent token's grants,
-   * and an agent token refused as not found reads the agents again.
+   * The Paddock client's token callback over `fetchToken`: it records each agent token's grants
+   * and each failed fetch, and an agent token refused as not found reads the agents again.
    */
   const tokenCallback =
     <T extends Pick<ClientToken, "grants">>(source: {
@@ -119,6 +136,7 @@ export function createAgentAccess<E>(input: {
           return token;
         },
         (cause: unknown) => {
+          recordOutcome(source.registry, scope, null);
           if ("agentIds" in scope && source.isNotFound(cause)) {
             input.directory.refreshAgentDirectory(source.registry);
           }
@@ -136,12 +154,17 @@ export function createAgentAccess<E>(input: {
           ? denied(resolve(msg("The agents could not be loaded.")))
           : denied(null, true);
       }
-      if (!agents.some((entry) => entry.environmentId === environmentId)) {
-        return denied(resolve(msg("This agent is not available.")));
-      }
-      const grants = get(grantsAtom(environmentId));
+      const entry = agents.find((candidate) => candidate.environmentId === environmentId);
+      const token = entry === undefined ? null : get(tokenOutcomeAtom(environmentId));
+      const grants =
+        token !== null && token.agent === entry?.agent
+          ? token.grants
+          : (entry?.agent.grants ?? null);
+      const next =
+        grants === null
+          ? denied(resolve(msg("This agent is not available.")))
+          : accessFromGrants(grants);
       const previous = Option.getOrNull(get.self<AgentAccess>());
-      const next = grants === null ? denied(null, true) : accessFromGrants(grants);
       return previous !== null &&
         (Object.keys(next) as Array<keyof AgentAccess>).every((key) => previous[key] === next[key])
         ? previous

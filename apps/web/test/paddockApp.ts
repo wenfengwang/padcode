@@ -1,5 +1,4 @@
 import type {
-  Agent,
   InputItem,
   Item,
   Model,
@@ -8,6 +7,7 @@ import type {
   SessionSnapshot,
   Turn,
 } from "@paddockai/client";
+import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import { EnvironmentId } from "@t3tools/contracts";
 
 import type { Me } from "~/padcodeApi";
@@ -29,7 +29,7 @@ const PADDOCK_MODELS: ReadonlyArray<Model> = [
 const AT = "2026-12-09T10:00:00.000Z";
 const stamp = { occurredAt: AT, recordedAt: AT };
 
-export function paddockAgent(id: string, name: string): Agent {
+export function paddockAgent(id: string, name: string): ListedAgent {
   return {
     id,
     projectId: SIGNED_IN.projectId,
@@ -39,7 +39,8 @@ export function paddockAgent(id: string, name: string): Agent {
     sandboxProvider: "local",
     sandboxOptions: {},
     createdAt: AT,
-  } as unknown as Agent;
+    grants: ["sessions:manage", "files:read", "files:write", "terminal", "usage:read"],
+  } as unknown as ListedAgent;
 }
 
 export function queuedInput(id: string, text: string): InputItem {
@@ -176,12 +177,12 @@ function openWatch<T>(updates: ReadonlyArray<T>) {
 }
 
 let installed: {
-  readonly agents: ReadonlyArray<Agent>;
+  readonly agents: ReadonlyArray<ListedAgent>;
   readonly sessions: ReadonlyArray<SessionSnapshot>;
 } = { agents: [], sessions: [] };
 
 /** The agents Padcode's api lists for the signed-in user. */
-export function installedAgents(): ReadonlyArray<Agent> {
+export function installedAgents(): ReadonlyArray<ListedAgent> {
   return installed.agents;
 }
 
@@ -235,7 +236,7 @@ export function fakePaddockClient(): PaddockClient {
  * page, so it reads what is installed when it calls.
  */
 export function installPaddockApp(
-  agents: ReadonlyArray<Agent>,
+  agents: ReadonlyArray<ListedAgent>,
   sessions: ReadonlyArray<SessionSnapshot>,
 ): Disposable {
   installed = { agents, sessions };

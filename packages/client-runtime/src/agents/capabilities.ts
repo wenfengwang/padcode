@@ -11,10 +11,13 @@ import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
 import { AGENT_WORKSPACE_PATH } from "../agentFiles.ts";
+import { AGENT_AUTH } from "./access.ts";
 import type { AgentDirectory, AgentEntry } from "./directory.ts";
 
 /** Each attachment a message to an agent carries may be this large. */
 export const AGENT_MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+
+const NO_PATH = "none";
 
 /**
  * Whether a Padcode feature is on for an agent. Padcode decides it, and only what Padcode 0.2
@@ -22,8 +25,8 @@ export const AGENT_MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
  */
 export interface AgentCapabilities {
   readonly pullRequests: boolean;
+  readonly pullRequestWorktrees: boolean;
   readonly issues: boolean;
-  readonly threadFind: boolean;
   readonly freshContext: boolean;
   readonly sideChats: boolean;
   readonly fork: boolean;
@@ -38,12 +41,13 @@ export interface AgentCapabilities {
   readonly questionAttachments: boolean;
   readonly workspaceOrganization: boolean;
   readonly issueThreadLinking: boolean;
+  readonly workspaceEditing: boolean;
 }
 
 export const AGENT_CAPABILITIES: AgentCapabilities = {
   pullRequests: true,
+  pullRequestWorktrees: false,
   issues: false,
-  threadFind: false,
   freshContext: true,
   sideChats: false,
   fork: false,
@@ -58,6 +62,7 @@ export const AGENT_CAPABILITIES: AgentCapabilities = {
   questionAttachments: true,
   workspaceOrganization: true,
   issueThreadLinking: false,
+  workspaceEditing: false,
 };
 
 function environmentCapabilities(
@@ -107,20 +112,15 @@ export function agentServerConfig(input: {
       serverVersion: input.version,
       capabilities: environmentCapabilities(capabilities),
     },
-    auth: {
-      policy: "remote-reachable",
-      bootstrapMethods: [],
-      sessionMethods: [],
-      sessionCookieName: "padcode",
-    },
+    auth: AGENT_AUTH,
     cwd: AGENT_WORKSPACE_PATH,
-    keybindingsConfigPath: AGENT_WORKSPACE_PATH,
+    keybindingsConfigPath: NO_PATH,
     keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
     issues: [],
     providers: [...input.providers],
     availableEditors: [],
     observability: {
-      logsDirectoryPath: AGENT_WORKSPACE_PATH,
+      logsDirectoryPath: NO_PATH,
       localTracingEnabled: false,
       otlpTracesEnabled: false,
       otlpMetricsEnabled: false,

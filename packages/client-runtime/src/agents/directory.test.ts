@@ -1,12 +1,16 @@
-import type { Agent } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { agentDisplayName, agentMachineLabel, createAgentDirectory } from "./directory.ts";
+import {
+  agentDisplayName,
+  agentMachineLabel,
+  createAgentDirectory,
+  type ListedAgent,
+} from "./directory.ts";
 
-function agent(id: string, metadata: Record<string, unknown> = {}): Agent {
-  return { id, metadata } as unknown as Agent;
+function agent(id: string, metadata: Record<string, unknown> = {}): ListedAgent {
+  return { id, metadata, grants: [] } as unknown as ListedAgent;
 }
 
 function fakeSandbox() {
@@ -30,7 +34,7 @@ function fakeSandbox() {
 }
 
 function harness(
-  fetchAgents: () => Promise<ReadonlyArray<Agent>>,
+  fetchAgents: () => Promise<ReadonlyArray<ListedAgent>>,
   userIdAtom?: Atom.Atom<string | null | undefined>,
 ) {
   const sandbox = fakeSandbox();
@@ -196,14 +200,14 @@ describe("agent directory", () => {
 
   it("reads each user's list on its own: a new user sees no list until theirs answers", async () => {
     const user = Atom.make<string | null | undefined>("user_1");
-    const lists: Record<string, ReadonlyArray<Agent>> = {
+    const lists: Record<string, ReadonlyArray<ListedAgent>> = {
       user_1: [agent("agt_1")],
       user_2: [agent("agt_2")],
     };
     let answer: (() => void) | null = null;
     const h = harness(() => {
       const userId = h.registry.get(user) as string;
-      return new Promise<ReadonlyArray<Agent>>((resolve) => {
+      return new Promise<ReadonlyArray<ListedAgent>>((resolve) => {
         answer = () => resolve(lists[userId]!);
       });
     }, user);

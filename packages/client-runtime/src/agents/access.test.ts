@@ -35,10 +35,19 @@ function harness() {
       ]),
     ),
   }));
+  const agentEntryAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make(
+      (get) =>
+        AsyncResult.getOrElse(get(directory), () => []).find(
+          (entry) => entry.environmentId === environmentId,
+        ) ?? null,
+    ),
+  );
   const refreshes: Array<AtomRegistry.AtomRegistry> = [];
   const access = createAgentAccess({
     directory: {
       agentDirectoryAtom: directory,
+      agentEntryAtom,
       agentListAtom,
       refreshAgentDirectory: (registry) => refreshes.push(registry),
     },
@@ -47,32 +56,44 @@ function harness() {
   return { directory, access, refreshes, registry: AtomRegistry.make() };
 }
 
-const listed = [{ environmentId: AGENT } as AgentEntry];
+const listed = (grants: ReadonlyArray<Grant> = ALL_GRANTS): ReadonlyArray<AgentEntry> => [
+  { environmentId: AGENT, agent: { id: AGENT, grants } } as unknown as AgentEntry,
+];
 
 describe("agent access", () => {
-  it("maps the agent token's grants", () => {
+  it("maps the grants the agent directory lists, pending until it is read", () => {
     const h = harness();
-    h.registry.set(h.directory, AsyncResult.success(listed));
     expect(h.registry.get(h.access.agentAccessAtom(AGENT))).toMatchObject({
       canReadFiles: false,
       isPending: true,
     });
-    h.access.recordToken(h.registry, { agentIds: [AGENT] }, { grants: ALL_GRANTS });
+    h.registry.set(h.directory, AsyncResult.success(listed()));
     expect(h.registry.get(h.access.agentAccessAtom(AGENT))).toEqual({
       canReadFiles: true,
       canWriteFiles: true,
       canOperateThreads: true,
       canUseTerminal: true,
-      canReadUsage: true,
       isPending: false,
       error: null,
     });
-    h.access.recordToken(h.registry, { agentIds: [AGENT] }, { grants: ["files:read"] });
+    h.registry.set(h.directory, AsyncResult.success(listed(["files:read", "sessions:send"])));
     expect(h.registry.get(h.access.agentAccessAtom(AGENT))).toMatchObject({
       canReadFiles: true,
       canWriteFiles: false,
       canOperateThreads: false,
     });
+  });
+
+  it("takes an agent token's grants until the agents are read again", () => {
+    const h = harness();
+    h.registry.set(h.directory, AsyncResult.success(listed()));
+    h.access.recordToken(h.registry, { agentIds: [AGENT] }, { grants: ["files:read"] });
+    expect(h.registry.get(h.access.agentAccessAtom(AGENT))).toMatchObject({
+      canReadFiles: true,
+      canWriteFiles: false,
+    });
+    h.registry.set(h.directory, AsyncResult.success(listed()));
+    expect(h.registry.get(h.access.agentAccessAtom(AGENT)).canWriteFiles).toBe(true);
   });
 
   it("ignores session tokens, and tells a failed list from an agent that is gone", () => {
@@ -91,7 +112,7 @@ describe("agent access", () => {
 
   it("records the grants the token callback fetches, and reads the agents again on a missing agent", async () => {
     const h = harness();
-    h.registry.set(h.directory, AsyncResult.success(listed));
+    h.registry.set(h.directory, AsyncResult.success(listed()));
     const notFound = new Error("not found");
     const fetchToken = (scope: TokenScope): Promise<{ readonly grants: Array<Grant> }> =>
       "agentIds" in scope && scope.agentIds.includes(AGENT)
@@ -105,6 +126,7 @@ describe("agent access", () => {
     await expect(callback({ agentIds: [AGENT] })).resolves.toEqual({ grants: ["files:read"] });
     expect(h.registry.get(h.access.agentAccessAtom(AGENT))).toMatchObject({
       canReadFiles: true,
+      canWriteFiles: false,
       isPending: false,
     });
     await expect(callback({ sessionId: "ses_1" })).rejects.toBe(notFound);
@@ -113,14 +135,34 @@ describe("agent access", () => {
     expect(h.refreshes).toEqual([h.registry]);
   });
 
+  it("is an error while the agent's token cannot be fetched", async () => {
+    const h = harness();
+    h.registry.set(h.directory, AsyncResult.success(listed()));
+    let fail = true;
+    const callback = h.access.tokenCallback({
+      registry: h.registry,
+      fetchToken: () =>
+        fail ? Promise.reject(new Error("down")) : Promise.resolve({ grants: ALL_GRANTS }),
+      isNotFound: () => false,
+    });
+    await expect(callback({ agentIds: [AGENT] })).rejects.toThrow("down");
+    expect(h.registry.get(h.access.agentAccessAtom(AGENT))).toMatchObject({
+      canOperateThreads: false,
+      isPending: false,
+      error: "This agent is not available.",
+    });
+    fail = false;
+    await callback({ agentIds: [AGENT] });
+    expect(h.registry.get(h.access.agentAccessAtom(AGENT))).toMatchObject({
+      canOperateThreads: true,
+      error: null,
+    });
+  });
+
   it("answers T3 session lookups for listed agents only", () => {
     const h = harness();
     expect(h.registry.get(h.access.agentSessionStateAtom(AGENT))).toBeNull();
-    h.registry.set(h.directory, AsyncResult.success(listed));
-    expect(AsyncResult.isInitial(h.registry.get(h.access.agentSessionStateAtom(AGENT))!)).toBe(
-      true,
-    );
-    h.access.recordToken(h.registry, { agentIds: [AGENT] }, { grants: ALL_GRANTS });
+    h.registry.set(h.directory, AsyncResult.success(listed()));
     const state = AsyncResult.getOrThrow(h.registry.get(h.access.agentSessionStateAtom(AGENT))!);
     expect(sessionGrantsScope(state, AuthOrchestrationOperateScope)).toBe(true);
     expect(sessionGrantsScope(state, AuthFilesystemReadScope)).toBe(true);
@@ -136,7 +178,6 @@ it("grants T3 scopes only for grants with a Paddock path", () => {
     canWriteFiles: false,
     canOperateThreads: false,
     canUseTerminal: true,
-    canReadUsage: true,
     isPending: false,
     error: null,
   });

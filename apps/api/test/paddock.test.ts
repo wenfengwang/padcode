@@ -430,6 +430,16 @@ describe("Paddock endpoints", () => {
         const ids = listed.body.data.map((agent: { id: string }) => agent.id);
         assert.include(ids, own.body.id);
         assert.notInclude(ids, foreign);
+        const listedOwn = listed.body.data.find(
+          (agent: { id: string }) => agent.id === own.body.id,
+        );
+        assert.sameMembers(listedOwn.grants, [
+          "sessions:manage",
+          "files:read",
+          "files:write",
+          "terminal",
+          "usage:read",
+        ]);
 
         const renamed = yield* request(token, "PATCH", `/paddock/agents/${own.body.id}`, {
           name: "renamed",

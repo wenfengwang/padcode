@@ -24,7 +24,7 @@ export function pullRequestAgentThread(
 export function pullRequestAgentThreadActions(
   threads: PullRequestLinkedThreadsResult["threads"],
   task: PullRequestAgentTask,
-  canAsk: boolean,
+  canStartThread: boolean,
   resolve: MessageResolver = m,
 ): MenuAction[] {
   const active: MenuAction[] = [];
@@ -44,7 +44,7 @@ export function pullRequestAgentThreadActions(
     (thread.settled ? settled : active).push(action);
   }
   return [
-    ...(canAsk
+    ...(canStartThread
       ? [{ id: `${task}:new`, title: resolve(msg("Start a new thread")), image: "plus" }]
       : []),
     ...active,

@@ -2,6 +2,7 @@ import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
 import {
+  AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
   type EnvironmentId,
   type ProjectScript,
@@ -21,7 +22,7 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import { commandForProjectScript, primaryProjectScript } from "~/projectScripts";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { serverEnvironment } from "~/state/server";
-import { readEnvironmentScope } from "~/state/session";
+import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import {
   EMPTY_PROJECT_SCRIPT_INPUT,
   editorRequestForScript,
@@ -68,6 +69,7 @@ interface ProjectScriptsControlProps {
   presentation?: "toolbar" | "menu";
   onRequestMenuClose?: () => void;
   environmentId: EnvironmentId;
+  editScope?: typeof AuthOrchestrationOperateScope | typeof AuthSettingsWriteScope;
   scripts: ReadonlyArray<ProjectScript>;
   fileScripts?: ReadonlyArray<T3ProjectFileScript>;
   onActionsMenuOpen?: () => void;
@@ -90,6 +92,7 @@ export default function ProjectScriptsControl({
   presentation = "toolbar",
   onRequestMenuClose,
   environmentId,
+  editScope = AuthOrchestrationOperateScope,
   scripts,
   fileScripts = NO_FILE_SCRIPTS,
   onActionsMenuOpen,
@@ -102,6 +105,7 @@ export default function ProjectScriptsControl({
   const gt = useGT();
   const messages = useMessages();
   const isPanel = displayMode === "panel";
+  const canEditScripts = useEnvironmentScope(environmentId, editScope);
   const ActionGroup = isPanel ? "div" : Group;
   const panelAnchorRef = React.useRef<HTMLDivElement | null>(null);
   const keybindings =
@@ -199,6 +203,7 @@ export default function ProjectScriptsControl({
           <MenuItem
             density={presentation === "menu" ? "touch" : "default"}
             key={`${fileScript.name} ${fileScript.command}`}
+            disabled={!canEditScripts}
             onClick={() => void importFileScript(fileScript)}
           >
             <ScriptIcon icon={fileScript.icon ?? "play"} className="size-4" />
@@ -250,6 +255,7 @@ export default function ProjectScriptsControl({
                   size="icon-xs"
                   className="size-6"
                   aria-label={gt`Edit ${{ name: script.name }}`}
+                  disabled={!canEditScripts}
                   onPointerDown={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
@@ -268,7 +274,11 @@ export default function ProjectScriptsControl({
         );
       })}
       {importMenuItems}
-      <MenuItem density={presentation === "menu" ? "touch" : "default"} onClick={openAddDialog}>
+      <MenuItem
+        density={presentation === "menu" ? "touch" : "default"}
+        disabled={!canEditScripts}
+        onClick={openAddDialog}
+      >
         <PlusIcon className="size-4" />
         <MenuItemLabel>{isPanel ? gt`Add workspace script` : gt`Add action`}</MenuItemLabel>
       </MenuItem>
@@ -312,6 +322,7 @@ export default function ProjectScriptsControl({
           ) : (
             <MenuItem
               density={presentation === "menu" ? "touch" : "default"}
+              disabled={!canEditScripts}
               onClick={openAddDialog}
             >
               <PlusIcon className="size-4" />
@@ -478,6 +489,7 @@ export default function ProjectScriptsControl({
               className={isPanel ? undefined : "w-7 sm:w-6 @3xl/header-actions:w-auto!"}
               aria-label={isPanel ? gt`Add workspace script` : gt`Add action`}
               data-toolbar-control=""
+              disabled={!canEditScripts}
               onClick={openAddDialog}
             />
           }
@@ -497,6 +509,7 @@ export default function ProjectScriptsControl({
 
       <ProjectScriptEditorDialog
         environmentId={environmentId}
+        editScope={editScope}
         request={editorRequest}
         scripts={scripts}
         onSubmit={submitScript}

@@ -39,7 +39,7 @@ export function usePullRequestPreviewTarget(environmentId: EnvironmentId | null,
   return resolvePullRequestPreviewTarget({
     environmentId,
     projects,
-    pullRequestsEnabled: serverConfig !== null,
+    pullRequestsEnabled: serverConfig?.environment.capabilities.pullRequests === true,
     url,
   });
 }

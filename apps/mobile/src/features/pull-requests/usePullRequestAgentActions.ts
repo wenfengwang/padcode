@@ -30,12 +30,14 @@ export function usePullRequestAgentActions(
       return;
     }
     if (!links.canAsk || actions.find((action) => action.task === task)?.disabled) return;
-    void links.ask(thread?.archivedAt ? undefined : thread, task);
+    const continued = thread?.archivedAt ? undefined : thread;
+    if (!continued && !links.canStartThread) return;
+    void links.ask(continued, task);
   };
   const chooseThread =
     links.threads.length > 1 || links.threads.some((thread) => thread.settled || thread.archivedAt);
   const threadActions = (task: PullRequestAgentTask) =>
-    pullRequestAgentThreadActions(links.threads, task, links.canAsk, m);
+    pullRequestAgentThreadActions(links.threads, task, links.canStartThread, m);
   const menuAction = (task: PullRequestAgentTask) => {
     const action = actions.find((action) => action.task === task);
     const items = threadActions(task);
@@ -54,7 +56,13 @@ export function usePullRequestAgentActions(
       id: task,
       title: action?.title ?? m(msg("Open thread")),
       image: action?.icon,
-      attributes: { disabled: disabled || !links.canAsk || action?.disabled },
+      attributes: {
+        disabled:
+          disabled ||
+          !links.canAsk ||
+          action?.disabled ||
+          (!chooseThread && !pullRequestAgentThread(links.threads) && !links.canStartThread),
+      },
       ...(chooseThread ? { subactions } : {}),
     };
   };

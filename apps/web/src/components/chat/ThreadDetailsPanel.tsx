@@ -1,5 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ProjectId, ProjectScript, ThreadId } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  AuthSettingsWriteScope,
+  type EnvironmentId,
+  type ProjectId,
+  type ProjectScript,
+  type ThreadId,
+} from "@t3tools/contracts";
 
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
@@ -216,6 +223,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             show.scripts && props.activeProjectScripts ? (
               <ProjectScriptsControl
                 environmentId={props.environmentId}
+                editScope={isAgentThread ? AuthSettingsWriteScope : AuthOrchestrationOperateScope}
                 displayMode="panel"
                 scripts={props.activeProjectScripts}
                 fileScripts={t3File.scripts}

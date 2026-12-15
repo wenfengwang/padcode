@@ -1,5 +1,8 @@
 import { createAgentAccess } from "@t3tools/client-runtime/agents/access";
-import { createAgentCapabilities } from "@t3tools/client-runtime/agents/capabilities";
+import {
+  type AgentCapabilities,
+  createAgentCapabilities,
+} from "@t3tools/client-runtime/agents/capabilities";
 import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
 import {
   agentSessionProvider,
@@ -12,6 +15,7 @@ import { useLive } from "@paddockai/react";
 import type { EnvironmentId, ServerConfig } from "@t3tools/contracts";
 import Constants from "expo-constants";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { useMemo } from "react";
 
 import { m } from "../i18n/messages";
 import {
@@ -59,12 +63,9 @@ const agentAccess = createAgentAccess({
   label: "mobile-agent-access",
   resolve: m,
 });
-export const {
-  agentAccessAtom,
-  agentSessionStateAtom,
-  recordToken: recordAgentToken,
-} = agentAccess;
+export const { agentAccessAtom, agentSessionStateAtom } = agentAccess;
 
+/** The app's version, which every agent's T3-shaped config carries: Padcode serves the agents. */
 export const appVersion = Constants.expoConfig?.version ?? "0.0.0";
 
 export const { agentCapabilitiesAtom, agentServerConfigAtom } = createAgentCapabilities({
@@ -126,4 +127,44 @@ export const fetchAgentToken = agentAccess.tokenCallback({
 
 export function refreshAgents(): void {
   refreshAgentDirectory(appAtomRegistry);
+}
+
+const NO_CAPABILITIES = Atom.make<AgentCapabilities | null>(null);
+
+export function useAgentCapability(
+  environmentId: EnvironmentId | null,
+  capability: keyof AgentCapabilities,
+): boolean {
+  return useAtomValue(
+    environmentId === null ? NO_CAPABILITIES : agentCapabilitiesAtom(environmentId),
+    (capabilities) => capabilities === null || capabilities[capability],
+  );
+}
+
+export function readAgentCapability(
+  environmentId: EnvironmentId,
+  capability: keyof AgentCapabilities,
+): boolean {
+  const capabilities = appAtomRegistry.get(agentCapabilitiesAtom(environmentId));
+  return capabilities === null || capabilities[capability];
+}
+
+export function useEnvironmentsWithAgentCapability(
+  environments: ReadonlyArray<{ readonly environmentId: EnvironmentId }>,
+  capability: keyof AgentCapabilities,
+): ReadonlySet<EnvironmentId> {
+  const capable = useMemo(
+    () =>
+      Atom.make((get) => {
+        const ids = new Set<EnvironmentId>();
+        for (const { environmentId } of environments) {
+          if (get(agentCapabilitiesAtom(environmentId))?.[capability] !== false) {
+            ids.add(environmentId);
+          }
+        }
+        return ids;
+      }),
+    [environments, capability],
+  );
+  return useAtomValue(capable);
 }

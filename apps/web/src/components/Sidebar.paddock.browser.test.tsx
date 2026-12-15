@@ -1,4 +1,5 @@
-import type { Agent, Session } from "@paddockai/client";
+import type { Session } from "@paddockai/client";
+import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { expect, it, vi } from "vite-plus/test";
@@ -23,7 +24,8 @@ const paddock = vi.hoisted(() => {
     sandboxProvider: "local",
     sandboxOptions: {},
     createdAt: "2026-12-09T09:00:00.000Z",
-  } as unknown as Agent;
+    grants: ["sessions:manage", "files:read", "files:write", "terminal", "usage:read"],
+  } as unknown as ListedAgent;
   const session = (id: string, metadata: Record<string, string>, running = false): Session => ({
     id,
     agentId: agent.id,

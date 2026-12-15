@@ -536,7 +536,9 @@ function OpenCommandPaletteDialog(props: {
   const projects = useProjects();
   const referenceThreadRef =
     pathname === "/pull-requests"
-      ? environments.some((environment) => environment.serverConfig !== null)
+      ? environments.some(
+          (environment) => environment.serverConfig?.environment.capabilities.pullRequests === true,
+        )
         ? PULL_REQUESTS_PANEL_REF
         : null
       : activeThread
@@ -1819,7 +1821,11 @@ function OpenCommandPaletteDialog(props: {
 
   actionItems.push(themeEditorItem);
 
-  if (environments.some((environment) => environment.serverConfig !== null)) {
+  if (
+    environments.some(
+      (environment) => environment.serverConfig?.environment.capabilities.pullRequests === true,
+    )
+  ) {
     actionItems.push({
       kind: "action",
       value: "action:pull-requests",
