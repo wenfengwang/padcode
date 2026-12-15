@@ -369,6 +369,41 @@ it("shows the image a tool returned from the bytes in its Paddock result", async
   await image.click();
   expect(onImageExpand.mock.calls[0]?.[0].images[0]?.actionsSource).toMatchObject({
     name: "Tool output image",
-    fileName: "mcp__playwright__browser_take_screenshot-1.png",
+    fileName: "mcp__playwright__browser_take_screenshot-2026-12-15T10-00-00Z.png",
   });
+});
+
+it("numbers the images of a tool call that returned several", async () => {
+  const [input, tool] = items as unknown as Array<{ result: Record<string, unknown> }>;
+  const twoImages = {
+    ...tool,
+    id: "msg_tool_two",
+    result: {
+      ...tool!.result,
+      output: [
+        { type: "image", data: PNG, mimeType: "image/png" },
+        { type: "image", data: PNG, mimeType: "image/jpeg" },
+      ],
+    },
+  };
+  const onImageExpand = vi.fn<TimelineProps["onImageExpand"]>();
+  await using screen = await renderSession({
+    timelineEntries: sessionEntries([input as unknown as Item, twoImages as unknown as Item]),
+    threadId: "ses_tools",
+    onImageExpand,
+  });
+  await screen.getByRole("button", { name: /^Worked for/ }).click();
+  await screen.getByRole("button", { name: "Browser take screenshot" }).click();
+  const images = screen.getByAltText("Tool output image");
+  await expect.poll(() => images.elements().length).toBe(2);
+  await images.nth(0).click();
+  await images.nth(1).click();
+  expect(
+    onImageExpand.mock.calls.map(
+      ([preview]) => preview.images[preview.index]?.actionsSource?.fileName,
+    ),
+  ).toEqual([
+    "mcp__playwright__browser_take_screenshot-2026-12-15T10-00-00Z-1.png",
+    "mcp__playwright__browser_take_screenshot-2026-12-15T10-00-00Z-2.jpg",
+  ]);
 });

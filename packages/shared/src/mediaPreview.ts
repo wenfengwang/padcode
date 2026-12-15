@@ -14,8 +14,12 @@ const ICON_EXTENSION_BY_MIME_TYPE: Readonly<Record<string, string>> = {
   "text/x-shellscript": "sh",
 };
 
+export function extensionForMimeType(mimeType: string): string | null {
+  return ICON_EXTENSION_BY_MIME_TYPE[mimeType.toLowerCase()] ?? null;
+}
+
 export function fileIconPathForMimeType(path: string, mimeType?: string): string {
-  const extension = ICON_EXTENSION_BY_MIME_TYPE[mimeType ?? ""];
+  const extension = extensionForMimeType(mimeType ?? "");
   return extension ? `file.${extension}` : path;
 }
 

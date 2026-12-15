@@ -3,6 +3,7 @@ import * as Equal from "effect/Equal";
 import * as Hash from "effect/Hash";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
+import { extensionForMimeType } from "@t3tools/shared/mediaPreview";
 
 import type { DraftComposerImageAttachment } from "./composerImages";
 
@@ -13,7 +14,7 @@ async function materializeDataUrlPreview(id: string, dataUrl: string): Promise<s
   if (comma < 0) return null;
   const { Directory, File, Paths } = await import("expo-file-system");
   const mimeType = /^data:([^;,]+)/.exec(dataUrl)?.[1] ?? "image/jpeg";
-  const extension = (mimeType.split("/")[1] ?? "jpg").replace("jpeg", "jpg");
+  const extension = extensionForMimeType(mimeType) ?? "jpg";
   const directory = new Directory(Paths.cache, PREVIEW_CACHE_DIRECTORY);
   directory.create({ idempotent: true, intermediates: true });
   const file = new File(directory, `${id}.${extension}`);

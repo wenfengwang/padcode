@@ -427,7 +427,7 @@ export interface TurnItemOutputView {
   /** The detail was fetched, so a missing output means there is none. */
   readonly fetched: boolean;
   readonly text: string | null;
-  readonly images: ReadonlyArray<{ readonly index: number; readonly url: string }>;
+  readonly images: ReturnType<typeof toolOutputImageUrls>;
   readonly pending: boolean;
   /** The detail was read, but the item is gone. */
   readonly unavailable: boolean;
