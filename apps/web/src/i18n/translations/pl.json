@@ -6412,7 +6412,9 @@
   "71ef516a6e88d519": "Nie udało się wczytać klucza dowodu DPoP.",
   "3f9563182b529c14": "Nie udało się podpisać dowodu DPoP.",
   "4dab407e4b5bb516": "Wybierz folder na drugim komputerze.",
+  "96979e44c3c0c941": ["Dodano ", ["project"], " do ", ["machine"]],
   "36ece9a6a959f73c": "Nie udało się rozpocząć klonowania.",
+  "42c719c29b37d32e": ["Nie udało się dodać ", ["project"], " do ", ["machine"]],
   "26ae99e654c28a70": "Ten komputer",
   "33571d2ca388952b": "brak plików",
   "d5764e8fa31ebfde": [
@@ -8771,6 +8773,12 @@
   "7c785ec68fc205f5": "Zapisywanie…",
   "374caa799474ba78": "Zapisz zmiany",
   "e075244ca816ebf6": "Zapisz działanie",
+  "8775bd380b7c0af6": ["Przyznaj aplikacji ", ["appName"], " dostęp do ", ["owner"]],
+  "2705d52ee06ccf36": [
+    "Nie jest tam zainstalowana, więc żądania GitHub dla ",
+    ["repository"],
+    " korzystają z Twojego własnego loginu i jego niższego limitu żądań."
+  ],
   "6a8b89b94e69fc3b": "Kopiuj",
   "c5fc2d75a8e09dbd": "Ścieżka",
   "e33e526a47f7ef55": "Gałąź",

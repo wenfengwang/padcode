@@ -5692,7 +5692,9 @@
   "71ef516a6e88d519": "Kunde inte läsa in DPoP-bevisnyckeln.",
   "3f9563182b529c14": "Kunde inte signera DPoP-beviset.",
   "4dab407e4b5bb516": "Välj en mapp på den andra datorn.",
+  "96979e44c3c0c941": [["project"], " har lagts till på ", ["machine"]],
   "36ece9a6a959f73c": "Kunde inte starta kloningen.",
+  "42c719c29b37d32e": ["Det gick inte att lägga till ", ["project"], " på ", ["machine"]],
   "26ae99e654c28a70": "Den här datorn",
   "33571d2ca388952b": "inga filer",
   "d5764e8fa31ebfde": [
@@ -7867,6 +7869,12 @@
   "7c785ec68fc205f5": "Sparar…",
   "374caa799474ba78": "Spara ändringar",
   "e075244ca816ebf6": "Spara åtgärd",
+  "8775bd380b7c0af6": ["Ge ", ["appName"], " åtkomst till ", ["owner"]],
+  "2705d52ee06ccf36": [
+    "Den är inte installerad där, så GitHub-begäranden för ",
+    ["repository"],
+    " använder din egen inloggning och dess lägre hastighetsgräns."
+  ],
   "6a8b89b94e69fc3b": "Kopiera",
   "c5fc2d75a8e09dbd": "Sökväg",
   "e33e526a47f7ef55": "Gren",

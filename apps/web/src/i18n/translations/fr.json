@@ -5784,7 +5784,9 @@
   "71ef516a6e88d519": "Impossible de charger la clé de preuve DPoP.",
   "3f9563182b529c14": "Impossible de signer la preuve DPoP.",
   "4dab407e4b5bb516": "Choisissez un dossier sur l’autre machine.",
+  "96979e44c3c0c941": [["project"], " ajouté à ", ["machine"]],
   "36ece9a6a959f73c": "Impossible de lancer le clonage.",
+  "42c719c29b37d32e": ["Impossible d’ajouter ", ["project"], " à ", ["machine"]],
   "26ae99e654c28a70": "Cette machine",
   "33571d2ca388952b": "aucun fichier",
   "d5764e8fa31ebfde": [
@@ -7960,6 +7962,12 @@
   "7c785ec68fc205f5": "Enregistrement…",
   "374caa799474ba78": "Enregistrer les modifications",
   "e075244ca816ebf6": "Enregistrer l’action",
+  "8775bd380b7c0af6": ["Donner à ", ["appName"], " l’accès à ", ["owner"]],
+  "2705d52ee06ccf36": [
+    "L’app n’y est pas installée, les requêtes GitHub pour ",
+    ["repository"],
+    " utilisent donc votre propre connexion et sa limite de débit plus basse."
+  ],
   "6a8b89b94e69fc3b": "Copier",
   "c5fc2d75a8e09dbd": "Chemin",
   "e33e526a47f7ef55": "Branche",

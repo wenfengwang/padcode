@@ -23,6 +23,7 @@ const paddock = vi.hoisted(() => {
   return {
     agents: [agent("agt_repositories"), agent("agt_repositories_asleep")],
     grants: ["sessions:manage", "files:read"],
+    tokenFails: false,
     execs: [] as { agentId: string; request: ExecRequest }[],
   };
 });
@@ -31,8 +32,14 @@ vi.mock(import("~/padcodeApi"), async (original) => ({
   ...(await original()),
   fetchAgents: async () =>
     paddock.agents.map((agent) => ({ ...agent, grants: paddock.grants }) as unknown as ListedAgent),
-  fetchPaddockToken: async () =>
-    ({ token: "token", expiresAt: "2099-01-01T00:00:00.000Z", grants: paddock.grants }) as never,
+  fetchPaddockToken: async () => {
+    if (paddock.tokenFails) throw new Error("Padcode API unavailable");
+    return {
+      token: "token",
+      expiresAt: "2099-01-01T00:00:00.000Z",
+      grants: paddock.grants,
+    } as never;
+  },
   execInAgent: async (agentId: string, request: ExecRequest) => {
     paddock.execs.push({ agentId, request });
     return { exitCode: 0, stdout: "./web/.git\n./api/.git\n", stderr: "" } as never;
@@ -65,7 +72,7 @@ const member = (environmentId: EnvironmentId) =>
 
 async function renderRepositories(environmentId: EnvironmentId) {
   paddock.execs.length = 0;
-  await fetchAgentToken({ agentIds: [environmentId] } as never);
+  await fetchAgentToken({ agentIds: [environmentId] } as never).catch(() => undefined);
   return render(
     <AppAtomRegistryProvider>
       <ProjectRepositoriesSettings members={[member(environmentId)]} />
@@ -111,6 +118,20 @@ describe("repositories of an agent workspace", () => {
       expect(paddock.execs).toEqual([]);
     } finally {
       paddock.grants = ["sessions:manage", "files:read"];
+    }
+  });
+
+  it("says why the agent's access could not be read, not that its files are off limits", async () => {
+    paddock.tokenFails = true;
+    try {
+      await using screen = await renderRepositories(AWAKE);
+      await expect
+        .element(screen.getByRole("status"))
+        .toHaveTextContent("This agent is not available.");
+      expect(paddock.execs).toEqual([]);
+    } finally {
+      paddock.tokenFails = false;
+      await fetchAgentToken({ agentIds: [AWAKE] } as never);
     }
   });
 });

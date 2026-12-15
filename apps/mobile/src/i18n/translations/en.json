@@ -7090,6 +7090,14 @@
   "314c0ce228e82d6e": "Clone destination",
   "acdd5275840e781a": ["Clones into ", ["agent"]],
   "a71a96ab1c945cbd": "Clone workspace",
+  "7fbd7ddab3647afc": ["Give ", ["app"], " access to ", ["owner"]],
+  "2705d52ee06ccf36": [
+    "It isn't installed there, so GitHub requests for ",
+    ["repository"],
+    " use your own login and its lower rate limit."
+  ],
+  "9145a516edab8a43": "Not now",
+  "096cc0de15e75327": "Install",
   "45befddbe5a8053c": "Could not open link",
   "82527dc19c9b951d": "Drafts could not be loaded, so the prompt was not added.",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],

@@ -5727,7 +5727,9 @@
   "71ef516a6e88d519": "Não foi possível carregar a chave de prova DPoP.",
   "3f9563182b529c14": "Não foi possível assinar a prova DPoP.",
   "4dab407e4b5bb516": "Escolha uma pasta na outra máquina.",
+  "96979e44c3c0c941": [["project"], " adicionado a ", ["machine"]],
   "36ece9a6a959f73c": "Não foi possível iniciar o clone.",
+  "42c719c29b37d32e": ["Não foi possível adicionar ", ["project"], " a ", ["machine"]],
   "26ae99e654c28a70": "Esta máquina",
   "33571d2ca388952b": "nenhum arquivo",
   "d5764e8fa31ebfde": [
@@ -7925,6 +7927,12 @@
   "7c785ec68fc205f5": "Salvando…",
   "374caa799474ba78": "Salvar alterações",
   "e075244ca816ebf6": "Salvar ação",
+  "8775bd380b7c0af6": ["Dar ao ", ["appName"], " acesso a ", ["owner"]],
+  "2705d52ee06ccf36": [
+    "Ele não está instalado lá, então as solicitações ao GitHub para ",
+    ["repository"],
+    " usam seu próprio login e o limite de taxa menor dele."
+  ],
   "6a8b89b94e69fc3b": "Copiar",
   "c5fc2d75a8e09dbd": "Caminho",
   "e33e526a47f7ef55": "Branch",

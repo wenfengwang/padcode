@@ -136,14 +136,13 @@ export function ProjectRepositoriesSection(props: {
     void save({ track: folder });
   };
 
-  // An agent workspace has no tracked list to fall back on, so until its repositories are read it says why.
   const agentStatus =
     !isAgent || listQuery.data !== null
       ? null
       : !canReadFiles
         ? agentAccess.isPending
           ? gt`Loading repositories…`
-          : gt`You cannot read files on this agent.`
+          : (agentAccess.error ?? gt`You cannot read files on this agent.`)
         : (listQuery.error ?? (asleep ? SANDBOX_OFFLINE_LABEL : gt`Loading repositories…`));
 
   if (agentStatus !== null) {
@@ -158,7 +157,10 @@ export function ProjectRepositoriesSection(props: {
     return (
       <SettingsSection
         title={props.title}
-        footer={gt`Repositories inside this workspace's folder are part of it as soon as they are there.`}
+        footer={
+          listQuery.error ??
+          gt`Repositories inside this workspace's folder are part of it as soon as they are there.`
+        }
       >
         {null}
       </SettingsSection>
@@ -166,7 +168,7 @@ export function ProjectRepositoriesSection(props: {
   }
 
   return (
-    <SettingsSection title={props.title}>
+    <SettingsSection title={props.title} {...(listQuery.error ? { footer: listQuery.error } : {})}>
       {folders.map((folder) => (
         <ListRowLayout
           key={folder.path}
