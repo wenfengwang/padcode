@@ -261,10 +261,7 @@ it.each(["link-to-thread", "unlink-from-thread"])(
     await vi.waitFor(() =>
       expect(command).toHaveBeenCalledExactlyOnceWith({
         environmentId: threadRef.environmentId,
-        input:
-          action === "link-to-thread"
-            ? { threadId: threadRef.threadId, url: linkedPullRequest.url }
-            : { threadId: threadRef.threadId },
+        input: { threadId: threadRef.threadId, url: linkedPullRequest.url },
       }),
     );
   },
