@@ -195,7 +195,7 @@ export function useReviewSections(input: {
         : null;
 
   const refreshSelectedSection = async () => {
-    if (paddockTurns !== null && paddockTurns.error !== null) paddockTurns.reconnect();
+    paddockTurns?.reconnect?.();
     if (!enabled) {
       return;
     }
@@ -219,11 +219,9 @@ export function useReviewSections(input: {
 
   return {
     error:
-      (selectedSection === null
-        ? (paddockTurns?.error ?? null)
-        : selectedSection.kind === "turn"
-          ? activeTurnDiff.error
-          : (selectedGitPreview?.error ?? null)) ??
+      (selectedSection === null || selectedSection.kind === "turn"
+        ? (paddockTurns?.error ?? (selectedSection === null ? null : activeTurnDiff.error))
+        : (selectedGitPreview?.error ?? null)) ??
       (selectedSection === null && !fileAccess.isPending && !canReadFiles
         ? (fileAccess.error ?? messages(msg("This connection cannot read local diffs.")))
         : null),

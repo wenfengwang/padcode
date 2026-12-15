@@ -114,7 +114,7 @@ function agentTurns(
     changes: paddockTurnChanges(rows, null),
     isLoading: false,
     error: null,
-    reconnect: () => {},
+    reconnect: null,
     ...state,
   };
 }
@@ -227,7 +227,7 @@ it("reports the session's turns loading, then the session's error, while it has 
   });
 });
 
-it("reads a child thread's working tree from its session's folder", () => {
+it("reads the working tree from the folder the route gives it", () => {
   git.workingTree = {
     kind: "working-tree",
     title: "Uncommitted",
@@ -252,4 +252,22 @@ it("reconnects the session when the page is pulled after its connection was lost
   await refreshSelectedSection();
 
   expect(reconnect).toHaveBeenCalledOnce();
+});
+
+it("shows the session's error above its turns, as when it was deleted while open", () => {
+  const { selectedSection, error } = renderSections(
+    agentTurns(
+      [
+        fileChange("turn-1", "write-a", {
+          fileName: "/w/src/a.ts",
+          newStr: "one\n",
+          changes: [{ operation: "add", path: "/w/src/a.ts" }],
+        }),
+      ],
+      { error: "This thread was deleted or is no longer available." },
+    ),
+  );
+
+  expect(selectedSection?.id).toBe("turn:1");
+  expect(error).toBe("This thread was deleted or is no longer available.");
 });

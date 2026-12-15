@@ -5,7 +5,6 @@ import { useGT } from "gt-react-native";
 
 import { LoadingScreen } from "../../components/LoadingScreen";
 import { isAgentEnvironmentAtom } from "../../state/agents";
-import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { ReviewSheet, type ReviewSheetRouteProps } from "./ReviewSheet";
 import { usePaddockReviewTurns } from "./usePaddockReviewTurns";
 
@@ -16,18 +15,13 @@ export function ReviewSheetRoute(props: ReviewSheetRouteProps) {
   if (isAgent === null) {
     return <LoadingScreen message={gt`Loading diff…`} messagePlacement="above-spinner" />;
   }
-  if (!isAgent) return <ThreadReviewSheet {...props} />;
+  if (!isAgent) return <ReviewSheet {...props} cwd={null} paddockTurns={null} />;
   const child = parsePaddockChildThreadId(threadId);
   return (
     <SessionScope key={threadId} sessionId={child?.sessionId ?? threadId}>
       <AgentReviewSheet {...props} childThreadId={child?.threadId} />
     </SessionScope>
   );
-}
-
-function ThreadReviewSheet(props: ReviewSheetRouteProps) {
-  const { selectedThreadCwd } = useSelectedThreadWorktree();
-  return <ReviewSheet {...props} cwd={selectedThreadCwd} paddockTurns={null} />;
 }
 
 function AgentReviewSheet(

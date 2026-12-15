@@ -15,7 +15,7 @@ export interface PaddockReviewTurns {
   readonly changes: PaddockTurnChanges;
   readonly isLoading: boolean;
   readonly error: string | null;
-  readonly reconnect: () => void;
+  readonly reconnect: (() => void) | null;
 }
 
 export function usePaddockReviewTurns(childThreadId: string | undefined): {
@@ -28,7 +28,8 @@ export function usePaddockReviewTurns(childThreadId: string | undefined): {
   const timeline = usePaddockThreadTimeline(childThreadId);
   const changes = usePaddockTurnChanges(timeline, childThreadId);
   const presentation = projectThreadContentPresentation({
-    hasDetail: session !== null && !timeline.loading && timeline.error === null,
+    hasDetail:
+      session !== null && connection !== "deleted" && !timeline.loading && timeline.error === null,
     detailError: timeline.error,
     detailDeleted:
       connection === "deleted" ||
@@ -43,7 +44,7 @@ export function usePaddockReviewTurns(childThreadId: string | undefined): {
       changes,
       isLoading: presentation.kind === "loading",
       error: presentation.kind === "unavailable" ? presentation.detail : null,
-      reconnect,
+      reconnect: connection === "error" ? reconnect : null,
     },
   };
 }
