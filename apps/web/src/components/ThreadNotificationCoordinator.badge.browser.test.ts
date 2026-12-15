@@ -642,6 +642,39 @@ it("notifies when an agent's session finishes its queued follow-ups, asks a ques
   expect(alerts()).toHaveLength(4);
 });
 
+it("alerts nothing for a turn Paddock continues after an interruption, and fails one whose sandbox was lost", async () => {
+  await using app = setup();
+  app.start();
+  const agentShell = (summary: Partial<Session["summary"]>) => ({
+    status: "live",
+    snapshot: Option.some(paddockShellSnapshot([paddockSession(summary)])),
+  });
+  const alerts = () => TestNotification.sent.map(({ title, options }) => [title, options.body]);
+  const turn = (id: string, state: string, reason: string | null = null) =>
+    state === "running"
+      ? agentShell({ running: true, lastTurn: paddockTurn(id, state, null) })
+      : agentShell({ lastTurn: paddockTurn(id, state, "2026-12-15T10:02:00.000Z", reason) });
+
+  state.shells.set("one", agentShell({}));
+  state.shells.set("one", turn("trn_1", "running"));
+  state.shells.set("one", turn("trn_1", "interrupted", "daemon_restart"));
+  expect(alerts()).toEqual([]);
+  state.shells.set("one", turn("trn_2", "running"));
+  state.shells.set("one", turn("trn_2", "completed"));
+  expect(alerts()).toEqual([["Agent thread", "Finished"]]);
+
+  state.shells.set("one", turn("trn_3", "running"));
+  state.shells.set("one", turn("trn_3", "interrupted", "cold_boot"));
+  state.shells.set("one", turn("trn_4", "running"));
+  state.shells.set("one", turn("trn_4", "failed", "harness_failed"));
+  expect(alerts().at(-1)).toEqual(["Agent thread", "Failed: Agent failed"]);
+
+  state.shells.set("one", turn("trn_5", "running"));
+  state.shells.set("one", turn("trn_5", "interrupted", "sandbox_lost"));
+  expect(alerts().at(-1)).toEqual(["Agent thread", "Failed"]);
+  expect(alerts()).toHaveLength(3);
+});
+
 it("holds an agent's alerts until a recovered session list is read to its last page", async () => {
   await using app = setup();
   app.start();
