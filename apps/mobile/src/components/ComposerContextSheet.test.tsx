@@ -1,11 +1,20 @@
 import { act, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
-import { ComposerContextId, EnvironmentId, type ComposerContextRecord } from "@t3tools/contracts";
+import {
+  ComposerContextId,
+  EnvironmentId,
+  ThreadId,
+  type ComposerContextRecord,
+} from "@t3tools/contracts";
 
 import type { FilePreviewModalProps, FilePreviewViewerProps } from "./ui/FilePreviewModal.types";
 
-const harness = vi.hoisted(() => ({ presentations: 0, finished: false }));
+const harness = vi.hoisted(() => ({
+  presentations: 0,
+  finished: false,
+  resolved: [] as unknown[],
+}));
 
 vi.mock("../lib/environmentRequestHeaders", () => ({
   environmentRequestHeaders: () => ({}),
@@ -27,7 +36,10 @@ vi.mock("./ui/FilePreviewModal", async () => {
   };
 });
 vi.mock("../state/assets", () => ({
-  refreshAssetUrl: async () => "https://signed.test/image.png",
+  refreshAssetUrl: async (_environmentId: unknown, resource: unknown) => {
+    harness.resolved.push(resource);
+    return "https://signed.test/image.png";
+  },
   useRefreshAssetUrl: () => async () => "https://signed.test/image.png",
 }));
 vi.mock("../lib/localAttachmentPreview", () => ({ loadLocalAttachmentPreview: vi.fn() }));
@@ -112,4 +124,28 @@ it("presents a chip's image once across re-renders and a newly selected chip's i
   // Tapping another chip before that close lands replaces the selection without unmounting.
   await render(second);
   expect(harness.presentations).toBe(2);
+});
+
+it("reads a sent message's chip image from the thread that carries it", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  harness.resolved = [];
+  const record = imageRecord("sent");
+  const root = createRoot(document.createElement("div"));
+  await using _root = { [Symbol.asyncDispose]: () => act(async () => root.unmount()) };
+  await act(async () =>
+    root.render(
+      <ComposerContextSheet
+        label={record.label}
+        record={record}
+        records={[record]}
+        environmentId={EnvironmentId.make("environment")}
+        threadId={ThreadId.make("ses_sent")}
+        onClose={() => {}}
+      />,
+    ),
+  );
+  await vi.waitFor(() => expect(harness.resolved.length).toBeGreaterThan(0));
+  expect(harness.resolved).toContainEqual(
+    expect.objectContaining({ _tag: "attachment", attachmentId: "sent", threadId: "ses_sent" }),
+  );
 });

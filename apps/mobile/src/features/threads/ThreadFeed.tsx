@@ -2690,7 +2690,11 @@ function renderFeedEntry(
                       ? () =>
                           writeComposerContextClipboard(message.text, {
                             version: 1,
-                            source: { environmentId: props.environmentId, messageId: message.id },
+                            source: {
+                              environmentId: props.environmentId,
+                              threadId: props.threadId,
+                              messageId: message.id,
+                            },
                             records: message.context!.records,
                           })
                       : undefined
@@ -2852,6 +2856,7 @@ type UserMessageContentProps = {
 };
 
 function UserMessageContent(props: UserMessageContentProps) {
+  const feedThreadId = use(FeedThreadIdContext);
   const gt = useGT();
   const messages = useMessages();
   const locale = useFormattingLocale();
@@ -2942,7 +2947,10 @@ function UserMessageContent(props: UserMessageContentProps) {
                 }),
                 {
                   version: 1,
-                  source: { environmentId: props.environmentId },
+                  source: {
+                    environmentId: props.environmentId,
+                    ...(feedThreadId === null ? {} : { threadId: feedThreadId }),
+                  },
                   records: [record],
                 },
               )
@@ -2968,6 +2976,7 @@ function UserMessageContent(props: UserMessageContentProps) {
         <ComposerContextSheet
           label={selected.label}
           environmentId={props.environmentId}
+          {...(feedThreadId === null ? {} : { threadId: feedThreadId })}
           records={props.context?.records}
           record={props.context?.records.find((record) => record.contextId === selected.contextId)}
           onClose={() => setSelected(null)}
@@ -2978,6 +2987,7 @@ function UserMessageContent(props: UserMessageContentProps) {
 }
 
 function UserMessageMarkdownContent(props: UserMessageContentProps) {
+  const feedThreadId = use(FeedThreadIdContext);
   const text = props.text;
   const models = useModelMentions(props.environmentId, text);
   const messages = useMessages();
@@ -2986,7 +2996,10 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
   const contextClipboardFragment = props.context
     ? (encodeComposerContextFragment({
         version: 1,
-        source: { environmentId: props.environmentId },
+        source: {
+          environmentId: props.environmentId,
+          ...(feedThreadId === null ? {} : { threadId: feedThreadId }),
+        },
         records: props.context.records,
       }) ?? undefined)
     : undefined;

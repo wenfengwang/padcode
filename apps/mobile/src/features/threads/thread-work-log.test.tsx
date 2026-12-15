@@ -1,0 +1,214 @@
+import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
+import { EnvironmentId } from "@t3tools/contracts";
+import { mFallback } from "gt-react-native";
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vite-plus/test";
+
+const rendered = vi.hoisted(() => ({ images: [] as string[], fetched: [] as unknown[] }));
+const { passthrough } = vi.hoisted(() => ({
+  passthrough: (props: { children?: ReactNode }) => props.children ?? null,
+}));
+
+vi.mock("react-native", () => ({
+  Animated: { View: passthrough },
+  Pressable: passthrough,
+  ScrollView: passthrough,
+  StyleSheet: { create: <A,>(styles: A) => styles, absoluteFill: {} },
+  Text: (props: { children?: ReactNode }) => <span>{props.children}</span>,
+  View: passthrough,
+  useAnimatedValue: () => ({}),
+}));
+vi.mock("react-native-reanimated", () => {
+  const transition = { duration: () => transition, reduceMotion: () => transition };
+  return {
+    default: { View: passthrough },
+    FadeIn: transition,
+    FadeOut: transition,
+    LinearTransition: transition,
+    ReduceMotion: {},
+    useAnimatedScrollHandler: () => undefined,
+    useAnimatedStyle: () => ({}),
+    useSharedValue: (value: unknown) => ({ value, set: () => {}, get: () => value }),
+    withTiming: (value: unknown) => value,
+  };
+});
+vi.mock("react-native-svg", () => ({
+  default: passthrough,
+  Defs: passthrough,
+  LinearGradient: passthrough,
+  Rect: passthrough,
+  Stop: passthrough,
+}));
+vi.mock("@expo/ui/community/masked-view", () => ({ MaskedView: passthrough }));
+vi.mock("@legendapp/list/reanimated", () => ({ AnimatedLegendList: () => null }));
+vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
+vi.mock("expo-haptics", () => ({}));
+vi.mock("expo-image", () => ({ Image: () => null }));
+vi.mock("../../components/ProviderIcon", () => ({ ProviderIcon: () => null }));
+vi.mock("../../components/PadcodeMark", () => ({ PadcodeMark: () => null }));
+vi.mock("../../components/ui/Button", () => ({ Button: () => null }));
+vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
+vi.mock("../../components/ui/AppText", () => ({
+  AppText: (props: { children?: ReactNode }) => <span>{props.children}</span>,
+}));
+vi.mock("../../components/ui/FilePreviewGallery", () => ({ FilePreviewGallery: passthrough }));
+vi.mock("./ThreadMarkdownImage", () => ({
+  ThreadMarkdownImageView: (props: { uri: string }) => {
+    rendered.images.push(props.uri);
+    return null;
+  },
+}));
+vi.mock("./thread-subagent-group", () => ({ ThreadSubagentGroup: () => null }));
+vi.mock("./ProposedPlanCard", () => ({ ProposedPlanCard: () => null }));
+vi.mock("./work-log-layout", () => ({
+  WorkLogLabel: passthrough,
+  WorkLogBlock: passthrough,
+  WorkLogRows: passthrough,
+  WorkLogIconSlot: passthrough,
+  WorkLogPressable: passthrough,
+}));
+vi.mock("./QuestionAnswerHistory", () => ({ QuestionAnswerHistory: () => null }));
+vi.mock("./thread-command-output", () => ({
+  ThreadCommandOutput: () => null,
+  useCommandOutputStreaming: () => false,
+}));
+vi.mock("./markdownCodeHighlightState", () => ({ useMarkdownCodeHighlight: () => null }));
+vi.mock("./BrowserAppIcon", () => ({ BrowserAppIcon: () => null }));
+vi.mock("./useOpenLinkedThread", () => ({ useOpenLinkedThread: () => () => {} }));
+vi.mock("./work-shimmer-steps", () => ({ startShimmerSteps: () => () => {} }));
+vi.mock("../pull-requests/pullRequestGlyphs", () => ({ PullRequestGlyph: () => null }));
+vi.mock("../../lib/appState", () => ({
+  useAppActive: () => true,
+  useReduceMotionEnabled: () => false,
+}));
+vi.mock("../../lib/highlights", () => ({
+  highlightCommand: () => null,
+  withTokenStarts: (lines: unknown) => lines,
+}));
+vi.mock("../../lib/openExternalUrl", () => ({ tryOpenExternalUrl: async () => true }));
+vi.mock("../../state/threads", () => ({ environmentThreadDetails: {}, threadEnvironment: {} }));
+vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => async () => null }));
+vi.mock("../../state/queries", () => ({
+  useTurnItemDetail: (target: unknown) => {
+    if (target !== null) rendered.fetched.push(target);
+    return { data: null, error: null };
+  },
+}));
+vi.mock("../../state/assets", () => ({ useAssetUrl: () => null }));
+vi.mock("../../state/entities", () => ({
+  useEnvironmentServerConfig: () => null,
+  useThreadShell: () => null,
+}));
+vi.mock("../../state/agents", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return { agentEnvironmentIdsAtom: Atom.make(new Set<string>()) };
+});
+vi.mock("../../state/presentation", () => ({ environmentPresentations: {} }));
+vi.mock("../../state/orchestration", () => ({ orchestrationEnvironment: {} }));
+vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null }) }));
+
+import { buildThreadFeed } from "../../lib/threadActivity";
+import { ThreadWorkLog } from "./thread-work-log";
+
+const png = "iVBORw0KGgo=";
+const stamp = { occurredAt: "2026-12-15T10:00:00.000Z", recordedAt: null };
+
+function paddockToolRow() {
+  const items = paddockVisibleTurnItems({
+    sessionId: "ses_1",
+    nodes: [
+      {
+        kind: "turn",
+        turn: {
+          id: "trn_1",
+          threadId: "main",
+          generation: 1,
+          index: 1,
+          origin: "user",
+          triggers: null,
+          harnessTurnId: null,
+          state: "completed",
+          reason: null,
+          error: null,
+          stats: null,
+          results: [],
+          stoppedBy: null,
+          startedAt: stamp,
+          endedAt: stamp,
+          position: "0000000001",
+        } as never,
+        entries: [
+          {
+            kind: "item" as const,
+            item: {
+              id: "itm_shot",
+              threadId: "main",
+              turnId: "trn_1",
+              at: stamp,
+              position: "itm_shot",
+              kind: "tool_call",
+              tool: "mcp",
+              rawName: "mcp__playwright__browser_take_screenshot",
+              input: {},
+              state: "done",
+              result: {
+                messageId: "itm_shot_out",
+                output: [
+                  { type: "text", text: "Took a screenshot" },
+                  { type: "image", data: png, mimeType: "image/png" },
+                ],
+                isError: false,
+                at: stamp,
+              },
+              progress: null,
+              spawnedThreadId: null,
+              continuedThreadId: null,
+            } as never,
+          },
+        ],
+      },
+    ],
+    threads: new Map(),
+    tasks: new Map(),
+    resolve: mFallback,
+  });
+  const activity = buildThreadFeed(items, { resolve: mFallback }).flatMap((entry) =>
+    entry.type === "activity-group" ? entry.activities : [],
+  )[0];
+  if (activity === undefined) throw new Error("expected a tool row");
+  return activity;
+}
+
+it("shows a Paddock tool row's own output text and image when it is opened", () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const row = paddockToolRow();
+  expect(row).toMatchObject({ canExpand: true, fetchesDetail: false });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  act(() =>
+    root.render(
+      <ThreadWorkLog
+        activities={[row]}
+        anchorKey="anchor"
+        environmentId={EnvironmentId.make("agt_1")}
+        copiedRowId={null}
+        expandedRows={{ [row.id]: true }}
+        rowSizing={{} as never}
+        scrollPositions={new Map()}
+        iconSubtleColor="gray"
+        edgeFadeColor="white"
+        themeAppearance="light"
+        onCopyRow={() => {}}
+        onToggleRow={() => {}}
+        renderImage={() => null}
+        renderReasoning={() => null}
+        onPressPreview={() => {}}
+      />,
+    ),
+  );
+  expect(container.textContent).toContain("Took a screenshot");
+  expect(rendered.images).toEqual([`data:image/png;base64,${png}`]);
+  expect(rendered.fetched).toEqual([]);
+  act(() => root.unmount());
+});

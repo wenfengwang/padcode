@@ -1,4 +1,4 @@
-import type { ComposerContextRecord, EnvironmentId } from "@t3tools/contracts";
+import type { ComposerContextRecord, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { imageMimeType } from "@t3tools/shared/image";
 import type { FilePreviewItem } from "../components/ui/FilePreviewModal.types";
 import { composerImageGallery } from "./composerImageGallery";
@@ -9,6 +9,7 @@ export function contextImageGallery(
   records: readonly ComposerContextRecord[],
   attachments: readonly DraftComposerAttachment[],
   environmentId?: EnvironmentId,
+  threadId: ThreadId | null = null,
 ): FilePreviewItem[] {
   return records.flatMap((record): FilePreviewItem[] => {
     if (!("attachmentId" in record) || (record.kind !== "image" && imageMimeType(record) === null))
@@ -16,7 +17,7 @@ export function contextImageGallery(
     const local = attachments.find((item) => item.id === record.attachmentId);
     if (local) return composerImageGallery([local]);
     return environmentId
-      ? [remoteAttachmentImageSource(environmentId, record.attachmentId, record, null)]
+      ? [remoteAttachmentImageSource(environmentId, record.attachmentId, record, threadId)]
       : [];
   });
 }
