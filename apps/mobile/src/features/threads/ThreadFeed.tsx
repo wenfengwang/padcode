@@ -312,10 +312,7 @@ import { useModelMentions } from "../../state/model-mentions";
 import { composerDocumentAttachmentRecord } from "../../lib/composerContext";
 import * as Option from "effect/Option";
 import { appAtomRegistry } from "../../state/atom-registry";
-import {
-  environmentAppUrl,
-  useSavedRemoteConnection,
-} from "../../state/use-remote-environment-registry";
+import { threadLinkAppUrl, useThreadLinkAppUrl } from "../../lib/threadLinkAppUrl";
 import {
   environmentThreadDetails,
   environmentThreadShells,
@@ -441,7 +438,7 @@ function UserMessageCopyButton(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const appUrl = useSavedRemoteConnection(props.environmentId)?.httpBaseUrl;
+  const appUrl = useThreadLinkAppUrl(props.environmentId);
   const button = (
     <CopyTextButton
       accessibilityLabel={gt`Copy message`}
@@ -454,7 +451,7 @@ function UserMessageCopyButton(props: {
   );
   const linkText = replaceComposerContextReferences(props.text, (reference) => reference.label);
   if (
-    appUrl === undefined ||
+    appUrl === null ||
     linkText.length > PROMPT_LINK_MAX_PROMPT_LENGTH ||
     sanitizeLinkedPrompt(linkText).text.length === 0
   ) {
@@ -3589,7 +3586,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       if (thread) {
         if (actionId === "open-thread") onMarkdownLinkPress(href);
         else if (actionId === "copy-thread-link") {
-          const appUrl = environmentAppUrl(thread.environmentId);
+          const appUrl = threadLinkAppUrl(thread.environmentId);
           if (appUrl !== null) copyTextWithHaptic(hostedThreadLink(thread, appUrl));
         }
         return;

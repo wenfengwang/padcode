@@ -51,6 +51,10 @@ export function padcodeApiUrl(path: string): string {
   return `${padcodeApiBaseUrl()}${path}`;
 }
 
+export function padcodeWebUrl(): string | null {
+  return process.env.EXPO_PUBLIC_PADCODE_WEB_URL?.trim().replace(/\/+$/, "") || null;
+}
+
 let bearerToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 

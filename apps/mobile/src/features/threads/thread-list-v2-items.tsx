@@ -14,7 +14,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { threadArrangementOpenAtom } from "../../state/thread-order";
 import { markSessionUnread, markSessionVisited } from "../../state/readState";
 import { threadEnvironment } from "../../state/threads";
-import { environmentAppUrl } from "../../state/use-remote-environment-registry";
+import { threadLinkAppUrl } from "../../lib/threadLinkAppUrl";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import type { ThreadMoveDestination } from "./threadOrder";
 import type {
@@ -1360,7 +1360,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         markSessionUnread(thread.id);
       }
       if (nativeEvent.event === "copy-thread") {
-        const appUrl = environmentAppUrl(thread.environmentId);
+        const appUrl = threadLinkAppUrl(thread.environmentId);
         if (appUrl === null) return;
         const target = threadChipCopyTarget(
           { environmentId: thread.environmentId, threadId: thread.id },
