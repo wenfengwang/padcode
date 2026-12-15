@@ -10,6 +10,7 @@ import {
   createAgentModelCatalog,
 } from "@t3tools/client-runtime/agents/models";
 import type { Harness, LiveFacts } from "@paddockai/client";
+import type { AgentSandboxStatus } from "@t3tools/client-runtime/state/paddock-sandbox";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -45,6 +46,16 @@ export const {
   sandbox: sandboxActivity,
   label: "web-agent-directory",
 });
+
+/** Each listed agent's sandbox status, by agent. */
+export const agentSandboxStatusesAtom = Atom.make((get) => {
+  const statuses = new Map<EnvironmentId, AgentSandboxStatus>();
+  for (const environmentId of get(agentListAtom).entries.keys()) {
+    const status = get(agentSandboxStatusAtom(environmentId));
+    if (status !== null) statuses.set(environmentId, status);
+  }
+  return statuses;
+}).pipe(Atom.withLabel("web-agent-sandbox-statuses"));
 
 const agentDirectory = {
   agentDirectoryAtom,

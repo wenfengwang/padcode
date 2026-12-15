@@ -91,7 +91,7 @@ import {
 } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
 import { useAtomValue } from "@effect/atom-react";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { AsyncResult } from "effect/reactivity";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
@@ -119,12 +119,11 @@ import { filesystemEnvironment } from "../state/filesystem";
 import { useIssuesAvailable } from "../state/issues";
 import {
   agentDirectoryAtom,
-  agentSandboxStatusAtom,
+  agentSandboxStatusesAtom,
   isAgentAtom,
   useAgentCapability,
 } from "../state/agents";
 import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
-import type { AgentSandboxStatus } from "@t3tools/client-runtime/state/paddock-sandbox";
 import { agentProjectCommands, projectEnvironment } from "../state/projects";
 import { sandboxActivity } from "../state/sandboxActivity";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
@@ -301,16 +300,6 @@ import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
 
-const agentSandboxStatusesAtom = Atom.make((get) => {
-  const statuses = new Map<EnvironmentId, AgentSandboxStatus>();
-  const agents = get(agentDirectoryAtom);
-  if (!AsyncResult.isSuccess(agents)) return statuses;
-  for (const { environmentId } of agents.value) {
-    const status = get(agentSandboxStatusAtom(environmentId));
-    if (status !== null) statuses.set(environmentId, status);
-  }
-  return statuses;
-}).pipe(Atom.withLabel("web-command-palette-agent-sandbox-statuses"));
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
 const MACHINE_PICKER_GROUP = "add-project:machines";
 const NEW_THREAD_IN_GROUP = "projects";
