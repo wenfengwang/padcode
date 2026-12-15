@@ -433,8 +433,8 @@ it("names a duplicated theme in the UI language", async () => {
         isImportOpen={false}
         onImportOpenChange={() => {}}
         refreshTheme={() => {}}
-        setAppearanceMode={() => true}
-        setTheme={() => true}
+        chooseAppearanceMode={() => true}
+        chooseTheme={() => true}
         setThemeHalf={() => true}
         theme="dark"
         themeHalves={null}
@@ -652,8 +652,8 @@ it("closes an open theme variant radial picker on Escape before closing Settings
           isImportOpen={false}
           onImportOpenChange={() => {}}
           refreshTheme={() => {}}
-          setAppearanceMode={() => true}
-          setTheme={() => true}
+          chooseAppearanceMode={() => true}
+          chooseTheme={() => true}
           setThemeHalf={() => true}
           theme="dark"
           themeHalves={null}

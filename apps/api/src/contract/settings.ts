@@ -196,5 +196,12 @@ export type Settings = typeof Settings.Type;
  */
 export type SettingsPatch = Partial<Settings>;
 
+/**
+ * Response header of `GET` and `PATCH /settings`: the user's `/events` cursor the returned settings
+ * are current as of. A `settings.changed` event with a higher id, or a response with a higher
+ * cursor, holds newer settings.
+ */
+export const SETTINGS_CURSOR_HEADER = "padcode-events-cursor";
+
 /** Upper bound for a `PATCH /settings` body and for the stored settings document, in bytes. */
 export const MAX_SETTINGS_BYTES = 64 * 1024;

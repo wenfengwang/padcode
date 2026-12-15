@@ -14,7 +14,7 @@ vi.mock(import("~/padcodeApi"), async (original) => {
     patchSettings: async (patch: SettingsPatch) => {
       saved.patches.push(patch);
       const { readUserSettings } = await import("~/state/userSettings");
-      return { ...readUserSettings(), ...patch };
+      return { settings: { ...readUserSettings(), ...patch }, cursor: saved.patches.length };
     },
   };
 });

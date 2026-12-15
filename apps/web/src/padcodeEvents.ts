@@ -7,10 +7,10 @@ import { padcodeApiUrl, padcodeRequestHeaders } from "./padcodeApi";
 /**
  * One subscriber of the shared `GET /events` stream. `onLoad` asks the listener to (re)load the
  * state it keeps from the API: once the stream is live after subscribing, and again whenever the
- * stream lost events (`resync`). `onEvent` delivers each change after that point.
+ * stream lost events (`resync`). `onEvent` delivers each change after that point, with its cursor.
  */
 export interface PadcodeEventsListener {
-  readonly onEvent?: (event: UserEvent) => void;
+  readonly onEvent?: (event: UserEvent, cursor: number) => void;
   readonly onLoad?: () => void;
 }
 
@@ -52,7 +52,7 @@ function dispatch(id: string | null, data: string): void {
     if (!resumed || !wasLive) loadAll();
     return;
   }
-  for (const listener of listeners) listener.onEvent?.(event);
+  for (const listener of listeners) listener.onEvent?.(event, Number(cursor));
 }
 
 function dispatchFrame(frame: string): void {

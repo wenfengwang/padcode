@@ -19,7 +19,11 @@ import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/r
 import type { AgentFileUrlRequest, SignedUrl } from "@t3tools/padcode-api/contract/files";
 import type { GitHubMediaUrlRequest } from "@t3tools/padcode-api/contract/github";
 import type { CreateShare, GuestShare, Share } from "@t3tools/padcode-api/contract/shares";
-import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
+import {
+  SETTINGS_CURSOR_HEADER,
+  Settings,
+  type SettingsPatch,
+} from "@t3tools/padcode-api/contract/settings";
 import { UsagePrices } from "@t3tools/padcode-api/contract/usagePrices";
 import type {
   VoiceConfig,
@@ -69,7 +73,7 @@ export async function padcodeRequestHeaders(init: RequestInit | undefined): Prom
   return headers;
 }
 
-async function request<A>(path: string, init?: RequestInit): Promise<A> {
+async function send(path: string, init?: RequestInit): Promise<Response> {
   const response = await padcodeRequestHeaders(init)
     .then((headers) => fetch(padcodeApiUrl(path), { ...init, headers, credentials: "include" }))
     .catch((cause: unknown) => {
@@ -90,6 +94,10 @@ async function request<A>(path: string, init?: RequestInit): Promise<A> {
       ...(typeof body?.error?.retryAt === "string" ? { retryAt: body.error.retryAt } : {}),
     });
   }
+  return response;
+}
+
+async function readJson<A>(path: string, response: Response): Promise<A> {
   if (response.status === 204) return undefined as A;
   return (await response.json().catch((cause: unknown) => {
     throw new PadcodeApiError({
@@ -98,6 +106,10 @@ async function request<A>(path: string, init?: RequestInit): Promise<A> {
       message: `${path} returned a body that is not JSON: ${String(cause)}`,
     });
   })) as A;
+}
+
+async function request<A>(path: string, init?: RequestInit): Promise<A> {
+  return readJson<A>(path, await send(path, init));
 }
 
 let authGate: Promise<AuthGateState> | null = null;
@@ -170,18 +182,30 @@ export function searchSessions(query: string, limit: number): Promise<SessionSea
 
 const decodeSettings = Schema.decodeUnknownSync(Settings);
 
-export async function fetchSettings(): Promise<Settings> {
-  return decodeSettings(await request<unknown>("/settings"));
+/** The user's settings and the `/events` cursor they are current as of. */
+export interface SettingsAt {
+  readonly settings: Settings;
+  readonly cursor: number;
 }
 
-export async function patchSettings(patch: SettingsPatch): Promise<Settings> {
-  return decodeSettings(
-    await request<unknown>("/settings", {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(patch),
-    }),
-  );
+async function requestSettings(init?: RequestInit): Promise<SettingsAt> {
+  const response = await send("/settings", init);
+  return {
+    settings: decodeSettings(await readJson<unknown>("/settings", response)),
+    cursor: Number(response.headers.get(SETTINGS_CURSOR_HEADER)),
+  };
+}
+
+export function fetchSettings(): Promise<SettingsAt> {
+  return requestSettings();
+}
+
+export function patchSettings(patch: SettingsPatch): Promise<SettingsAt> {
+  return requestSettings({
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(patch),
+  });
 }
 
 const decodeUsagePrices = Schema.decodeUnknownSync(UsagePrices);

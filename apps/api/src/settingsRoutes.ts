@@ -9,11 +9,19 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Auth from "./auth.ts";
-import { MAX_SETTINGS_BYTES, SETTINGS_SCHEMA_VERSION, Settings } from "./contract/settings.ts";
+import {
+  MAX_SETTINGS_BYTES,
+  SETTINGS_CURSOR_HEADER,
+  SETTINGS_SCHEMA_VERSION,
+  Settings,
+} from "./contract/settings.ts";
 import * as Events from "./events.ts";
 import { ApiError } from "./http.ts";
 
-const noStore = { "cache-control": "no-store" };
+const headersAt = (cursor: number) => ({
+  "cache-control": "no-store",
+  [SETTINGS_CURSOR_HEADER]: String(cursor),
+});
 
 const decodeSettings = Schema.decodeUnknownEffect(Settings);
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
@@ -35,11 +43,13 @@ const layerGet = HttpRouter.add(
   Effect.gen(function* () {
     const user = yield* Auth.CurrentUser;
     const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql<{ readonly settings: unknown }>`
-      SELECT settings FROM user_settings WHERE user_id = ${user.userId}
+    const [row] = yield* sql<{ readonly settings: unknown; readonly seq: string | null }>`
+      SELECT
+        (SELECT settings FROM user_settings WHERE user_id = ${user.userId}) AS settings,
+        (SELECT seq FROM user_event_cursors WHERE user_id = ${user.userId}) AS seq
     `;
     const settings = yield* toSettings(row?.settings);
-    return HttpServerResponse.jsonUnsafe(settings, { headers: noStore });
+    return HttpServerResponse.jsonUnsafe(settings, { headers: headersAt(Number(row?.seq ?? 0)) });
   }),
 );
 
@@ -63,7 +73,7 @@ const layerPatch = HttpRouter.add(
       Effect.mapError((error) => invalid(error.message)),
     );
 
-    const settings = yield* sql.withTransaction(
+    const { settings, cursor } = yield* sql.withTransaction(
       Effect.gen(function* () {
         yield* sql`
           INSERT INTO user_settings (user_id, schema_version, settings)
@@ -85,11 +95,11 @@ const layerPatch = HttpRouter.add(
           WHERE user_id = ${user.userId}
         `;
         const settings = yield* toSettings(next);
-        yield* Events.publish(user.userId, { type: "settings.changed", settings });
-        return settings;
+        const cursor = yield* Events.publish(user.userId, { type: "settings.changed", settings });
+        return { settings, cursor };
       }),
     );
-    return HttpServerResponse.jsonUnsafe(settings, { headers: noStore });
+    return HttpServerResponse.jsonUnsafe(settings, { headers: headersAt(cursor) });
   }),
 );
 

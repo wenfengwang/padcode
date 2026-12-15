@@ -32,15 +32,15 @@ const LISTEN_TIMEOUT = Duration.seconds(10);
 const encodeEvent = Schema.encodeEffect(Schema.fromJsonString(UserEvent));
 
 /**
- * Appends `event` to the user's event log and wakes their `GET /events` streams on every replica.
- * Call it inside the transaction that makes the change: the event commits with it or not at all,
- * and subscribers see it only after the commit. Cursors are per user, start at 1 and have no gaps;
- * events stay at least `RETENTION_DAYS` days.
+ * Appends `event` to the user's event log and wakes their `GET /events` streams on every replica,
+ * returning the event's cursor. Call it inside the transaction that makes the change: the event
+ * commits with it or not at all, and subscribers see it only after the commit. Cursors are per
+ * user, start at 1 and have no gaps; events stay at least `RETENTION_DAYS` days.
  */
 export const publish = Effect.fn("Events.publish")(function* (userId: string, event: UserEvent) {
   const sql = yield* SqlClient.SqlClient;
   const encoded = yield* encodeEvent(event).pipe(Effect.orDie);
-  yield* sql.withTransaction(
+  return yield* sql.withTransaction(
     Effect.gen(function* () {
       const [row] = yield* sql<{ readonly seq: string }>`
         INSERT INTO user_event_cursors (user_id, seq) VALUES (${userId}, 1)
@@ -56,6 +56,7 @@ export const publish = Effect.fn("Events.publish")(function* (userId: string, ev
         WHERE user_id = ${userId} AND created_at < now() - ${RETENTION_DAYS} * interval '1 day'
       `;
       yield* sql`SELECT pg_notify(${CHANNEL}, ${userId})`;
+      return Number(row?.seq);
     }),
   );
 });

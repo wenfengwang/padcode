@@ -5,7 +5,7 @@ import { MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react";
 import { m } from "../i18n/messages";
 import { useCustomThemes } from "../hooks/useCustomThemes";
 import { useEnvironmentThemeDefinitions } from "../hooks/useEnvironmentTheme";
-import { chooseAppearanceMode, chooseTheme } from "../hooks/useDefaultTheme";
+import { chooseAppearanceMode, chooseTheme, keepLocalTheme } from "../hooks/useDefaultTheme";
 import { useTheme } from "../hooks/useTheme";
 import { getThemeDefinition } from "../themePalette";
 import {
@@ -106,11 +106,12 @@ export function useCommandPaletteThemeItems() {
             </span>
           ),
           run: async () => {
-            const saved =
-              previews.length === 1 && id !== null
-                ? setThemeHalf(previews[0]!.mode, id)
-                : chooseTheme(id ?? appearanceMode);
-            if (!saved) notifyThemeSaveFailure();
+            if (previews.length === 1 && id !== null) {
+              if (setThemeHalf(previews[0]!.mode, id)) keepLocalTheme();
+              else notifyThemeSaveFailure();
+              return;
+            }
+            if (!chooseTheme(id ?? appearanceMode)) notifyThemeSaveFailure();
           },
         })),
       },

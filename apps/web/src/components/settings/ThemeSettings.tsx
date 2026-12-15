@@ -11,7 +11,8 @@ import {
 } from "lucide-react";
 import { useState, type ReactElement } from "react";
 import { useEnvironmentThemeDefinitions } from "../../hooks/useEnvironmentTheme";
-import { readThemeHalvesRaw } from "../../hooks/useTheme";
+import { keepLocalTheme } from "../../hooks/useDefaultTheme";
+import { readThemeHalvesRaw, setTheme } from "../../hooks/useTheme";
 import { cn } from "../../lib/utils";
 import {
   getThemeDefinition,
@@ -539,9 +540,9 @@ function CustomThemeCollectionCard({
 
 export function ThemeLibrary({
   theme,
-  setTheme,
+  chooseTheme,
   appearanceMode,
-  setAppearanceMode,
+  chooseAppearanceMode,
   customThemes,
   initialAppearance,
   refreshTheme,
@@ -551,9 +552,9 @@ export function ThemeLibrary({
   setThemeHalf,
 }: {
   theme: string;
-  setTheme: (theme: string) => boolean;
+  chooseTheme: (theme: string) => boolean;
   appearanceMode: ThemeMode;
-  setAppearanceMode: (mode: ThemeMode) => boolean;
+  chooseAppearanceMode: (mode: ThemeMode) => boolean;
   customThemes: ReadonlyArray<ThemeDefinition>;
   initialAppearance: ThemeAppearance;
   refreshTheme: () => void;
@@ -600,6 +601,12 @@ export function ThemeLibrary({
   };
 
   const persistTheme = (nextTheme: string) => {
+    const didSave = chooseTheme(nextTheme);
+    if (!didSave) notifyThemeSaveFailure();
+    return didSave;
+  };
+
+  const applyLocalTheme = (nextTheme: string) => {
     const didSave = setTheme(nextTheme);
     if (!didSave) notifyThemeSaveFailure();
     return didSave;
@@ -619,10 +626,10 @@ export function ThemeLibrary({
     const removedIds = new Set(themeIdsToRemove);
     if (removedIds.size === 0) return;
     const removesBase = removedIds.has(getThemeDefinition(theme)?.id ?? "");
-    // Read raw halves before persistTheme clears them; themeHalves omits published themes not yet streamed
-    // in.
+    // Read raw halves before applyLocalTheme clears them; themeHalves omits published themes not yet
+    // streamed in.
     const storedHalves = readThemeHalvesRaw();
-    if (removesBase && !persistTheme(appearanceMode === "system" ? "system" : appearanceMode)) {
+    if (removesBase && !applyLocalTheme(appearanceMode === "system" ? "system" : appearanceMode)) {
       return;
     }
     for (const appearance of ["light", "dark"] as const) {
@@ -651,19 +658,23 @@ export function ThemeLibrary({
     const otherAppearance = appearance === "light" ? "dark" : "light";
     // To restore one default appearance, move the themed base to the opposite explicit half.
     if (cardId === null && baseCardId !== null) {
-      // Read raw before persistTheme clears the mix; unstreamed published halves must not fall back to the
-      // base.
+      // Read raw before applyLocalTheme clears the mix; unstreamed published halves must not fall back
+      // to the base.
       const otherOwner = readThemeHalvesRaw()[otherAppearance] ?? baseCardId;
-      if (!persistTheme(appearanceMode === "system" ? "system" : appearanceMode)) return;
+      if (!applyLocalTheme(appearanceMode === "system" ? "system" : appearanceMode)) return;
       if (!setThemeHalf(otherAppearance, otherOwner)) {
         setTheme(theme);
         notifyThemeSaveFailure();
+        return;
       }
+      keepLocalTheme();
       return;
     }
     if (!setThemeHalf(appearance, cardId)) {
       notifyThemeSaveFailure();
+      return;
     }
+    keepLocalTheme();
   };
 
   const activeThemeForAppearance =
@@ -681,7 +692,7 @@ export function ThemeLibrary({
   };
 
   const setMode = (mode: ThemeMode) => {
-    if (!setAppearanceMode(mode)) notifyThemeSaveFailure();
+    if (!chooseAppearanceMode(mode)) notifyThemeSaveFailure();
   };
 
   const handlePairPick = (cardId: string | null) => (mode: ThemeMode) => {

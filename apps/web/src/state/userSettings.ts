@@ -9,7 +9,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 
-import { fetchSettings, patchSettings } from "../padcodeApi";
+import { fetchSettings, patchSettings, type SettingsAt } from "../padcodeApi";
 import { subscribePadcodeEvents } from "../padcodeEvents";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 
@@ -40,9 +40,9 @@ function readCache(): CachedSettings | null {
 const cached = readCache();
 let cacheUserId: string | null = cached?.userId ?? null;
 let confirmed = cached?.settings ?? DEFAULT_USER_SETTINGS;
+let confirmedCursor = -1;
 let pending: ReadonlyArray<{ readonly patch: SettingsPatch }> = [];
-let revision = 0;
-let lastSave = 0;
+let saving: Promise<unknown> = Promise.resolve();
 let loaded: Promise<void> | null = null;
 let markLoaded: (() => void) | null = null;
 
@@ -102,15 +102,18 @@ function publish(): void {
   );
 }
 
-function confirm(settings: Settings): void {
+/** Takes settings from the API unless what this session holds is as new or newer. */
+function confirm({ settings, cursor }: SettingsAt): void {
+  markLoaded?.();
+  markLoaded = null;
+  if (cursor <= confirmedCursor) return;
   confirmed = settings;
+  confirmedCursor = cursor;
   if (cacheUserId !== null) {
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify({ userId: cacheUserId, settings }));
     } catch {}
   }
-  markLoaded?.();
-  markLoaded = null;
   publish();
 }
 
@@ -135,19 +138,19 @@ export function startUserSettingsSync(userId: string): () => void {
   if (cacheUserId !== userId) {
     cacheUserId = userId;
     confirmed = DEFAULT_USER_SETTINGS;
+    confirmedCursor = -1;
     pending = [];
     publish();
   }
-  loaded = null;
+  if (markLoaded === null) loaded = null;
   void whenUserSettingsLoaded();
   let stopped = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
   const load = () => {
     clearTimeout(retry);
-    const loadRevision = revision;
     fetchSettings().then(
       (settings) => {
-        if (!stopped && revision === loadRevision) confirm(settings);
+        if (!stopped) confirm(settings);
       },
       () => {
         if (!stopped) retry = setTimeout(load, LOAD_RETRY_MS);
@@ -155,10 +158,8 @@ export function startUserSettingsSync(userId: string): () => void {
     );
   };
   const unsubscribe = subscribePadcodeEvents({
-    onEvent: (event) => {
-      if (event.type !== "settings.changed") return;
-      revision += 1;
-      confirm(event.settings);
+    onEvent: (event, cursor) => {
+      if (event.type === "settings.changed") confirm({ settings: event.settings, cursor });
     },
     onLoad: load,
   });
@@ -169,16 +170,18 @@ export function startUserSettingsSync(userId: string): () => void {
   };
 }
 
-/** Shows the change at once and saves it; rejects (and drops the change) when the save fails. */
+/**
+ * Shows the change at once and saves it after the saves before it, so the last change wins;
+ * rejects (and drops the change) when the save fails.
+ */
 export async function updateUserSettings(patch: SettingsPatch): Promise<void> {
   const entry = { patch };
   pending = [...pending, entry];
   publish();
-  const saveRevision = revision;
-  const save = (lastSave += 1);
+  const save = saving.then(() => patchSettings(patch));
+  saving = save.catch(() => undefined);
   try {
-    const settings = await patchSettings(patch);
-    if (revision === saveRevision && save === lastSave) confirm(settings);
+    confirm(await save);
   } finally {
     pending = pending.filter((candidate) => candidate !== entry);
     publish();
@@ -188,8 +191,14 @@ export async function updateUserSettings(patch: SettingsPatch): Promise<void> {
 export function __resetUserSettingsForTests(): void {
   cacheUserId = null;
   confirmed = DEFAULT_USER_SETTINGS;
+  confirmedCursor = -1;
   pending = [];
+  saving = Promise.resolve();
   publish();
+}
+
+export function __userSettingsSavedForTests(): Promise<unknown> {
+  return saving;
 }
 
 export function __setUserSettingsForTests(patch: SettingsPatch): void {
