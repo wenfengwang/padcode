@@ -52,6 +52,9 @@ function harness() {
   const agentEntryAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => get(agents).find((agent) => agent.environmentId === environmentId) ?? null),
   );
+  const isAgentAtom = Atom.family((environmentId: EnvironmentId | null) =>
+    Atom.make((get) => environmentId !== null && get(agentListAtom).entries.has(environmentId)),
+  );
   const agentServerConfigAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
       const agent = get(agentEntryAtom(environmentId));
@@ -66,7 +69,7 @@ function harness() {
       return state;
     },
     serverConfigValueAtom: configs,
-    agents: { agentListAtom, agentEntryAtom, agentServerConfigAtom },
+    agents: { agentListAtom, agentEntryAtom, isAgentAtom, agentServerConfigAtom },
   });
   const summaries = createEnvironmentSummaryAtoms({
     environmentIdsAtom: full.environmentIdsAtom,
@@ -240,8 +243,6 @@ describe("agent presentations", () => {
         h.registry.get(h.full.presentationsWithProvidersAtom).get(AGENT)?.serverConfig?.cwd,
       ).toBe("/home/user/workspace");
       expect(h.stateAtoms.has(AGENT)).toBe(false);
-      expect(h.registry.get(h.full.isAgentAtom(AGENT))).toBe(true);
-      expect(h.registry.get(h.full.isAgentAtom(FIRST))).toBe(false);
     } finally {
       stop();
       h.registry.dispose();

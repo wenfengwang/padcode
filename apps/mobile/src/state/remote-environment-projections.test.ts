@@ -13,6 +13,7 @@ import { createRemoteEnvironmentProjectionAtoms } from "./remote-environment-pro
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
 const OTHER_ENVIRONMENT_ID = EnvironmentId.make("environment-2");
+const AGENT_ID = EnvironmentId.make("agt_1");
 
 function target(environmentId: EnvironmentId, endpoint: string = environmentId) {
   return new PrimaryConnectionTarget({
@@ -65,7 +66,7 @@ function makeHarness() {
     presentationAtom: presentationAtoms,
     preparedConnectionAtom: preparedConnectionAtoms,
     serverConfigAtom: serverConfigAtoms,
-    isAgentAtom: () => Atom.make(false),
+    isAgentAtom: (environmentId) => Atom.make(environmentId === AGENT_ID),
   });
 
   return {
@@ -129,5 +130,15 @@ describe("remote environment projections", () => {
       wsBaseUrl: "wss://catalog-updated.example.test",
       bearerToken: null,
     });
+  });
+
+  it("never counts an agent as a connected T3 environment, though it keeps its runtime state", () => {
+    const harness = makeHarness();
+    expect(harness.registry.get(harness.projections.connectedAtom(ENVIRONMENT_ID))).toBe(true);
+    expect(harness.registry.get(harness.projections.runtimeStateAtom(AGENT_ID))).toMatchObject({
+      connectionState: "connected",
+    });
+    expect(harness.registry.get(harness.projections.savedConnectionAtom(AGENT_ID))).toBeNull();
+    expect(harness.registry.get(harness.projections.connectedAtom(AGENT_ID))).toBe(false);
   });
 });

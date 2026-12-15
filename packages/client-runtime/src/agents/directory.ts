@@ -1,8 +1,10 @@
 import type { Agent } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import * as Schedule from "effect/Schedule";
 
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import type { EnvironmentListState } from "../state/connections.ts";
@@ -20,7 +22,7 @@ export interface AgentEntry {
   readonly connection: EnvironmentConnectionPhase;
 }
 
-const RETRY_MS = 5_000;
+const RETRY = Duration.seconds(5);
 
 function trimmedText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -44,9 +46,9 @@ function sameEntry(left: AgentEntry, right: AgentEntry): boolean {
 }
 
 /**
- * The one directory of the signed-in user's agents (`GET /paddock/agents` through the app's
- * Padcode API client). A failed read is a failure, not an empty list, and is read again after a
- * pause; `refresh` reads it again at once.
+ * The one directory of the signed-in user's agents (`GET /paddock/agents`), read per user. A first
+ * read that fails is a failure, not an empty list, and is read again after a pause; once read, the
+ * list stays while a refresh retries until it answers. `refresh` reads it again at once.
  */
 export function createAgentDirectory<E>(input: {
   readonly fetchAgents: () => Promise<ReadonlyArray<Agent>>;
@@ -56,23 +58,38 @@ export function createAgentDirectory<E>(input: {
   readonly userIdAtom?: Atom.Atom<string | null | undefined>;
   readonly label: string;
 }) {
-  const agentsAtom = Atom.make((get) => {
-    const userId = input.userIdAtom === undefined ? "" : get(input.userIdAtom);
-    if (userId === undefined) return Effect.never;
-    if (userId === null) return Effect.succeed<ReadonlyArray<Agent>>([]);
-    return Effect.tryPromise({ try: input.fetchAgents, catch: input.toError }).pipe(
-      Effect.tapError(() =>
-        Effect.sleep(RETRY_MS).pipe(
-          Effect.andThen(Effect.sync(() => get.refreshSelf())),
-          Effect.forkScoped,
+  const agentsAtom = Atom.family((userId: string) =>
+    Atom.make((get) => {
+      const read = Effect.tryPromise({ try: input.fetchAgents, catch: input.toError });
+      if (
+        Option.exists(
+          get.self<AsyncResult.AsyncResult<ReadonlyArray<Agent>, E>>(),
+          AsyncResult.isSuccess,
+        )
+      ) {
+        return read.pipe(Effect.retry(Schedule.spaced(RETRY)));
+      }
+      return read.pipe(
+        Effect.tapError(() =>
+          Effect.sleep(RETRY).pipe(
+            Effect.andThen(Effect.sync(() => get.refreshSelf())),
+            Effect.forkScoped,
+          ),
         ),
-      ),
-    );
-  }).pipe(Atom.withLabel(`${input.label}:agents`));
+      );
+    }).pipe(Atom.withLabel(`${input.label}:agents:${userId}`)),
+  );
+  const unknownUser = AsyncResult.initial<ReadonlyArray<Agent>, E>();
+  const signedOut = AsyncResult.success<ReadonlyArray<Agent>, E>([]);
 
   const agentDirectoryAtom = Atom.make(
     (get): AsyncResult.AsyncResult<ReadonlyArray<AgentEntry>, E> => {
-      get.addFinalizer(input.sandbox.subscribe(() => get.refreshSelf()));
+      const userId = input.userIdAtom === undefined ? "" : get(input.userIdAtom);
+      const agents =
+        userId === undefined ? unknownUser : userId === null ? signedOut : get(agentsAtom(userId));
+      if (AsyncResult.isSuccess(agents)) {
+        get.addFinalizer(input.sandbox.subscribe(() => get.refreshSelf()));
+      }
       const previous = Option.getOrNull(
         get.self<AsyncResult.AsyncResult<ReadonlyArray<AgentEntry>, E>>(),
       );
@@ -82,7 +99,7 @@ export function createAgentDirectory<E>(input: {
           () => [],
         ).map((entry) => [entry.environmentId, entry] as const),
       );
-      const next = AsyncResult.map(get(agentsAtom), (agents) => {
+      const next = AsyncResult.map(agents, (agents) => {
         const entries = agents.map((agent): AgentEntry => {
           const environmentId = EnvironmentId.make(agent.id);
           const entry: AgentEntry = {
@@ -151,6 +168,13 @@ export function createAgentDirectory<E>(input: {
       : new Set(entries.keys());
   }).pipe(Atom.withLabel(`${input.label}:ids`));
 
+  /** Whether the environment is a listed agent; false for null and until the list has been read. */
+  const isAgentAtom = Atom.family((environmentId: EnvironmentId | null) =>
+    Atom.make(
+      (get) => environmentId !== null && get(agentListAtom).entries.has(environmentId),
+    ).pipe(Atom.withLabel(`${input.label}:is-agent:${environmentId}`)),
+  );
+
   const agentConnectionPhaseAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make(
       (get): EnvironmentConnectionPhase | undefined =>
@@ -159,7 +183,8 @@ export function createAgentDirectory<E>(input: {
   );
 
   const refreshAgentDirectory = (registry: AtomRegistry.AtomRegistry): void => {
-    registry.refresh(agentsAtom);
+    const userId = input.userIdAtom === undefined ? "" : registry.get(input.userIdAtom);
+    if (typeof userId === "string") registry.refresh(agentsAtom(userId));
   };
 
   return {
@@ -167,6 +192,7 @@ export function createAgentDirectory<E>(input: {
     agentEntryAtom,
     agentListAtom,
     agentEnvironmentIdsAtom,
+    isAgentAtom,
     agentConnectionPhaseAtom,
     refreshAgentDirectory,
   };

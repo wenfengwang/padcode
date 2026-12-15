@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({ fetchAgents: vi.fn() }));
 
 vi.mock("../padcodeApi", () => ({
   fetchAgents: api.fetchAgents,
+  fetchPaddockToken: vi.fn(),
   toPadcodeApiError: (cause: unknown) => cause,
 }));
 vi.mock("./padcodeAuthState", async () => {

@@ -24,7 +24,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import * as Dialog from "../../components/ui/Dialog";
-import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
+import { useConnectionEnvironments, type EnvironmentPresentation } from "../../state/environments";
 import {
   chooseVoiceDestination,
   voiceGrantAtom,
@@ -191,7 +191,7 @@ export function SettingsVoiceRouteScreen() {
   const m = useMessages();
   const transcriber = null;
   const grant = useAtomValue(voiceGrantAtom);
-  const { environments, isReady } = useEnvironments();
+  const { environments, isReady } = useConnectionEnvironments();
   const grantEnvironment = grant
     ? environments.find(
         (environment) => environment.environmentId === grant.destination.environmentId,

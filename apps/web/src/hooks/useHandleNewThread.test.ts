@@ -14,6 +14,7 @@ const testState = vi.hoisted(() => {
     environmentSelection: undefined as "manual" | undefined,
   };
   let connectedEnvironmentIds = ["environment-primary", "environment-ssh"];
+  let agentIds: Array<string> = [];
   let targetSettings = {
     defaultThreadEnvMode: "local" as "local" | "worktree" | null,
     newWorktreesStartFromOrigin: false,
@@ -87,6 +88,12 @@ const testState = vi.hoisted(() => {
     disconnect(environmentId: string) {
       connectedEnvironmentIds = connectedEnvironmentIds.filter((id) => id !== environmentId);
     },
+    isAgent(environmentId: string) {
+      return agentIds.includes(environmentId);
+    },
+    makeAgent(environmentId: string) {
+      agentIds = [...agentIds, environmentId];
+    },
     get draftHasExplicitModelPick() {
       return draftHasExplicitModelPick;
     },
@@ -121,6 +128,7 @@ const testState = vi.hoisted(() => {
         environmentSelection: undefined,
       };
       connectedEnvironmentIds = ["environment-primary", "environment-ssh"];
+      agentIds = [];
       targetSettings = {
         defaultThreadEnvMode: workspaceDefaults.envMode,
         newWorktreesStartFromOrigin: workspaceDefaults.startFromOrigin,
@@ -161,7 +169,9 @@ vi.mock("../rpc/atomRegistry", () => ({
     get: (atom: unknown) =>
       atom === "connected-environment-ids"
         ? testState.connectedEnvironmentIds
-        : testServerConfigs(),
+        : typeof atom === "string" && atom.startsWith("is-agent:")
+          ? testState.isAgent(atom.slice("is-agent:".length))
+          : testServerConfigs(),
   },
 }));
 
@@ -262,6 +272,9 @@ vi.mock("../state/entities", () => {
 });
 vi.mock("../state/projects", () => ({ defaultProjectFallbackReadyAtom: () => true }));
 vi.mock("../state/olderSettledShelf", () => ({ readUnloadedThreadCount: () => 0 }));
+vi.mock("../state/agents", () => ({
+  isAgentAtom: (environmentId: string) => `is-agent:${environmentId}`,
+}));
 vi.mock("../state/presentation", () => ({
   environmentSummaries: { connectedEnvironmentIdsAtom: "connected-environment-ids" },
 }));
@@ -422,6 +435,26 @@ describe("useNewThreadHandler", () => {
 
     expect(opened).toEqual({ draftId: "draft-delayed", threadId: "thread-delayed" });
     expect(testState.router.navigate).toHaveBeenCalledOnce();
+  });
+});
+
+describe("useNewThreadHandler on an agent", () => {
+  it("opens the draft with the settings default and never reads the agent's t3.json", async () => {
+    testState.reset(null, { envMode: null, startFromOrigin: false });
+    testState.makeAgent("environment-ssh");
+
+    const opened = await useNewThreadHandler()({
+      environmentId: "environment-ssh",
+      projectId: "project-remote",
+    } as never);
+
+    expect(readPendingWorkspaceDefault(opened!.draftId)).toBeNull();
+    expect(testState.draftStore.setLogicalProjectDraftThreadId).toHaveBeenCalledWith(
+      "remote-project",
+      expect.anything(),
+      opened?.draftId,
+      expect.objectContaining({ envMode: "local" }),
+    );
   });
 });
 

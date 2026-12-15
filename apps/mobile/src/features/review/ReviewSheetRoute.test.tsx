@@ -10,6 +10,7 @@ import { ReviewSheetRoute } from "./ReviewSheetRoute";
 
 const harness = vi.hoisted(() => ({
   isAgent: null as unknown,
+  agentList: null as unknown,
   scopes: [] as string[],
   childThreadIds: [] as Array<string | undefined>,
   loading: 0,
@@ -28,7 +29,12 @@ vi.mock("@paddockai/react", () => ({
     return children;
   },
 }));
-vi.mock("../../state/agents", () => ({ isAgentEnvironmentAtom: () => harness.isAgent }));
+vi.mock("../../state/agents", () => ({
+  get agentListAtom() {
+    return harness.agentList;
+  },
+  isAgentAtom: () => harness.isAgent,
+}));
 vi.mock("../../components/LoadingScreen", () => ({
   LoadingScreen: () => {
     harness.loading += 1;
@@ -49,7 +55,8 @@ vi.mock("./ReviewSheet", () => ({
 }));
 
 function renderRoute(isAgent: boolean | null, threadId: string) {
-  harness.isAgent = Atom.make(isAgent);
+  harness.isAgent = Atom.make(isAgent === true);
+  harness.agentList = Atom.make({ isReady: isAgent !== null, entries: new Map() });
   renderToStaticMarkup(
     <ReviewSheetRoute
       route={{

@@ -46,3 +46,17 @@ export function useEnvironments() {
     presentationById,
   };
 }
+
+export function useConnectionEnvironments() {
+  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  const presentationById = useAtomValue(environmentPresentations.presentationsAtom);
+  return {
+    isReady: catalog.isReady,
+    environments: [...catalog.entries.keys()].flatMap((environmentId) => {
+      const presentation = presentationById.get(environmentId);
+      return presentation === undefined
+        ? []
+        : [projectEnvironmentPresentation(environmentId, presentation)];
+    }),
+  };
+}

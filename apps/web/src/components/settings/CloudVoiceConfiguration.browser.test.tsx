@@ -8,7 +8,7 @@ import { SettingsScopeProvider } from "./SettingsScopeContext";
 
 vi.mock("../../state/environments", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../state/environments")>()),
-  useEnvironments: () => ({
+  useConnectionEnvironments: () => ({
     environments: [
       {
         environmentId: "voice-host",

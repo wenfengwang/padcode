@@ -76,7 +76,7 @@ export interface EnvironmentPresentationWithProviders extends Omit<
 
 export interface AgentPresentationSource extends Pick<
   AgentDirectory,
-  "agentListAtom" | "agentEntryAtom"
+  "agentListAtom" | "agentEntryAtom" | "isAgentAtom"
 > {
   readonly agentServerConfigAtom: (environmentId: EnvironmentId) => Atom.Atom<ServerConfig | null>;
 }
@@ -173,13 +173,6 @@ export function createEnvironmentPresentationAtoms<E>(input: {
   const { environmentIdsAtom, enabledIdsAtom } = createEnvironmentIdAtoms(
     input.catalogValueAtom,
     input.agents,
-  );
-  const isAgentAtom = Atom.family((environmentId: EnvironmentId) =>
-    Atom.make(
-      (get) =>
-        !get(input.catalogValueAtom).entries.has(environmentId) &&
-        get(input.agents.agentListAtom).entries.has(environmentId),
-    ).pipe(Atom.withLabel(`environment-presentation-is-agent:${environmentId}`)),
   );
   const presentationAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
@@ -292,7 +285,7 @@ export function createEnvironmentPresentationAtoms<E>(input: {
     for (const environmentId of get(enabledIdsAtom)) {
       const presentation = get(presentationAtom(environmentId));
       if (presentation === null) continue;
-      const serverConfig = get(isAgentAtom(environmentId))
+      const serverConfig = get(input.agents.isAgentAtom(environmentId))
         ? get(input.agents.agentServerConfigAtom(environmentId))
         : get(input.serverConfigValueAtom(environmentId));
       const prior = previous?.get(environmentId);
@@ -312,7 +305,6 @@ export function createEnvironmentPresentationAtoms<E>(input: {
 
   return {
     environmentIdsAtom,
-    isAgentAtom,
     presentationAtom,
     connectionPhaseAtom,
     presentationsAtom,
@@ -449,13 +441,6 @@ export function createEnvironmentSummaryAtoms(input: {
         (get(input.presentationAtom(environmentId))?.serverConfig ?? null) !== null,
     ),
   );
-  const issuesSupportedAtom = Atom.make((get) =>
-    get(environmentIdsAtom).some(
-      (environmentId) =>
-        get(input.presentationAtom(environmentId))?.serverConfig?.environment.capabilities
-          .issues === true,
-    ),
-  );
   return {
     environmentIdsAtom,
     connectedEnvironmentIdsAtom,
@@ -463,6 +448,5 @@ export function createEnvironmentSummaryAtoms(input: {
     environmentsAtom,
     machineByIdAtom,
     pullRequestsSupportedAtom,
-    issuesSupportedAtom,
   };
 }

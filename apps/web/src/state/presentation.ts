@@ -10,7 +10,7 @@ import { Atom } from "effect/reactivity";
 import { shallow } from "zustand/shallow";
 
 import { environmentCatalog } from "../connection/catalog";
-import { agentEntryAtom, agentListAtom, agentServerConfigAtom } from "./agents";
+import { agentEntryAtom, agentListAtom, agentServerConfigAtom, isAgentAtom } from "./agents";
 import { serverEnvironment } from "./server";
 
 const presentationConfigAtom = Atom.family((environmentId: EnvironmentId) =>
@@ -26,7 +26,7 @@ export const environmentPresentations = createEnvironmentPresentationAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   stateAtom: environmentCatalog.stateAtom,
   serverConfigValueAtom: presentationConfigAtom,
-  agents: { agentListAtom, agentEntryAtom, agentServerConfigAtom },
+  agents: { agentListAtom, agentEntryAtom, isAgentAtom, agentServerConfigAtom },
 });
 
 export const environmentSummaries = createEnvironmentSummaryAtoms({
@@ -38,7 +38,6 @@ const EMPTY_ENVIRONMENT_PRESENTATION_ATOM = Atom.make<EnvironmentPresentation | 
   Atom.withLabel("web-environment-presentation:empty"),
 );
 
-/** The user's agents have been read, and none of them is this environment. */
 export const environmentUnreachableAtom = Atom.family((environmentId: EnvironmentId | null) =>
   Atom.make((get) => {
     if (environmentId === null) return false;

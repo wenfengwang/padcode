@@ -13,6 +13,7 @@ import {
   agentEnvironmentIdsAtom,
   agentListAtom,
   agentServerConfigAtom,
+  isAgentAtom,
 } from "./agents";
 import { agentHarnessesAtom } from "./paddockSessions";
 import { serverEnvironment } from "./server";
@@ -23,7 +24,7 @@ export const environmentPresentations = createEnvironmentPresentationAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   stateAtom: environmentCatalog.stateAtom,
   serverConfigValueAtom: serverEnvironment.configValueAtom,
-  agents: { agentListAtom, agentEntryAtom, agentServerConfigAtom },
+  agents: { agentListAtom, agentEntryAtom, isAgentAtom, agentServerConfigAtom },
 });
 
 export const { connectedEnvironmentIdsAtom } = createEnvironmentSummaryAtoms({

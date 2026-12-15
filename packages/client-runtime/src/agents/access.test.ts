@@ -1,4 +1,4 @@
-import type { Grant } from "@paddockai/client";
+import type { Grant, TokenScope } from "@paddockai/client";
 import {
   AuthFilesystemReadScope,
   AuthFilesystemWriteScope,
@@ -35,11 +35,16 @@ function harness() {
       ]),
     ),
   }));
+  const refreshes: Array<AtomRegistry.AtomRegistry> = [];
   const access = createAgentAccess({
-    directory: { agentDirectoryAtom: directory, agentListAtom },
+    directory: {
+      agentDirectoryAtom: directory,
+      agentListAtom,
+      refreshAgentDirectory: (registry) => refreshes.push(registry),
+    },
     label: "test",
   });
-  return { directory, access, registry: AtomRegistry.make() };
+  return { directory, access, refreshes, registry: AtomRegistry.make() };
 }
 
 const listed = [{ environmentId: AGENT } as AgentEntry];
@@ -82,6 +87,30 @@ describe("agent access", () => {
       "This agent is not available.",
     );
     expect(h.registry.get(h.access.agentAccessAtom(null)).isPending).toBe(false);
+  });
+
+  it("records the grants the token callback fetches, and reads the agents again on a missing agent", async () => {
+    const h = harness();
+    h.registry.set(h.directory, AsyncResult.success(listed));
+    const notFound = new Error("not found");
+    const fetchToken = (scope: TokenScope): Promise<{ readonly grants: Array<Grant> }> =>
+      "agentIds" in scope && scope.agentIds.includes(AGENT)
+        ? Promise.resolve({ grants: ["files:read"] })
+        : Promise.reject(notFound);
+    const callback = h.access.tokenCallback({
+      registry: h.registry,
+      fetchToken,
+      isNotFound: (cause) => cause === notFound,
+    });
+    await expect(callback({ agentIds: [AGENT] })).resolves.toEqual({ grants: ["files:read"] });
+    expect(h.registry.get(h.access.agentAccessAtom(AGENT))).toMatchObject({
+      canReadFiles: true,
+      isPending: false,
+    });
+    await expect(callback({ sessionId: "ses_1" })).rejects.toBe(notFound);
+    expect(h.refreshes).toEqual([]);
+    await expect(callback({ agentIds: ["agt_gone"] })).rejects.toBe(notFound);
+    expect(h.refreshes).toEqual([h.registry]);
   });
 
   it("answers T3 session lookups for listed agents only", () => {

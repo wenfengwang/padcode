@@ -69,7 +69,7 @@ import {
   resolveAppModelSelectionState,
 } from "../../modelSelection";
 import { useTextGenerationTargets } from "../../textGenerators";
-import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
+import { useConnectionEnvironments, useEnvironmentProviders } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
 import {
@@ -1242,7 +1242,7 @@ export function VoiceSettingsPanel() {
     ? APPLE_SPEECH_LABEL
     : gt`Apple Speech (unavailable)`;
   const [pendingCloud, setPendingCloud] = useState<CloudSpeechProvider | null>(null);
-  const { environments } = useEnvironments();
+  const { environments } = useConnectionEnvironments();
   const [microphones, setMicrophones] = useState<BrowserMicrophone[]>([]);
   const prepared = null as PreparedConnection | null;
   const catalog = useVoiceModels(prepared);
