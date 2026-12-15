@@ -2302,7 +2302,7 @@ it("loads an edited HTML file outside the workspace from a renewed URL", async (
     expect.anything(),
     expect.anything(),
     "second",
-    {},
+    { signed: true },
   );
   expect(screen.container.querySelector("iframe")).toBe(opened);
 
@@ -2338,7 +2338,9 @@ it("moves a workspace HTML page to the URL its read table renews, asking for non
   await using screen = await render(preview("first"));
   expect(shownSrc(screen)).toMatch(/^data:text\/html,original/);
   // The page's URL reads only its own folder, never the whole workspace.
-  expect(assetUrlState).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "first", {});
+  expect(assetUrlState).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "first", {
+    signed: true,
+  });
 
   // Nothing but the table renews the URL: the page never asks for one, even past its expiry.
   await act(() => vi.advanceTimersByTime(2 * 60 * 60_000));

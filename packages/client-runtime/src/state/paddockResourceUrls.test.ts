@@ -11,6 +11,7 @@ import {
   isGitHubMediaResource,
   isPaddockResource,
   type PaddockResourceGate,
+  STREAMED,
   type PaddockResourceSigner,
 } from "./paddockResourceUrls.ts";
 
@@ -577,7 +578,7 @@ describe("signed URLs", () => {
   it("signs an agent file once the sandbox is awake, holding the URL instead of bytes", async () => {
     h.awake = false;
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, page, "rev-1", {});
+    const atom = resources.view(agentId, page, "rev-1", STREAMED);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(h.listeners.size).toBe(1));
     expect(h.signedFiles).toEqual([]);
@@ -604,9 +605,9 @@ describe("signed URLs", () => {
   it("keys a signed file by its path and revision, apart from its bytes", async () => {
     const { registry, resources } = setup();
     const atoms = [
-      resources.view(agentId, page, "rev-1", {}),
-      resources.view(agentId, page, "rev-1", {}),
-      resources.view(agentId, page, "rev-2", {}),
+      resources.view(agentId, page, "rev-1", STREAMED),
+      resources.view(agentId, page, "rev-1", STREAMED),
+      resources.view(agentId, page, "rev-2", STREAMED),
       resources.view(agentId, page, "rev-1"),
     ];
     const unmounts = atoms.map((atom) => registry.mount(atom));
@@ -626,7 +627,7 @@ describe("signed URLs", () => {
     vi.setSystemTime(Date.UTC(2030, 0, 1, 0, 0));
     h.expiresAt = Date.UTC(2030, 0, 1, 1, 0);
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, page, null, {});
+    const atom = resources.view(agentId, page, null, STREAMED);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
     expect(h.signedFiles).toHaveLength(1);
@@ -652,7 +653,7 @@ describe("signed URLs", () => {
     vi.setSystemTime(Date.UTC(2030, 0, 1, 0, 0));
     h.expiresAt = Date.UTC(2030, 0, 1, 1, 0);
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, page, null, {});
+    const atom = resources.view(agentId, page, null, STREAMED);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
     h.awake = false;
@@ -674,7 +675,7 @@ describe("signed URLs", () => {
     vi.setSystemTime(Date.UTC(2030, 0, 1, 0, 0));
     h.expiresAt = Date.UTC(2030, 0, 1, 1, 0);
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, page, null, {});
+    const atom = resources.view(agentId, page, null, STREAMED);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
     h.signFailures = 1;
@@ -695,13 +696,13 @@ describe("signed URLs", () => {
     vi.setSystemTime(Date.UTC(2030, 0, 1, 0, 0));
     h.expiresAt = Date.UTC(2030, 0, 1, 1, 0);
     const { registry, resources } = setup();
-    const lease = await resources.open(agentId, page, { signing: {} });
+    const lease = await resources.open(agentId, page, { signing: STREAMED });
     await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
     expect(h.signedFiles).toHaveLength(1);
     lease.release();
 
     h.expiry = "not a time";
-    const atom = resources.view(agentId, page, "rev-9", {});
+    const atom = resources.view(agentId, page, "rev-9", STREAMED);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(atom))).toBe(true));
     await vi.advanceTimersByTimeAsync(60 * 60_000);
@@ -736,8 +737,8 @@ describe("signed URLs", () => {
   it("signs a fresh URL for each open, as the user's action", async () => {
     h.awake = false;
     const { resources } = setup();
-    const first = await resources.open(agentId, page, { signing: {} });
-    const second = await resources.open(agentId, page, { signing: {} });
+    const first = await resources.open(agentId, page, { signing: STREAMED });
+    const second = await resources.open(agentId, page, { signing: STREAMED });
     expect([first.url, second.url]).toEqual([
       "https://api.test/paddock/files/t1/w/app/report/index.html",
       "https://api.test/paddock/files/t2/w/app/report/index.html",
@@ -750,10 +751,10 @@ describe("signed URLs", () => {
 
   it("signs a shown file again when the user retries it", async () => {
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, page, "rev-1", {});
+    const atom = resources.view(agentId, page, "rev-1", STREAMED);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
-    resources.retry(agentId, page, { revision: "rev-1", signing: {} });
+    resources.retry(agentId, page, { revision: "rev-1", signing: STREAMED });
     await vi.waitFor(() => expect(h.signedFiles).toHaveLength(2));
     await vi.waitFor(() =>
       expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({
@@ -766,7 +767,7 @@ describe("signed URLs", () => {
   it("passes the signing through a component's opener", async () => {
     const { resources } = setup();
     const opener = createPaddockResourceOpener(resources);
-    await expect(opener.open(agentId, page, {})).resolves.toBe(
+    await expect(opener.open(agentId, page, STREAMED)).resolves.toBe(
       "https://api.test/paddock/files/t1/w/app/report/index.html",
     );
     opener.dispose();
@@ -774,7 +775,7 @@ describe("signed URLs", () => {
 
   it("without a signer reads a signed request's bytes, and GitHub media fails", async () => {
     const { registry, resources } = setup({ signer: null });
-    const fileAtom = resources.view(agentId, page, null, {});
+    const fileAtom = resources.view(agentId, page, null, STREAMED);
     const mediaAtom = resources.view(agentId, media);
     const unmountFile = registry.mount(fileAtom);
     const unmountMedia = registry.mount(mediaAtom);

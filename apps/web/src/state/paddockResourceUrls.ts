@@ -5,6 +5,7 @@ import {
   OPEN_RESOURCE_GATE,
   type PaddockResource,
   type PaddockResourceStore,
+  type PaddockStoredFile,
   type PaddockResourceUrls,
   type PaddockSigning,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
@@ -28,9 +29,21 @@ async function blobOf(type: string, chunks: AsyncIterable<Uint8Array>): Promise<
   return new Blob(parts, { type });
 }
 
-function servedBlob(blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  return { url, free: () => URL.revokeObjectURL(url) };
+const HOLDS_NOTHING = () => {};
+
+/** SVG is served as a data: URL, whose origin is opaque wherever it is opened; the rest as Blob URLs. */
+async function served(blob: Blob): Promise<PaddockStoredFile> {
+  if (blob.type !== "image/svg+xml") {
+    const url = URL.createObjectURL(blob);
+    return { url, free: () => URL.revokeObjectURL(url) };
+  }
+  const url = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  return { url, free: HOLDS_NOTHING };
 }
 
 /** Blob URLs; kept attachments stay in this tab's memory, oldest dropped past a byte budget. */
@@ -44,25 +57,25 @@ function createBlobStore(): PaddockResourceStore {
     keptBytes -= blob.size;
   };
   return {
-    write: async (file, chunks) => servedBlob(await blobOf(file.mimeType, chunks)),
+    write: async (file, chunks) => served(await blobOf(file.mimeType, chunks)),
     kept: async (key) => {
       const blob = kept.get(key);
       if (blob === undefined) return null;
       kept.delete(key);
       kept.set(key, blob);
-      return servedBlob(blob);
+      return served(blob);
     },
     keep: async (key, file, chunks) => {
       const blob = await blobOf(file.mimeType, chunks);
       drop(key);
-      if (blob.size > KEPT_MAX_BYTES) return servedBlob(blob);
+      if (blob.size > KEPT_MAX_BYTES) return served(blob);
       kept.set(key, blob);
       keptBytes += blob.size;
       for (const oldest of kept.keys()) {
         if (keptBytes <= KEPT_MAX_BYTES || oldest === key) break;
         drop(oldest);
       }
-      return servedBlob(blob);
+      return served(blob);
     },
   };
 }

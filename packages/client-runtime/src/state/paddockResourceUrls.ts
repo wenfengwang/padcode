@@ -123,10 +123,12 @@ export interface PaddockResourceSigner {
  * An element that loads an agent file by itself (a page with relative links, media that seeks,
  * long text read as it arrives) asks for a signed URL; the API decides what else it reads.
  */
-export type PaddockSigning = Readonly<Record<string, never>>;
+export interface PaddockSigning {
+  readonly signed: true;
+}
 
 /** An agent file an element loads by itself, in ranges, from a signed URL. */
-export const STREAMED: PaddockSigning = {};
+export const STREAMED: PaddockSigning = { signed: true };
 
 /** A URL its holder must `release`; releasing twice is harmless. */
 export interface PaddockResourceLease {
