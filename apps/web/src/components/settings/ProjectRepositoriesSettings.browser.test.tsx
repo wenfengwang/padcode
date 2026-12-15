@@ -1,4 +1,5 @@
-import type { Agent, ExecRequest } from "@paddockai/client";
+import type { ExecRequest } from "@paddockai/client";
+import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -23,7 +24,7 @@ const paddock = vi.hoisted(() => ({
 
 vi.mock(import("~/padcodeApi"), async (original) => ({
   ...(await original()),
-  fetchAgents: async () => [paddock.agent as unknown as Agent],
+  fetchAgents: async () => [{ ...paddock.agent, grants: paddock.grants } as unknown as ListedAgent],
   fetchPaddockToken: async () =>
     ({ token: "token", expiresAt: "2099-01-01T00:00:00.000Z", grants: paddock.grants }) as never,
   execInAgent: async (_agentId: string, request: ExecRequest) => {
