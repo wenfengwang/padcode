@@ -195,7 +195,7 @@ export function usePaddockVisibleTurnItems(threadId?: string): {
           nodes,
           threads,
           tasks: new Map(tasks.map((task) => [task.id, task])),
-          ...(session ? { cwd: agentFolderPath(session.cwd) } : {}),
+          ...(session ? { cwd: agentFolderPath(session.cwd), harness: session.harness } : {}),
           resolve,
         };
   const visibleTurnItems = input === null ? [] : paddockVisibleTurnItems(input, cache);

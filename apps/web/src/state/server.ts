@@ -15,7 +15,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
-import { agentListAtom, agentServerConfigAtom } from "./agents";
+import { agentListAtom, agentProvidersAtom, agentServerConfigAtom } from "./agents";
 import { environmentAtomList } from "./environmentAtomList";
 import { primaryEnvironmentIdAtom, localEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentSession } from "./session";
@@ -27,6 +27,7 @@ export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRunt
   initialConfigValueAtom: environmentSession.initialConfigValueAtom,
   environmentThemes: true,
   agentServerConfigAtom,
+  agentProvidersAtom,
 });
 export const environmentUpdateStatesAtom = environmentAtomList(
   "web-environment-update-states",

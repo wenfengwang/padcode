@@ -216,6 +216,14 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
     });
   });
 
+  it("runs a subagent on its session's harness", () => {
+    const subagent = paddockVisibleTurnItems({
+      ...inputOf(recordedClaudeSession),
+      harness: "claude-code",
+    }).find((row) => row.item.type === "subagent")?.item;
+    expect(subagent).toMatchObject({ driver: "paddock", providerInstanceId: "claude-code" });
+  });
+
   it("shows a background task where it started, with its state and output", () => {
     expect(items[10]).toMatchObject({
       type: "command_execution",

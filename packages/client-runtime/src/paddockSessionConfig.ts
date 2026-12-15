@@ -1,5 +1,6 @@
 import type {
   Agent,
+  Command,
   CreateSessionRequest,
   LayerConfigInput,
   LiveFacts,
@@ -26,6 +27,9 @@ export type PaddockPermissionMode = NonNullable<LayerConfigInput["permissionMode
 
 /** The harness of Padcode's template (apps/api/src/template.ts): a new thread runs on it. */
 export const PADCODE_HARNESS = "claude-code";
+
+/** The driver of every agent harness's provider. */
+export const PADDOCK_DRIVER = ProviderDriverKind.make("paddock");
 
 const PADDOCK_EFFORTS: ReadonlyArray<{ readonly id: PaddockEffort; readonly label: string | Msg }> =
   [
@@ -143,11 +147,10 @@ function paddockModel(
 }
 
 function harnessModels(
-  harness: string,
   models: ReadonlyArray<Model>,
   own: ReadonlyArray<string | null | undefined>,
 ): ReadonlyArray<HarnessModel> {
-  const listed: Array<HarnessModel> = models.filter((model) => model.harness === harness);
+  const listed: Array<HarnessModel> = [...models];
   for (const name of own) {
     if (name && !listed.some((model) => model.name === name)) {
       listed.push({ name, provider: null, scope: "deployment" });
@@ -159,12 +162,15 @@ function harnessModels(
 export function paddockProvider(
   input: {
     readonly harness: string;
+    /** The models `agent.models({ harness })` lists for this harness. */
     readonly models: ReadonlyArray<Model>;
     readonly live: LiveFacts | null;
     readonly sessionModel?: string | null;
     /** The model a new session runs with until the harness reports one: the agent config's model. */
     readonly defaultModel?: string | null;
     readonly checkedAt: string;
+    /** The harness probe's commands, until the session reports its own. */
+    readonly commands?: ReadonlyArray<Command> | null;
   },
   resolve: M = mFallback,
 ): ServerProvider {
@@ -173,7 +179,7 @@ export function paddockProvider(
   const iconDriver = HARNESS_ICON_DRIVERS[harness];
   return {
     instanceId: ProviderInstanceId.make(harness),
-    driver: ProviderDriverKind.make("paddock"),
+    driver: PADDOCK_DRIVER,
     displayName: HARNESS_LABELS[harness] ?? harness,
     ...(iconDriver ? { iconDriverKind: ProviderDriverKind.make(iconDriver) } : {}),
     showInteractionModeToggle: false,
@@ -186,10 +192,10 @@ export function paddockProvider(
     status: "ready",
     auth: { status: "authenticated" },
     checkedAt: input.checkedAt,
-    models: harnessModels(harness, input.models, [live?.model, defaultModel]).map((model) =>
+    models: harnessModels(input.models, [live?.model, defaultModel]).map((model) =>
       paddockModel(model, live, defaultModel, resolve),
     ),
-    slashCommands: (live?.commands ?? []).flatMap((command) => {
+    slashCommands: (live?.commands ?? input.commands ?? []).flatMap((command) => {
       const name = command.name.replace(/^\//, "").trim();
       if (name === "") return [];
       return [

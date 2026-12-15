@@ -2463,6 +2463,12 @@
   "656bc2938fa43ab7": "Funktioniert überall, wo die Adresse dieser Umgebung erreichbar ist, zum Beispiel über Tailscale oder deinen eigenen Proxy. Verknüpfe T3 Connect für eine öffentliche URL.",
   "01737b5137f5c599": "Die Agenten konnten nicht geladen werden.",
   "45ade9a88f3ae8a9": "Dieser Agent ist nicht verfügbar.",
+  "3046074d41e3e84c": [
+    "Der Schlüssel des Modellanbieters ",
+    ["provider"],
+    " ist fehlgeschlagen: ",
+    ["error"]
+  ],
   "b153ba11b13829e6": [
     "Genehmige dieses Gerät auf ",
     ["host"],

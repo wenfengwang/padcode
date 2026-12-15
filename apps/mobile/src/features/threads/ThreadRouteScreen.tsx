@@ -57,9 +57,8 @@ import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-
 import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { uuidv4 } from "../../lib/uuid";
 import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
-import { agentEntryAtom } from "../../state/agents";
+import { agentEntryAtom, useAgentSessionServerConfig } from "../../state/agents";
 import { usePaddockThreadTimeline, usePublishPaddockThreadFacts } from "../../state/paddockThread";
-import { usePaddockServerConfig } from "../../state/paddockProviders";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";
 import {
@@ -525,9 +524,8 @@ function ChildThreadRouteContent(
   const navigation = useNavigation();
   const selectedThread = props.thread;
   const timeline = usePaddockThreadTimeline(props.child.threadId);
-  const serverConfig = usePaddockServerConfig({
+  const serverConfig = useAgentSessionServerConfig({
     environmentId: selectedThread.environmentId,
-    label: props.environmentLabel,
     harness: props.harness,
     sessionId: props.child.sessionId,
     sessionModel: props.sessionModel,
@@ -777,9 +775,8 @@ function ThreadRouteContent(
   const missingWorkspace = useMissingWorkspace(selectedThread);
   const timeline = usePaddockThreadTimeline();
   usePublishPaddockThreadFacts(selectedThread.environmentId, selectedThread.id, timeline);
-  const serverConfig = usePaddockServerConfig({
+  const serverConfig = useAgentSessionServerConfig({
     environmentId: selectedThread.environmentId,
-    label: props.environmentLabel,
     harness: session?.harness ?? PADCODE_HARNESS,
     sessionId: selectedThread.id,
     sessionModel: session?.config.model ?? null,

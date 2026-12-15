@@ -2445,6 +2445,14 @@
   "b4dc01021faf4127": "Vincula este entorno a T3 Connect para tener una URL pública.",
   "c197c95f5ed66584": "Solo este equipo puede llamar a esta dirección. Vincula T3 Connect para tener una URL pública.",
   "656bc2938fa43ab7": "Funciona donde se pueda acceder a la dirección de este entorno, por ejemplo a través de Tailscale o de tu propio proxy. Vincula T3 Connect para tener una URL pública.",
+  "01737b5137f5c599": "No se pudieron cargar los agentes.",
+  "45ade9a88f3ae8a9": "Este agente no está disponible.",
+  "3046074d41e3e84c": [
+    "La clave del proveedor de modelos ",
+    ["provider"],
+    " ha fallado: ",
+    ["error"]
+  ],
   "b153ba11b13829e6": [
     "Aprueba este dispositivo en ",
     ["host"],
@@ -5839,8 +5847,6 @@
   "63d0ea329f561fdd": "Eliminar agente",
   "8306b89caefd01eb": "No se pudo eliminar el agente",
   "372fa13a6b29eaf5": "ripgrep no está instalado en el sandbox de este agente. Actualiza el agente para instalarlo.",
-  "01737b5137f5c599": "No se pudieron cargar los agentes.",
-  "45ade9a88f3ae8a9": "Este agente no está disponible.",
   "aa738d5fa6a52e05": "Esta conexión no puede cambiar los adjuntos.",
   "47405be6479f2642": "Hilo",
   "adf5b34fa8c2558e": "No se pudo guardar el vídeo",

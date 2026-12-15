@@ -64,6 +64,7 @@ import {
   scheduleUnusedComposerAttachmentCleanup,
 } from "../../state/use-composer-drafts";
 import { agentDirectoryAtom, refreshAgents } from "../../state/agents";
+import { useEnvironmentServerConfig } from "../../state/entities";
 import { useAgentProjects } from "../../state/projects";
 import { useProjectClone } from "../../state/projectClones";
 import { projectEnvironment } from "../../state/projects";
@@ -83,7 +84,6 @@ import {
 } from "@t3tools/client-runtime/paddock-session-config";
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
 import { readPaddockClient } from "../../state/paddockClient";
-import { useAgentServerConfigs } from "../../state/paddockProviders";
 import {
   paddockAttachmentProblem,
   paddockMessageText,
@@ -209,10 +209,9 @@ export function NewTaskDraftScreen(props: {
     (environment) => environment.environmentId === selectedProject?.environmentId,
   );
   const connectionState = agentEnvironment?.connectionState ?? "offline";
-  const agentServerConfigs = useAgentServerConfigs();
-  const selectedEnvironmentServerConfig = selectedProject
-    ? (agentServerConfigs.get(selectedProject.environmentId) ?? null)
-    : null;
+  const selectedEnvironmentServerConfig = useEnvironmentServerConfig(
+    selectedProject?.environmentId ?? null,
+  );
   const environmentConnected = connectionState === "connected";
   const canOperate = agentEnvironment !== undefined;
   const projectCloneState = useProjectClone(

@@ -1,3 +1,4 @@
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-session-config";
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
 import * as Dialog from "../../components/ui/Dialog";
 import type {
@@ -323,7 +324,10 @@ export function useComposerCommandMenu({
   const skills = selectedProviderStatus
     ? resolveProviderSkillsForCwd(selectedProviderStatus, projectCwd)
     : [];
-  const selectedProviderInstanceId = selectedProviderStatus?.instanceId;
+  const selectedProviderInstanceId =
+    selectedProviderStatus?.driver === PADDOCK_DRIVER
+      ? undefined
+      : selectedProviderStatus?.instanceId;
   const refreshWorkspaceSnapshot = useAtomRefresh(
     environmentId && projectCwd && selectedProviderInstanceId
       ? providerWorkspaceSnapshotRefresh({

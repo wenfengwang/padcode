@@ -6,6 +6,7 @@ import { T, useGT, useLocale, useMessages, plural, part } from "gt-react-native"
 import * as Dialog from "../../components/ui/Dialog";
 import { createV5StackNavigator as createNativeStackNavigator } from "../../native/createV5StackNavigator";
 import { useSheetStackOptions } from "../layout/nested-stacks";
+import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
 import {
   modelPreferencesMigrationPatch,
@@ -91,9 +92,13 @@ import {
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../../state/queued-run-edit";
 import { selectThreadModel } from "../../state/thread-model-selection";
-import { agentEntryAtom } from "../../state/agents";
+import {
+  isAgentAtom,
+  refreshAgentModels,
+  reloadAgentModels,
+  useAgentSessionServerConfig,
+} from "../../state/agents";
 import { sessionHarnessAtom, sessionModelAtom } from "../../state/paddockSessions";
-import { usePaddockServerConfig } from "../../state/paddockProviders";
 import { PADCODE_HARNESS } from "@t3tools/client-runtime/paddock-session-config";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
@@ -360,6 +365,7 @@ function ThreadSettingsSessionProvider(
   const preferences = useAtomValue(mobilePreferencesAtom);
   const configs = useAtomValue(environmentServerConfigsAtom);
   const config = props.environmentId ? configs.get(props.environmentId) : undefined;
+  const isAgent = useAtomValue(isAgentAtom(props.environmentId));
   const settings = config?.settings;
   const connection = useEnvironmentQuery(
     props.environmentId ? environmentCatalog.stateAtom(props.environmentId) : null,
@@ -535,7 +541,7 @@ function ThreadSettingsSessionProvider(
     null;
   // The sheet mounts when it opens, which asks again once the last answer is a few seconds old.
   const runtimeModeLimits = useEnvironmentQuery(
-    props.environmentId && props.cwd && displayedModel
+    props.environmentId && !isAgent && props.cwd && displayedModel
       ? serverEnvironment.providerRuntimeModeLimits({
           environmentId: props.environmentId,
           input: { instanceId: displayedModel.selection.instanceId, cwd: props.cwd },
@@ -647,7 +653,9 @@ function ThreadSettingsSessionProvider(
   const scannedInstanceId =
     providerFilter !== null ? ProviderInstanceId.make(providerFilter) : props.providerInstanceId;
   const workspaceScan =
-    props.cwd && scannedInstanceId ? { instanceId: scannedInstanceId, cwd: props.cwd } : null;
+    !isAgent && props.cwd && scannedInstanceId
+      ? { instanceId: scannedInstanceId, cwd: props.cwd }
+      : null;
 
   const value = {
     environmentId,
@@ -1136,17 +1144,27 @@ function ThreadSettingsMainContent(props: {
   const refreshProvidersCommand = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
-  const refreshProviderCatalog = createProviderCatalogRefreshRunner(refreshProvidersCommand);
+  const refreshAgentCatalog = useAtomCommand(refreshAgentModels, { reportFailure: false });
   const registry = use(RegistryContext);
+  const refreshProviderCatalog = createProviderCatalogRefreshRunner(
+    (target): Promise<AtomCommandResult<unknown, unknown>> =>
+      registry.get(isAgentAtom(target.environmentId))
+        ? refreshAgentCatalog(target)
+        : refreshProvidersCommand(target),
+  );
   const refreshModelCatalog = useEffectEvent(() => {
     const environmentId = session.environmentId;
     if (!environmentId) return;
+    if (registry.get(isAgentAtom(environmentId))) {
+      reloadAgentModels(registry, environmentId);
+      return;
+    }
     // An older server drops the field and probes every provider.
     const config = registry.get(environmentServerConfigsAtom).get(environmentId);
     if (config?.environment.capabilities.modelCatalogRefresh !== true) return;
     void refreshProvidersCommand({ environmentId, input: { modelCatalogOnly: true } });
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server for newly released models when the model list opens
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the model catalog again when the model list opens
   useEffect(() => {
     refreshModelCatalog();
   }, []);
@@ -1573,16 +1591,14 @@ export function ExistingThreadSettingsRouteScreen({
   const draftSettings = useComposerDraftSettings(draftKey);
   const threadDraftSettings = useComposerDraftSettings(threadKey);
   const prompt = useComposerDraft(draftKey).text;
-  const agent = useAtomValue(agentEntryAtom(route.params.environmentId));
   const harness = useAtomValue(
     sessionHarnessAtom(route.params.environmentId, route.params.threadId),
   );
   const sessionModel = useAtomValue(
     sessionModelAtom(route.params.environmentId, route.params.threadId),
   );
-  const paddockConfig = usePaddockServerConfig({
+  const paddockConfig = useAgentSessionServerConfig({
     environmentId: route.params.environmentId,
-    label: agent?.machineLabel ?? route.params.environmentId,
     harness: harness ?? PADCODE_HARNESS,
     sessionId: route.params.threadId,
     sessionModel,

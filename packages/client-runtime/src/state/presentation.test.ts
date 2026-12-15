@@ -239,6 +239,8 @@ describe("agent presentations", () => {
           .pullRequests,
       ).toBe(true);
       expect(h.registry.get(h.full.serverConfigsAtom).has(AGENT)).toBe(true);
+      h.registry.set(h.configs(AGENT), { ...config(), providers: [] });
+      expect(h.registry.get(h.full.providersByEnvironmentAtom).get(AGENT)).toEqual([]);
       expect(
         h.registry.get(h.full.presentationsWithProvidersAtom).get(AGENT)?.serverConfig?.cwd,
       ).toBe("/home/user/workspace");

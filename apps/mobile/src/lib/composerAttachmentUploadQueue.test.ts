@@ -1,3 +1,4 @@
+import { agentServerConfig } from "@t3tools/client-runtime/agents/capabilities";
 import { ApprovalRequestId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
@@ -8,6 +9,7 @@ import {
 vi.mock("../state/atom-registry", () => ({ appAtomRegistry: {} }));
 
 import {
+  canUploadComposerAttachment,
   composerAttachmentUploadBlockReason,
   composerAttachmentsStillUploading,
   composerAttachmentUploadKey,
@@ -137,5 +139,28 @@ describe("draft upload scope and offline submission", () => {
       composerAttachmentsStillUploading({ ...input, states: { [key]: { status: "ready" } } }),
     ).toBe(false);
     expect(composerAttachmentsStillUploading({ ...input, serverConfig: null })).toBe(false);
+  });
+});
+
+describe("agent threads", () => {
+  it("send attachments with the message instead of uploading them first", () => {
+    const config = agentServerConfig({
+      agent: { environmentId: EnvironmentId.make("agt-1"), machineLabel: "Sandbox" },
+      version: "1.0.0",
+      providers: [],
+    });
+    expect(
+      canUploadComposerAttachment(
+        {
+          id: "a",
+          type: "image",
+          name: "a.png",
+          mimeType: "image/png",
+          sizeBytes: 1,
+          previewUri: "file:///a.png",
+        },
+        config,
+      ),
+    ).toBe(false);
   });
 });
