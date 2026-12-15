@@ -5857,6 +5857,8 @@
   "730483f0d07d3c11": "The composer is busy; try again once it is ready.",
   "271a3606de81e9f3": "Messages from apps need a started thread.",
   "28846ef77c2a6f87": "Message not sent",
+  "8866178faf1a5007": "Message not confirmed",
+  "5396e0cd4387b9b7": "Send again to retry. If it already went through, it won't be sent twice.",
   "a3bf0c85c10be78d": "Side chats cannot start side chats.",
   "809d0e3585ae77f9": "Subagent threads cannot start side chats.",
   "4744106a2102bcb9": "Agent threads do not have side chats yet.",

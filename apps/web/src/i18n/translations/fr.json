@@ -6024,6 +6024,8 @@
   "730483f0d07d3c11": "La zone de saisie est occupée ; réessayez quand elle sera prête.",
   "271a3606de81e9f3": "Les messages des apps nécessitent un fil démarré.",
   "28846ef77c2a6f87": "Message non envoyé",
+  "8866178faf1a5007": "Message non confirmé",
+  "5396e0cd4387b9b7": "Renvoyez le message pour réessayer. S’il est déjà arrivé, il ne sera pas envoyé deux fois.",
   "a3bf0c85c10be78d": "Les discussions annexes ne peuvent pas lancer de discussions annexes.",
   "809d0e3585ae77f9": "Les fils de sous-agents ne peuvent pas lancer de discussions annexes.",
   "4744106a2102bcb9": "Les fils d'agents n'ont pas encore de discussions annexes.",

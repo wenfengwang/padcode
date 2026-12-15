@@ -5,6 +5,10 @@ import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names"
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
 import { followUpAlertState } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import {
+  PADDOCK_SEND_FAILURE_COPY,
+  paddockSendRefused,
+} from "@t3tools/client-runtime/paddock-sessions";
+import {
   paddockMessageMetadata,
   paddockMessageView,
   paddockSendFailureMessage,
@@ -104,7 +108,7 @@ function usePendingSendMessages(
 ): ReadonlyArray<LocalThreadMessage> {
   const [firstSeenAt] = useState(() => new Map<string, string>());
   const { pending, retry, discard } = composer;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- offers retry or discard once for each send Paddock certainly did not take
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- offers retry or discard once for each failed send
   useEffect(() => {
     const pendingIds = new Set(pending.map((input) => input.messageId));
     for (const messageId of firstSeenAt.keys()) {
@@ -113,10 +117,14 @@ function usePendingSendMessages(
     for (const input of pending) {
       if (input.state !== "failed" || reportedFailedSends.has(input.messageId)) continue;
       reportedFailedSends.add(input.messageId);
+      const refused = paddockSendRefused(input.error);
       Dialog.confirm({
-        title: m(msg("Message not sent")),
-        message:
-          paddockSendFailureMessage(input.error ?? null, cwd) ?? m(msg("Failed to send message.")),
+        title: m(
+          refused ? PADDOCK_SEND_FAILURE_COPY.refusedTitle : PADDOCK_SEND_FAILURE_COPY.unknownTitle,
+        ),
+        message: refused
+          ? (paddockSendFailureMessage(input.error, cwd) ?? m(msg("Failed to send message.")))
+          : m(PADDOCK_SEND_FAILURE_COPY.unknownDescription),
         confirmText: m(msg("Retry")),
         cancelText: m(msg("Discard")),
         onConfirm: () => {
@@ -456,13 +464,13 @@ export function useThreadComposerState(input: {
     endFreshSessionSend(threadKey, outcome.kind === "sent");
     if (outcome.kind === "empty") return null;
     if (outcome.kind === "refused") {
-      Dialog.alert(m(msg("Message not sent")), outcome.reason);
+      Dialog.alert(m(PADDOCK_SEND_FAILURE_COPY.refusedTitle), outcome.reason);
       return null;
     }
     if (outcome.kind === "unknown") {
       Dialog.alert(
-        m(msg("Message not confirmed")),
-        m(msg("Send again to retry. If it already went through, it won't be sent twice.")),
+        m(PADDOCK_SEND_FAILURE_COPY.unknownTitle),
+        m(PADDOCK_SEND_FAILURE_COPY.unknownDescription),
       );
       return null;
     }
@@ -536,7 +544,7 @@ export function useThreadComposerState(input: {
     });
     if (outcome.kind === "empty") return null;
     if (outcome.kind === "refused") {
-      Dialog.alert(m(msg("Message not sent")), queueError ?? outcome.reason);
+      Dialog.alert(m(PADDOCK_SEND_FAILURE_COPY.refusedTitle), queueError ?? outcome.reason);
       return null;
     }
     if (dispatch === "steer" && getFollowUpQueue(thread.id).held) {

@@ -6670,6 +6670,8 @@
   "730483f0d07d3c11": "Kompozytor jest zajęty; spróbuj ponownie, gdy będzie gotowy.",
   "271a3606de81e9f3": "Wiadomości z aplikacji wymagają uruchomionego wątku.",
   "28846ef77c2a6f87": "Wiadomość nie została wysłana",
+  "8866178faf1a5007": "Wiadomość niepotwierdzona",
+  "5396e0cd4387b9b7": "Wyślij ponownie, aby spróbować jeszcze raz. Jeśli już dotarła, nie zostanie wysłana dwa razy.",
   "a3bf0c85c10be78d": "Czaty boczne nie mogą uruchamiać czatów bocznych.",
   "809d0e3585ae77f9": "Wątki subagentów nie mogą uruchamiać czatów bocznych.",
   "4744106a2102bcb9": "Wątki agentów nie mają jeszcze czatów bocznych.",

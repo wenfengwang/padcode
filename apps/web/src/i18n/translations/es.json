@@ -5973,6 +5973,8 @@
   "730483f0d07d3c11": "El cuadro de mensaje está ocupado; vuelve a intentarlo cuando esté listo.",
   "271a3606de81e9f3": "Los mensajes de apps necesitan un hilo iniciado.",
   "28846ef77c2a6f87": "Mensaje no enviado",
+  "8866178faf1a5007": "Mensaje sin confirmar",
+  "5396e0cd4387b9b7": "Vuelve a enviar para reintentar. Si ya llegó, no se enviará dos veces.",
   "a3bf0c85c10be78d": "Los chats laterales no pueden iniciar chats laterales.",
   "809d0e3585ae77f9": "Los hilos de subagentes no pueden iniciar chats laterales.",
   "4744106a2102bcb9": "Los hilos de agentes aún no tienen chats laterales.",
