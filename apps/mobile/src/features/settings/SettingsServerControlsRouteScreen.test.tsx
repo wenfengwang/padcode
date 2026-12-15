@@ -370,7 +370,10 @@ describe("SettingsServerControlsRouteScreen", () => {
     mocks.targets = [environment("agent", "Agent")];
     mocks.agents = new Set([EnvironmentId.make("agent")]);
     act(() => root.render(<SettingsThreadsRouteScreen />));
-    expect(container.textContent).toContain("Agents don't use these settings.");
+    expect(container.textContent).toContain(
+      "For agents, only Default workspace applies, set for each agent workspace. The other settings on this page are for connected environments.",
+    );
+    expect(container.textContent).not.toContain("Agents don't use these settings.");
     expect(button("As it arrives").disabled).toBe(true);
     expect(toggle("Auto-settle merged threads").disabled).toBe(false);
   });
@@ -429,5 +432,26 @@ describe("SettingsServerControlsRouteScreen", () => {
     });
     expect(mocks.updateSettings).not.toHaveBeenCalled();
     expect(button("As it arrives").disabled).toBe(true);
+  });
+
+  it("clears an agent workspace's own new-thread workspace with Use defaults", async () => {
+    mocks.targets = [environment("agent", "Agent")];
+    mocks.agents = new Set([EnvironmentId.make("agent")]);
+    mocks.projectSelected = true;
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(button("Use defaults")).toBeUndefined();
+    expect(container.textContent).not.toContain("Inherit");
+
+    mocks.workspaceModes = new Map([["agent", "worktree"]]);
+    act(() => root.render(<SettingsThreadsRouteScreen key="set" />));
+    await act(async () => button("Use defaults").click());
+    expect(mocks.updateWorkspace).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "agent",
+      input: { projectId: "project", defaultThreadEnvMode: null },
+    });
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
+
+    act(() => root.render(<SettingsWorktreesRouteScreen />));
+    expect(button("Use defaults")).toBeUndefined();
   });
 });

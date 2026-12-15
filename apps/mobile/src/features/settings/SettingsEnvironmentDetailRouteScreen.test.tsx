@@ -12,12 +12,14 @@ const harness = vi.hoisted(() => ({
   refreshAgentHarnesses: vi.fn(),
   runCommand: vi.fn(async (_input: unknown) => ({ _tag: "Success" })),
   refreshTemplate: vi.fn(),
+  refreshNoTemplate: vi.fn(),
   alerts: [] as unknown[][],
   rowProps: null as null | { readonly onRemove: (environmentId: string) => void },
   removePress: vi.fn(),
   leave: vi.fn(),
   focused: true,
   refreshed: [] as string[],
+  listeners: new Set<() => void>(),
 }));
 
 vi.mock("react-native", () => ({
@@ -31,14 +33,22 @@ vi.mock("../layout/workspace/workspace-selection-store", () => ({
   workspaceHasColumns: () => false,
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
-vi.mock("@effect/atom-react", () => ({
-  useAtomValue: (value: { key: string }) => harness.values.get(value.key) ?? null,
-  useAtom: () => [null, vi.fn()],
-  useAtomRefresh: (value: { key: string }) => {
-    harness.refreshed.push(value.key);
-    return harness.refreshTemplate;
-  },
-}));
+vi.mock("@effect/atom-react", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribe = (listener: () => void) => {
+    harness.listeners.add(listener);
+    return () => harness.listeners.delete(listener);
+  };
+  return {
+    useAtomValue: (value: { key: string }) =>
+      useSyncExternalStore(subscribe, () => harness.values.get(value.key) ?? null),
+    useAtom: () => [null, vi.fn()],
+    useAtomRefresh: (value: { key: string }) => {
+      harness.refreshed.push(value.key);
+      return value.key === "noTemplate" ? harness.refreshNoTemplate : harness.refreshTemplate;
+    },
+  };
+});
 vi.mock("../../components/ui/Dialog", () => ({
   alert: (...args: unknown[]) => harness.alerts.push(args),
 }));
@@ -280,6 +290,40 @@ it("Check for updates reads the template again and Refresh providers reads the h
     expect(harness.runCommand).toHaveBeenCalledWith({ environmentId: agentId });
   } finally {
     detail.unmount();
+  }
+});
+
+it("Check for updates reads the template again when the agent list arrives after the first render", () => {
+  const listed = harness.values.get("agents");
+  harness.values.set("agents", AsyncResult.initial(true));
+  harness.values.set("noTemplate", AsyncResult.initial());
+  harness.values.set("noHarnessRows", AsyncResult.success([]));
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  try {
+    act(() =>
+      root.render(
+        <SettingsEnvironmentDetailRouteScreen
+          route={{ params: { environmentId: agentId } } as never}
+        />,
+      ),
+    );
+    expect(harness.refreshed).toEqual(["noTemplate"]);
+
+    harness.values.set("agents", listed);
+    act(() => {
+      for (const listener of harness.listeners) listener();
+    });
+    expect(harness.refreshed).toEqual(["noTemplate", "template"]);
+    const check = [...el.querySelectorAll("button")].find(
+      (candidate) => candidate.textContent === "Check for updates",
+    );
+    act(() => check!.click());
+    expect(harness.refreshTemplate).toHaveBeenCalledOnce();
+    expect(harness.refreshNoTemplate).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
   }
 });
 
