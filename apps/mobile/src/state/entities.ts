@@ -235,10 +235,6 @@ export function useQuietThreadShell(ref: ScopedThreadRef | null): EnvironmentThr
   );
 }
 
-export function useChildThreadInputs(ref: ScopedThreadRef) {
-  return useAtomValue(environmentThreadShells.childThreadInputsAtom(ref));
-}
-
 export function useSideChats(ref: ScopedThreadRef) {
   return useAtomValue(environmentThreadShells.sideChatsAtom(ref));
 }

@@ -22,6 +22,7 @@ import {
   type PaddockTimelineRun,
 } from "@t3tools/client-runtime/paddock-timeline";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
+import { paddockChildThreadsAsking } from "@t3tools/client-runtime/paddock-child-threads";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
 import { useLocale, useMessages } from "gt-react";
 import { createContext, use, useLayoutEffect, useState, useSyncExternalStore } from "react";
@@ -173,5 +174,24 @@ export function usePaddockVisibleTurnItems(threadId?: string): {
     loadingMore: timeline.loadingMore,
     error: timeline.error?.message ?? null,
     loadMore: timeline.loadMore,
+  };
+}
+
+/**
+ * The scoped session's child threads that wait for an answer, read wherever they live (a nested
+ * subagent's or a workflow agent's too), with the sources that read them.
+ */
+export function usePaddockAskingThreads(): {
+  readonly threads: ReadonlyMap<string, Thread>;
+  readonly sources: React.ReactNode;
+} {
+  const [sink] = useState(() => new PaddockTimelineSink());
+  const { session } = useSession();
+  const threads = useSyncExternalStore(sink.subscribe, sink.threads);
+  return {
+    threads,
+    sources: paddockChildThreadsAsking(session?.summary.pendingQuestions ?? []).map((threadId) => (
+      <ThreadSource key={threadId} sink={sink} threadId={threadId} />
+    )),
   };
 }

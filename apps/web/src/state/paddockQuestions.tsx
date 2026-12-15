@@ -1,16 +1,25 @@
 import type { PendingQuestion } from "@paddockai/client";
 import { useAtomValue } from "@effect/atom-react";
 import { useQuestionForm, usePaddock, useSession } from "@paddockai/react";
+import { paddockChildThreadInputs } from "@t3tools/client-runtime/paddock-child-threads";
 import {
   paddockPendingUserInput,
   paddockQuestionDraftAnswers,
 } from "@t3tools/client-runtime/paddock-timeline";
 import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
+import {
+  presentThreadShell,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
+import { EnvironmentId } from "@t3tools/contracts";
 import { createContext, type ReactNode, use, useLayoutEffect, useRef } from "react";
 
+import { m } from "../i18n/messages";
+import { publishPaddockChildShells } from "./paddockChildThreadAtoms";
 import { paddockQuestionTimes } from "./paddockSessions";
+import { usePaddockAskingThreads } from "./paddockTimeline";
 
 const NO_DRAFT: Record<string, PendingUserInputDraftAnswer> = {};
 
@@ -20,7 +29,12 @@ export type PaddockAnswer =
   | { readonly answered: true; readonly filesError: string | null };
 
 export interface PaddockQuestions {
+  /** Every question of the session in the order asked, its child threads' too: Paddock answers them by id. */
   readonly pending: ThreadPendingUserInput[];
+  /** Whether the question on the panel is the main thread's own rather than a child thread's. */
+  readonly asksItself: boolean;
+  /** The child threads waiting for an answer, which the main thread's banner names. */
+  readonly childThreadInputs: ReadonlyArray<EnvironmentThreadShell>;
   readonly submitting: boolean;
   readonly error: string | null;
   readonly readDraft: () => Record<string, PendingUserInputDraftAnswer>;
@@ -52,10 +66,28 @@ export function PaddockQuestionsProvider({ children }: { readonly children: Reac
     null,
   );
   const pendingKey = JSON.stringify(session?.summary.pendingQuestions ?? []);
-  const pending = (JSON.parse(pendingKey) as PendingQuestion[]).map((question) =>
+  const asked = JSON.parse(pendingKey) as PendingQuestion[];
+  const pending = asked.map((question) =>
     paddockPendingUserInput(question, askedAt.get(question.id) ?? null),
   );
   const activeId = pending[0]?.requestId ?? "";
+  const asking = usePaddockAskingThreads();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the shells of the child threads that ask, so the banner's links open them in a tab, nested ones too
+  useLayoutEffect(() => {
+    if (session !== null) {
+      publishPaddockChildShells(
+        EnvironmentId.make(session.agentId),
+        session,
+        asking.threads.values(),
+      );
+    }
+  }, [session, asking.threads]);
+  const childThreadInputs =
+    session === null
+      ? []
+      : paddockChildThreadInputs(session, asking.threads, m).map((shell) =>
+          presentThreadShell(EnvironmentId.make(session.agentId), shell),
+        );
   const form = useQuestionForm(activeId);
   const draft = paddockQuestionDraftAnswers(form.draft);
   const draftRef = useRef(draft);
@@ -89,6 +121,8 @@ export function PaddockQuestionsProvider({ children }: { readonly children: Reac
   const error = form.error?.message ?? null;
   const questions: PaddockQuestions = {
     pending,
+    asksItself: asked[0]?.threadId === "main",
+    childThreadInputs,
     submitting,
     error,
     readDraft: () => draftRef.current,
@@ -139,6 +173,7 @@ export function PaddockQuestionsProvider({ children }: { readonly children: Reac
   };
   return (
     <PaddockQuestionsContext value={questions}>
+      {asking.sources}
       <PaddockQuestionDraftContext value={draft}>{children}</PaddockQuestionDraftContext>
     </PaddockQuestionsContext>
   );

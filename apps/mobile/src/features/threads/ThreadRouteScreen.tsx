@@ -12,6 +12,7 @@ import {
 } from "@t3tools/client-runtime/paddock-background";
 import {
   type PaddockChildThreadRef,
+  paddockChildThreadInputs,
   paddockChildThreadShell,
   paddockMainChildThreads,
   paddockSubagentStatus,
@@ -70,6 +71,7 @@ import { uuidv4 } from "../../lib/uuid";
 import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
 import { agentEntryAtom, useAgentSessionServerConfig } from "../../state/agents";
 import { pullRequestStatusesAtom } from "../../state/github";
+import { usePaddockAskingThreads } from "../../state/paddockAskingThreads";
 import { usePaddockThreadTimeline, usePublishPaddockThreadFacts } from "../../state/paddockThread";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";
@@ -513,7 +515,7 @@ const ignoreDraftChange = () => {};
 const ignoreDraftAsync = async () => {};
 const ignorePaste = async () => false;
 const ignoreSend = async () => null;
-const ignoreUserInput = async () => undefined;
+const NO_CHILD_THREAD_INPUTS: ReadonlyArray<EnvironmentThreadShell> = [];
 
 /** A child thread's screen: its timeline and the subagent bar in place of a composer. */
 function ChildThreadRouteContent(
@@ -537,6 +539,7 @@ function ChildThreadRouteContent(
   const navigation = useNavigation();
   const selectedThread = props.thread;
   const timeline = usePaddockThreadTimeline(props.child.threadId);
+  const requests = useSelectedThreadRequests(props.child.threadId);
   const serverConfig = useAgentSessionServerConfig({
     environmentId: selectedThread.environmentId,
     harness: props.harness,
@@ -606,8 +609,9 @@ function ChildThreadRouteContent(
             />
           )
         }
-        canOperateThread={false}
+        canOperateThread={connection !== "deleted"}
         selectedThread={selectedThread}
+        childThreadInputs={NO_CHILD_THREAD_INPUTS}
         selectedThreadDetailRef={{
           environmentId: selectedThread.environmentId,
           threadId: selectedThread.id,
@@ -625,13 +629,13 @@ function ChildThreadRouteContent(
         providerSubagentStatus={props.status}
         creationState={null}
         worktreeSetup={null}
-        activePendingApproval={null}
-        activePendingApprovals={[]}
-        respondingApprovalId={null}
-        activePendingUserInput={null}
-        activePendingUserInputDrafts={{}}
-        activePendingUserInputAnswers={null}
-        respondingUserInputId={null}
+        activePendingApproval={requests.activePendingApproval}
+        activePendingApprovals={requests.activePendingApprovals}
+        respondingApprovalId={requests.respondingApprovalId}
+        activePendingUserInput={requests.activePendingUserInput}
+        activePendingUserInputDrafts={requests.activePendingUserInputDrafts}
+        activePendingUserInputAnswers={requests.activePendingUserInputAnswers}
+        respondingUserInputId={requests.respondingUserInputId}
         connectionStateLabel={props.connectionPhase}
         historyControls={historyControls}
         activeThreadBusy={threadRuntimeIsActive(runtime)}
@@ -668,10 +672,10 @@ function ChildThreadRouteContent(
         onSendCommand={ignoreSend}
         onReconnectEnvironment={reconnect}
         canSwitchThreadProvider={false}
-        onSelectUserInputOption={ignoreDraftChange}
-        onChangeUserInputCustomAnswer={ignoreDraftChange}
-        onSubmitUserInput={ignoreUserInput}
-        onDismissUserInput={ignoreUserInput}
+        onSelectUserInputOption={requests.onSelectUserInputOption}
+        onChangeUserInputCustomAnswer={requests.onChangeUserInputCustomAnswer}
+        onSubmitUserInput={requests.onSubmitUserInput}
+        onDismissUserInput={requests.onDismissUserInput}
       />
     </>
   );
@@ -814,7 +818,14 @@ function ThreadRouteContent(
   };
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
-  const requests = useSelectedThreadRequests();
+  const requests = useSelectedThreadRequests("main");
+  const asking = usePaddockAskingThreads();
+  const childThreadInputs =
+    session === null
+      ? NO_CHILD_THREAD_INPUTS
+      : paddockChildThreadInputs(session, asking.threads, m).map((shell) =>
+          presentThreadShell(selectedThread.environmentId, shell),
+        );
   useThreadStatusAnnouncements({
     threadKey: scopedThreadKey(selectedThread.environmentId, selectedThread.id),
     // A preview beside its host names its thread, so the two threads' statuses can't be confused.
@@ -1167,6 +1178,7 @@ function ThreadRouteContent(
   return (
     <>
       {timeline.sources}
+      {asking.sources}
       {contentPresentation.kind === "ready" ? (
         <ThreadVisitWatermark thread={selectedThread} />
       ) : null}
@@ -1203,6 +1215,7 @@ function ThreadRouteContent(
         }
         canOperateThread={canOperateThread}
         selectedThread={threadWithPaddockState}
+        childThreadInputs={childThreadInputs}
         selectedThreadDetailRef={{
           environmentId: selectedThread.environmentId,
           threadId: selectedThread.id,

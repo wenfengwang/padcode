@@ -7,6 +7,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 const state = vi.hoisted(() => ({
   childThreadInputs: [] as EnvironmentThreadShell[],
+  asksItself: false,
   switchRef: (async () => undefined) as (input: unknown) => Promise<unknown>,
   threadActions: {} as Record<string, unknown>,
 }));
@@ -33,9 +34,12 @@ vi.mock(import("../../hooks/useThreadActions"), async (importOriginal) => ({
   useAcknowledgeThreadWoke: (() => () => undefined) as never,
 }));
 
-vi.mock(import("../../state/entities"), async (importOriginal) => ({
+vi.mock(import("../../state/paddockQuestions"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useChildThreadInputs: (() => state.childThreadInputs) as never,
+  usePaddockQuestions: (() => ({
+    childThreadInputs: state.childThreadInputs,
+    asksItself: state.asksItself,
+  })) as never,
 }));
 
 import { render } from "../../../test/render";
@@ -46,6 +50,7 @@ const environmentId = EnvironmentId.make("environment:test");
 
 function setup() {
   state.childThreadInputs = [];
+  state.asksItself = false;
   state.switchRef = async () => undefined;
   state.threadActions = {};
 }
@@ -102,6 +107,43 @@ it.each([
   );
 });
 
+it.each([
+  { asksItself: false, banner: true },
+  { asksItself: true, banner: false },
+])(
+  "names a subagent whose question the panel shows (asks itself: $asksItself)",
+  async ({ asksItself, banner }) => {
+    setup();
+    const parent = threadInput("parent", "main");
+    state.asksItself = asksItself;
+    state.childThreadInputs = [
+      {
+        id: ThreadId.make("parent~a8cb"),
+        environmentId,
+        title: "Pick a color",
+        hasPendingApprovals: false,
+        lineage: { sideChat: false },
+      } as EnvironmentThreadShell,
+    ];
+    await using screen = await render(
+      <RestoreBranchHarness
+        thread={parent}
+        currentRouteThreadKeyRef={{ current: parent.routeThreadKey }}
+        refreshGitStatus={() => undefined}
+        focusComposer={() => undefined}
+        pendingUserInput={{ requestId: "evt_q", questions: [] }}
+      />,
+      { router: "/environment:test/parent" },
+    );
+    await expect
+      .element(screen.getByRole("button", { name: "Restore branch" }))
+      .toBeInTheDocument();
+    const subagent = screen.getByRole("button", { name: "Pick a color", exact: true });
+    if (banner) await expect.element(subagent).toBeInTheDocument();
+    else await expect.element(subagent).not.toBeInTheDocument();
+  },
+);
+
 function RestoreBranchHarness(props: {
   readonly thread: ThreadInput;
   readonly currentRouteThreadKeyRef: { readonly current: string | null };
@@ -116,6 +158,7 @@ function RestoreBranchHarness(props: {
     send: () => void;
   };
   readonly setThreadError?: (threadId: ThreadId | null, error: string | null) => void;
+  readonly pendingUserInput?: unknown;
 }) {
   const lifecycle = useThreadLifecycle({
     ...props.thread,
@@ -132,7 +175,7 @@ function RestoreBranchHarness(props: {
     pendingBackgroundTasks: [{ taskId: "background-command", kind: "command" }] as never,
     turnItems: [],
     activePendingApproval: null as never,
-    activePendingUserInput: null as never,
+    activePendingUserInput: (props.pendingUserInput ?? null) as never,
     gitStatusQuery: { refresh: props.refreshGitStatus },
     nowMinute: "",
     composerRef: {

@@ -1,4 +1,4 @@
-import type { PaddockClient, Question, SessionSnapshot } from "@paddockai/client";
+import type { PaddockClient, Question, SessionSnapshot, Thread } from "@paddockai/client";
 import { PaddockProvider, SessionScope } from "@paddockai/react";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useState } from "react";
@@ -11,14 +11,41 @@ import {
   usePendingThreadRequests,
   usePendingUserInputDraft,
 } from "../components/chat/usePendingThreadRequests";
-import { PaddockQuestionsProvider } from "./paddockQuestions";
+import { PaddockQuestionsProvider, usePaddockQuestions } from "./paddockQuestions";
 
 const environmentId = EnvironmentId.make("agt_questions");
 const threadId = ThreadId.make("ses_questions");
 const threadRef = { environmentId, threadId };
 const stamp = { occurredAt: "2026-12-09T16:48:21.642Z", recordedAt: "2026-12-09T16:48:21.668Z" };
 
-function snapshot(questions: Question[]): SessionSnapshot {
+const subagent = {
+  id: "a8cb",
+  generation: 1,
+  kind: "subagent",
+  parentThreadId: "main",
+  spawnedBy: null,
+  agentType: "general-purpose",
+  description: "Pick a color",
+  prompt: "Ask which color",
+  background: false,
+  harnessSessionId: null,
+  state: "running",
+  reason: null,
+  startedAt: stamp,
+  endedAt: null,
+  openTurnId: "trn_child",
+  model: null,
+  usage: null,
+  totalTokens: null,
+  phases: null,
+  phase: null,
+  result: null,
+  error: null,
+  plan: null,
+  position: "0002",
+} as unknown as Thread;
+
+function snapshot(questions: Question[], askedBy = "main"): SessionSnapshot {
   return {
     id: threadId,
     agentId: environmentId,
@@ -33,13 +60,13 @@ function snapshot(questions: Question[]): SessionSnapshot {
       running: true,
       lastTurn: null,
       queued: 0,
-      pendingQuestions: [{ id: "evt_q", threadId: "main", turnId: "trn_1", questions }],
+      pendingQuestions: [{ id: "evt_q", threadId: askedBy, turnId: "trn_1", questions }],
       background: { threads: [], tasks: [] },
       turns: 0,
       turnsDurationMs: 0,
       lastActivityAt: stamp.recordedAt,
     },
-    threads: [],
+    threads: [subagent],
     turns: [],
     nextCursor: null,
     items: [],
@@ -50,7 +77,7 @@ function snapshot(questions: Question[]): SessionSnapshot {
   } as unknown as SessionSnapshot;
 }
 
-function fakeClient(questions: Question[]) {
+function fakeClient(questions: Question[], askedBy?: string) {
   const answer = vi.fn(async () => ({}));
   const session = {
     answer,
@@ -58,7 +85,7 @@ function fakeClient(questions: Question[]) {
     watch: () => ({
       close: () => {},
       async *[Symbol.asyncIterator]() {
-        yield { kind: "snapshot", session: snapshot(questions), cursor: "c" };
+        yield { kind: "snapshot", session: snapshot(questions, askedBy), cursor: "c" };
         yield { kind: "synced", cursor: "c" };
         await new Promise(() => {});
       },
@@ -113,8 +140,18 @@ function QuestionComposer() {
   );
 }
 
-function renderQuestions(questions: Question[]) {
-  const fake = fakeClient(questions);
+function AskingThreads() {
+  const questions = usePaddockQuestions();
+  return (
+    <p data-testid="asking">
+      {questions?.asksItself ? "asks itself" : "asked by"}:{" "}
+      {questions?.childThreadInputs.map((input) => `${input.id} ${input.title}`).join(", ")}
+    </p>
+  );
+}
+
+function renderQuestions(questions: Question[], askedBy?: string) {
+  const fake = fakeClient(questions, askedBy);
   return {
     answer: fake.answer,
     screen: render(
@@ -122,6 +159,7 @@ function renderQuestions(questions: Question[]) {
         <SessionScope sessionId={threadId}>
           <PaddockQuestionsProvider>
             <QuestionComposer />
+            <AskingThreads />
           </PaddockQuestionsProvider>
         </SessionScope>
       </PaddockProvider>,
@@ -234,4 +272,24 @@ it("dismisses the question", async () => {
   await screen.getByLabelText("Dismiss question without answering").click();
 
   await vi.waitFor(() => expect(answer).toHaveBeenCalledWith("evt_q", { dismiss: true }));
+});
+
+it("names the subagent whose question the panel shows, and answers it by its id", async () => {
+  const { answer, screen: rendering } = renderQuestions([color], "a8cb");
+  await using screen = await rendering;
+  await expect
+    .element(screen.getByTestId("asking"))
+    .toHaveTextContent("asked by: ses_questions~a8cb Pick a color");
+
+  await screen.getByRole("button", { name: /Blue/ }).click();
+
+  await vi.waitFor(() =>
+    expect(answer).toHaveBeenCalledWith("evt_q", { answers: { color: { optionIds: ["blue"] } } }),
+  );
+});
+
+it("names no subagent for the main thread's own question", async () => {
+  const { screen: rendering } = renderQuestions([color]);
+  await using screen = await rendering;
+  await expect.element(screen.getByTestId("asking")).toHaveTextContent("asks itself:");
 });

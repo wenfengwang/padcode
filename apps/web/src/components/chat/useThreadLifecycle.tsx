@@ -57,7 +57,8 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { composerDraftHasUserContent, useComposerDraftStore } from "../../composerDraftStore";
 import { useEnvironmentScopeDenied } from "~/state/session";
 import { vcsEnvironment } from "../../state/vcs";
-import { useChildThreadInputs, readThreadShell, waitForThreadShell } from "../../state/entities";
+import { readThreadShell, waitForThreadShell } from "../../state/entities";
+import { usePaddockQuestions } from "../../state/paddockQuestions";
 import { serverEnvironment } from "../../state/server";
 import { environmentShell } from "../../state/shell";
 import { ThreadStatusLine } from "./ThreadStatusLine";
@@ -86,6 +87,7 @@ import { type SideThreadOpenIntent, sideThreadKindOf } from "@t3tools/client-run
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
 import { parsePaddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
 const RELATED_THREAD_SHELL_WAIT_MS = 1_000;
+const NO_CHILD_THREAD_INPUTS: ReadonlyArray<EnvironmentThreadShell> = [];
 
 function actionErrorMessage(error: unknown): string {
   return errorDisplayMessage(error, m) ?? chatActionErrorMessage(error, m);
@@ -479,12 +481,12 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     });
   };
   const onOpenRelatedThreadStable = useStableCallback(onOpenRelatedThread);
-  const childThreadInputs = useChildThreadInputs(activeThreadRef);
+  const paddockQuestions = usePaddockQuestions();
   const childInputNow = childInputNowItem(
     {
-      childThreadInputs,
+      childThreadInputs: paddockQuestions?.childThreadInputs ?? NO_CHILD_THREAD_INPUTS,
       parentAwaitingUser: Boolean(
-        activePendingApproval || activePendingUserInput || activeThreadShell?.hasPendingUserInput,
+        activePendingApproval || (activePendingUserInput && paddockQuestions?.asksItself),
       ),
       onOpenThread: onOpenRelatedThreadStable,
     },
