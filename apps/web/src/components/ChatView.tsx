@@ -3199,7 +3199,8 @@ export default function ChatView(props: ChatViewProps) {
     workLocallyResendReady,
   ]);
 
-  const shownThreadSyncPhase = paddockBanner === null ? delayedThreadSyncPhase : null;
+  const shownThreadSyncPhase =
+    paddockBanner === null || !composerMounted ? delayedThreadSyncPhase : null;
   const hasThreadNow = attentionNow !== null || workNow !== null || goalNow !== null;
   const queuedRunCount = (paddockTimeline?.queue.length ?? 0) + followUpQueue.messages.length;
   // The queue control is mounted for every server thread but joins the footer only while it shows
