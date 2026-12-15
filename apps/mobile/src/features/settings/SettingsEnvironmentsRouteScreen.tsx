@@ -8,13 +8,13 @@ import { useRef, useState } from "react";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AgentSettingsSection } from "./AgentSettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { CloudEnvironmentRows } from "../connection/CloudEnvironmentRows";
 import { LocalEnvironmentList } from "../connection/LocalEnvironmentList";
 import { PullRequestRoutingSettings } from "../connection/PullRequestRoutingSettings";
 import { splitEnvironmentSections } from "../connection/environmentSections";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
+import { promptNewAgent } from "../../state/agentCommands";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { relayEnvironmentDiscovery } from "../../state/relay";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -109,7 +109,7 @@ export function SettingsEnvironmentsRouteScreen() {
           accessibilityLabel: gt`Add server`,
           icon: "plus",
           tintColor: headerIconColor,
-          onPress: () => navigation.navigate("SettingsEnvironmentNew"),
+          onPress: promptNewAgent,
         },
       ]}
     >
@@ -131,7 +131,6 @@ export function SettingsEnvironmentsRouteScreen() {
           ) : undefined
         }
       >
-        <AgentSettingsSection />
         {/* Its empty state would claim nothing is connected while saved T3 Connect rows are listed below. */}
         {localEnvironments.length > 0 || connectedCloudEnvironments.length === 0 ? (
           <LocalEnvironmentList
@@ -139,6 +138,7 @@ export function SettingsEnvironmentsRouteScreen() {
             expandedId={null}
             onToggle={openEnvironment}
             opensDetails
+            connectionReadOnly
             onReconnect={onReconnectEnvironment}
             onRemove={onRemoveEnvironmentPress}
             onSetEnabled={onSetEnvironmentEnabled}

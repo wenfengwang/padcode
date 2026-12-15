@@ -98,11 +98,14 @@
     "apps/mobile": {
       // Expo loads plugins and the fingerprint config by string.
       // recover-failed-thread-draft.ts is restored design kept before its caller (padcode#143 audit C19).
+      // AgentSettingsSection is 0.2 UI no longer mounted (Servers lists agents once, in T3's list,
+      // padcode#338), kept for owner-supervised removal.
       "entry": [
         "index.ts!",
         "fingerprint.config.js",
         "plugins/*.cjs",
         "src/state/recover-failed-thread-draft.ts",
+        "src/features/settings/AgentSettingsSection.tsx",
       ],
       // Fonts are configured as asset paths; Expo autolinks the native packages.
       "ignoreDependencies": [

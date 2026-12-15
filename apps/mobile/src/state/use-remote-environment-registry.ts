@@ -22,6 +22,7 @@ import { createRemoteEnvironmentProjectionAtoms } from "./remote-environment-pro
 import { serverEnvironment } from "./server";
 import { relayEnvironmentDiscovery } from "./relay";
 import { signInToPadcode } from "./padcodeAuth";
+import { confirmDeleteAgent, renameAgentTo } from "./agentCommands";
 
 const RELAY_REMOVAL_ACCOUNT_NOTE: Record<Discovery.RelayEnvironmentRegistration, string | Msg> = {
   registered: msg`It stays on your ${{ connect: "T3 Connect" }} account and keeps its host space. Deregister it under ${{ account: "T3 Account" }} → ${{ connect: "T3 Connect" }} to free it.`,
@@ -171,7 +172,13 @@ export function useRemoteConnections() {
   const onUpdateEnvironment = (
     environmentId: EnvironmentId,
     updates: { readonly label: string; readonly displayUrl: string },
-  ) => controller.updateEnvironment(environmentId, updates);
+  ) =>
+    renameAgentTo(
+      environmentId,
+      connectedEnvironments.find((candidate) => candidate.environmentId === environmentId)
+        ?.environmentLabel ?? "",
+      updates.label,
+    );
 
   const onRemoveEnvironmentPress = (environmentId: EnvironmentId) => {
     const environment = connectedEnvironments.find(
@@ -208,13 +215,7 @@ export function useRemoteConnections() {
       );
       return;
     }
-    Dialog.alert(
-      m(msg("Remove from this device?")),
-      m(
-        msg`Forget ${{ name: environment.environmentLabel }} and its cached threads on this device. Switch it off instead to keep it saved.`,
-      ),
-      [{ text: m(msg("Cancel")), style: "cancel" }, remove],
-    );
+    confirmDeleteAgent(environmentId, environment.environmentLabel);
   };
 
   return {

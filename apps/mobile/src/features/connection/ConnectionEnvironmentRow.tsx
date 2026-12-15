@@ -52,6 +52,7 @@ export function ConnectionEnvironmentRow(props: {
   readonly environment: ConnectedEnvironmentSummary;
   readonly expanded: boolean;
   readonly opensDetails?: boolean;
+  readonly connectionReadOnly?: boolean;
   readonly onToggle: () => void;
   readonly onReconnect: (environmentId: EnvironmentId) => void;
   readonly onRemove: (environmentId: EnvironmentId) => void;
@@ -185,7 +186,7 @@ export function ConnectionEnvironmentRow(props: {
         <ThemedSwitch
           accessibilityLabel={gt`Enable ${{ environment: props.environment.environmentLabel }}`}
           style={{ alignSelf: "center" }}
-          disabled={unsupported && !canRetry}
+          disabled={props.connectionReadOnly || (unsupported && !canRetry)}
           onValueChange={(next) => props.onSetEnabled(props.environment.environmentId, next)}
           value={enabled}
         />
@@ -242,6 +243,7 @@ export function ConnectionEnvironmentRow(props: {
                 autoCorrect={false}
                 keyboardType="url"
                 placeholder="192.168.1.100:8080"
+                editable={!props.connectionReadOnly}
                 value={url}
                 onChangeText={setUrl}
               />
@@ -266,7 +268,7 @@ export function ConnectionEnvironmentRow(props: {
                 accessibilityLabel={gt`Reconnect server`}
                 icon="arrow.clockwise"
                 variant="tonal"
-                disabled={!enabled}
+                disabled={props.connectionReadOnly || !enabled}
                 onPress={() => props.onReconnect(props.environment.environmentId)}
               />
               <IconButton
@@ -298,9 +300,9 @@ export function ConnectionEnvironmentRow(props: {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={gt`Reconnect server`}
-                accessibilityState={{ disabled: !enabled }}
+                accessibilityState={{ disabled: props.connectionReadOnly || !enabled }}
                 className="h-[42px] w-[42px] items-center justify-center rounded-[14px] border border-input-border bg-input active:opacity-70 disabled:opacity-40"
-                disabled={!enabled}
+                disabled={props.connectionReadOnly || !enabled}
                 onPress={() => props.onReconnect(props.environment.environmentId)}
               >
                 <SymbolView
