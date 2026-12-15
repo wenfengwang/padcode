@@ -329,7 +329,7 @@ function attachmentOf(
     (candidate): candidate is ImageContextRecord | FileContextRecord =>
       "attachmentId" in candidate && candidate.attachmentId === ref.id,
   );
-  if (chatAttachmentKind(attachment.mediaType) === "image") {
+  if ((record?.kind ?? chatAttachmentKind(attachment.mediaType)) === "image") {
     const source = record?.kind === "image" ? record.source : undefined;
     return {
       type: "image",
