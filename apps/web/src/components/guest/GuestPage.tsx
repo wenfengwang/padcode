@@ -35,7 +35,6 @@ import {
   usePaddockThreadTimeline,
 } from "~/state/paddockThread";
 import { ComposerControl, ComposerControlIcon } from "../chat/ComposerControl";
-import type { ExpandedImagePreview } from "../chat/ExpandedImagePreview";
 import { GuestMessageAttachments } from "../chat/GuestMessageAttachments";
 import { PierreEntryIcon } from "../chat/PierreEntryIcon";
 import { GuestMessageName, guestBubbleClassName } from "../chat/guestMessageStyle";
@@ -44,6 +43,7 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getDisplayModelName, getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import type { TimelineRow } from "../chat/timelineRowContext";
 import { GuestHtmlRender } from "./GuestHtmlRender";
+import { openGuestImage, openInNewTab, saveHeldBytes } from "./guestMediaOpen";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { formatGuestExpiry, guestAttachmentUrl, guestFilesProblem } from "./guestStream.logic";
@@ -320,9 +320,9 @@ function GuestThread({ share }: { readonly share: GuestShare }) {
     document.title = title;
   }, [title]);
   const attachmentUrlById = timeline?.attachmentUrlById;
-  const openFile = useStableCallback((file: { readonly id: string }) => {
+  const openFile = useStableCallback((file: { readonly id: string; readonly name: string }) => {
     const url = attachmentUrlById?.get(file.id);
-    if (url) openInNewTab(url);
+    if (url) void saveHeldBytes(url, file.name).catch(() => undefined);
   });
   const renderHtmlRender = useStableCallback(
     (row: Extract<TimelineRow, { kind: "html-render" }>) => (
@@ -342,7 +342,7 @@ function GuestThread({ share }: { readonly share: GuestShare }) {
       <ReadOnlyThreadTimeline
         // No ":" so the timeline finds no environment thread behind the key.
         threadKey={`guest-${share.sessionId}`}
-        onImageExpand={openExpandedImage}
+        onImageExpand={openGuestImage}
         onFileOpen={openFile}
         renderHtmlRender={renderHtmlRender}
         renderFooter={() =>
@@ -385,13 +385,6 @@ function ExpiryLabel({ expiresAt }: { readonly expiresAt: string }) {
 
 const BUBBLE =
   "flex min-w-0 max-w-[80%] flex-col gap-2 rounded-2xl p-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]";
-
-const openInNewTab = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
-/** Guests have no image viewer; the browser shows the picture in its own tab. */
-const openExpandedImage = (preview: ExpandedImagePreview) => {
-  const src = preview.images[preview.index]?.src;
-  if (src) openInNewTab(src);
-};
 
 /** A guest message the owner has not sent yet, or chose not to send. */
 function UnplacedGuestMessage({

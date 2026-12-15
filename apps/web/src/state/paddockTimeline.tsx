@@ -172,7 +172,10 @@ function useAttachmentUrls(refs: ReadonlyArray<PaddockAttachmentRef>): ReadonlyM
   const created = useRef(new Set<string>());
   const urls = loaded.sessionId === sessionId ? loaded.urls : NO_URLS;
   const images = JSON.stringify(
-    refs.filter((ref) => ref.mediaType.toLowerCase().startsWith("image/")),
+    refs.filter((ref) => {
+      const type = ref.mediaType.toLowerCase();
+      return type.startsWith("image/") && !type.startsWith("image/svg+xml");
+    }),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads each new image attachment from Paddock once into an object URL for the message previews
   useEffect(() => {
