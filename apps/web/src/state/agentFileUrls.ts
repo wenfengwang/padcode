@@ -10,6 +10,7 @@ import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-react";
@@ -93,6 +94,12 @@ export async function readAgentFileBlob(
   }
 }
 
+/** An SVG is shown from a data: URL, whose origin is opaque wherever it is opened. */
+export async function agentFileDisplayUrl(blob: Blob): Promise<string> {
+  if (blob.type !== "image/svg+xml") return URL.createObjectURL(blob);
+  return `data:image/svg+xml;base64,${Base64.encode(new Uint8Array(await blob.arrayBuffer()))}`;
+}
+
 /** Reads one attachment of a session's input (`session.readAttachment`). */
 export async function readSessionAttachmentBlob(
   sessionId: string,
@@ -155,9 +162,9 @@ export const agentFileUrlAtom = Atom.family((key: string) => {
           waiting = true;
         }),
       ),
-      Effect.flatMap((blob) =>
+      Effect.flatMap((blob) => Effect.promise(() => agentFileDisplayUrl(blob))),
+      Effect.flatMap((url) =>
         Effect.map(Clock.currentTimeMillis, (now): AgentFileUrl => {
-          const url = URL.createObjectURL(blob);
           get.addFinalizer(() => URL.revokeObjectURL(url));
           return { url, expiresAt: now + BLOB_URL_LIFETIME_MS };
         }),
@@ -204,8 +211,7 @@ function settledUrl(
 
 const mintedUrls = new Map<string, string>();
 
-function mintBlobUrl(key: string, blob: Blob): string {
-  const url = URL.createObjectURL(blob);
+function mintBlobUrl(key: string, url: string): string {
   const previous = mintedUrls.get(key);
   mintedUrls.set(key, url);
   if (previous !== undefined) {
@@ -232,7 +238,7 @@ export async function refreshAgentFileUrl(
   if (first !== undefined) return settledUrl(agentFileUrlAtom(first));
   return mintBlobUrl(
     JSON.stringify([environmentId, path, purpose]),
-    await readAgentFileBlob(environmentId, path),
+    await agentFileDisplayUrl(await readAgentFileBlob(environmentId, path)),
   );
 }
 
@@ -246,7 +252,9 @@ export async function sessionAttachmentUrl(
 ): Promise<string> {
   return mintBlobUrl(
     JSON.stringify([sessionId, attachmentId, purpose]),
-    await readSessionAttachmentBlob(sessionId, attachmentId, name, mimeType),
+    await agentFileDisplayUrl(
+      await readSessionAttachmentBlob(sessionId, attachmentId, name, mimeType),
+    ),
   );
 }
 

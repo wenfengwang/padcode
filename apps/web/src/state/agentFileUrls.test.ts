@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   agentFileResourcePath,
   agentFileUrlAtom,
+  agentFileDisplayUrl,
   agentFileUrlKey,
   readAgentFileBlob,
   readSessionAttachmentBlob,
@@ -124,6 +125,16 @@ describe("readSessionAttachmentBlob", () => {
   });
 });
 
+describe("agentFileDisplayUrl", () => {
+  it("shows an SVG from a data: URL so opening it never runs it at the app's origin", async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+    const url = await agentFileDisplayUrl(new Blob([svg], { type: "image/svg+xml" }));
+    expect(url.startsWith("data:image/svg+xml;base64,")).toBe(true);
+    expect(await (await fetch(url)).text()).toBe(svg);
+    expect(await agentFileDisplayUrl(new Blob(["png"], { type: "image/png" }))).toMatch(/^blob:/);
+  });
+});
+
 describe("agentFileUrlAtom", () => {
   it("waits while the sandbox sleeps and reads once the user acts on the agent", async () => {
     calls.file = new Uint8Array([1, 2, 3]);
@@ -147,6 +158,23 @@ describe("agentFileUrlAtom", () => {
       agentId: "agt_sleeping",
       path: "/home/user/workspace/a.png",
     });
+    unmount();
+  });
+
+  it("serves a workspace SVG preview as a data: URL", async () => {
+    calls.file = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
+    const atom = agentFileUrlAtom(
+      agentFileUrlKey(
+        agentId,
+        { _tag: "draft-workspace-file", cwd: "/home/user/workspace", path: "logo.svg" },
+        null,
+      ),
+    );
+    sandboxActivity.userAction(agentId);
+    const unmount = appAtomRegistry.mount(atom);
+    await vi.waitFor(() => expect(appAtomRegistry.get(atom)._tag).toBe("Success"));
+    const result = appAtomRegistry.get(atom);
+    expect(result._tag === "Success" && result.value.url).toMatch(/^data:image\/svg\+xml;base64,/);
     unmount();
   });
 });
