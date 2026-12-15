@@ -6,11 +6,9 @@ import {
 } from "@t3tools/client-runtime/agents/capabilities";
 import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
 import {
-  type AgentModelCatalog,
   agentSessionProvider,
   createAgentModelCatalog,
 } from "@t3tools/client-runtime/agents/models";
-import type { PaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 import type { Harness, LiveFacts } from "@paddockai/client";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -76,13 +74,9 @@ export const fetchAgentToken = agentAccess.tokenCallback({
   isNotFound: (cause) => toPadcodeApiError(cause).status === 404,
 });
 
-const NO_SESSION_CATALOG = Atom.make(
-  AsyncResult.initial<AgentModelCatalog, PaddockSessionError>(),
-).pipe(Atom.withLabel("web-agent-models:no-session-catalog"));
-
 /**
  * The provider a thread or draft on the agent picks its model from: its harness in the agent's
- * catalog, with what the session runs now on top. `known` once the catalog is read or failed.
+ * catalog, with what the session runs now on top. `known` once the catalog is read.
  */
 export function useAgentSessionProviders(
   agentId: EnvironmentId,
@@ -93,13 +87,10 @@ export function useAgentSessionProviders(
   },
 ): { readonly providers: ReadonlyArray<ServerProvider>; readonly known: boolean } {
   const isAgent = useAtomValue(isAgentAtom(agentId));
-  const catalog = useAtomValue(
-    isAgent ? agentSessionCatalogAtom(agentId, session.harness) : NO_SESSION_CATALOG,
-  );
-  if (AsyncResult.isSuccess(catalog)) {
-    return { providers: [agentSessionProvider(catalog.value, session, m)], known: true };
-  }
-  return { providers: [], known: AsyncResult.isFailure(catalog) };
+  const catalog = useAtomValue(agentSessionCatalogAtom(isAgent ? agentId : null, session.harness));
+  return AsyncResult.isSuccess(catalog)
+    ? { providers: [agentSessionProvider(catalog.value, session, m)], known: true }
+    : { providers: [], known: false };
 }
 
 /** Whether a Padcode feature is on for the agent; off for anything that is not an agent. */
