@@ -19,7 +19,7 @@ import { createContext, type ReactNode, use, useLayoutEffect, useRef } from "rea
 import { m } from "../i18n/messages";
 import { publishPaddockChildShells } from "./paddockChildThreadAtoms";
 import { paddockQuestionTimes } from "./paddockSessions";
-import { usePaddockAskingThreads } from "./paddockTimeline";
+import { usePaddockAskingThreads } from "@t3tools/client-runtime/paddock-timeline-sources";
 
 const NO_DRAFT: Record<string, PendingUserInputDraftAnswer> = {};
 
