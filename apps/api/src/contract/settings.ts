@@ -37,6 +37,17 @@ const IdleCompactionMode = Schema.Literals(["onReturn", "beforeCacheExpires", "o
 
 const BoundedString = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256));
 
+const TokenPrice = Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0));
+
+/** A user's own price for a model, in USD per million tokens; omitted cache rates use the input rate. */
+export const UsageModelPriceOverride = Schema.Struct({
+  inputCostPerMillionTokens: TokenPrice,
+  outputCostPerMillionTokens: TokenPrice,
+  cacheReadCostPerMillionTokens: Schema.optionalKey(TokenPrice),
+  cacheWriteCostPerMillionTokens: Schema.optionalKey(TokenPrice),
+});
+export type UsageModelPriceOverride = typeof UsageModelPriceOverride.Type;
+
 /**
  * A keybinding rule. `command` is an open string: the client owns the command list, so a newer
  * client can store a command an older server does not know.
@@ -150,6 +161,11 @@ export const Settings = Schema.Struct({
   githubStarPromptDismissed: defaulted(Schema.Boolean, false),
 
   keybindings: defaulted(Schema.Array(KeybindingRule).check(Schema.isMaxLength(256)), []),
+
+  /** The user's prices by model id, in place of the automatic price; a mapped model takes its target's. */
+  usagePriceOverrides: defaulted(Schema.Record(BoundedString, UsageModelPriceOverride), {}),
+  /** A model id as the harness reports it → the model id its usage is counted and priced as. */
+  usageModelAliases: defaulted(Schema.Record(BoundedString, BoundedString), {}),
 });
 export type Settings = typeof Settings.Type;
 

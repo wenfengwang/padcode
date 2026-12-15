@@ -122,12 +122,21 @@ describe("user data", () => {
         assert.deepStrictEqual(initial.body, DEFAULTS);
 
         const keybindings = [{ key: "mod+k", command: "commandPalette.toggle" }];
+        const usagePriceOverrides = {
+          "claude-sonnet-4-5": { inputCostPerMillionTokens: 3, outputCostPerMillionTokens: 15 },
+        };
         const patched = yield* call("PATCH", "/settings", headers, {
           chatWidth: "wide",
           keybindings,
+          usagePriceOverrides,
         });
         assert.strictEqual(patched.status, 200);
-        assert.deepStrictEqual(patched.body, { ...DEFAULTS, chatWidth: "wide", keybindings });
+        assert.deepStrictEqual(patched.body, {
+          ...DEFAULTS,
+          chatWidth: "wide",
+          keybindings,
+          usagePriceOverrides,
+        });
 
         const reset = yield* call("PATCH", "/settings", headers, {
           chatWidth: DEFAULTS.chatWidth,
@@ -136,6 +145,7 @@ describe("user data", () => {
         assert.deepStrictEqual(reset.body, {
           ...DEFAULTS,
           keybindings,
+          usagePriceOverrides,
           sidebarAutoSettleAfterDays: null,
         });
         assert.deepStrictEqual((yield* call("GET", "/settings", headers)).body, reset.body);
@@ -148,6 +158,12 @@ describe("user data", () => {
           { chatWidth: null },
           { keybindings: [{ key: "a", command: "b", extra: "x" }] },
           { hiddenThreadTags: Array.from({ length: 10_000 }, (_, i) => `tag-${i}`) },
+          {
+            usagePriceOverrides: {
+              m: { inputCostPerMillionTokens: -1, outputCostPerMillionTokens: 1 },
+            },
+          },
+          { usageModelAliases: { m: "" } },
         ]) {
           const refused = yield* call("PATCH", "/settings", headers, body);
           assert.strictEqual(refused.status, 400);
