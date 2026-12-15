@@ -12,7 +12,8 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 import { createContext, use, useEffect, useState } from "react";
 
-import { saveUrl } from "../lib/saveFile";
+import { archiveBytesUrl } from "../components/files/archiveImageUrl";
+import { saveBlob } from "../lib/saveFile";
 import { m } from "../i18n/messages";
 import { signAgentFileUrl, signGitHubMediaUrl } from "../padcodeApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -23,59 +24,60 @@ import { sandboxActivity } from "./sandboxActivity";
 const MAX_BYTES = 256 * 1024 * 1024;
 const KEPT_MAX_BYTES = 64 * 1024 * 1024;
 
-async function blobOf(type: string, chunks: AsyncIterable<Uint8Array>): Promise<Blob> {
-  const parts: Uint8Array<ArrayBuffer>[] = [];
-  for await (const chunk of chunks) parts.push(chunk as Uint8Array<ArrayBuffer>);
-  return new Blob(parts, { type });
-}
-
-const HOLDS_NOTHING = () => {};
-
-/** SVG is served as a data: URL, whose origin is opaque wherever it is opened; the rest as Blob URLs. */
-async function served(blob: Blob): Promise<PaddockStoredFile> {
-  if (blob.type !== "image/svg+xml") {
-    const url = URL.createObjectURL(blob);
-    return { url, free: () => URL.revokeObjectURL(url) };
+async function bytesOf(chunks: AsyncIterable<Uint8Array>): Promise<Uint8Array<ArrayBuffer>> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of chunks) {
+    parts.push(chunk);
+    size += chunk.length;
   }
-  const url = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-  return { url, free: HOLDS_NOTHING };
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.length;
+  }
+  return bytes;
 }
 
-/** Blob URLs; kept attachments stay in this tab's memory, oldest dropped past a byte budget. */
+function served(bytes: Uint8Array<ArrayBuffer>, mimeType: string): PaddockStoredFile {
+  const url = archiveBytesUrl(bytes, mimeType);
+  return { url, free: () => URL.revokeObjectURL(url) };
+}
+
+/** Kept attachments stay in this tab's memory, oldest dropped past a byte budget. */
 function createBlobStore(): PaddockResourceStore {
-  const kept = new Map<string, Blob>();
+  const kept = new Map<
+    string,
+    { readonly bytes: Uint8Array<ArrayBuffer>; readonly type: string }
+  >();
   let keptBytes = 0;
   const drop = (key: string) => {
-    const blob = kept.get(key);
-    if (blob === undefined) return;
+    const file = kept.get(key);
+    if (file === undefined) return;
     kept.delete(key);
-    keptBytes -= blob.size;
+    keptBytes -= file.bytes.length;
   };
   return {
-    write: async (file, chunks) => served(await blobOf(file.mimeType, chunks)),
+    write: async (file, chunks) => served(await bytesOf(chunks), file.mimeType),
     kept: async (key) => {
-      const blob = kept.get(key);
-      if (blob === undefined) return null;
+      const file = kept.get(key);
+      if (file === undefined) return null;
       kept.delete(key);
-      kept.set(key, blob);
-      return served(blob);
+      kept.set(key, file);
+      return served(file.bytes, file.type);
     },
     keep: async (key, file, chunks) => {
-      const blob = await blobOf(file.mimeType, chunks);
+      const bytes = await bytesOf(chunks);
       drop(key);
-      if (blob.size > KEPT_MAX_BYTES) return served(blob);
-      kept.set(key, blob);
-      keptBytes += blob.size;
+      if (bytes.length > KEPT_MAX_BYTES) return served(bytes, file.mimeType);
+      kept.set(key, { bytes, type: file.mimeType });
+      keptBytes += bytes.length;
       for (const oldest of kept.keys()) {
         if (keptBytes <= KEPT_MAX_BYTES || oldest === key) break;
         drop(oldest);
       }
-      return served(blob);
+      return served(bytes, file.mimeType);
     },
   };
 }
@@ -187,10 +189,5 @@ export async function downloadPaddockResource(
   resource: PaddockResource,
   name: string,
 ): Promise<void> {
-  const lease = await paddockResourceUrls.open(environmentId, resource);
-  try {
-    await saveUrl(lease.url, name);
-  } finally {
-    lease.release();
-  }
+  saveBlob(await readPaddockResourceBlob(environmentId, resource), name);
 }
