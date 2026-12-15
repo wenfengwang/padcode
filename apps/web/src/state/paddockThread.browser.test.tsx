@@ -1,7 +1,14 @@
 import type { PaddockClient, SessionSnapshot } from "@paddockai/client";
 import { PaddockProvider } from "@paddockai/react";
 import { EnvironmentId } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
+
+const access = vi.hoisted(() => ({ atom: null as unknown }));
+vi.mock(import("./agents"), async (original) => ({
+  ...(await original()),
+  agentAccessAtom: (() => access.atom) as never,
+}));
 
 import "~/index.css";
 
@@ -75,6 +82,7 @@ function ThreadProbe() {
   return (
     <>
       <p>{thread?.shell.title}</p>
+      {thread?.canStop ? <p>Can stop</p> : null}
       {thread?.backgroundTasks.map((task) => (
         <p key={task.taskId}>Running {task.description}</p>
       ))}
@@ -82,13 +90,19 @@ function ThreadProbe() {
   );
 }
 
-function renderThread(watches: Watch[], opened: SessionSnapshot = snapshot) {
+function renderThread(
+  watches: Watch[],
+  opened: SessionSnapshot = snapshot,
+  threadId: string = sessionId,
+  canOperateThreads = true,
+) {
+  access.atom = Atom.make({ canOperateThreads });
   const fake = fakeClient(watches, opened);
   return {
     watch: fake.watch,
     screen: render(
       <PaddockProvider client={fake.client}>
-        <PaddockThreadScope environmentId={environmentId} threadId={sessionId} missing={null}>
+        <PaddockThreadScope environmentId={environmentId} threadId={threadId} missing={null}>
           <ThreadProbe />
         </PaddockThreadScope>
       </PaddockProvider>,
@@ -132,3 +146,50 @@ it("counts a task a subagent started as the thread's background work", async () 
   await using screen = await renderThread(["open"], { ...snapshot, tasks: [task] } as never).screen;
   await expect.element(screen.getByText("Running sleep 240")).toBeVisible();
 });
+
+const childThread = (kind: string) => ({
+  id: "a8cb",
+  generation: 1,
+  kind,
+  parentThreadId: "main",
+  spawnedBy: null,
+  agentType: null,
+  description: "BG sleeper",
+  prompt: "Run sleep 120",
+  background: true,
+  harnessSessionId: null,
+  state: "running",
+  reason: null,
+  startedAt: { occurredAt: stamp, recordedAt: stamp },
+  endedAt: null,
+  openTurnId: "trn_child",
+  model: null,
+  usage: null,
+  totalTokens: null,
+  phases: null,
+  phase: null,
+  result: null,
+  error: null,
+  plan: null,
+  position: "0002",
+});
+
+it.each([
+  { kind: "subagent", canOperateThreads: true, stoppable: true },
+  { kind: "workflow_agent", canOperateThreads: true, stoppable: false },
+  { kind: "subagent", canOperateThreads: false, stoppable: false },
+])(
+  "lets a child thread view stop it only as its Stop allows ($kind, access $canOperateThreads)",
+  async ({ kind, canOperateThreads, stoppable }) => {
+    const opened = { ...snapshot, threads: [childThread(kind)] } as never;
+    await using screen = await renderThread(
+      ["open"],
+      opened,
+      `${sessionId}~a8cb`,
+      canOperateThreads,
+    ).screen;
+    await expect.element(screen.getByText("BG sleeper")).toBeVisible();
+    if (stoppable) await expect.element(screen.getByText("Can stop")).toBeVisible();
+    else expect(screen.getByText("Can stop").elements()).toHaveLength(0);
+  },
+);
