@@ -60,8 +60,8 @@ import { appAtomRegistry } from "./state/atom-registry";
 import { openRecentPaddockSession } from "./state/paddockRecentSessions";
 import { parseActiveThreadPath } from "./features/keyboard/hardwareKeyboardCommands";
 import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-drafts";
-import { environmentThreadShells, threadEnvironment } from "./state/threads";
-import { environmentShell, shellCachesReadAtom } from "./state/shell";
+import { agentSessionsAtom } from "./state/paddockSessions";
+import { shellCachesReadAtom } from "./state/shell";
 import { OverlayPortalHost } from "./components/ui/OverlayPortal";
 import { shouldHandleAppLink, restoreDraftLinkState } from "./lib/appLinking";
 import { hasCloudPublicConfig } from "./features/cloud/publicConfig";
@@ -204,10 +204,7 @@ const appServiceDisposers = [
   installUiRuntimeMemoryWarningGc(),
   subscribeComposerDraftModelReconciliation({
     registry: appAtomRegistry,
-    threadShellAtom: environmentThreadShells.threadShellAtom,
-    threadRefsAtom: environmentThreadShells.threadRefsAtom,
-    shellStateAtom: environmentShell.stateAtom,
-    pendingThreadIdsAtom: threadEnvironment.pendingThreadIdsAtom,
+    sessionsAtom: agentSessionsAtom,
   }),
   installAppearanceRuntime(),
   installSubscriptionUsageRefresh(),

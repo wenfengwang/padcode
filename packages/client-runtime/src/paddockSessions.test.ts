@@ -1,6 +1,7 @@
 import type { PaddockClient, Session } from "@paddockai/client";
 import * as DateTime from "effect/DateTime";
 import { AtomRegistry } from "effect/reactivity";
+import { ProviderInstanceId } from "@t3tools/contracts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -10,6 +11,7 @@ import {
   paddockBackgroundWork,
   paddockModelIsDefault,
   paddockQuestionAskedAt,
+  paddockSessionTakesModel,
   paddockShellSnapshot,
   paddockThreadShell,
   sessionMetadataPatch,
@@ -500,5 +502,45 @@ describe("sessionsRetryDelayMs", () => {
     expect([0, 1, 2, 5, 6, 10].map(sessionsRetryDelayMs)).toEqual([
       1_000, 2_000, 4_000, 32_000, 60_000, 60_000,
     ]);
+  });
+});
+
+describe("paddockSessionTakesModel", () => {
+  const pick = {
+    instanceId: ProviderInstanceId.make("claude-code"),
+    model: "claude-sonnet-5",
+    options: [{ id: "effort", value: "high" }],
+  };
+  const configured = (config: Partial<Session["config"]>) =>
+    session({ config: { ...session().config, ...config } });
+
+  it("holds once the session's config has the pick's model and effort", () => {
+    expect(
+      paddockSessionTakesModel(configured({ model: "claude-sonnet-5", effort: "high" }), pick),
+    ).toBe(true);
+    expect(paddockSessionTakesModel(configured({ model: "claude-sonnet-5" }), pick)).toBe(false);
+    expect(paddockSessionTakesModel(configured({ effort: "high" }), pick)).toBe(false);
+  });
+
+  it("reads the config, not the model the harness reports", () => {
+    const shell = paddockThreadShell(configured({ model: "claude-opus-5-5" }), undefined, {
+      model: "claude-sonnet-5",
+    });
+    expect(shell.modelSelection.model).toBe("claude-sonnet-5");
+    expect(
+      paddockSessionTakesModel(configured({ model: "claude-opus-5-5" }), {
+        instanceId: pick.instanceId,
+        model: "claude-sonnet-5",
+      }),
+    ).toBe(false);
+  });
+
+  it("matches a pick of the harness default on a session with no model set", () => {
+    expect(
+      paddockSessionTakesModel(session(), {
+        instanceId: ProviderInstanceId.make("claude-code"),
+        model: "claude-code",
+      }),
+    ).toBe(true);
   });
 });

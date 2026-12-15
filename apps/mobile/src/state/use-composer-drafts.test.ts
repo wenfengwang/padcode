@@ -1,20 +1,7 @@
-import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
+import type { Session } from "@paddockai/client";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { createEnvironmentThreadShellAtoms } from "@t3tools/client-runtime/state/threads";
-import {
-  applyShellStreamEvent,
-  createEnvironmentSnapshotAtom,
-  EMPTY_SHELL_STATE,
-  type EnvironmentShellState,
-  type EnvironmentShellStatus,
-} from "@t3tools/client-runtime/state/shell";
-import {
-  v2ShellSnapshot,
-  v2ThreadShell,
-} from "../../../../packages/client-runtime/src/state/orchestrationV2TestFixtures";
-import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import {
   CommandId,
@@ -25,8 +12,6 @@ import {
   ProviderInstanceId,
   RuntimeRequestId,
   ThreadId,
-  type OrchestrationV2ThreadShell,
-  type OrchestrationV2ShellSnapshot,
   type ModelSelection,
 } from "@t3tools/contracts";
 import { onTestFinished, vi } from "vite-plus/test";
@@ -347,11 +332,48 @@ function contextDraft(start: number, count: number): ComposerDraft {
   };
 }
 
-function modelReconciliationHarness(
-  environmentId: EnvironmentId,
-  threadId: ThreadId,
-  initialStatus: EnvironmentShellStatus = "live",
-) {
+const PADDOCK_HARNESS = ProviderInstanceId.make("claude-code");
+
+function paddockSession(threadId: ThreadId, config: Partial<Session["config"]>): Session {
+  return {
+    id: threadId,
+    agentId: "agt_reconcile",
+    externalId: null,
+    harness: PADDOCK_HARNESS,
+    cwd: null,
+    metadata: {},
+    config: {
+      model: null,
+      smallModel: null,
+      effort: null,
+      speed: null,
+      permissionMode: null,
+      rules: null,
+      env: {},
+      mcpServers: [],
+      plugins: [],
+      marketplaces: [],
+      skills: [],
+      askUserTimeout: null,
+      ...config,
+    },
+    createdAt: "2026-12-15T10:00:00.000Z",
+    deleted: false,
+    summary: {
+      running: false,
+      lastTurn: null,
+      queued: 0,
+      pendingQuestions: [],
+      background: { threads: [], tasks: [] },
+      turns: 0,
+      turnsDurationMs: 0,
+      lastActivityAt: "2026-12-15T10:00:00.000Z",
+    },
+  };
+}
+
+/** One agent whose session list holds the thread, with the config `configure` gives it. */
+function modelReconciliationHarness(environmentId: EnvironmentId, threadId: ThreadId) {
   const tasks: Array<() => void> = [];
   const registry = AtomRegistry.make({
     scheduleTask: (task) => {
@@ -363,83 +385,20 @@ function modelReconciliationHarness(
   const flush = () => {
     for (let task = tasks.shift(); task !== undefined; task = tasks.shift()) task();
   };
-  const selectedThreadId = ThreadId.make("another-selected-thread");
-  const initialSnapshot: OrchestrationV2ShellSnapshot = {
-    ...v2ShellSnapshot,
-    threads: [
-      { ...v2ThreadShell, id: threadId },
-      { ...v2ThreadShell, id: selectedThreadId },
-    ],
-  };
-  const shellStateAtom = Atom.make<EnvironmentShellState>({
-    ...EMPTY_SHELL_STATE,
-    snapshot: Option.some(initialSnapshot),
-    status: initialStatus,
-  });
-  const shellResultAtom = Atom.map(shellStateAtom, AsyncResult.success);
-  const snapshotAtom = createEnvironmentSnapshotAtom(() => shellResultAtom)(environmentId);
-  const catalogValueAtom = Atom.make({
-    isReady: true,
-    entries: new Map([
-      [
-        environmentId,
-        {
-          target: new PrimaryConnectionTarget({
-            environmentId,
-            label: "Environment",
-            httpBaseUrl: "https://example.test",
-            wsBaseUrl: "wss://example.test",
-          }),
-          profile: Option.none(),
-          enabled: true,
-        },
-      ],
-    ]),
-  });
-  const noPendingThreadIdsAtom = Atom.make((): ReadonlySet<ThreadId> => new Set());
-  const shells = createEnvironmentThreadShellAtoms({
-    catalogValueAtom,
-    connectionPhaseAtom: () => Atom.make("connected" as const),
-    snapshotAtom: () => snapshotAtom,
-    hiddenThreadTagsAtom: () => Atom.make(null),
-  });
-  const selectedShell = shells.threadShellAtom({ environmentId, threadId: selectedThreadId });
-  onTestFinished(registry.mount(selectedShell));
+  const sessionsAtom = Atom.make<ReadonlyArray<Session> | null>(null);
+  const noSessionsAtom = Atom.make<ReadonlyArray<Session> | null>(null);
   onTestFinished(
     subscribeComposerDraftModelReconciliation({
       registry,
-      threadShellAtom: shells.threadShellAtom,
-      threadRefsAtom: shells.threadRefsAtom,
-      shellStateAtom: () => shellResultAtom,
-      pendingThreadIdsAtom: () => noPendingThreadIdsAtom,
+      sessionsAtom: (id) => (id === environmentId ? sessionsAtom : noSessionsAtom),
     }),
   );
   flush();
   return {
-    flush,
-    setStatus(status: EnvironmentShellStatus) {
-      registry.set(shellStateAtom, { ...registry.get(shellStateAtom), status });
+    configure(config: Partial<Session["config"]>) {
+      registry.set(sessionsAtom, [paddockSession(threadId, config)]);
       flush();
     },
-    update(changes: Partial<OrchestrationV2ThreadShell>, status?: EnvironmentShellStatus) {
-      const state = registry.get(shellStateAtom);
-      const snapshot = Option.getOrThrow(state.snapshot);
-      registry.set(shellStateAtom, {
-        ...state,
-        status: status ?? state.status,
-        snapshot: Option.some(
-          applyShellStreamEvent(snapshot, {
-            kind: "thread.updated",
-            location: "active",
-            sequence: snapshot.snapshotSequence + 1,
-            thread: { ...snapshot.threads[0]!, ...changes },
-          }),
-        ),
-      });
-      flush();
-      expect(registry.get(selectedShell)?.id).toBe(selectedThreadId);
-    },
-    model: () => registry.get(shells.threadShellAtom({ environmentId, threadId }))!.modelSelection,
   };
 }
 
@@ -565,34 +524,38 @@ describe("mobile composer drafts", () => {
     },
   );
 
-  it("retains a pick matching cached state until the live shell confirms it", () => {
+  it("retains a pick until the thread's Paddock session config carries it", () => {
     const environmentId = EnvironmentId.make("environment-1");
     const threadId = ThreadId.make("thread-1");
     const key = `${environmentId}:${threadId}`;
-    const h = modelReconciliationHarness(environmentId, threadId, "cached");
-    const pick = h.model();
+    const pick: ModelSelection = {
+      instanceId: PADDOCK_HARNESS,
+      model: "claude-sonnet-5",
+      options: [{ id: "effort", value: "high" }],
+    };
     updateComposerDraftSettings(key, { modelSelection: pick });
-    h.flush();
     const before = getComposerDraftSnapshot(key);
     expect(before.modelSelection).toEqual(pick);
+    const h = modelReconciliationHarness(environmentId, threadId);
+    expect(getComposerDraftSnapshot(key)).toEqual(before);
 
-    for (const status of ["empty", "synchronizing", "cached"] as const) {
-      h.setStatus(status);
+    for (const config of [
+      {},
+      { model: "claude-opus-5-5", effort: "high" as const },
+      { model: "claude-sonnet-5", effort: "medium" as const },
+    ]) {
+      h.configure(config);
       expect(getComposerDraftSnapshot(key)).toEqual(before);
     }
-    h.update({ modelSelection: { ...pick, model: "remote-model" } }, "live");
-    expect(getComposerDraftSnapshot(key)).toEqual(before);
-    h.update({ modelSelection: pick }, "synchronizing");
-    expect(getComposerDraftSnapshot(key)).toEqual(before);
-    h.setStatus("live");
+    h.configure({ model: "claude-sonnet-5", effort: "high" });
     expect(appAtomRegistry.get(composerDraftsAtom)[key]).toBeUndefined();
   });
 
-  it("releases an inactive thread pick only after its queued model becomes durable", () => {
+  it("lets only the session's own agent release a pick, and keeps the rest of the draft", () => {
     const environmentId = EnvironmentId.make("environment-1");
     const threadId = ThreadId.make("thread-1");
     const key = `${environmentId}:${threadId}`;
-    const pick = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" };
+    const pick: ModelSelection = { instanceId: PADDOCK_HARNESS, model: "claude-sonnet-5" };
     setComposerDraftText(key, "keep this unsent follow-up");
     appendComposerDraftAttachments(
       key,
@@ -619,58 +582,9 @@ describe("mobile composer drafts", () => {
     const remoteBefore = getComposerDraftSnapshot(remoteKey);
     const h = modelReconciliationHarness(environmentId, threadId);
 
-    h.update({ status: "queued" });
-    expect(getComposerDraftSnapshot(key)).toEqual(before);
-    h.update({
-      status: "running",
-      modelSelection: { ...pick, options: [{ id: "fastMode", value: false }] },
-    });
+    h.configure({ model: "claude-sonnet-5" });
     expect(getComposerDraftSnapshot(key)).toEqual({ ...before, modelSelection: undefined });
     expect(getComposerDraftSnapshot(remoteKey)).toEqual(remoteBefore);
-
-    h.update({
-      modelSelection: {
-        instanceId: ProviderInstanceId.make("claudeAgent"),
-        model: "claude-opus-5-5",
-      },
-    });
-    expect(getComposerDraftSnapshot(key).modelSelection ?? h.model()).toEqual(h.model());
-    expect(getComposerDraftSnapshot(key)).toEqual({ ...before, modelSelection: undefined });
-  });
-
-  it("retains an unavailable provider pick through differing durable model updates", () => {
-    const environmentId = EnvironmentId.make("environment-1");
-    const threadId = ThreadId.make("thread-1");
-    const key = `${environmentId}:${threadId}`;
-    const pick: ModelSelection = {
-      instanceId: ProviderInstanceId.make("codex-secondary"),
-      model: "gpt-5.5",
-      options: [
-        { id: "reasoningEffort", value: "high" },
-        { id: "fastMode", value: true },
-      ],
-    };
-    updateComposerDraftSettings(key, { modelSelection: pick });
-    const before = getComposerDraftSnapshot(key);
-    const h = modelReconciliationHarness(environmentId, threadId);
-    expect(getComposerDraftSnapshot(key)).toEqual(before);
-    for (const modelSelection of [
-      { ...pick, instanceId: ProviderInstanceId.make("codex") },
-      { ...pick, model: "gpt-5.4" },
-      { ...pick, options: [{ id: "reasoningEffort", value: "high" }] },
-      {
-        ...pick,
-        options: [
-          { id: "reasoningEffort", value: "low" },
-          { id: "fastMode", value: true },
-        ],
-      },
-    ]) {
-      h.update({ modelSelection });
-      expect(getComposerDraftSnapshot(key)).toEqual(before);
-    }
-    h.update({ modelSelection: { ...pick, options: pick.options!.toReversed() } });
-    expect(appAtomRegistry.get(composerDraftsAtom)[key]).toBeUndefined();
   });
 
   it("drops chips and records for attachments a replace no longer keeps", () => {
