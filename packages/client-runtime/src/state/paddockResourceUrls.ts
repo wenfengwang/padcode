@@ -104,8 +104,8 @@ export interface SignedResourceUrl {
 }
 
 /**
- * The Padcode API's signing: a URL of an agent file (an HTML page's also reads its folder), and a
- * URL that fetches GitHub media with the user's GitHub connection.
+ * The Padcode API's signing: a URL that reads one agent file, and a URL that fetches GitHub media
+ * with the user's GitHub connection.
  */
 export interface PaddockResourceSigner {
   readonly file: (
@@ -119,8 +119,8 @@ export interface PaddockResourceSigner {
 }
 
 /**
- * An element that loads an agent file by itself (a page with relative links, media that seeks,
- * long text read as it arrives) asks for a signed URL; the API decides what else it reads.
+ * An element that loads an agent file by itself (a page, media that seeks, long text read as it
+ * arrives) asks for a signed URL, which reads that one file.
  */
 export interface PaddockSigning {
   readonly signed: true;
