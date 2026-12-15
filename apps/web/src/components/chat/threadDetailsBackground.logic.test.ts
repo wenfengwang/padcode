@@ -109,10 +109,14 @@ describe("deriveThreadBackground", () => {
       childThreadId: "child-late",
     });
     expect(background.shells).toEqual([
-      expect.objectContaining({ id: "shell", taskId: "task-shell", label: "Wait two minutes" }),
+      expect.objectContaining({
+        id: "shell",
+        taskId: "task-shell",
+        description: "Wait two minutes",
+      }),
     ]);
     expect(background.monitors).toEqual([
-      expect.objectContaining({ id: "monitor", label: "tail -f log", command: "tail -f log" }),
+      expect.objectContaining({ id: "monitor", description: null, command: "tail -f log" }),
     ]);
     expect(background.completed.map((row) => row.id)).toEqual(["exited", "done"]);
     expect(background.completed[0]).toMatchObject({ kind: "shell", exitCode: 2 });
@@ -179,7 +183,7 @@ describe("deriveThreadBackground", () => {
         id: "old",
         itemId: "old",
         taskId: "task-old",
-        label: "Watch CI",
+        description: "Watch CI",
         startedAt: null,
       }),
     ]);
@@ -226,10 +230,10 @@ describe("deriveThreadBackground", () => {
 
     expect(background.shells).toEqual([
       expect.objectContaining({
-        kind: "shell",
+        kind: "other",
         id: "task-build",
         taskId: "task-build",
-        label: "Build the app",
+        description: "Build the app",
         status: "running",
       }),
     ]);

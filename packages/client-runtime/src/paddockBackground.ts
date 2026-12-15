@@ -1,4 +1,5 @@
 import type { Task, TaskOutput, Thread } from "@paddockai/client";
+import type { useSession } from "@paddockai/react";
 import {
   isOrchestrationV2WorkActive,
   type OrchestrationV2PendingBackgroundTask,
@@ -9,7 +10,13 @@ import {
 import * as DateTime from "effect/DateTime";
 
 import { paddockChildThreadId } from "./paddockChildThreadRef.ts";
-import { paddockTaskStatus, paddockThreadStatus, stampTime } from "./paddockTimeline.ts";
+import { paddockMainChildThreads } from "./paddockChildThreads.ts";
+import {
+  BACKGROUND_TASK_KIND,
+  paddockTaskStatus,
+  paddockThreadStatus,
+  stampTime,
+} from "./paddockTimeline.ts";
 import { promptTitle } from "./state/subagentRuntime.ts";
 
 export interface BackgroundTiming {
@@ -35,12 +42,12 @@ export interface BackgroundWorkflowRow extends BackgroundTiming {
 }
 
 export interface BackgroundTaskRow extends BackgroundTiming {
-  readonly kind: "shell" | "monitor";
+  readonly kind: Task["kind"];
   /** The command item's id, or the task's id when only the roster knows it. */
   readonly id: string;
   readonly itemId: TurnItemId | null;
   readonly taskId: string;
-  readonly label: string;
+  readonly description: string | null;
   readonly command: string | null;
   readonly exitCode: number | null;
   /** The end of what the task wrote, where its harness reports it. */
@@ -66,8 +73,10 @@ export function groupThreadBackground(rows: ReadonlyArray<BackgroundRow>): Threa
     running.filter((row): row is Extract<BackgroundRow, { kind: Kind }> => row.kind === kind);
   return {
     agents: of("agent"),
-    shells: of("shell"),
-    monitors: of("monitor"),
+    shells: running.filter(
+      (row): row is BackgroundTaskRow => row.kind === "shell" || row.kind === "other",
+    ),
+    monitors: running.filter((row): row is BackgroundTaskRow => row.kind === "monitor"),
     workflows: of("workflow"),
     completed: rows
       .filter((row) => !isOrchestrationV2WorkActive(row.status))
@@ -111,11 +120,11 @@ export function derivePaddockThreadBackground(
   }));
   for (const task of tasks) {
     rows.push({
-      kind: task.kind === "monitor" ? "monitor" : "shell",
+      kind: task.kind,
       id: task.id,
       itemId: null,
       taskId: task.id,
-      label: task.description?.trim() || task.command || task.id,
+      description: task.description?.trim() || null,
       command: task.command,
       exitCode: task.exitCode,
       output: task.output,
@@ -128,12 +137,21 @@ export function derivePaddockThreadBackground(
 }
 
 /**
- * What runs of a Paddock session's background, as the pending work a thread's status line and
- * Background work sheet list. A subagent's task id is its thread's id in the session.
+ * What a Paddock session's thread runs in the background, as the pending work its status line,
+ * banner and Background work sheet list: the background subagents among the session's main child
+ * threads given, and the running tasks given. A subagent's task id is its thread's id in the
+ * session.
  */
 export function paddockPendingBackgroundWork(
-  background: ThreadBackground,
+  sessionId: string,
+  threads: Iterable<Thread>,
+  tasks: ReadonlyArray<Task>,
 ): ReadonlyArray<OrchestrationV2PendingBackgroundTask> {
+  const background = derivePaddockThreadBackground(
+    sessionId,
+    paddockMainChildThreads(threads).filter((thread) => thread.background !== false),
+    tasks,
+  );
   return [
     ...background.agents.map((row): OrchestrationV2PendingBackgroundTask => ({
       taskId: row.id,
@@ -142,25 +160,25 @@ export function paddockPendingBackgroundWork(
       ...(row.childThreadId === null ? {} : { childThreadId: row.childThreadId }),
     })),
     ...[...background.shells, ...background.monitors].map(
-      (row): OrchestrationV2PendingBackgroundTask => ({
-        taskId: row.taskId,
-        kind: row.kind === "monitor" ? "monitor" : "command",
-        description: row.label,
-        ...(row.command === null ? {} : { command: row.command }),
-      }),
+      (row): OrchestrationV2PendingBackgroundTask => {
+        const description = row.description ?? row.command;
+        return {
+          taskId: row.taskId,
+          kind: BACKGROUND_TASK_KIND[row.kind],
+          ...(description ? { description } : {}),
+          ...(row.command === null ? {} : { command: row.command }),
+        };
+      },
     ),
   ];
 }
-
-/** What a Paddock session's Stop takes: one of its child threads by its id there, or a task. */
-export type PaddockStopTarget = { readonly threadId: string } | { readonly taskId: string };
 
 /**
  * Stops pieces of a Paddock session's background work together: a subagent by its thread, the
  * rest by their task. Rejects with the first failure.
  */
 export async function stopPaddockBackgroundWork(
-  stop: (target: PaddockStopTarget) => Promise<void>,
+  stop: ReturnType<typeof useSession>["stop"],
   work: ReadonlyArray<{
     readonly kind: OrchestrationV2PendingBackgroundTask["kind"] | BackgroundTaskRow["kind"];
     readonly taskId: string;

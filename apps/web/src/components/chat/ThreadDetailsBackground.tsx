@@ -38,6 +38,7 @@ type CategoryId = "agents" | "shells" | "monitors" | "workflows" | "completed";
 const ROW_ICON = {
   agent: BotIcon,
   shell: TerminalSquareIcon,
+  other: TerminalSquareIcon,
   monitor: ActivityIcon,
   workflow: WorkflowIcon,
 } satisfies Record<BackgroundRow["kind"], unknown>;
@@ -50,7 +51,8 @@ export function backgroundRowTitle(row: BackgroundRow): string {
       return row.name;
     case "shell":
     case "monitor":
-      return row.label;
+    case "other":
+      return row.description || row.command || row.taskId;
   }
 }
 

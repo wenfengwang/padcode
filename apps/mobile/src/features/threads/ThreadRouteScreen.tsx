@@ -1,12 +1,11 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
-import { SessionScope, useSession, useThread, useTurn } from "@paddockai/react";
+import { SessionScope, useSession, useTasks, useThread, useTurn } from "@paddockai/react";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { PADCODE_HARNESS } from "@t3tools/client-runtime/paddock-session-config";
 import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
 import {
-  derivePaddockThreadBackground,
   paddockPendingBackgroundWork,
   stopPaddockBackgroundWork,
 } from "@t3tools/client-runtime/paddock-background";
@@ -14,7 +13,6 @@ import {
   type PaddockChildThreadRef,
   paddockChildThreadInputs,
   paddockChildThreadShell,
-  paddockMainChildThreads,
   paddockSubagentStatus,
   paddockThreadStoppable,
   parsePaddockChildThreadId,
@@ -535,9 +533,15 @@ function ChildThreadRouteContent(
   const m = useMessages();
   const locale = useLocale();
   const { layout } = useAdaptiveWorkspaceLayout();
-  const { connection, reconnect } = useSession();
+  const { connection, reconnect, stop } = useSession();
   const navigation = useNavigation();
-  const selectedThread = props.thread;
+  const backgroundTasks = paddockPendingBackgroundWork(
+    props.child.sessionId,
+    [],
+    useTasks({ threadId: props.child.threadId }),
+  );
+  const selectedThread = { ...props.thread, pendingBackgroundTasks: backgroundTasks };
+  const canStopBackgroundWork = useAgentAccess(selectedThread.environmentId).canOperateThreads;
   const timeline = usePaddockThreadTimeline(props.child.threadId);
   const requests = useSelectedThreadRequests(props.child.threadId);
   const serverConfig = useAgentSessionServerConfig({
@@ -666,6 +670,17 @@ function ChildThreadRouteContent(
         onRemoveDraftImage={ignoreDraftChange}
         serverConfig={serverConfig}
         onStopThread={props.onStop}
+        {...(canStopBackgroundWork
+          ? {
+              onStopBackgroundWork: () =>
+                stopPaddockBackgroundWork(stop, backgroundTasks).catch((cause: unknown) => {
+                  Dialog.alert(
+                    gt`Could not stop the agent`,
+                    errorDisplayMessage(cause, m) ?? gt`Try again.`,
+                  );
+                }),
+            }
+          : {})}
         onResumeQueue={null}
         onSendMessage={ignoreSend}
         offersSideChat={false}
@@ -803,11 +818,9 @@ function ThreadRouteContent(
   });
   const composer = useThreadComposerState({ thread: selectedThread, timeline, serverConfig });
   const backgroundTasks = paddockPendingBackgroundWork(
-    derivePaddockThreadBackground(
-      selectedThread.id,
-      paddockMainChildThreads(timeline.threads.values()),
-      timeline.tasks,
-    ),
+    selectedThread.id,
+    timeline.threads.values(),
+    timeline.tasks,
   );
   const threadWithPaddockState: EnvironmentThreadShell = {
     ...selectedThread,
@@ -1274,7 +1287,9 @@ function ThreadRouteContent(
         onRemoveDraftImage={composer.onRemoveDraftImage}
         serverConfig={serverConfig}
         onStopThread={handleRequestStopThread}
-        onStopBackgroundWork={handleStopBackgroundWork}
+        {...(canOperateThread && agentAccess.canOperateThreads
+          ? { onStopBackgroundWork: handleStopBackgroundWork }
+          : {})}
         missingWorkspace={missingWorkspace}
         onResumeQueue={composer.onResumeQueue}
         onSendMessage={composer.onSendMessage}

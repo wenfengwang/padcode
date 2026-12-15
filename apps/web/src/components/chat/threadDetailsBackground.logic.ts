@@ -151,7 +151,7 @@ export function deriveThreadBackground(projection: BackgroundProjection): Thread
       id: item.id,
       itemId: item.id,
       taskId: item.nativeItemRef?.nativeId ?? item.id,
-      label: item.title?.trim() || item.input,
+      description: item.title?.trim() || null,
       command: item.input,
       exitCode: item.exitCode ?? null,
       output: null,
@@ -193,11 +193,12 @@ export function deriveThreadBackground(projection: BackgroundProjection): Thread
       continue;
     if (task.itemId !== undefined && itemIds.has(task.itemId)) continue;
     rows.push({
-      kind: task.kind === "monitor" ? "monitor" : "shell",
+      kind:
+        task.kind === "monitor" ? "monitor" : task.kind === "background_task" ? "other" : "shell",
       id: task.itemId ?? task.taskId,
       itemId: task.itemId ?? null,
       taskId: task.taskId,
-      label: task.description?.trim() || task.command || task.taskId,
+      description: task.description?.trim() || null,
       command: task.command ?? null,
       exitCode: null,
       output: null,

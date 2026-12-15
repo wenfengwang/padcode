@@ -63,7 +63,6 @@ export function CommandOutputPanel(props: {
   return <CommandOutputText text={text} truncated={data?.output.truncated === true} />;
 }
 
-/** A command's output as its terminal shows it, kept at its end while the reader follows it. */
 export function CommandOutputText(props: { readonly text: string; readonly truncated: boolean }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);

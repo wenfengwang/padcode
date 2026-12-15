@@ -165,6 +165,7 @@ function RestoreBranchHarness(props: {
     environmentId,
     currentRouteThreadKeyRef: props.currentRouteThreadKeyRef,
     canOperateThread: true,
+    canStopBackgroundWork: true,
     activeThreadShell: props.shell ?? null,
     limitRecoveryHoldsSnooze: false,
     activeLatestRun: null as never,
