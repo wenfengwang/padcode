@@ -290,11 +290,7 @@ export function WorkspaceBrowserPreview(props: {
   const assetRevision = withRefreshRevision(props.workspaceMutationId, props.refreshRevision ?? 0);
   // Each workspace mutation or manual refresh re-mints the URL: a file outside the workspace is
   // signed by its inode, which an atomic replace changes.
-  const signing = pdf
-    ? undefined
-    : {
-        root: props.absolutePath.startsWith(`${props.workspaceRoot}/`) ? props.workspaceRoot : null,
-      };
+  const signing = pdf ? undefined : STREAMED;
   const assetUrl = useAssetUrlState(props.environmentId, resource, assetRevision, signing);
   const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource, assetRevision, signing);
   // Servers that report the file's revision let an unchanged page stay loaded; older ones only
