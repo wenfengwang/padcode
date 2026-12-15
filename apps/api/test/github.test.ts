@@ -623,14 +623,14 @@ describe("GitHub", () => {
       }),
     );
 
-    it.effect("tracks linked pull requests and pushes their status", () =>
+    it.effect("tracks linked pull requests and pushes their status under the linked URL", () =>
       Effect.gen(function* () {
         const { paddock, github } = yield* Fakes;
         const user = yield* signUp;
         const agentId = paddock.addAgent();
         const owner = `acme${run}`;
         const linked = paddock.addSession(agentId, {
-          prUrl: `https://github.com/${owner}/app/pull/7`,
+          prUrl: `https://github.com/${owner}/app/pull/7/files`,
           prLinkedAt: "2026-12-10T00:00:00.000Z",
         });
         paddock.addSession(agentId, {});
@@ -665,7 +665,7 @@ describe("GitHub", () => {
         assert.deepInclude(status, {
           sessionId: linked,
           agentId,
-          url: `https://github.com/${owner}/app/pull/7`,
+          url: `https://github.com/${owner}/app/pull/7/files`,
           repository: `${owner}/app`,
           number: 7,
           state: "open",

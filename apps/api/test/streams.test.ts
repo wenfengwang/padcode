@@ -715,7 +715,7 @@ describe("agent session watch consumer", () => {
     );
 
     it.effect(
-      "links the pull request a thread's own gh pr create opened, unless the link changed since",
+      "links the pull request a thread's own gh pr create opened, unless the log changed the link since",
       () =>
         Effect.gen(function* () {
           const fake = yield* FakePaddock;
@@ -740,32 +740,53 @@ describe("agent session watch consumer", () => {
           for (let index = 0; index < 120; index++) {
             fake.message(session, "assistant.text", `Watching CI ${index}`);
           }
-          const linkedLater = fake.startSession(agentId, "Linked by hand", {
-            prUrl: "https://github.com/acme/app/pull/2",
-            prLinkedAt: "2099-01-01T00:00:00.000Z",
-          });
+          const linkedLater = fake.startSession(agentId, "Linked by hand after");
           const kept = fake.shellRun(
             linkedLater,
             "gh pr create --fill",
             "https://github.com/acme/app/pull/14\n",
           );
-          const unlinkedLater = fake.startSession(agentId, "Unlinked by hand", {
-            prUrl: null,
-            prLinkedAt: "2099-01-01T00:00:00.000Z",
+          fake.updateMetadata(linkedLater, {
+            prUrl: "https://github.com/acme/app/pull/2",
+            prLinkedAt: "2000-01-01T00:00:00.000Z",
           });
+          const unlinkedLater = fake.startSession(agentId, "Unlinked by hand after");
           const unlinked = fake.shellRun(
             unlinkedLater,
             "gh pr create --fill",
             "https://github.com/acme/app/pull/15\n",
           );
+          fake.updateMetadata(unlinkedLater, {
+            prUrl: null,
+            prLinkedAt: "2000-01-01T00:00:00.000Z",
+          });
+          const lagged = fake.startSession(agentId, "Two PRs, linked late");
+          const first = fake.shellRun(
+            lagged,
+            "gh pr create --fill",
+            "https://github.com/acme/app/pull/16\n",
+          );
+          const second = fake.shellRun(
+            lagged,
+            "gh pr create --fill --base other",
+            "https://github.com/acme/app/pull/17\n",
+          );
+          fake.updateMetadata(lagged, {
+            prUrl: "https://github.com/acme/app/pull/16",
+            prLinkedAt: first.recordedAt,
+          });
           const createdPullRequests = yield* CreatedPullRequests.make;
           yield* Effect.scoped(
             Effect.gen(function* () {
               yield* startConsumer("created-prs", [createdPullRequests]);
-              yield* Effect.repeat(
-                Effect.sync(() => fake.sessions.get(session)?.metadata),
-                { until: (metadata) => metadata?.prUrl !== undefined },
-              );
+              for (const linked of [session, lagged]) {
+                yield* Effect.repeat(
+                  Effect.sync(() => fake.sessions.get(linked)?.metadata.prLinkedAt),
+                  {
+                    until: (at) => at === created.recordedAt || at === second.recordedAt,
+                  },
+                );
+              }
               for (const [sessionId, result] of [
                 [linkedLater, kept],
                 [unlinkedLater, unlinked],
@@ -784,6 +805,10 @@ describe("agent session watch consumer", () => {
               [
                 session,
                 { prUrl: "https://github.com/acme/app/pull/13", prLinkedAt: created.recordedAt },
+              ],
+              [
+                lagged,
+                { prUrl: "https://github.com/acme/app/pull/17", prLinkedAt: second.recordedAt },
               ],
             ],
           );
