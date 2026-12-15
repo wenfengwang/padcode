@@ -32,6 +32,7 @@ import { msg, useMessages } from "gt-react-native";
 import { threadChipTargets } from "../lib/enrichedLinkPresentation";
 import { resolveProjectChipIcon } from "../lib/projectIcon";
 import { projectGlyphImageAtom, projectGlyphKey } from "../native/ProjectChipIconImages";
+import { isAgentAtom } from "./agents";
 import { projectFaviconUrlAtom } from "./assets";
 import { orchestrationEnvironment } from "./orchestration";
 import { environmentProjects } from "./projects";
@@ -67,6 +68,7 @@ const threadTitleAtom = Atom.family((key: string) => {
   return Atom.make((get): ThreadLinkTitle | null => {
     const shell = get(environmentThreadShells.threadShellAtom(ref));
     if (shell !== null) return shell.title;
+    if (get(isAgentAtom(ref.environmentId))) return FALLBACK_THREAD_TITLE;
     const titles = get(
       orchestrationEnvironment.threadLinkMetadata({
         environmentId: ref.environmentId,
@@ -110,15 +112,17 @@ const threadProjectChipIconAtom = Atom.family((key: string) => {
     const shell = get(environmentThreadShells.threadShellAtom(ref));
     const metadata =
       shell ??
-      AsyncResult.getOrElse(
-        get(
-          orchestrationEnvironment.threadLinkMetadata({
-            environmentId: ref.environmentId,
-            input: { threadIds: [ref.threadId] },
-          }),
-        ),
-        () => null,
-      )?.[ref.threadId];
+      (get(isAgentAtom(ref.environmentId))
+        ? null
+        : AsyncResult.getOrElse(
+            get(
+              orchestrationEnvironment.threadLinkMetadata({
+                environmentId: ref.environmentId,
+                input: { threadIds: [ref.threadId] },
+              }),
+            ),
+            () => null,
+          )?.[ref.threadId]);
     const project = metadata?.projectId
       ? get(
           environmentProjects.projectAtom({
@@ -266,6 +270,7 @@ export function resolveThreadLink(
 ): ScopedThreadRef | null {
   const known = threadLinkCandidates(link, messageEnvironmentId).find((ref) => {
     if (read(environmentThreadShells.threadShellAtom(ref)) !== null) return true;
+    if (read(isAgentAtom(ref.environmentId))) return false;
     const metadata = read(
       orchestrationEnvironment.threadLinkMetadata({
         environmentId: ref.environmentId,

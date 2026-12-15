@@ -3,7 +3,7 @@ import * as Cause from "effect/Cause";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
-const state = vi.hoisted(() => ({ reply: null as unknown }));
+const state = vi.hoisted(() => ({ reply: null as unknown, agents: new Set<string>(), reads: 0 }));
 vi.mock(import("./threads"), async () => {
   const { Atom } = await import("effect/reactivity");
   return {
@@ -15,8 +15,19 @@ vi.mock(import("./threads"), async () => {
   };
 });
 vi.mock(import("./orchestration"), () => ({
-  orchestrationEnvironment: { threadLinkMetadata: () => state.reply } as never,
+  orchestrationEnvironment: {
+    threadLinkMetadata: () => {
+      state.reads += 1;
+      return state.reply;
+    },
+  } as never,
 }));
+vi.mock(import("./agents"), async () => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    isAgentAtom: ((environmentId: string) => Atom.make(state.agents.has(environmentId))) as never,
+  };
+});
 vi.mock(import("./atom-registry"), () => ({ appAtomRegistry: {} as never }));
 vi.mock(import("./projects"), () => ({ environmentProjects: {} as never }));
 vi.mock(import("./server"), () => ({
@@ -36,6 +47,8 @@ function setup() {
     AsyncResult.AsyncResult<Record<string, { title: string; projectId: ProjectId | null }>, string>
   >(AsyncResult.initial());
   state.reply = reply;
+  state.agents = new Set();
+  state.reads = 0;
   return { registry: AtomRegistry.make(), reply };
 }
 
@@ -69,4 +82,16 @@ it("uses confirmed matches instead of provisional titles when resolving legacy l
   } finally {
     release();
   }
+});
+
+it("never asks T3 orchestration about an agent's thread link", () => {
+  const { registry } = setup();
+  using _registry = { [Symbol.dispose]: () => registry.dispose() };
+  state.agents = new Set(["agt_1"]);
+  const link = {
+    environmentId: EnvironmentId.make("agt_1"),
+    threadId: ThreadId.make("ses_1~a8cb"),
+  };
+  expect(resolveThreadLink(registry.get.bind(registry), link, link.environmentId)).toEqual(link);
+  expect(state.reads).toBe(0);
 });

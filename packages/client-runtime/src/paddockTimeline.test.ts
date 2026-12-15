@@ -25,6 +25,7 @@ import {
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 
 import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
+import { turnItemNeedsDetailFetch } from "./work-log/itemDetail.ts";
 import {
   paddockPendingBackgroundTasks,
   paddockSendFailureMessage,
@@ -86,6 +87,10 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
     expect(new Set(items.map((item) => item.runId))).toEqual(
       new Set([recordedClaudeSession.turns[0]!.id]),
     );
+  });
+
+  it("carries each row's full detail, so no row reads T3 orchestration for it", () => {
+    expect(items.filter(turnItemNeedsDetailFetch)).toEqual([]);
   });
 
   it("maps each item kind to the T3 row type the renderers know", () => {

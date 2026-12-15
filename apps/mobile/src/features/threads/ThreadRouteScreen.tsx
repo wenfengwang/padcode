@@ -15,6 +15,7 @@ import {
   paddockChildThreadShell,
   paddockMainChildThreads,
   paddockSubagentStatus,
+  paddockThreadStoppable,
   parsePaddockChildThreadId,
 } from "@t3tools/client-runtime/paddock-child-threads";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
@@ -428,8 +429,9 @@ function PaddockChildThreadRoute(
     });
     return () => subscription.remove();
   }, [reconnect]);
-  const { thread, canStop, entries, error: threadError } = useThread(props.child.threadId);
+  const { thread, entries, error: threadError } = useThread(props.child.threadId);
   const latestTurn = useTurn(entries.findLast((entry) => entry.kind === "turn")?.id ?? "").turn;
+  const canOperateThreads = useAgentAccess(props.environmentId).canOperateThreads;
   const environmentLabel =
     useAtomValue(agentEntryAtom(props.environmentId))?.machineLabel ?? props.environmentId;
   const withInspectorHeader = (content: ReactNode) =>
@@ -493,7 +495,7 @@ function PaddockChildThreadRoute(
         status={paddockSubagentStatus(thread, latestTurn)}
         harness={session.harness}
         sessionModel={session.config.model}
-        canStop={canStop}
+        canStop={canOperateThreads && paddockThreadStoppable(thread)}
         onStop={() => void stop({ threadId: props.child.threadId }).catch(stopFailed)}
         connectionPhase={paddockConnectionPhase(connection)}
         environmentLabel={environmentLabel}
