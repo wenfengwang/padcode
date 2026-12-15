@@ -23,7 +23,7 @@ export function useReviewHeaderPresentation(props: {
   readonly title: string;
   readonly subtitle: string;
   readonly androidSubtitle: string;
-  readonly selectedThreadCwd: string | null;
+  readonly cwd: string | null;
   readonly selectedSection: ReviewSectionItem | null;
   readonly onRefresh: () => Promise<void>;
 }): ReviewHeaderPresentation {
@@ -31,10 +31,10 @@ export function useReviewHeaderPresentation(props: {
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
   const gitStatusQuery = useEnvironmentQuery(
-    selectedThread !== null && props.selectedThreadCwd !== null
+    selectedThread !== null && props.cwd !== null
       ? vcsEnvironment.status({
           environmentId: selectedThread.environmentId,
-          input: { cwd: props.selectedThreadCwd },
+          input: { cwd: props.cwd },
         })
       : null,
   );
