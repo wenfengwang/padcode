@@ -8,6 +8,7 @@ import type {
 } from "@t3tools/contracts";
 import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
 import { toolOutputImages } from "@t3tools/shared/toolOutput";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -75,6 +76,7 @@ export class PaddockResourceError extends Schema.TaggedError<PaddockResourceErro
 
 export interface PaddockResourceUrl {
   readonly url: string;
+  readonly readAt: number;
   readonly expiresAt: number;
 }
 
@@ -99,7 +101,6 @@ type ResourceRef =
       readonly sessionId: string;
       readonly messageId: string;
       readonly name: string;
-      readonly mimeType: string;
     };
 
 function extensionMimeType(name: string): string {
@@ -108,8 +109,7 @@ function extensionMimeType(name: string): string {
 }
 
 function refFile(ref: ResourceRef): PaddockResourceFile {
-  if (ref.kind === "attachment") return { name: ref.name, mimeType: ref.mimeType };
-  const name = ref.path.slice(ref.path.lastIndexOf("/") + 1);
+  const name = ref.kind === "attachment" ? ref.name : ref.path.slice(ref.path.lastIndexOf("/") + 1);
   return { name, mimeType: extensionMimeType(name) };
 }
 
@@ -144,13 +144,11 @@ export function createPaddockResourceUrls(options: {
   const resourceRef = (environmentId: EnvironmentId, resource: PaddockResource): ResourceRef => {
     if (resource._tag !== "attachment")
       return { kind: "file", path: filePath(environmentId, resource) };
-    const name = resource.fileName ?? "";
     return {
       kind: "attachment",
       sessionId: paddockSessionIdOf(resource.threadId),
       messageId: paddockAttachmentMessageId(resource.attachmentId),
-      name,
-      mimeType: resource.mimeType ?? extensionMimeType(name),
+      name: resource.fileName ?? "",
     };
   };
 
@@ -186,6 +184,9 @@ export function createPaddockResourceUrls(options: {
     }
   };
 
+  const releaseLater = (url: string) =>
+    setTimeout(() => store.release(url), REPLACED_URL_RELEASE_MS);
+
   const toError = (cause: unknown) =>
     isResourceError(cause) ? cause : new PaddockResourceError({ message: String(cause), cause });
 
@@ -219,8 +220,8 @@ export function createPaddockResourceUrls(options: {
         ),
         Effect.flatMap((url) =>
           Effect.map(Clock.currentTimeMillis, (now): PaddockResourceUrl => {
-            get.addFinalizer(() => store.release(url));
-            return { url, expiresAt: now + URL_LIFETIME_MS };
+            get.addFinalizer(() => releaseLater(url));
+            return { url, readAt: now, expiresAt: now + URL_LIFETIME_MS };
           }),
         ),
       );
@@ -274,7 +275,16 @@ export function createPaddockResourceUrls(options: {
           done = true;
           queueMicrotask(() => unsubscribe());
           if (result._tag === "Success") resolve(result.value.url);
-          else reject(new Error(options.m(msg("The file could not be loaded. Try again."))));
+          else {
+            const cause = Cause.squash(result.cause);
+            reject(
+              new Error(
+                isResourceError(cause)
+                  ? cause.message
+                  : options.m(msg("The file could not be loaded. Try again.")),
+              ),
+            );
+          }
         },
         { immediate: true },
       );
@@ -282,48 +292,90 @@ export function createPaddockResourceUrls(options: {
 
   const minted = new Map<string, string>();
 
+  const mintedKey = (environmentId: EnvironmentId, resource: PaddockResource, purpose: string) =>
+    JSON.stringify([environmentId, resourceRef(environmentId, resource), purpose]);
+
   /**
-   * The user asked for the resource again (open, retry, save, share), which may wake the
-   * sandbox. Previews on screen read it again and the URL of one of them is returned; with
-   * none, a URL is made for `purpose`, replacing the one made before for the same resource
-   * and purpose.
+   * The user asked for the resource (open, play, save, share), which may wake the sandbox. A
+   * preview on screen that already holds it lends its URL; `reread` reads it again (retry, or
+   * the file may have changed). Without a preview, a URL is made for `purpose`, replacing the
+   * one made before for the same resource and purpose.
    */
   const refreshUrl = async (
     environmentId: EnvironmentId,
     resource: PaddockResource,
     purpose: string,
+    request: { readonly reread?: boolean; readonly signal?: AbortSignal } = {},
   ): Promise<string> => {
+    const reread = request.reread ?? true;
     sandbox.userAction(environmentId);
     const ref = resourceRef(environmentId, resource);
     const mounted = Array.from(mountedKeys.get(JSON.stringify([environmentId, ref])) ?? []);
-    for (const key of mounted) options.registry.refresh(urlFamily(key));
+    const held = mounted.find((key) => AsyncResult.isSuccess(options.registry.get(urlFamily(key))));
+    if (held !== undefined && !reread) return settledUrl(urlFamily(held));
+    for (const key of mounted) {
+      if (reread || !AsyncResult.isSuccess(options.registry.get(urlFamily(key))))
+        options.registry.refresh(urlFamily(key));
+    }
     const [first] = mounted;
     if (first !== undefined) return settledUrl(urlFamily(first));
-    const url = await save(environmentId, ref);
-    const purposeKey = JSON.stringify([environmentId, ref, purpose]);
+    const purposeKey = mintedKey(environmentId, resource, purpose);
     const previous = minted.get(purposeKey);
+    if (previous !== undefined && !reread) return previous;
+    const url = await save(environmentId, ref, request.signal);
+    if (request.signal?.aborted) {
+      store.release(url);
+      throw request.signal.reason;
+    }
     minted.set(purposeKey, url);
-    if (previous !== undefined) setTimeout(() => store.release(previous), REPLACED_URL_RELEASE_MS);
+    if (previous !== undefined) releaseLater(previous);
     return url;
+  };
+
+  /** Lets go of the URL made for `purpose`, once a viewer holding it has had time to close. */
+  const releasePurpose = (
+    environmentId: EnvironmentId,
+    resource: PaddockResource,
+    purpose: string,
+  ) => {
+    const purposeKey = mintedKey(environmentId, resource, purpose);
+    const url = minted.get(purposeKey);
+    if (url === undefined) return;
+    minted.delete(purposeKey);
+    releaseLater(url);
   };
 
   /**
    * A resource's URL for a view that renders outside atoms. Like a mounted atom it never wakes
-   * the sandbox; the URL stays valid until `release`.
+   * the sandbox; the URL stays valid until `release`, and `signal` gives up waiting.
    */
   const awaitUrl = (
     environmentId: EnvironmentId,
     resource: PaddockResource,
+    signal: AbortSignal,
   ): Promise<{ readonly url: string; readonly release: () => void }> => {
     const atom = urlAtom(environmentId, resource);
     const release = options.registry.mount(atom);
-    return settledUrl(atom).then(
-      (url) => ({ url, release }),
-      (cause: unknown) => {
+    return new Promise((resolve, reject) => {
+      const abort = () => {
         release();
-        throw cause;
-      },
-    );
+        reject(signal.reason);
+      };
+      if (signal.aborted) return abort();
+      signal.addEventListener("abort", abort, { once: true });
+      settledUrl(atom).then(
+        (url) => {
+          signal.removeEventListener("abort", abort);
+          if (signal.aborted) return abort();
+          resolve({ url, release });
+        },
+        (cause: unknown) => {
+          signal.removeEventListener("abort", abort);
+          release();
+          reject(cause);
+        },
+      );
+    });
   };
 
   /** Reads a resource's bytes into the store once, for a save or download the caller releases. */
@@ -332,7 +384,7 @@ export function createPaddockResourceUrls(options: {
     return save(environmentId, resourceRef(environmentId, resource));
   };
 
-  return { filePath, urlAtom, urlListAtom, refreshUrl, awaitUrl, saveResource };
+  return { filePath, urlAtom, urlListAtom, refreshUrl, releasePurpose, awaitUrl, saveResource };
 }
 
 export type PaddockResourceUrls = ReturnType<typeof createPaddockResourceUrls>;

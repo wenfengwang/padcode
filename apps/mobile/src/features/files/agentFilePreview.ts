@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { agentParentPath } from "@t3tools/client-runtime/agent-files";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { readFilePreviewResponse } from "@t3tools/client-runtime/file-preview";
 import type {
@@ -89,7 +90,11 @@ export function useAgentFileCopy(target: AgentFileTarget) {
       ? noFileCopy
       : paddockResourceUrls.urlAtom(
           target.environmentId,
-          { _tag: "draft-workspace-file", cwd: "/", path: target.path },
+          {
+            _tag: "draft-workspace-file",
+            cwd: agentParentPath(target.path),
+            path: target.path.slice(target.path.lastIndexOf("/") + 1),
+          },
           String(target.revision),
         ),
   );

@@ -45,7 +45,6 @@ export async function readPaddockResourceBlob(
   }
 }
 
-/** Saves a Paddock resource as a download named `name`. */
 export async function downloadPaddockResource(
   environmentId: EnvironmentId,
   resource: PaddockResource,

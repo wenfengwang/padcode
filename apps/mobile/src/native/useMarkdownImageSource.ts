@@ -41,13 +41,18 @@ export function useMarkdownImageSource(props: {
   const httpBaseUrl = Option.isSome(connection) ? connection.value.httpBaseUrl : null;
   const createUrl = useAtomQueryRunner(assetEnvironment.createUrl, { reportFailure: false });
   const canReadAgentFiles = useAgentAccess(environmentId).canRead;
-  const held = useRef(new Set<() => void>());
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the Paddock files this text's images were read into when it unmounts
+  const held = useRef<{ readonly view: AbortController; readonly releases: Set<() => void> }>({
+    view: new AbortController(),
+    releases: new Set(),
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stops waiting for, and releases, the Paddock files this text's images were read into when it unmounts
   useEffect(() => {
-    const releases = held.current;
+    const current = { view: new AbortController(), releases: new Set<() => void>() };
+    held.current = current;
     return () => {
-      for (const release of releases) release();
-      releases.clear();
+      current.view.abort(new Error("The markdown view closed."));
+      for (const release of current.releases) release();
+      current.releases.clear();
     };
   }, []);
   return useCallback(
@@ -60,8 +65,17 @@ export function useMarkdownImageSource(props: {
       if (media?.access === "direct") return { uri: normalizeNativeMarkdownUrl(media.uri) };
       if (media?.access === "environment" && isPaddockResource(media.resource)) {
         if (captured || !canReadAgentFiles) throw new Error("Markdown image is unavailable");
-        const { url, release } = await paddockResourceUrls.awaitUrl(environmentId, media.resource);
-        held.current.add(release);
+        const { view, releases } = held.current;
+        const { url, release } = await paddockResourceUrls.awaitUrl(
+          environmentId,
+          media.resource,
+          view.signal,
+        );
+        if (view.signal.aborted) {
+          release();
+          throw view.signal.reason;
+        }
+        releases.add(release);
         return { uri: url };
       }
       if (

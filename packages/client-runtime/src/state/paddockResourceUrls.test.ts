@@ -158,9 +158,16 @@ describe("urlAtom", () => {
       path: "/home/user/workspace/logo.png",
       range: { start: 0 },
     });
-    unmount();
-    registry.dispose();
-    expect(calls.released).toEqual(["mem://1"]);
+    vi.useFakeTimers();
+    try {
+      unmount();
+      registry.dispose();
+      expect(calls.released).toEqual([]);
+      vi.advanceTimersByTime(60_000);
+      expect(calls.released).toEqual(["mem://1"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reads an attachment from the session its thread names, after the sandbox is awake", async () => {
@@ -237,6 +244,52 @@ describe("refreshUrl", () => {
     await expect(urls.refreshUrl(agentId, resource, "open")).resolves.toBe("mem://4");
     unmount();
   });
+
+  it("lends a preview's URL, or the purpose's last one, unless asked to read again", async () => {
+    const { registry, urls } = setup();
+    const resource = {
+      _tag: "attachment" as const,
+      attachmentId: "itm-3-0",
+      threadId: ThreadId.make("ses_1"),
+      fileName: "clip.mp4",
+      mimeType: "video/mp4",
+    };
+    const atom = urls.urlAtom(agentId, { ...resource, mimeType: "application/octet-stream" });
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    await expect(urls.refreshUrl(agentId, resource, "play", { reread: false })).resolves.toBe(
+      "mem://1",
+    );
+    expect(calls.attachments).toHaveLength(1);
+    expect(calls.saved[0]).toMatchObject({ name: "clip.mp4", mimeType: "video/mp4" });
+    unmount();
+
+    const file = { _tag: "draft-workspace-file" as const, cwd: "/w", path: "a.pdf" };
+    const first = await urls.refreshUrl(agentId, file, "share", { reread: false });
+    await expect(urls.refreshUrl(agentId, file, "share", { reread: false })).resolves.toBe(first);
+    expect(calls.reads).toHaveLength(1);
+    vi.useFakeTimers();
+    try {
+      urls.releasePurpose(agentId, file, "share");
+      vi.advanceTimersByTime(60_000);
+      expect(calls.released).toContain(first);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("names a failed read to a caller that waits on a mounted preview", async () => {
+    const { registry, urls } = setup();
+    calls.file = new Uint8Array(16);
+    const resource = { _tag: "draft-workspace-file" as const, cwd: "/w", path: "big.bin" };
+    const atom = urls.urlAtom(agentId, resource);
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(atom))).toBe(true));
+    await expect(urls.refreshUrl(agentId, resource, "open")).rejects.toThrow(
+      "This file is too large to open.",
+    );
+    unmount();
+  });
 });
 
 describe("awaitUrl", () => {
@@ -244,15 +297,35 @@ describe("awaitUrl", () => {
     calls.state = "sleeping";
     const { registry, sandbox, urls } = setup();
     const resource = { _tag: "draft-workspace-file" as const, cwd: "/w", path: "shot.png" };
-    const pending = urls.awaitUrl(agentId, resource);
+    const pending = urls.awaitUrl(agentId, resource, new AbortController().signal);
     await vi.waitFor(() => expect(calls.gets).toBe(1));
     expect(calls.reads).toEqual([]);
     sandbox.userAction(agentId);
     const { url, release } = await pending;
     expect(url).toBe("mem://1");
-    release();
-    registry.dispose();
-    expect(calls.released).toEqual(["mem://1"]);
+    vi.useFakeTimers();
+    try {
+      release();
+      registry.dispose();
+      vi.advanceTimersByTime(60_000);
+      expect(calls.released).toEqual(["mem://1"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops waiting and lets go of the mount when the view goes away first", async () => {
+    calls.state = "sleeping";
+    const { registry, sandbox, urls } = setup();
+    const resource = { _tag: "draft-workspace-file" as const, cwd: "/w", path: "shot.png" };
+    const view = new AbortController();
+    const pending = urls.awaitUrl(agentId, resource, view.signal);
+    await vi.waitFor(() => expect(calls.gets).toBe(1));
+    view.abort(new Error("unmounted"));
+    await expect(pending).rejects.toThrow("unmounted");
+    sandbox.userAction(agentId);
+    expect(registry.get(urls.urlAtom(agentId, resource))._tag).toBe("Initial");
+    expect(calls.reads).toEqual([]);
   });
 });
 

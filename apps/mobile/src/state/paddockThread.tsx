@@ -10,10 +10,8 @@ import {
 } from "@paddockai/react";
 import {
   paddockQueuedInputs,
-  paddockTimelineAttachmentRefs,
   PaddockTimelineSink,
   paddockVisibleTurnItems,
-  type PaddockAttachmentRef,
   type PaddockTimelineCache,
 } from "@t3tools/client-runtime/paddock-timeline";
 import {
@@ -23,13 +21,8 @@ import {
 } from "@t3tools/client-runtime/paddock-turn-changes";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
 import { type OrchestrationV2ProjectedTurnItem, RunId } from "@t3tools/contracts";
-import { Directory, File, Paths } from "expo-file-system";
 import { useLocale, useMessages } from "gt-react-native";
-import { type ReactNode, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
-
-import { appAtomRegistry } from "./atom-registry";
-import { paddockAttachmentUriAtom } from "./paddockAttachmentUris";
-import { readPaddockClient } from "./paddockClient";
+import { type ReactNode, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 function ThreadSource({ sink, threadId }: { sink: PaddockTimelineSink; threadId: string }) {
   const { thread } = useThread(threadId);
@@ -76,41 +69,6 @@ function TurnSource({ sink, turnId }: { sink: PaddockTimelineSink; turnId: strin
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops this turn from the timeline sink when it leaves the timeline
   useLayoutEffect(() => () => sink.dropTurn(turnId), [sink, turnId]);
   return <EntrySources sink={sink} entries={entries} />;
-}
-
-const ATTACHMENT_DIRECTORY = "paddock-attachments";
-const attachmentReads = new Set<string>();
-
-function cacheFileName(ref: PaddockAttachmentRef): string {
-  const extension = /\.([A-Za-z0-9]{1,8})$/.exec(ref.name)?.[1];
-  return extension === undefined ? ref.id : `${ref.id}.${extension}`;
-}
-
-/** Reads an image attachment from Paddock once into the cache directory the feed shows it from. */
-export async function readPaddockImageAttachment(
-  sessionId: string,
-  ref: PaddockAttachmentRef,
-): Promise<void> {
-  const atom = paddockAttachmentUriAtom(ref.id);
-  if (appAtomRegistry.get(atom) !== null || attachmentReads.has(ref.id)) return;
-  const directory = new Directory(Paths.cache, ATTACHMENT_DIRECTORY, sessionId);
-  const file = new File(directory, cacheFileName(ref));
-  if (file.exists) {
-    appAtomRegistry.set(atom, file.uri);
-    return;
-  }
-  attachmentReads.add(ref.id);
-  const content = await readPaddockClient()
-    .session(sessionId)
-    .readAttachment(ref.messageId, ref.name)
-    .catch(() => null);
-  attachmentReads.delete(ref.id);
-  if (content === null) return;
-  directory.create({ intermediates: true, idempotent: true });
-  const partial = new File(directory, `${cacheFileName(ref)}.part`);
-  partial.write(content.data);
-  partial.move(file);
-  appAtomRegistry.set(atom, file.uri);
 }
 
 export interface PaddockThreadTimeline {
@@ -163,18 +121,6 @@ export function usePaddockThreadTimeline(threadId?: string): PaddockThreadTimeli
           },
           cache,
         );
-  const images = JSON.stringify(
-    paddockTimelineAttachmentRefs(nodes).filter((ref) =>
-      ref.mediaType.toLowerCase().startsWith("image/"),
-    ),
-  );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads each new image attachment from Paddock once into the cache the feed shows it from
-  useEffect(() => {
-    if (sessionId === null) return;
-    for (const ref of JSON.parse(images) as PaddockAttachmentRef[]) {
-      void readPaddockImageAttachment(sessionId, ref);
-    }
-  }, [sessionId, images]);
   return {
     visibleTurnItems,
     queue: paddockQueuedInputs(nodes),
