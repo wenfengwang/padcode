@@ -135,7 +135,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const canRead =
     useEnvironmentScope(environmentId, AuthOrchestrationReadScope) ||
-    (agent !== null && agentAccess.canOperateThreads);
+    (agent !== null && agentAccess.canReadFiles);
   // Provider updates run concurrently on the server; only environment-wide actions wait for them.
   const providerUpdateBlocked = !connected || pending !== null || running;
   const busy = providerUpdateBlocked || providerBusy || updatingProviders.size > 0;

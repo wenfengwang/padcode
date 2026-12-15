@@ -65,7 +65,6 @@ export const {
   recordToken: recordAgentToken,
 } = agentAccess;
 
-/** The app's version, which every agent's T3-shaped config carries: Padcode serves the agents. */
 export const appVersion = Constants.expoConfig?.version ?? "0.0.0";
 
 export const { agentCapabilitiesAtom, agentServerConfigAtom } = createAgentCapabilities({

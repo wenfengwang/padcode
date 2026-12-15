@@ -192,6 +192,8 @@ vi.mock("../../../state/agents", async () => {
       ),
     ),
     agentAccessAtom: () => access,
+    isAgentAtom: (environmentId: string | null) =>
+      reactivity.Atom.make(environmentId !== null && harness.agents.includes(environmentId)),
   };
 });
 vi.mock("../../../state/paddockClient", () => ({

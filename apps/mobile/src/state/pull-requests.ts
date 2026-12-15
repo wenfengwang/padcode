@@ -102,13 +102,13 @@ const paddockPullRequests = createPaddockPullRequestAtoms({
     ),
 });
 
-const canOperateAtom = Atom.family((environmentId: EnvironmentId) =>
+const canWriteAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.map(agentAccessAtom(environmentId), (access) => access.canWriteFiles),
 );
 const NOT_PERMITTED = Atom.make(false);
 
 function permitted<W, A, E>(command: AtomCommand<W, A, E>) {
-  return { ...command, permissionAtom: canOperateAtom };
+  return { ...command, permissionAtom: canWriteAtom };
 }
 
 const environment = paddockPullRequests.pullRequestEnvironment;

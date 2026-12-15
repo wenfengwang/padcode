@@ -93,14 +93,13 @@ export function useAgentSessionProviders(
     : { providers: [], known: false };
 }
 
-/** Whether a Padcode feature is on for the agent; off for anything that is not an agent. */
 export function useAgentCapability(
   environmentId: EnvironmentId | null,
   capability: keyof AgentCapabilities,
 ): boolean {
   return useAtomValue(
     environmentId === null ? NO_CAPABILITIES : agentCapabilitiesAtom(environmentId),
-    (capabilities) => capabilities?.[capability] === true,
+    (capabilities) => capabilities === null || capabilities[capability],
   );
 }
 

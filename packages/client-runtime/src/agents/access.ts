@@ -17,7 +17,6 @@ import type { AgentDirectory } from "./directory.ts";
 export interface AgentAccess {
   readonly canReadFiles: boolean;
   readonly canWriteFiles: boolean;
-  /** sessions:manage */
   readonly canOperateThreads: boolean;
   readonly canUseTerminal: boolean;
   readonly canReadUsage: boolean;
