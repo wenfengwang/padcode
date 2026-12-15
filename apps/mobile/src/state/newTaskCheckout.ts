@@ -1,5 +1,5 @@
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
-import { newSessionCheckout } from "@t3tools/client-runtime/paddock-sessions";
+import { newSessionCheckout, paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
 import {
   type AtomCommandResult,
   mapAtomCommandResult,
@@ -75,25 +75,34 @@ export async function prepareNewTaskCheckout(
   }));
 }
 
+const LANDED_LOOKUP_TIMEOUT_MS = 10_000;
+
 /**
- * After a create with `externalId` failed: removes the worktree the checkout made, unless the agent
- * has a session with that externalId (the create landed after all) or that could not be read.
+ * After a create with `externalId` failed with `error`: the id of the session it made after all,
+ * among the agent's newest. With none, a create Paddock refused gives up the worktree the checkout
+ * made; any other failure may still land, so the worktree stays.
  */
-export async function releaseNewTaskCheckout(
+export async function settleFailedNewTask(
   environmentId: EnvironmentId,
   checkout: NewTaskCheckout,
   externalId: string,
-): Promise<void> {
+  error: unknown,
+): Promise<string | null> {
+  const newest = await settlePromise(
+    async () =>
+      await readPaddockClient()
+        .agent(environmentId)
+        .sessions.list({ limit: 200 }, { timeoutMs: LANDED_LOOKUP_TIMEOUT_MS }),
+  );
+  if (!AsyncResult.isSuccess(newest)) return null;
+  const landed = newest.value.data.find((session) => session.externalId === externalId);
+  if (landed !== undefined) return landed.id;
   const worktree = checkout.createdWorktree;
-  if (worktree === null) return;
-  const created = await settlePromise(async () => {
-    const sessions = readPaddockClient().agent(environmentId).sessions.list({ limit: 200 });
-    for await (const session of sessions) if (session.externalId === externalId) return true;
-    return false;
-  });
-  if (!AsyncResult.isSuccess(created) || created.value) return;
-  await runAtomCommand(appAtomRegistry, vcsEnvironment.discardSessionWorktree, {
-    environmentId,
-    input: { cwd: worktree.folder, path: worktree.path, branch: worktree.branch },
-  });
+  if (worktree !== null && paddockSendRefused(error)) {
+    void runAtomCommand(appAtomRegistry, vcsEnvironment.discardSessionWorktree, {
+      environmentId,
+      input: { cwd: worktree.folder, path: worktree.path, branch: worktree.branch },
+    });
+  }
+  return null;
 }
