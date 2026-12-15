@@ -34,7 +34,6 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import {
   AGENT_FILE_LIST_COMMAND,
-  AGENT_HOME_PATH,
   AGENT_WORKSPACE_PATH,
   AGENT_FILE_READ_MAX_BYTES,
   agentAbsolutePath,
@@ -42,6 +41,7 @@ import {
   agentContentSearchResult,
   agentEntryMetadata,
   agentFolderPath,
+  expandAgentHome,
   agentParentPath,
   agentFileListPaths,
   agentProjectEntries,
@@ -70,6 +70,11 @@ const WATCH_RETRY_MS = 5000;
 const READ_IDLE_TTL_MS = 5 * 60_000;
 const CONFIG_STALE_MS = 60_000;
 const METADATA_STALE_MS = 60_000;
+
+interface FolderMetadata {
+  readonly entries: ReadonlyMap<string, FilesystemEntryMetadata>;
+  readonly truncated: boolean;
+}
 const ROOT_METADATA = Atom.make(
   AsyncResult.success<FilesystemEntryMetadata | null, ProjectListEntriesError>({
     kind: "directory",
@@ -219,7 +224,7 @@ export function createPaddockAgentFileAtoms(
     staleTimeMs: 0,
     idleTtlMs: 30_000,
     run: async ({ environmentId, input }, signal) => {
-      const typed = input.partialPath.replace(/^~(?=\/|$)/, AGENT_HOME_PATH);
+      const typed = expandAgentHome(input.partialPath);
       const partial = typed.startsWith("/")
         ? typed
         : `${input.cwd ?? AGENT_WORKSPACE_PATH}/${typed}`;
@@ -229,9 +234,7 @@ export function createPaddockAgentFileAtoms(
         { path: parentPath, limit: 200 },
         { signal },
       )) {
-        const isFolder =
-          entry.type === "directory" ||
-          (entry.type === "symlink" && entry.targetType === "directory");
+        const isFolder = agentEntryMetadata(entry).kind === "directory";
         const name = entry.path.split("/").at(-1) ?? "";
         if (isFolder && name !== "") entries.push({ name, fullPath: agentFolderPath(entry.path) });
         if (entries.length === LIST_MAX_ENTRIES) break;
@@ -244,20 +247,37 @@ export function createPaddockAgentFileAtoms(
     error: (_target, cause) => (cause instanceof Error ? cause : new Error(errorMessage(cause))),
   });
 
+  async function* folderEntries(
+    environmentId: EnvironmentId,
+    folder: string,
+    signal: AbortSignal | undefined,
+  ): AsyncGenerator<FileEntry> {
+    try {
+      yield* agent(environmentId).files.list(
+        { path: folder, limit: 200 },
+        signal ? { signal } : undefined,
+      );
+    } catch (cause) {
+      if (
+        PaddockError.is(cause) &&
+        (cause.status === 404 || (cause.status === 409 && cause.reason === "file_type"))
+      )
+        return;
+      throw cause;
+    }
+  }
+
   async function readFolderMetadata(
     environmentId: EnvironmentId,
     folder: string,
     signal: AbortSignal | undefined,
-  ): Promise<ReadonlyMap<string, FilesystemEntryMetadata>> {
+  ): Promise<FolderMetadata> {
     const entries = new Map<string, FilesystemEntryMetadata>();
-    for await (const entry of agent(environmentId).files.list(
-      { path: folder, limit: 200 },
-      signal ? { signal } : undefined,
-    )) {
+    for await (const entry of folderEntries(environmentId, folder, signal)) {
+      if (entries.size === LIST_MAX_ENTRIES) return { entries, truncated: true };
       entries.set(agentFolderPath(entry.path), agentEntryMetadata(entry));
-      if (entries.size === LIST_MAX_ENTRIES) break;
     }
-    return entries;
+    return { entries, truncated: false };
   }
 
   async function readAgentFileMetadata(
@@ -268,8 +288,10 @@ export function createPaddockAgentFileAtoms(
     const target = agentAbsolutePath(path);
     if (target === "/") return { kind: "directory" };
     try {
-      const entries = await readFolderMetadata(environmentId, agentParentPath(target), signal);
-      return entries.get(target) ?? null;
+      for await (const entry of folderEntries(environmentId, agentParentPath(target), signal)) {
+        if (agentFolderPath(entry.path) === target) return agentEntryMetadata(entry);
+      }
+      return null;
     } catch (cause) {
       sandbox.reportFailure(environmentId, cause);
       throw cause;
@@ -278,7 +300,7 @@ export function createPaddockAgentFileAtoms(
 
   const folderMetadata = queryFamily<
     { readonly folder: string },
-    ReadonlyMap<string, FilesystemEntryMetadata>,
+    FolderMetadata,
     ProjectListEntriesError
   >({
     sandbox,
@@ -302,7 +324,16 @@ export function createPaddockAgentFileAtoms(
     const folder = folderMetadata({ environmentId, input: { folder: agentParentPath(path) } });
     return Atom.readable(
       (get): AsyncResult.AsyncResult<FilesystemEntryMetadata | null, ProjectListEntriesError> =>
-        AsyncResult.map(get(folder), (entries) => entries.get(path) ?? null),
+        AsyncResult.flatMap(get(folder), ({ entries, truncated }) => {
+          const entry = entries.get(path);
+          if (entry !== undefined || !truncated) return AsyncResult.success(entry ?? null);
+          return AsyncResult.fail(
+            new ProjectListEntriesError({
+              cwd: agentParentPath(path),
+              failure: "directory_list_failed",
+            }),
+          );
+        }),
       (refresh) => refresh(folder),
     ).pipe(Atom.withLabel(`agent-files:metadata:${key}`));
   });

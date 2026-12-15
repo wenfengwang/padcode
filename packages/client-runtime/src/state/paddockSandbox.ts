@@ -321,7 +321,7 @@ export function backgroundRead<A, E>(
     Option.flatMap(self, (result) => AsyncResult.value(result)),
     () => sandbox.lastValue<A>(key),
   );
-  let skipped = false;
+  let skipped = true;
   const run = read.pipe(
     Effect.tap((value) => Effect.sync(() => sandbox.keepValue(key, value))),
     Effect.catch((error) => {
@@ -342,8 +342,10 @@ export function backgroundRead<A, E>(
     ),
   ).pipe(
     Effect.flatMap((awake) => {
-      if (awake) return run;
-      skipped = true;
+      if (awake) {
+        skipped = false;
+        return run;
+      }
       if (Option.isSome(previous)) return Effect.succeed(previous.value);
       const failed = Option.filter(self, AsyncResult.isFailure);
       return Option.isSome(failed) && sandbox.wakeFailure(environmentId) !== null

@@ -335,6 +335,30 @@ describe("backgroundRead", () => {
     unmount();
   });
 
+  it("reads when the user acts while the sandbox state is still being asked for", async () => {
+    const answer = Promise.withResolvers<void>();
+    let gets = 0;
+    const client = {
+      agent: () => ({
+        get: async () => {
+          gets += 1;
+          await answer.promise;
+          return { sandbox: { state: "sleeping" } };
+        },
+      }),
+    } as unknown as PaddockClient;
+    const sandbox = createPaddockSandboxActivity(() => client);
+    const { atom, reads } = countingRead(sandbox, "pending-check");
+    const registry = AtomRegistry.make();
+    const unmount = registry.mount(atom);
+    await expect.poll(() => gets).toBe(1);
+    sandbox.userAction(agentId);
+    answer.resolve();
+    await expect.poll(() => reads.count).toBe(1);
+    expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true);
+    unmount();
+  });
+
   function flakyAgents(state: { ready: boolean; fails: boolean; value: string }) {
     const asked = { count: 0 };
     const client = {
