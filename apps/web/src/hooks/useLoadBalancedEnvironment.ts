@@ -7,6 +7,8 @@ import { useContext } from "react";
 
 import { serverEnvironment } from "../state/server";
 
+export const loadBalancingAvailable: boolean = false;
+
 // Mirrors the freshness window in chooseLoadBalancedEnvironment.
 const HOST_RESOURCES_FRESH_MS = 15_000;
 

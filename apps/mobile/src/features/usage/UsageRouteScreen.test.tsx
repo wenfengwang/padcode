@@ -248,12 +248,23 @@ it("opens the limits view from the subscription widget without reading usage", (
   expect(harness.reads.at(-1)).toBe(AGENT_LIST_ONLY);
 });
 
-it("waits for the agent list instead of asking to connect an environment", () => {
+it("waits for the agent list instead of asking to add an agent", () => {
   harness.statuses = () => ({ environments: [], agentsLoading: true, agentsError: null });
   act(() => root.render(<UsageRouteScreen workspace />));
-  expect(host.textContent).not.toContain("Connect an environment to see usage.");
+  expect(host.textContent).not.toContain("Add an agent");
 
   harness.statuses = () => ({ environments: [], agentsLoading: false, agentsError: "offline" });
   act(() => root.render(<UsageRouteScreen workspace={false} />));
   expect(host.textContent).toContain("offline");
+});
+
+it("asks to add an agent when the agent list has none, on usage and on limits", () => {
+  harness.statuses = () => ({ environments: [], agentsLoading: false, agentsError: null });
+  act(() => root.render(<UsageRouteScreen workspace />));
+  expect(host.textContent).toContain("Add an agent to see usage.");
+  expect(host.textContent).not.toContain("Connect an environment");
+
+  act(() => button("Limits")!.click());
+  expect(host.textContent).toContain("Add an agent to see limits.");
+  expect(host.textContent).not.toContain("Limits view");
 });

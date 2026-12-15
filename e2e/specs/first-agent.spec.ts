@@ -34,6 +34,12 @@ test("a user without agents adds the first one from the home screen", async ({ p
   await expect(page.getByText("t3 pair")).toHaveCount(0);
   await expect(page.getByText("Add pairing link")).toHaveCount(0);
 
+  await page.goto("/usage");
+  await expect(page.getByText("Add an agent to see usage.")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Connect an environment to see usage.")).toHaveCount(0);
+  await page.goto("/");
+  await expect(page.getByText("No agents yet", { exact: true })).toBeVisible({ timeout: 60_000 });
+
   await page.getByRole("button", { name: "Add workspace" }).click();
   const palette = page.getByRole("dialog");
   await expect(palette.getByText("Add agent", { exact: true })).toBeVisible();
