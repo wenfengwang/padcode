@@ -51,7 +51,11 @@ export function useScheduledTaskDestinationLabel(
 
 /** The form draft lives in an atom, so it survives while its native picker routes are on top. */
 export function useScheduledTaskEditor() {
-  const { selectedTargets, selectedProjectKey, projectGroups } = useSettingsEnvironmentFilter();
+  const {
+    t3: { selectedTargets },
+    selectedProjectKey,
+    projectGroups,
+  } = useSettingsEnvironmentFilter();
   const selectedGroup = projectGroups.find((group) => group.key === selectedProjectKey);
   const configs = useServerConfigs();
   const projects = useProjects();

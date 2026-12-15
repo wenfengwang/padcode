@@ -15,6 +15,7 @@ const { Children, mocks } = vi.hoisted(() => ({
     afterDays: 7 as number | null,
     alert: vi.fn(),
     targets: [] as ReturnType<typeof environment>[],
+    agents: new Set<string>(),
     readOnly: new Set<string>(),
     projectSelected: false,
   },
@@ -150,6 +151,9 @@ vi.mock("./components/BranchNamingSettings", () => ({
 vi.mock("./settings-environment-filter", () => ({
   useSettingsEnvironmentFilter: () => ({
     selectedTargets: mocks.targets,
+    t3: {
+      selectedTargets: mocks.targets.filter((target) => !mocks.agents.has(target.environmentId)),
+    },
     projectGroups: [
       {
         key: "project",
@@ -194,6 +198,7 @@ beforeEach(() => {
   container = document.createElement("div");
   root = createRoot(container);
   mocks.targets = [environment("local", "Local")];
+  mocks.agents = new Set();
   mocks.projectSelected = false;
   mocks.readOnly = new Set();
   mocks.alert.mockReset();
@@ -258,5 +263,17 @@ describe("SettingsServerControlsRouteScreen", () => {
     act(() => root.render(<SettingsThreadsRouteScreen />));
     await act(async () => toggle("Auto-settle merged threads").click());
     expect(mocks.alert).toHaveBeenCalledWith("Setting not saved", "An error occurred.");
+  });
+
+  it("leaves an agent out of Worktrees and keeps it a target on Threads", () => {
+    mocks.targets = [environment("agent", "Agent")];
+    mocks.agents = new Set(["agent"]);
+    act(() => root.render(<SettingsWorktreesRouteScreen />));
+    expect(container.textContent).toContain(
+      "Use the filter above to select a connected environment.",
+    );
+
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(container.textContent).not.toContain("Use the filter above");
   });
 });

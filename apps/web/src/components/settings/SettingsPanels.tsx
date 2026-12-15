@@ -2263,8 +2263,7 @@ export function MaintenanceSettingsPanel() {
   const gt = useGT();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const { connectedEnvironments } = useSettingsScope();
-  const hasServerTargets = connectedEnvironments.length > 0;
+  const hasServerTargets = useSettingsScope().t3.connectedEnvironments.length > 0;
 
   return (
     <SettingsPageContainer>

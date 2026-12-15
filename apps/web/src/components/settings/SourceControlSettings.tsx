@@ -11,7 +11,6 @@ import type {
   VcsDiscoveryItem,
 } from "@t3tools/contracts";
 import { useSettingsScope } from "./SettingsScopeContext";
-import { useScopedT3Environments } from "./useScopedSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 import { cn } from "../../lib/utils";
@@ -460,10 +459,9 @@ const gitHubAppSignIn = sourceControlClients.find("github")?.credentials?.appSig
 export function SourceControlSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
-  const { scope, connectedEnvironments } = useSettingsScope();
-  const t3 = useScopedT3Environments();
+  const { scope, environments, t3 } = useSettingsScope();
   const environment = t3.environment;
-  const agentsOnly = environment === null && connectedEnvironments.length > 0;
+  const agentsOnly = t3.environments.length === 0 && environments.length > 0;
 
   const environmentId =
     environment?.connection.phase === "connected" ? environment.environmentId : null;

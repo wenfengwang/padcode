@@ -52,6 +52,8 @@ import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 
+const T3_ONLY_PAGES: ReadonlySet<SettingsPage> = new Set(["worktrees", "maintenance"]);
+
 const gitHubAppSignIn = sourceControlClients.find("github")?.credentials?.appSignIn;
 
 const PAGE_TITLES: Record<SettingsPage, string | Msg> = {
@@ -199,7 +201,11 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const environmentMenu = useSettingsEnvironmentMenu();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
+  const filter = useSettingsEnvironmentFilter();
+  const { t3, projectGroups, selectedProjectKey } = filter;
+  const selectedTargets = T3_ONLY_PAGES.has(props.page)
+    ? t3.selectedTargets
+    : filter.selectedTargets;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const writableEnvironments = useEnvironmentsWithScope(selectedTargets, AuthSettingsWriteScope);
   const projectSelected = selectedProjectKey !== null;
@@ -423,7 +429,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
               <>
                 {projectSelected ? null : (
                   <SourceControlProvidersSection
-                    environments={selectedTargets}
+                    environments={t3.selectedTargets}
                     canWrite={(environmentId) => writableEnvironments.has(environmentId)}
                   />
                 )}

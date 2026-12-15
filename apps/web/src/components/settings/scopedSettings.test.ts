@@ -28,7 +28,6 @@ import {
   selectScopedSettingsEnvironments,
   settlePendingScopedWrites,
   type PendingScopedWrite,
-  withoutAgents,
 } from "./scopedSettings";
 import { resolveSettingsScope } from "./settingsScope";
 
@@ -160,7 +159,7 @@ describe("scoped settings targets", () => {
       agentIds,
     );
     expect(selected.environment).toBe(laptop);
-    expect(withoutAgents(selected, agentIds)).toEqual({
+    expect(selected.t3).toEqual({
       environments: [server, offline, loading],
       connectedEnvironments: [server],
       environment: server,

@@ -10,6 +10,7 @@ import "../../index.css";
 import type { EnvironmentPresentation } from "../../state/environments";
 
 const agentId = EnvironmentId.make("agt_storage");
+const loadingAgentId = EnvironmentId.make("agt_storage_loading");
 const config = agentServerConfig({
   agent: { environmentId: agentId, machineLabel: "Agent" },
   providers: [],
@@ -35,11 +36,32 @@ const environments: EnvironmentPresentation[] = [
     refusedRouteIds: [],
     serverConfig: config,
   },
+  {
+    environmentId: loadingAgentId,
+    label: "Loading agent",
+    displayUrl: "",
+    relayManaged: false,
+    entry: {
+      target: new PrimaryConnectionTarget({
+        environmentId: loadingAgentId,
+        label: "Loading agent",
+        httpBaseUrl: "http://localhost:12345",
+        wsBaseUrl: "ws://localhost:12345/ws",
+      }),
+      profile: Option.none(),
+      enabled: true,
+    },
+    connection: { phase: "available", error: null, traceId: null },
+    refusedRouteIds: [],
+    serverConfig: null,
+  },
 ];
 
 vi.mock(import("../../state/agents"), async (original) => ({
   ...(await original()),
-  agentEnvironmentIdsAtom: Atom.make((): ReadonlySet<EnvironmentId> => new Set([agentId])),
+  agentEnvironmentIdsAtom: Atom.make(
+    (): ReadonlySet<EnvironmentId> => new Set([agentId, loadingAgentId]),
+  ),
 }));
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
@@ -85,4 +107,19 @@ it("keeps worktree and maintenance rows read-only for an agent, without an updat
     expect(control.element().closest("[inert]")).not.toBeNull();
   }
   expect(screen.container.textContent).not.toMatch(/Update the selected/);
+});
+
+it("keeps Delete settled worktrees greyed for agents, without an offline notice", async () => {
+  await using screen = await render(
+    <SettingsScopeProvider search={{}} onChange={() => {}}>
+      <WorktreeCleanupSection />
+    </SettingsScopeProvider>,
+    { router: "/settings/worktrees" },
+  );
+
+  await screen.getByRole("button", { name: "Advanced" }).click();
+  const settled = screen.getByRole("switch", { name: "Delete settled worktrees" });
+  await expect.element(settled).toBeVisible();
+  expect(settled.element().closest("[inert]")).not.toBeNull();
+  expect(screen.container.textContent).not.toMatch(/Offline machines/);
 });
