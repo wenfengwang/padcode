@@ -20,6 +20,7 @@ import { mergeUsage, type EnvironmentUsage, type MergedUsage } from "@t3tools/sh
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import type { AgentEntry } from "./agents/directory.ts";
@@ -447,7 +448,7 @@ export function paddockUsageSummary(input: {
   };
 }
 
-/** One agent's usage in the slot of a T3 environment's. */
+/** An agent's usage, in the place of a T3 environment's. */
 export interface EnvironmentUsageStatus {
   readonly environmentId: EnvironmentId;
   readonly label: string;
@@ -494,6 +495,7 @@ const RANGE_SPLIT = 4;
 const LEAF_BATCH = 2 * RANGE_SPLIT;
 const CLOSED_PERIOD_GRACE_MS = 5 * 60_000;
 const USAGE_IDLE_TTL_MS = 5 * 60_000;
+const READ_RETRY_MS = 15_000;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -586,7 +588,7 @@ export function createPaddockUsage<E>(input: {
   const agentReadingsAtom = Atom.family((key: string) => {
     const [agentId, windowKey] = JSON.parse(key) as [string, string];
     const window = JSON.parse(windowKey) as UsageSummaryInput;
-    return Atom.make(
+    return Atom.make((get) =>
       Effect.tryPromise({
         try: (signal) => readPeriods(agentId, paddockUsagePeriods(window), signal),
         catch: toPaddockSessionError,
@@ -595,6 +597,12 @@ export function createPaddockUsage<E>(input: {
           readings,
           readAt: DateTime.formatIso(DateTime.nowUnsafe()),
         })),
+        Effect.tapError(() =>
+          Effect.sleep(READ_RETRY_MS).pipe(
+            Effect.andThen(Effect.sync(() => get.refreshSelf())),
+            Effect.forkScoped,
+          ),
+        ),
       ),
     ).pipe(Atom.setIdleTTL(USAGE_IDLE_TTL_MS), Atom.withLabel(`${input.label}:agent:${key}`));
   });
@@ -640,34 +648,38 @@ export function createPaddockUsage<E>(input: {
             };
           }
           const result = get(agentReadingsAtom(JSON.stringify([agent.id, windowKey])));
-          const pending = { ...base, isPending: true, canReadDiagnostics: true, error: null };
-          if (AsyncResult.isFailure(result)) {
+          const read = Option.getOrNull(AsyncResult.value(result));
+          const error = AsyncResult.isFailure(result)
+            ? errorMessage(Cause.squash(result.cause))
+            : null;
+          if (read === null) {
             return {
               ...base,
-              isPending: result.waiting,
-              canReadDiagnostics: false,
-              error: errorMessage(Cause.squash(result.cause)),
+              isPending: error === null,
+              canReadDiagnostics: error === null,
+              error,
               summary: null,
             };
           }
-          if (!AsyncResult.isSuccess(result)) return { ...pending, summary: null };
-          const models = paddockUsageRateModels(result.value.readings, settings.usageModelAliases);
+          const models = paddockUsageRateModels(read.readings, settings.usageModelAliases);
           const rates =
             models.length === 0
               ? AsyncResult.success({ fetchedAt: null, models: {} })
               : get(ratesAtom(JSON.stringify(models)));
-          if (!AsyncResult.isSuccess(rates)) return { ...pending, summary: null };
+          if (!AsyncResult.isSuccess(rates)) {
+            return { ...base, isPending: true, canReadDiagnostics: true, error, summary: null };
+          }
           return {
             ...base,
             isPending: result.waiting,
             canReadDiagnostics: true,
-            error: null,
+            error,
             summary: paddockUsageWithSessions(
               paddockUsageSummary({
                 agentId: agent.id,
                 window: JSON.parse(windowKey) as UsageSummaryInput,
-                readings: result.value.readings,
-                readAt: result.value.readAt,
+                readings: read.readings,
+                readAt: read.readAt,
                 prices: {
                   ...settings,
                   fetchedAt: rates.value.fetchedAt,

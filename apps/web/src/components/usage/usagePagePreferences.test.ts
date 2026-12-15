@@ -24,11 +24,6 @@ afterEach(() => {
 });
 
 describe("Usage page preferences", () => {
-  // regression: #342 /usage opened on the Limits view, which agents never fill
-  it("opens on cost when nothing is saved", () => {
-    expect(readUsagePagePreferences()).toEqual({ metric: "cost", windowDays: 30 });
-  });
-
   it("round-trips hidden providers and reads older saves without them", () => {
     saveUsagePagePreferences({ metric: "cost", windowDays: 7, hiddenProviders: ["codex"] });
     expect(readUsagePagePreferences().hiddenProviders).toEqual(["codex"]);

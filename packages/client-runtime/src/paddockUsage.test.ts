@@ -528,6 +528,40 @@ describe("createPaddockUsage", () => {
     release();
   });
 
+  it("keeps an agent's last usage when a read fails, and reads a failed agent again by itself", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let offline = false;
+      const { usage, registry, usageStatusesAtom, refreshUsage, settled } = setup(
+        async (agentId, period, options) => {
+          if (offline) throw new Error("offline");
+          return usageOf(agentId, period, options);
+        },
+      );
+      const key = JSON.stringify({ ...window, sinceDay: "2099-01-01", untilDay: "2099-01-02" });
+      const release = registry.mount(usageStatusesAtom(key));
+      const [, beta] = (await settled(key)).environments;
+      expect(beta).toMatchObject({ error: "403 forbidden", canReadDiagnostics: false });
+
+      offline = true;
+      refreshUsage(registry, key);
+      const [alpha] = (await settled(key)).environments;
+      expect(alpha).toMatchObject({ error: "offline", canReadDiagnostics: true });
+      expect(alpha?.summary?.buckets).toHaveLength(2);
+
+      offline = false;
+      const reads = usage.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.waitFor(() => {
+        expect(registry.get(usageStatusesAtom(key)).environments[0]?.error).toBeNull();
+      });
+      expect(usage.mock.calls.length).toBeGreaterThan(reads);
+      release();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("lists agents without reading usage for the limits view", () => {
     const { usage, registry, usageStatusesAtom } = setup();
     const release = registry.mount(usageStatusesAtom(AGENT_LIST_ONLY));

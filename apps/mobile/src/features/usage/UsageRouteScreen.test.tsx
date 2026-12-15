@@ -1,4 +1,5 @@
 import {
+  AGENT_LIST_ONLY,
   NO_USAGE_PRICES,
   paddockUsagePeriods,
   paddockUsageSummary,
@@ -138,7 +139,7 @@ function agentUsage(windowKey: string): PaddockUsageStatuses {
     error: null,
     summary: null,
   });
-  if (windowKey === "") {
+  if (windowKey === AGENT_LIST_ONLY) {
     return { environments: [agent("agt_a", "Alpha")], agentsLoading: false, agentsError: null };
   }
   const window = JSON.parse(windowKey) as UsageSummaryInput;
@@ -235,7 +236,7 @@ it("shows the agents' token totals on the Tokens view", () => {
 
   expect(button("Tokens")?.getAttribute("aria-pressed")).toBe("true");
   expect(host.textContent).toContain("Processed tokens1.12M");
-  expect(harness.reads.at(-1)).not.toBe("");
+  expect(harness.reads.at(-1)).not.toBe(AGENT_LIST_ONLY);
 });
 
 it("opens the limits view from the subscription widget without reading usage", () => {
@@ -244,7 +245,7 @@ it("opens the limits view from the subscription widget without reading usage", (
 
   expect(button("Limits")?.getAttribute("aria-pressed")).toBe("true");
   expect(host.textContent).toContain("Limits view");
-  expect(harness.reads.at(-1)).toBe("");
+  expect(harness.reads.at(-1)).toBe(AGENT_LIST_ONLY);
 });
 
 it("waits for the agent list instead of asking to connect an environment", () => {
