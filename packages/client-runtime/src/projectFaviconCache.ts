@@ -1,10 +1,6 @@
 import { EnvironmentId } from "@t3tools/contracts";
 import { mediaMimeType } from "@t3tools/shared/mediaPreview";
-import {
-  getProjectFaviconCacheKey,
-  getProjectFaviconResourceKey,
-  isProjectFaviconFallbackUrl,
-} from "@t3tools/shared/projectFavicon";
+import { getProjectFaviconResourceKey } from "@t3tools/shared/projectFavicon";
 import * as Base64 from "effect/encoding/Base64";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -19,6 +15,12 @@ export interface ProjectFaviconTarget {
   readonly environmentId: EnvironmentId;
   readonly cwd: string;
   readonly faviconPath?: string | null | undefined;
+}
+
+/** A project's icon to cache: where it loads from, and a revision that changes with its bytes. */
+export interface ProjectFaviconSource {
+  readonly url: string;
+  readonly revision: string;
 }
 
 const ImageDataUrl = Schema.String.check(
@@ -184,27 +186,43 @@ export function createProjectFaviconCache(input: {
 
   const peek = (target: ProjectFaviconTarget) => entries.get(keyFor(target))?.dataUrl ?? null;
 
+  /** The icon cached for `revision`; null when it is not cached yet. */
+  const cached = async (target: ProjectFaviconTarget, revision: string): Promise<string | null> => {
+    await clearing;
+    await hydrate();
+    const key = keyFor(target);
+    const entry = entries.get(key);
+    if (entry?.revision !== revision) return null;
+    entries.delete(key);
+    entries.set(key, entry);
+    return entry.dataUrl;
+  };
+
+  /**
+   * Caches the icon `source` loads. Null says the project has no icon. When the load fails, the
+   * cached icon stands, else `source.url` itself.
+   */
   const resolve = async (
     target: ProjectFaviconTarget,
-    url: string | null,
+    source: ProjectFaviconSource | null,
     signal: AbortSignal,
   ): Promise<string | null> => {
     await clearing;
     const startGeneration = generation;
     const startRevision = environmentRevisions.get(target.environmentId) ?? 0;
     await hydrate();
-    if (signal.aborted || url === null) return peek(target);
+    if (signal.aborted) return peek(target);
     const key = keyFor(target);
-    if (isProjectFaviconFallbackUrl(url)) {
+    if (source === null) {
       remove(key);
       return null;
     }
-    const revision = getProjectFaviconCacheKey(target.environmentId, target.cwd, url);
-    const cached = entries.get(key);
-    if (cached) {
+    const { url, revision } = source;
+    const known = entries.get(key);
+    if (known) {
       entries.delete(key);
-      entries.set(key, cached);
-      if (cached.revision === revision) return cached.dataUrl;
+      entries.set(key, known);
+      if (known.revision === revision) return known.dataUrl;
     }
     try {
       const dataUrl = await input.load(url, signal, target.environmentId);
@@ -260,6 +278,7 @@ export function createProjectFaviconCache(input: {
   return {
     hydrate,
     peek,
+    cached,
     resolve,
     clearEnvironment: (environmentId: EnvironmentId) => clear(environmentId),
     clearAll: () => clear(),

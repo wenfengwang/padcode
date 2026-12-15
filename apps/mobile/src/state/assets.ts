@@ -5,10 +5,10 @@ import {
   assetUrlStateFromResult,
   blockedAssetUrlState,
   createAssetEnvironmentAtoms,
-  createProjectFaviconUrlAtomFamily,
   EMPTY_ASSET_URL_ATOM,
   makeRevisionedAssetUrlFamily,
 } from "@t3tools/client-runtime/state/assets";
+import { createPaddockProjectFavicons } from "@t3tools/client-runtime/state/paddock-project-favicons";
 import {
   isPaddockResource,
   type PaddockResourceError,
@@ -31,22 +31,24 @@ import { type AgentAccess, readAgentAccess, useAgentAccess } from "./agentFiles"
 import { type AssetUrlState, deriveAssetUrlState } from "./asset-url-state";
 import { appAtomRegistry } from "./atom-registry";
 import { paddockResourceUrls } from "./paddockResourceUrls";
-import { environmentProjectCloneListAtom } from "./projectClones";
+import { sandboxActivity } from "./sandboxActivity";
 import { environmentSession, usePreparedConnection } from "./session";
 import { useEnvironmentPresentation } from "./presentation";
 import { useEnvironmentQuery } from "./query";
 import { useAtomQueryRunner } from "./use-atom-query-runner";
+import { agentGitExec } from "./vcs";
 
 export type { AssetUrlFailureReason, AssetUrlState } from "./asset-url-state";
 
 export const assetEnvironment = createAssetEnvironmentAtoms(connectionAtomRuntime);
 
-export const projectFaviconUrlAtom = createProjectFaviconUrlAtomFamily({
+export const projectFaviconUrlAtom = createPaddockProjectFavicons({
+  exec: agentGitExec,
+  sandbox: sandboxActivity,
+  resourceUrls: paddockResourceUrls,
   imageCache: projectFaviconDatabaseCache,
-  createUrl: assetEnvironment.createUrl,
-  preparedConnection: environmentSession.preparedConnectionValueAtom,
-  projectClones: environmentProjectCloneListAtom,
-});
+  registry: appAtomRegistry,
+}).urlAtom;
 
 const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createUrl);
 

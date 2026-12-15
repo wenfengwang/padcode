@@ -11,6 +11,8 @@ const native = vi.hoisted(() => ({
   path: vi.fn(async () => "/cache/thumbnail"),
   read: vi.fn(),
   remove: vi.fn(),
+  opened: [] as string[],
+  bytes: vi.fn(async () => new TextEncoder().encode("<svg/>")),
 }));
 vi.mock("expo-image", () => ({
   Image: {
@@ -19,15 +21,26 @@ vi.mock("expo-image", () => ({
     getCachePathAsync: native.path,
   },
 }));
+vi.mock("./environmentRequestHeaders", () => ({ environmentRequestHeaders: () => ({}) }));
 vi.mock("expo-file-system", () => ({
   File: class {
     size = 24_000;
+    type = "image/svg+xml";
     base64 = native.read;
+    bytes = native.bytes;
     delete = native.remove;
+    constructor(uri: string) {
+      native.opened.push(uri);
+    }
   },
 }));
 
-import { downscaleProjectFavicon } from "./projectFaviconDatabaseCache";
+import { EnvironmentId } from "@t3tools/contracts";
+
+import {
+  downscaleProjectFavicon,
+  projectFaviconDatabaseCache,
+} from "./projectFaviconDatabaseCache";
 
 const png = "iVBORw0KGgoAAAAA";
 const image = { url: "https://remote/icon.png", headers: { authorization: "Bearer app-token" } };
@@ -79,5 +92,17 @@ describe("mobile project icon thumbnails", () => {
     );
     expect(native.write).not.toHaveBeenCalled();
     expect(release).toHaveBeenCalledOnce();
+  });
+});
+
+describe("mobile project icon cache", () => {
+  it("reads an icon the resolver saved to a local file", async () => {
+    const icon = await projectFaviconDatabaseCache.resolve(
+      { environmentId: EnvironmentId.make("agt_site"), cwd: "/home/user/workspace/site" },
+      { url: "file:///cache/paddock/favicon.svg", revision: "42-6" },
+      new AbortController().signal,
+    );
+    expect(icon).toBe(`data:image/svg+xml;base64,${btoa("<svg/>")}`);
+    expect(native.opened).toContain("file:///cache/paddock/favicon.svg");
   });
 });

@@ -72,6 +72,14 @@ export async function downscaleProjectFavicon(
   throw new Error("Project icon thumbnail exceeds the cache limit.");
 }
 
+/** Paddock resources are read into local files, which are loaded from disk instead of fetched. */
+async function fetchProjectFavicon(url: string, init?: RequestInit): Promise<Response> {
+  if (!url.startsWith("file:")) return fetch(url, init);
+  const { File } = await import("expo-file-system");
+  const file = new File(url);
+  return new Response(await file.bytes(), { headers: { "content-type": file.type } });
+}
+
 export const projectFaviconDatabaseCache = createSharedProjectFaviconCache({
   storage: {
     list: () =>
@@ -102,6 +110,7 @@ export const projectFaviconDatabaseCache = createSharedProjectFaviconCache({
       runDatabase((database) => database.removeCache(entry.environmentId, CACHE_KIND, key)),
   },
   load: createProjectFaviconImageLoader({
+    fetch: fetchProjectFavicon as typeof fetch,
     headers: async (environmentId, url) =>
       (await import("./environmentRequestHeaders")).environmentRequestHeaders(environmentId, url),
     downscale: downscaleProjectFavicon,

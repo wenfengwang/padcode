@@ -47,7 +47,11 @@ async function cacheIcon(
   cwd: string,
 ) {
   const target = { environmentId: EnvironmentId.make("env"), cwd };
-  await cache.resolve(target, `http://localhost/${cwd}.png`, new AbortController().signal);
+  await cache.resolve(
+    target,
+    { url: `http://localhost/${cwd}.png`, revision: cwd },
+    new AbortController().signal,
+  );
   await cache.flush();
 }
 
