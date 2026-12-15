@@ -53,6 +53,11 @@ const store = createUserSettingsStore({
         localStorage.setItem(CACHE_KEY, JSON.stringify({ userId, settings }));
       } catch {}
     },
+    clear: () => {
+      try {
+        localStorage.removeItem(CACHE_KEY);
+      } catch {}
+    },
   },
   label: "web-user-settings",
 });
@@ -67,6 +72,7 @@ export const {
   read: readUserSettings,
   whenLoaded: whenUserSettingsLoaded,
   start: startUserSettingsSync,
+  clear: clearUserSettings,
   updateWorkspaces: updateUserWorkspaces,
   update: updateUserSettings,
   __reset: __resetUserSettingsForTests,

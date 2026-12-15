@@ -225,9 +225,8 @@ describe("user settings store", () => {
     expect(registry.get(store.loadedAtom)).toBe(false);
     expect(registry.get(store.modelPreferencesAtom)).toBeNull();
 
+    await expect(late).rejects.toThrow();
     store.start("user_2");
-    saves[0]!.answer.resolve({ settings: favorites("opus", "sonnet"), cursor: 4 });
-    await late;
     expect(store.read().favorites).toEqual([]);
     loads[1]!.resolve({ settings: favorites("haiku"), cursor: 1 });
     await store.whenLoaded();
@@ -249,6 +248,86 @@ describe("user settings store", () => {
     await saved;
     expect(registry.get(store.confirmedAtom).favorites).toEqual([favorite("opus")]);
     expect(registry.get(store.pendingKeysAtom)).toEqual([]);
+  });
+
+  it("still sends the changes queued behind a save that only took too long", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { store, loads, saves } = fixture();
+      store.start("user_1");
+      loads[0]!.resolve({ settings: favorites(), cursor: 1 });
+      await store.whenLoaded();
+
+      const stuck = store.update({ favorites: [favorite("opus")] });
+      await vi.waitFor(() => expect(saves).toHaveLength(1));
+      const next = store.update({ favorites: [favorite("opus"), favorite("sonnet")] });
+      const gaveUp = expect(stuck).rejects.toThrow("took too long");
+      await vi.advanceTimersByTimeAsync(20_000);
+      await gaveUp;
+      await vi.waitFor(() => expect(saves).toHaveLength(2));
+      saves[1]!.answer.resolve({ settings: favorites("opus", "sonnet"), cursor: 2 });
+      await next;
+      expect(store.read().favorites).toEqual([favorite("opus"), favorite("sonnet")]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops every queued change that shares a setting with a dropped one", async () => {
+    const { store, loads, saves } = fixture();
+    store.start("user_1");
+    loads[0]!.resolve({ settings: favorites(), cursor: 1 });
+    await store.whenLoaded();
+
+    const first = store.update({ favorites: [favorite("opus")] });
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+    const both = store.update({ favorites: [favorite("opus")], hideTaggedThreads: true });
+    const tags = store.update({ hideTaggedThreads: true, hiddenThreadTags: ["wip"] });
+    saves[0]!.answer.reject(new Error("refused"));
+    await expect(first).rejects.toThrow("refused");
+    await expect(both).rejects.toThrow("earlier change");
+    await expect(tags).rejects.toThrow("earlier change");
+    expect(saves).toHaveLength(1);
+  });
+
+  it("lets a save from before sign-out block nothing for the next user", async () => {
+    const { store, loads, saves } = fixture();
+    store.start("user_1");
+    loads[0]!.resolve({ settings: favorites(), cursor: 1 });
+    await store.whenLoaded();
+    const old = store.update({ favorites: [favorite("opus")] });
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+    store.clear();
+    await expect(old).rejects.toThrow();
+
+    store.start("user_1");
+    loads[1]!.resolve({ settings: favorites(), cursor: 1 });
+    await store.whenLoaded();
+    const first = store.update({ favorites: [favorite("sonnet")] });
+    await vi.waitFor(() => expect(saves).toHaveLength(2));
+    saves[1]!.answer.resolve({ settings: favorites("sonnet"), cursor: 2 });
+    await first;
+    expect(store.read().favorites).toEqual([favorite("sonnet")]);
+  });
+
+  it("ignores a load that lands after sign-out", async () => {
+    const { registry, store, loads } = fixture();
+    store.start("user_1");
+    store.clear();
+    loads[0]!.resolve({ settings: favorites("opus"), cursor: 1 });
+    await Promise.resolve();
+    expect(store.read().favorites).toEqual([]);
+    expect(registry.get(store.loadedAtom)).toBe(false);
+    expect(registry.get(store.modelPreferencesAtom)).toBeNull();
+  });
+
+  it("has no model preferences until the user's settings are known", async () => {
+    const { registry, store, loads } = fixture();
+    store.start("user_1");
+    expect(registry.get(store.modelPreferencesAtom)).toBeNull();
+    loads[0]!.resolve({ settings: favorites("opus"), cursor: 1 });
+    await store.whenLoaded();
+    expect(registry.get(store.modelPreferencesAtom)?.favorites).toEqual([favorite("opus")]);
   });
 
   it("shows a workspace change over the other records at once and sends only that change", async () => {
