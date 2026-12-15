@@ -1,4 +1,4 @@
-import { PaddockError } from "@paddockai/client";
+import { PaddockConnectionError, PaddockError } from "@paddockai/client";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ThreadId } from "@t3tools/contracts";
@@ -22,6 +22,8 @@ import {
 import { act, render } from "../../test/render";
 
 const creates = vi.hoisted(() => ({
+  reads: 0,
+  readFailures: [] as unknown[],
   requests: [] as Array<Record<string, unknown>>,
   settle: null as null | { resolve: (value: unknown) => void; reject: (error: unknown) => void },
 }));
@@ -56,12 +58,17 @@ vi.mock(import("~/state/paddockClient"), async () => {
     ...base,
     session: (sessionId: string) => {
       const session = base.session(sessionId);
-      const get = async () => ({
-        template: null,
-        agent: { ...layer, effort: "high" },
-        session: { ...layer, model: "claude-opus-5-5" },
-        merged: { ...layer, model: "claude-opus-5-5", effort: "high" },
-      });
+      const get = async () => {
+        creates.reads += 1;
+        const failure = creates.readFailures.shift();
+        if (failure !== undefined) throw failure;
+        return {
+          template: null,
+          agent: { ...layer, effort: "high" },
+          session: { ...layer, model: "claude-opus-5-5" },
+          merged: { ...layer, model: "claude-opus-5-5", effort: "high" },
+        };
+      };
       return { ...session, config: { ...session.config, get } };
     },
     agent: (agentId: string) => {
@@ -84,6 +91,8 @@ vi.mock(import("~/state/paddockClient"), async () => {
 });
 
 function setup() {
+  creates.reads = 0;
+  creates.readFailures = [];
   creates.requests = [];
   creates.settle = null;
   __setClientSettingsForTests({
@@ -103,6 +112,11 @@ async function renderApp(path: string) {
 const banner = () => page.getByText("Your next message starts a fresh session");
 
 async function clearAndSend(sessionId: string, text: string) {
+  await clearAndType(sessionId, text);
+  await vi.waitFor(() => expect(creates.settle).not.toBeNull());
+}
+
+async function clearAndType(sessionId: string, text: string) {
   await expect.element(page.getByText(`Answer 0 for ${sessionId}.`)).toBeVisible();
   await userEvent.click(page.getByText("Ask anything. @ files, $ skills, / commands"));
   await userEvent.keyboard("/clear");
@@ -110,7 +124,6 @@ async function clearAndSend(sessionId: string, text: string) {
   await expect.element(banner()).toBeVisible();
   await userEvent.keyboard(text);
   await userEvent.keyboard("{Enter}");
-  await vi.waitFor(() => expect(creates.settle).not.toBeNull());
 }
 
 it("a /clear send stays with its thread while another thread is open, and its success leaves that thread on screen", async () => {
@@ -170,4 +183,44 @@ it("a /clear send Paddock refuses while another thread is open puts its text bac
   await expect.element(banner()).toBeVisible();
   const refused = scopeThreadRef(ENVIRONMENT_ID, ThreadId.make("ses_refused"));
   expect(useComposerDraftStore.getState().getComposerDraft(refused)?.prompt).toBe("Try this again");
+});
+
+it("a /clear send whose layer read Paddock refuses creates nothing and puts the text back", async () => {
+  setup();
+  creates.readFailures = [
+    new PaddockError({ status: 404, code: "not_found", message: "no such session", reason: null }),
+  ];
+  using _paddock = installPaddockApp(
+    [paddockAgent(AGENT_ID, "render")],
+    [sessionWithHistory("ses_unread", 1)],
+  );
+  const { app } = await renderApp(`/${ENVIRONMENT_ID}/ses_unread`);
+  await using _app = app;
+  await clearAndType("ses_unread", "Read refused");
+
+  await expect.element(page.getByText("Message not sent").first()).toBeVisible();
+  expect(creates.requests).toHaveLength(0);
+  await expect.element(banner()).toBeVisible();
+  const unread = scopeThreadRef(ENVIRONMENT_ID, ThreadId.make("ses_unread"));
+  expect(useComposerDraftStore.getState().getComposerDraft(unread)?.prompt).toBe("Read refused");
+});
+
+it("Retry after a dropped /clear create replays the same create without reading the layer again", async () => {
+  setup();
+  using _paddock = installPaddockApp(
+    [paddockAgent(AGENT_ID, "render")],
+    [sessionWithHistory("ses_dropped", 1)],
+  );
+  const { app } = await renderApp(`/${ENVIRONMENT_ID}/ses_dropped`);
+  await using _app = app;
+  await clearAndSend("ses_dropped", "Send it once");
+  creates.settle!.reject(new PaddockConnectionError("dropped"));
+
+  await userEvent.click(page.getByRole("button", { name: "Retry" }));
+  await vi.waitFor(() => expect(creates.requests).toHaveLength(2));
+  expect(creates.requests[1]).toBe(creates.requests[0]);
+  expect(creates.requests[1]!.externalId).toBe(
+    (creates.requests[0]!.message as { messageId: string }).messageId,
+  );
+  expect(creates.reads).toBe(1);
 });

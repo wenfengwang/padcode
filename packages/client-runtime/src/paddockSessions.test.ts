@@ -14,7 +14,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   clearedSessionRequest,
-  createClearedSession,
+  clearedSessionCreate,
   createPaddockQuestionTimes,
   paddockArchivedShellSnapshot,
   paddockSendRefused,
@@ -787,26 +787,37 @@ describe("clearedSessionRequest", () => {
     });
   });
 
-  it("creates the session on the agent from the session's own layer as Paddock has it now", async () => {
-    const get = vi.fn(async () => ({
+  it("reads the session's own layer once, and replays the built create on each later call", async () => {
+    const layers = {
       template: null,
       agent: { ...emptyLayer, speed: "fast" as const, askUserTimeout: 120 },
       session: { ...emptyLayer, model: "gpt-5" },
       merged: cleared.config,
-    }));
-    const create = vi.fn(async () => ({
-      session: { id: "ses_new" },
-      created: true,
-      messageId: "msg_1",
-    }));
+    };
+    const get = vi
+      .fn<() => Promise<typeof layers>>()
+      .mockRejectedValueOnce(new PaddockConnectionError("dropped"))
+      .mockResolvedValue(layers);
+    const create = vi
+      .fn<(request: unknown) => Promise<unknown>>()
+      .mockRejectedValueOnce(new PaddockConnectionError("dropped"))
+      .mockResolvedValue({ session: { id: "ses_new" }, created: true, messageId: "msg_1" });
     const client = {
       session: (id: string) => (id === "ses_old" ? { config: { get } } : null),
       agent: (id: string) => (id === "agt_1" ? { sessions: { create } } : null),
     } as unknown as PaddockClient;
-    await createClearedSession(client, cleared, message);
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({ externalId: "msg_1", config: { model: "gpt-5" } }),
-    );
+    const send = clearedSessionCreate(client, cleared, message);
+    await expect(send()).rejects.toBeInstanceOf(PaddockConnectionError);
+    expect(create).not.toHaveBeenCalled();
+    await expect(send()).rejects.toBeInstanceOf(PaddockConnectionError);
+    await send();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls[1]![0]).toBe(create.mock.calls[0]![0]);
+    expect(create.mock.calls[0]![0]).toMatchObject({
+      externalId: "msg_1",
+      config: { model: "gpt-5" },
+    });
   });
 });
 

@@ -316,6 +316,13 @@ describe("sendPaddockDraftAfterClear", () => {
     ).toEqual({ kind: "refused", reason: "session not found" });
     expect(
       await send(
+        fakeClient(create, async () => {
+          throw new PaddockConnectionError("dropped");
+        }),
+      ),
+    ).toEqual({ kind: "unknown" });
+    expect(
+      await send(
         fakeClient(create),
         async () => "The attachments changed while sending. Send again.",
       ),

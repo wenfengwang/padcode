@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { type Attachments, newMessageId, type Session } from "@paddockai/client";
-import { createClearedSession, paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
+import { clearedSessionCreate, paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -80,10 +80,11 @@ export function sendInFreshSession(input: {
     sentAt: new Date().toISOString(),
     failed: false,
   };
+  const create = clearedSessionCreate(readPaddockClient(), input.cleared, message);
   const discard = () => setFreshSession(threadKey, null);
   const attempt = () => {
     setFreshSession(threadKey, send);
-    createClearedSession(readPaddockClient(), input.cleared, message).then(
+    create().then(
       (created) => {
         setFreshSession(threadKey, undefined);
         input.created(created.session.id);

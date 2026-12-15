@@ -23,6 +23,8 @@ interface ConfigLayers {
     readonly effort: string | null;
     readonly permissionMode: string | null;
     readonly askUserTimeout: number | null;
+    readonly env: Record<string, string>;
+    readonly mcpServers: ReadonlyArray<Record<string, unknown>>;
   } | null;
   readonly merged: { readonly askUserTimeout: number | null };
 }
@@ -92,6 +94,16 @@ async function send(page: Page, text: string) {
   await editor.press("Enter");
 }
 
+let agentWithLayerValue: string | null = null;
+
+test.afterEach(async ({ request }) => {
+  if (agentWithLayerValue === null) return;
+  await paddock(request, "PATCH", `/agents/${agentWithLayerValue}/config`, {
+    askUserTimeout: null,
+  });
+  agentWithLayerValue = null;
+});
+
 test("/clear starts the next message in a new linked session and opens it", async ({
   page,
   request,
@@ -106,6 +118,7 @@ test("/clear starts the next message in a new linked session and opens it", asyn
     { command: ["mkdir", "-p", folder], cwd: workspace },
   );
   expect(made.exitCode, made.stderr).toBe(0);
+  agentWithLayerValue = agentId;
   await paddock(request, "PATCH", `/agents/${agentId}/config`, { askUserTimeout: 321 });
   const { session: old } = await paddock<{ session: PaddockSession }>(
     request,
@@ -113,7 +126,13 @@ test("/clear starts the next message in a new linked session and opens it", asyn
     `/agents/${agentId}/sessions`,
     {
       cwd: folder,
-      config: { model: "claude-haiku-5-5", effort: "low", permissionMode: "auto" },
+      config: {
+        model: "claude-haiku-5-5",
+        effort: "low",
+        permissionMode: "auto",
+        env: { CLEAR_E2E: "kept" },
+        mcpServers: { "clear-e2e": { kind: "http", url: "http://127.0.0.1:9/mcp" } },
+      },
       message: { text: "Remember the word PELICAN. Reply with exactly READY-OK and nothing else." },
     },
   );
@@ -165,9 +184,14 @@ test("/clear starts the next message in a new linked session and opens it", asyn
     permissionMode: oldLayers.session?.permissionMode,
     askUserTimeout: null,
   });
+  expect(oldLayers.session?.env).toMatchObject({ CLEAR_E2E: "kept" });
+  expect(oldLayers.session?.mcpServers).toContainEqual(
+    expect.objectContaining({ name: "clear-e2e", kind: "http", url: "http://127.0.0.1:9/mcp" }),
+  );
+  expect(freshLayers.session?.env).toEqual(oldLayers.session?.env);
+  expect(freshLayers.session?.mcpServers).toEqual(oldLayers.session?.mcpServers);
   expect(freshLayers.agent.askUserTimeout).toBe(321);
   expect(freshLayers.merged.askUserTimeout).toBe(321);
-  await paddock(request, "PATCH", `/agents/${agentId}/config`, { askUserTimeout: null });
   const kept = await paddock<PaddockSession>(request, "GET", `/sessions/${old.id}`);
   expect(kept.deleted).toBe(false);
 
