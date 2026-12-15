@@ -10,7 +10,7 @@ import {
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
-import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
 
 export const RUNTIME_MODE_CHOICES: ReadonlyArray<{
   readonly mode: RuntimeMode;

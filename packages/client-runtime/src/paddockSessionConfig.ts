@@ -21,7 +21,7 @@ import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
 import { AGENT_CAPABILITIES } from "./agents/capabilities.ts";
 import { PADDOCK_EFFORT_OPTION_ID, paddockModelIsDefault } from "./paddockSessions.ts";
-import { PADDOCK_DRIVER } from "./paddockTimeline.ts";
+import { PADDOCK_DRIVER } from "./providerClients.ts";
 
 export type PaddockEffort = NonNullable<LayerConfigInput["effort"]>;
 export type PaddockPermissionMode = NonNullable<LayerConfigInput["permissionMode"]>;
