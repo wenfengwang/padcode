@@ -5,6 +5,7 @@ import { useSessions } from "@paddockai/react";
 import {
   createPaddockQuestionTimes,
   paddockArchivedShellSnapshot,
+  paddockOrphanedWorktree,
   paddockShellSnapshot,
   sessionsRetryDelayMs,
 } from "@t3tools/client-runtime/paddock-sessions";
@@ -47,6 +48,34 @@ export const agentSessionsErrorAtom = Atom.family((environmentId: EnvironmentId)
 const NO_AGENT_SESSIONS = Atom.make<ReadonlyArray<Session> | null>(null).pipe(
   Atom.withLabel("web-no-agent-sessions"),
 );
+
+/** A deleted thread's worktree: the one only it ran in, or one whose other users could not be read. */
+export type DeletedThreadWorktree =
+  | { readonly orphaned: string | null }
+  | { readonly unchecked: string; readonly error: unknown };
+
+/**
+ * The worktree only `threadId` runs in among all of the agent's sessions, reading the pages its
+ * list has not read yet when the thread runs in a worktree none of the loaded ones shares.
+ */
+export async function deletedThreadWorktree(
+  environmentId: EnvironmentId,
+  threadId: string,
+): Promise<DeletedThreadWorktree> {
+  const loaded = appAtomRegistry.get(agentSessionsAtom(environmentId)) ?? [];
+  const candidate = paddockOrphanedWorktree(loaded, threadId);
+  if (candidate === null || appAtomRegistry.get(agentSessionsPagedAtom(environmentId))) {
+    return { orphaned: candidate };
+  }
+  try {
+    const sessions: Array<Session> = [];
+    const pages = readPaddockClient().agent(environmentId).sessions.list({ limit: 200 });
+    for await (const session of pages) sessions.push(session);
+    return { orphaned: paddockOrphanedWorktree(sessions, threadId) };
+  } catch (error) {
+    return { unchecked: candidate, error };
+  }
+}
 
 /** The thread's folder as an absolute sandbox path; null for a thread not listed. */
 export function useSessionCwd(threadRef: ScopedThreadRef | null): string | null {
