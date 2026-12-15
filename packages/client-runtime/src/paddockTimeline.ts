@@ -817,7 +817,7 @@ function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem
     case "web_search": {
       const query = text(args.query) ?? text(args.q);
       const results = item.result
-        ? paddockWebSearchResults(item.result.output, output ?? "", item.result.isError)
+        ? paddockWebSearchResults(item.result.output, item.result.isError)
         : [];
       return {
         ...common,
