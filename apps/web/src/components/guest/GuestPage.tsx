@@ -41,6 +41,8 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getDisplayModelName, getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import type { TimelineRow } from "../chat/timelineRowContext";
 import { GuestHtmlRender } from "./GuestHtmlRender";
+import { toastManager } from "../ui/toast";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { formatGuestExpiry, guestAttachmentUrl, guestFilesProblem } from "./guestStream.logic";
@@ -326,10 +328,8 @@ function GuestThread({ share }: { readonly share: GuestShare }) {
   }, [title]);
   const threadId = ThreadId.make(share.sessionId);
   const opener = usePaddockResourceOpener();
+  const resolve = useMessages();
   const openFile = useStableCallback((file: ChatFileAttachment) => {
-    const tab = window.open("", "_blank");
-    if (tab === null) return;
-    tab.opener = null;
     opener
       .open(READ_ONLY_ENVIRONMENT_ID, {
         _tag: "attachment",
@@ -340,10 +340,18 @@ function GuestThread({ share }: { readonly share: GuestShare }) {
       })
       .then(
         (url) => {
-          if (url === null) tab.close();
-          else tab.location.href = url;
+          if (url === null) return;
+          const anchor = document.createElement("a");
+          anchor.href = url;
+          anchor.download = file.name;
+          anchor.click();
         },
-        () => tab.close(),
+        (error: unknown) =>
+          toastManager.add({
+            type: "error",
+            title: gt`Could not download ${{ name: file.name }}`,
+            description: thrownErrorMessage(error, resolve) ?? gt`The attachment is unavailable.`,
+          }),
       );
   });
   const renderHtmlRender = useStableCallback(
