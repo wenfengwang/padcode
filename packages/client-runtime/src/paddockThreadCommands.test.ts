@@ -58,24 +58,24 @@ describe("createPaddockTitleRegeneration", () => {
   );
 });
 
-describe("createPaddockThreadCommands setAutoSettleOptOut", () => {
-  const run = (optedOut: boolean) => {
+describe("createPaddockThreadCommands setAutoSettle", () => {
+  const run = (enabled: boolean) => {
     const update = vi.fn((_patch: unknown, _options: unknown) => Promise.resolve({}));
     const session = vi.fn((_id: string) => ({ update }));
     const commands = createPaddockThreadCommands({
       client: () => ({ session }) as unknown as PaddockClient,
     });
-    return commands.setAutoSettleOptOut
+    return commands.setAutoSettle
       .run(AtomRegistry.make(), {
         environmentId: EnvironmentId.make("agt_1"),
-        input: { threadId: ThreadId.make("ses_1"), optedOut },
+        input: { threadId: ThreadId.make("ses_1"), enabled },
       })
       .pipe(Effect.as({ session, update }));
   };
 
-  it.effect("stores the opt-out time in the session metadata", () =>
+  it.effect("stores when auto-settle was turned off in the session metadata", () =>
     Effect.gen(function* () {
-      const { session, update } = yield* run(true);
+      const { session, update } = yield* run(false);
       expect(session).toHaveBeenCalledWith("ses_1");
       const patch = update.mock.calls[0]?.[0] as { metadata: Record<string, string | null> };
       expect(Object.keys(patch.metadata)).toEqual(["autoSettleDisabled"]);
@@ -83,9 +83,9 @@ describe("createPaddockThreadCommands setAutoSettleOptOut", () => {
     }),
   );
 
-  it.effect("removes the opt-out to turn auto-settle back on", () =>
+  it.effect("removes it to turn auto-settle back on", () =>
     Effect.gen(function* () {
-      const { update } = yield* run(false);
+      const { update } = yield* run(true);
       expect(update.mock.calls[0]?.[0]).toEqual({ metadata: { autoSettleDisabled: null } });
     }),
   );

@@ -16,7 +16,6 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { refreshArchivedThreadsForEnvironment } from "../archive/useArchivedThreadSnapshots";
 import { pinOrderKeyBetween } from "@t3tools/client-runtime/state/thread-sort";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { environmentServerConfigsAtom } from "../../state/server";
 import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { paddockThreadCommands, paddockTitleRegeneration } from "../../state/paddockThreadCommands";
 import { clearComposerDraft } from "../../state/use-composer-drafts";
@@ -37,15 +36,6 @@ import { getThreadListV2OrderedSection } from "../threads/threadListV2";
 import { threadCanArchive } from "./threadArchive";
 import { resolveThreadTitleRename } from "../threads/thread-title-rename";
 import { useStableCallback } from "../../lib/useStableCallback";
-
-function environmentSupportsAutoSettleOptOut(
-  environmentId: EnvironmentThreadShell["environmentId"],
-) {
-  return (
-    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.environment.capabilities
-      .threadAutoSettleOptOut === true
-  );
-}
 
 type ThreadListAction = "archive" | "unarchive" | "delete" | "settle" | "unsettle";
 
@@ -213,7 +203,7 @@ export function useThreadListActions(): {
   });
   const pinMutation = useAtomCommand(paddockThreadCommands.pin, { reportFailure: false });
   const unpinMutation = useAtomCommand(paddockThreadCommands.unpin, { reportFailure: false });
-  const setAutoSettleOptOutMutation = useAtomCommand(paddockThreadCommands.setAutoSettleOptOut, {
+  const setAutoSettleMutation = useAtomCommand(paddockThreadCommands.setAutoSettle, {
     reportFailure: false,
   });
   const renameMutation = useAtomCommand(paddockThreadCommands.rename, {
@@ -453,21 +443,10 @@ export function useThreadListActions(): {
     return true;
   };
   const setThreadAutoSettle = async (thread: EnvironmentThreadShell, enabled: boolean) => {
-    if (!environmentSupportsAutoSettleOptOut(thread.environmentId)) {
-      Dialog.alert(
-        m(msg("Could not update auto-settle")),
-        m(
-          msg(
-            "This environment's server does not support turning auto-settle off per thread yet. Update the server to use it.",
-          ),
-        ),
-      );
-      return false;
-    }
     selectionHaptic();
-    const result = await setAutoSettleOptOutMutation({
+    const result = await setAutoSettleMutation({
       environmentId: thread.environmentId,
-      input: { threadId: thread.id, optedOut: !enabled },
+      input: { threadId: thread.id, enabled },
     });
     if (result._tag === "Failure") {
       const error = Cause.squash(result.cause);

@@ -22,6 +22,11 @@ import {
   type ThreadPullRequestLink,
   type ThreadPullRequestSnapshot,
 } from "@t3tools/contracts";
+import {
+  AUTO_SETTLE_DISABLED_METADATA_KEY,
+  TEXT_GENERATION_PURPOSE,
+  UNSETTLED_METADATA_KEY,
+} from "@t3tools/padcode-api/contract/threads";
 import { draftModelPickMatchesThread } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 import { Atom, type AtomRegistry } from "effect/reactivity";
@@ -42,23 +47,38 @@ export type SessionMetadataPatch = Readonly<Record<string, string | null>>;
 export const sessionMetadataPatch = {
   rename: (title: string): SessionMetadataPatch => ({ title }),
   archive: (now: string): SessionMetadataPatch => ({ archived: now }),
-  unarchive: (): SessionMetadataPatch => ({ archived: null }),
+  unarchive: (now: string): SessionMetadataPatch => ({
+    archived: null,
+    [UNSETTLED_METADATA_KEY]: now,
+  }),
   settle: (now: string): SessionMetadataPatch => ({ settled: now, snoozedUntil: null }),
-  unsettle: (now: string): SessionMetadataPatch => ({ settled: null, unsettled: now }),
+  unsettle: (now: string): SessionMetadataPatch => ({
+    settled: null,
+    [UNSETTLED_METADATA_KEY]: now,
+  }),
   snooze: (snoozedUntil: string): SessionMetadataPatch => ({ snoozedUntil }),
-  unsnooze: (): SessionMetadataPatch => ({ snoozedUntil: null }),
+  unsnooze: (now: string): SessionMetadataPatch => ({
+    snoozedUntil: null,
+    [UNSETTLED_METADATA_KEY]: now,
+  }),
   pin: (now: string, orderKey: string | null): SessionMetadataPatch => ({
     pinned: now,
     pinOrder: orderKey,
     settled: null,
     snoozedUntil: null,
+    [UNSETTLED_METADATA_KEY]: now,
   }),
-  unpin: (): SessionMetadataPatch => ({ pinned: null, pinOrder: null }),
+  unpin: (now: string): SessionMetadataPatch => ({
+    pinned: null,
+    pinOrder: null,
+    [UNSETTLED_METADATA_KEY]: now,
+  }),
   reorderPin: (orderKey: string): SessionMetadataPatch => ({ pinOrder: orderKey }),
   reorderActive: (orderKey: string): SessionMetadataPatch => ({ activeOrder: orderKey }),
   linkPullRequest: (url: string, now: string) => ({ prUrl: url, prLinkedAt: now }),
-  disableAutoSettle: (now: string): SessionMetadataPatch => ({ autoSettleDisabled: now }),
-  enableAutoSettle: (): SessionMetadataPatch => ({ autoSettleDisabled: null }),
+  setAutoSettle: (enabled: boolean, now: string): SessionMetadataPatch => ({
+    [AUTO_SETTLE_DISABLED_METADATA_KEY]: enabled ? null : now,
+  }),
   unlinkPullRequest: (): SessionMetadataPatch => ({ prUrl: null, prLinkedAt: null }),
   branch: (branch: string | null): SessionMetadataPatch => ({ branch }),
 };
@@ -427,7 +447,7 @@ export function paddockThreadShell(
     settledAt,
     snoozedUntil: metadataTime(session, "snoozedUntil"),
     pinnedAt: metadataTime(session, "pinned"),
-    autoSettleDisabledAt: metadataTime(session, "autoSettleDisabled"),
+    autoSettleDisabledAt: metadataTime(session, AUTO_SETTLE_DISABLED_METADATA_KEY),
     pinOrderKey: metadataText(session, "pinOrder"),
     activeOrderKey: metadataText(session, "activeOrder"),
     tags: metadataTags(session),
@@ -437,9 +457,6 @@ export function paddockThreadShell(
 
 /** The title T3 gives a thread before it has one. */
 const UNTITLED_THREAD_TITLE = "New thread";
-
-/** The `purpose` metadata of a session the 0.1 server opened to generate text, not a thread. */
-const TEXT_GENERATION_PURPOSE = "text-generation";
 
 const SESSIONS_RETRY_BASE_MS = 1_000;
 const SESSIONS_RETRY_MAX_MS = 60_000;

@@ -691,6 +691,10 @@
       "types": "./src/paddockThreadCommands.ts",
       "default": "./src/paddockThreadCommands.ts"
     },
+    "./paddock-transcript": {
+      "types": "./src/paddockTranscript.ts",
+      "default": "./src/paddockTranscript.ts"
+    },
     "./padcode-follow-up-queue": {
       "types": "./src/padcodeFollowUpQueue.ts",
       "default": "./src/padcodeFollowUpQueue.ts"
@@ -746,6 +750,7 @@
     "@pierre/diffs": "catalog:",
     "@t3tools/contracts": "workspace:*",
     "@t3tools/issue-tracker-linear": "workspace:*",
+    "@t3tools/padcode-api": "workspace:*",
     "@t3tools/provider-core": "workspace:*",
     "@t3tools/provider-paddock": "workspace:*",
     "@t3tools/secret-provider-definitions": "workspace:*",

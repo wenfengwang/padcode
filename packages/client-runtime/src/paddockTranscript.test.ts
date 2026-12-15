@@ -3,7 +3,12 @@ import * as DateTime from "effect/DateTime";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
-import { paddockThreadTranscript, readPaddockThreadTranscript } from "./paddockTranscript.ts";
+import { AGENT_MAX_ATTACHMENT_BYTES } from "./agents/capabilities.ts";
+import {
+  paddockThreadTranscript,
+  readPaddockThreadTranscript,
+  ThreadTranscriptTooLargeError,
+} from "./paddockTranscript.ts";
 
 /** A claude-code session recorded from a local Paddock, titled "rb-f3 fixture". */
 const snapshot = recorded as unknown as SessionSnapshot;
@@ -74,15 +79,26 @@ describe("paddockThreadTranscript", () => {
 });
 
 describe("readPaddockThreadTranscript", () => {
-  it("reads the session and every page of its main-thread history", async () => {
-    const pages = [page([laterTurn("second")]), page(snapshot.turns)];
+  const clientWith = (pages: ReadonlyArray<TurnPage>) => {
     const history = vi.fn(() => ({
       async *pages() {
         yield* pages;
       },
     }));
     const get = vi.fn(() => Promise.resolve(session));
-    const client = { session: vi.fn(() => ({ get, history })) };
+    return { client: { session: vi.fn(() => ({ get, history })) }, history };
+  };
+
+  it("fails as too large for a thread whose rows do not fit in one attachment", async () => {
+    const { client } = clientWith([page([laterTurn("x".repeat(AGENT_MAX_ATTACHMENT_BYTES))])]);
+    await expect(
+      readPaddockThreadTranscript(client as never, snapshot.id, new AbortController().signal),
+    ).rejects.toBeInstanceOf(ThreadTranscriptTooLargeError);
+  });
+
+  it("reads the session and every page of its main-thread history", async () => {
+    const pages = [page([laterTurn("second")]), page(snapshot.turns)];
+    const { client, history } = clientWith(pages);
 
     const transcript = await readPaddockThreadTranscript(
       client as never,

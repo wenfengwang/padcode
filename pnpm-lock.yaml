@@ -1355,6 +1355,9 @@ importers:
       '@t3tools/issue-tracker-linear':
         specifier: workspace:*
         version: link:../issue-tracker-linear
+      '@t3tools/padcode-api':
+        specifier: workspace:*
+        version: link:../../apps/api
       '@t3tools/provider-core':
         specifier: workspace:*
         version: link:../provider-core

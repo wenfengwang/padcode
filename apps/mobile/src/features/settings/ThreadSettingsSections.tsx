@@ -10,7 +10,7 @@ import { AutoSettleDaysField } from "./components/AutoSettleDaysField";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -21,6 +21,14 @@ import { useEnvironments } from "../../state/environments";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import {
+  updateUserSettings,
+  userAutoSettleAfterDaysAtom,
+  userAutoSettleOnMergeAtom,
+  userSettingsLoadedAtom,
+} from "../../state/userSettings";
+import * as Dialog from "../../components/ui/Dialog";
+import type { SettingsPatch } from "@t3tools/padcode-api/contract/settings";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -117,7 +125,6 @@ export function AutoSettleSettingsRows(props: {
   const disabled = !canWriteSettings || props.pending;
   const disabledFor = (...keys: string[]) =>
     disabled || managedSettingReason(displayTargets, keys) !== undefined;
-  const afterDays = referenceSettings.sidebarAutoSettleAfterDays;
 
   return (
     <View className="gap-6">
@@ -141,37 +148,6 @@ export function AutoSettleSettingsRows(props: {
           />
         </SettingsSection>
       ) : null}
-      <SettingsSection title={gt`Auto-settle`}>
-        <SettingsSwitchRow
-          icon="arrow.triangle.branch"
-          label={gt`Auto-settle merged threads`}
-          value={referenceSettings.sidebarAutoSettleOnMerge}
-          disabled={disabledFor("sidebarAutoSettleOnMerge")}
-          onValueChange={(value) => writeToAll({ sidebarAutoSettleOnMerge: value })}
-        />
-        <SettingsSwitchRow
-          icon="clock"
-          label={gt`Auto-settle inactive threads`}
-          value={afterDays !== null}
-          disabled={disabledFor("sidebarAutoSettleAfterDays")}
-          onValueChange={(value) =>
-            writeToAll({ sidebarAutoSettleAfterDays: value ? AUTO_SETTLE_DEFAULT_DAYS : null })
-          }
-        />
-        {afterDays !== null ? (
-          <View className="flex-row items-center gap-4 px-4 py-4 android:min-h-14 android:py-3">
-            <View className="w-[22px] android:w-6" />
-            <Text className="flex-1 text-foreground text-lg android:text-base">
-              <T>Inactive days</T>
-            </Text>
-            <AutoSettleDaysField
-              value={afterDays}
-              disabled={disabledFor("sidebarAutoSettleAfterDays")}
-              onValueChange={(value) => writeToAll({ sidebarAutoSettleAfterDays: value })}
-            />
-          </View>
-        ) : null}
-      </SettingsSection>
       {!props.pending && mismatches.length > 0 ? (
         <SettingsSection title={gt`Across environments`}>
           <View className="gap-3 p-4">
@@ -191,6 +167,57 @@ export function AutoSettleSettingsRows(props: {
         </SettingsSection>
       ) : null}
     </View>
+  );
+}
+
+/** The auto-settle rules: the user's Padcode settings, which the Padcode API settles threads by. */
+export function AutoSettleRuleSettings() {
+  const gt = useGT();
+  const onMerge = useAtomValue(userAutoSettleOnMergeAtom);
+  const afterDays = useAtomValue(userAutoSettleAfterDaysAtom);
+  const loaded = useAtomValue(userSettingsLoadedAtom);
+  const [saving, setSaving] = useState(false);
+  const save = (patch: SettingsPatch) => {
+    setSaving(true);
+    void updateUserSettings(patch).then((saved) => {
+      setSaving(false);
+      if (!saved) Dialog.alert(gt`Setting not saved`, gt`An error occurred.`);
+    });
+  };
+  const disabled = saving || !loaded;
+
+  return (
+    <SettingsSection title={gt`Auto-settle`}>
+      <SettingsSwitchRow
+        icon="arrow.triangle.branch"
+        label={gt`Auto-settle merged threads`}
+        value={onMerge}
+        disabled={disabled}
+        onValueChange={(value) => save({ sidebarAutoSettleOnMerge: value })}
+      />
+      <SettingsSwitchRow
+        icon="clock"
+        label={gt`Auto-settle inactive threads`}
+        value={afterDays !== null}
+        disabled={disabled}
+        onValueChange={(value) =>
+          save({ sidebarAutoSettleAfterDays: value ? AUTO_SETTLE_DEFAULT_DAYS : null })
+        }
+      />
+      {afterDays !== null ? (
+        <View className="flex-row items-center gap-4 px-4 py-4 android:min-h-14 android:py-3">
+          <View className="w-[22px] android:w-6" />
+          <Text className="flex-1 text-foreground text-lg android:text-base">
+            <T>Inactive days</T>
+          </Text>
+          <AutoSettleDaysField
+            value={afterDays}
+            disabled={disabled}
+            onValueChange={(value) => save({ sidebarAutoSettleAfterDays: value })}
+          />
+        </View>
+      ) : null}
+    </SettingsSection>
   );
 }
 
