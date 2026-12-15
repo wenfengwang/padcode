@@ -90,9 +90,8 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
       "link-pull-request",
       ({ url }, now) => sessionMetadataPatch.linkPullRequest(url, now),
     ),
-    unlinkPullRequest: metadataCommand(
-      "unlink-pull-request",
-      sessionMetadataPatch.unlinkPullRequest,
+    unlinkPullRequest: metadataCommand("unlink-pull-request", (_command, now) =>
+      sessionMetadataPatch.unlinkPullRequest(now),
     ),
     setBranch: metadataCommand<{ readonly branch: string | null }>("set-branch", ({ branch }) =>
       sessionMetadataPatch.branch(branch),

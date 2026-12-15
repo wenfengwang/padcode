@@ -50,7 +50,7 @@ import { sourceControlClients } from "./sourceControlClients.ts";
 /**
  * Thread attributes in session metadata as strings, a removed key unset: title; archived (ISO time,
  * legacy "true"); pinned, settled, unsettled, snoozedUntil, autoSettleDisabled (ISO times);
- * pinOrder, activeOrder; tags (JSON array); prUrl, prLinkedAt (linked PR URL, when); branch;
+ * pinOrder, activeOrder; tags (JSON array); prUrl, prLinkedAt (PR URL; last link change); branch;
  * worktreeOf (project folder of a worktree cwd); clearedFrom (the session whose `/clear` began it).
  */
 export type SessionMetadataPatch = Readonly<Record<string, string | null>>;
@@ -93,9 +93,9 @@ export const sessionMetadataPatch = {
   setAutoSettle: (enabled: boolean, now: string): SessionMetadataPatch => ({
     [AUTO_SETTLE_DISABLED_METADATA_KEY]: enabled ? null : now,
   }),
-  unlinkPullRequest: (): SessionMetadataPatch => ({
+  unlinkPullRequest: (now: string): SessionMetadataPatch => ({
     [PR_URL_METADATA_KEY]: null,
-    [PR_LINKED_AT_METADATA_KEY]: null,
+    [PR_LINKED_AT_METADATA_KEY]: now,
   }),
   branch: (branch: string | null): SessionMetadataPatch => ({ branch }),
 };

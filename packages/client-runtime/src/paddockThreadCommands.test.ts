@@ -114,7 +114,7 @@ describe("createPaddockThreadCommands pull request and branch", () => {
       expect(session.mock.calls.map(([id]) => id)).toEqual(["ses_1", "ses_1", "ses_1"]);
       expect(update.mock.calls.map(([patch]) => patch)).toEqual([
         { metadata: { prUrl: url, prLinkedAt: expect.any(String) } },
-        { metadata: { prUrl: null, prLinkedAt: null } },
+        { metadata: { prUrl: null, prLinkedAt: expect.any(String) } },
         { metadata: { branch: "feature/thing" } },
       ]);
     }),

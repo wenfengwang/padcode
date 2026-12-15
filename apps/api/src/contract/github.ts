@@ -1,14 +1,17 @@
 import * as Schema from "effect/Schema";
 
 /**
- * The session metadata key that links a thread to its pull request: the PR's web URL,
- * `https://github.com/<owner>/<repo>/pull/<number>`. The client sets it when it creates or
- * attaches a pull request; while it is set and the user has GitHub connected, the server tracks
+ * The session metadata key that links a thread to its pull request: the PR's web URL. The client
+ * sets it when it creates or attaches a pull request, the server when the thread's own command
+ * opens one; while a github.com one is linked and the user has GitHub connected, the server tracks
  * that pull request and pushes its status as `github.pr.status`.
  */
 export const PR_URL_METADATA_KEY = "prUrl";
 
-/** When the thread was linked to `prUrl`, as an ISO time; a `prUrl` without it is no link. */
+/**
+ * When the thread's link last changed, as an ISO time: set with `prUrl` when it links and kept
+ * when it unlinks (`prUrl` null), so a later change is told from an earlier one.
+ */
 export const PR_LINKED_AT_METADATA_KEY = "prLinkedAt";
 
 /** `GET /github`: whether GitHub connect is available and the user's connected account. */
@@ -48,7 +51,7 @@ export interface PullRequestRef {
 }
 
 const PR_URL =
-  /^https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/pull\/([1-9]\d{0,9})\/?$/;
+  /^https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/pull\/([1-9]\d{0,9})(?:[/?#].*)?$/;
 
 export const parsePullRequestUrl = (url: unknown): PullRequestRef | undefined => {
   if (typeof url !== "string") return undefined;
@@ -70,16 +73,19 @@ export const GitHubMediaUrlRequest = Schema.Struct({
 });
 export type GitHubMediaUrlRequest = typeof GitHubMediaUrlRequest.Type;
 
-/** The pull request a session's metadata links: a github.com `prUrl` with its `prLinkedAt`. */
+/** The pull request a session's metadata links: its `prUrl` with its `prLinkedAt`. */
 export const linkedPullRequest = (
   metadata: Readonly<Record<string, unknown>>,
 ): { readonly url: string; readonly linkedAt: string } | undefined => {
   const url = metadata[PR_URL_METADATA_KEY];
-  const linkedAt = metadata[PR_LINKED_AT_METADATA_KEY];
-  return typeof url === "string" &&
-    parsePullRequestUrl(url) !== undefined &&
-    typeof linkedAt === "string" &&
-    !Number.isNaN(Date.parse(linkedAt))
+  const linkedAt = linkChangedAt(metadata);
+  return typeof url === "string" && url.trim().length > 0 && linkedAt !== undefined
     ? { url: url.trim(), linkedAt }
     : undefined;
+};
+
+/** When the session's link last changed (`prLinkedAt`), linked or not. */
+export const linkChangedAt = (metadata: Readonly<Record<string, unknown>>): string | undefined => {
+  const at = metadata[PR_LINKED_AT_METADATA_KEY];
+  return typeof at === "string" && !Number.isNaN(Date.parse(at)) ? at : undefined;
 };
