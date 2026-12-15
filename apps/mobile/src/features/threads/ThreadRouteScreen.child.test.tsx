@@ -11,6 +11,7 @@ const harness = vi.hoisted(() => ({
   thread: undefined as unknown,
   threadError: null as unknown,
   timelineThreadIds: [] as Array<string | undefined>,
+  publishedShellIds: [] as string[],
   timelineThreads: new Map<string, unknown>(),
   timelineTasks: [] as unknown[],
   stop: vi.fn(async (_target?: unknown) => {}),
@@ -94,7 +95,9 @@ vi.mock("../../state/paddockThread", () => ({
       loadMore: async () => {},
     };
   },
-  usePublishPaddockThreadFacts: () => undefined,
+  usePublishPaddockThreadFacts: (_environmentId: string, shell: { readonly id: string }) => {
+    harness.publishedShellIds.push(shell.id);
+  },
 }));
 vi.mock("../../state/paddockAskingThreads", () => ({
   usePaddockAskingThreads: () => ({ threads: harness.askingThreads, sources: null }),
@@ -242,6 +245,7 @@ const child = {
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
+  harness.publishedShellIds = [];
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   Object.assign(harness, {
     scopes: [],
@@ -293,6 +297,7 @@ it("opens a subagent's thread read only, in its session, with the subagent bar's
     readonly source: Parameters<typeof isProviderNativeSubagentThread>[0];
   };
   expect(thread.id).toBe("ses_01m9~a8cb82871a275031c");
+  expect(harness.publishedShellIds).toContain("ses_01m9~a8cb82871a275031c");
   expect(thread.title).toContain("BG sleeper");
   expect(thread.lineage.parentThreadId).toBe("ses_01m9");
   expect(isProviderNativeSubagentThread(thread.source)).toBe(true);
