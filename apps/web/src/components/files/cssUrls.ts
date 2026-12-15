@@ -249,7 +249,7 @@ const quotedUrl = (url: string) => `url("${url.replace(/["\\]/g, "\\$&").replace
 /**
  * Rewrites every URL CSS can load — `url()` in any spelling, `src()`, and the strings of
  * `image-set()` and `-webkit-image-set()` — to what `resolve` returns, or `url(about:blank)` when
- * it returns "". A declaration or rule holding anything it cannot resolve (a bad URL, an `@import`,
+ * it returns "". A URL `resolve` returns unchanged keeps its written form. A declaration or rule holding anything it cannot resolve (a bad URL, an `@import`,
  * or a member of an image set other than a string, URL, gradient, type or resolution) is dropped.
  */
 export async function rewriteCssUrls(
@@ -258,9 +258,9 @@ export async function rewriteCssUrls(
 ): Promise<string> {
   const tokens = tokenize(css);
   let i = 0;
-  const reference = async (href: string) => {
+  const reference = async (href: string, written: string) => {
     const url = await resolve(href);
-    return url ? quotedUrl(url) : "url(about:blank)";
+    return url === href ? written : url ? quotedUrl(url) : "url(about:blank)";
   };
   const dropped = { text: "", drop: true } as const;
 
@@ -284,9 +284,13 @@ export async function rewriteCssUrls(
     depth: number,
   ): Promise<{ readonly text: string; readonly drop: boolean }> {
     const token = tokens[i++]!;
-    if (token.type === "url") return { text: await reference(token.value), drop: false };
+    if (token.type === "url")
+      return { text: await reference(token.value, token.text), drop: false };
     if (token.type === "string")
-      return { text: imageSet ? await reference(token.value) : token.text, drop: false };
+      return {
+        text: imageSet ? await reference(token.value, token.text) : token.text,
+        drop: false,
+      };
     const closer = closerOf[token.type];
     if (token.type === "function") {
       if (depth >= MAX_NESTING || (imageSet && !imageSetMembers.has(token.name))) {
@@ -294,6 +298,7 @@ export async function rewriteCssUrls(
         return dropped;
       }
       if (urlFunctions.has(token.name)) {
+        const start = i - 1;
         skipSpace();
         const argument = tokens[i];
         if (argument?.type !== "string") {
@@ -307,7 +312,11 @@ export async function rewriteCssUrls(
           return dropped;
         }
         i++;
-        return { text: await reference(argument.value), drop: false };
+        const written = tokens
+          .slice(start, i)
+          .map((part) => part.text)
+          .join("");
+        return { text: await reference(argument.value, written), drop: false };
       }
       const inner = await sequence(")", imageSetFunctions.has(token.name), depth + 1);
       return { text: `${token.text}${inner.text})`, drop: inner.drop };

@@ -1981,7 +1981,7 @@ Third}`;
     expect(html).toContain('<feFlood flood-color="red">');
     expect(html).toContain('<feBlend in="SourceGraphic" mode="multiply">');
     expect(html).not.toContain("feImage");
-    expect(html).toContain('filter="url(&quot;#tint&quot;)"');
+    expect(html).toContain('filter="url(#tint)"');
     const fallbackHtml = (await book.page(1)).html;
     expect(fallbackHtml).toContain('<feDropShadow dx="2">');
     for (const output of [html, fallbackHtml]) {

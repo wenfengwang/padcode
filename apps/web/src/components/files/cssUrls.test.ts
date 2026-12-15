@@ -2,7 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { cssImports, rewriteCssUrls } from "./cssUrls";
 
-const resolve = (href: string) => (href.startsWith("missing") ? "" : `blob:${href}`);
+const resolve = (href: string) =>
+  href.startsWith("#") ? href : href.startsWith("missing") ? "" : `blob:${href}`;
 
 describe("rewriteCssUrls", () => {
   it("resolves url() in every spelling the tokenizer accepts", async () => {
@@ -52,6 +53,12 @@ describe("rewriteCssUrls", () => {
         resolve,
       ),
     ).toBe("@namespace epub url(http://www.idpf.org/2007/ops);a{b:c}d{e:f}");
+  });
+
+  it("keeps a reference the resolver returns unchanged as it was written", async () => {
+    expect(await rewriteCssUrls(String.raw`a{b:url(#x);c:URL( "#y" );d:u\72 l(#z)}`, resolve)).toBe(
+      String.raw`a{b:url(#x);c:URL( "#y" );d:u\72 l(#z)}`,
+    );
   });
 });
 
