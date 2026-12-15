@@ -16,6 +16,7 @@ import {
   canReadPaddockResource,
   isGitHubMediaResource,
   isPaddockResource,
+  isResolvableResource,
   type PaddockAttachmentResource,
   type PaddockSigning,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
@@ -35,9 +36,6 @@ export type AssetUrlState = RuntimeAssetUrlState & {
 };
 
 const NEVER_EXPIRES = Number.MAX_SAFE_INTEGER;
-
-/** An agent file an element loads by itself, read in ranges from a signed URL. */
-export const STREAMED: PaddockSigning = {};
 
 const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createUrl);
 
@@ -70,7 +68,7 @@ export function useAssetUrlState(
   });
   const retry = () => {
     if (environmentId === null || resource === null) return;
-    if (isGitHubMediaResource(resource) || isPaddockResource(resource))
+    if (isResolvableResource(resource))
       resources.retry(environmentId, resource, {
         revision: revision ?? null,
         ...(signing === undefined ? {} : { signing }),
@@ -158,8 +156,7 @@ export function useAssetUrlOpener(
   const opener = usePaddockResourceOpener();
   return async () => {
     if (environmentId === null || resource === null) return null;
-    if (isGitHubMediaResource(resource) || isPaddockResource(resource))
-      return opener.open(environmentId, resource, signing);
+    if (isResolvableResource(resource)) return opener.open(environmentId, resource, signing);
     if (httpBaseUrl === null) return null;
     const result = await mintServerUrl({ environmentId, input: { resource } });
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);

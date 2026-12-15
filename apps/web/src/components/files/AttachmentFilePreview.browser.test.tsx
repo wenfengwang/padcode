@@ -2313,7 +2313,7 @@ it("loads an edited HTML file outside the workspace from a renewed URL", async (
   );
 });
 
-it("keeps an unchanged workspace HTML page loaded across commands and renews its grant", async () => {
+it("moves a workspace HTML page to the URL its read table renews, asking for none", async () => {
   const { WorkspaceBrowserPreview } = await import("./FilePreviewPanel");
   const preview = (mutation: string) => (
     <WorkspaceBrowserPreview
@@ -2326,45 +2326,31 @@ it("keeps an unchanged workspace HTML page loaded across commands and renews its
       workspaceMutationId={mutation}
     />
   );
-  const minted = (url: string, fileRevision: string, expiresAt: number) =>
-    assetUrlState.mockReturnValue({ _tag: "Success", url, expiresAt, fileRevision });
+  const shown = (url: string, expiresAt: number) =>
+    assetUrlState.mockReturnValue({ _tag: "Success", url, expiresAt });
   const shownSrc = (screen: Screen) =>
     screen.container.querySelector("iframe")?.getAttribute("src");
   refresh.mockReset();
   retryView.mockReset();
   using _timers = fakeTimers();
   vi.setSystemTime(0);
-  const expiresAt = 60 * 60_000;
-  minted("data:text/html,original", "one", expiresAt);
+  shown("data:text/html,original", 60 * 60_000);
   await using screen = await render(preview("first"));
-  const opened = screen.container.querySelector("iframe");
   expect(shownSrc(screen)).toMatch(/^data:text\/html,original/);
   // The page's URL reads only its own folder, never the whole workspace.
   expect(assetUrlState).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "first", {});
 
-  // Agent commands re-mint the URL; the page and everything it loaded are unchanged.
-  minted("data:text/html,renewed", "one", expiresAt + 30 * 60_000);
-  await screen.rerender(preview("second"));
-  await screen.rerender(preview("third"));
-  expect(screen.container.querySelector("iframe")).toBe(opened);
-  expect(shownSrc(screen)).toMatch(/^data:text\/html,original/);
+  // Nothing but the table renews the URL: the page never asks for one, even past its expiry.
+  await act(() => vi.advanceTimersByTime(2 * 60 * 60_000));
   expect(retryView).not.toHaveBeenCalled();
-
-  // Its grant is about to expire, so the page moves to the URL minted since.
-  await act(() => vi.advanceTimersByTime(59 * 60_000));
-  expect(shownSrc(screen)).toMatch(/^data:text\/html,renewed/);
-  expect(retryView).not.toHaveBeenCalled();
-
-  // With no command since, the page asks its view for a fresh URL once and moves to it.
-  await act(() => vi.advanceTimersByTime(30 * 60_000));
-  expect(retryView).toHaveBeenCalledTimes(1);
   expect(refresh).not.toHaveBeenCalled();
-  minted("data:text/html,renewed-again", "one", expiresAt + 90 * 60_000);
-  await screen.rerender(preview("third"));
-  expect(shownSrc(screen)).toMatch(/^data:text\/html,renewed-again/);
 
-  minted("data:text/html,edited", "two", expiresAt + 90 * 60_000);
-  await screen.rerender(preview("fourth"));
+  shown("data:text/html,renewed", 2 * 60 * 60_000);
+  await screen.rerender(preview("first"));
+  expect(shownSrc(screen)).toMatch(/^data:text\/html,renewed/);
+
+  shown("data:text/html,edited", 2 * 60 * 60_000);
+  await screen.rerender(preview("second"));
   expect(shownSrc(screen)).toMatch(/^data:text\/html,edited/);
 });
 

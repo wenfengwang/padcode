@@ -1,7 +1,8 @@
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import { useEffect, useRef, useState } from "react";
 
-import { STREAMED, useAssetUrlState } from "~/assets/assetUrls";
+import { STREAMED } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { useAssetUrlState } from "~/assets/assetUrls";
 
 import { AudioPreview } from "./AudioPreview";
 

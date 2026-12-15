@@ -1,7 +1,8 @@
 import { useGT } from "gt-react-native";
 import { createContext, useContext } from "react";
 import { MediaVideoPlayer } from "../../components/MediaVideoPlayer";
-import { STREAMED, useAssetUrlOpener, useAssetUrlState } from "../../state/assets";
+import { STREAMED } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { useAssetUrlOpener, useAssetUrlState } from "../../state/assets";
 import {
   mediaVideoPreviewUri,
   mediaVideoThumbnailKey,

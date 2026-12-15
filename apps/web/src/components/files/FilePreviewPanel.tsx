@@ -49,7 +49,6 @@ import {
   Suspense,
   useContext,
   useEffect,
-  useEffectEvent,
   useRef,
   useState,
   type ComponentProps,
@@ -57,12 +56,8 @@ import {
 } from "react";
 
 import { isBrowserPreviewFile } from "~/browser/openFileInPreview";
-import {
-  STREAMED,
-  useAssetUrlOpener,
-  useAssetUrlState,
-  withAssetUrlRevision,
-} from "~/assets/assetUrls";
+import { STREAMED } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { useAssetUrlOpener, useAssetUrlState, withAssetUrlRevision } from "~/assets/assetUrls";
 import { MediaVideoPlayer } from "~/components/media/MediaVideoPlayer";
 import { MediaActions, type MediaActionSource } from "~/components/media/MediaActions";
 import { saveUrl } from "~/lib/saveFile";
@@ -240,29 +235,7 @@ function WorkspaceImagePreview(props: {
 interface HtmlPreviewFrame {
   readonly revision: string | null;
   readonly url: string;
-  /** When the loaded page's grant is about to expire and a fresh URL has to replace it. */
-  readonly renewAt: number;
 }
-
-const HTML_PREVIEW_RENEW_BEFORE_EXPIRY_MS = 2 * 60_000;
-// Grants last an hour. A client clock far from the server's would otherwise renew at once, forever.
-const HTML_PREVIEW_MIN_GRANT_HOLD_MS = 3 * 60_000;
-const HTML_PREVIEW_MAX_GRANT_HOLD_MS = 60 * 60_000;
-
-const htmlPreviewFrame = (
-  minted: { readonly revision: string | null; readonly url: string; readonly expiresAt: number },
-  now: number,
-): HtmlPreviewFrame => ({
-  revision: minted.revision,
-  url: minted.url,
-  renewAt: Math.min(
-    Math.max(
-      minted.expiresAt - HTML_PREVIEW_RENEW_BEFORE_EXPIRY_MS,
-      now + HTML_PREVIEW_MIN_GRANT_HOLD_MS,
-    ),
-    now + HTML_PREVIEW_MAX_GRANT_HOLD_MS,
-  ),
-});
 
 function withRefreshRevision(
   workspaceMutationId: string | null,
@@ -296,41 +269,22 @@ export function WorkspaceBrowserPreview(props: {
   // Each workspace mutation or manual refresh re-mints the URL: a file outside the workspace is
   // signed by its inode, which an atomic replace changes.
   const signing = pdf ? undefined : STREAMED;
-  const { state: assetUrl, retry: retryAssetUrl } = useAssetUrlState(
-    props.environmentId,
-    resource,
-    assetRevision,
-    signing,
-  );
+  const assetUrl = useAssetUrlState(props.environmentId, resource, assetRevision, signing).state;
   // Servers that report the file's revision let an unchanged page stay loaded; older ones only
   // offer the workspace mutation, which changes after every command.
   const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
   const latestRevision = fileRevision ?? assetRevision;
-  // The HTML frame keeps the URL it loaded, so it moves only once a re-minted URL has arrived.
+  // The HTML frame keeps the URL it loaded while a newer one is still being read; its read table
+  // alone renews the URL, and the frame follows.
   const [frame, setFrame] = useState<HtmlPreviewFrame | null>(null);
-  const [endingGrant, setEndingGrant] = useState<string | null>(null);
-  const grantEnding = frame !== null && endingGrant === frame.url;
   if (
     !pdf &&
     assetUrl._tag === "Success" &&
     (frame === null ||
-      (!assetUrl.waiting &&
-        (frame.revision !== latestRevision || (grantEnding && frame.url !== assetUrl.url))))
+      (!assetUrl.waiting && (frame.revision !== latestRevision || frame.url !== assetUrl.url)))
   ) {
-    const { url, expiresAt } = assetUrl;
-    setFrame(() => htmlPreviewFrame({ revision: latestRevision, url, expiresAt }, Date.now()));
+    setFrame({ revision: latestRevision, url: assetUrl.url });
   }
-  const renewGrant = useEffectEvent((url: string) => {
-    setEndingGrant(url);
-    // A command may have minted the next URL already; otherwise ask for it.
-    if (assetUrl._tag === "Success" && assetUrl.url === url) retryAssetUrl();
-  });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mints a fresh URL shortly before the loaded page's grant expires
-  useEffect(() => {
-    if (frame === null || frame.url.startsWith("blob:")) return;
-    const timer = setTimeout(() => renewGrant(frame.url), frame.renewAt - Date.now());
-    return () => clearTimeout(timer);
-  }, [frame]);
   const revision = pdf ? latestRevision : (frame?.revision ?? latestRevision);
   const url =
     assetUrl._tag !== "Success" ? null : pdf ? assetUrl.url : (frame?.url ?? assetUrl.url);
@@ -364,7 +318,7 @@ export function WorkspaceBrowserPreview(props: {
               revision,
             )
       }
-      documentKey={`${documentId}:${revision}${pdf ? "" : `:${frame?.renewAt}`}`}
+      documentKey={`${documentId}:${revision}${pdf ? "" : `:${frame?.url}`}`}
       documentId={documentId}
       title={props.title}
       pdf={pdf}

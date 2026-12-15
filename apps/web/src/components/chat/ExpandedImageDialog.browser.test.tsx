@@ -75,6 +75,7 @@ describe("ExpandedImageDialog", () => {
       attachmentId: "itm-1-0",
       threadId: ThreadId.make("ses_1~thr_1"),
       fileName: "shot.png",
+      mimeType: "image/png",
     };
     const shown = Atom.make(AsyncResult.success({ url: PIXEL, readAt: 0 }));
     const views: unknown[][] = [];

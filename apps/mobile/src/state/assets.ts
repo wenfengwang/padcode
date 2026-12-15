@@ -13,6 +13,7 @@ import {
   canReadPaddockResource,
   isGitHubMediaResource,
   isPaddockResource,
+  isResolvableResource,
   type PaddockResource,
   type PaddockResourceError,
   type PaddockResourceUrl,
@@ -57,9 +58,6 @@ export const projectFaviconUrlAtom = createPaddockProjectFavicons({
 const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createUrl);
 
 const NEVER_EXPIRES = Number.MAX_SAFE_INTEGER;
-
-/** An agent file a player loads by itself, read in ranges from a signed URL. */
-export const STREAMED: PaddockSigning = {};
 
 function resourceUrlState(
   result: AsyncResult.AsyncResult<PaddockResourceUrl, PaddockResourceError>,
@@ -111,7 +109,7 @@ export function useAssetUrlState(
   });
   const retry = () => {
     if (environmentId === null || resource === null) return;
-    if (isGitHubMediaResource(resource) || isPaddockResource(resource))
+    if (isResolvableResource(resource))
       paddockResourceUrls.retry(environmentId, resource, {
         revision: revision ?? null,
         ...(signing === undefined ? {} : { signing }),

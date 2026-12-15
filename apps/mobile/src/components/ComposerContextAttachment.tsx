@@ -41,6 +41,7 @@ export function ComposerContextAttachment(props: {
     attachmentId: record.attachmentId,
     ...(props.threadId === undefined ? {} : { threadId: props.threadId }),
     fileName: record.name,
+    mimeType: record.mimeType,
   };
   const local = attachment?.fileUri
     ? (attachment as DraftComposerAttachment & { fileUri: string })

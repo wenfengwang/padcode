@@ -13,7 +13,8 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
-import { STREAMED, useAssetUrlState } from "../../assets/assetUrls";
+import { STREAMED } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { useAssetUrlState } from "../../assets/assetUrls";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";

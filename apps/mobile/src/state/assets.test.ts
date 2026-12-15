@@ -108,13 +108,9 @@ vi.mock("gt-react-native", async (importOriginal) => {
   return { ...gt, useMessages: () => gt.mFallback };
 });
 
-import {
-  openAssetUrl,
-  retryAssetUrl,
-  STREAMED,
-  useAssetUrlOpener,
-  useAssetUrlState,
-} from "./assets";
+import { STREAMED } from "@t3tools/client-runtime/state/paddock-resource-urls";
+
+import { openAssetUrl, retryAssetUrl, useAssetUrlOpener, useAssetUrlState } from "./assets";
 
 const environmentId = EnvironmentId.make("asset-environment");
 const threadId = ThreadId.make("asset-thread");
@@ -208,7 +204,7 @@ it("reads an agent's file and a thread's attachment from Paddock, not the T3 ser
   expect(state.paddockView).toHaveBeenCalledWith(environmentId, paddockFile, "rev-1", undefined);
   expect(state.assetQuery).not.toHaveBeenCalled();
 
-  const attachment = { ...upload, threadId, fileName: "spec.pdf" };
+  const attachment = { ...upload, threadId, fileName: "spec.pdf", mimeType: "application/pdf" };
   await expect(useAssetUrlOpener(environmentId, attachment)()).resolves.toBe(
     "file:///cache/fresh.png",
   );
@@ -240,13 +236,13 @@ it("refuses an agent's file without access to the agent, but reads a thread's at
   expect(state.paddockView).not.toHaveBeenCalled();
   await expect(openAssetUrl(environmentId, paddockFile)).resolves.toBeNull();
 
-  const attachment = { ...upload, threadId, fileName: "shot.png" };
+  const attachment = { ...upload, threadId, fileName: "shot.png", mimeType: "image/png" };
   expect(useAssetUrlState(environmentId, attachment).state).toMatchObject({ _tag: "Success" });
   expect(state.paddockView).toHaveBeenCalledWith(environmentId, attachment, undefined, undefined);
 });
 
 it("asks Paddock to read a failed resource again, and leaves server URLs to their next read", () => {
-  const attachment = { ...upload, threadId, fileName: "spec.pdf" };
+  const attachment = { ...upload, threadId, fileName: "spec.pdf", mimeType: "application/pdf" };
   retryAssetUrl(environmentId, attachment);
   retryAssetUrl(environmentId, resource);
   expect(state.paddockRetry.mock.calls).toEqual([[environmentId, attachment]]);

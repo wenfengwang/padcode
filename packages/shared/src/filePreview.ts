@@ -12,7 +12,7 @@ export {
   mediaKindFromPath,
   mediaMimeTypeFromExtension,
 } from "./mediaPreview.ts";
-import { GENERIC_MIME_TYPES } from "./image.ts";
+import { isGenericMimeType } from "./image.ts";
 import { parseUrl } from "./url.ts";
 import { VIDEO_MIME_TYPE_BY_EXTENSION, videoMimeType } from "./video.ts";
 
@@ -66,7 +66,7 @@ export function filePreviewKind(
   const mime = file.mimeType?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   const name = file.name.toLowerCase();
   const extension = name.slice(name.lastIndexOf("."));
-  const generic = !mime || GENERIC_MIME_TYPES.has(mime) || mime === "text/plain";
+  const generic = isGenericMimeType(mime);
   const richDocuments = options?.richDocuments !== false;
   const office = richDocuments ? officePreviewKind(file) : null;
   if (office) return office;
@@ -155,7 +155,7 @@ export function binaryPreviewKind(file: {
     ].includes(mime)
   )
     return "archive";
-  if (mime && !GENERIC_MIME_TYPES.has(mime) && mime !== "text/plain") return null;
+  if (!isGenericMimeType(mime)) return null;
   const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
   const inferred = BINARY_MIME_TYPES.get(extension);
   return inferred === "application/vnd.sqlite3" ? "sqlite" : inferred ? "archive" : null;
@@ -186,9 +186,7 @@ export function officePreviewKind(file: {
   for (const kind of Object.keys(OFFICE_MIME_TYPES) as OfficePreviewKind[]) {
     if (mime === OFFICE_MIME_TYPES[kind]) return kind;
     if (
-      (!mime ||
-        GENERIC_MIME_TYPES.has(mime) ||
-        mime === "text/plain" ||
+      (isGenericMimeType(mime) ||
         ((kind === "docx" || kind === "xlsx" || kind === "pptx") &&
           (mime === "application/x-ole-storage" || mime === "application/cdfv2")) ||
         (kind === "ipynb" && mime === "application/json")) &&

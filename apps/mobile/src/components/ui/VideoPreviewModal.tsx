@@ -14,8 +14,9 @@ import { mediaVideoPreviewUri, type VideoPreviewSource } from "../../lib/videoPr
 import {
   isPaddockResource,
   isPaddockResourceError,
+  STREAMED,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
-import { openAssetUrl, STREAMED } from "../../state/assets";
+import { openAssetUrl } from "../../state/assets";
 import { usePreparedConnection } from "../../state/session";
 import {
   acquireAudioSession,

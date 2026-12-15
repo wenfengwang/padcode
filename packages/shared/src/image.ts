@@ -18,6 +18,11 @@ export const GENERIC_MIME_TYPES = new Set([
   "video/vnd.dlna.mpeg-tts",
 ]);
 
+/** A declared type that names no viewer: none, a generic binary type, or plain text. */
+export function isGenericMimeType(mimeType: string | undefined): boolean {
+  return !mimeType || GENERIC_MIME_TYPES.has(mimeType) || mimeType === "text/plain";
+}
+
 export function isSvgAttachment(attachment: {
   readonly name: string;
   readonly mimeType: string;

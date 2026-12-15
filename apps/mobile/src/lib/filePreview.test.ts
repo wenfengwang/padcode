@@ -152,7 +152,6 @@ vi.mock("./videoAudioSession", () => ({
   useFullscreenVideoOpen: () => false,
 }));
 vi.mock("../state/assets", () => ({
-  STREAMED: {},
   useAssetUrlOpener: () => audio.refresh,
   useAssetUrlState: () => ({
     state: { _tag: "Success", url: "https://example.com/clip.mp4" },

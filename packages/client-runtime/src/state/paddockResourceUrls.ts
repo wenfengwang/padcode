@@ -7,7 +7,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
-import { GENERIC_MIME_TYPES } from "@t3tools/shared/image";
+import { isGenericMimeType } from "@t3tools/shared/image";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { type M, msg } from "gt-i18n";
@@ -25,6 +25,7 @@ import { type PaddockSandboxActivity, sandboxWakeFailureText } from "./paddockSa
 const UNHELD_GRACE_MS = 60_000;
 const RENEW_BEFORE_EXPIRY_MS = 5 * 60_000;
 const MIN_SIGNED_HOLD_MS = 60_000;
+const RENEW_RETRY_MS = 30_000;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 export type PaddockFileResource = Extract<
@@ -34,6 +35,7 @@ export type PaddockFileResource = Extract<
 
 export type PaddockAttachmentResource = Extract<AssetResource, { _tag: "attachment" }> & {
   readonly threadId: ThreadId;
+  readonly mimeType: string;
 };
 
 /** A resource whose bytes Paddock holds: an agent's sandbox file, or a session input's attachment. */
@@ -63,8 +65,14 @@ export type ResolvableResource = PaddockResource | GitHubMediaResource;
 export function isPaddockResource(resource: AssetResource): resource is PaddockResource {
   return (
     isPaddockFileResource(resource) ||
-    (resource._tag === "attachment" && resource.threadId !== undefined)
+    (resource._tag === "attachment" &&
+      resource.threadId !== undefined &&
+      resource.mimeType !== undefined)
   );
+}
+
+export function isResolvableResource(resource: AssetResource): resource is ResolvableResource {
+  return isPaddockResource(resource) || isGitHubMediaResource(resource);
 }
 
 /** An attachment is read through the session that shows it; a sandbox file needs its agent. */
@@ -115,6 +123,9 @@ export interface PaddockResourceSigner {
  * long text read as it arrives) asks for a signed URL; the API decides what else it reads.
  */
 export type PaddockSigning = Readonly<Record<string, never>>;
+
+/** An agent file an element loads by itself, in ranges, from a signed URL. */
+export const STREAMED: PaddockSigning = {};
 
 /** A URL its holder must `release`; releasing twice is harmless. */
 export interface PaddockResourceLease {
@@ -214,7 +225,8 @@ type EntryState =
 
 interface Entry {
   readonly key: string;
-  spec: ReadSpec;
+  readonly spec: ReadSpec;
+  readonly renews: boolean;
   state: EntryState;
   holders: number;
   generation: number;
@@ -232,12 +244,13 @@ function extensionMimeType(name: string): string {
   return dot <= 0 ? "" : (hostPreviewMimeTypeFromExtension(name.slice(dot)) ?? "");
 }
 
-/** The bytes are served as the type their viewer was chosen by; the name decides only a generic type. */
 function specFile({ ref, mimeType }: ByteSpec): PaddockResourceFile {
   const name = ref.kind === "attachment" ? ref.name : ref.path.slice(ref.path.lastIndexOf("/") + 1);
   const declared = mimeType?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
-  const generic = !declared || GENERIC_MIME_TYPES.has(declared) || declared === "text/plain";
-  return { name, mimeType: generic ? extensionMimeType(name) || declared : declared };
+  return {
+    name,
+    mimeType: isGenericMimeType(declared) ? extensionMimeType(name) || declared : declared,
+  };
 }
 
 const isKeptImage = (spec: ByteSpec) =>
@@ -460,7 +473,19 @@ export function createPaddockResourceUrls(options: {
     return signer.file(environmentId, { path: ref.path });
   };
 
-  const loadSigned = async (entry: Entry, ref: SignedRef, renewing: boolean) => {
+  const renewAt = (entry: Entry, ref: SignedRef, at: number, attempt: number) => {
+    if (!entry.renews) return;
+    entry.renewTimer = setTimeout(
+      () => {
+        entry.renewTimer = null;
+        void loadSigned(entry, ref, attempt);
+      },
+      Math.min(MAX_TIMER_MS, Math.max(0, at - Date.now())),
+    );
+  };
+
+  const loadSigned = async (entry: Entry, ref: SignedRef, renewal: number | null) => {
+    const renewing = renewal !== null;
     const current = begin(entry, renewing);
     if (entry.renewTimer !== null) clearTimeout(entry.renewTimer);
     entry.renewTimer = null;
@@ -471,27 +496,35 @@ export function createPaddockResourceUrls(options: {
       const signed = await sign(entry.spec.environmentId, ref);
       if (!current()) return;
       const expiresAt = Date.parse(signed.expiresAt);
+      if (!Number.isFinite(expiresAt)) throw new Error("The signed URL names no expiry");
       show(entry, { url: signed.url, free: SIGNED_URL_HOLDS_NOTHING }, expiresAt);
-      entry.renewTimer = setTimeout(
-        () => {
-          entry.renewTimer = null;
-          void loadSigned(entry, ref, true);
-        },
-        Math.min(
-          MAX_TIMER_MS,
-          Math.max(MIN_SIGNED_HOLD_MS, expiresAt - RENEW_BEFORE_EXPIRY_MS - Date.now()),
-        ),
+      renewAt(
+        entry,
+        ref,
+        Math.max(Date.now() + MIN_SIGNED_HOLD_MS, expiresAt - RENEW_BEFORE_EXPIRY_MS),
+        0,
       );
     } catch (cause) {
       if (isStopped(cause) || !current()) return;
       entry.stop = null;
+      const { state } = entry;
+      if (renewal !== null && state._tag === "ready" && (state.expiresAt ?? 0) > Date.now())
+        return renewAt(
+          entry,
+          ref,
+          Math.min(
+            state.expiresAt ?? 0,
+            Date.now() + Math.min(RENEW_BEFORE_EXPIRY_MS, RENEW_RETRY_MS * 2 ** renewal),
+          ),
+          renewal + 1,
+        );
       fail(entry, cause);
     }
   };
 
   const load = (entry: Entry, fresh: boolean) => {
     const { ref } = entry.spec;
-    return isSigned(ref) ? loadSigned(entry, ref, false) : loadBytes(entry, ref, fresh);
+    return isSigned(ref) ? loadSigned(entry, ref, null) : loadBytes(entry, ref, fresh);
   };
 
   const drop = (entry: Entry) => {
@@ -504,12 +537,13 @@ export function createPaddockResourceUrls(options: {
     if (entry.state._tag === "ready") letGo(entry, entry.state.held);
   };
 
-  const acquire = (key: string, spec: ReadSpec): Entry => {
+  const acquire = (key: string, spec: ReadSpec, renews: boolean): Entry => {
     let entry = entries.get(key);
     if (entry === undefined) {
       entry = {
         key,
         spec,
+        renews,
         state: { _tag: "checking" },
         holders: 0,
         generation: 0,
@@ -520,10 +554,8 @@ export function createPaddockResourceUrls(options: {
       };
       entries.set(key, entry);
       void load(entry, false);
-    } else {
-      if (entry.spec.mimeType === undefined && spec.mimeType !== undefined)
-        entry.spec = { ...entry.spec, mimeType: spec.mimeType };
-      if (entry.state._tag === "failed") void load(entry, false);
+    } else if (entry.state._tag === "failed") {
+      void load(entry, false);
     }
     if (entry.freeTimer !== null) {
       clearTimeout(entry.freeTimer);
@@ -569,7 +601,7 @@ export function createPaddockResourceUrls(options: {
   const viewFamily = Atom.family((member: string) => {
     const [key, spec] = JSON.parse(member) as [string, ReadSpec];
     return Atom.make((get): AsyncResult.AsyncResult<PaddockResourceUrl, PaddockResourceError> => {
-      const entry = acquire(key, spec);
+      const entry = acquire(key, spec, true);
       const sync = () => get.setSelf(viewResult(entry));
       entry.listeners.add(sync);
       get.addFinalizer(() => {
@@ -644,6 +676,7 @@ export function createPaddockResourceUrls(options: {
     const entry = acquire(
       fresh ? JSON.stringify(["lease", (leaseCount += 1)]) : sharedKey(spec, null),
       spec,
+      !fresh,
     );
     return new Promise((resolve, reject) => {
       let settled = false;

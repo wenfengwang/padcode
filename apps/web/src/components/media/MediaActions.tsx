@@ -26,6 +26,7 @@ import { readAgentFilesAccess, useAgentFilesAccess } from "../../state/agentFile
 import {
   canReadPaddockResource,
   isPaddockResource,
+  isResolvableResource,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { usePaddockResourceOpener } from "../../state/paddockResourceUrls";
 import { assetEnvironment } from "../../state/assets";
@@ -68,6 +69,10 @@ export function useMediaActions(source: MediaActionSource) {
     source.asset && isPaddockResource(source.asset.resource)
       ? { environmentId: source.asset.environmentId, resource: source.asset.resource }
       : null;
+  const tableAsset =
+    source.asset && isResolvableResource(source.asset.resource)
+      ? { environmentId: source.asset.environmentId, resource: source.asset.resource }
+      : null;
   const agentFileAccess = useAgentFilesAccess(agentFile?.environmentId ?? null);
   const opener = usePaddockResourceOpener();
   const canReadMedia =
@@ -92,9 +97,7 @@ export function useMediaActions(source: MediaActionSource) {
       }
       return source.src;
     }
-    if (agentFile !== null) {
-      return opener.open(agentFile.environmentId, agentFile.resource);
-    }
+    if (tableAsset !== null) return opener.open(tableAsset.environmentId, tableAsset.resource);
     const { environmentId, resource } = source.asset;
     const connection = readPreparedConnection(environmentId);
     if (!connection) throw new Error(m(msg("Reconnect to this environment and try again.")));
