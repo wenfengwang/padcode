@@ -42,6 +42,8 @@ export interface AgentCapabilities {
   readonly workspaceOrganization: boolean;
   readonly issueThreadLinking: boolean;
   readonly workspaceRepositories: boolean;
+  /** A read-only guest link to a session, through the Padcode API's `/shares`. */
+  readonly guestSharing: boolean;
 }
 
 export const AGENT_CAPABILITIES: AgentCapabilities = {
@@ -62,6 +64,7 @@ export const AGENT_CAPABILITIES: AgentCapabilities = {
   workspaceOrganization: true,
   issueThreadLinking: false,
   workspaceRepositories: false,
+  guestSharing: true,
 };
 
 function environmentCapabilities(

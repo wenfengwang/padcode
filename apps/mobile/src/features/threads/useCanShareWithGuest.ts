@@ -1,17 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { AgentCapabilities } from "@t3tools/client-runtime/agents/capabilities";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 
-import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
-import { canShareWithGuest } from "./guestShareAvailability";
+import { agentCapabilitiesAtom } from "../../state/agents";
 
-/**
- * Whether this environment offers "Share with guest": the user may create links there, and its
- * Guest links beta is on (Settings > Labs). The server refuses links while the beta is off.
- * Guests arrive through T3 Connect, so a policy that turns Connect off hides sharing too.
- */
+const NO_CAPABILITIES = Atom.make<AgentCapabilities | null>(null).pipe(
+  Atom.withLabel("mobile-guest-share:no-agent"),
+);
+
+/** Whether this environment offers "Share with guest": an agent of the user's that shares. */
 export function useCanShareWithGuest(environmentId: EnvironmentId | null): boolean {
-  const permitted = useAtomValue(serverEnvironment.createGuestShare.permissionAtom(environmentId));
-  return useAtomValue(environmentServerConfigsAtom, (configs) =>
-    canShareWithGuest(permitted, environmentId === null ? undefined : configs.get(environmentId)),
+  return useAtomValue(
+    environmentId === null ? NO_CAPABILITIES : agentCapabilitiesAtom(environmentId),
+    (capabilities) => capabilities?.guestSharing === true,
   );
 }

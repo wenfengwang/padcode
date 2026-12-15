@@ -1,15 +1,11 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
-import { agentDirectoryAtom } from "~/state/agents";
+import { agentCapabilitiesAtom } from "~/state/agents";
 
-/** Whether this environment offers "Share with guest": the agent is one of the user's own. */
+/** Whether this environment offers "Share with guest": an agent of the user's that shares. */
 export const canShareWithGuestAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get) => {
-    const agents = get(agentDirectoryAtom);
-    return (
-      agents._tag === "Success" &&
-      agents.value.some((entry) => entry.environmentId === environmentId)
-    );
-  }).pipe(Atom.withLabel(`guest-share:available:${environmentId}`)),
+  Atom.make((get) => get(agentCapabilitiesAtom(environmentId))?.guestSharing === true).pipe(
+    Atom.withLabel(`guest-share:available:${environmentId}`),
+  ),
 );
