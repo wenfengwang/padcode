@@ -15,13 +15,14 @@ const harness = vi.hoisted(() => ({
   rowProps: null as null | { readonly onRemove: (environmentId: string) => void },
   removePress: vi.fn(),
   leave: vi.fn(),
+  focused: true,
 }));
 
 vi.mock("react-native", () => ({
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ goBack: vi.fn(), isFocused: () => true }),
+  useNavigation: () => ({ goBack: vi.fn(), isFocused: () => harness.focused }),
 }));
 vi.mock("./settings-navigation", () => ({ leaveSettingsPage: harness.leave }));
 vi.mock("../layout/workspace/workspace-selection-store", () => ({
@@ -308,13 +309,18 @@ it("a T3 environment's detail page keeps T3's version and asks Paddock nothing",
     environment: { serverVersion: "1.2.3", capabilities: {} },
     providers: [],
   });
-  harness.values.set("template", AsyncResult.success({ name: "padcode", version: 9 }));
+  harness.values.set(
+    "template",
+    AsyncResult.failure(
+      Cause.fail(new PadcodeApiError({ status: 502, code: "bad_gateway", message: "Try later" })),
+    ),
+  );
   harness.values.set("noTemplate", AsyncResult.initial());
   harness.values.set("noHarnessRows", AsyncResult.success([]));
   const detail = mountDetail();
   try {
     expect(detail.el.textContent).toContain("Version 1.2.3");
-    expect(detail.el.textContent).not.toContain("is available");
+    expect(detail.el.textContent).not.toContain("Try later");
     expect(detail.el.textContent).not.toContain("Claude Code");
     expect(detail.el.textContent).not.toContain("Sleeping");
     expect(detail.button("Upgrade")).toBeUndefined();
@@ -329,6 +335,10 @@ it("deleting the agent from its detail page returns to Servers", () => {
     harness.rowProps!.onRemove(agentId);
     expect(harness.removePress).toHaveBeenCalledWith(agentId, expect.any(Function));
     const [, onRemoved] = harness.removePress.mock.calls[0] as [string, () => void];
+    harness.focused = false;
+    onRemoved();
+    expect(harness.leave).not.toHaveBeenCalled();
+    harness.focused = true;
     onRemoved();
     expect(harness.leave).toHaveBeenCalledWith(expect.anything(), false, "SettingsEnvironments");
   } finally {

@@ -92,6 +92,7 @@ it("deletes an agent only after a confirmation that names what is deleted", asyn
   confirmDeleteAgent(agentId, "Agent one", onDeleted);
   harness.confirms[2]!.onConfirm();
   await vi.waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(2));
+  expect(harness.refreshAgents).toHaveBeenCalledTimes(3);
   expect(harness.alerts).toHaveLength(1);
 });
 
