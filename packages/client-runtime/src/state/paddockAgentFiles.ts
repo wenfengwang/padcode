@@ -70,6 +70,7 @@ const WATCH_RETRY_MS = 5000;
 const READ_IDLE_TTL_MS = 5 * 60_000;
 const CONFIG_STALE_MS = 60_000;
 const METADATA_STALE_MS = 60_000;
+const METADATA_LOOKUP_MAX_ENTRIES = 20_000;
 
 interface FolderMetadata {
   readonly entries: ReadonlyMap<string, FilesystemEntryMetadata>;
@@ -288,8 +289,15 @@ export function createPaddockAgentFileAtoms(
     const target = agentAbsolutePath(path);
     if (target === "/") return { kind: "directory" };
     try {
+      let read = 0;
       for await (const entry of folderEntries(environmentId, agentParentPath(target), signal)) {
         if (agentFolderPath(entry.path) === target) return agentEntryMetadata(entry);
+        read += 1;
+        if (read === METADATA_LOOKUP_MAX_ENTRIES)
+          throw new ProjectListEntriesError({
+            cwd: agentParentPath(target),
+            failure: "directory_list_failed",
+          });
       }
       return null;
     } catch (cause) {
@@ -324,14 +332,19 @@ export function createPaddockAgentFileAtoms(
     const folder = folderMetadata({ environmentId, input: { folder: agentParentPath(path) } });
     return Atom.readable(
       (get): AsyncResult.AsyncResult<FilesystemEntryMetadata | null, ProjectListEntriesError> =>
-        AsyncResult.flatMap(get(folder), ({ entries, truncated }) => {
+        AsyncResult.flatMap(get(folder), ({ entries, truncated }, listed) => {
           const entry = entries.get(path);
-          if (entry !== undefined || !truncated) return AsyncResult.success(entry ?? null);
+          if (entry !== undefined || !truncated)
+            return AsyncResult.success(entry ?? null, {
+              waiting: listed.waiting,
+              timestamp: listed.timestamp,
+            });
           return AsyncResult.fail(
             new ProjectListEntriesError({
               cwd: agentParentPath(path),
               failure: "directory_list_failed",
             }),
+            { waiting: listed.waiting },
           );
         }),
       (refresh) => refresh(folder),

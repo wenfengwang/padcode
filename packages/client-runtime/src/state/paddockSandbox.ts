@@ -321,21 +321,23 @@ export function backgroundRead<A, E>(
     Option.flatMap(self, (result) => AsyncResult.value(result)),
     () => sandbox.lastValue<A>(key),
   );
-  let skipped = true;
+  let phase: "checking" | "reading" | "skipped" = "checking";
+  let noticed = false;
   const run = read.pipe(
     Effect.tap((value) => Effect.sync(() => sandbox.keepValue(key, value))),
     Effect.catch((error) => {
       if (!sandbox.reportFailure(environmentId, error)) return Effect.fail(error);
-      skipped = true;
+      phase = "skipped";
       return Effect.fromOption(previous).pipe(Effect.mapError(() => error));
     }),
   );
   get.addFinalizer(
     sandbox.onAwake(environmentId, () => {
-      if (skipped) get.refreshSelf();
+      if (phase === "skipped") get.refreshSelf();
+      else if (phase === "checking") noticed = true;
     }),
   );
-  return Effect.promise(() =>
+  const check: Effect.Effect<A, E> = Effect.promise(() =>
     sandbox.isAwake(environmentId).then(
       (awake) => awake,
       () => false,
@@ -343,9 +345,14 @@ export function backgroundRead<A, E>(
   ).pipe(
     Effect.flatMap((awake) => {
       if (awake) {
-        skipped = false;
+        phase = "reading";
         return run;
       }
+      if (noticed) {
+        noticed = false;
+        return Effect.suspend(() => check);
+      }
+      phase = "skipped";
       if (Option.isSome(previous)) return Effect.succeed(previous.value);
       const failed = Option.filter(self, AsyncResult.isFailure);
       return Option.isSome(failed) && sandbox.wakeFailure(environmentId) !== null
@@ -353,4 +360,5 @@ export function backgroundRead<A, E>(
         : Effect.never;
     }),
   );
+  return check;
 }

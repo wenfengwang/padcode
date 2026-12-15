@@ -1,5 +1,5 @@
 import { PaddockError, type PaddockClient } from "@paddockai/client";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectListEntriesError } from "@t3tools/contracts";
 import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -226,6 +226,14 @@ describe("file metadata limits", () => {
       byteLength: 5500,
     });
     expect(pages.listed).toBe(5501);
+  });
+
+  it("gives up on demand past the lookup cap instead of paging on", async () => {
+    const { atoms, pages } = bigFolderClient(30_000);
+    await expect(
+      atoms.readAgentFileMetadata(agentId, `${workspace}/not-there`),
+    ).rejects.toBeInstanceOf(ProjectListEntriesError);
+    expect(pages.listed).toBe(20_000);
   });
 
   it("does not call a path missing from a capped listing missing", async () => {
