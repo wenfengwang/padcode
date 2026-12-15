@@ -62,31 +62,6 @@ export function linkedThreadDraftAction(currentText: string, prompt: string) {
   return currentText === prompt ? ("keep" as const) : ("ask" as const);
 }
 
-export function promptLinkScratchEnvironmentId<Id extends string>(
-  environmentIdsMostRecentFirst: ReadonlyArray<Id>,
-  scratchEnvironmentIds: ReadonlyArray<Id>,
-): Id | null {
-  return (
-    environmentIdsMostRecentFirst.find((id) => scratchEnvironmentIds.includes(id)) ??
-    scratchEnvironmentIds[0] ??
-    null
-  );
-}
-
-export function latestThreadEnvironmentIds<Id extends string>(
-  threads: ReadonlyArray<{ readonly environmentId: Id; readonly updatedAt: string }>,
-): ReadonlyArray<Id> {
-  const latest = new Map<Id, string>();
-  for (const thread of threads) {
-    if (thread.updatedAt > (latest.get(thread.environmentId) ?? "")) {
-      latest.set(thread.environmentId, thread.updatedAt);
-    }
-  }
-  return Array.from(latest.keys()).sort((left, right) =>
-    (latest.get(right) ?? "").localeCompare(latest.get(left) ?? ""),
-  );
-}
-
 export const promptLinkRepositoryName = (repository: PromptLinkRepository) =>
   `${repository.owner}/${repository.name}`;
 

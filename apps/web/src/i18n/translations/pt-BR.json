@@ -8197,6 +8197,7 @@
   "9133f5853fb54758": "Atualização do vínculo interrompida.",
   "56ce2cacf0b1c470": "Falha ao remover o espaço de trabalho",
   "77872157aa06ac0a": "Não foi possível começar sem espaço de trabalho",
+  "926e277d3676123f": "O espaço de trabalho deste agente ainda não carregou. Tente novamente em instantes.",
   "8df2dbefb38f01e9": "Configuração não salva",
   "b17960a16cc445b4": "Falha ao salvar. Tente reconectar e salvar novamente.",
   "80de00f35ecbf9bd": "Padcode does not save this setting.",
@@ -12089,7 +12090,8 @@
     ["provider"],
     " não oferece aqui, então o modelo padrão dele será usado."
   ],
-  "c8569060623ed80e": "Nenhuma das suas máquinas pode iniciar uma thread sem espaço de trabalho agora.",
+  "6434c9349d61090f": "O Padcode não conseguiu saber em qual agente iniciar a thread. Inicie-a pela barra lateral.",
+  "1cd539c828c11171": "O espaço de trabalho deste agente ainda não carregou. Abra o link novamente em instantes.",
   "1050c08c68ae0e7f": "O Padcode não conseguiu saber em qual agente clonar. Clone o repositório pela paleta de comandos.",
   "56680cca6d1548dd": "O repositório foi clonado, mas o espaço de trabalho não apareceu.",
   "83ab911c96bdbe78": "Abrindo o link...",

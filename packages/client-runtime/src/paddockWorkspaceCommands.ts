@@ -248,3 +248,15 @@ export function lastActiveAgent<Id extends string>(
   }
   return latest?.environmentId ?? (agents.length === 1 ? agents[0]! : null);
 }
+
+/** The agent's own workspace project, where a thread without a workspace starts. */
+export function agentDefaultProject<
+  P extends { readonly environmentId: string; readonly workspaceRoot: string },
+>(projects: ReadonlyArray<P>, environmentId: string): P | null {
+  return (
+    projects.find(
+      (project) =>
+        project.environmentId === environmentId && project.workspaceRoot === AGENT_WORKSPACE_PATH,
+    ) ?? null
+  );
+}

@@ -1,4 +1,3 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Dialog from "../../components/ui/Dialog";
 import {
   StackActions,
@@ -6,19 +5,16 @@ import {
   type PartialState,
   type StackActionType,
 } from "@react-navigation/native";
-import { availableScratchWorkspaceRoot } from "@t3tools/client-runtime/operations/projects";
-import { lastActiveAgent } from "@t3tools/client-runtime/paddock-workspace-commands";
+import {
+  agentDefaultProject,
+  lastActiveAgent,
+} from "@t3tools/client-runtime/paddock-workspace-commands";
 import {
   findPromptLinkProjects,
   findPromptLinkPullRequestThread,
   resolvePromptLinkModelSelection,
 } from "@t3tools/client-runtime/prompt-links";
-import {
-  executeAtomQuery,
-  isAtomCommandInterrupted,
-  runAtomCommand,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type {
@@ -36,7 +32,7 @@ import { rootNavigationRef } from "../../lib/rootNavigation";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { agentDirectoryAtom } from "../../state/agents";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { environmentProjects, projectEnvironment } from "../../state/projects";
+import { environmentProjects } from "../../state/projects";
 import { composerPullRequests } from "../../state/pull-requests";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
@@ -49,10 +45,8 @@ import {
 import { workspaceConnections, workspaceStateAtom } from "../../state/workspace";
 import { applyLinkedPromptToThreadDraft, showPromptLinkNotice } from "./prompt-link-actions";
 import {
-  latestThreadEnvironmentIds,
   promptLinkNotice,
   promptLinkRepositoryName,
-  promptLinkScratchEnvironmentId,
   promptLinkSearchFromParams,
   stepPendingPromptLink,
   withoutPromptLinkParams,
@@ -289,46 +283,25 @@ async function openProjectDraft(project: EnvironmentProject, request: LinkedDraf
 }
 
 async function openScratchDraft(request: LinkedDraftRequest) {
-  const serverConfigs = appAtomRegistry.get(environmentServerConfigsAtom);
-  const environmentId = promptLinkScratchEnvironmentId(
-    latestThreadEnvironmentIds(appAtomRegistry.get(environmentThreadShells.threadShellsAtom)),
-    appAtomRegistry
-      .get(workspaceConnections.environmentsAtom)
-      .filter(
-        (environment) =>
-          availableScratchWorkspaceRoot(
-            environment.connectionState,
-            serverConfigs.get(environment.environmentId),
-          ) !== null,
-      )
-      .map((environment) => environment.environmentId),
+  const agents = appAtomRegistry.get(agentDirectoryAtom);
+  const environmentId = lastActiveAgent(
+    appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+    AsyncResult.isSuccess(agents) ? agents.value.map((entry) => entry.environmentId) : [],
   );
-  if (environmentId === null) {
+  const project =
+    environmentId === null
+      ? null
+      : agentDefaultProject(appAtomRegistry.get(environmentProjects.projectsAtom), environmentId);
+  if (project === null) {
     Dialog.alert(
       m(msg("Could not start without a workspace")),
-      m(msg("No connected environment offers threads without a workspace.")),
+      environmentId === null
+        ? m(msg("Padcode could not tell which agent to start the task on."))
+        : m(msg("This agent's workspace has not loaded yet. Open the link again in a moment.")),
     );
     return;
   }
-  const result = await runAtomCommand(
-    appAtomRegistry,
-    projectEnvironment.openScratch,
-    { environmentId, input: {} },
-    { reportFailure: false },
-  );
-  if (result._tag === "Failure") {
-    if (!isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      Dialog.alert(
-        m(msg("Could not start without a workspace")),
-        error instanceof Error
-          ? (errorDisplayMessage(error, m) ?? error.message)
-          : m(msg("The folder for threads without a workspace could not be created.")),
-      );
-    }
-    return;
-  }
-  await openProjectDraft(result.value, { ...request, pullRequest: null });
+  await openProjectDraft(project, { ...request, pullRequest: null });
 }
 
 function cloneRepository(repository: PromptLinkRepository, request: LinkedDraftRequest) {

@@ -17,6 +17,7 @@ import {
   agentRemoteSourceReadiness,
   cloneRepositoryInAgent,
   createAgentWorkspaceCommands,
+  agentDefaultProject,
   lastActiveAgent,
 } from "./paddockWorkspaceCommands.ts";
 import { runAtomCommand } from "./state/runtime.ts";
@@ -105,6 +106,22 @@ describe("lastActiveAgent", () => {
     expect(lastActiveAgent([], ["a"])).toBe("a");
     expect(lastActiveAgent([thread("gone", "2026-01-04")], ["a", "b"])).toBeNull();
     expect(lastActiveAgent([], [])).toBeNull();
+  });
+});
+
+describe("agentDefaultProject", () => {
+  it("is the agent's workspace folder project, not another agent's or a repository's", () => {
+    const project = (environmentId: string, workspaceRoot: string) => ({
+      environmentId,
+      workspaceRoot,
+    });
+    const projects = [
+      project("a", "/home/user/workspace/app"),
+      project("b", "/home/user/workspace"),
+      project("a", "/home/user/workspace"),
+    ];
+    expect(agentDefaultProject(projects, "a")).toBe(projects[2]);
+    expect(agentDefaultProject(projects, "c")).toBeNull();
   });
 });
 

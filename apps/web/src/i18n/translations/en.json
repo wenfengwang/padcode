@@ -8036,6 +8036,7 @@
   "9133f5853fb54758": "Link update interrupted.",
   "56ce2cacf0b1c470": "Failed to remove workspace",
   "77872157aa06ac0a": "Could not start without a workspace",
+  "926e277d3676123f": "This agent's workspace has not loaded yet. Try again in a moment.",
   "8df2dbefb38f01e9": "Setting not saved",
   "b17960a16cc445b4": "The save failed. Try reconnecting and saving again.",
   "80de00f35ecbf9bd": "Padcode does not save this setting.",
@@ -11869,7 +11870,8 @@
     ["provider"],
     " does not offer here, so its default model is used."
   ],
-  "c8569060623ed80e": "None of your machines can start a thread without a workspace right now.",
+  "6434c9349d61090f": "Padcode could not tell which agent to start the thread on. Start it from the sidebar.",
+  "1cd539c828c11171": "This agent's workspace has not loaded yet. Open the link again in a moment.",
   "1050c08c68ae0e7f": "Padcode could not tell which agent to clone into. Clone the repository from the command palette.",
   "56680cca6d1548dd": "The repository was cloned, but its workspace did not appear.",
   "83ab911c96bdbe78": "Opening the link...",

@@ -8225,6 +8225,7 @@
   "9133f5853fb54758": "Mise à jour de l’association interrompue.",
   "56ce2cacf0b1c470": "Échec du retrait de l’espace de travail",
   "77872157aa06ac0a": "Impossible de démarrer sans espace de travail",
+  "926e277d3676123f": "L'espace de travail de cet agent n'est pas encore chargé. Réessayez dans un instant.",
   "8df2dbefb38f01e9": "Paramètre non enregistré",
   "b17960a16cc445b4": "L’enregistrement a échoué. Essayez de vous reconnecter puis d’enregistrer à nouveau.",
   "80de00f35ecbf9bd": "Padcode does not save this setting.",
@@ -12126,7 +12127,8 @@
     ["provider"],
     " ne propose pas ici ; son modèle par défaut est donc utilisé."
   ],
-  "c8569060623ed80e": "Aucune de vos machines ne peut démarrer de fil sans espace de travail pour le moment.",
+  "6434c9349d61090f": "Padcode n'a pas pu déterminer sur quel agent démarrer le fil. Démarrez-le depuis la barre latérale.",
+  "1cd539c828c11171": "L'espace de travail de cet agent n'est pas encore chargé. Rouvrez le lien dans un instant.",
   "1050c08c68ae0e7f": "Padcode n'a pas pu déterminer dans quel agent cloner. Clonez le dépôt depuis la palette de commandes.",
   "56680cca6d1548dd": "Le dépôt a été cloné, mais son espace de travail n'est pas apparu.",
   "83ab911c96bdbe78": "Ouverture du lien...",
