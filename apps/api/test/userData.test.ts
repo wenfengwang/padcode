@@ -210,6 +210,41 @@ describe("user data", () => {
       }),
     );
 
+    it.effect("keeps workspace records by agent and folder, and refuses malformed ones", () =>
+      Effect.gen(function* () {
+        const { headers } = yield* signUp;
+        const workspaces = {
+          "agt_1:/home/user/workspace/app": {
+            title: "App",
+            pinnedAt: "2026-12-15T10:00:00.000Z",
+            projectIcon: { kind: "emoji", emoji: "🚀" },
+            scripts: [{ id: "test", name: "Test", command: "pnpm test", icon: "test" }],
+            defaultModelSelection: { instanceId: "claude-code", model: "claude-sonnet-5" },
+            defaultThreadEnvMode: "local",
+          },
+        };
+        const patched = yield* call("PATCH", "/settings", headers, { workspaces });
+        assert.strictEqual(patched.status, 200);
+        assert.deepStrictEqual(patched.body.workspaces, workspaces);
+        assert.deepStrictEqual(
+          (yield* call("GET", "/settings", headers)).body.workspaces,
+          workspaces,
+        );
+
+        for (const bad of [
+          { "agt_1/home/user/x": {} },
+          { "agt_1:relative": {} },
+          { "agt_1:/home/user/x": { title: " App " } },
+          { "agt_1:/home/user/x": { pinnedAt: "yesterday" } },
+          { "agt_1:/home/user/x": { defaultThreadEnvMode: "cloud" } },
+          { "agt_1:/home/user/x": { color: "red" } },
+        ]) {
+          const refused = yield* call("PATCH", "/settings", headers, { workspaces: bad });
+          assert.strictEqual(refused.status, 400);
+        }
+      }),
+    );
+
     it.effect("concurrent patches of different keys both land", () =>
       Effect.gen(function* () {
         const { headers } = yield* signUp;

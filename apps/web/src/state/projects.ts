@@ -14,6 +14,7 @@ import { updateAgentProjects } from "../padcodeApi";
 import { agentDirectoryAtom, agentListAtom, refreshAgentDirectory } from "./agents";
 import { agentSessionsAtom, agentSessionsErrorAtom } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
+import { updateUserSettings, userWorkspacesAtom } from "./userSettings";
 import { agentGitExec } from "./vcs";
 
 const agentProjectOwnersAtom = Atom.make((get): ReadonlyArray<AgentProjectOwner> => {
@@ -31,6 +32,7 @@ const agentProjectOwnersAtom = Atom.make((get): ReadonlyArray<AgentProjectOwner>
 const agentProjects = createAgentProjectAtoms({
   label: "web-agent-projects",
   agentsAtom: agentProjectOwnersAtom,
+  workspacesAtom: userWorkspacesAtom,
   sessionsAtom: agentSessionsAtom,
   exec: agentGitExec,
   sandbox: sandboxActivity,
@@ -63,11 +65,17 @@ export const agentAddedProjectKeysAtom = Atom.make((get): ReadonlySet<string> =>
 export const agentProjectCommands = createAgentProjectCommands({
   update: (environmentId, change) => updateAgentProjects(environmentId, change),
   refreshAgents: refreshAgentDirectory,
+  workspacesAtom: userWorkspacesAtom,
+  saveWorkspaces: (_registry, workspaces) => updateUserSettings({ workspaces }),
 });
 
-export const projectEnvironment = createProjectEnvironmentAtoms(connectionAtomRuntime, {
-  projectAtom: environmentProjects.projectAtom,
-});
+export const projectEnvironment = {
+  ...createProjectEnvironmentAtoms(connectionAtomRuntime, {
+    projectAtom: environmentProjects.projectAtom,
+  }),
+  update: agentProjectCommands.updateWorkspace,
+  delete: agentProjectCommands.removeWorkspace,
+};
 
 export const defaultProjectFallbackReadyAtom = Atom.family((projectKey: string | null) =>
   Atom.make((get) => {

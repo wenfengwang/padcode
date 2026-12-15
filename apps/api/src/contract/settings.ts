@@ -71,6 +71,32 @@ export const KeybindingRule = Schema.Struct({
   when: Schema.optionalKey(BoundedString),
 });
 
+const IsoTime = Schema.String.check(
+  Schema.isMaxLength(64),
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/),
+);
+
+/** A workspace (an agent folder) by `<agentId>:<absolute folder path>`. */
+const WorkspaceKey = Schema.String.check(Schema.isMaxLength(4352), Schema.isPattern(/^[^:/]+:\/./));
+
+/**
+ * What Padcode keeps about one of the user's workspaces. Icon, scripts and default model are
+ * stored as the clients send them; clients validate them when they read.
+ */
+export const WorkspaceRecord = Schema.Struct({
+  title: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200), Schema.isTrimmed()),
+  ),
+  projectIcon: Schema.optionalKey(Schema.Unknown),
+  faviconPath: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1024))),
+  pinnedAt: Schema.optionalKey(IsoTime),
+  archivedAt: Schema.optionalKey(IsoTime),
+  scripts: Schema.optionalKey(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(64))),
+  defaultModelSelection: Schema.optionalKey(Schema.Unknown),
+  defaultThreadEnvMode: Schema.optionalKey(Schema.Literals(["local", "worktree"])),
+});
+export type WorkspaceRecord = typeof WorkspaceRecord.Type;
+
 /** Increases whenever a stored settings document needs a migration to read under this schema. */
 export const SETTINGS_SCHEMA_VERSION = 1;
 
@@ -185,6 +211,8 @@ export const Settings = Schema.Struct({
   usagePriceOverrides: defaulted(Schema.Record(ModelId, UsageModelPriceOverride), {}),
   /** A model id as the harness reports it → the model id its usage is counted and priced as. */
   usageModelAliases: defaulted(Schema.Record(ModelId, ModelId), {}),
+
+  workspaces: defaulted(Schema.Record(WorkspaceKey, WorkspaceRecord), {}),
 });
 export type Settings = typeof Settings.Type;
 

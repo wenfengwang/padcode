@@ -20,6 +20,7 @@ import {
   agentSessionsPagedAtom,
 } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
+import { updateUserSettings, userWorkspacesAtom } from "./userSettings";
 import { agentGitExec } from "./vcs";
 
 const agentProjectOwnersAtom = Atom.make((get): ReadonlyArray<AgentProjectOwner> => {
@@ -37,6 +38,7 @@ const agentProjectOwnersAtom = Atom.make((get): ReadonlyArray<AgentProjectOwner>
 export const environmentProjects = createAgentProjectAtoms({
   label: "mobile-agent-projects",
   agentsAtom: agentProjectOwnersAtom,
+  workspacesAtom: userWorkspacesAtom,
   sessionsAtom: agentSessionsAtom,
   exec: agentGitExec,
   sandbox: sandboxActivity,
@@ -44,11 +46,21 @@ export const environmentProjects = createAgentProjectAtoms({
 export const agentProjectCommands = createAgentProjectCommands({
   update: (environmentId, change) => updateAgentProjects(environmentId, change),
   refreshAgents,
+  workspacesAtom: userWorkspacesAtom,
+  saveWorkspaces: async (_registry, workspaces) => {
+    if (!(await updateUserSettings({ workspaces }))) {
+      throw new Error("The workspace could not be saved.");
+    }
+  },
 });
 
-export const projectEnvironment = createProjectEnvironmentAtoms(connectionAtomRuntime, {
-  projectAtom: environmentProjects.projectAtom,
-});
+export const projectEnvironment = {
+  ...createProjectEnvironmentAtoms(connectionAtomRuntime, {
+    projectAtom: environmentProjects.projectAtom,
+  }),
+  update: agentProjectCommands.updateWorkspace,
+  delete: agentProjectCommands.removeWorkspace,
+};
 
 export function useAgentProjects(): ReadonlyArray<EnvironmentProject> {
   return useAtomValue(environmentProjects.projectsAtom);

@@ -1,9 +1,18 @@
 // @effect-diagnostics globalTimers:off - Repository identities are read again on a timer, in atoms, outside an Effect runtime.
 import type { Session } from "@paddockai/client";
-import { type EnvironmentId, ProjectId, type RepositoryIdentity } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  ModelSelection,
+  ProjectIconOverride,
+  ProjectId,
+  ProjectScript,
+  type RepositoryIdentity,
+  ThreadEnvMode,
+} from "@t3tools/contracts";
 import { repositoryPathFromRemoteUrl } from "@t3tools/source-control-core/server/SourceControlProvider";
 import { withoutRemoteUrlCredentials } from "@t3tools/shared/cloneUrl";
 import { parseGitRemoteRepository } from "@t3tools/shared/git";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -12,6 +21,7 @@ import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { AGENT_WORKSPACE_PATH, agentFolderPath } from "./agentFiles.ts";
 import { type GitExec, type GitRepositoryRemote, readGitRepositoryRemote } from "./paddockGit.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
+import type { DeleteProjectInput, UpdateProjectInput } from "./operations/commands.ts";
 import type { EnvironmentProject } from "./state/models.ts";
 import { backgroundRead, type PaddockSandboxActivity } from "./state/paddockSandbox.ts";
 import { gitEffect } from "./state/paddockVcs.ts";
@@ -81,6 +91,60 @@ export function agentAddedFolders(metadata: Readonly<Record<string, unknown>>): 
   }
 }
 
+/** What Padcode keeps about one workspace for the user (settings `workspaces`). */
+export interface AgentWorkspace {
+  readonly title?: string;
+  readonly projectIcon?: ProjectIconOverride;
+  readonly faviconPath?: string;
+  readonly pinnedAt?: string;
+  readonly archivedAt?: string;
+  readonly scripts?: ReadonlyArray<ProjectScript>;
+  readonly defaultModelSelection?: ModelSelection;
+  readonly defaultThreadEnvMode?: ThreadEnvMode;
+}
+
+export type AgentWorkspaces = Readonly<Record<string, AgentWorkspace>>;
+
+export const agentWorkspaceKey = (environmentId: EnvironmentId, folder: string): string =>
+  `${environmentId}:${folder}`;
+
+const decodeTitle = Schema.decodeUnknownOption(Schema.String);
+const decodeIcon = Schema.decodeUnknownOption(ProjectIconOverride);
+const decodeScripts = Schema.decodeUnknownOption(Schema.Array(ProjectScript));
+const decodeModelSelection = Schema.decodeUnknownOption(ModelSelection);
+const decodeEnvMode = Schema.decodeUnknownOption(ThreadEnvMode);
+
+function decodedField<K extends keyof AgentWorkspace>(
+  key: K,
+  value: Option.Option<AgentWorkspace[K]>,
+): Partial<AgentWorkspace> {
+  return Option.isSome(value) ? { [key]: value.value } : {};
+}
+
+/** The user's stored workspace records as clients read them; a field that does not decode is left out. */
+export function decodeAgentWorkspaces(
+  raw: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
+): AgentWorkspaces {
+  return Object.fromEntries(
+    Object.entries(raw).map(([key, record]) => [
+      key,
+      {
+        ...decodedField("title", decodeTitle(record.title)),
+        ...decodedField("projectIcon", decodeIcon(record.projectIcon)),
+        ...decodedField("faviconPath", decodeTitle(record.faviconPath)),
+        ...decodedField("pinnedAt", decodeTitle(record.pinnedAt)),
+        ...decodedField("archivedAt", decodeTitle(record.archivedAt)),
+        ...decodedField("scripts", decodeScripts(record.scripts)),
+        ...decodedField(
+          "defaultModelSelection",
+          decodeModelSelection(record.defaultModelSelection),
+        ),
+        ...decodedField("defaultThreadEnvMode", decodeEnvMode(record.defaultThreadEnvMode)),
+      } satisfies AgentWorkspace,
+    ]),
+  );
+}
+
 export interface AgentProjectOwner {
   readonly environmentId: EnvironmentId;
   readonly title: string;
@@ -135,15 +199,24 @@ function agentFolderProject(
   agent: AgentProjectOwner,
   folder: AgentFolder,
   repositoryIdentity: RepositoryIdentity | null,
+  workspace: AgentWorkspace | undefined,
 ): EnvironmentProject {
   return {
     environmentId: agent.environmentId,
     id: ProjectId.make(folder.path),
-    title: folder.path === AGENT_WORKSPACE_PATH ? agent.title : folderTitle(folder.path),
+    title:
+      workspace?.title ??
+      (folder.path === AGENT_WORKSPACE_PATH ? agent.title : folderTitle(folder.path)),
+    ...(workspace?.title === undefined ? {} : { hasCustomTitle: true }),
     workspaceRoot: folder.path,
     repositoryIdentity,
-    defaultModelSelection: null,
-    scripts: [],
+    defaultModelSelection: workspace?.defaultModelSelection ?? null,
+    defaultThreadEnvMode: workspace?.defaultThreadEnvMode ?? null,
+    projectIcon: workspace?.projectIcon ?? null,
+    faviconPath: workspace?.faviconPath ?? null,
+    scripts: workspace?.scripts ?? [],
+    pinnedAt: workspace?.pinnedAt ?? null,
+    archivedAt: workspace?.archivedAt ?? null,
     createdAt: folder.createdAt,
     updatedAt: folder.createdAt,
   };
@@ -160,6 +233,18 @@ const sameIdentity = (left: RepositoryIdentity | null, right: RepositoryIdentity
   left === right ||
   (left !== null && right !== null && JSON.stringify(left) === JSON.stringify(right));
 
+const workspaceFields = (project: EnvironmentProject) =>
+  JSON.stringify([
+    project.hasCustomTitle,
+    project.projectIcon,
+    project.faviconPath,
+    project.pinnedAt,
+    project.archivedAt,
+    project.scripts,
+    project.defaultModelSelection,
+    project.defaultThreadEnvMode,
+  ]);
+
 const sameProjects = (
   left: ReadonlyArray<EnvironmentProject>,
   right: ReadonlyArray<EnvironmentProject>,
@@ -172,13 +257,15 @@ const sameProjects = (
       project.id === other.id &&
       project.title === other.title &&
       project.createdAt === other.createdAt &&
-      sameIdentity(project.repositoryIdentity ?? null, other.repositoryIdentity ?? null)
+      sameIdentity(project.repositoryIdentity ?? null, other.repositoryIdentity ?? null) &&
+      workspaceFields(project) === workspaceFields(other)
     );
   });
 
 export function createAgentProjectAtoms(options: {
   readonly label: string;
   readonly agentsAtom: Atom.Atom<ReadonlyArray<AgentProjectOwner>>;
+  readonly workspacesAtom: Atom.Atom<AgentWorkspaces>;
   readonly sessionsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlyArray<Session> | null>;
   readonly exec: (environmentId: EnvironmentId) => GitExec;
   readonly sandbox: PaddockSandboxActivity;
@@ -222,8 +309,9 @@ export function createAgentProjectAtoms(options: {
     );
   });
 
-  const projectsAtom = Atom.make((get): ReadonlyArray<EnvironmentProject> =>
-    get(options.agentsAtom).flatMap((agent) =>
+  const projectsAtom = Atom.make((get): ReadonlyArray<EnvironmentProject> => {
+    const workspaces = get(options.workspacesAtom);
+    return get(options.agentsAtom).flatMap((agent) =>
       get(foldersAtom(JSON.stringify([agent.environmentId, agent.createdAt, agent.folders]))).map(
         (folder) =>
           agentFolderProject(
@@ -233,10 +321,11 @@ export function createAgentProjectAtoms(options: {
               get(repositoryAtom(JSON.stringify([agent.environmentId, folder.path]))),
               () => null,
             ),
+            workspaces[agentWorkspaceKey(agent.environmentId, folder.path)],
           ),
       ),
-    ),
-  ).pipe(Atom.withEquality(sameProjects), Atom.withLabel(`${options.label}:projects`));
+    );
+  }).pipe(Atom.withEquality(sameProjects), Atom.withLabel(`${options.label}:projects`));
 
   const projectAtom = Atom.family((key: string) => {
     const [environmentId, projectId] = JSON.parse(key) as [EnvironmentId, ProjectId];
@@ -269,17 +358,142 @@ export class AgentProjectsUpdateError extends Schema.TaggedError<AgentProjectsUp
   }
 }
 
+type WorkspaceUpdate = Omit<UpdateProjectInput, "commandId" | "projectId">;
+
+const UNSUPPORTED_UPDATES = [
+  "workspaceRoot",
+  "autoPull",
+  "trackedFolders",
+  "trackFolders",
+  "untrackFolders",
+] as const;
+
+function updatedAgentWorkspace(
+  current: AgentWorkspace | undefined,
+  update: WorkspaceUpdate,
+  now: string,
+): AgentWorkspace | null {
+  const next: Record<string, unknown> = { ...current };
+  const set = (key: keyof AgentWorkspace, value: unknown) => {
+    if (value === null || value === undefined) delete next[key];
+    else next[key] = value;
+  };
+  if (update.title !== undefined) set("title", update.title.trim() || null);
+  if (update.projectIcon !== undefined) set("projectIcon", update.projectIcon);
+  if (update.faviconPath !== undefined) set("faviconPath", update.faviconPath);
+  if (update.pinned !== undefined)
+    set("pinnedAt", update.pinned ? (current?.pinnedAt ?? now) : null);
+  if (update.archived !== undefined) {
+    set("archivedAt", update.archived ? (current?.archivedAt ?? now) : null);
+  }
+  if (update.scripts !== undefined)
+    set("scripts", update.scripts.length > 0 ? update.scripts : null);
+  if (update.defaultModelSelection !== undefined) {
+    set("defaultModelSelection", update.defaultModelSelection);
+  }
+  if (update.defaultThreadEnvMode !== undefined) {
+    set("defaultThreadEnvMode", update.defaultThreadEnvMode);
+  }
+  return Object.keys(next).length === 0 ? null : (next as AgentWorkspace);
+}
+
 export function createAgentProjectCommands(options: {
   readonly update: (environmentId: EnvironmentId, change: AgentProjectsChange) => Promise<unknown>;
   readonly refreshAgents: (registry: AtomRegistry.AtomRegistry) => void;
+  readonly workspacesAtom: Atom.Atom<AgentWorkspaces>;
+  readonly saveWorkspaces: (
+    registry: AtomRegistry.AtomRegistry,
+    workspaces: AgentWorkspaces,
+  ) => Promise<unknown>;
 }): {
   readonly addFolder: AtomCommand<
     { readonly environmentId: EnvironmentId; readonly folder: string },
     ProjectId,
     AgentProjectsUpdateError
   >;
+  readonly updateWorkspace: AtomCommand<
+    { readonly environmentId: EnvironmentId; readonly input: UpdateProjectInput },
+    void,
+    AgentProjectsUpdateError
+  >;
+  readonly removeWorkspace: AtomCommand<
+    { readonly environmentId: EnvironmentId; readonly input: DeleteProjectInput },
+    void,
+    AgentProjectsUpdateError
+  >;
 } {
+  const failure = (folder: string) => (cause: unknown) =>
+    new AgentProjectsUpdateError({
+      folder,
+      detail: cause instanceof Error ? cause.message : String(cause),
+    });
+  let saving: Promise<unknown> = Promise.resolve();
+  const saveWorkspace = (
+    registry: AtomRegistry.AtomRegistry,
+    key: string,
+    change: (current: AgentWorkspace | undefined) => AgentWorkspace | null,
+  ) => {
+    const saved = saving.then(() => {
+      const { [key]: current, ...rest } = registry.get(options.workspacesAtom);
+      const workspace = change(current);
+      return options.saveWorkspaces(
+        registry,
+        workspace === null ? rest : { ...rest, [key]: workspace },
+      );
+    });
+    saving = saved.catch(() => undefined);
+    return saved;
+  };
   return {
+    updateWorkspace: {
+      label: "agent-projects:update",
+      run: (registry, { environmentId, input }) => {
+        const folder = agentFolderPath(input.projectId);
+        const unsupported = UNSUPPORTED_UPDATES.find((key) => input[key] !== undefined);
+        if (unsupported !== undefined) {
+          return Effect.fail(
+            new AgentProjectsUpdateError({
+              folder,
+              detail: `An agent workspace cannot change ${unsupported}.`,
+            }),
+          );
+        }
+        const key = agentWorkspaceKey(environmentId, folder);
+        return DateTime.now.pipe(
+          Effect.flatMap((now) =>
+            Effect.tryPromise({
+              try: () =>
+                saveWorkspace(registry, key, (current) =>
+                  updatedAgentWorkspace(current, input, DateTime.formatIso(now)),
+                ),
+              catch: failure(folder),
+            }),
+          ),
+          Effect.asVoid,
+        );
+      },
+    },
+    removeWorkspace: {
+      label: "agent-projects:remove",
+      run: (registry, { environmentId, input }) => {
+        const folder = agentFolderPath(input.projectId);
+        if (folder === AGENT_WORKSPACE_PATH) {
+          return Effect.fail(
+            new AgentProjectsUpdateError({
+              folder,
+              detail: "The agent's own workspace cannot be removed.",
+            }),
+          );
+        }
+        return Effect.tryPromise({
+          try: async () => {
+            await options.update(environmentId, { remove: [folder] });
+            await saveWorkspace(registry, agentWorkspaceKey(environmentId, folder), () => null);
+          },
+          catch: failure(folder),
+        }).pipe(Effect.tap(() => Effect.sync(() => options.refreshAgents(registry))));
+      },
+    },
     addFolder: {
       label: "agent-projects:add",
       run: (registry, { environmentId, folder }) => {

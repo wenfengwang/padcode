@@ -14,7 +14,6 @@ import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { m } from "../i18n/messages";
 import type { SidebarProjectGroupMember } from "../sidebarProjectGrouping";
 import { useProjects, useServerConfigs } from "../state/entities";
-import { readEnvironment } from "../state/environments";
 import { projectEnvironment } from "../state/projects";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
@@ -32,10 +31,7 @@ type ProjectGroupMember = Pick<
   "environmentId" | "id" | "environmentLabel"
 >;
 
-/**
- * Writes one update to each checkout of a project, one machine at a time, and
- * reports the first failure as a toast. Every machine must be connected first.
- */
+/** Writes one update to each checkout of a project, one at a time, and reports the first failure as a toast. */
 export function useProjectGroupUpdate() {
   const serverConfigs = useServerConfigs();
   const updateProject = useOrchestrationCommand(projectEnvironment.update, {
@@ -49,18 +45,6 @@ export function useProjectGroupUpdate() {
   ): Promise<AtomCommandResult<void, unknown>> => {
     const denied = checkProjectAccess(members, failureTitle);
     if (denied) return denied;
-    const unavailable = members.find((member) => {
-      const environment = readEnvironment(member.environmentId);
-      return environment?.connection.phase !== "connected" || !environment.serverConfig;
-    });
-    if (unavailable) {
-      return failWith(
-        failureTitle,
-        unavailable.environmentLabel == null
-          ? m(msg("Connect the selected environment and try again."))
-          : m(msg`Connect ${{ environment: unavailable.environmentLabel }} and try again.`),
-      );
-    }
     for (const member of members) {
       // Access can be revoked between writes.
       const revoked = checkProjectAccess([member], failureTitle);

@@ -8,9 +8,14 @@ import { agentFolderPath, agentSessionCwd } from "./agentFiles.ts";
 import {
   agentAddedFolders,
   agentFolders,
+  agentWorkspaceKey,
+  type AgentWorkspaces,
   createAgentProjectAtoms,
+  createAgentProjectCommands,
+  decodeAgentWorkspaces,
   repositoryIdentityOf,
 } from "./paddockProjects.ts";
+import { runAtomCommand } from "./state/runtime.ts";
 import type { PaddockSandboxActivity } from "./state/paddockSandbox.ts";
 
 describe("agent folders", () => {
@@ -146,7 +151,7 @@ describe("createAgentProjectAtoms", () => {
     isActive: () => true,
   });
 
-  function setup(awake: boolean, stdout: string) {
+  function setup(awake: boolean, stdout: string, workspaces: AgentWorkspaces = {}) {
     const sessions = Atom.make<ReadonlyArray<Session> | null>([
       { cwd: "api", createdAt: "2026-01-02", deleted: false } as Session,
     ]);
@@ -159,6 +164,7 @@ describe("createAgentProjectAtoms", () => {
       agentsAtom: Atom.make([
         { environmentId, title: "Laptop", createdAt: "2026-01-01", folders: [] },
       ]),
+      workspacesAtom: Atom.make(workspaces),
       sessionsAtom: () => sessions,
       exec: () => exec,
       sandbox: activity,
@@ -190,5 +196,201 @@ describe("createAgentProjectAtoms", () => {
       null,
     ]);
     expect(exec).not.toHaveBeenCalled();
+  });
+});
+
+describe("agent workspace records", () => {
+  const environmentId = EnvironmentId.make("agt_records");
+  const folder = "/home/user/workspace/api";
+  const key = agentWorkspaceKey(environmentId, folder);
+
+  it("reads the stored record and leaves out a field that does not decode", () => {
+    expect(
+      decodeAgentWorkspaces({
+        [key]: {
+          title: "API",
+          projectIcon: { kind: "emoji", emoji: "🚀" },
+          pinnedAt: "2026-12-15T10:00:00.000Z",
+          scripts: [
+            {
+              id: "test",
+              name: "Test",
+              command: "pnpm test",
+              icon: "test",
+              runOnWorktreeCreate: false,
+            },
+          ],
+          defaultModelSelection: { instanceId: "claude-code", model: "claude-sonnet-5" },
+          defaultThreadEnvMode: "nowhere",
+        },
+      }),
+    ).toEqual({
+      [key]: {
+        title: "API",
+        projectIcon: { kind: "emoji", emoji: "🚀" },
+        pinnedAt: "2026-12-15T10:00:00.000Z",
+        scripts: [
+          {
+            id: "test",
+            name: "Test",
+            command: "pnpm test",
+            icon: "test",
+            runOnWorktreeCreate: false,
+          },
+        ],
+        defaultModelSelection: { instanceId: "claude-code", model: "claude-sonnet-5" },
+      },
+    });
+  });
+
+  it("shows a folder's project with the user's name, icon, pin, archive, scripts and defaults", () => {
+    const sessions = Atom.make<ReadonlyArray<Session> | null>([
+      { cwd: "api", createdAt: "2026-01-02", deleted: false } as Session,
+    ]);
+    const atoms = createAgentProjectAtoms({
+      label: "test-records",
+      agentsAtom: Atom.make([
+        { environmentId, title: "Laptop", createdAt: "2026-01-01", folders: [] },
+      ]),
+      workspacesAtom: Atom.make<AgentWorkspaces>({
+        [key]: {
+          title: "Backend",
+          pinnedAt: "2026-12-15T10:00:00.000Z",
+          archivedAt: "2026-12-15T11:00:00.000Z",
+          defaultThreadEnvMode: "local",
+        },
+      }),
+      sessionsAtom: () => sessions,
+      exec: () => vi.fn(),
+      sandbox: {
+        isAwake: async () => false,
+        onAwake: () => () => undefined,
+        isAsleep: () => true,
+        reportFailure: () => false,
+        wakeFailure: () => null,
+        subscribe: () => () => undefined,
+        lastValue: () => Option.none(),
+        keepValue: () => undefined,
+        isActive: () => true,
+      } as unknown as PaddockSandboxActivity,
+    });
+    const registry = AtomRegistry.make();
+    const api = registry
+      .get(atoms.projectsAtom)
+      .find((project) => project.workspaceRoot === folder);
+    expect(api).toMatchObject({
+      title: "Backend",
+      hasCustomTitle: true,
+      pinnedAt: "2026-12-15T10:00:00.000Z",
+      archivedAt: "2026-12-15T11:00:00.000Z",
+      defaultThreadEnvMode: "local",
+      scripts: [],
+    });
+    registry.dispose();
+  });
+
+  function commands(initial: AgentWorkspaces) {
+    const workspacesAtom = Atom.make(initial).pipe(Atom.keepAlive);
+    const update = vi.fn(async () => undefined);
+    const refreshAgents = vi.fn();
+    const registry = AtomRegistry.make();
+    const saved: AgentWorkspaces[] = [];
+    const built = createAgentProjectCommands({
+      update,
+      refreshAgents,
+      workspacesAtom,
+      saveWorkspaces: async (target, next) => {
+        saved.push(next);
+        target.set(workspacesAtom, next);
+      },
+    });
+    return { built, registry, saved, update, refreshAgents, workspacesAtom };
+  }
+
+  it("renames, pins and unarchives through the record, keeping other workspaces", async () => {
+    const other = agentWorkspaceKey(environmentId, "/home/user/workspace/web");
+    const { built, registry, workspacesAtom } = commands({
+      [key]: { archivedAt: "2026-12-14T00:00:00.000Z" },
+      [other]: { title: "Web" },
+    });
+    const result = await runAtomCommand(registry, built.updateWorkspace, {
+      environmentId,
+      input: { projectId: folder as never, title: " Backend ", pinned: true, archived: false },
+    });
+    expect(result._tag).toBe("Success");
+    const next = registry.get(workspacesAtom);
+    expect(next[other]).toEqual({ title: "Web" });
+    expect(next[key]?.title).toBe("Backend");
+    expect(next[key]?.pinnedAt).toMatch(/^\d{4}-/);
+    expect(next[key]?.archivedAt).toBeUndefined();
+
+    await runAtomCommand(registry, built.updateWorkspace, {
+      environmentId,
+      input: { projectId: folder as never, pinned: false },
+    });
+    await runAtomCommand(registry, built.updateWorkspace, {
+      environmentId,
+      input: { projectId: folder as never, title: "" },
+    });
+    expect(registry.get(workspacesAtom)[key]).toBeUndefined();
+  });
+
+  it("saves quick edits one after another, each on top of the last", async () => {
+    const workspacesAtom = Atom.make<AgentWorkspaces>({}).pipe(Atom.keepAlive);
+    const registry = AtomRegistry.make();
+    const sent: AgentWorkspaces[] = [];
+    let release: () => void = () => undefined;
+    const built = createAgentProjectCommands({
+      update: vi.fn(async () => undefined),
+      refreshAgents: vi.fn(),
+      workspacesAtom,
+      saveWorkspaces: async (target, next) => {
+        sent.push(next);
+        target.set(workspacesAtom, next);
+        if (sent.length === 1) await new Promise<void>((resolve) => (release = resolve));
+      },
+    });
+    const rename = runAtomCommand(registry, built.updateWorkspace, {
+      environmentId,
+      input: { projectId: folder as never, title: "Backend" },
+    });
+    const pin = runAtomCommand(registry, built.updateWorkspace, {
+      environmentId,
+      input: { projectId: folder as never, pinned: true },
+    });
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    release();
+    await Promise.all([rename, pin]);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.[key]).toMatchObject({ title: "Backend", pinnedAt: expect.any(String) });
+  });
+
+  it("refuses what an agent folder cannot change, and removing the agent's own workspace", async () => {
+    const { built, registry, update } = commands({});
+    const moved = await runAtomCommand(registry, built.updateWorkspace, {
+      environmentId,
+      input: { projectId: folder as never, workspaceRoot: "/elsewhere" },
+    });
+    expect(moved._tag).toBe("Failure");
+    const home = await runAtomCommand(registry, built.removeWorkspace, {
+      environmentId,
+      input: { projectId: "/home/user/workspace" as never },
+    });
+    expect(home._tag).toBe("Failure");
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("removes a folder from the agent and drops its record", async () => {
+    const { built, registry, update, refreshAgents, workspacesAtom } = commands({
+      [key]: { title: "Backend" },
+    });
+    const result = await runAtomCommand(registry, built.removeWorkspace, {
+      environmentId,
+      input: { projectId: folder as never },
+    });
+    expect(result._tag).toBe("Success");
+    expect(update).toHaveBeenCalledWith(environmentId, { remove: [folder] });
+    expect(registry.get(workspacesAtom)).toEqual({});
+    expect(refreshAgents).toHaveBeenCalled();
   });
 });
