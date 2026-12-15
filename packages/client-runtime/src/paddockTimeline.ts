@@ -22,6 +22,7 @@ import {
   ChatAttachmentId,
   deletedSandboxWorkspaceMessage,
   GuestMessageId,
+  isProviderSendTurnSupportedImageMimeType,
   MessageId,
   OrchestrationMessageContext,
   NodeId,
@@ -324,7 +325,7 @@ function attachmentOf(
     (candidate): candidate is ImageContextRecord | FileContextRecord =>
       "attachmentId" in candidate && candidate.attachmentId === ref.id,
   );
-  if (attachment.mediaType.toLowerCase().startsWith("image/")) {
+  if (isProviderSendTurnSupportedImageMimeType(attachment.mediaType)) {
     const source = record?.kind === "image" ? record.source : undefined;
     return {
       type: "image",

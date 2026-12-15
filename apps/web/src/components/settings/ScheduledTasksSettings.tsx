@@ -1572,8 +1572,7 @@ function ScheduledTaskEditorForm({
       stackedThreadToast({
         type: "error",
         title,
-        description:
-          error instanceof Error ? (thrownErrorMessage(error, m) ?? error.message) : String(error),
+        description: thrownErrorMessage(error, m) ?? m(msg("An unexpected error occurred.")),
       }),
     );
   };
