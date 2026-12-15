@@ -190,3 +190,72 @@ describe("file metadata", () => {
     ).rejects.toThrow("sandbox unavailable");
   });
 });
+
+describe("file metadata limits", () => {
+  function bigFolderClient(entries: number, missingFolder = false) {
+    const pages = { listed: 0 };
+    const client = {
+      agent: () => ({
+        get: async () => ({ sandbox: { state: "awake" } }),
+        files: {
+          list: async function* ({ path }: { readonly path: string }) {
+            if (missingFolder)
+              throw new PaddockError({ status: 404, code: "not_found", message: "no folder" });
+            for (let index = 0; index < entries; index += 1) {
+              pages.listed += 1;
+              yield { path: `${path}/f${index}`, type: "file", size: index, targetType: null };
+            }
+          },
+        },
+      }),
+    } as unknown as PaddockClient;
+    const atoms = createPaddockAgentFileAtoms(
+      () => client,
+      async () => {
+        throw new Error("no exec");
+      },
+      createPaddockSandboxActivity(() => client),
+    );
+    return { atoms, pages };
+  }
+
+  it("reads a path past the listing cap on demand and stops at it", async () => {
+    const { atoms, pages } = bigFolderClient(6000);
+    await expect(atoms.readAgentFileMetadata(agentId, `${workspace}/f5500`)).resolves.toEqual({
+      kind: "file",
+      byteLength: 5500,
+    });
+    expect(pages.listed).toBe(5501);
+  });
+
+  it("does not call a path missing from a capped listing missing", async () => {
+    const { atoms } = bigFolderClient(6000);
+    const atom = atoms.agentFileMetadata({
+      environmentId: agentId,
+      input: { path: `${workspace}/f5500` },
+    });
+    const { registry, unmount } = await settle(atom);
+    await expect.poll(() => AsyncResult.isFailure(registry.get(atom))).toBe(true);
+    const listed = atoms.agentFileMetadata({
+      environmentId: agentId,
+      input: { path: `${workspace}/f10` },
+    });
+    const unmountListed = registry.mount(listed);
+    await expect.poll(() => AsyncResult.isSuccess(registry.get(listed))).toBe(true);
+    unmountListed();
+    unmount();
+  });
+
+  it("reads a path in a missing folder as missing", async () => {
+    const { atoms } = bigFolderClient(0, true);
+    await expect(atoms.readAgentFileMetadata(agentId, `${workspace}/out/x.md`)).resolves.toBeNull();
+    const atom = atoms.agentFileMetadata({
+      environmentId: agentId,
+      input: { path: `${workspace}/out/x.md` },
+    });
+    const { registry, unmount } = await settle(atom);
+    await expect.poll(() => AsyncResult.isSuccess(registry.get(atom))).toBe(true);
+    expect(AsyncResult.getOrElse(registry.get(atom), () => undefined)).toBeNull();
+    unmount();
+  });
+});

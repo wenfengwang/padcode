@@ -19,7 +19,7 @@ import {
 } from "@t3tools/shared/searchRanking";
 
 export const AGENT_WORKSPACE_PATH = "/home/user/workspace";
-export const AGENT_HOME_PATH = AGENT_WORKSPACE_PATH.slice(0, AGENT_WORKSPACE_PATH.lastIndexOf("/"));
+const AGENT_HOME_PATH = AGENT_WORKSPACE_PATH.slice(0, AGENT_WORKSPACE_PATH.lastIndexOf("/"));
 export const AGENT_FILE_READ_MAX_BYTES = 1024 * 1024;
 const AGENT_FILE_CHUNK_BYTES = 4 * 1024 * 1024;
 const CONTENT_MATCHES_PER_FILE = 100;
@@ -53,8 +53,12 @@ export function agentFolderPath(cwd: string | null | undefined): string {
   return `/${parts.join("/")}`;
 }
 
+export function expandAgentHome(path: string): string {
+  return path.replace(/^~(?=\/|$)/, AGENT_HOME_PATH);
+}
+
 export function agentAbsolutePath(path: string): string {
-  return agentFolderPath(path.trim().replace(/^~(?=\/|$)/, AGENT_HOME_PATH));
+  return agentFolderPath(expandAgentHome(path.trim()));
 }
 
 export function agentParentPath(path: string): string {
@@ -83,14 +87,9 @@ export function agentProjectEntries(
 ): ProjectEntry[] {
   const result: ProjectEntry[] = [];
   for (const entry of entries) {
-    const kind =
-      entry.type === "directory" || (entry.type === "symlink" && entry.targetType === "directory")
-        ? "directory"
-        : entry.type === "file" || (entry.type === "symlink" && entry.targetType === "file")
-          ? "file"
-          : null;
+    const { kind } = agentEntryMetadata(entry);
     const path = agentRelativePath(cwd, entry.path);
-    if (kind !== null && path !== "") result.push({ path, kind });
+    if (kind !== "other" && path !== "") result.push({ path, kind });
   }
   return result.sort((left, right) =>
     left.kind === right.kind
