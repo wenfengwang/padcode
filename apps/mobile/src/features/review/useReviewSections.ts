@@ -219,9 +219,8 @@ export function useReviewSections(input: {
 
   return {
     error:
-      (selectedSection === null || selectedSection.kind === "turn"
-        ? (paddockTurns?.error ?? (selectedSection === null ? null : activeTurnDiff.error))
-        : (selectedGitPreview?.error ?? null)) ??
+      paddockTurns?.error ??
+      (selectedGitPreview ? selectedGitPreview.error : activeTurnDiff.error) ??
       (selectedSection === null && !fileAccess.isPending && !canReadFiles
         ? (fileAccess.error ?? messages(msg("This connection cannot read local diffs.")))
         : null),

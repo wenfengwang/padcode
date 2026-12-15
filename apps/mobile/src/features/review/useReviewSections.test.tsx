@@ -21,7 +21,7 @@ const checkpointDiff = vi.hoisted(() => ({
 }));
 const git = vi.hoisted(() => ({
   previewCwds: [] as string[],
-  workingTree: null as unknown,
+  sources: [] as Array<{ readonly kind: string }>,
 }));
 
 vi.mock("../../state/agentFiles", () => ({
@@ -38,9 +38,12 @@ vi.mock("../../state/query", () => ({
     target: { readonly input: { readonly sourceKind?: string } } | null | undefined,
   ) => ({
     data:
-      target?.input.sourceKind === "working-tree" && git.workingTree !== null
-        ? { incomplete: false, sources: [git.workingTree] }
-        : null,
+      target === null || target === undefined
+        ? null
+        : {
+            incomplete: false,
+            sources: git.sources.filter((source) => source.kind === target.input.sourceKind),
+          },
     error: null,
     isPending: false,
     refresh: () => {},
@@ -122,15 +125,15 @@ function agentTurns(
 beforeEach(() => {
   checkpointDiff.targets = [];
   git.previewCwds = [];
-  git.workingTree = null;
+  git.sources = [];
 });
 
-function renderSections(turns: PaddockReviewTurns, threadId = "session") {
+function renderSections(turns: PaddockReviewTurns) {
   let result: ReturnType<typeof useReviewSections> | undefined;
   function Consumer() {
     result = useReviewSections({
       environmentId: EnvironmentId.make("agent"),
-      threadId: ThreadId.make(threadId),
+      threadId: ThreadId.make("session"),
       cwd: "/w",
       reviewCache: {
         threadKey: "agent:session",
@@ -228,14 +231,16 @@ it("reports the session's turns loading, then the session's error, while it has 
 });
 
 it("reads the working tree from the folder the route gives it", () => {
-  git.workingTree = {
-    kind: "working-tree",
-    title: "Uncommitted",
-    diff: "diff --git a/src/b.ts b/src/b.ts\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1 +1 @@\n-x\n+y\n",
-    truncated: false,
-  } as unknown as ReviewDiffPreviewSource;
+  git.sources = [
+    {
+      kind: "working-tree",
+      title: "Uncommitted",
+      diff: "diff --git a/src/b.ts b/src/b.ts\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1 +1 @@\n-x\n+y\n",
+      truncated: false,
+    } as unknown as ReviewDiffPreviewSource,
+  ];
 
-  const { reviewSections } = renderSections(agentTurns([]), "session~thread-2");
+  const { reviewSections } = renderSections(agentTurns([]));
 
   expect(new Set(git.previewCwds)).toEqual(new Set(["/w"]));
   expect(reviewSections.map((section) => [section.id, section.title])).toEqual([
@@ -269,5 +274,34 @@ it("shows the session's error above its turns, as when it was deleted while open
   );
 
   expect(selectedSection?.id).toBe("turn:1");
+  expect(error).toBe("This thread was deleted or is no longer available.");
+});
+
+it("shows the session's error on the default Changes section of a git workspace", () => {
+  git.sources = [
+    {
+      kind: "branch-range",
+      title: "Changes",
+      diff: "",
+      baseRef: "main",
+      headRef: "HEAD",
+      truncated: false,
+    } as unknown as ReviewDiffPreviewSource,
+  ];
+
+  const { selectedSection, error } = renderSections(
+    agentTurns(
+      [
+        fileChange("turn-1", "write-a", {
+          fileName: "/w/src/a.ts",
+          newStr: "one\n",
+          changes: [{ operation: "add", path: "/w/src/a.ts" }],
+        }),
+      ],
+      { error: "This thread was deleted or is no longer available." },
+    ),
+  );
+
+  expect(selectedSection?.id).toBe("git:branch-range");
   expect(error).toBe("This thread was deleted or is no longer available.");
 });
