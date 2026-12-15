@@ -10,6 +10,7 @@ import {
   subagentCardDetail,
 } from "@t3tools/client-runtime/state/subagent-display";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
+import { paddockRequestedModel } from "@t3tools/client-runtime/paddock-timeline";
 import type { EnvironmentId, OrchestrationV2Subagent } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import type { ReactNode } from "react";
@@ -153,10 +154,7 @@ function SubagentMetadata(props: {
   );
   const branchLabel = messages(msg({ context: "field label" })`Branch`);
   const effort = formatSubagentEffort({ modelSlug, modelSelection: selection, provider });
-  const requestedModel =
-    subagent.model !== null && selection !== undefined && selection.model !== subagent.model
-      ? selection.model
-      : null;
+  const requestedModel = paddockRequestedModel(subagent);
   return (
     <View className="min-w-0 flex-row items-center gap-1.5">
       {showBadge ? (

@@ -14,7 +14,12 @@ import {
   paddockTurnSubagents,
   parsePaddockChildThreadId,
 } from "./paddockChildThreads.ts";
-import { isProviderNativeSubagentThread, type OrchestrationV2Subagent } from "@t3tools/contracts";
+import {
+  isProviderNativeSubagentThread,
+  type OrchestrationV2Run,
+  type OrchestrationV2Subagent,
+} from "@t3tools/contracts";
+import { resolveSubagentPillSegment } from "./state/threadSubagents.ts";
 import { sideThreadComposer, sideThreadKindOf } from "./sideThread.ts";
 
 const stamp = (iso: string) => ({ occurredAt: iso, recordedAt: iso });
@@ -141,37 +146,76 @@ describe("paddockLineage", () => {
 });
 
 describe("paddockTurnSubagents", () => {
-  const row = (id: string, status: OrchestrationV2Subagent["status"]) =>
-    ({ id, status }) as unknown as OrchestrationV2Subagent;
+  const row = (id: string, status: OrchestrationV2Subagent["status"], runId = "run_1") =>
+    ({
+      id,
+      status,
+      runId,
+      startedAt: DateTime.makeUnsafe("2026-12-14T10:01:00.000Z"),
+      updatedAt: DateTime.makeUnsafe("2026-12-14T10:01:00.000Z"),
+    }) as unknown as OrchestrationV2Subagent;
+  const run = (id: string, ordinal: number, status: OrchestrationV2Run["status"]) =>
+    ({
+      id,
+      ordinal,
+      status,
+      startedAt: DateTime.makeUnsafe("2026-12-14T10:00:00.000Z"),
+    }) as unknown as OrchestrationV2Run;
 
   it("orders the timeline's subagent rows as Lineage does and counts the running ones", () => {
     const turn = paddockTurnSubagents(
+      "ses_01m9",
       [
         thread({ id: "a", state: "completed", position: "0001" }),
         thread({ id: "b", state: "running", position: "0002" }),
         thread({ id: "c", state: "running", position: "0003" }),
       ],
-      [row("a", "completed"), row("c", "running"), row("b", "running")],
+      {
+        runs: [run("run_1", 1, "running")],
+        subagents: [row("a", "completed"), row("c", "running"), row("b", "running")],
+      },
     );
     expect(turn?.subagents.map((subagent) => subagent.id)).toEqual(["b", "c", "a"]);
     expect(turn).toMatchObject({ liveCount: 2, settledCount: 1, turnActive: true });
   });
 
-  it("keeps every ended subagent reachable after its turn", () => {
+  it("gives a child thread whose spawn has no subagent row a row of its own", () => {
     const turn = paddockTurnSubagents(
-      [
-        thread({ id: "a", state: "completed", position: "0001" }),
-        thread({ id: "b", state: "failed", position: "0002" }),
-      ],
-      [row("a", "completed"), row("b", "failed")],
+      "ses_01m9",
+      [thread({ id: "wf", kind: "workflow", agentType: null, description: "Release" })],
+      { runs: [], subagents: [] },
     );
-    expect(turn).toMatchObject({ liveCount: 0, settledCount: 2, turnActive: false });
+    expect(turn?.subagents).toMatchObject([
+      {
+        id: "wf",
+        threadId: "ses_01m9",
+        childThreadId: "ses_01m9~wf",
+        title: "Release",
+        status: "running",
+        model: "claude-sonnet-5",
+      },
+    ]);
     expect(turn?.latestTurn).toBe(true);
   });
 
-  it("is empty without a child thread that has a row", () => {
-    expect(paddockTurnSubagents([thread({ id: "a" })], [])).toBeNull();
-    expect(paddockTurnSubagents([], [row("a", "running")])).toBeNull();
+  it("shows ended agents on the pill until a later turn runs without any", () => {
+    const threads = [thread({ id: "a", state: "completed", position: "0001" })];
+    const subagents = [row("a", "completed")];
+    const done = paddockTurnSubagents("ses_01m9", threads, {
+      runs: [run("run_1", 1, "completed")],
+      subagents,
+    });
+    expect(resolveSubagentPillSegment(done)?.label).toBe("1 done");
+    const later = paddockTurnSubagents("ses_01m9", threads, {
+      runs: [run("run_1", 1, "completed"), run("run_2", 2, "completed")],
+      subagents,
+    });
+    expect(later?.subagents).toHaveLength(1);
+    expect(resolveSubagentPillSegment(later)).toBeNull();
+  });
+
+  it("is empty without a child thread", () => {
+    expect(paddockTurnSubagents("ses_01m9", [], { runs: [], subagents: [] })).toBeNull();
   });
 });
 

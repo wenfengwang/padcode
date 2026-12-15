@@ -1,6 +1,7 @@
 import {
   EnvironmentId,
   type OrchestrationV2Subagent,
+  ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -34,7 +35,7 @@ const subagent = (fields: Partial<OrchestrationV2Subagent>) =>
     threadId: ThreadId.make("ses_1"),
     childThreadId: ThreadId.make("ses_1~a1"),
     model: "claude-haiku-4-5",
-    driver: "paddock",
+    driver: ProviderDriverKind.make("paddock"),
     providerInstanceId: ProviderInstanceId.make("paddock"),
     title: "Explore the repo",
     prompt: "Explore the repo",
@@ -65,6 +66,20 @@ it("names the model a subagent ran on and the one it was asked for when they dif
   expect(text).toContain("Claude Haiku 4.5");
   expect(text).toContain("Requested opus");
   expect(text).not.toContain("Not reported");
+});
+
+it("leaves a T3 subagent's model selection out, whatever form it takes", async () => {
+  const text = await renderedText(
+    subagent({
+      driver: ProviderDriverKind.make("claudeAgent"),
+      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+      modelSelection: {
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        model: "claude-haiku-4-5[1m]",
+      },
+    }),
+  );
+  expect(text).not.toContain("Requested");
 });
 
 it("names only the model when the subagent ran on the one it was asked for", async () => {

@@ -1,4 +1,5 @@
 import type { Thread } from "@paddockai/client";
+import { paddockRequestedModel } from "@t3tools/client-runtime/paddock-timeline";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   EnvironmentId,
@@ -17,7 +18,7 @@ const environmentId = EnvironmentId.make("agt_1");
 const threadId = ThreadId.make("ses_1");
 const key = threadKey({ environmentId, threadId });
 
-const fixture = vi.hoisted(() => ({ shells: [] as unknown[] }));
+const fixture = vi.hoisted(() => ({ shells: [] as unknown[], t3Turns: [] as string[] }));
 
 vi.mock("../connection/runtime", () => ({ connectionAtomRuntime: {} }));
 vi.mock("../connection/catalog", () => ({ environmentCatalog: {} }));
@@ -28,6 +29,25 @@ vi.mock("./agents", async () => {
   return {
     agentListAtom: Atom.make({ isReady: true, entries: new Map([["agt_1", {}]]) }),
     agentConnectionPhaseAtom: Atom.family(() => Atom.make("connected")),
+  };
+});
+vi.mock("@t3tools/client-runtime/state/threads", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@t3tools/client-runtime/state/threads")>();
+  const { Atom } = await import("effect/reactivity");
+  return {
+    ...actual,
+    createEnvironmentThreadDetailAtoms: (
+      ...args: Parameters<typeof actual.createEnvironmentThreadDetailAtoms>
+    ) => {
+      const details = actual.createEnvironmentThreadDetailAtoms(...args);
+      return {
+        ...details,
+        turnSubagentsAtom: (ref: { environmentId: string; threadId: string }) => {
+          fixture.t3Turns.push(`${ref.environmentId}:${ref.threadId}`);
+          return Atom.make(null);
+        },
+      };
+    },
   };
 });
 vi.mock("./paddockSessions", async () => {
@@ -117,6 +137,36 @@ it("lists an open agent thread's subagents of every turn, the running ones first
     ["early", "ses_1~early"],
   ]);
   expect(turn).toMatchObject({ liveCount: 2, settledCount: 1 });
+});
+
+it("carries the model a subagent was asked for to its row", () => {
+  fixture.shells = [shell];
+  paddockThreadFacts.publish(appAtomRegistry, key, {
+    visibleTurnItems: [subagentRow("a", "run_1", "completed")],
+    childThreads: new Map([
+      ["a", { ...child("a", "completed", "0001"), model: "claude-haiku-4-5" } as Thread],
+    ]),
+    subagents: new Map([
+      ["a", { agentType: null, model: "claude-haiku-4-5", requestedModel: "opus" }],
+    ]),
+    tasks: [],
+    loading: false,
+    hasMore: false,
+    loadingMore: false,
+    error: null,
+  });
+  const [row] = appAtomRegistry.get(threadTurnSubagentsAtom(key))?.subagents ?? [];
+  expect(row?.model).toBe("claude-haiku-4-5");
+  expect(row === undefined ? null : paddockRequestedModel(row)).toBe("opus");
+});
+
+it("leaves a T3 environment's thread to T3's turn", () => {
+  const t3Key = threadKey({
+    environmentId: EnvironmentId.make("t3-env"),
+    threadId: ThreadId.make("thread-1"),
+  });
+  expect(appAtomRegistry.get(threadTurnSubagentsAtom(t3Key))).toBeNull();
+  expect(fixture.t3Turns).toEqual(["t3-env:thread-1"]);
 });
 
 it("has no subagents for an agent thread that is not open", () => {

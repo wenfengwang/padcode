@@ -167,8 +167,8 @@ function subagents(
         nativeTaskRef: null,
         prompt: item.prompt,
         title: item.title,
-        ...(fact?.agentType ? { agentType: fact.agentType } : {}),
-        model: fact?.model ?? null,
+        ...(thread?.agentType ? { agentType: thread.agentType } : {}),
+        model: thread?.model ?? null,
         ...(fact?.requestedModel
           ? {
               modelSelection: {
@@ -248,15 +248,9 @@ function sameFacts(left: PaddockThreadFacts, right: PaddockThreadFacts): boolean
     left.childThreads.size === right.childThreads.size &&
     [...left.childThreads].every(([id, thread]) => right.childThreads.get(id) === thread) &&
     left.subagents.size === right.subagents.size &&
-    [...left.subagents].every(([id, fact]) => {
-      const other = right.subagents.get(id);
-      return (
-        other !== undefined &&
-        other.agentType === fact.agentType &&
-        other.model === fact.model &&
-        other.requestedModel === fact.requestedModel
-      );
-    }) &&
+    [...left.subagents].every(
+      ([id, fact]) => right.subagents.get(id)?.requestedModel === fact.requestedModel,
+    ) &&
     left.tasks.length === right.tasks.length &&
     left.tasks.every((task, index) => task === right.tasks[index])
   );

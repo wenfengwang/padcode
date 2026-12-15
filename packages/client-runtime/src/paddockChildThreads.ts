@@ -1,9 +1,12 @@
 import type { Session, Thread, TurnHead } from "@paddockai/client";
 import {
   isOrchestrationV2WorkActive,
+  NodeId,
   RunId,
+  ThreadId,
   type OrchestrationV2ShellThreadStatus,
   type OrchestrationV2Subagent,
+  type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItemStatus,
 } from "@t3tools/contracts";
@@ -11,10 +14,15 @@ import * as DateTime from "effect/DateTime";
 import { mFallback, type M } from "gt-i18n";
 
 import { paddockChildThreadId, paddockParentThreadId } from "./paddockChildThreadRef.ts";
-import { paddockThreadStatus, stampTime } from "./paddockTimeline.ts";
+import {
+  PADDOCK_DRIVER,
+  PADDOCK_INSTANCE,
+  paddockThreadStatus,
+  stampTime,
+} from "./paddockTimeline.ts";
 import { paddockThreadShell } from "./paddockSessions.ts";
 import { promptTitle } from "./state/subagentRuntime.ts";
-import type { ThreadTurnSubagents } from "./state/threadSubagents.ts";
+import { deriveThreadTurnSubagents, type ThreadTurnSubagents } from "./state/threadSubagents.ts";
 
 export {
   paddockChildThreadId,
@@ -93,27 +101,62 @@ export function paddockLineage(threads: Iterable<Thread>): PaddockLineage {
   };
 }
 
+/** A child thread as a subagent row, for a thread whose spawn has no subagent row on the timeline. */
+function paddockChildSubagent(sessionId: string, thread: Thread): OrchestrationV2Subagent {
+  const startedAt = thread.startedAt === null ? null : stampTime(thread.startedAt);
+  const status = paddockThreadStatus(thread.state);
+  const completedAt =
+    isOrchestrationV2WorkActive(status) || thread.endedAt === null
+      ? null
+      : stampTime(thread.endedAt);
+  return {
+    id: NodeId.make(thread.id),
+    threadId: ThreadId.make(sessionId),
+    runId: null,
+    parentNodeId: NodeId.make(thread.id),
+    origin: "provider_native",
+    createdBy: "agent",
+    driver: PADDOCK_DRIVER,
+    providerInstanceId: PADDOCK_INSTANCE,
+    providerThreadId: null,
+    childThreadId: paddockChildThreadId({ sessionId, threadId: thread.id }),
+    nativeTaskRef: null,
+    prompt: thread.prompt ?? "",
+    title: paddockChildThreadTitle(thread),
+    ...(thread.agentType ? { agentType: thread.agentType } : {}),
+    model: thread.model,
+    status,
+    result: thread.result ?? thread.error,
+    startedAt,
+    completedAt,
+    updatedAt: completedAt ?? startedAt ?? DateTime.makeUnsafe(0),
+  };
+}
+
 /**
- * The session's subagents as the Agents pill and sheet read them: the timeline's subagent rows of
- * its child threads, in Lineage order.
+ * The session's subagents as the Agents pill and sheet read them: every child thread Lineage
+ * lists, in its order, as its timeline row (else a row of its own). The pill keeps T3's rule for
+ * when finished agents stop showing: until a later turn runs without any.
  */
 export function paddockTurnSubagents(
+  sessionId: string,
   threads: Iterable<Thread>,
-  subagents: ReadonlyArray<OrchestrationV2Subagent>,
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "subagents">,
 ): ThreadTurnSubagents | null {
   const { running, previous } = paddockLineage(threads);
-  const rows = (group: ReadonlyArray<Thread>) =>
-    group.flatMap((thread) => subagents.filter((subagent) => subagent.id === thread.id));
-  const live = rows(running);
-  const ended = rows(previous);
-  if (live.length + ended.length === 0) return null;
+  if (running.length + previous.length === 0) return null;
+  const rowById = new Map<string, OrchestrationV2Subagent>(
+    projection.subagents.map((subagent) => [subagent.id, subagent]),
+  );
+  const row = (thread: Thread) => rowById.get(thread.id) ?? paddockChildSubagent(sessionId, thread);
+  const turn = deriveThreadTurnSubagents(projection);
   return {
-    runId: null,
-    turnActive: live.length > 0,
-    latestTurn: true,
-    subagents: [...live, ...ended],
-    liveCount: live.length,
-    settledCount: ended.length,
+    runId: turn?.runId ?? null,
+    turnActive: turn?.turnActive ?? false,
+    latestTurn: turn?.latestTurn ?? running.length > 0,
+    subagents: [...running.map(row), ...previous.map(row)],
+    liveCount: running.length,
+    settledCount: previous.length,
   };
 }
 

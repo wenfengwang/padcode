@@ -42,6 +42,7 @@ import {
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderFailure,
   type OrchestrationV2ProviderTurnTokenUsage,
+  type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
   type OrchestrationV2TurnItemStatus,
   type UserInputAttachmentAnswerPayload,
@@ -93,8 +94,8 @@ export interface PaddockTimelineInput {
   readonly resolve?: M;
 }
 
-const PADDOCK_DRIVER = ProviderDriverKind.make("paddock");
-const PADDOCK_INSTANCE = ProviderInstanceId.make("paddock");
+export const PADDOCK_DRIVER = ProviderDriverKind.make("paddock");
+export const PADDOCK_INSTANCE = ProviderInstanceId.make("paddock");
 const EPOCH = DateTime.makeUnsafe(0);
 
 // Paddock reports the question itself as a question item.
@@ -711,6 +712,13 @@ export function paddockSubagentFacts(
     });
   }
   return facts;
+}
+
+/** The model a Paddock subagent was asked for, which its row carries only when it ran on another. */
+export function paddockRequestedModel(
+  subagent: Pick<OrchestrationV2Subagent, "driver" | "modelSelection">,
+): string | null {
+  return subagent.driver === PADDOCK_DRIVER ? (subagent.modelSelection?.model ?? null) : null;
 }
 
 function spawnCalls(nodes: ReadonlyArray<PaddockTimelineNode>): Map<string, ToolCallItem> {
