@@ -138,8 +138,16 @@ it("copies a sandbox file into the cache and previews it from the file URI", asy
     useAgentFileCopy({ environmentId, path: "/home/user/workspace/logo.png", revision }),
   );
   await vi.waitFor(() => expect(next.current().uri).toBe("file:///cache/copy-2/logo.png"));
-  view.unmount();
-  next.unmount();
+  vi.useFakeTimers();
+  try {
+    view.unmount();
+    next.unmount();
+    expect(fake.dispose).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(fake.dispose).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("reports a failed copy instead of loading forever", async () => {

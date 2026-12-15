@@ -11,12 +11,13 @@ import {
 } from "@t3tools/client-runtime/state/assets";
 import {
   isPaddockResource,
+  type PaddockResource,
   type PaddockResourceError,
   type PaddockResourceUrl,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { msg, useMessages } from "gt-react-native";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { m } from "../i18n/messages";
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -50,10 +51,6 @@ export const projectFaviconUrlAtom = createProjectFaviconUrlAtomFamily({
 
 const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createUrl);
 
-/**
- * Pass `revision` for a host file whose bytes can change under the same path; each new
- * revision re-mints the URL so the image reloads.
- */
 function paddockAssetUrlState(
   access: AgentAccess,
   result: AsyncResult.AsyncResult<PaddockResourceUrl, PaddockResourceError>,
@@ -136,6 +133,7 @@ export function useAssetUrl(
 export function useRefreshAssetUrl(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
+  options: { readonly reread?: boolean } = {},
 ): () => Promise<string | null> {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
@@ -144,10 +142,29 @@ export function useRefreshAssetUrl(
     reportFailure: false,
   });
   const purpose = useId();
+  const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
+  const canReadAgent = useAgentAccess(paddockResource === null ? null : environmentId).canRead;
+  const minted = useRef<{ environmentId: EnvironmentId; resource: PaddockResource } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets go of the file this view had read for its purpose once it unmounts
+  useEffect(
+    () => () => {
+      if (minted.current === null) return;
+      paddockResourceUrls.releasePurpose(
+        minted.current.environmentId,
+        minted.current.resource,
+        purpose,
+      );
+    },
+    [purpose],
+  );
   return async () => {
     if (environmentId === null || resource === null) return null;
-    if (isPaddockResource(resource)) {
-      return paddockResourceUrls.refreshUrl(environmentId, resource, purpose);
+    if (paddockResource !== null) {
+      if (!canReadAgent) return null;
+      minted.current = { environmentId, resource: paddockResource };
+      return paddockResourceUrls.refreshUrl(environmentId, paddockResource, purpose, {
+        reread: options.reread ?? false,
+      });
     }
     if (httpBaseUrl === null) return null;
     const state = assetUrlStateFromResult(
@@ -161,7 +178,6 @@ export function useRefreshAssetUrl(
 /**
  * {@link useRefreshAssetUrl} for async tasks that resolve several resources at once. Resolves
  * null without a connection and rejects with the server's error when it refuses the URL.
- * A Paddock resource's URL is made for `purpose`, replacing the one made before for it.
  */
 export async function refreshAssetUrl(
   environmentId: EnvironmentId,
@@ -171,7 +187,10 @@ export async function refreshAssetUrl(
 ): Promise<string | null> {
   if (isPaddockResource(resource)) {
     if (!readAgentAccess(environmentId).canRead) return null;
-    return paddockResourceUrls.refreshUrl(environmentId, resource, purpose);
+    return paddockResourceUrls.refreshUrl(environmentId, resource, purpose, {
+      reread: false,
+      ...(signal ? { signal } : {}),
+    });
   }
   const connectionAtom = environmentSession.preparedConnectionValueAtom(environmentId);
   if (appAtomRegistry.get(connectionAtom)._tag === "None") return null;
@@ -252,14 +271,14 @@ const paddockFreshAssetUrlFamily = Atom.family(
     Atom.make((get) =>
       AsyncResult.map(get(atom), (value): AuthorizedAssetUrl => ({
         url: value.url,
-        authorizedAt: value.expiresAt,
+        authorizedAt: value.readAt,
       })),
     ).pipe(Atom.withLabel("fresh-asset-url:paddock")),
 );
 
 /**
  * A signed URL minted when the reader mounts, not a cached one: cached links can
- * expire while the client is suspended. A Paddock resource is read again per revision.
+ * expire while the client is suspended.
  */
 export function useFreshAssetUrl(
   environmentId: EnvironmentId | null,

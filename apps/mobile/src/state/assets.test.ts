@@ -24,7 +24,12 @@ const state = vi.hoisted(() => ({
   paddockRefresh: vi.fn(),
 }));
 
-vi.mock("react", () => ({ useCallback: <A>(callback: A) => callback, useId: () => "purpose" }));
+vi.mock("react", () => ({
+  useCallback: <A>(callback: A) => callback,
+  useEffect: () => {},
+  useId: () => "purpose",
+  useRef: <A>(current: A) => ({ current }),
+}));
 vi.mock("@effect/atom-react", () => ({
   useAtomMount: () => undefined,
   useAtomSubscribe: () => undefined,
@@ -181,11 +186,15 @@ it("reads an agent's file and a thread's attachment from Paddock, not the T3 ser
   await expect(useRefreshAssetUrl(environmentId, attachment)()).resolves.toBe(
     "file:///cache/fresh.png",
   );
-  expect(state.paddockRefresh).toHaveBeenCalledWith(environmentId, attachment, "purpose");
+  expect(state.paddockRefresh).toHaveBeenCalledWith(environmentId, attachment, "purpose", {
+    reread: false,
+  });
   await expect(refreshAssetUrl(environmentId, attachment, undefined, "preview")).resolves.toBe(
     "file:///cache/fresh.png",
   );
-  expect(state.paddockRefresh).toHaveBeenLastCalledWith(environmentId, attachment, "preview");
+  expect(state.paddockRefresh).toHaveBeenLastCalledWith(environmentId, attachment, "preview", {
+    reread: false,
+  });
   expect(state.mint).not.toHaveBeenCalled();
 });
 
