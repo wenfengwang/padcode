@@ -1,15 +1,5 @@
-import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
-import { createEnvironmentThreadShellAtoms } from "@t3tools/client-runtime/state/threads";
-import {
-  applyShellStreamEvent,
-  createEnvironmentSnapshotAtom,
-  EMPTY_SHELL_STATE,
-  type EnvironmentShellState,
-  type EnvironmentShellStatus,
-} from "@t3tools/client-runtime/state/shell";
-import { makeThreadProjectionFixture } from "./test-fixtures";
-import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import type { Session } from "@paddockai/client";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import {
   scopedProjectKey,
   scopedThreadKey,
@@ -20,7 +10,6 @@ import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import {
   defaultInstanceIdForDriver,
   DEFAULT_MODEL,
-  DEFAULT_MODEL_BY_PROVIDER,
   EnvironmentId,
   ProjectId,
   ProviderDriverKind,
@@ -28,8 +17,6 @@ import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   RunId,
   ThreadId,
-  type OrchestrationV2ThreadShell,
-  type OrchestrationV2ShellSnapshot,
   type ModelSelection,
   type PreviewAnnotationPayload,
   type ProviderOptionSelection,
@@ -1349,11 +1336,48 @@ describe("composerDraftStore project draft thread mapping", () => {
   });
 });
 
-function modelReconciliationHarness(
-  environmentId: EnvironmentId,
-  threadId: ThreadId,
-  initialStatus: EnvironmentShellStatus = "live",
-) {
+const PADDOCK_HARNESS = ProviderInstanceId.make("claude-code");
+
+function paddockSession(threadId: ThreadId, config: Partial<Session["config"]>): Session {
+  return {
+    id: threadId,
+    agentId: "agt_reconcile",
+    externalId: null,
+    harness: PADDOCK_HARNESS,
+    cwd: null,
+    metadata: {},
+    config: {
+      model: null,
+      smallModel: null,
+      effort: null,
+      speed: null,
+      permissionMode: null,
+      rules: null,
+      env: {},
+      mcpServers: [],
+      plugins: [],
+      marketplaces: [],
+      skills: [],
+      askUserTimeout: null,
+      ...config,
+    },
+    createdAt: "2026-12-15T10:00:00.000Z",
+    deleted: false,
+    summary: {
+      running: false,
+      lastTurn: null,
+      queued: 0,
+      pendingQuestions: [],
+      background: { threads: [], tasks: [] },
+      turns: 0,
+      turnsDurationMs: 0,
+      lastActivityAt: "2026-12-15T10:00:00.000Z",
+    },
+  };
+}
+
+/** One agent whose session list holds the thread, with the config `configure` gives it. */
+function modelReconciliationHarness(environmentId: EnvironmentId, threadId: ThreadId) {
   const tasks: Array<() => void> = [];
   const registry = AtomRegistry.make({
     scheduleTask: (task) => {
@@ -1365,118 +1389,20 @@ function modelReconciliationHarness(
   const flush = () => {
     for (let task = tasks.shift(); task !== undefined; task = tasks.shift()) task();
   };
-  const selectedThreadId = ThreadId.make("another-selected-thread");
-  const thread: OrchestrationV2ThreadShell = {
-    ...makeThreadProjectionFixture().thread,
-    latestRunId: null,
-    activeRunId: null,
-    status: "idle",
-    pendingRuntimeRequest: null,
-    latestVisibleMessage: null,
-    latestUserMessageAt: null,
-    hasActionableProposedPlan: false,
-    itemCount: 0,
-    visibleItemCount: 0,
-  };
-  const initialSnapshot: OrchestrationV2ShellSnapshot = {
-    schemaVersion: 1,
-    snapshotSequence: 0,
-    projects: [],
-    archivedThreads: [],
-    threads: [
-      { ...thread, id: threadId },
-      { ...thread, id: selectedThreadId },
-    ],
-  };
-  const shellStateAtom = Atom.make<EnvironmentShellState>({
-    ...EMPTY_SHELL_STATE,
-    snapshot: Option.some(initialSnapshot),
-    status: initialStatus,
-  });
-  const shellResultAtom = Atom.map(shellStateAtom, AsyncResult.success);
-  const snapshotAtom = createEnvironmentSnapshotAtom(() => shellResultAtom)(environmentId);
-  const catalogValueAtom = Atom.make({
-    isReady: true,
-    entries: new Map([
-      [
-        environmentId,
-        {
-          target: new PrimaryConnectionTarget({
-            environmentId,
-            label: "Environment",
-            httpBaseUrl: "https://example.test",
-            wsBaseUrl: "wss://example.test",
-          }),
-          profile: Option.none(),
-          enabled: true,
-        },
-      ],
-    ]),
-  });
-  // A pick sent to the thread: shown over the durable snapshot until it settles.
-  const inFlightPickAtom = Atom.make<ModelSelection | null>(null);
-  const visibleSnapshotAtom = Atom.make((get) => {
-    const snapshot = get(snapshotAtom);
-    const pick = get(inFlightPickAtom);
-    if (!snapshot || !pick) return snapshot;
-    return {
-      ...snapshot,
-      threads: snapshot.threads.map((candidate) =>
-        candidate.id === threadId ? { ...candidate, modelSelection: pick } : candidate,
-      ),
-    };
-  });
-  const pendingThreadIdsAtom = Atom.map(
-    inFlightPickAtom,
-    (pick): ReadonlySet<ThreadId> => new Set(pick ? [threadId] : []),
-  );
-  const shells = createEnvironmentThreadShellAtoms({
-    catalogValueAtom,
-    connectionPhaseAtom: () => Atom.make("connected" as const),
-    snapshotAtom: () => visibleSnapshotAtom,
-    hiddenThreadTagsAtom: () => Atom.make(null),
-  });
-  const selectedShell = shells.threadShellAtom({ environmentId, threadId: selectedThreadId });
-  onTestFinished(registry.mount(selectedShell));
+  const sessionsAtom = Atom.make<ReadonlyArray<Session> | null>(null);
+  const noSessionsAtom = Atom.make<ReadonlyArray<Session> | null>(null);
   onTestFinished(
     subscribeComposerDraftModelReconciliation({
       registry,
-      threadShellAtom: shells.threadShellAtom,
-      threadRefsAtom: shells.threadRefsAtom,
-      shellStateAtom: () => shellResultAtom,
-      pendingThreadIdsAtom: () => pendingThreadIdsAtom,
+      sessionsAtom: (id) => (id === environmentId ? sessionsAtom : noSessionsAtom),
     }),
   );
   flush();
   return {
-    flush,
-    showInFlightPick(pick: ModelSelection | null) {
-      registry.set(inFlightPickAtom, pick);
+    configure(config: Partial<Session["config"]>) {
+      registry.set(sessionsAtom, [paddockSession(threadId, config)]);
       flush();
     },
-    setStatus(status: EnvironmentShellStatus) {
-      registry.set(shellStateAtom, { ...registry.get(shellStateAtom), status });
-      flush();
-    },
-    update(changes: Partial<OrchestrationV2ThreadShell>, status?: EnvironmentShellStatus) {
-      const state = registry.get(shellStateAtom);
-      const snapshot = Option.getOrThrow(state.snapshot);
-      registry.set(shellStateAtom, {
-        ...state,
-        status: status ?? state.status,
-        snapshot: Option.some(
-          applyShellStreamEvent(snapshot, {
-            kind: "thread.updated",
-            location: "active",
-            sequence: snapshot.snapshotSequence + 1,
-            thread: { ...snapshot.threads[0]!, ...changes },
-          }),
-        ),
-      });
-      flush();
-      expect(registry.get(selectedShell)?.id).toBe(selectedThreadId);
-    },
-    model: () => registry.get(shells.threadShellAtom({ environmentId, threadId }))!.modelSelection,
   };
 }
 
@@ -1644,43 +1570,26 @@ describe("composerDraftStore modelSelection", () => {
     resetComposerDraftStore();
   });
 
-  it("retains a pick matching cached state until the live shell confirms it", () => {
-    const h = modelReconciliationHarness(TEST_ENVIRONMENT_ID, threadId, "cached");
-    const pick = h.model();
+  it("retains a pick until the thread's Paddock session config carries it", () => {
+    const pick = createModelSelection(PADDOCK_HARNESS, "claude-sonnet-5", [
+      { id: "effort", value: "high" },
+    ]);
     useComposerDraftStore.getState().setModelSelection(threadRef, pick, { explicit: true });
-    h.flush();
     const before = draftFor(threadId, TEST_ENVIRONMENT_ID);
-    expect(before?.modelSelectionByProvider[pick.instanceId]).toEqual(pick);
+    expect(before?.modelSelectionByProvider[PADDOCK_HARNESS]).toEqual(pick);
+    const h = modelReconciliationHarness(TEST_ENVIRONMENT_ID, threadId);
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toEqual(before);
 
-    for (const status of ["empty", "synchronizing", "cached"] as const) {
-      h.setStatus(status);
+    for (const config of [
+      {},
+      { model: "claude-opus-5-5", effort: "high" as const },
+      { model: "claude-sonnet-5", effort: "medium" as const },
+    ]) {
+      h.configure(config);
       expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toEqual(before);
     }
-    h.update({ modelSelection: { ...pick, model: "remote-model" } }, "live");
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toEqual(before);
-    h.update({ modelSelection: pick }, "synchronizing");
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toEqual(before);
-    h.setStatus("live");
+    h.configure({ model: "claude-sonnet-5", effort: "high" });
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toBeUndefined();
-  });
-
-  it("keeps a pick matching the old model while an earlier pick is still in flight", () => {
-    const h = modelReconciliationHarness(TEST_ENVIRONMENT_ID, threadId);
-    const store = useComposerDraftStore.getState();
-    const original = h.model();
-    const other = { ...original, model: "remote-model" };
-    store.setModelSelection(threadRef, other, { explicit: true });
-    h.showInFlightPick(other);
-    store.setModelSelection(threadRef, original, { explicit: true });
-    h.showInFlightPick(original);
-    const latest = draftFor(threadId, TEST_ENVIRONMENT_ID);
-    expect(latest?.modelSelectionByProvider[original.instanceId]).toEqual(original);
-
-    // The earlier pick lands, then the latest one is rejected.
-    h.update({ modelSelection: other });
-    h.showInFlightPick(null);
-    expect(h.model()).toEqual(other);
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toBe(latest);
   });
 
   it.each(["consecutive model", "consecutive options", "returning model"] as const)(
@@ -1723,12 +1632,11 @@ describe("composerDraftStore modelSelection", () => {
     },
   );
 
-  it("releases an inactive thread pick only after its queued model becomes durable", () => {
+  it("lets only the session's own agent release a pick, and keeps the rest of the draft", () => {
     const store = useComposerDraftStore.getState();
-    const pick = modelSelection(CODEX_DRIVER, "gpt-5.5", { fastMode: false });
+    const pick = createModelSelection(PADDOCK_HARNESS, "claude-sonnet-5");
     store.setPrompt(threadRef, "keep this unsent follow-up");
     store.addImage(threadRef, makeImage({ id: "image", previewUrl: "blob:keep-image" }));
-    store.setTerminalContexts(threadRef, [makeTerminalContext({ id: "terminal" })]);
     store.setRuntimeMode(threadRef, "approval-required");
     store.setModelSelection(threadRef, pick, { explicit: true });
     const before = draftFor(threadId, TEST_ENVIRONMENT_ID)!;
@@ -1737,9 +1645,7 @@ describe("composerDraftStore modelSelection", () => {
     const remoteBefore = draftFor(threadId, OTHER_TEST_ENVIRONMENT_ID);
     const h = modelReconciliationHarness(TEST_ENVIRONMENT_ID, threadId);
 
-    h.update({ status: "queued" });
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toEqual(before);
-    h.update({ status: "running", modelSelection: modelSelection(CODEX_DRIVER, "gpt-5.5") });
+    h.configure({ model: "claude-sonnet-5" });
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toEqual({
       ...before,
       activeProvider: null,
@@ -1747,80 +1653,6 @@ describe("composerDraftStore modelSelection", () => {
       modelSelectionExplicit: undefined,
     });
     expect(draftFor(threadId, OTHER_TEST_ENVIRONMENT_ID)).toEqual(remoteBefore);
-
-    const remoteModel = DEFAULT_MODEL_BY_PROVIDER[CLAUDE_AGENT_DRIVER]!;
-    h.update({ modelSelection: modelSelection(CLAUDE_AGENT_DRIVER, remoteModel) });
-    const effective = deriveEffectiveComposerModelState({
-      threadStarted: false,
-      draft: draftFor(threadId, TEST_ENVIRONMENT_ID),
-      providers: [
-        {
-          instanceId: CLAUDE_AGENT_INSTANCE,
-          driver: CLAUDE_AGENT_DRIVER,
-          enabled: true,
-          installed: true,
-          version: null,
-          status: "ready",
-          auth: { status: "authenticated" },
-          checkedAt: "2026-01-01T00:00:00.000Z",
-          models: [{ slug: remoteModel, name: remoteModel, isCustom: false, capabilities: {} }],
-          slashCommands: [],
-          skills: [],
-        },
-      ],
-      selectedProvider: CLAUDE_AGENT_DRIVER,
-      selectedInstanceId: CLAUDE_AGENT_INSTANCE,
-      threadModelSelection: h.model(),
-      projectModelSelection: null,
-      settings: DEFAULT_UNIFIED_SETTINGS,
-    });
-    expect(effective.selectedModel).toBe(remoteModel);
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.modelSelectionByProvider).toEqual({});
-  });
-
-  it("retains an unavailable provider pick through differing durable model updates", () => {
-    const store = useComposerDraftStore.getState();
-    const pick = createModelSelection(CODEX_SECONDARY_INSTANCE, "gpt-5.5", [
-      { id: "reasoningEffort", value: "high" },
-      { id: "fastMode", value: true },
-    ]);
-    // A remembered primary pick is the visible fallback while the secondary is unavailable.
-    const primary = modelSelection(CODEX_DRIVER, DEFAULT_MODEL);
-    store.setModelSelection(threadRef, primary);
-    store.setModelSelection(threadRef, pick, { explicit: true });
-    const before = draftFor(threadId, TEST_ENVIRONMENT_ID);
-    const h = modelReconciliationHarness(TEST_ENVIRONMENT_ID, threadId);
-    h.update({ modelSelection: primary });
-    const fallback = deriveEffectiveComposerModelState({
-      threadStarted: false,
-      draft: before,
-      providers: [],
-      selectedProvider: CODEX_DRIVER,
-      selectedInstanceId: CODEX_INSTANCE,
-      threadModelSelection: h.model(),
-      projectModelSelection: null,
-      settings: DEFAULT_UNIFIED_SETTINGS,
-    });
-    expect(fallback.selectedModel).toBe(h.model().model);
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toEqual(before);
-
-    for (const modelSelection of [
-      { ...pick, instanceId: CODEX_INSTANCE },
-      { ...pick, model: "gpt-5.4" },
-      { ...pick, options: [{ id: "reasoningEffort", value: "high" }] },
-      {
-        ...pick,
-        options: [
-          { id: "reasoningEffort", value: "low" },
-          { id: "fastMode", value: true },
-        ],
-      },
-    ]) {
-      h.update({ modelSelection });
-      expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toEqual(before);
-    }
-    h.update({ modelSelection: { ...pick, options: pick.options!.toReversed() } });
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toBeUndefined();
   });
 
   it("marks picker writes explicit and seeding writes non-explicit", () => {

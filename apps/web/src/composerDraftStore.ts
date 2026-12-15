@@ -45,16 +45,14 @@ import * as Effect from "effect/Effect";
 import { DeepMutable } from "effect/Types";
 import {
   createModelSelection,
-  draftModelPickMatchesThread,
   normalizeCustomModelSlug,
   normalizeModelSlug,
 } from "@t3tools/shared/model";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import type { Session } from "@paddockai/client";
+import { paddockSessionTakesModel } from "@t3tools/client-runtime/paddock-sessions";
+import { Atom, type AtomRegistry } from "effect/reactivity";
 import * as Option from "effect/Option";
-import type {
-  EnvironmentShellState,
-  EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { waitForDraftHeroTransition } from "./components/chat/draftHeroTransition";
 import { getLocalStorageItem } from "./hooks/useLocalStorage";
 import { readThreadPreviewState } from "./previewStateStore";
@@ -4604,45 +4602,25 @@ export const useComposerDraftStore = composerDraftStore;
 
 export function subscribeComposerDraftModelReconciliation(input: {
   readonly registry: AtomRegistry.AtomRegistry;
-  readonly threadRefsAtom: Atom.Atom<ReadonlyArray<ScopedThreadRef>>;
-  readonly threadShellAtom: (ref: ScopedThreadRef) => Atom.Atom<EnvironmentThreadShell | null>;
-  readonly shellStateAtom: (
-    environmentId: EnvironmentId,
-  ) => Atom.Atom<AsyncResult.AsyncResult<EnvironmentShellState, unknown>>;
-  readonly pendingThreadIdsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlySet<ThreadId>>;
+  readonly sessionsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlyArray<Session> | null>;
 }): () => void {
   const draftsAtom = Atom.make(composerDraftStore.getState());
   const unsubscribeDrafts = composerDraftStore.subscribe((state) =>
     input.registry.set(draftsAtom, state),
   );
-  const threadKeysAtom = Atom.map(
-    input.threadRefsAtom,
-    (refs) => new Set(refs.map(scopedThreadKey)),
-  );
   const matchesAtom = Atom.make((get) => {
     const state = get(draftsAtom);
-    const threadKeys = get(threadKeysAtom);
     const matches: Array<readonly [string, ComposerThreadDraftState]> = [];
     for (const [key, draft] of Object.entries(state.draftsByThreadKey)) {
       // Local drafts can materialize a shell before their first turn is submitted.
       if (state.draftThreadsByThreadKey[key] || draft.activeProvider === null) continue;
       const ref = parseScopedThreadKey(key);
       const pick = draft.modelSelectionByProvider[draft.activeProvider];
-      if (!ref || !pick || !threadKeys.has(key)) continue;
-      const thread = get(input.threadShellAtom(ref));
-      if (!thread || !draftModelPickMatchesThread(pick, thread.modelSelection)) continue;
-      // The pick can match an old model while an earlier pick in flight still replaces it.
-      if (get(input.pendingThreadIdsAtom(ref.environmentId)).has(ref.threadId)) continue;
-      // Status and selection must come from the same emission; derived atoms can update apart.
-      const shell = AsyncResult.getOrElse(get(input.shellStateAtom(ref.environmentId)), () => null);
-      if (shell?.status !== "live") continue;
-      const authoritativeThread = Option.getOrNull(shell.snapshot)?.threads.find(
+      if (!ref || !pick) continue;
+      const session = get(input.sessionsAtom(ref.environmentId))?.find(
         (candidate) => candidate.id === ref.threadId,
       );
-      if (
-        authoritativeThread &&
-        draftModelPickMatchesThread(pick, authoritativeThread.modelSelection)
-      ) {
+      if (session !== undefined && paddockSessionTakesModel(session, pick)) {
         matches.push([key, draft]);
       }
     }

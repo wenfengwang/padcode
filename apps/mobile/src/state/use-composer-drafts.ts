@@ -20,19 +20,13 @@ import {
   type ProviderInteractionMode,
   type ProviderOptionSelection,
   type RuntimeMode,
-  type ScopedThreadRef,
-  type ThreadId,
 } from "@t3tools/contracts";
+import type { Session } from "@paddockai/client";
 import * as Schema from "effect/Schema";
 import { useEffect, useState } from "react";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
-import * as Option from "effect/Option";
-import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type {
-  EnvironmentShellState,
-  EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
-import { draftModelPickMatchesThread } from "@t3tools/shared/model";
+import { Atom, type AtomRegistry } from "effect/reactivity";
+import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import { paddockSessionTakesModel } from "@t3tools/client-runtime/paddock-sessions";
 
 import { writeFileAtomically } from "../lib/atomic-file";
 import { createComposerContextHistory, referencedComposerContext } from "../lib/composerContext";
@@ -1695,43 +1689,22 @@ export function isFreshSessionPending(draftKey: string): boolean {
 
 export function subscribeComposerDraftModelReconciliation(input: {
   readonly registry: AtomRegistry.AtomRegistry;
-  readonly threadRefsAtom: Atom.Atom<ReadonlyArray<ScopedThreadRef>>;
-  readonly threadShellAtom: (ref: ScopedThreadRef) => Atom.Atom<EnvironmentThreadShell | null>;
-  readonly shellStateAtom: (
-    environmentId: EnvironmentId,
-  ) => Atom.Atom<AsyncResult.AsyncResult<EnvironmentShellState, unknown>>;
-  readonly pendingThreadIdsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlySet<ThreadId>>;
+  readonly sessionsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlyArray<Session> | null>;
 }): () => void {
   const draftsAtom = Atom.make(appAtomRegistry.get(composerDraftsAtom));
   const unsubscribeDrafts = appAtomRegistry.subscribe(composerDraftsAtom, (drafts) =>
     input.registry.set(draftsAtom, drafts),
   );
-  const threadKeysAtom = Atom.map(
-    input.threadRefsAtom,
-    (refs) => new Set(refs.map(scopedThreadKey)),
-  );
   const matchesAtom = Atom.make((get) => {
-    const threadKeys = get(threadKeysAtom);
     const matches: Array<readonly [string, ComposerDraft]> = [];
     for (const [key, draft] of Object.entries(get(draftsAtom))) {
       if (!draft.modelSelection || isNewTaskDraftKey(key) || isQueuedEditDraftKey(key)) continue;
       const ref = parseScopedThreadKey(key);
-      if (!ref || !threadKeys.has(key)) continue;
-      const thread = get(input.threadShellAtom(ref));
-      if (!thread || !draftModelPickMatchesThread(draft.modelSelection, thread.modelSelection))
-        continue;
-      // The pick can match an old model while an earlier pick in flight still replaces it.
-      if (get(input.pendingThreadIdsAtom(ref.environmentId)).has(ref.threadId)) continue;
-      // Status and selection must come from the same emission; derived atoms can update apart.
-      const shell = AsyncResult.getOrElse(get(input.shellStateAtom(ref.environmentId)), () => null);
-      if (shell?.status !== "live") continue;
-      const authoritativeThread = Option.getOrNull(shell.snapshot)?.threads.find(
+      if (!ref) continue;
+      const session = get(input.sessionsAtom(ref.environmentId))?.find(
         (candidate) => candidate.id === ref.threadId,
       );
-      if (
-        authoritativeThread &&
-        draftModelPickMatchesThread(draft.modelSelection, authoritativeThread.modelSelection)
-      ) {
+      if (session !== undefined && paddockSessionTakesModel(session, draft.modelSelection)) {
         matches.push([key, draft]);
       }
     }

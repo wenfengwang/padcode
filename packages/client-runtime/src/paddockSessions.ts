@@ -14,6 +14,7 @@ import {
   type OrchestrationV2ThreadShell,
   type RuntimeMode,
 } from "@t3tools/contracts";
+import { draftModelPickMatchesThread } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg, type M, type Msg } from "gt-i18n";
@@ -197,6 +198,22 @@ export function paddockModelIsDefault(selection: Pick<ModelSelection, "instanceI
   return selection.model === selection.instanceId;
 }
 
+function sessionModelSelection(session: Session, liveModel: string | null): ModelSelection {
+  const instanceId = ProviderInstanceId.make(session.harness);
+  return {
+    instanceId,
+    model: liveModel ?? session.config.model ?? session.harness,
+    ...(session.config.effort
+      ? { options: [{ id: PADDOCK_EFFORT_OPTION_ID, value: session.config.effort }] }
+      : {}),
+  };
+}
+
+/** Whether the session's config already carries a draft's model pick, so the draft can let it go. */
+export function paddockSessionTakesModel(session: Session, pick: ModelSelection): boolean {
+  return draftModelPickMatchesThread(pick, sessionModelSelection(session, null));
+}
+
 /**
  * A Paddock session as the T3 thread shell: the agent is the environment, metadata the thread
  * attributes, the summary the status and last turn. The model is the harness-reported one
@@ -223,13 +240,7 @@ export function paddockThreadShell(
     projectId: ProjectId.make(agentFolderPath(session.cwd)),
     title: metadataText(session, "title") || UNTITLED_THREAD_TITLE,
     providerInstanceId: instanceId,
-    modelSelection: {
-      instanceId,
-      model: live?.model ?? session.config.model ?? session.harness,
-      ...(session.config.effort
-        ? { options: [{ id: PADDOCK_EFFORT_OPTION_ID, value: session.config.effort }] }
-        : {}),
-    },
+    modelSelection: sessionModelSelection(session, live?.model ?? null),
     runtimeMode: paddockRuntimeMode(session.config.permissionMode),
     interactionMode: "default",
     branch: null,

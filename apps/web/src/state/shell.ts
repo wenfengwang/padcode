@@ -20,7 +20,7 @@ export const environmentShell = createEnvironmentShellAtoms(connectionAtomRuntim
 const NO_SHELL_STATUS_ATOM = Atom.make<EnvironmentShellStatus | null>(null).pipe(
   Atom.withLabel("web-environment-shell-status:none"),
 );
-const NO_SHELL_SNAPSHOT_ATOM = Atom.make(false).pipe(
+const NO_AGENT_SESSIONS_ATOM = Atom.make<ReadonlyArray<unknown> | null>(null).pipe(
   Atom.withLabel("web-environment-shell-has-snapshot:none"),
 );
 
@@ -34,9 +34,8 @@ export function useEnvironmentShellStatus(
 
 export function useEnvironmentShellHasSnapshot(environmentId: EnvironmentId | null): boolean {
   return useAtomValue(
-    environmentId === null
-      ? NO_SHELL_SNAPSHOT_ATOM
-      : environmentShell.hasSnapshotAtom(environmentId),
+    environmentId === null ? NO_AGENT_SESSIONS_ATOM : agentSessionsAtom(environmentId),
+    (sessions) => sessions !== null,
   );
 }
 
