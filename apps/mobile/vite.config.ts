@@ -74,6 +74,7 @@ const reactTests = [
   "src/features/threads/SubagentRow.test.tsx",
   "src/features/threads/ThreadBackgroundWorkSheet.test.tsx",
   "src/state/paddockRecentSessions.test.tsx",
+  "src/state/paddockSessionsFeed.test.tsx",
   "src/features/threads/useThreadListV2.test.tsx",
   "src/features/home/home-list-options.test.tsx",
   "src/features/home/home-route-visibility.test.tsx",

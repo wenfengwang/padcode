@@ -20,9 +20,11 @@ const HEALTHY_MS = 30_000;
 function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
   const { sessions, loading, hasMore, loadMore, loadingMore, error, reconnect } =
     useSessions(agentId);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pages the agent's list to its end, so the thread lists sort and filter every live thread; a failed page is read again by the retry below
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pages the agent's list to its end, so the thread lists sort and filter every live thread; a failed page is read again by the retry below; the next read waits a task, as the SDK hands back the read still settling instead of starting one
   useEffect(() => {
-    if (!loading && error === null && hasMore && !loadingMore) void loadMore();
+    if (loading || error !== null || !hasMore || loadingMore) return;
+    const next = setTimeout(() => void loadMore(), 0);
+    return () => clearTimeout(next);
   }, [loading, error, hasMore, loadingMore, loadMore]);
   const failures = useRef(0);
   const readingPage = useRef(false);
