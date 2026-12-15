@@ -589,9 +589,14 @@ export function SourceControlSettingsPanel() {
       {hideServerEnvironment ? null : environmentId === null ? (
         <SettingsSection id={searchableSetting("source-control").id} title={gt`Server environment`}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
-            <T>
-              Connect an environment to inspect its version control tools and hosting integrations.
-            </T>
+            {environments.length === 0 ? (
+              <T>Add an agent to see its repositories and source control.</T>
+            ) : (
+              <T>
+                Connect an environment to inspect its version control tools and hosting
+                integrations.
+              </T>
+            )}
           </p>
         </SettingsSection>
       ) : isInitialScanPending ? (

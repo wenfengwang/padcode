@@ -8462,7 +8462,7 @@
   "76facd176251dfb6": "Der Arbeitsbereich ist noch verfügbar. Versuche, den Entwurf erneut zu öffnen.",
   "b3036052b23a9f21": "Der Link konnte nicht geöffnet werden",
   "967eb96bfc72256f": ["Verbinde ", ["label"], " neu, um die Anbieter einzurichten."],
-  "e005ab50ede7a5e6": "Verbinde eine Umgebung, um ihre Anbieter einzurichten.",
+  "88bc6bf65e9a22ee": "Füge einen Agent hinzu, um seine Provider einzurichten.",
   "2adef13c472c02c9": [
     ["title"],
     " ist für das ausgewählte Ziel nicht verfügbar. Wähle den zugehörigen Bereich, um fortzufahren."
@@ -14890,8 +14890,7 @@
   "1669b1e51692bd59": "Distribution wechseln",
   "1164eadb66b5d232": "MagicDNS-Endpunkt ausstehend",
   "4a28b56ab348075e": "Aktivieren",
-  "20c4328b8a2ecc7e": "Keine Umgebung ausgewählt",
-  "732f68fd72e6c3ad": "Verbinde eine Umgebung, um ihre Einstellungen und Zugriffe zu sehen.",
+  "1eba4c330f417300": "Füge einen Agent hinzu, um seine Einstellungen und Zugriffe zu sehen.",
   "fc4d22d805be5987": "Konto",
   "b3c78802f8e80d86": "Mit Paddock angemeldet",
   "7b3584a30ab512e3": "Auf diesem Gerät von Padcode abmelden.",
@@ -16156,6 +16155,7 @@
     },
     ", um seine Geheimnisanbieter zu verwalten."
   ],
+  "01eefce23660acc4": "Füge einen Agent hinzu, um seine Secrets zu verwalten.",
   "13d4f258e93f1dc1": "Verbinde eine Umgebung, um die Geheimnisanbieter zu verwalten, aus denen ihre Anbietervariablen lesen.",
   "88466f5a03be2419": "Umgebungsweite Einstellung. Wähle eine Umgebung, um sie zu ändern.",
   "086f5a6d6476d383": [
@@ -17145,6 +17145,7 @@
   "03de6915d6392cf4": "Scannen",
   "76a2280b1b70b042": "Oder eigene Anmeldedaten verwenden",
   "027d70661a6fc7ac": "Git- und Hosting-Integrationen erneut scannen",
+  "4293efcdfa60d2e7": "Füge einen Agent hinzu, um seine Repositorys und die Versionsverwaltung zu sehen.",
   "847dfcd39ed0f9a5": "Verbinde eine Umgebung, um ihre Versionskontroll-Tools und Hosting-Integrationen zu untersuchen.",
   "f3cd1ab45268f350": "Lese- und Schreibzugriff auf Pull Requests und Inhalte",
   "eca00c837b4b287f": [["host"], "-Token"],
@@ -19204,7 +19205,7 @@
   "2ffd304d8c1d42b1": "Gib eine Modell-ID ein.",
   "851047236f2ca6d3": "Für dieses Modell gibt es bereits eine Zeile. Bearbeite seine Preise dort.",
   "7473d7e64ef5e2f7": "Umgebung entfernt",
-  "8a0556dd1ca859bf": "Verbinde eine Umgebung, um Modellpreise festzulegen.",
+  "946c6f5483b4abbc": "Füge einen Agent hinzu, um Modellpreise festzulegen.",
   "23bfb0517f7561f2": "Wähle eine Umgebung, um ihre Modellpreise zu sehen und zu ändern.",
   "e860119a20aefc33": "Eigene Modellpreise",
   "88097ee30c3ceb3b": "Modellpreis hinzufügen",

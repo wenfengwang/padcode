@@ -8262,7 +8262,7 @@
   "76facd176251dfb6": "The workspace is still available. Try opening the draft again.",
   "b3036052b23a9f21": "Could not open the link",
   "967eb96bfc72256f": ["Reconnect ", ["label"], " to set up its providers."],
-  "e005ab50ede7a5e6": "Connect an environment to set up its providers.",
+  "88bc6bf65e9a22ee": "Add an agent to set up its providers.",
   "2adef13c472c02c9": [
     ["title"],
     " is not available for the selected target. Choose its owning scope to continue."
@@ -14681,8 +14681,7 @@
   "1669b1e51692bd59": "Switch distro",
   "1164eadb66b5d232": "Pending MagicDNS endpoint",
   "4a28b56ab348075e": "Enable",
-  "20c4328b8a2ecc7e": "No environment selected",
-  "732f68fd72e6c3ad": "Connect an environment to view its settings and access.",
+  "1eba4c330f417300": "Add an agent to view its settings and access.",
   "fc4d22d805be5987": "Account",
   "b3c78802f8e80d86": "Signed in with Paddock",
   "7b3584a30ab512e3": "Sign out of Padcode on this device.",
@@ -15939,6 +15938,7 @@
     },
     " to manage its secret providers."
   ],
+  "01eefce23660acc4": "Add an agent to manage its secrets.",
   "13d4f258e93f1dc1": "Connect an environment to manage the secret providers its provider variables read from.",
   "88466f5a03be2419": "Environment-wide setting. Select an environment to change it.",
   "086f5a6d6476d383": [
@@ -16926,6 +16926,7 @@
   "03de6915d6392cf4": "Scan",
   "76a2280b1b70b042": "Or use your own credentials",
   "027d70661a6fc7ac": "Rescan Git and hosting integrations",
+  "4293efcdfa60d2e7": "Add an agent to see its repositories and source control.",
   "847dfcd39ed0f9a5": "Connect an environment to inspect its version control tools and hosting integrations.",
   "f3cd1ab45268f350": "read and write access to pull requests and contents",
   "eca00c837b4b287f": [["host"], " token"],
@@ -18916,7 +18917,7 @@
   "2ffd304d8c1d42b1": "Enter a model ID.",
   "851047236f2ca6d3": "This model already has a row. Edit its prices there.",
   "7473d7e64ef5e2f7": "Environment removed",
-  "8a0556dd1ca859bf": "Connect an environment to set model prices.",
+  "946c6f5483b4abbc": "Add an agent to set model prices.",
   "23bfb0517f7561f2": "Select an environment to see and change its model prices.",
   "e860119a20aefc33": "Custom model prices",
   "88097ee30c3ceb3b": "Add model price",

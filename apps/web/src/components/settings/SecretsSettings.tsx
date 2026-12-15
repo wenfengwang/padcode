@@ -40,7 +40,7 @@ const SECRET_PROVIDER_KINDS: Readonly<
 
 export function SecretsSettingsPanel() {
   const setting = useSearchableSetting();
-  const { scope, environment } = useSettingsScope();
+  const { scope, environment, environments } = useSettingsScope();
   const isAgent = useAtomValue(isAgentAtom(environment?.environmentId ?? null));
   const connected = environment?.connection.phase === "connected";
   if (environment && isAgent) {
@@ -72,10 +72,14 @@ export function SecretsSettingsPanel() {
       ) : (
         <SettingsSection {...setting("secret-providers")}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
-            <T>
-              Connect an environment to manage the secret providers its provider variables read
-              from.
-            </T>
+            {environments.length === 0 ? (
+              <T>Add an agent to manage its secrets.</T>
+            ) : (
+              <T>
+                Connect an environment to manage the secret providers its provider variables read
+                from.
+              </T>
+            )}
           </p>
         </SettingsSection>
       )}

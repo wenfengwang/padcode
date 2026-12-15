@@ -121,6 +121,22 @@ it("asks to connect an offline T3 environment selected beside an agent", async (
   await expect.element(screen.getByText(CONNECT_PROMPT)).toBeVisible();
 });
 
+it("asks to add an agent, not to connect an environment, when there are none", async () => {
+  environmentsReady = true;
+  environments = [];
+  await using screen = await render(
+    <SettingsScopeProvider search={{}} onChange={() => {}}>
+      <SourceControlSettingsPanel />
+    </SettingsScopeProvider>,
+    { router: "/settings/source-control" },
+  );
+
+  await expect
+    .element(screen.getByText("Add an agent to see its repositories and source control."))
+    .toBeVisible();
+  expect(screen.container.textContent).not.toMatch(CONNECT_PROMPT);
+});
+
 it("does not ask to connect while only an agent is selected and its config loads", async () => {
   environmentsReady = true;
   environments = [presentation(agentId, "Agent", "available", null)];

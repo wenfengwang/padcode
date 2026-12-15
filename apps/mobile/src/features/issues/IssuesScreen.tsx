@@ -536,7 +536,7 @@ export function IssuesScreen(
                         ? gt`Offline`
                         : environments.length > 0
                           ? gt`Issues unavailable`
-                          : gt`Connect an environment`
+                          : gt`No agents yet`
                 }
                 detail={
                   list.error ??
@@ -546,7 +546,7 @@ export function IssuesScreen(
                       ? gt`Reconnect to load issues.`
                       : environments.length > 0
                         ? gt`Update the environment's Padcode server to browse issues.`
-                        : gt`Add an environment in Settings to browse its issues.`)
+                        : gt`Add an agent in Settings to browse its issues.`)
                 }
                 variant="plain"
               />

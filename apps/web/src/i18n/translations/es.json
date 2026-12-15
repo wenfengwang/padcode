@@ -8396,7 +8396,7 @@
   "76facd176251dfb6": "El espacio de trabajo sigue disponible. Vuelve a intentar abrir el borrador.",
   "b3036052b23a9f21": "No se pudo abrir el enlace",
   "967eb96bfc72256f": ["Vuelve a conectar ", ["label"], " para configurar sus proveedores."],
-  "e005ab50ede7a5e6": "Conecta un entorno para configurar sus proveedores.",
+  "88bc6bf65e9a22ee": "Añade un agente para configurar sus proveedores.",
   "2adef13c472c02c9": [
     ["title"],
     " no está disponible para el destino seleccionado. Elige el ámbito al que pertenece para continuar."
@@ -14838,8 +14838,7 @@
   "1669b1e51692bd59": "Cambiar de distro",
   "1164eadb66b5d232": "Endpoint de MagicDNS pendiente",
   "4a28b56ab348075e": "Activar",
-  "20c4328b8a2ecc7e": "No hay ningún entorno seleccionado",
-  "732f68fd72e6c3ad": "Conecta un entorno para ver sus ajustes y su acceso.",
+  "1eba4c330f417300": "Añade un agente para ver sus ajustes y su acceso.",
   "fc4d22d805be5987": "Cuenta",
   "b3c78802f8e80d86": "Sesión iniciada con Paddock",
   "7b3584a30ab512e3": "Cerrar sesión de Padcode en este dispositivo.",
@@ -16104,6 +16103,7 @@
     },
     " para gestionar sus proveedores de secretos."
   ],
+  "01eefce23660acc4": "Añade un agente para gestionar sus secretos.",
   "13d4f258e93f1dc1": "Conecta un entorno para gestionar los proveedores de secretos de los que leen sus variables de proveedor.",
   "88466f5a03be2419": "Ajuste de todo el entorno. Selecciona un entorno para cambiarlo.",
   "086f5a6d6476d383": [
@@ -17089,6 +17089,7 @@
   "03de6915d6392cf4": "Escanear",
   "76a2280b1b70b042": "O usa tus propias credenciales",
   "027d70661a6fc7ac": "Volver a escanear Git y las integraciones de hosting",
+  "4293efcdfa60d2e7": "Añade un agente para ver sus repositorios y el control de código fuente.",
   "847dfcd39ed0f9a5": "Conecta un entorno para inspeccionar sus herramientas de control de versiones e integraciones de hosting.",
   "f3cd1ab45268f350": "acceso de lectura y escritura a pull requests y contenido",
   "eca00c837b4b287f": ["Token de ", ["host"]],
@@ -19131,7 +19132,7 @@
   "2ffd304d8c1d42b1": "Introduce un ID de modelo.",
   "851047236f2ca6d3": "Este modelo ya tiene una fila. Edita sus precios allí.",
   "7473d7e64ef5e2f7": "Entorno quitado",
-  "8a0556dd1ca859bf": "Conecta un entorno para definir precios de modelos.",
+  "946c6f5483b4abbc": "Añade un agente para fijar precios de modelos.",
   "23bfb0517f7561f2": "Selecciona un entorno para ver y cambiar sus precios de modelos.",
   "e860119a20aefc33": "Precios de modelos personalizados",
   "88097ee30c3ceb3b": "Añadir precio de modelo",
