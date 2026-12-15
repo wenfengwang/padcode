@@ -444,7 +444,7 @@ describe("toolOutputImageUrls", () => {
       },
     } as never;
     const urls = toolOutputImageUrls(item);
-    expect(urls).toEqual([{ index: 0, url: "data:image/png;base64,AAAA" }]);
+    expect(urls).toEqual([{ index: 0, url: "data:image/png;base64,AAAA", mimeType: "image/png" }]);
     expect(toolOutputImageUrls(item)).toBe(urls);
   });
 });

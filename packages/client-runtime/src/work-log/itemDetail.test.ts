@@ -415,7 +415,7 @@ describe("turnItemOutputView", () => {
       item: own,
       fetched: false,
       text: "Took a screenshot",
-      images: [{ index: 0, url: "data:image/png;base64,AAAA" }],
+      images: [{ index: 0, url: "data:image/png;base64,AAAA", mimeType: "image/png" }],
       pending: false,
       unavailable: false,
       error: null,

@@ -17,6 +17,8 @@ import {
 } from "@t3tools/client-runtime/work-log/item-detail";
 import type { toolOutputImageUrls } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
+import { extensionForMimeType } from "@t3tools/shared/mediaPreview";
+import * as DateTime from "effect/DateTime";
 import { ExternalLinkIcon } from "lucide-react";
 import { memo, type ReactNode, Suspense, use } from "react";
 
@@ -125,13 +127,17 @@ function StructuredValue({
   );
 }
 
-function toolOutputImageFileName(
-  toolName: string | null,
-  image: ReturnType<typeof toolOutputImageUrls>[number],
-): string {
-  const subtype = image.url.slice("data:image/".length, image.url.indexOf(";"));
-  const tool = (toolName ?? "tool-output").replace(/[^\w.-]+/g, "-");
-  return `${tool}-${image.index + 1}.${subtype === "jpeg" ? "jpg" : subtype}`;
+function toolCallFileStem(item: OrchestrationV2TurnItem): string {
+  const tool = (item.type === "dynamic_tool" ? item.toolName : null) ?? "tool-output";
+  const startedAt =
+    item.startedAt === null
+      ? []
+      : [
+          DateTime.formatIso(item.startedAt)
+            .replace(/\.\d+Z$/, "Z")
+            .replaceAll(":", "-"),
+        ];
+  return [tool.replace(/[^\w.-]+/g, "-"), ...startedAt].join("-");
 }
 
 function useFetchedTurnItem(
@@ -168,13 +174,8 @@ function useFetchedTurnItem(
     item,
     output: {
       output: view.text,
-      images:
-        item.type === "dynamic_tool"
-          ? view.images.map((image) => ({
-              ...image,
-              fileName: toolOutputImageFileName(item.toolName, image),
-            }))
-          : [],
+      images: view.images,
+      imageFileStem: toolCallFileStem(item),
       pending: view.pending,
       error: view.unavailable ? gt`Output is no longer available.` : view.error,
       empty: view.fetched,
@@ -184,9 +185,8 @@ function useFetchedTurnItem(
 
 interface ToolOutputState {
   readonly output: string | null;
-  readonly images: ReadonlyArray<
-    ReturnType<typeof toolOutputImageUrls>[number] & { readonly fileName: string }
-  >;
+  readonly images: ReturnType<typeof toolOutputImageUrls>;
+  readonly imageFileStem: string;
   readonly pending: boolean;
   readonly error: string | null;
   readonly empty: boolean;
@@ -195,11 +195,15 @@ interface ToolOutputState {
 
 function ToolOutputImages(props: ToolOutputState) {
   const gt = useGT();
+  const fileName = (image: ToolOutputState["images"][number]) => {
+    const extension = extensionForMimeType(image.mimeType);
+    return `${props.imageFileStem}${props.images.length > 1 ? `-${image.index + 1}` : ""}${extension === null ? "" : `.${extension}`}`;
+  };
   return props.images.map((image) => (
     <ChatMarkdownUrlImage
       key={image.index}
       src={image.url}
-      fileName={image.fileName}
+      fileName={fileName(image)}
       alt={gt`Tool output image`}
       maxHeightRem={16}
       onImageExpand={props.onImageExpand}

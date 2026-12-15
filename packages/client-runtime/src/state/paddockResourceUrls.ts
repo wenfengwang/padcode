@@ -59,21 +59,30 @@ export function canReadPaddockResource(
   return canReadAgentFiles || !isPaddockFileResource(resource);
 }
 
-const toolImageUrls = new WeakMap<
-  OrchestrationV2TurnItem,
-  ReadonlyArray<{ readonly index: number; readonly url: string }>
->();
+type ToolOutputImageUrl = {
+  readonly index: number;
+  readonly url: string;
+  readonly mimeType: string;
+};
+
+const toolImageUrls = new WeakMap<OrchestrationV2TurnItem, ReadonlyArray<ToolOutputImageUrl>>();
 
 export function toolOutputImageUrls(
   item: OrchestrationV2TurnItem,
-): ReadonlyArray<{ readonly index: number; readonly url: string }> {
+): ReadonlyArray<ToolOutputImageUrl> {
   if (item.type !== "dynamic_tool") return [];
   const known = toolImageUrls.get(item);
   if (known !== undefined) return known;
   const urls = toolOutputImages(item.output).flatMap((image, index) =>
     image.data === undefined || image.data.length > MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH
       ? []
-      : [{ index, url: `data:${image.mimeType};base64,${image.data}` }],
+      : [
+          {
+            index,
+            url: `data:${image.mimeType};base64,${image.data}`,
+            mimeType: image.mimeType,
+          },
+        ],
   );
   toolImageUrls.set(item, urls);
   return urls;
