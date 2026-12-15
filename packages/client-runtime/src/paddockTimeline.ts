@@ -763,14 +763,16 @@ function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem
   const args = record(item.input);
   const output = item.result ? paddockToolOutputText(item.result.output) : undefined;
   switch (item.tool) {
-    case "shell":
+    case "shell": {
+      const shown = output ?? item.progress ?? undefined;
       return {
         ...common,
         type: "command_execution",
         input: shellCommand(item.input, item.rawName),
-        ...(output === undefined ? {} : { output }),
+        ...(shown === undefined ? {} : { output: shown }),
         ...(item.result?.isError ? { outputIndicatesFailure: true } : {}),
       };
+    }
     case "file_edit":
     case "file_write":
     case "file_patch": {

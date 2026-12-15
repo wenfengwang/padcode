@@ -1,6 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useTasks } from "@paddockai/react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  type BackgroundRow,
+  type BackgroundTaskRow,
+  type BackgroundWorkflowRow,
+  derivePaddockThreadBackground,
+  stopPaddockBackgroundWork,
+} from "@t3tools/client-runtime/paddock-background";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { isOrchestrationV2WorkActive, NodeId, type ScopedThreadRef } from "@t3tools/contracts";
 import { formatTokens } from "@t3tools/shared/usageFormat";
@@ -11,6 +18,7 @@ import { useState, type ReactNode } from "react";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { cn } from "~/lib/utils";
 import { type BackgroundTaskSurface } from "../../rightPanelStore";
+import { agentAccessAtom } from "../../state/agents";
 import { useQuietThreadProjection } from "../../state/entities";
 import { usePaddockChildThreads } from "../../state/paddockChildThreads";
 import { usePaddockThread } from "../../state/paddockThread";
@@ -19,17 +27,17 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { AgentElapsed } from "./AgentElapsed";
-import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
+import {
+  CommandOutputPanel,
+  CommandOutputText,
+  useCommandOutputStreaming,
+} from "./CommandOutputPanel";
 import { ShellCommandBlock } from "./ShellCommandBlock";
 import { backgroundRowTitle, useOpenBackgroundRow } from "./ThreadDetailsBackground";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import {
-  type BackgroundRow,
-  type BackgroundTaskRow,
-  type BackgroundWorkflowRow,
   canStopSubagent,
-  derivePaddockThreadBackground,
   deriveThreadBackground,
   stopsNativeSubagent,
   workflowAgents,
@@ -67,6 +75,7 @@ function PaddockBackgroundTaskPane(props: {
       candidate.id === props.surface.itemId,
   );
   const paddockThread = usePaddockThread();
+  const canOperate = useAtomValue(agentAccessAtom(props.panelRef.environmentId)).canOperateThreads;
   return (
     <div data-testid="background-task-pane" className="h-full min-h-0 overflow-y-auto p-4">
       {row === undefined ? (
@@ -78,10 +87,10 @@ function PaddockBackgroundTaskPane(props: {
           threadRef={threadRef}
           row={row}
           stop={
-            paddockThread === null
+            paddockThread === null || !canOperate
               ? null
               : () =>
-                  paddockThread.stop({ taskId: row.taskId }).then(
+                  stopPaddockBackgroundWork(paddockThread.stop, [row]).then(
                     () => true,
                     () => false,
                   )
@@ -183,6 +192,16 @@ function CommandDetail(props: {
   const streamsOutput = useCommandOutputStreaming(threadRef.environmentId);
   const running = row.status === "running" || row.status === "pending" || row.status === "waiting";
   const status = threadRelationshipStatusLabel(row.status, m);
+  const output =
+    row.itemId !== null && streamsOutput ? (
+      <CommandOutputPanel
+        environmentId={threadRef.environmentId}
+        threadId={threadRef.threadId}
+        itemId={row.itemId}
+      />
+    ) : row.output?.text ? (
+      <CommandOutputText text={row.output.text} truncated={row.output.truncated} />
+    ) : null;
   return (
     <>
       <DetailHeader
@@ -232,20 +251,16 @@ function CommandDetail(props: {
           </Field>
         ) : null}
       </dl>
-      {row.itemId !== null && streamsOutput ? (
+      {output === null ? null : (
         <>
           <h3 className="mt-4 mb-1 text-2xs font-medium text-muted-foreground">
             {gt({ context: "what a background task printed" })`Output`}
           </h3>
           <div className="rounded-md border border-border bg-muted/20 p-2 font-mono text-xs whitespace-pre-wrap break-words">
-            <CommandOutputPanel
-              environmentId={threadRef.environmentId}
-              threadId={threadRef.threadId}
-              itemId={row.itemId}
-            />
+            {output}
           </div>
         </>
-      ) : null}
+      )}
     </>
   );
 }

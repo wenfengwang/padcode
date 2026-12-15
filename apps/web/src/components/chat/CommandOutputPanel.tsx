@@ -36,17 +36,7 @@ export function CommandOutputPanel(props: {
       ? props.source(input)
       : orchestrationEnvironment.v2.commandOutput({ environmentId: props.environmentId, input }),
   );
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const followRef = useRef(true);
   const text = data?.output.text ?? "";
-  const { resolvedTheme } = useTheme();
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pins the output scroller's scrollTop to the bottom after each commit while the user follows
-  useLayoutEffect(() => {
-    const element = scrollRef.current;
-    if (element && followRef.current) element.scrollTop = element.scrollHeight;
-  });
-
   if (text.length === 0) {
     if (error) {
       return (
@@ -70,6 +60,22 @@ export function CommandOutputPanel(props: {
       </div>
     );
   }
+  return <CommandOutputText text={text} truncated={data?.output.truncated === true} />;
+}
+
+/** A command's output as its terminal shows it, kept at its end while the reader follows it. */
+export function CommandOutputText(props: { readonly text: string; readonly truncated: boolean }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const followRef = useRef(true);
+  const { text } = props;
+  const { resolvedTheme } = useTheme();
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pins the output scroller's scrollTop to the bottom after each commit while the user follows
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (element && followRef.current) element.scrollTop = element.scrollHeight;
+  });
+
   // Parse after all hooks to preserve the text/theme compiler cache.
   const spans = terminalOutputSpans(text, TERMINAL_PALETTES[resolvedTheme]);
   return (
@@ -82,7 +88,7 @@ export function CommandOutputPanel(props: {
       }}
       className="max-h-80 overflow-auto text-muted-foreground"
     >
-      {data?.output.truncated ? (
+      {props.truncated ? (
         <div className="italic">
           <T>Earlier output not shown</T>
         </div>

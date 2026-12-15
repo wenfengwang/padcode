@@ -1,13 +1,19 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
-import { SessionScope, useSession, useTasks, useThread, useTurn } from "@paddockai/react";
+import { SessionScope, useSession, useThread, useTurn } from "@paddockai/react";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { PADCODE_HARNESS } from "@t3tools/client-runtime/paddock-session-config";
 import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
 import {
+  derivePaddockThreadBackground,
+  paddockPendingBackgroundWork,
+  stopPaddockBackgroundWork,
+} from "@t3tools/client-runtime/paddock-background";
+import {
   type PaddockChildThreadRef,
   paddockChildThreadShell,
+  paddockMainChildThreads,
   paddockSubagentStatus,
   parsePaddockChildThreadId,
 } from "@t3tools/client-runtime/paddock-child-threads";
@@ -15,7 +21,6 @@ import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/mod
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import type { ProviderSubagentStatus } from "@t3tools/client-runtime/state/thread-execution";
 import type { Harness } from "@paddockai/client";
-import { paddockPendingBackgroundTasks } from "@t3tools/client-runtime/paddock-timeline";
 import {
   presentThreadShell,
   type EnvironmentThreadShell,
@@ -785,8 +790,13 @@ function ThreadRouteContent(
     sessionModel: session?.config.model ?? null,
   });
   const composer = useThreadComposerState({ thread: selectedThread, timeline, serverConfig });
-  const tasks = useTasks({ allThreads: true });
-  const backgroundTasks = paddockPendingBackgroundTasks(tasks);
+  const backgroundTasks = paddockPendingBackgroundWork(
+    derivePaddockThreadBackground(
+      selectedThread.id,
+      paddockMainChildThreads(timeline.threads.values()),
+      timeline.tasks,
+    ),
+  );
   const threadWithPaddockState: EnvironmentThreadShell = {
     ...selectedThread,
     pendingBackgroundTasks: backgroundTasks,
@@ -1002,9 +1012,7 @@ function ThreadRouteContent(
     });
   };
   const handleStopBackgroundWork = async () => {
-    await Promise.all(
-      backgroundTasks.map((task) => stop({ taskId: task.taskId }).catch(stopFailed)),
-    );
+    await stopPaddockBackgroundWork(stop, backgroundTasks).catch(stopFailed);
   };
 
   const handleOpenTerminal = (nextTerminalId?: string | null) => {

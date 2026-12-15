@@ -1,4 +1,10 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  type BackgroundRow,
+  derivePaddockThreadBackground,
+  hasThreadBackground,
+  type ThreadBackground,
+} from "@t3tools/client-runtime/paddock-background";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useTasks } from "@paddockai/react";
 import { useNavigate } from "@tanstack/react-router";
@@ -24,13 +30,7 @@ import { AgentElapsed } from "./AgentElapsed";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
-import {
-  type BackgroundRow,
-  derivePaddockThreadBackground,
-  deriveThreadBackground,
-  hasThreadBackground,
-  type ThreadBackground,
-} from "./threadDetailsBackground.logic";
+import { deriveThreadBackground } from "./threadDetailsBackground.logic";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./threadDetailsPanelStyles";
 
 type CategoryId = "agents" | "shells" | "monitors" | "workflows" | "completed";

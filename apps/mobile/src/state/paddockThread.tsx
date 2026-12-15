@@ -1,4 +1,4 @@
-import type { InputItem, Thread } from "@paddockai/client";
+import type { InputItem, Task, Thread } from "@paddockai/client";
 import {
   type Entry,
   useItem,
@@ -89,6 +89,8 @@ export interface PaddockThreadTimeline {
   readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   readonly threads: ReadonlyMap<string, Thread>;
   readonly subagents: ReadonlyMap<string, PaddockSubagentFacts>;
+  /** The tasks of all the session's threads. */
+  readonly tasks: ReadonlyArray<Task>;
   readonly queue: ReadonlyArray<InputItem>;
   /** Mount inside the session scope: the SDK hooks that feed the timeline. */
   readonly sources: ReactNode;
@@ -138,6 +140,7 @@ export function usePaddockThreadTimeline(threadId?: string): PaddockThreadTimeli
     visibleTurnItems: input === null ? [] : paddockVisibleTurnItems(input, cache),
     threads,
     subagents: input === null ? NO_SUBAGENTS : paddockSubagentFacts(input),
+    tasks,
     queue: paddockQueuedInputs(nodes),
     sources: <EntrySources sink={sink} entries={timeline.entries} />,
     loading: timeline.loading,
@@ -173,7 +176,10 @@ export function usePaddockTurnChanges(
   return next;
 }
 
-/** Publishes the open thread's rows, runs and subagents to the thread projection T3 views read for it. */
+/**
+ * Publishes the open thread's rows, runs, subagents and tasks to the thread projection T3 views
+ * read for it, and to the sheets above it.
+ */
 export function usePublishPaddockThreadFacts(
   environmentId: EnvironmentId,
   threadId: ThreadId,
@@ -186,6 +192,7 @@ export function usePublishPaddockThreadFacts(
       visibleTurnItems: timeline.visibleTurnItems,
       childThreads: timeline.threads,
       subagents: timeline.subagents,
+      tasks: timeline.tasks,
       loading: timeline.loading,
       hasMore: timeline.hasMore,
       loadingMore: timeline.loadingMore,

@@ -1,4 +1,4 @@
-import type { Thread } from "@paddockai/client";
+import type { Task, Thread } from "@paddockai/client";
 import type {
   OrchestrationV2ProjectedTurnItem,
   OrchestrationV2ThreadShell,
@@ -87,6 +87,7 @@ const facts: PaddockThreadFacts = {
   subagents: new Map([
     ["thr_child", { agentType: "Explore", model: "haiku", requestedModel: "opus" }],
   ]),
+  tasks: [{ id: "task_1", threadId: "thr_child", state: "running" } as unknown as Task],
   loading: false,
   hasMore: true,
   loadingMore: false,
@@ -152,6 +153,7 @@ it("publishes only a change", () => {
     subagents: new Map([
       ["thr_child", { agentType: "Explore", model: "haiku", requestedModel: "opus" }],
     ]),
+    tasks: [...facts.tasks],
   });
   expect(registry.get(atoms.factsAtom("key"))).toBe(first);
   atoms.publish(registry, "key", {
@@ -161,6 +163,9 @@ it("publishes only a change", () => {
     ]),
   });
   expect(registry.get(atoms.factsAtom("key"))?.subagents.get("thr_child")?.model).toBe("sonnet");
+  const ended = { ...facts.tasks[0], state: "completed" } as Task;
+  atoms.publish(registry, "key", { ...facts, tasks: [ended] });
+  expect(registry.get(atoms.factsAtom("key"))?.tasks).toEqual([ended]);
   atoms.publish(registry, "key", { ...facts, loading: true });
   expect(registry.get(atoms.factsAtom("key"))?.loading).toBe(true);
   atoms.publish(registry, "key", null);

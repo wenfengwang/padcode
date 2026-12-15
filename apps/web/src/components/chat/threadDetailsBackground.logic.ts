@@ -1,43 +1,17 @@
-import type { Task, Thread } from "@paddockai/client";
 import {
-  paddockTaskStatus,
-  paddockThreadStatus,
-  stampTime,
-} from "@t3tools/client-runtime/paddock-timeline";
-import { paddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
+  type BackgroundRow,
+  type BackgroundTiming,
+  groupThreadBackground,
+  type ThreadBackground,
+} from "@t3tools/client-runtime/paddock-background";
 import { promptTitle } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
   isOrchestrationV2WorkActive,
   type OrchestrationV2Subagent,
   ThreadId,
-  type TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-
-type Status = OrchestrationV2Subagent["status"];
-
-interface BackgroundTiming {
-  readonly status: Status;
-  readonly startedAt: string | null;
-  readonly completedAt: string | null;
-}
-
-export interface BackgroundAgentRow extends BackgroundTiming {
-  readonly kind: "agent";
-  readonly id: string;
-  readonly agentType: string | null;
-  readonly description: string;
-  readonly childThreadId: ThreadId | null;
-}
-
-export interface BackgroundWorkflowRow extends BackgroundTiming {
-  readonly kind: "workflow";
-  readonly id: string;
-  readonly name: string;
-  readonly settled: number;
-  readonly total: number;
-}
 
 export interface BackgroundWorkflowAgent extends BackgroundTiming {
   readonly index: number;
@@ -61,27 +35,6 @@ export interface BackgroundWorkflowPhases {
   readonly phases: ReadonlyArray<BackgroundWorkflowPhase>;
   readonly current: number | null;
   readonly unphased: ReadonlyArray<BackgroundWorkflowAgent>;
-}
-
-export interface BackgroundTaskRow extends BackgroundTiming {
-  readonly kind: "shell" | "monitor";
-  /** The command item's id, or the task's id when only the roster knows it. */
-  readonly id: string;
-  readonly itemId: TurnItemId | null;
-  readonly taskId: string;
-  readonly label: string;
-  readonly command: string | null;
-  readonly exitCode: number | null;
-}
-
-export type BackgroundRow = BackgroundAgentRow | BackgroundWorkflowRow | BackgroundTaskRow;
-
-export interface ThreadBackground {
-  readonly agents: ReadonlyArray<BackgroundAgentRow>;
-  readonly shells: ReadonlyArray<BackgroundTaskRow>;
-  readonly monitors: ReadonlyArray<BackgroundTaskRow>;
-  readonly workflows: ReadonlyArray<BackgroundWorkflowRow>;
-  readonly completed: ReadonlyArray<BackgroundRow>;
 }
 
 export type BackgroundProjection = Pick<ThreadStructure, "subagents" | "turnItems"> & {
@@ -201,6 +154,7 @@ export function deriveThreadBackground(projection: BackgroundProjection): Thread
       label: item.title?.trim() || item.input,
       command: item.input,
       exitCode: item.exitCode ?? null,
+      output: null,
       status: item.status,
       startedAt: iso(item.startedAt),
       completedAt: iso(item.completedAt),
@@ -246,79 +200,13 @@ export function deriveThreadBackground(projection: BackgroundProjection): Thread
       label: task.description?.trim() || task.command || task.taskId,
       command: task.command ?? null,
       exitCode: null,
+      output: null,
       status: "running",
       startedAt: null,
       completedAt: null,
     });
   }
   return groupThreadBackground(rows);
-}
-
-/**
- * A Paddock session's background work: its child threads as agents and the tasks of all its
- * threads as shells and monitors. Finer task kinds wait for Paddock to report them (paddock#731).
- */
-export function derivePaddockThreadBackground(
-  sessionId: string,
-  threads: ReadonlyArray<Thread>,
-  tasks: ReadonlyArray<Task>,
-): ThreadBackground {
-  const stamp = (value: Thread["startedAt"]) =>
-    value === null ? null : DateTime.formatIso(stampTime(value));
-  const rows: BackgroundRow[] = threads.map((thread) => ({
-    kind: "agent",
-    id: thread.id,
-    agentType: thread.agentType,
-    description:
-      thread.description?.trim() || (thread.prompt ? promptTitle(thread.prompt) : thread.id),
-    childThreadId: paddockChildThreadId({ sessionId, threadId: thread.id }),
-    status: paddockThreadStatus(thread.state),
-    startedAt: stamp(thread.startedAt),
-    completedAt: stamp(thread.endedAt),
-  }));
-  for (const task of tasks) {
-    rows.push({
-      kind: task.kind === "monitor" ? "monitor" : "shell",
-      id: task.id,
-      itemId: null,
-      taskId: task.id,
-      label: task.description?.trim() || task.command || task.id,
-      command: task.command,
-      exitCode: task.exitCode,
-      status: paddockTaskStatus(task.state),
-      startedAt: stamp(task.startedAt),
-      completedAt: stamp(task.endedAt),
-    });
-  }
-  return groupThreadBackground(rows);
-}
-
-function groupThreadBackground(rows: ReadonlyArray<BackgroundRow>): ThreadBackground {
-  const running = rows
-    .filter((row) => isOrchestrationV2WorkActive(row.status))
-    .sort((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
-  const of = <Kind extends BackgroundRow["kind"]>(kind: Kind) =>
-    running.filter((row): row is Extract<BackgroundRow, { kind: Kind }> => row.kind === kind);
-  return {
-    agents: of("agent"),
-    shells: of("shell"),
-    monitors: of("monitor"),
-    workflows: of("workflow"),
-    completed: rows
-      .filter((row) => !isOrchestrationV2WorkActive(row.status))
-      .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? "")),
-  };
-}
-
-export function hasThreadBackground(background: ThreadBackground): boolean {
-  return (
-    background.agents.length +
-      background.shells.length +
-      background.monitors.length +
-      background.workflows.length +
-      background.completed.length >
-    0
-  );
 }
 
 /** Native subagents whose provider can stop one task without ending the session. */

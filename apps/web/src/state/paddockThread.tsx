@@ -145,6 +145,7 @@ function PaddockTimelineScope({
   const turnChanges = useTurnChanges(timeline, runningRunId);
   const { session } = useSession();
   const threads = useSyncExternalStore(timeline.sink.subscribe, timeline.sink.threads);
+  const tasks = useTasks({ allThreads: true });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the shells of the child threads this timeline spawned, for their tabs and their own children's parent links
   useLayoutEffect(() => {
     if (session !== null) publishPaddockChildShells(environmentId, session, threads.values());
@@ -166,12 +167,13 @@ function PaddockTimelineScope({
       visibleTurnItems: timeline.visibleTurnItems,
       childThreads: threads,
       subagents: timeline.subagents,
+      tasks,
       loading: timeline.loading,
       hasMore: timeline.hasMore,
       loadingMore: timeline.loadingMore,
       error: timeline.error,
     });
-  }, [factsKey, timeline, threads]);
+  }, [factsKey, timeline, threads, tasks]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the projection falls back to the listed shell once the session closes
   useLayoutEffect(() => {
     if (factsKey === null) return;
