@@ -1,4 +1,4 @@
-import type { InputItem } from "@paddockai/client";
+import type { InputItem, Thread } from "@paddockai/client";
 import {
   type Entry,
   useItem,
@@ -20,9 +20,18 @@ import {
   type PaddockTurnChanges,
 } from "@t3tools/client-runtime/paddock-turn-changes";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
-import { type OrchestrationV2ProjectedTurnItem, RunId } from "@t3tools/contracts";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
+import {
+  type EnvironmentId,
+  type OrchestrationV2ProjectedTurnItem,
+  RunId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { useLocale, useMessages } from "gt-react-native";
 import { type ReactNode, useLayoutEffect, useState, useSyncExternalStore } from "react";
+
+import { appAtomRegistry } from "./atom-registry";
+import { paddockThreadFacts } from "./threads";
 
 function ThreadSource({ sink, threadId }: { sink: PaddockTimelineSink; threadId: string }) {
   const { thread } = useThread(threadId);
@@ -73,6 +82,7 @@ function TurnSource({ sink, turnId }: { sink: PaddockTimelineSink; turnId: strin
 
 export interface PaddockThreadTimeline {
   readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
+  readonly threads: ReadonlyMap<string, Thread>;
   readonly queue: ReadonlyArray<InputItem>;
   /** Mount inside the session scope: the SDK hooks that feed the timeline. */
   readonly sources: ReactNode;
@@ -123,6 +133,7 @@ export function usePaddockThreadTimeline(threadId?: string): PaddockThreadTimeli
         );
   return {
     visibleTurnItems,
+    threads,
     queue: paddockQueuedInputs(nodes),
     sources: <EntrySources sink={sink} entries={timeline.entries} />,
     loading: timeline.loading,
@@ -155,4 +166,26 @@ export function usePaddockTurnChanges(
   if (stable.key === key) return stable.value;
   setStable({ key, value: next });
   return next;
+}
+
+/** Publishes the open thread's rows, runs and subagents to the thread projection T3 views read for it. */
+export function usePublishPaddockThreadFacts(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  timeline: PaddockThreadTimeline,
+): void {
+  const key = threadKey({ environmentId, threadId });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the open thread's timeline feeds the projection its sheets and rows read
+  useLayoutEffect(() => {
+    paddockThreadFacts.publish(appAtomRegistry, key, {
+      visibleTurnItems: timeline.visibleTurnItems,
+      childThreads: timeline.threads,
+      loading: timeline.loading,
+      hasMore: timeline.hasMore,
+      loadingMore: timeline.loadingMore,
+      error: timeline.error,
+    });
+  }, [key, timeline]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the projection falls back to the listed shell once the thread closes
+  useLayoutEffect(() => () => paddockThreadFacts.publish(appAtomRegistry, key, null), [key]);
 }

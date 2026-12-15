@@ -59,7 +59,7 @@ import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { uuidv4 } from "../../lib/uuid";
 import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
 import { agentEntryAtom } from "../../state/agents";
-import { usePaddockThreadTimeline } from "../../state/paddockThread";
+import { usePaddockThreadTimeline, usePublishPaddockThreadFacts } from "../../state/paddockThread";
 import { usePaddockServerConfig } from "../../state/paddockProviders";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";
@@ -775,6 +775,7 @@ function ThreadRouteContent(
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const missingWorkspace = useMissingWorkspace(selectedThread);
   const timeline = usePaddockThreadTimeline();
+  usePublishPaddockThreadFacts(selectedThread.environmentId, selectedThread.id, timeline);
   const serverConfig = usePaddockServerConfig({
     environmentId: selectedThread.environmentId,
     label: props.environmentLabel,
