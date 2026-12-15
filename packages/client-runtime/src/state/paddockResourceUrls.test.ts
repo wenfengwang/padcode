@@ -245,6 +245,80 @@ describe("view", () => {
     unmountNext();
   });
 
+  it("reads as checking, not asleep, until it knows the sandbox sleeps", async () => {
+    h.awake = false;
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, image);
+    const unmount = registry.mount(atom);
+    const checking = registry.get(atom);
+    expect(AsyncResult.isInitial(checking) && checking.waiting).toBe(true);
+    await vi.waitFor(() => expect(h.listeners.size).toBe(1));
+    const asleep = registry.get(atom);
+    expect(AsyncResult.isInitial(asleep) && !asleep.waiting).toBe(true);
+    unmount();
+  });
+
+  it("recovers a failed view when the same attachment is opened", async () => {
+    h.failure = new Error("offline");
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, image);
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(atom))).toBe(true));
+    h.failure = null;
+    const lease = await resources.open(agentId, image);
+    expect(registry.get(atom)).toMatchObject({ _tag: "Success", value: { url: lease.url } });
+    lease.release();
+    unmount();
+  });
+
+  it("re-reads without waking the sandbox when asked not to", async () => {
+    h.failure = new Error("offline");
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, file);
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(atom))).toBe(true));
+    h.failure = null;
+    h.awake = false;
+    await resources.retry(agentId, file, { wake: false });
+    await vi.waitFor(() => expect(h.listeners.size).toBe(1));
+    expect(h.userActions).toBe(0);
+    h.awake = true;
+    for (const listener of Array.from(h.listeners)) listener();
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    expect(h.userActions).toBe(0);
+    unmount();
+  });
+
+  it("keeps an evicted URL for the holders that still use it", async () => {
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, file);
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    const lease = await resources.open(agentId, file, { wake: false });
+    expect(lease.url).toBe("mem://1");
+    await resources.retry(agentId, file, { evict: true });
+    await vi.waitFor(() =>
+      expect(registry.get(atom)).toMatchObject({ _tag: "Success", value: { url: "mem://2" } }),
+    );
+    expect(h.freed).toEqual([]);
+    vi.useFakeTimers();
+    lease.release();
+    unmount();
+    registry.dispose();
+    vi.advanceTimersByTime(60_000);
+    expect(h.freed.toSorted()).toEqual(["mem://1", "mem://2"]);
+  });
+
+  it("keeps an image attachment by its type when its name has no image extension", async () => {
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, { ...image, fileName: "shot", mimeType: "image/png" });
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    expect(h.kept.size).toBe(1);
+    expect(h.written).toEqual([{ name: "shot", mimeType: "image/png", bytes: [1, 2, 3] }]);
+    unmount();
+  });
+
   it("starts a waiting or failed view over when the user retries", async () => {
     h.awake = false;
     const { registry, resources } = setup();

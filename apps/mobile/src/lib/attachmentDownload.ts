@@ -324,7 +324,7 @@ async function keptAttachmentPaths(key: string) {
     File,
     root,
     directory: new Directory(root, digest),
-    partial: new File(root, `${digest}.part`),
+    partial: new File(root, `${digest}-${uuidv4()}.part`),
   };
 }
 

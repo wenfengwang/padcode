@@ -102,7 +102,7 @@ vi.mock("gt-react-native", async (importOriginal) => {
   return { ...gt, useMessages: () => gt.mFallback };
 });
 
-import { openAssetUrl, useRefreshAssetUrl, useAssetUrlState } from "./assets";
+import { openAssetUrl, retryAssetUrl, useRefreshAssetUrl, useAssetUrlState } from "./assets";
 
 const environmentId = EnvironmentId.make("asset-environment");
 const threadId = ThreadId.make("asset-thread");
@@ -200,7 +200,7 @@ it("reads an agent's file and a thread's attachment from Paddock, not the T3 ser
   await expect(useRefreshAssetUrl(environmentId, attachment)()).resolves.toBe(
     "file:///cache/fresh.png",
   );
-  expect(state.paddockRetry).toHaveBeenCalledWith(environmentId, attachment);
+  expect(state.paddockRetry).toHaveBeenCalledWith(environmentId, attachment, { revision: null });
   expect(state.openerOpen).toHaveBeenCalledWith(environmentId, attachment);
   await expect(openAssetUrl(environmentId, attachment)).resolves.toMatchObject({
     url: "file:///cache/fresh.png",
@@ -228,4 +228,11 @@ it("refuses an agent's file without access to the agent, but reads a thread's at
   const attachment = { ...upload, threadId, fileName: "shot.png" };
   expect(useAssetUrlState(environmentId, attachment)).toMatchObject({ _tag: "Success" });
   expect(state.paddockView).toHaveBeenCalledWith(environmentId, attachment, undefined);
+});
+
+it("asks Paddock to read a failed resource again, and leaves server URLs to their next read", () => {
+  const attachment = { ...upload, threadId, fileName: "spec.pdf" };
+  retryAssetUrl(environmentId, attachment);
+  retryAssetUrl(environmentId, resource);
+  expect(state.paddockRetry.mock.calls).toEqual([[environmentId, attachment]]);
 });

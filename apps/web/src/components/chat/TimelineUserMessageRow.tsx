@@ -51,7 +51,10 @@ import { Button, InlineButton } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { FreshSessionRow, ModelSwitchRow } from "./V2LifecycleRow";
 import { useAssetUrlRefresh, useAssetUrls, useAssetUrlState } from "../../assets/assetUrls";
-import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import {
+  isPaddockResource,
+  type PaddockResource,
+} from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { usePaddockResources } from "../../state/paddockResourceUrls";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
@@ -512,6 +515,35 @@ function UserMessageProjectedStatus({ row }: { row: Extract<TimelineRow, { kind:
   );
 }
 
+/** A sent image not shown yet: tapping loads it when it waits for a sleeping agent or failed. */
+function MessageImagePlaceholder(props: {
+  readonly name: string;
+  readonly resource: PaddockResource | null;
+  readonly className: string;
+}) {
+  const gt = useGT();
+  const { activeThreadEnvironmentId } = use(TimelineRowCtx);
+  const resources = usePaddockResources();
+  const state = useAssetUrlState(activeThreadEnvironmentId, props.resource);
+  const { resource } = props;
+  if (
+    resource === null ||
+    !(state._tag === "Failure" || (state._tag === "Loading" && state.asleep === true))
+  ) {
+    return <div className={props.className}>{props.name}</div>;
+  }
+  return (
+    <button
+      type="button"
+      className={cn(props.className, "w-full")}
+      aria-label={gt`Load ${{ label: props.name }}`}
+      onClick={() => void resources.retry(activeThreadEnvironmentId, resource)}
+    >
+      {props.name}
+    </button>
+  );
+}
+
 function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
@@ -526,12 +558,11 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       : scopeThreadRef(ctx.activeThreadEnvironmentId, row.message.senderThreadId));
   const resources = selectMessageImageResources(row.message.attachments, ctx.attachmentThreadId);
   const previewUrls = useAssetUrls(ctx.activeThreadEnvironmentId, resources);
-  const paddockResources = usePaddockResources();
-  const loadImage = (attachmentId: string) => {
-    const resource = resources.find((candidate) => candidate.attachmentId === attachmentId);
-    if (resource !== undefined && isPaddockResource(resource))
-      void paddockResources.retry(ctx.activeThreadEnvironmentId, resource);
-  };
+  const paddockImageResources = new Map(
+    resources.flatMap((resource) =>
+      isPaddockResource(resource) ? [[resource.attachmentId, resource] as const] : [],
+    ),
+  );
   const [projectPreviews] = useState(createMessageAttachmentPreviewProjector);
   const previewUrlsById = new Map(
     resources.flatMap((resource, index) => {
@@ -889,18 +920,15 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                 />
               </button>
             ) : (
-              <button
-                type="button"
+              <MessageImagePlaceholder
+                name={image.name}
+                resource={paddockImageResources.get(image.id) ?? null}
                 className={cn(
-                  "flex min-h-[72px] w-full items-center justify-center px-2 py-3 text-center text-2xs text-muted-foreground/70",
+                  "flex min-h-[72px] items-center justify-center px-2 py-3 text-center text-2xs text-muted-foreground/70",
                   loneImage && "h-48 w-64 max-w-full",
                   collage && "h-full",
                 )}
-                aria-label={gt`Load ${{ label: image.name }}`}
-                onClick={() => loadImage(image.id)}
-              >
-                {image.name}
-              </button>
+              />
             )}
             {image.previewUrl && image.source?.kind === "snap-shot" ? (
               <SnapShotAttachmentDetails

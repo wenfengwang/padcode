@@ -13,7 +13,7 @@ import { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult, type Atom } from "effect/reactivity";
 
 import {
-  isPaddockFileResource,
+  canReadPaddockResource,
   isPaddockResource,
   type PaddockResource,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
@@ -60,7 +60,7 @@ export function useAssetUrlState(
   > =
     paddockResource === null ||
     environmentId === null ||
-    !paddockReadable(paddockResource, paddockAccess.canReadFiles)
+    !canReadPaddockResource(paddockResource, paddockAccess.canReadFiles)
       ? EMPTY_ASSET_URL_ATOM
       : resources.view(environmentId, paddockResource, revision);
   const paddockResult = useAtomValue(paddockAtom);
@@ -94,9 +94,11 @@ export function useAssetUrlState(
   };
 }
 
+/** Pass the `revision` its view uses, so a failed view of a workspace file reads again too. */
 export function useAssetUrlRefresh(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
+  revision?: string | null,
 ): () => Promise<string | null> {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
@@ -109,7 +111,7 @@ export function useAssetUrlRefresh(
   return async () => {
     if (environmentId === null || resource === null) return null;
     if (isPaddockResource(resource)) {
-      void resources.retry(environmentId, resource);
+      void resources.retry(environmentId, resource, { revision: revision ?? null });
       return opener.open(environmentId, resource);
     }
     if (httpBaseUrl === null) return null;
@@ -127,7 +129,7 @@ export function useAssetUrls(
   const { canReadFiles } = useFilesystemReadAccess(environmentId);
   const paddockAccess = useAgentFilesAccess(environmentId);
   const readable = (resource: AssetResource) =>
-    isPaddockResource(resource) && paddockReadable(resource, paddockAccess.canReadFiles);
+    isPaddockResource(resource) && canReadPaddockResource(resource, paddockAccess.canReadFiles);
   const paddockUrls = useAtomValue(
     usePaddockResources().views(
       environmentId,
@@ -164,10 +166,6 @@ export function useAssetUrls(
     );
   }
   return urls;
-}
-
-function paddockReadable(resource: PaddockResource, canReadAgentFiles: boolean): boolean {
-  return canReadAgentFiles || !isPaddockFileResource(resource);
 }
 
 function isFileResource(resource: AssetResource): boolean {

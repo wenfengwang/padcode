@@ -51,6 +51,14 @@ export function isPaddockResource(resource: AssetResource): resource is PaddockR
   );
 }
 
+/** An attachment is read through the session that shows it; a sandbox file needs its agent. */
+export function canReadPaddockResource(
+  resource: PaddockResource,
+  canReadAgentFiles: boolean,
+): boolean {
+  return canReadAgentFiles || !isPaddockFileResource(resource);
+}
+
 const toolImageUrls = new WeakMap<
   OrchestrationV2TurnItem,
   ReadonlyArray<{ readonly index: number; readonly url: string }>
@@ -75,6 +83,8 @@ export class PaddockResourceError extends Schema.TaggedError<PaddockResourceErro
   "PaddockResourceError",
   { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
+
+export const isPaddockResourceError = Schema.is(PaddockResourceError);
 
 export interface PaddockResourceUrl {
   readonly url: string;
@@ -145,9 +155,11 @@ type ResourceRef =
 interface ReadSpec {
   readonly environmentId: EnvironmentId;
   readonly ref: ResourceRef;
+  readonly mimeType?: string | undefined;
 }
 
 type EntryState =
+  | { readonly _tag: "checking" }
   | { readonly _tag: "waiting" }
   | { readonly _tag: "reading" }
   | { readonly _tag: "ready"; readonly file: PaddockStoredFile; readonly readAt: number }
@@ -162,6 +174,8 @@ interface Entry {
   readonly listeners: Set<() => void>;
   stop: (() => void) | null;
   freeTimer: ReturnType<typeof setTimeout> | null;
+  readonly retired: PaddockStoredFile[];
+  wake: boolean;
 }
 
 class StoppedError extends Schema.TaggedError<StoppedError>()("StoppedError", {}) {}
@@ -172,13 +186,13 @@ function extensionMimeType(name: string): string {
   return dot <= 0 ? "" : (hostPreviewMimeTypeFromExtension(name.slice(dot)) ?? "");
 }
 
-function refFile(ref: ResourceRef): PaddockResourceFile {
+function specFile({ ref, mimeType }: ReadSpec): PaddockResourceFile {
   const name = ref.kind === "attachment" ? ref.name : ref.path.slice(ref.path.lastIndexOf("/") + 1);
-  return { name, mimeType: extensionMimeType(name) };
+  return { name, mimeType: extensionMimeType(name) || mimeType || "" };
 }
 
-const isKeptImage = (ref: ResourceRef) =>
-  ref.kind === "attachment" && refFile(ref).mimeType.startsWith("image/");
+const isKeptImage = (spec: ReadSpec) =>
+  spec.ref.kind === "attachment" && specFile(spec).mimeType.startsWith("image/");
 
 /**
  * Paddock resources as URLs for one client. A view waits for the sandbox and never wakes it; a kept
@@ -208,15 +222,20 @@ export function createPaddockResourceUrls(options: {
     return agentSandboxPath(agentFolderPath(cwd), resource.path);
   };
 
-  const resourceRef = (environmentId: EnvironmentId, resource: PaddockResource): ResourceRef =>
+  const readSpec = (environmentId: EnvironmentId, resource: PaddockResource): ReadSpec =>
     resource._tag === "attachment"
       ? {
-          kind: "attachment",
-          sessionId: paddockSessionIdOf(resource.threadId),
-          messageId: paddockAttachmentMessageId(resource.attachmentId),
-          name: resource.fileName ?? "",
+          environmentId,
+          ref: {
+            kind: "attachment",
+            sessionId: paddockSessionIdOf(resource.threadId),
+            messageId: paddockAttachmentMessageId(resource.attachmentId),
+            name: resource.fileName ?? "",
+          },
+          mimeType: resource.mimeType,
         }
-      : { kind: "file", path: filePath(environmentId, resource) };
+      : { environmentId, ref: { kind: "file", path: filePath(environmentId, resource) } };
+  const specs = new Map<string, ReadSpec>();
 
   const sharedKey = (spec: ReadSpec, revision: string | null) =>
     JSON.stringify(
@@ -290,24 +309,34 @@ export function createPaddockResourceUrls(options: {
     );
   };
 
-  const load = async (entry: Entry, wake: boolean) => {
+  const wakeIfAsked = (entry: Entry) => {
+    if (!entry.wake) return false;
+    entry.wake = false;
+    gate.userAction(entry.spec.environmentId);
+    return true;
+  };
+
+  const load = async (entry: Entry) => {
     const generation = ++entry.generation;
     const current = () => entry.generation === generation && entries.get(entry.key) === entry;
     const { spec } = entry;
-    const keep = isKeptImage(spec.ref);
+    const keep = isKeptImage(spec);
+    if (entry.state._tag !== "checking") setState(entry, { _tag: "checking" });
     try {
       if (spec.ref.kind === "attachment") {
         const kept = await store.kept(entry.key);
         if (kept !== null) {
-          if (current()) setState(entry, { _tag: "ready", file: kept, readAt: Date.now() });
-          else kept.free();
+          if (!current()) return kept.free();
+          entry.wake = false;
+          setState(entry, { _tag: "ready", file: kept, readAt: Date.now() });
           return;
         }
       }
       if (!current()) return;
-      if (wake) gate.userAction(spec.environmentId);
-      else {
+      if (!wakeIfAsked(entry) && !(await gate.isAwake(spec.environmentId).catch(() => false))) {
+        if (!current()) return;
         setState(entry, { _tag: "waiting" });
+        wakeIfAsked(entry);
         await untilAwake(entry);
       }
       if (!current()) return;
@@ -316,8 +345,8 @@ export function createPaddockResourceUrls(options: {
       setState(entry, { _tag: "reading" });
       const chunks = readChunks(spec, reading.signal);
       const file = keep
-        ? await store.keep(entry.key, refFile(spec.ref), chunks)
-        : await store.write(refFile(spec.ref), chunks);
+        ? await store.keep(entry.key, specFile(spec), chunks)
+        : await store.write(specFile(spec), chunks);
       entry.stop = null;
       if (current()) setState(entry, { _tag: "ready", file, readAt: Date.now() });
       else file.free();
@@ -340,26 +369,30 @@ export function createPaddockResourceUrls(options: {
     entry.stop?.();
     entry.stop = null;
     if (entry.state._tag === "ready") entry.state.file.free();
+    for (const file of entry.retired.splice(0)) file.free();
   };
 
   const acquire = (key: string, spec: ReadSpec, wake: boolean): Entry => {
     let entry = entries.get(key);
-    if (entry === undefined || entry.state._tag === "failed") {
-      if (entry !== undefined) drop(entry);
+    if (entry === undefined) {
       entry = {
         key,
         spec,
-        state: { _tag: "waiting" },
+        state: { _tag: "checking" },
         holders: 0,
         generation: 0,
         listeners: new Set(),
         stop: null,
         freeTimer: null,
+        retired: [],
+        wake,
       };
       entries.set(key, entry);
-      void load(entry, wake);
-    } else if (wake && entry.state._tag === "waiting") {
-      gate.userAction(spec.environmentId);
+      void load(entry);
+    } else if (entry.state._tag !== "ready") {
+      entry.wake ||= wake;
+      if (entry.state._tag === "failed") void load(entry);
+      else if (entry.state._tag === "waiting") wakeIfAsked(entry);
     }
     if (entry.freeTimer !== null) {
       clearTimeout(entry.freeTimer);
@@ -388,6 +421,7 @@ export function createPaddockResourceUrls(options: {
     switch (entry.state._tag) {
       case "waiting":
         return AsyncResult.initial(false);
+      case "checking":
       case "reading":
         return AsyncResult.initial(true);
       case "ready":
@@ -400,7 +434,7 @@ export function createPaddockResourceUrls(options: {
   const viewFamily = Atom.family((key: string) => {
     const [environmentId, ref] = JSON.parse(key) as [EnvironmentId, ResourceRef, string | null];
     return Atom.make((get): AsyncResult.AsyncResult<PaddockResourceUrl, PaddockResourceError> => {
-      const entry = acquire(key, { environmentId, ref }, false);
+      const entry = acquire(key, specs.get(key) ?? { environmentId, ref }, false);
       const sync = () => get.setSelf(viewResult(entry));
       entry.listeners.add(sync);
       get.addFinalizer(() => {
@@ -417,8 +451,10 @@ export function createPaddockResourceUrls(options: {
     resource: PaddockResource,
     revision?: string | null,
   ) => {
-    const spec = { environmentId, ref: resourceRef(environmentId, resource) };
-    return viewFamily(sharedKey(spec, revision ?? null));
+    const spec = readSpec(environmentId, resource);
+    const key = sharedKey(spec, revision ?? null);
+    specs.set(key, spec);
+    return viewFamily(key);
   };
 
   const viewsFamily = Atom.family((key: string) =>
@@ -434,9 +470,12 @@ export function createPaddockResourceUrls(options: {
   const views = (environmentId: EnvironmentId, resources: ReadonlyArray<PaddockResource>) =>
     viewsFamily(
       JSON.stringify(
-        resources.map((resource) =>
-          sharedKey({ environmentId, ref: resourceRef(environmentId, resource) }, null),
-        ),
+        resources.map((resource) => {
+          const spec = readSpec(environmentId, resource);
+          const key = sharedKey(spec, null);
+          specs.set(key, spec);
+          return key;
+        }),
       ),
     );
 
@@ -450,7 +489,7 @@ export function createPaddockResourceUrls(options: {
     request: { readonly signal?: AbortSignal; readonly wake?: boolean } = {},
   ): Promise<PaddockResourceLease> => {
     const wake = request.wake ?? true;
-    const spec = { environmentId, ref: resourceRef(environmentId, resource) };
+    const spec = readSpec(environmentId, resource);
     const key =
       wake && spec.ref.kind === "file"
         ? JSON.stringify(["lease", (leaseCount += 1)])
@@ -498,22 +537,34 @@ export function createPaddockResourceUrls(options: {
     });
   };
 
-  /** The user asks again: a failed or waiting read starts over, and `evict` drops a kept copy. */
+  /**
+   * Reads again: a failed read starts over, and `evict` also replaces a ready one (its old URL
+   * stays valid for its holders). With `wake` (the default) this is the user's action.
+   */
   const retry = async (
     environmentId: EnvironmentId,
     resource: PaddockResource,
-    request: { readonly revision?: string | null; readonly evict?: boolean } = {},
+    request: {
+      readonly revision?: string | null;
+      readonly evict?: boolean;
+      readonly wake?: boolean;
+    } = {},
   ) => {
-    gate.userAction(environmentId);
-    const spec = { environmentId, ref: resourceRef(environmentId, resource) };
-    const key = sharedKey(spec, request.revision ?? null);
+    const wake = request.wake ?? true;
+    const key = sharedKey(readSpec(environmentId, resource), request.revision ?? null);
     if (request.evict) await store.forget(key);
     const entry = entries.get(key);
     if (entry === undefined) return;
-    if (entry.state._tag === "failed" || (request.evict && entry.state._tag === "ready")) {
-      if (entry.state._tag === "ready") entry.state.file.free();
-      void load(entry, true);
+    if (entry.state._tag === "ready") {
+      if (!request.evict) return;
+      entry.retired.push(entry.state.file);
+      entry.wake = wake;
+      void load(entry);
+      return;
     }
+    entry.wake ||= wake;
+    if (entry.state._tag === "failed") void load(entry);
+    else if (entry.state._tag === "waiting") wakeIfAsked(entry);
   };
 
   return { filePath, view, views, open, retry };

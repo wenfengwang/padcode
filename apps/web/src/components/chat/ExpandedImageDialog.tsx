@@ -38,7 +38,7 @@ import { expandedImageKey } from "./ExpandedImagePreview";
 import { registerThreadOverlay } from "./threadOverlayRetention";
 import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
 import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
-import { useSandboxUserAction } from "~/state/sandboxActivity";
+import { usePaddockResourceRead } from "~/state/paddockResourceUrls";
 import { mediaMimeType, mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -70,26 +70,40 @@ function itemMimeType(item: ExpandedImageItem): string | undefined {
 
 function ExpandedVideo({ item }: { readonly item: ExpandedImageItem }) {
   const asset = item.actionsSource?.asset;
-  useSandboxUserAction(asset && isPaddockResource(asset.resource) ? [asset.environmentId] : []);
-  const assetUrl = useAssetUrlState(asset?.environmentId ?? null, asset?.resource ?? null);
-  const refreshAssetUrl = useAssetUrlRefresh(asset?.environmentId ?? null, asset?.resource ?? null);
-  const src = asset
-    ? assetUrl._tag === "Success"
-      ? assetUrl.url + (item.srcFragment ?? "")
-      : null
-    : item.src;
+  const paddockResource = asset && isPaddockResource(asset.resource) ? asset.resource : null;
+  const serverAsset = paddockResource === null ? asset : undefined;
+  const assetUrl = useAssetUrlState(
+    serverAsset?.environmentId ?? null,
+    serverAsset?.resource ?? null,
+  );
+  const refreshAssetUrl = useAssetUrlRefresh(
+    serverAsset?.environmentId ?? null,
+    serverAsset?.resource ?? null,
+  );
+  const paddockRead = usePaddockResourceRead(
+    paddockResource === null ? null : (asset?.environmentId ?? null),
+    paddockResource,
+  );
+  const assetSrc =
+    paddockResource !== null ? paddockRead.url : assetUrl._tag === "Success" ? assetUrl.url : null;
+  const src = asset ? (assetSrc === null ? null : assetSrc + (item.srcFragment ?? "")) : item.src;
+  const sourceFailed = paddockResource !== null ? paddockRead.failed : assetUrl._tag === "Failure";
+  const retry = async () => {
+    if (paddockResource !== null) paddockRead.retry();
+    else await refreshAssetUrl();
+  };
   return (
     <MediaVideoPlayer
       src={src}
       label={item.name}
-      sourceFailed={assetUrl._tag === "Failure"}
+      sourceFailed={sourceFailed}
       originalUrl={item.originalUrl}
       preload="metadata"
       autoPlay={item.autoPlay ?? true}
       className="block max-h-[var(--media-height)] max-w-[var(--media-width)] text-center"
       videoClassName="aspect-auto max-h-[var(--media-height)] w-auto max-w-[var(--media-width)] rounded-lg border border-border/70 shadow-2xl"
       stateClassName={EXPANDED_MEDIA_STATE_CLASS_NAME}
-      onRetry={asset ? refreshAssetUrl : undefined}
+      onRetry={asset ? retry : undefined}
     />
   );
 }
@@ -136,21 +150,20 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
     previewItem && previewItem.type !== "video" && previewItem.actionsSource?.asset
       ? previewItem.actionsSource.asset
       : null;
-  const paddockAsset =
-    previewAsset && isPaddockResource(previewAsset.resource) ? previewAsset : null;
-  useSandboxUserAction(paddockAsset ? [paddockAsset.environmentId] : []);
-  const paddockImage = useAssetUrlState(
-    paddockAsset?.environmentId ?? null,
-    paddockAsset?.resource ?? null,
+  const paddockResource =
+    previewAsset && isPaddockResource(previewAsset.resource) ? previewAsset.resource : null;
+  const paddockImage = usePaddockResourceRead(
+    paddockResource === null ? null : (previewAsset?.environmentId ?? null),
+    paddockResource,
   );
+  const paddockImageLoading =
+    paddockResource !== null && paddockImage.url === null && !paddockImage.failed;
   const shownItem =
-    previewItem && paddockAsset
+    previewItem && paddockResource
       ? {
           ...previewItem,
           src:
-            paddockImage._tag === "Success"
-              ? paddockImage.url + (previewItem.srcFragment ?? "")
-              : null,
+            paddockImage.url === null ? null : paddockImage.url + (previewItem.srcFragment ?? ""),
         }
       : previewItem;
   const item =
@@ -331,7 +344,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                   className="h-[min(var(--media-height),40rem)] w-[min(var(--media-width),42rem)] transition-opacity duration-140 ease-out starting:opacity-0 rounded-lg border border-border/70 bg-background p-4 text-xs leading-5 shadow-2xl motion-reduce:transition-none"
                 />
               ) : null
-            ) : paddockAsset && paddockImage._tag === "Loading" ? (
+            ) : paddockImageLoading ? (
               <div className="size-12" />
             ) : item.src === null || failedImageSrc === item.src ? (
               <ExpandedMediaFailure>

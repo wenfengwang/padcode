@@ -62,7 +62,11 @@ vi.mock(import("~/state/paddockClient"), async (original) => ({
   ...(await original()),
   readPaddockClient: () =>
     ({
-      agent: () => ({ get: async () => ({ sandbox: { state: "awake" } }) }),
+      agent: (agentId: string) => ({
+        get: async () => ({
+          sandbox: { state: agentId === "agt_asleep" ? "sleeping" : "awake" },
+        }),
+      }),
       session: readerOf(reads),
     }) as never,
 }));
@@ -178,11 +182,13 @@ function renderSession({
   threadId = "ses_media",
   onImageExpand = () => {},
   guest,
+  environmentId = ENVIRONMENT_ID,
 }: {
   readonly timelineEntries?: TimelineProps["timelineEntries"];
   readonly threadId?: string;
   readonly onImageExpand?: TimelineProps["onImageExpand"];
   readonly guest?: ReturnType<typeof createGuestResourceUrls>;
+  readonly environmentId?: EnvironmentId;
 } = {}) {
   const container = document.createElement("div");
   container.style.cssText = "height: 1200px; width: 900px; display: flex; flex-direction: column;";
@@ -194,7 +200,7 @@ function renderSession({
       latestRun={null}
       turnDiffSummaries={[]}
       runs={[]}
-      routeThreadKey={guest ? `guest-${threadId}` : `${ENVIRONMENT_ID}:${threadId}`}
+      routeThreadKey={guest ? `guest-${threadId}` : `${environmentId}:${threadId}`}
       {...(guest ? { attachmentThreadId: ThreadId.make(threadId) } : {})}
       onOpenThread={() => {}}
       onForkFromRun={async () => {}}
@@ -202,7 +208,7 @@ function renderSession({
       onRevertToTurnCount={() => {}}
       isRevertingCheckpoint={false}
       onImageExpand={onImageExpand}
-      activeThreadEnvironmentId={ENVIRONMENT_ID}
+      activeThreadEnvironmentId={environmentId}
       markdownCwd={undefined}
       resolvedTheme="light"
       timestampFormat="locale"
@@ -261,6 +267,26 @@ it("shows an image the user sent, read by its own row from the session's input",
   });
   expect(await bytesOf(image.src)).toEqual(Array.from(BYTES["shot.png"]));
   expect(reads).toEqual([{ sessionId: "ses_media", messageId: "msg_shot", name: "shot.png" }]);
+});
+
+it("offers to load an image while its agent sleeps, and reads it only when asked", async () => {
+  reads.length = 0;
+  const [input] = items;
+  const sent = { ...input, id: "msg_asleep", attachments: [attachment("shot.png", "image/png")] };
+  await using screen = await renderSession({
+    timelineEntries: sessionEntries([sent as Item]),
+    environmentId: EnvironmentId.make("agt_asleep"),
+  });
+  const load = screen.getByRole("button", { name: "Load shot.png" });
+  await expect.element(load).toBeVisible();
+  expect(reads).toEqual([]);
+  await load.click();
+  await vi.waitFor(() =>
+    expect(screen.container.querySelector('img[alt="shot.png"]')?.getAttribute("src")).toMatch(
+      /^blob:/,
+    ),
+  );
+  expect(reads).toEqual([{ sessionId: "ses_media", messageId: "msg_asleep", name: "shot.png" }]);
 });
 
 it("reads a guest's images through the guest's own client", async () => {

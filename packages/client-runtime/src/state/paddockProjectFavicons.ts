@@ -170,6 +170,8 @@ export function createPaddockProjectFavicons(options: {
     if (AsyncResult.isSuccess(found) && found.value !== null) {
       void resourceUrls.retry(target.environmentId, fileResource(target, found.value), {
         revision: found.value.revision,
+        evict: true,
+        wake: false,
       });
     }
     options.registry.refresh(lookup);

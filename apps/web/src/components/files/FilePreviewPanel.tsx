@@ -286,7 +286,7 @@ export function WorkspaceBrowserPreview(props: {
   // Each workspace mutation or manual refresh re-mints the URL: a file outside the workspace is
   // signed by its inode, which an atomic replace changes.
   const assetUrl = useAssetUrlState(props.environmentId, resource, assetRevision);
-  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource);
+  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource, assetRevision);
   // Servers that report the file's revision let an unchanged page stay loaded; older ones only
   // offer the workspace mutation, which changes after every command.
   const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
@@ -431,7 +431,11 @@ function WorkspaceVideoPreview(props: {
     resource,
     props.workspaceMutationId ?? undefined,
   );
-  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource);
+  const refreshAssetUrl = useAssetUrlRefresh(
+    props.environmentId,
+    resource,
+    props.workspaceMutationId ?? undefined,
+  );
   // Servers that report the file's revision let an unchanged file stay loaded; older ones
   // only offer the workspace mutation, which changes after every command. The revision also
   // goes in the URL, since two mints in the same millisecond sign identical URLs.
@@ -493,7 +497,11 @@ function WorkspaceAudioPreview(props: {
     resource,
     props.workspaceMutationId ?? undefined,
   );
-  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource);
+  const refreshAssetUrl = useAssetUrlRefresh(
+    props.environmentId,
+    resource,
+    props.workspaceMutationId ?? undefined,
+  );
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
   const revision = fileRevision ?? props.workspaceMutationId;
@@ -2137,7 +2145,7 @@ export function WorkspaceLargeTextPreview(props: {
   // Each workspace mutation or manual refresh re-mints the file's URL and its embedded images' URLs.
   const assetRevision = withRefreshRevision(props.workspaceMutationId, props.refreshRevision ?? 0);
   const assetUrl = useAssetUrlState(props.environmentId, resource, assetRevision);
-  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource);
+  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource, assetRevision);
   const contentRevision = JSON.stringify([
     props.environmentId,
     resource,

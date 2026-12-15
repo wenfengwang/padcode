@@ -10,7 +10,7 @@ import {
 } from "@t3tools/client-runtime/state/assets";
 import { createPaddockProjectFavicons } from "@t3tools/client-runtime/state/paddock-project-favicons";
 import {
-  isPaddockFileResource,
+  canReadPaddockResource,
   isPaddockResource,
   type PaddockResource,
   type PaddockResourceError,
@@ -56,16 +56,12 @@ const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createU
 
 const NEVER_EXPIRES = Number.MAX_SAFE_INTEGER;
 
-function paddockReadable(resource: PaddockResource, canReadAgentFiles: boolean): boolean {
-  return canReadAgentFiles || !isPaddockFileResource(resource);
-}
-
 function paddockAssetUrlState(
   access: AgentAccess,
   resource: PaddockResource,
   result: AsyncResult.AsyncResult<PaddockResourceUrl, PaddockResourceError>,
 ): AssetUrlState {
-  if (!paddockReadable(resource, access.canReadFiles)) {
+  if (!canReadPaddockResource(resource, access.canReadFiles)) {
     if (access.isPending) return { _tag: "Loading" };
     return {
       _tag: "Failure",
@@ -92,7 +88,7 @@ export function useAssetUrlState(
   const paddockResult = useAtomValue(
     paddockResource === null ||
       environmentId === null ||
-      !paddockReadable(paddockResource, paddockAccess.canReadFiles)
+      !canReadPaddockResource(paddockResource, paddockAccess.canReadFiles)
       ? EMPTY_ASSET_URL_ATOM
       : paddockResourceUrls.view(environmentId, paddockResource, revision),
   );
@@ -147,6 +143,7 @@ export function useAssetUrl(
 export function useRefreshAssetUrl(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
+  revision?: string | null,
 ): () => Promise<string | null> {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
@@ -160,8 +157,10 @@ export function useRefreshAssetUrl(
   return async () => {
     if (environmentId === null || resource === null) return null;
     if (paddockResource !== null) {
-      if (!paddockReadable(paddockResource, canReadAgent)) return null;
-      void paddockResourceUrls.retry(environmentId, paddockResource);
+      if (!canReadPaddockResource(paddockResource, canReadAgent)) return null;
+      void paddockResourceUrls.retry(environmentId, paddockResource, {
+        revision: revision ?? null,
+      });
       return opener.open(environmentId, paddockResource);
     }
     if (httpBaseUrl === null) return null;
@@ -171,6 +170,11 @@ export function useRefreshAssetUrl(
     );
     return state._tag === "Success" ? state.url : null;
   };
+}
+
+/** The user asks for a resource again; a server URL is minted afresh on its next read anyway. */
+export function retryAssetUrl(environmentId: EnvironmentId, resource: AssetResource): void {
+  if (isPaddockResource(resource)) void paddockResourceUrls.retry(environmentId, resource);
 }
 
 /** A URL its holder must `release` once done with it; a server URL holds nothing. */
@@ -213,7 +217,7 @@ export async function openAssetUrl(
   signal?: AbortSignal,
 ): Promise<AssetUrlLease | null> {
   if (isPaddockResource(resource)) {
-    if (!paddockReadable(resource, readAgentAccess(environmentId).canReadFiles)) return null;
+    if (!canReadPaddockResource(resource, readAgentAccess(environmentId).canReadFiles)) return null;
     return paddockResourceUrls.open(environmentId, resource, signal ? { signal } : {});
   }
   const url = await serverAssetUrl(environmentId, resource, signal);
@@ -303,7 +307,8 @@ export function useFreshAssetUrl(
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
   const atom: Atom.Atom<AsyncResult.AsyncResult<AuthorizedAssetUrl, Error>> =
     paddockResource !== null
-      ? environmentId === null || !paddockReadable(paddockResource, paddockAccess.canReadFiles)
+      ? environmentId === null ||
+        !canReadPaddockResource(paddockResource, paddockAccess.canReadFiles)
         ? noFreshAssetUrl
         : paddockFreshAssetUrlFamily(
             paddockResourceUrls.view(environmentId, paddockResource, String(revision)),

@@ -298,12 +298,7 @@ import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resourc
 import { paddockResourceUrls } from "../../state/paddockResourceUrls";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { usePreparedConnection } from "../../state/session";
-import {
-  readAgentAccess,
-  readAgentFileMetadata,
-  searchAgentEntries,
-  useAgentAccess,
-} from "../../state/agentFiles";
+import { readAgentAccess, readAgentFileMetadata, searchAgentEntries } from "../../state/agentFiles";
 import { environmentProjects } from "../../state/projects";
 import {
   agentWorkingDirectories,
@@ -668,10 +663,11 @@ function MessageAttachmentImage(props: {
   const uri = asset._tag === "Success" ? asset.url : null;
   const headers = useEnvironmentRequestHeaders(props.environmentId, uri);
   const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource);
-  const reload = (evict: boolean) => {
-    if (isPaddockResource(resource))
-      void paddockResourceUrls.retry(props.environmentId, resource, { evict });
-    else void refreshAssetUrl();
+  const reload = (afterLoadError: boolean) => {
+    if (!isPaddockResource(resource)) void refreshAssetUrl();
+    else if (afterLoadError)
+      void paddockResourceUrls.retry(props.environmentId, resource, { evict: true, wake: false });
+    else void paddockResourceUrls.retry(props.environmentId, resource);
   };
   const retriedImage = useRef(false);
   const { handoff } = props;
@@ -777,7 +773,6 @@ function MessageAttachmentFile(props: {
   const navigation = useNavigation();
   const { selectedThread } = useThreadSelection();
   const threadId = use(FeedThreadIdContext);
-  const agentAccess = useAgentAccess(threadId === null ? null : props.environmentId);
   const createAssetUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
     refresh: true,
     reportFailure: false,
@@ -801,7 +796,7 @@ function MessageAttachmentFile(props: {
   const httpBaseUrl = Option.isSome(preparedConnection)
     ? preparedConnection.value.httpBaseUrl
     : null;
-  const reachable = threadId === null ? httpBaseUrl !== null : agentAccess.canReadFiles;
+  const reachable = threadId !== null || httpBaseUrl !== null;
   const openingRef = useRef<AbortController | null>(null);
   const [opening, setOpening] = useState(false);
 
