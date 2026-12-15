@@ -305,7 +305,7 @@ it("previews an SVG file the user sent from the session's input", async () => {
     label: "logo.svg",
     attachmentId: "draft-logo",
     name: "logo.svg",
-    mimeType: "application/octet-stream",
+    mimeType: "image/svg+xml",
     sizeBytes: BYTES["logo.svg"].length,
   };
   const [input] = items as unknown as Array<{ message: Record<string, unknown> }>;
@@ -320,14 +320,15 @@ it("previews an SVG file the user sent from the session's input", async () => {
         context: { version: 1, records: [record] },
       },
     },
-    attachments: [attachment("logo.svg", "application/octet-stream")],
+    attachments: [attachment("logo.svg", "image/svg+xml")],
   };
   await using screen = await renderSession({
     timelineEntries: sessionEntries([svgInput as unknown as Item]),
   });
-  await vi.waitFor(() =>
-    expect(screen.container.querySelector('img[src^="blob:"]')).not.toBeNull(),
-  );
+  const chip = screen.getByRole("button", { name: /^File attachment, logo\.svg/ });
+  await expect.element(chip).toBeVisible();
+  await vi.waitFor(() => expect(chip.element().querySelector('img[src^="blob:"]')).not.toBeNull());
+  expect(screen.container.textContent).not.toContain("This context is no longer available.");
   expect(reads).toEqual([{ sessionId: "ses_media", messageId: "msg_svg", name: "logo.svg" }]);
 });
 

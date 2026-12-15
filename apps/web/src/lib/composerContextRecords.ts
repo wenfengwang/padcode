@@ -11,6 +11,7 @@ import {
 import type {
   ChatFileAttachment,
   ChatImageAttachment,
+  ComposerContextClipboardFragment,
   ComposerContextId,
   ComposerContextRecord,
   EnvironmentContextRecord,
@@ -18,7 +19,6 @@ import type {
   FileContextRecord,
   ImageContextRecord,
   KnownComposerContextRecord,
-  MessageId,
   OrchestrationMessageContext,
   PreviewAnnotationContextRecord,
   PreviewAnnotationPayload,
@@ -660,9 +660,7 @@ export interface ResolvedUserMessageContext {
 export function selectedMessageContextFragment(input: {
   readonly markdown: string;
   readonly records: ReadonlyArray<ComposerContextRecord>;
-  readonly environmentId: EnvironmentId;
-  readonly threadId?: ThreadId;
-  readonly messageId: MessageId;
+  readonly source: ComposerContextClipboardFragment["source"];
 }): string | null {
   const selectedIds = new Set(
     collectComposerContextReferences(input.markdown).map((occurrence) => occurrence.contextId),
@@ -675,15 +673,7 @@ export function selectedMessageContextFragment(input: {
   }
   const records = input.records.filter((record) => retainedIds.has(record.contextId));
   if (records.length === 0) return null;
-  return encodeComposerContextFragment({
-    version: 1,
-    source: {
-      environmentId: input.environmentId,
-      ...(input.threadId ? { threadId: input.threadId } : {}),
-      messageId: input.messageId,
-    },
-    records,
-  });
+  return encodeComposerContextFragment({ version: 1, source: input.source, records });
 }
 
 export function resolveUserMessageContext(message: {

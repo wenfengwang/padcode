@@ -599,9 +599,11 @@ describe("selectedMessageContextFragment", () => {
   });
   const input = {
     records: [terminal, review],
-    environmentId: EnvironmentId.make("env"),
-    threadId: ThreadId.make("t"),
-    messageId: MessageId.make("msg-1"),
+    source: {
+      environmentId: EnvironmentId.make("env"),
+      threadId: ThreadId.make("t"),
+      messageId: MessageId.make("msg-1"),
+    },
   };
 
   it("carries only records for chips inside the selection", () => {

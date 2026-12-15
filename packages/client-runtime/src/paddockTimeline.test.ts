@@ -1079,6 +1079,38 @@ describe("search results and attachment sources", () => {
       ],
     });
   });
+
+  it("keeps images a provider cannot read as files, as the composer staged them", () => {
+    const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
+    const attachment = (name: string, mediaType: string) => ({
+      name,
+      path: `/tmp/${name}`,
+      mediaType,
+      size: 5,
+      sha256: "0",
+      delivery: "native",
+    });
+    const input = {
+      ...(sent as Extract<Item, { kind: "input" }>),
+      id: "msg_m",
+      attachments: [
+        attachment("shot.PNG", "IMAGE/PNG"),
+        attachment("logo.svg", "image/svg+xml"),
+        attachment("raw.dng", "image/x-adobe-dng"),
+      ],
+    } as Item;
+    const [row] = paddockVisibleTurnItems({
+      ...inputOf({ ...recordedClaudeSession, turns: [] }),
+      nodes: [{ kind: "item", item: input }],
+    });
+    expect(row!.item).toMatchObject({
+      attachments: [
+        { type: "image", name: "shot.PNG" },
+        { type: "file", name: "logo.svg", mimeType: "image/svg+xml" },
+        { type: "file", name: "raw.dng", mimeType: "image/x-adobe-dng" },
+      ],
+    });
+  });
 });
 
 describe("Paddock message metadata", () => {

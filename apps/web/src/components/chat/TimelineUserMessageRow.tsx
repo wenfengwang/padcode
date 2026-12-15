@@ -690,16 +690,17 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       })
     : [];
   const copyRecords = mediaOnly ? mediaCopyRecords : resolvedContext.records;
+  const clipboardSource = {
+    environmentId: ctx.activeThreadEnvironmentId,
+    ...(ctx.threadRef ? { threadId: ctx.threadRef.threadId } : {}),
+    messageId: row.message.id,
+  };
   const contextClipboardFragment =
     copyRecords.length === 0
       ? null
       : encodeComposerContextFragment({
           version: 1,
-          source: {
-            environmentId: ctx.activeThreadEnvironmentId,
-            ...(ctx.threadRef ? { threadId: ctx.threadRef.threadId } : {}),
-            messageId: row.message.id,
-          },
+          source: clipboardSource,
           records: copyRecords,
         });
   const copyText =
@@ -713,11 +714,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       throw new Error(gt`Snapshot is no longer available.`);
     const fragment = encodeComposerContextFragment({
       version: 1,
-      source: {
-        environmentId: ctx.activeThreadEnvironmentId,
-        ...(ctx.threadRef ? { threadId: ctx.threadRef.threadId } : {}),
-        messageId: row.message.id,
-      },
+      source: clipboardSource,
       records: [{ ...record, ...(image.source ? { source: image.source } : {}) }],
     });
     if (!fragment) throw new Error(gt`The snapshot is too large to copy.`);
@@ -745,9 +742,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     const fragment = selectedMessageContextFragment({
       markdown: copiedMarkdown.join("\n"),
       records: resolvedContext.records,
-      environmentId: ctx.activeThreadEnvironmentId,
-      ...(ctx.threadRef ? { threadId: ctx.threadRef.threadId } : {}),
-      messageId: row.message.id,
+      source: clipboardSource,
     });
     if (!fragment) return;
     // Claim the copy: without preventDefault the browser default overwrites the
