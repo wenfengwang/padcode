@@ -82,7 +82,7 @@ import {
   draftSessionHarness,
 } from "@t3tools/client-runtime/paddock-session-config";
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
-import { prepareNewTaskCheckout, releaseNewTaskCheckout } from "../../state/newTaskCheckout";
+import { prepareNewTaskCheckout, settleFailedNewTask } from "../../state/newTaskCheckout";
 import { readPaddockClient } from "../../state/paddockClient";
 import {
   paddockAttachmentProblem,
@@ -748,19 +748,26 @@ export function NewTaskDraftScreen(props: {
           },
         }),
     );
-    if (AsyncResult.isFailure(created)) {
-      await releaseNewTaskCheckout(message.environmentId, checkout.value, message.messageId);
-      flow.setSubmitting(false);
-      const error = squashAtomCommandFailure(created);
-      Dialog.alert(gt`Could not start the thread`, errorDisplayMessage(error, m) ?? gt`Try again.`);
+    const failure = AsyncResult.isFailure(created) ? squashAtomCommandFailure(created) : null;
+    const sessionId = AsyncResult.isSuccess(created)
+      ? created.value.session.id
+      : await settleFailedNewTask(
+          message.environmentId,
+          checkout.value,
+          message.messageId,
+          failure,
+        );
+    flow.setSubmitting(false);
+    if (sessionId === null) {
+      Dialog.alert(
+        gt`Could not start the thread`,
+        errorDisplayMessage(failure, m) ?? gt`Try again.`,
+      );
       return null;
     }
-    flow.setSubmitting(false);
     promptInputRef.current?.blur();
     navigation.dispatch(
-      CommonActions.setParams(
-        submittedThreadParams(String(message.environmentId), created.value.session.id),
-      ),
+      CommonActions.setParams(submittedThreadParams(String(message.environmentId), sessionId)),
     );
     // The composer has moved to the new thread; a pick still converting
     // would otherwise resurrect this draft.
@@ -771,7 +778,9 @@ export function NewTaskDraftScreen(props: {
       clearWorkspaceSelection: true,
     });
     scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
-    return MessageId.make(created.value.messageId ?? message.messageId);
+    return MessageId.make(
+      (AsyncResult.isSuccess(created) ? created.value.messageId : null) ?? message.messageId,
+    );
   }
 
   // Keep the current surface until the local draft selection is ready. Publishing
