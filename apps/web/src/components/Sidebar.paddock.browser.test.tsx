@@ -1,4 +1,4 @@
-import type { Session } from "@paddockai/client";
+import type { Session, SessionsFollow } from "@paddockai/client";
 import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
@@ -47,20 +47,52 @@ const paddock = vi.hoisted(() => {
       lastActivityAt: "2026-12-09T11:00:00.000Z",
     },
   });
+  const firstPage = [
+    session("ses_alpha", { title: "Alpha thread" }),
+    session("ses_bravo", {
+      title: "Bravo thread",
+      pinned: "2026-12-09T10:30:00.000Z",
+      pinOrder: "a0",
+    }),
+    session("ses_charlie", { title: "Charlie thread", archived: "true" }),
+  ];
+  const secondPage = [session("ses_delta", { title: "Delta thread" })];
+  // What each next-page read does: fail, read the second (last) page, or read it once released.
+  const pages: Array<"fail" | "last" | "held"> = [];
+  const held = { release: () => {} };
+  const follow = {
+    sessions: firstPage as ReadonlyArray<Session>,
+    loading: false,
+    hasMore: false,
+    loadingMore: false,
+    error: null as Error | null,
+    listeners: new Set<() => void>(),
+    emit() {
+      for (const listener of Array.from(follow.listeners)) listener();
+    },
+  };
+  const loadMore = vi.fn(async () => {
+    if (!follow.hasMore) return;
+    const next = pages.shift();
+    if (next === "held") await new Promise<void>((resolve) => (held.release = resolve));
+    if (next === "fail") {
+      follow.error = new Error("page failed");
+    } else {
+      follow.error = null;
+      follow.sessions = [...firstPage, ...secondPage];
+      follow.hasMore = false;
+    }
+    follow.emit();
+  });
   return {
     agent,
-    sessions: [
-      session("ses_alpha", { title: "Alpha thread" }),
-      session("ses_bravo", {
-        title: "Bravo thread",
-        pinned: "2026-12-09T10:30:00.000Z",
-        pinOrder: "a0",
-      }),
-      session("ses_charlie", { title: "Charlie thread", archived: "true" }),
-    ],
+    firstPage,
+    follow,
+    pages,
+    held,
+    loadMore,
+    reconnect: vi.fn(),
     update: vi.fn(async () => ({})),
-    loadMore: vi.fn(async () => {}),
-    page: { hasMore: false, error: null as Error | null },
   };
 });
 
@@ -78,32 +110,55 @@ vi.mock(import("~/padcodeApi"), async (original) => ({
   fetchAgents: async () => [paddock.agent],
 }));
 
-vi.mock(import("@paddockai/react"), async (original) => ({
-  ...(await original()),
-  useSessions: () => ({
-    sessions: paddock.sessions,
-    loading: false,
-    hasMore: paddock.page.hasMore,
-    loadMore: paddock.loadMore,
-    loadingMore: false,
-    error: paddock.page.error,
-    reconnect: () => {},
-  }),
-}));
-
 vi.mock(import("~/state/paddockClient"), async (original) => ({
   ...(await original()),
   readPaddockClient: () =>
-    ({ session: () => ({ update: paddock.update }) }) as unknown as ReturnType<
-      Awaited<ReturnType<typeof original>>["readPaddockClient"]
-    >,
+    ({
+      agent: () => ({
+        sessions: {
+          follow: (): SessionsFollow => ({
+            get sessions() {
+              return paddock.follow.sessions;
+            },
+            get loading() {
+              return paddock.follow.loading;
+            },
+            get hasMore() {
+              return paddock.follow.hasMore;
+            },
+            get loadingMore() {
+              return paddock.follow.loadingMore;
+            },
+            get error() {
+              return paddock.follow.error as SessionsFollow["error"];
+            },
+            loadMore: paddock.loadMore,
+            subscribe: (listener) => {
+              paddock.follow.listeners.add(listener);
+              return () => paddock.follow.listeners.delete(listener);
+            },
+            reconnect: paddock.reconnect,
+            close: () => {},
+          }),
+        },
+      }),
+      session: () => ({ update: paddock.update }),
+    }) as unknown as ReturnType<Awaited<ReturnType<typeof original>>["readPaddockClient"]>,
 }));
 
-async function renderApp(pageState: typeof paddock.page = { hasMore: false, error: null }) {
+async function renderApp(
+  next: { readonly hasMore: boolean; readonly pages?: Array<"fail" | "last" | "held"> } = {
+    hasMore: false,
+  },
+) {
   await page.viewport(1400, 900);
   paddock.update.mockClear();
   paddock.loadMore.mockClear();
-  paddock.page = pageState;
+  paddock.reconnect.mockClear();
+  paddock.follow.sessions = paddock.firstPage;
+  paddock.follow.hasMore = next.hasMore;
+  paddock.follow.error = null;
+  paddock.pages.splice(0, paddock.pages.length, ...(next.pages ?? []));
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     confirmThreadUnpin: false,
@@ -144,14 +199,26 @@ it("unpins a thread through its session metadata", async () => {
     ]);
 });
 
-it("loads the next page while an agent's list has more", async () => {
-  await using _app = await renderApp({ hasMore: true, error: null });
-  await expect.poll(() => paddock.loadMore.mock.calls.length).toBeGreaterThan(0);
+it("reads the next page while an agent's list has more", async () => {
+  await using _app = await renderApp({ hasMore: true, pages: ["last"] });
+  const sidebar = page.getByRole("navigation", { name: "Threads" });
+  await expect.element(sidebar.getByText("Delta thread")).toBeInTheDocument();
 });
 
-it("does not retry a page that failed", async () => {
-  await using _app = await renderApp({ hasMore: true, error: new Error("page failed") });
+it("shows a page that failed until a retry after the backoff reads the list in full", async () => {
+  await using _app = await renderApp({ hasMore: true, pages: ["fail", "held"] });
   const sidebar = page.getByRole("navigation", { name: "Threads" });
   await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
-  expect(paddock.loadMore).not.toHaveBeenCalled();
+  const failure = sidebar.getByTestId("agent-session-list-failures");
+  await expect
+    .element(failure.getByText("Some threads of Sidebar agent did not load: page failed"))
+    .toBeInTheDocument();
+  await expect.poll(() => paddock.reconnect.mock.calls.length).toBe(1);
+  await expect.poll(() => paddock.loadMore.mock.calls.length).toBe(2);
+  await expect.element(failure).toBeInTheDocument();
+  expect(sidebar.getByText("Delta thread").elements()).toHaveLength(0);
+
+  paddock.held.release();
+  await expect.element(sidebar.getByText("Delta thread")).toBeInTheDocument();
+  await expect.element(failure).not.toBeInTheDocument();
 });

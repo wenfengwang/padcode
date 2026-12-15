@@ -171,6 +171,46 @@ describe("agent session lists", () => {
     unmount();
   });
 
+  it("reads a list whose follow has its pages before the list subscribes", async () => {
+    const sessions = [session(0), session(1)];
+    const agentListAtom = Atom.make<EnvironmentListState>({
+      isReady: true,
+      entries: new Map([[ONE, { enabled: true }]]),
+    });
+    const lists = createAgentSessionLists({
+      client: () =>
+        ({
+          agent: () => ({
+            sessions: {
+              follow: () => ({
+                sessions,
+                loading: false,
+                hasMore: false,
+                loadingMore: false,
+                error: null,
+                loadMore: async () => {},
+                subscribe: () => () => {},
+                reconnect: () => {},
+                close: () => {},
+              }),
+            },
+          }),
+        }) as unknown as PaddockClient,
+      directory: { agentListAtom, agentEntryAtom: () => Atom.make(null) },
+      onSessions: () => {},
+      label: "test",
+    });
+    const registry = AtomRegistry.make();
+    const unmount = registry.mount(lists.agentSessionListsAtom);
+    await vi.waitFor(() =>
+      expect(registry.get(lists.agentSessionListAtom(ONE))).toEqual({
+        sessions,
+        read: { state: "read" },
+      }),
+    );
+    unmount();
+  });
+
   it("answers for null, an unread directory and an agent that is not listed", () => {
     const h = harness({});
     expect(h.registry.get(h.lists.agentSessionsReadAtom(null))).toBe(false);

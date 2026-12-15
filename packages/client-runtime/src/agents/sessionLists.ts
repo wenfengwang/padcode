@@ -68,6 +68,13 @@ function driveSessionList(input: {
     if (changed && sessions !== null) input.onSessions(sessions);
   };
 
+  const sessionsOf = (list: SessionsFollow) =>
+    list.loading
+      ? current.sessions
+      : list.error !== null && list.sessions.length === 0 && current.sessions === null
+        ? null
+        : list.sessions;
+
   const fail = (error: string) => {
     clearTimeout(healthyTimer);
     clearTimeout(retryTimer);
@@ -82,9 +89,12 @@ function driveSessionList(input: {
       for (;;) {
         await list.loadMore();
         if (closed || list !== follow) return;
-        if (list.error !== null) return fail(list.error.message);
+        if (list.error !== null) {
+          set(sessionsOf(list), current.read);
+          return fail(list.error.message);
+        }
         if (!list.hasMore) {
-          set(current.sessions, READ);
+          set(sessionsOf(list), READ);
           clearTimeout(healthyTimer);
           healthyTimer = setTimeout(() => {
             failures = 0;
@@ -100,11 +110,7 @@ function driveSessionList(input: {
   const changed = () => {
     const list = follow;
     if (list === null || closed) return;
-    const sessions = list.loading
-      ? current.sessions
-      : list.error !== null && current.sessions === null
-        ? null
-        : list.sessions;
+    const sessions = sessionsOf(list);
     if (list.error !== null && !paging && current.read.state !== "failed") {
       set(sessions, current.read);
       fail(list.error.message);
@@ -124,6 +130,7 @@ function driveSessionList(input: {
     follow = list;
     unsubscribe = list.subscribe(changed);
     void page(list);
+    changed();
   };
 
   function retry() {
