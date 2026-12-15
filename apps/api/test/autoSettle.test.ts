@@ -13,9 +13,11 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as AutoSettle from "../src/autoSettle.ts";
+import { Settings } from "../src/contract/settings.ts";
 import * as ApiConfig from "../src/config.ts";
 import * as Credentials from "../src/credentials.ts";
 import * as Db from "../src/db.ts";
@@ -278,6 +280,7 @@ const makeFakePaddock = Effect.gen(function* () {
   const agentId = `agt_${run}`;
   const sessions = new Map<string, FakeSession>();
   const failing = new Set<string>();
+  const failingWrites = new Set<string>();
   const view = (fake: FakeSession) => ({
     ...session({ metadata: fake.metadata, summary: { lastActivityAt: fake.lastActivityAt } }),
     id: fake.id,
@@ -313,6 +316,12 @@ const makeFakePaddock = Effect.gen(function* () {
             }
             const fake = root === "sessions" && id !== undefined ? sessions.get(id) : undefined;
             if (fake !== undefined && sub === "events") {
+              if (
+                url.searchParams.get("types") !== "session.lifecycle.created" ||
+                url.searchParams.get("limit") !== "1"
+              ) {
+                return send(res, 400, { error: { code: "invalid", message: "unexpected read" } });
+              }
               return send(res, 200, {
                 data: [
                   {
@@ -332,6 +341,9 @@ const makeFakePaddock = Effect.gen(function* () {
               });
             }
             if (fake !== undefined && method === "GET") return send(res, 200, view(fake));
+            if (fake !== undefined && method === "PATCH" && failingWrites.has(fake.id)) {
+              return send(res, 500, { error: { code: "internal", message: "down" } });
+            }
             if (fake !== undefined && method === "PATCH") {
               const patch = JSON.parse(await readBody(req)) as {
                 metadata: Record<string, unknown>;
@@ -366,7 +378,7 @@ const makeFakePaddock = Effect.gen(function* () {
     sessions.set(id, { id, agentId, metadata, lastActivityAt, createdBy });
     return id;
   };
-  return { url, sessions, failing, add };
+  return { url, sessions, failing, failingWrites, add };
 });
 
 class FakePaddock extends Context.Service<FakePaddock, Effect.Success<typeof makeFakePaddock>>()(
@@ -424,6 +436,14 @@ const signUp = (settings: Record<string, unknown>) =>
     `;
     return userId;
   });
+
+const decodeSettings = Schema.decodeSync(Settings);
+
+const signUpWithDefaults = Effect.gen(function* () {
+  const userId = `user_as_${run}_${++users}`;
+  yield* Store.bindUser({ userId, email: null, projectId: PROJECT });
+  return userId;
+});
 
 const rulesOnSince = (userId: string, days: number) =>
   Effect.gen(function* () {
@@ -563,23 +583,111 @@ describe("AutoSettle", () => {
         const sql = yield* SqlClient.SqlClient;
         const userId = yield* signUp({ sidebarAutoSettleAfterDays: 1 });
         yield* rulesOnSince(userId, 30);
-        const setRules = (settings: Record<string, unknown>) =>
-          sql`
-            UPDATE user_settings SET settings = ${JSON.stringify(settings)}::jsonb
-            WHERE user_id = ${userId}
-          `;
+        const on = decodeSettings({ sidebarAutoSettleAfterDays: 1 });
+        const off = decodeSettings({
+          sidebarAutoSettleAfterDays: null,
+          sidebarAutoSettleOnMerge: false,
+        });
 
-        yield* setRules({ sidebarAutoSettleAfterDays: null, sidebarAutoSettleOnMerge: false });
-        assert.strictEqual(yield* autoSettle.sweepUser(userId), 0);
+        yield* AutoSettle.recordRuleSwitches(userId, on, off);
         assert.deepStrictEqual(yield* clocksOf(userId), { idle: null, merge: null });
 
         const now = yield* Clock.currentTimeMillis;
         const idle = paddock.add({}, iso(now - 10 * DAY_MS), mine(userId));
-        yield* setRules({ sidebarAutoSettleAfterDays: 1 });
+        yield* AutoSettle.recordRuleSwitches(userId, off, on);
+        yield* sql`
+          UPDATE user_settings SET settings = ${JSON.stringify({ sidebarAutoSettleAfterDays: 1 })}::jsonb
+          WHERE user_id = ${userId}
+        `;
         assert.strictEqual(yield* autoSettle.sweepUser(userId), 0);
         assert.deepStrictEqual(yield* clocksOf(userId), { idle: true, merge: true });
         assert.deepStrictEqual(paddock.sessions.get(idle)?.metadata, {});
         paddock.sessions.delete(idle);
+      }),
+    );
+
+    it.effect("starts a default user's clocks on their first sweep, with no settings saved", () =>
+      Effect.gen(function* () {
+        const paddock = yield* FakePaddock;
+        const autoSettle = yield* AutoSettle.AutoSettle;
+        const userId = yield* signUpWithDefaults;
+        const now = yield* Clock.currentTimeMillis;
+        const old = paddock.add({}, iso(now - 300 * DAY_MS), mine(userId));
+
+        assert.strictEqual(yield* autoSettle.sweepUser(userId), 0);
+        assert.deepStrictEqual(yield* clocksOf(userId), { idle: true, merge: true });
+        assert.deepStrictEqual(paddock.sessions.get(old)?.metadata, {});
+        paddock.sessions.delete(old);
+      }),
+    );
+
+    it.effect("settles a thread whose pull request merged after the merge clock started", () =>
+      Effect.gen(function* () {
+        const paddock = yield* FakePaddock;
+        const autoSettle = yield* AutoSettle.AutoSettle;
+        const sql = yield* SqlClient.SqlClient;
+        const userId = yield* signUp({ sidebarAutoSettleAfterDays: null });
+        yield* rulesOnSince(userId, 3);
+        const now = yield* Clock.currentTimeMillis;
+        const activeAt = iso(now - 2 * DAY_MS);
+        const merged = paddock.add({}, activeAt, mine(userId));
+        const mergedBefore = paddock.add({}, activeAt, mine(userId));
+        yield* sql`
+          INSERT INTO github_accounts (user_id, github_id, login, scopes, token_ciphertext)
+          VALUES (${userId}, 1, 'octocat', 'repo', ${new Uint8Array([1])})
+        `;
+        for (const [sessionId, mergedAt] of [
+          [merged, iso(now - DAY_MS)],
+          [mergedBefore, iso(now - 4 * DAY_MS)],
+        ] as const) {
+          const status = {
+            sessionId,
+            agentId: "agt",
+            url: "https://github.com/o/r/pull/1",
+            repository: "o/r",
+            number: 1,
+            title: "Fix",
+            state: "merged",
+            draft: false,
+            headBranch: "fix",
+            baseBranch: "main",
+            checks: null,
+            review: null,
+            mergeable: "unknown",
+            updatedAt: mergedAt,
+            closedAt: mergedAt,
+            syncedAt: iso(now),
+          };
+          yield* sql`
+            INSERT INTO github_pull_requests (user_id, session_id, agent_id, url, status)
+            VALUES (${userId}, ${sessionId}, 'agt', ${status.url}, ${JSON.stringify(status)}::jsonb)
+          `;
+        }
+
+        assert.strictEqual(yield* autoSettle.sweepUser(userId), 1);
+        assert.deepStrictEqual(paddock.sessions.get(merged)?.metadata, { settled: activeAt });
+        assert.deepStrictEqual(paddock.sessions.get(mergedBefore)?.metadata, {});
+        for (const id of [merged, mergedBefore]) paddock.sessions.delete(id);
+      }),
+    );
+
+    it.effect("skips a thread whose settle write fails and settles the rest", () =>
+      Effect.gen(function* () {
+        const paddock = yield* FakePaddock;
+        const autoSettle = yield* AutoSettle.AutoSettle;
+        const userId = yield* signUp({ sidebarAutoSettleAfterDays: 1 });
+        yield* rulesOnSince(userId, 3);
+        const now = yield* Clock.currentTimeMillis;
+        const idleAt = iso(now - 2 * DAY_MS);
+        const unwritable = paddock.add({}, idleAt, mine(userId));
+        const idle = paddock.add({}, idleAt, mine(userId));
+        paddock.failingWrites.add(unwritable);
+
+        assert.strictEqual(yield* autoSettle.sweepUser(userId), 1);
+        assert.deepStrictEqual(paddock.sessions.get(unwritable)?.metadata, {});
+        assert.deepStrictEqual(paddock.sessions.get(idle)?.metadata, { settled: idleAt });
+        paddock.failingWrites.delete(unwritable);
+        for (const id of [unwritable, idle]) paddock.sessions.delete(id);
       }),
     );
 

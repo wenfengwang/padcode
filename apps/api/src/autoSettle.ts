@@ -33,6 +33,7 @@ const USER_CONCURRENCY = 4;
 const MAX_LIST_AGENTS = 100;
 const USER_SWEEP_TIMEOUT = Duration.minutes(2);
 const SESSION_CREATED = "session.lifecycle.created";
+const OWNER_LOOKUP_CONCURRENCY = 8;
 
 /** The user's auto-settle settings. */
 export interface AutoSettleRules {
@@ -156,6 +157,31 @@ export function autoSettleAt(input: {
     : null;
 }
 
+/**
+ * Starts a rule's clock when the user turns the rule on and clears it when they turn it off, in
+ * the transaction that saves their settings, so turning a rule on never counts time from before.
+ */
+export const recordRuleSwitches = Effect.fn("AutoSettle.recordRuleSwitches")(function* (
+  userId: string,
+  before: Settings,
+  after: Settings,
+) {
+  const idleOn = after.sidebarAutoSettleAfterDays !== null;
+  const mergeOn = after.sidebarAutoSettleOnMerge;
+  const idleSwitched = (before.sidebarAutoSettleAfterDays !== null) !== idleOn;
+  const mergeSwitched = before.sidebarAutoSettleOnMerge !== mergeOn;
+  if (!idleSwitched && !mergeSwitched) return;
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    UPDATE users SET
+      auto_settle_idle_since = CASE WHEN ${idleSwitched}
+        THEN CASE WHEN ${idleOn} THEN now() END ELSE auto_settle_idle_since END,
+      auto_settle_merge_since = CASE WHEN ${mergeSwitched}
+        THEN CASE WHEN ${mergeOn} THEN now() END ELSE auto_settle_merge_since END
+    WHERE user_id = ${userId}
+  `;
+});
+
 const decodeSettings = Schema.decodeUnknownEffect(Settings);
 const isApiError = Schema.is(ApiError);
 const decodeStatus = Schema.decodeUnknownOption(PullRequestStatus);
@@ -247,39 +273,48 @@ const make = Effect.gen(function* () {
       readonly merge_since: number | null;
     }>`
       UPDATE users SET
-        auto_settle_idle_since =
-          CASE WHEN ${rules.afterDays !== null} THEN COALESCE(auto_settle_idle_since, now()) END,
-        auto_settle_merge_since =
-          CASE WHEN ${rules.onMerge} THEN COALESCE(auto_settle_merge_since, now()) END
+        auto_settle_idle_since = CASE WHEN ${rules.afterDays !== null}
+          THEN COALESCE(auto_settle_idle_since, now()) ELSE auto_settle_idle_since END,
+        auto_settle_merge_since = CASE WHEN ${rules.onMerge}
+          THEN COALESCE(auto_settle_merge_since, now()) ELSE auto_settle_merge_since END
       WHERE user_id = ${userId}
       RETURNING (extract(epoch FROM auto_settle_idle_since) * 1000)::float8 AS idle_since,
         (extract(epoch FROM auto_settle_merge_since) * 1000)::float8 AS merge_since
     `;
     return {
-      idleSince: row?.idle_since ?? null,
-      mergeSince: row?.merge_since ?? null,
+      idleSince: rules.afterDays === null ? null : (row?.idle_since ?? null),
+      mergeSince: rules.onMerge ? (row?.merge_since ?? null) : null,
     } satisfies AutoSettleClocks;
   });
 
-  // A session's creator never changes, so it is read once per process.
-  const creators = new Map<string, string | null>();
+  const creators = new Map<string, Map<string, string | null>>();
   const createdBy = Effect.fn("AutoSettle.createdBy")(function* (
     user: UserPaddock,
+    known: Map<string, string | null>,
     sessionId: string,
   ) {
-    const known = creators.get(sessionId);
-    if (known !== undefined) return known;
+    const cached = known.get(sessionId);
+    if (cached !== undefined) return cached;
     const page = yield* call(
       async (signal) =>
         await user.paddock
           .session(sessionId)
           .events.list({ after: 0, types: [SESSION_CREATED], limit: 1 }, { signal }),
     );
-    const actor = page.data.find((event) => event.type === SESSION_CREATED)?.actor;
-    const creator = actor?.kind === "user" ? actor.id : null;
-    creators.set(sessionId, creator);
+    const created = page.data.find((event) => event.type === SESSION_CREATED);
+    if (created === undefined) return undefined;
+    const creator = created.actor.kind === "user" ? created.actor.id : null;
+    known.set(sessionId, creator);
     return creator;
   });
+
+  const knownCreators = (userId: string, sessions: ReadonlyArray<Session>) => {
+    const known = creators.get(userId) ?? new Map<string, string | null>();
+    const listed = new Set(sessions.map((session) => session.id));
+    for (const sessionId of known.keys()) if (!listed.has(sessionId)) known.delete(sessionId);
+    creators.set(userId, known);
+    return known;
+  };
 
   const sweepUser = Effect.fn("AutoSettle.sweepUser")(
     function* (userId: string) {
@@ -300,20 +335,26 @@ const make = Effect.gen(function* () {
           pullRequest: pullRequests.get(session.id) ?? null,
           nowMs,
         });
+      const known = knownCreators(userId, sessions);
+      const skip = (sessionId: string) => (error: { readonly code: string }) =>
+        Effect.logWarning("auto-settle could not settle a thread", {
+          userId,
+          sessionId,
+          code: error.code,
+        }).pipe(Effect.as(false));
       const due = sessions.filter((session) => decide(session) !== null);
-      const settled = yield* Effect.forEach(due, (session) =>
-        Effect.gen(function* () {
-          if ((yield* createdBy(user, session.id)) !== userId) return false;
-          return yield* settle(user, session.id, decide);
-        }).pipe(
-          Effect.catch((error) =>
-            Effect.logWarning("auto-settle could not settle a thread", {
-              userId,
-              sessionId: session.id,
-              code: error.code,
-            }).pipe(Effect.as(false)),
+      const owned = yield* Effect.forEach(
+        due,
+        (session) =>
+          createdBy(user, known, session.id).pipe(
+            Effect.map((creator) => creator === userId),
+            Effect.catch(skip(session.id)),
           ),
-        ),
+        { concurrency: OWNER_LOOKUP_CONCURRENCY },
+      );
+      const settled = yield* Effect.forEach(
+        due.filter((_, index) => owned[index]),
+        (session) => settle(user, session.id, decide).pipe(Effect.catch(skip(session.id))),
       );
       return settled.filter(Boolean).length;
     },

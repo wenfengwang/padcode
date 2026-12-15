@@ -1996,7 +1996,7 @@ export function ThreadsSettingsPanel() {
           serverScoped
           settingKeys={["sidebarAutoSettleOnMerge"]}
           {...setting("auto-settle-merged-threads")}
-          description={gt`Settle a thread when its pull request merges. Closed pull requests still settle automatically.`}
+          description={gt`Settle a thread you started when its pull request merges. Closed pull requests still settle automatically.`}
           resetAction={
             settings.sidebarAutoSettleOnMerge !==
             DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge ? (
@@ -2026,7 +2026,7 @@ export function ThreadsSettingsPanel() {
           serverScoped
           settingKeys={["sidebarAutoSettleAfterDays"]}
           {...setting("auto-settle-inactive-threads")}
-          description={gt`Sidebar threads with no activity for this long settle automatically.`}
+          description={gt`Threads you started with no activity for this long settle automatically.`}
           resetAction={
             settings.sidebarAutoSettleAfterDays !==
             DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays ? (

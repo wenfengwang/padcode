@@ -11,6 +11,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Auth from "./auth.ts";
+import * as AutoSettle from "./autoSettle.ts";
 import {
   applyWorkspacesPatch,
   MAX_SETTINGS_BYTES,
@@ -114,6 +115,7 @@ const saveSettings = Effect.fn("saveSettings")(function* (
         WHERE user_id = ${user.userId}
       `;
       const settings = yield* toSettings(next);
+      yield* AutoSettle.recordRuleSwitches(user.userId, yield* toSettings(row?.settings), settings);
       const cursor = yield* Events.publish(user.userId, { type: "settings.changed", settings });
       return { settings, cursor };
     }),
