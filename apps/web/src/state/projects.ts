@@ -13,7 +13,11 @@ import { parseScopedProjectKey } from "@t3tools/client-runtime/environment";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { updateAgentProjects } from "../padcodeApi";
 import { agentDirectoryAtom, agentListAtom, refreshAgentDirectory } from "./agents";
-import { agentSessionsAtom, agentSessionsErrorAtom } from "./paddockSessions";
+import {
+  agentSessionsAtom,
+  agentSessionsErrorAtom,
+  agentSessionsPagedAtom,
+} from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
 import { readPaddockClient } from "./paddockClient";
 import { updateUserWorkspaces, userWorkspaceRecordsAtom } from "./userSettings";
@@ -74,6 +78,7 @@ export const agentProjectCommands = createAgentProjectCommands({
   workspacesAtom: userWorkspacesAtom,
   saveWorkspaces: updateUserWorkspaces,
   sessionsAtom: agentSessionsAtom,
+  sessionsPagedAtom: agentSessionsPagedAtom,
   deleteSession: (sessionId) => readPaddockClient().session(sessionId).delete(),
 });
 
