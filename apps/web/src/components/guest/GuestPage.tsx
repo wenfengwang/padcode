@@ -229,7 +229,7 @@ function GuestSession({ shareId, joined }: { readonly shareId: string; readonly 
     <PaddockProvider client={session.paddock}>
       <PaddockThreadScope
         environmentId={EnvironmentId.make(session.share.agentId)}
-        sessionId={session.share.sessionId}
+        threadId={session.share.sessionId}
         missing={<EndedNotice />}
       >
         <GuestThread share={session.share} />

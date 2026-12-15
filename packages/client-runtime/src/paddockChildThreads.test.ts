@@ -1,0 +1,216 @@
+import type { Session, Thread } from "@paddockai/client";
+import * as DateTime from "effect/DateTime";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  paddockChildThreadId,
+  paddockChildThreadShell,
+  paddockMainChildThreads,
+  paddockParentThreadId,
+  paddockSessionIdOf,
+  paddockSubagentHeader,
+  paddockSubagentStatus,
+  parsePaddockChildThreadId,
+} from "./paddockChildThreads.ts";
+import { isProviderNativeSubagentThread } from "@t3tools/contracts";
+import { sideThreadComposer, sideThreadKindOf } from "./sideThread.ts";
+
+const stamp = (iso: string) => ({ occurredAt: iso, recordedAt: iso });
+
+const session = {
+  id: "ses_01m9",
+  agentId: "agt_1",
+  externalId: null,
+  harness: "claude-code",
+  cwd: "/home/user/workspace/app",
+  metadata: { title: "Fix the build" },
+  config: {
+    model: "claude-opus-5-5",
+    smallModel: null,
+    effort: "high",
+    speed: null,
+    permissionMode: null,
+    rules: null,
+    env: {},
+    mcpServers: [],
+    plugins: [],
+    marketplaces: [],
+    skills: [],
+    askUserTimeout: null,
+  },
+  createdAt: "2026-12-14T10:00:00.000Z",
+  deleted: false,
+  summary: {
+    running: true,
+    lastTurn: null,
+    queued: 0,
+    pendingQuestions: [],
+    background: { threads: [], tasks: [] },
+    turns: 1,
+    turnsDurationMs: 0,
+    lastActivityAt: "2026-12-14T10:05:00.000Z",
+  },
+} as unknown as Session;
+
+const thread = (overrides: Partial<Thread>): Thread =>
+  ({
+    id: "a8cb82871a275031c",
+    generation: 1,
+    kind: "subagent",
+    parentThreadId: "main",
+    spawnedBy: null,
+    agentType: "general-purpose",
+    description: "BG sleeper",
+    prompt: "Run sleep 120",
+    background: true,
+    harnessSessionId: null,
+    state: "running",
+    reason: null,
+    startedAt: stamp("2026-12-14T10:01:00.000Z"),
+    endedAt: null,
+    openTurnId: "trn_child",
+    model: "claude-sonnet-5",
+    usage: null,
+    totalTokens: 14_300,
+    phases: null,
+    phase: null,
+    result: null,
+    error: null,
+    plan: null,
+    position: "0002",
+    ...overrides,
+  }) as Thread;
+
+describe("child thread ids", () => {
+  it("round-trip a session id and the harness's thread id", () => {
+    const id = paddockChildThreadId({ sessionId: "ses_01m9", threadId: "a8cb82871a275031c" });
+    expect(id).toBe("ses_01m9~a8cb82871a275031c");
+    expect(parsePaddockChildThreadId(id)).toEqual({
+      sessionId: "ses_01m9",
+      threadId: "a8cb82871a275031c",
+    });
+    expect(paddockSessionIdOf(id)).toBe("ses_01m9");
+  });
+
+  it("keep any harness id whole, separator included", () => {
+    const id = paddockChildThreadId({ sessionId: "ses_01m9", threadId: "agent~7/x" });
+    expect(parsePaddockChildThreadId(id)).toEqual({ sessionId: "ses_01m9", threadId: "agent~7/x" });
+  });
+
+  it("leave a session's own id alone", () => {
+    expect(parsePaddockChildThreadId("ses_01m9")).toBeNull();
+    expect(parsePaddockChildThreadId("~a8cb")).toBeNull();
+    expect(parsePaddockChildThreadId("ses_01m9~")).toBeNull();
+    expect(paddockSessionIdOf("ses_01m9")).toBe("ses_01m9");
+  });
+
+  it("name the main thread or a child thread as the parent", () => {
+    expect(paddockParentThreadId("ses_01m9", { parentThreadId: "main" })).toBe("ses_01m9");
+    expect(paddockParentThreadId("ses_01m9", { parentThreadId: null })).toBe("ses_01m9");
+    expect(paddockParentThreadId("ses_01m9", { parentThreadId: "a1" })).toBe("ses_01m9~a1");
+  });
+});
+
+describe("paddockMainChildThreads", () => {
+  it("lists the main thread's children in the order they started", () => {
+    const later = thread({ id: "b", position: "0009" });
+    const earlier = thread({ id: "a", position: "0003" });
+    const nested = thread({ id: "c", parentThreadId: "a", position: "0004" });
+    const main = thread({ id: "main", kind: "main", parentThreadId: null, position: "0001" });
+    expect(paddockMainChildThreads([later, nested, main, earlier]).map((t) => t.id)).toEqual([
+      "a",
+      "b",
+    ]);
+  });
+});
+
+describe("paddockSubagentStatus", () => {
+  it("runs from the thread's start while it runs", () => {
+    expect(paddockSubagentStatus(thread({}))).toEqual({
+      status: "running",
+      startedAt: "2026-12-14T10:01:00.000Z",
+      completedAt: null,
+    });
+  });
+
+  it("times an idle subagent by its latest turn, which has the end the thread lacks", () => {
+    expect(
+      paddockSubagentStatus(thread({ state: "idle", openTurnId: null }), {
+        startedAt: stamp("2026-12-14T10:01:01.000Z"),
+        endedAt: stamp("2026-12-14T10:04:07.000Z"),
+      }),
+    ).toEqual({
+      status: "completed",
+      startedAt: "2026-12-14T10:01:01.000Z",
+      completedAt: "2026-12-14T10:04:07.000Z",
+    });
+  });
+
+  it("reports a stopped or failed subagent as the bar words them", () => {
+    expect(paddockSubagentStatus(thread({ state: "stopped" })).status).toBe("interrupted");
+    expect(paddockSubagentStatus(thread({ state: "failed" })).status).toBe("failed");
+  });
+});
+
+describe("paddockChildThreadShell", () => {
+  const shell = paddockChildThreadShell(session, thread({}));
+
+  it("is a provider's own subagent of its parent, which takes no messages", () => {
+    expect(shell.id).toBe("ses_01m9~a8cb82871a275031c");
+    expect(shell.lineage).toEqual({
+      parentThreadId: "ses_01m9",
+      relationshipToParent: "subagent",
+      rootThreadId: "ses_01m9",
+    });
+    expect(isProviderNativeSubagentThread(shell)).toBe(true);
+    const kind = sideThreadKindOf(shell);
+    expect(kind).toBe("provider-subagent");
+    expect(sideThreadComposer(kind!)).toBe("read-only");
+  });
+
+  it("carries the subagent's own title, model and run on the session's agent and folder", () => {
+    expect(shell.title).toBe("BG sleeper");
+    expect(shell.modelSelection).toEqual({ instanceId: "claude-code", model: "claude-sonnet-5" });
+    expect(shell.projectId).toBe("/home/user/workspace/app");
+    expect(shell.status).toBe("running");
+    expect(shell.activeRunId).toBe("trn_child");
+    expect(DateTime.formatIso(shell.createdAt)).toBe("2026-12-14T10:01:00.000Z");
+  });
+
+  it("has none of the session's metadata, questions or background work", () => {
+    expect(shell.pendingRuntimeRequest).toBeNull();
+    expect(shell.pendingBackgroundTasks).toEqual([]);
+    expect(shell.pinnedAt).toBeNull();
+    expect(shell.tags).toEqual([]);
+    expect(shell.latestUserMessageAt).toBeNull();
+  });
+
+  it("falls back to the session's model before the subagent reports one", () => {
+    expect(paddockChildThreadShell(session, thread({ model: null })).modelSelection.model).toBe(
+      "claude-opus-5-5",
+    );
+  });
+
+  it("names a nested subagent's parent child thread", () => {
+    expect(paddockChildThreadShell(session, thread({ parentThreadId: "a1" })).lineage).toEqual({
+      parentThreadId: "ses_01m9~a1",
+      relationshipToParent: "subagent",
+      rootThreadId: "ses_01m9",
+    });
+  });
+});
+
+describe("paddockSubagentHeader", () => {
+  it("names the agent kind and description, with model and tokens", () => {
+    expect(paddockSubagentHeader(thread({}))).toMatchObject({
+      title: "general-purpose › BG sleeper",
+      model: "claude-sonnet-5",
+      totalTokens: 14_300,
+      status: { status: "running" },
+    });
+  });
+
+  it("names a subagent with no description by its agent kind alone", () => {
+    expect(paddockSubagentHeader(thread({ description: null })).title).toBe("general-purpose");
+  });
+});

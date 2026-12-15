@@ -81,7 +81,7 @@ function renderThread(watches: Watch[]) {
     watch: fake.watch,
     screen: render(
       <PaddockProvider client={fake.client}>
-        <PaddockThreadScope environmentId={environmentId} sessionId={sessionId} missing={null}>
+        <PaddockThreadScope environmentId={environmentId} threadId={sessionId} missing={null}>
           <ThreadProbe />
         </PaddockThreadScope>
       </PaddockProvider>,

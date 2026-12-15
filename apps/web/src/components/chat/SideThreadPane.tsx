@@ -6,7 +6,12 @@ import {
   settlePromise,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type ScopedThreadRef,
+  type ThreadId,
+} from "@t3tools/contracts";
+import { parsePaddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { T, useGT } from "gt-react";
 import { Trash2Icon, XIcon } from "lucide-react";
@@ -41,24 +46,32 @@ import { toastManager } from "../ui/toast";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { closeThreadFindIn } from "./threadFindStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { SubagentPaneHeader } from "./SubagentPaneHeader";
+import { PaddockSubagentPaneHeader, SubagentPaneHeader } from "./SubagentPaneHeader";
+import { PaddockThreadScope } from "../../state/paddockThread";
+
+interface SideThreadPaneProps {
+  /** The thread whose panel shows the tab. */
+  readonly parentRef: ScopedThreadRef;
+  readonly surface: ThreadSurface;
+  readonly parentPanel: SideChatParentPanel;
+  readonly onClose: () => void;
+}
 
 /**
  * A side chat or a subagent as a tab: the thread's own chat, which decides its bottom, the
  * composer or the read-only bar, as it does on the main screen. A side chat's header holds its
  * actions; a subagent's shows what it is, its state and use, and Stop.
  */
-export default function SideThreadPane(props: {
-  /** The thread whose panel shows the tab. */
-  readonly parentRef: ScopedThreadRef;
-  readonly surface: ThreadSurface;
-  readonly parentPanel: SideChatParentPanel;
-  readonly onClose: () => void;
-}) {
-  const { parentRef, surface } = props;
-  const { threadId } = surface;
-  const gt = useGT();
-  const threadRef = scopeThreadRef(parentRef.environmentId, threadId);
+export default function SideThreadPane(props: SideThreadPaneProps) {
+  return parsePaddockChildThreadId(props.surface.threadId) === null ? (
+    <ProjectedSideThreadPane {...props} />
+  ) : (
+    <PaddockSubagentPane {...props} />
+  );
+}
+
+/** Hosts the tab's panel actions in its parent's panel while the tab is mounted. */
+function useHostedByParent(parentRef: ScopedThreadRef, threadId: ThreadId) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the parent panel as host in the panel store, and closes this side chat's find with its pane
   useEffect(() => {
     const ref = scopeThreadRef(parentRef.environmentId, threadId);
@@ -71,6 +84,50 @@ export default function SideThreadPane(props: {
       });
     };
   }, [parentRef, threadId]);
+}
+
+/** One of the open Paddock session's child threads: a provider's own subagent, read only. */
+function PaddockSubagentPane(props: SideThreadPaneProps) {
+  const { parentRef } = props;
+  const { threadId } = props.surface;
+  useHostedByParent(parentRef, threadId);
+  return (
+    <div
+      data-side-chat-pane={threadId}
+      data-testid="side-thread-pane"
+      className="flex h-full min-h-0 flex-col"
+    >
+      <PaddockThreadScope
+        environmentId={parentRef.environmentId}
+        threadId={threadId}
+        missing={
+          <p className="p-3 text-xs text-muted-foreground">
+            <T>This thread is no longer available.</T>
+          </p>
+        }
+      >
+        <PaddockSubagentPaneHeader />
+        <BackgroundThreadContext value>
+          <ComposerHandleContext value={null}>
+            <ChatView
+              environmentId={parentRef.environmentId}
+              threadId={threadId}
+              routeKind="server"
+              embedded={props.parentPanel}
+            />
+          </ComposerHandleContext>
+        </BackgroundThreadContext>
+      </PaddockThreadScope>
+    </div>
+  );
+}
+
+function ProjectedSideThreadPane(props: SideThreadPaneProps) {
+  const { parentRef, surface } = props;
+  const { threadId } = surface;
+  const gt = useGT();
+  const threadRef = scopeThreadRef(parentRef.environmentId, threadId);
+  useHostedByParent(parentRef, threadId);
   const shell = useQuietThreadShell(threadRef);
   const bootstrapComplete = isThreadRouteSnapshotAuthoritative(
     useEnvironmentShellStatus(parentRef.environmentId),

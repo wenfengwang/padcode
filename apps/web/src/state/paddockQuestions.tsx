@@ -143,3 +143,8 @@ export function PaddockQuestionsProvider({ children }: { readonly children: Reac
     </PaddockQuestionsContext>
   );
 }
+
+/** A thread that asks no questions of its own, such as a session's child thread. */
+export function PaddockNoQuestions({ children }: { readonly children: ReactNode }) {
+  return <PaddockQuestionsContext value={null}>{children}</PaddockQuestionsContext>;
+}

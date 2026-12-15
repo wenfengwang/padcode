@@ -32,6 +32,8 @@ import { reportSandboxWakeFailure } from "./sandboxActivity";
 
 const NO_IMAGES: ReadonlyArray<ComposerImageAttachment> = [];
 const NO_FILES: ReadonlyArray<ComposerFileAttachment> = [];
+const NO_PENDING: Composer["pending"] = [];
+const NO_RETRY = () => {};
 
 export function paddockAttachmentProblemText(problem: AttachmentProblem | null): string | null {
   switch (problem) {
@@ -63,7 +65,8 @@ export function paddockSendRefusal(input: {
 export function usePaddockComposer(input: {
   readonly agentId: string;
   readonly draftId: DraftId | null;
-  readonly draftTarget: ComposerThreadTarget;
+  /** Null where the view takes no messages, which leaves the session's staged files alone. */
+  readonly draftTarget: ComposerThreadTarget | null;
   readonly newSession: PaddockNewSession;
 }): Composer {
   const { agentId, draftId } = input;
@@ -85,14 +88,16 @@ export function usePaddockComposer(input: {
           },
         },
   );
-  const draftImages = useComposerDraftStore(
-    (store) => store.getComposerDraft(input.draftTarget)?.images ?? NO_IMAGES,
+  const { draftTarget } = input;
+  const draftImages = useComposerDraftStore((store) =>
+    draftTarget === null ? null : (store.getComposerDraft(draftTarget)?.images ?? NO_IMAGES),
   );
-  const draftFiles = useComposerDraftStore(
-    (store) => store.getComposerDraft(input.draftTarget)?.files ?? NO_FILES,
+  const draftFiles = useComposerDraftStore((store) =>
+    draftTarget === null ? null : (store.getComposerDraft(draftTarget)?.files ?? NO_FILES),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the draft's files to the SDK composer as they are picked, so its attachment limits and canSend follow the draft
   useEffect(() => {
+    if (draftImages === null || draftFiles === null) return;
     const attachments = [...draftImages, ...draftFiles];
     const names = uniqueAttachmentNames(attachments.map((attachment) => attachment.name));
     const files = attachments.flatMap(({ file }, index) =>
@@ -130,14 +135,17 @@ export function usePaddockComposer(input: {
   return composer;
 }
 
+/** The session's sends not yet in its timeline, or none where `composer` is null (a child thread). */
 export function usePaddockPendingMessages(
-  composer: Composer,
+  composer: Composer | null,
   agentId: EnvironmentId,
   cwd: string,
 ): ReadonlyArray<ChatMessage> {
   const [firstSeenAt] = useState(() => new Map<string, string>());
   const failureToasts = useRef(new Map<string, ToastId>());
-  const { pending, retry, discard } = composer;
+  const pending = composer?.pending ?? NO_PENDING;
+  const retry = composer?.retry ?? NO_RETRY;
+  const discard = composer?.discard ?? NO_RETRY;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- raises one toast per failed send and closes it once the send is no longer failed, outside render
   useEffect(() => {
     const failed = new Set(

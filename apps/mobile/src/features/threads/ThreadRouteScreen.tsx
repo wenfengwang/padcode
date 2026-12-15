@@ -1,11 +1,28 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { PaddockError } from "@paddockai/client";
-import { type Connection, SessionScope, useSession, useTasks, useThread } from "@paddockai/react";
+import {
+  type Connection,
+  SessionScope,
+  useSession,
+  useTasks,
+  useThread,
+  useTurn,
+} from "@paddockai/react";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { PADCODE_HARNESS } from "@t3tools/client-runtime/paddock-session-config";
 import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
+import {
+  type PaddockChildThreadRef,
+  paddockChildThreadShell,
+  paddockSubagentStatus,
+  parsePaddockChildThreadId,
+} from "@t3tools/client-runtime/paddock-child-threads";
+import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
+import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
+import type { ProviderSubagentStatus } from "@t3tools/client-runtime/state/thread-execution";
+import type { Harness } from "@paddockai/client";
 import { paddockPendingBackgroundTasks } from "@t3tools/client-runtime/paddock-timeline";
 import {
   presentThreadShell,
@@ -22,7 +39,7 @@ import {
   type StaticScreenProps,
 } from "@react-navigation/native";
 import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
-import { useGT, useMessages } from "gt-react-native";
+import { useGT, useLocale, useMessages } from "gt-react-native";
 import { AsyncResult } from "effect/reactivity";
 import { DEFAULT_SERVER_SETTINGS, EnvironmentId, type ProjectScript } from "@t3tools/contracts";
 import {
@@ -93,6 +110,8 @@ import { InspectorContentScope, ThreadInspectorPreview } from "./thread-inspecto
 import { useThreadStatusAnnouncements } from "./useThreadStatusAnnouncements";
 import type { ThreadInspectorMode, ThreadInspectorTarget } from "./thread-inspector-navigation";
 import { ThreadVisitWatermark } from "./ThreadVisitWatermark";
+import { buildThreadFeed, createThreadFeedCache } from "../../lib/threadActivity";
+import { DEFAULT_FOLLOW_UP_BEHAVIOR } from "../../lib/followUpBehavior";
 
 function firstRouteParam(value: string | string[] | undefined): string | null {
   const first = Array.isArray(value) ? value[0] : value;
@@ -383,10 +402,285 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
       <OpeningThreadLoadingScreen />
     );
   }
+  const child = parsePaddockChildThreadId(threadIdRaw);
   return (
-    <SessionScope key={threadIdRaw} sessionId={threadIdRaw}>
-      <PaddockThreadRoute {...props} environmentId={EnvironmentId.make(environmentIdRaw)} />
+    <SessionScope key={threadIdRaw} sessionId={child?.sessionId ?? threadIdRaw}>
+      {child === null ? (
+        <PaddockThreadRoute {...props} environmentId={EnvironmentId.make(environmentIdRaw)} />
+      ) : (
+        <PaddockChildThreadRoute
+          {...props}
+          environmentId={EnvironmentId.make(environmentIdRaw)}
+          child={child}
+        />
+      )}
     </SessionScope>
+  );
+}
+
+/**
+ * One of a session's child threads as a thread of its own: a provider's own subagent, read only,
+ * with its state on the subagent bar. It never turns into a new task when it is gone.
+ */
+function PaddockChildThreadRoute(
+  props: ThreadRouteScreenProps & {
+    readonly environmentId: EnvironmentId;
+    readonly child: PaddockChildThreadRef;
+  },
+) {
+  const gt = useGT();
+  const m = useMessages();
+  const navigation = useNavigation();
+  const { session, connection, error, reconnect, stop } = useSession();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back from the background, the session watch resumes from its cursor at once instead of after its backoff
+  useEffect(() => {
+    let previous = AppState.currentState;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active" && previous === "background") reconnect();
+      previous = state;
+    });
+    return () => subscription.remove();
+  }, [reconnect]);
+  const { thread, canStop, entries, error: threadError } = useThread(props.child.threadId);
+  const latestTurn = useTurn(entries.findLast((entry) => entry.kind === "turn")?.id ?? "").turn;
+  const agents = useAtomValue(agentEnvironmentsAtom);
+  const environmentLabel =
+    (AsyncResult.isSuccess(agents)
+      ? agents.value.find((agent) => agent.environmentId === props.environmentId)?.label
+      : undefined) ?? props.environmentId;
+  const withInspectorHeader = (content: ReactNode) =>
+    props.inspectorPresentation ? (
+      <InspectorHeaderShownContext value>
+        <ThreadInspectorHeader title={gt`Subagent`} {...props.inspectorPresentation} />
+        {content}
+      </InspectorHeaderShownContext>
+    ) : (
+      content
+    );
+  if (
+    connection === "deleted" ||
+    (session === null && error instanceof PaddockError && error.status === 404) ||
+    (thread === undefined && threadError instanceof PaddockError && threadError.status === 404)
+  ) {
+    return withInspectorHeader(
+      <ThreadUnavailableScreen
+        reason="missing"
+        environment={environmentLabel}
+        onReconnect={reconnect}
+        onOpenConnections={() => {
+          void navigation.navigate("Connections");
+        }}
+        onAddEnvironment={() => {
+          void navigation.navigate("ConnectionsNew");
+        }}
+      />,
+    );
+  }
+  if (session === null || thread === undefined) {
+    return withInspectorHeader(
+      connection === "error" ? (
+        <ThreadConnectionWaitScreen
+          environment={environmentLabel}
+          connecting={false}
+          onRetry={reconnect}
+          onOpenConnections={() => {
+            void navigation.navigate("Connections");
+          }}
+        />
+      ) : (
+        <OpeningThreadLoadingScreen />
+      ),
+    );
+  }
+  const stopFailed = (cause: unknown) => {
+    Dialog.alert(gt`Could not stop the agent`, errorDisplayMessage(cause, m) ?? gt`Try again.`);
+  };
+  return (
+    <InspectorHeaderShownContext value={props.inspectorPresentation !== undefined}>
+      <ChildThreadRouteContent
+        {...props}
+        thread={presentThreadShell(
+          EnvironmentId.make(session.agentId),
+          paddockChildThreadShell(session, thread, m),
+        )}
+        status={paddockSubagentStatus(thread, latestTurn)}
+        harness={session.harness}
+        sessionModel={session.config.model}
+        canStop={canStop}
+        onStop={() => void stop({ threadId: props.child.threadId }).catch(stopFailed)}
+        connectionPhase={paddockConnectionPhase(connection)}
+        environmentLabel={environmentLabel}
+      />
+    </InspectorHeaderShownContext>
+  );
+}
+
+const ignoreDraftChange = () => {};
+const ignoreDraftAsync = async () => {};
+const ignorePaste = async () => false;
+const ignoreSend = async () => null;
+const ignoreUserInput = async () => undefined;
+
+/** A child thread's screen: its timeline and the subagent bar in place of a composer. */
+function ChildThreadRouteContent(
+  props: ThreadRouteScreenProps & {
+    readonly child: PaddockChildThreadRef;
+    readonly thread: EnvironmentThreadShell;
+    readonly status: ProviderSubagentStatus;
+    readonly harness: Harness;
+    readonly sessionModel: string | null;
+    readonly canStop: boolean;
+    readonly onStop: () => void;
+    readonly connectionPhase: EnvironmentConnectionPhase;
+    readonly environmentLabel: string;
+  },
+) {
+  const gt = useGT();
+  const m = useMessages();
+  const locale = useLocale();
+  const { layout } = useAdaptiveWorkspaceLayout();
+  const { connection, reconnect } = useSession();
+  const navigation = useNavigation();
+  const selectedThread = props.thread;
+  const timeline = usePaddockThreadTimeline(props.child.threadId);
+  const serverConfig = usePaddockServerConfig({
+    environmentId: selectedThread.environmentId,
+    label: props.environmentLabel,
+    harness: props.harness,
+    sessionId: props.child.sessionId,
+    sessionModel: props.sessionModel,
+  });
+  const [feedCache] = useState(createThreadFeedCache);
+  const selectedThreadFeed = buildThreadFeed(timeline.visibleTurnItems, {
+    anchoredMessages: [],
+    cache: feedCache,
+    resolve: m,
+    locale,
+  });
+  const runtime = selectedThread.runtime ?? null;
+  const contentPresentation = projectThreadContentPresentation({
+    hasDetail: !timeline.loading,
+    detailError: timeline.error,
+    detailDeleted: connection === "deleted",
+    connectionState: props.connectionPhase,
+    resolve: m,
+  });
+  const threadStatusLabel = useDelayedStatus(
+    scopedThreadKey(selectedThread.environmentId, selectedThread.id),
+    connection === "reconnecting" || connection === "connecting"
+      ? gt`Reconnecting…`
+      : connection === "error"
+        ? gt`Connection lost`
+        : timeline.loading
+          ? gt`Loading messages…`
+          : null,
+  );
+  const historyControls =
+    !timeline.hasMore && timeline.error === null
+      ? undefined
+      : {
+          hasMoreHistory: timeline.hasMore,
+          loading: timeline.loadingMore,
+          error: timeline.error,
+          gaps: [],
+          onLoadGap: async () => {},
+          onLoadEarlier: () => {
+            void timeline.loadMore();
+          },
+          onLoadThrough: () => {
+            void timeline.loadMore();
+          },
+        };
+  const goBack = useWorkspaceBackNavigation();
+  return (
+    <>
+      {timeline.sources}
+      {props.inspectorPresentation ? (
+        <ThreadInspectorHeader
+          title={selectedThread.title}
+          subtitle={threadStatusLabel ?? undefined}
+          {...props.inspectorPresentation}
+        />
+      ) : null}
+      <ThreadScreenBinding
+        header={
+          props.inspectorPresentation ? null : (
+            <AppBar
+              title={selectedThread.title}
+              subtitle={threadStatusLabel ?? props.environmentLabel}
+              onBackToList={goBack}
+              hideBottomBorder
+            />
+          )
+        }
+        canOperateThread={false}
+        selectedThread={selectedThread}
+        selectedThreadDetailRef={{
+          environmentId: selectedThread.environmentId,
+          threadId: selectedThread.id,
+        }}
+        contentPresentation={contentPresentation}
+        screenTone={connectionTone(props.connectionPhase, false, m)}
+        connectionError={connection === "error" ? gt`Connection lost` : null}
+        environmentLabel={props.environmentLabel}
+        feedbackSubmissions={[]}
+        onDismissFeedback={() => {}}
+        selectedThreadFeed={selectedThreadFeed}
+        activityRun={selectedThread.latestRun ?? null}
+        activeWorkStartedAt={resolveThreadWorkingStartedAt({ runtime })}
+        isCompacting={false}
+        providerSubagentStatus={props.status}
+        creationState={null}
+        worktreeSetup={null}
+        activePendingApproval={null}
+        activePendingApprovals={[]}
+        respondingApprovalId={null}
+        activePendingUserInput={null}
+        activePendingUserInputDrafts={{}}
+        activePendingUserInputAnswers={null}
+        respondingUserInputId={null}
+        connectionStateLabel={props.connectionPhase}
+        historyControls={historyControls}
+        activeThreadBusy={threadRuntimeIsActive(runtime)}
+        canStopThread={props.canStop}
+        queuedRunEdit={null}
+        composerDraftKey={null}
+        followUpBehavior={DEFAULT_FOLLOW_UP_BEHAVIOR}
+        canSteerActiveTurn={false}
+        isSavingQueuedEdit={false}
+        onCancelQueuedRunEdit={() => {}}
+        onRemoveQueuedEditAttachment={() => {}}
+        environmentId={selectedThread.environmentId}
+        projectWorkspaceRoot={null}
+        threadCwd={null}
+        selectedThreadQueueCount={0}
+        queuedMessages={[]}
+        dispatchingMessageId={null}
+        layoutVariant={layout.variant}
+        usesAutomaticContentInsets={NATIVE_LIQUID_GLASS_SUPPORTED}
+        onOpenConnectionEditor={() => {
+          void navigation.navigate("Connections");
+        }}
+        onChangeDraftMessage={ignoreDraftChange}
+        onPickDraftMedia={ignoreDraftAsync}
+        onPickDraftFiles={ignoreDraftAsync}
+        onNativePasteImages={ignorePaste}
+        onNativePasteText={ignoreDraftAsync}
+        onRemoveDraftImage={ignoreDraftChange}
+        serverConfig={serverConfig}
+        onStopThread={props.onStop}
+        onResumeQueue={null}
+        onSendMessage={ignoreSend}
+        offersSideChat={false}
+        onSendCommand={ignoreSend}
+        onReconnectEnvironment={reconnect}
+        canSwitchThreadProvider={false}
+        onSelectUserInputOption={ignoreDraftChange}
+        onChangeUserInputCustomAnswer={ignoreDraftChange}
+        onSubmitUserInput={ignoreUserInput}
+        onDismissUserInput={ignoreUserInput}
+      />
+    </>
   );
 }
 

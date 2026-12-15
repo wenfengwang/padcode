@@ -83,6 +83,7 @@ import { Atom } from "effect/reactivity";
 import { environmentThreadDetails } from "../../state/threads";
 import { type SideThreadOpenIntent, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
+import { parsePaddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
 const RELATED_THREAD_SHELL_WAIT_MS = 1_000;
 
 function actionErrorMessage(error: unknown): string {
@@ -427,6 +428,22 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   ) => {
     const generation = ++openRelatedThreadGenerationRef.current;
     const threadRef = scopeThreadRef(threadEnvironmentId, threadId);
+    // A Paddock session's child thread is a provider's own subagent with no shell to wait for. It
+    // opens beside this thread or in its place, and as this thread's parent only in its place.
+    if (parsePaddockChildThreadId(threadId) !== null) {
+      const openInPlace = (ref: ScopedThreadRef) =>
+        void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
+      if (activeThread?.lineage.parentThreadId === threadId) openInPlace(threadRef);
+      else {
+        openSideThread({
+          threadRef,
+          panelRef: activeThreadRef,
+          intent: intent ?? "primary",
+          navigate: openInPlace,
+        });
+      }
+      return;
+    }
     const isEnvironmentLive = () =>
       appAtomRegistry.get(environmentShell.stateValueAtom(threadEnvironmentId)).status === "live";
     // The shell can leave idle subagent children out, so absence is not deletion there: the

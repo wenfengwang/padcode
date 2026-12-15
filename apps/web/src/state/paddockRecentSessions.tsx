@@ -1,4 +1,5 @@
 import { useLive } from "@paddockai/react";
+import { paddockSessionIdOf } from "@t3tools/client-runtime/paddock-child-threads";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -23,10 +24,16 @@ function OpenSession({ sessionId }: { readonly sessionId: string }) {
 }
 
 export function PaddockRecentSessions() {
-  const threadId = useParams({ strict: false, select: (params) => params.threadId ?? null });
+  // A child thread's route keeps its session open.
+  const sessionId = useParams({
+    strict: false,
+    select: (params) => (params.threadId ? paddockSessionIdOf(params.threadId) : null),
+  });
   const [recent, setRecent] = useState<readonly string[]>([]);
-  if (threadId !== null && recent[0] !== threadId) {
-    setRecent([threadId, ...recent.filter((id) => id !== threadId)].slice(0, recentSessionLimit()));
+  if (sessionId !== null && recent[0] !== sessionId) {
+    setRecent(
+      [sessionId, ...recent.filter((id) => id !== sessionId)].slice(0, recentSessionLimit()),
+    );
   }
   return recent.map((sessionId) => <OpenSession key={sessionId} sessionId={sessionId} />);
 }

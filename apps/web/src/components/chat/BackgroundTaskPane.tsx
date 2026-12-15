@@ -57,6 +57,7 @@ function PaddockBackgroundTaskPane(props: {
 }) {
   const threadRef = scopeThreadRef(props.panelRef.environmentId, props.surface.threadId);
   const background = derivePaddockThreadBackground(
+    props.surface.threadId,
     usePaddockChildThreads(),
     useTasks({ allThreads: true }),
   );

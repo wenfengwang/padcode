@@ -311,8 +311,6 @@ import {
 } from "./chat/composerPromptHistory";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
-import { PaddockChildThreadSheet } from "./chat/PaddockChildThreadSheet";
-import { PaddockChildThreadOpenContext } from "../state/paddockChildThreads";
 import {
   BranchRestoreConfirmHost,
   openBranchRestoreConfirm,
@@ -329,6 +327,7 @@ import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
+import { paddockSessionIdOf } from "@t3tools/client-runtime/paddock-child-threads";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
 import {
   PanelLayoutControls,
@@ -580,6 +579,8 @@ export default function ChatView(props: ChatViewProps) {
         : null,
   );
   const paddockThread = usePaddockThread();
+  // One of the session's child threads takes no messages; the session's composer is its parent's.
+  const paddockChild = paddockThread?.child ?? null;
   const paddockThreadOpening = usePaddockThreadOpening();
   const paddockTimeline = usePaddockThreadTimeline();
   const paddockTurnItems = paddockTimeline?.visibleTurnItems ?? NO_PADDOCK_TURN_ITEMS;
@@ -727,7 +728,7 @@ export default function ChatView(props: ChatViewProps) {
   const paddockComposer = usePaddockComposer({
     agentId: environmentId,
     draftId,
-    draftTarget: composerDraftTarget,
+    draftTarget: paddockChild === null ? composerDraftTarget : null,
     newSession: {
       ...(draftId !== null && AsyncResult.isSuccess(agents)
         ? draftSessionHarness(agents.value, environmentId)
@@ -740,7 +741,7 @@ export default function ChatView(props: ChatViewProps) {
     },
   });
   const optimisticUserMessages = usePaddockPendingMessages(
-    paddockComposer,
+    paddockChild === null ? paddockComposer : null,
     environmentId,
     agentFolderPath(paddockThread?.session.cwd),
   );
@@ -898,7 +899,8 @@ export default function ChatView(props: ChatViewProps) {
   const runlessWorkStartedAt =
     serverProjection === null ? null : deriveRunlessWorkStartedAt(serverProjection);
   const providerSubagentStatus =
-    serverProjection === null ? null : deriveProviderSubagentStatus(serverProjection);
+    paddockChild?.status ??
+    (serverProjection === null ? null : deriveProviderSubagentStatus(serverProjection));
   const sideThreadKind = serverThread === null ? null : sideThreadKindOf(serverThread.source);
   const isProviderSubagent =
     sideThreadKind !== null && sideThreadComposer(sideThreadKind) === "read-only";
@@ -906,7 +908,7 @@ export default function ChatView(props: ChatViewProps) {
   const activeLatestRun = serverLatestRun ?? activeThread?.latestRun ?? null;
   const activeActivityRun = serverActivityRun ?? activeThread?.latestRun ?? null;
   const activeRuntime = serverRuntime ?? activeThread?.runtime ?? null;
-  const followUpQueue = useFollowUpQueue(isServerThread ? threadId : "");
+  const followUpQueue = useFollowUpQueue(isServerThread && paddockChild === null ? threadId : "");
   const hasHeldQueuedRuns =
     isServerThread && followUpQueue.held && followUpQueue.messages.length > 0;
   const canResume = hasHeldQueuedRuns;
@@ -977,7 +979,7 @@ export default function ChatView(props: ChatViewProps) {
       };
     }
     if (parentSubagentThreadRef !== null) {
-      const title = parentSubagentThread?.title ?? gt`Parent thread`;
+      const title = paddockChild?.parentTitle ?? parentSubagentThread?.title ?? gt`Parent thread`;
       // Embedded in its parent's panel, the parent is the view around it.
       if (
         parentPanel !== undefined &&
@@ -1021,7 +1023,7 @@ export default function ChatView(props: ChatViewProps) {
       ? null
       : {
           threadId: parentSubagentThreadRef.threadId,
-          title: parentSubagentThread?.title ?? gt`Parent thread`,
+          title: paddockChild?.parentTitle ?? parentSubagentThread?.title ?? gt`Parent thread`,
         };
   const { threadError, sessionDismissal: threadErrorSessionDismissal } = resolveThreadErrorBanner({
     isServerThread,
@@ -1630,7 +1632,7 @@ export default function ChatView(props: ChatViewProps) {
     try {
       saveBlob(
         await readSessionAttachmentBlob(
-          threadId,
+          paddockSessionIdOf(threadId),
           attachment.id,
           attachment.name,
           attachment.mimeType,
@@ -2509,16 +2511,6 @@ export default function ChatView(props: ChatViewProps) {
     paddockComposer,
     paddockThread,
   });
-  const [openChildThreadId, setOpenChildThreadId] = useState<string | null>(null);
-  const onOpenTimelineThread = useStableCallback(
-    (...args: Parameters<typeof onOpenRelatedThreadStable>) => {
-      if (paddockThread !== null) {
-        setOpenChildThreadId(args[0]);
-        return;
-      }
-      void onOpenRelatedThreadStable(...args);
-    },
-  );
   const activeThreadHasCompactableConversation = hasCompactableConversation({
     visibleTurnItems: paddockTurnItems,
     hasMoreHistory: paddockTimeline?.hasMore ?? false,
@@ -3441,7 +3433,7 @@ export default function ChatView(props: ChatViewProps) {
             <ChatHeader
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
-              isServerThread={isServerThread}
+              isServerThread={isServerThread && paddockChild === null}
               activeThreadTitle={activeThread.title}
               activeThreadLinkOrigin={activeThreadShell?.linkOrigin?.label ?? null}
               activeProject={activeProject ?? null}
@@ -3580,7 +3572,7 @@ export default function ChatView(props: ChatViewProps) {
                   displayThreadKey={displayedTimelineKey}
                   announceTurnStatus={!isProviderSubagent}
                   onOpenToolDiff={parentPanel?.openToolDiff ?? onOpenToolDiffStable}
-                  onOpenThread={onOpenTimelineThread}
+                  onOpenThread={onOpenRelatedThreadStable}
                   parentThreadLink={parentThreadLink}
                   workflowOpening={workflowOpening}
                   {...(embedded ? {} : { onForkFromRun: ignoreFork })}
@@ -4153,14 +4145,8 @@ export default function ChatView(props: ChatViewProps) {
         onConfirm={ignoreRevert}
       />
       {embedded ? null : <LinkPullRequestDialogHost />}
-      <ThreadVisitWatermark threadRef={routeThreadRef} />
+      {paddockChild === null ? <ThreadVisitWatermark threadRef={routeThreadRef} /> : null}
       <ExpandedImageDialogHost threadKey={routeThreadKey} />
-      <PaddockChildThreadSheet
-        threadId={openChildThreadId}
-        onClose={() => setOpenChildThreadId(null)}
-        onImageExpand={onExpandTimelineImageStable}
-        onFileOpen={openFileAttachmentStable}
-      />
     </div>
   );
   return (
@@ -4170,9 +4156,7 @@ export default function ChatView(props: ChatViewProps) {
       checkpoints={serverProjection?.checkpoints}
       checkpointScopes={serverProjection?.checkpointScopes}
     >
-      <PaddockChildThreadOpenContext value={paddockThread === null ? null : setOpenChildThreadId}>
-        {content}
-      </PaddockChildThreadOpenContext>
+      {content}
     </FileMetadataThreadProvider>
   );
 }

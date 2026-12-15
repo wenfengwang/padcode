@@ -212,7 +212,7 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
       title: "Compute 6*7",
       prompt: "Compute 6*7 and reply with just the number.",
       status: "completed",
-      childThreadId: "a1593bb7e12ef3d3a",
+      childThreadId: `${recordedClaudeSession.id}~a1593bb7e12ef3d3a`,
     });
   });
 
@@ -1200,7 +1200,7 @@ describe("Paddock facts on the timeline", () => {
     const [row] = paddockVisibleTurnItems(input);
     expect(row!.item).toMatchObject({
       type: "subagent",
-      childThreadId: child.id,
+      childThreadId: `${recordedClaudeSession.id}~${child.id}`,
       status: "interrupted",
       result: expect.stringContaining("restarted"),
     });

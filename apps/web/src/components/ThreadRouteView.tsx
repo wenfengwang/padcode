@@ -124,7 +124,7 @@ export function ThreadRouteView({
       view = (
         <PaddockThreadScope
           environmentId={draftRedirect.environmentId}
-          sessionId={draftRedirect.threadId}
+          threadId={draftRedirect.threadId}
           missing={null}
         >
           <ChatView
@@ -153,7 +153,7 @@ export function ThreadRouteView({
     view = (
       <PaddockThreadScope
         environmentId={target.threadRef.environmentId}
-        sessionId={target.threadRef.threadId}
+        threadId={target.threadRef.threadId}
         missing={<Navigate to="/" replace />}
       >
         <ChatView
