@@ -1,3 +1,5 @@
+import type { Session } from "@paddockai/client";
+import { paddockShellSnapshot } from "@t3tools/client-runtime/paddock-sessions";
 import type { AnyRouter } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -31,35 +33,50 @@ vi.mock(import("./ui/toast"), async (original) => {
     },
   };
 });
-vi.mock(import("../state/shell"), async (original) => {
-  const actual = await original();
+// Agents' thread lists as the app reads them: an agent's list is live while it is read without
+// an error, and the last list stays while it is not.
+const sources = await vi.hoisted(async () => {
+  const { Atom } = await import("effect/reactivity");
+  const Option = await import("effect/Option");
+  interface TestShell {
+    readonly status: string;
+    readonly snapshot: Option.Option<{ readonly threads: ReadonlyArray<unknown> }>;
+  }
+  const shellAtom = Atom.family((_id: string) => Atom.make<TestShell | null>(null));
+  const environmentIdsAtom = Atom.make<ReadonlyArray<string>>([]);
   return {
-    ...actual,
-    environmentShell: {
-      ...actual.environmentShell,
-      stateValueAtom: ((id: string) => shellAtom(id)) as never,
-    },
+    shellAtom,
+    environmentIdsAtom,
+    agentIdsAtom: Atom.make((get) => new Set(get(environmentIdsAtom))),
+    liveIdsAtom: Atom.make(
+      (get) =>
+        new Set(get(environmentIdsAtom).filter((id) => get(shellAtom(id))?.status === "live")),
+    ),
+    threadsAtom: Atom.family((id: string) =>
+      Atom.make((get) => {
+        const shell = get(shellAtom(id));
+        return shell === null
+          ? []
+          : Option.getOrElse(shell.snapshot, () => ({ threads: [] })).threads;
+      }),
+    ),
   };
 });
-vi.mock(import("../state/presentation"), async (original) => {
-  const actual = await original();
-  return {
-    ...actual,
-    environmentSummaries: {
-      ...actual.environmentSummaries,
-      // Read lazily: the factory runs before this module's own bindings exist.
-      get environmentIdsAtom() {
-        return environmentIdsAtom as never;
-      },
-    },
-  };
-});
+vi.mock(import("../state/shell"), async (original) => ({
+  ...(await original()),
+  liveShellEnvironmentIdsAtom: sources.liveIdsAtom as never,
+}));
+vi.mock(import("../state/agents"), async (original) => ({
+  ...(await original()),
+  agentEnvironmentIdsAtom: sources.agentIdsAtom as never,
+}));
 vi.mock(import("../state/threads"), async (original) => {
   const actual = await original();
   return {
     ...actual,
     environmentThreadShells: {
       ...actual.environmentThreadShells,
+      environmentThreadsAtom: sources.threadsAtom as never,
       pendingSubagentRequestsAtom: (() => noRequestsAtom) as never,
       get delegatedUnderParentAtom() {
         return noDelegatedAtom as never;
@@ -88,11 +105,10 @@ vi.mock(import("../threadNotifications"), async (original) => ({
 import { startThreadNotifications } from "./ThreadNotificationCoordinator";
 
 let registry: AtomRegistry.AtomRegistry;
-const shellAtom = Atom.family((_id: string) => Atom.make<unknown>(null));
-const environmentIdsAtom = Atom.make<ReadonlyArray<string>>([]);
+const { shellAtom, environmentIdsAtom } = sources;
 const noRequestsAtom = Atom.make(new Map());
 const noDelegatedAtom = Atom.make<ReadonlySet<string>>(new Set<string>());
-state.shells = { set: (id, value) => registry.set(shellAtom(id), value) };
+state.shells = { set: (id, value) => registry.set(shellAtom(id), value as never) };
 
 class TestNotification extends EventTarget {
   static permission = "granted";
@@ -466,4 +482,96 @@ it("opening a thread or removing its environment closes only its in-app toasts, 
   state.inApp = false;
   app.changeSettings();
   expect(state.closeToast.mock.calls.slice(3)).toEqual([["one-other"]]);
+});
+
+function paddockSession(summary: Partial<Session["summary"]>): Session {
+  return {
+    id: "ses_alerts",
+    agentId: "one",
+    externalId: null,
+    harness: "claude-code",
+    cwd: null,
+    metadata: { title: "Agent thread" },
+    config: {
+      model: null,
+      smallModel: null,
+      effort: null,
+      speed: null,
+      permissionMode: null,
+      rules: null,
+      env: {},
+      mcpServers: [],
+      plugins: [],
+      marketplaces: [],
+      skills: [],
+      askUserTimeout: null,
+    },
+    createdAt: "2026-12-15T10:00:00.000Z",
+    deleted: false,
+    summary: {
+      running: false,
+      lastTurn: null,
+      queued: 0,
+      pendingQuestions: [],
+      background: { threads: [], tasks: [] },
+      turns: 0,
+      turnsDurationMs: 0,
+      lastActivityAt: "2026-12-15T10:00:00.000Z",
+      ...summary,
+    },
+  };
+}
+
+function paddockTurn(
+  id: string,
+  state: string,
+  endedAt: string | null,
+  reason: string | null = null,
+) {
+  return {
+    id,
+    state,
+    reason,
+    startedAt: { occurredAt: "2026-12-15T10:01:00.000Z", recordedAt: null },
+    endedAt: endedAt === null ? null : { occurredAt: endedAt, recordedAt: null },
+  } as NonNullable<Session["summary"]["lastTurn"]>;
+}
+
+it("notifies when an agent's session finishes, asks a question, or fails", async () => {
+  await using app = setup();
+  app.start();
+  const agentShell = (summary: Partial<Session["summary"]>) => ({
+    status: "live",
+    snapshot: Option.some(paddockShellSnapshot([paddockSession(summary)])),
+  });
+  const titles = () => TestNotification.sent.map(({ title, options }) => [title, options.body]);
+  state.shells.set("one", agentShell({}));
+  state.shells.set(
+    "one",
+    agentShell({ running: true, lastTurn: paddockTurn("trn_1", "running", null) }),
+  );
+  state.shells.set(
+    "one",
+    agentShell({ lastTurn: paddockTurn("trn_1", "completed", "2026-12-15T10:02:00.000Z") }),
+  );
+  expect(titles()).toEqual([["Thread completed", "Agent thread"]]);
+
+  state.shells.set(
+    "one",
+    agentShell({
+      running: true,
+      lastTurn: paddockTurn("trn_2", "running", null),
+      pendingQuestions: [{ id: "evt_1", threadId: "thr_1", turnId: "trn_2", questions: [] }],
+    }),
+  );
+  expect(titles().at(-1)).toEqual(["Input needed", "Agent thread"]);
+
+  state.shells.set(
+    "one",
+    agentShell({
+      lastTurn: paddockTurn("trn_2", "failed", "2026-12-15T10:03:00.000Z", "harness_failed"),
+    }),
+  );
+  expect(titles().at(-1)).toEqual(["Thread failed", "Agent thread"]);
+  expect(titles()).toHaveLength(3);
 });

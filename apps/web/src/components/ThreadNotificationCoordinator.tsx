@@ -11,8 +11,7 @@ import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entitie
 import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
 import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { ClientSettings } from "@t3tools/contracts/settings";
-import * as Option from "effect/Option";
-import type { AtomRegistry } from "effect/reactivity";
+import { Atom, type AtomRegistry } from "effect/reactivity";
 import {
   CircleAlertIcon,
   CircleCheckIcon,
@@ -23,8 +22,7 @@ import {
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { isWindowsPlatform } from "../lib/utils";
 import { agentEnvironmentIdsAtom } from "../state/agents";
-import { environmentSummaries } from "../state/presentation";
-import { environmentShell } from "../state/shell";
+import { liveShellEnvironmentIdsAtom } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import {
   hasDesktopNotifications,
@@ -53,6 +51,14 @@ interface NotificationState extends ThreadNotificationObservation {
 
 type ToastId = ReturnType<typeof toastManager.add>;
 
+const liveThreadsAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get): ReadonlyArray<OrchestrationV2ThreadShell> | null =>
+    get(liveShellEnvironmentIdsAtom).has(environmentId)
+      ? get(environmentThreadShells.environmentThreadsAtom(environmentId))
+      : null,
+  ).pipe(Atom.withLabel(`web-thread-notifications-live-threads:${environmentId}`)),
+);
+
 interface WatchedEnvironment {
   unsubscribe: () => void;
   previous: Map<ThreadId, NotificationState>;
@@ -61,8 +67,8 @@ interface WatchedEnvironment {
 }
 
 /**
- * Turns thread status transitions in every connected environment into sounds, in-app toasts,
- * and desktop notifications, and keeps the dock badge in step with the unread ones.
+ * Turns thread status transitions on every agent into sounds, in-app toasts, and desktop
+ * notifications, and keeps the dock badge in step with the unread ones.
  */
 export function startThreadNotifications(
   registry: AtomRegistry.AtomRegistry,
@@ -326,12 +332,9 @@ export function startThreadNotifications(
     };
     let threads: ReadonlyArray<OrchestrationV2ThreadShell> | null = null;
     const unsubscribeShell = registry.subscribe(
-      environmentShell.stateValueAtom(environmentId),
-      (shell) => {
-        threads =
-          shell.status === "live" && Option.isSome(shell.snapshot)
-            ? shell.snapshot.value.threads
-            : null;
+      liveThreadsAtom(environmentId),
+      (live) => {
+        threads = live;
         if (threads !== null) {
           observeThreads(environmentId, entry, threads);
           return;
@@ -365,10 +368,7 @@ export function startThreadNotifications(
     const { notificationMode, inAppNotificationsEnabled } = getClientSettings();
     const enabled = notificationMode !== "off" || inAppNotificationsEnabled;
     if (!enabled) closeToasts(() => true);
-    const agentIds = registry.get(agentEnvironmentIdsAtom);
-    const environmentIds = enabled
-      ? registry.get(environmentSummaries.environmentIdsAtom).filter((id) => !agentIds.has(id))
-      : [];
+    const environmentIds = enabled ? [...registry.get(agentEnvironmentIdsAtom)] : [];
     const activeIds = new Set(environmentIds);
     for (const [environmentId, entry] of watched) {
       if (activeIds.has(environmentId)) continue;
@@ -381,7 +381,7 @@ export function startThreadNotifications(
   };
 
   const pruneRemovedEnvironments = () => {
-    const activeIds = new Set(registry.get(environmentSummaries.environmentIdsAtom));
+    const activeIds = registry.get(agentEnvironmentIdsAtom);
     closeToasts((key) => !activeIds.has(parseThreadKey(key).environmentId));
     const count = pending.size;
     for (const [tag, entry] of pending) {
@@ -431,13 +431,10 @@ export function startThreadNotifications(
     syncEnvironments();
   };
   const unsubscribeSettings = subscribeClientSettings(onSettings);
-  const unsubscribeEnvironmentIds = registry.subscribe(
-    environmentSummaries.environmentIdsAtom,
-    () => {
-      pruneRemovedEnvironments();
-      syncEnvironments();
-    },
-  );
+  const unsubscribeEnvironmentIds = registry.subscribe(agentEnvironmentIdsAtom, () => {
+    pruneRemovedEnvironments();
+    syncEnvironments();
+  });
   const unsubscribeHidden = [
     registry.subscribe(environmentThreadShells.hiddenThreadKeysAtom, closeHiddenPending),
     registry.subscribe(environmentThreadShells.anyEnvironmentHidingAtom, closeHiddenPending),
