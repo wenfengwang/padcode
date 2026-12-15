@@ -50,6 +50,8 @@ const FILES: Record<string, string> = {
   [OUTSIDE]: "TOKEN=1",
   [LOG]: LOG_TEXT,
   [EMPTY]: "",
+  [`${ROOT}/.env`]: "TOKEN=2",
+  [`${ROOT}/.git/config`]: "[remote]",
 };
 
 const send = (res: NodeHttp.ServerResponse, status: number, body?: unknown) => {
@@ -341,12 +343,32 @@ describe("signed agent file URLs", () => {
       }),
     );
 
+    it.effect(
+      "lets a page read only its folder's plain files, and any other file only itself",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const { token } = yield* signIn("scope");
+          const agentId = fake.addAgent();
+          const page = (yield* mintFile(token, agentId, { path: PAGE })).body.url as string;
+          assert.strictEqual((yield* read(new URL(".env", page).toString())).status, 403);
+          assert.strictEqual((yield* read(new URL(".git/config", page).toString())).status, 403);
+          assert.strictEqual((yield* read(new URL("css/style.css", page).toString())).status, 200);
+
+          const style = (yield* mintFile(token, agentId, { path: STYLE })).body.url as string;
+          assert.strictEqual((yield* read(style)).status, 200);
+          const sibling = style.replace("/css/style.css", "/index.html");
+          assert.strictEqual((yield* read(sibling)).status, 403);
+          assert.isFalse(fake.reads.some(({ path }) => path.includes("/.")));
+        }),
+    );
+
     it.effect("answers byte ranges with 206 and an unsatisfiable one with 416", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { token } = yield* signIn("ranges");
         const agentId = fake.addAgent();
-        const { body } = yield* mintFile(token, agentId, { path: STYLE, root: ROOT });
+        const { body } = yield* mintFile(token, agentId, { path: STYLE });
         const size = Buffer.byteLength(FILES[STYLE] ?? "");
 
         const middle = yield* read(body.url, "bytes=2-5");
@@ -371,7 +393,8 @@ describe("signed agent file URLs", () => {
         assert.strictEqual(beyond.status, 416);
         assert.strictEqual(beyond.headers["content-range"], `bytes */${size}`);
 
-        const empty = yield* read(body.url.replace("/css/style.css", "/empty.txt"), "bytes=0-");
+        const emptyUrl = (yield* mintFile(token, agentId, { path: EMPTY })).body.url as string;
+        const empty = yield* read(emptyUrl, "bytes=0-");
         assert.strictEqual(empty.status, 416);
         assert.strictEqual(empty.headers["content-range"], "bytes */0");
       }),
@@ -481,7 +504,7 @@ describe("signed agent file URLs", () => {
       }),
     );
 
-    it.effect("signs only the user's agents and files under the root", () =>
+    it.effect("signs only the user's agents and absolute files, in the scope it chooses", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { token } = yield* signIn("mint");
@@ -493,8 +516,8 @@ describe("signed agent file URLs", () => {
         assert.strictEqual(anonymous.status, 401);
         const notPadcode = yield* mintFile(token, fake.addAgent(PROJECT, "other"), { path: PAGE });
         assert.strictEqual(notPadcode.status, 404);
-        const outside = yield* mintFile(token, agentId, { path: OUTSIDE, root: ROOT });
-        assert.strictEqual(outside.status, 400);
+        const scoped = yield* mintFile(token, agentId, { path: OUTSIDE, root: ROOT });
+        assert.strictEqual(scoped.status, 400);
         const relative = yield* mintFile(token, agentId, { path: "report/index.html" });
         assert.strictEqual(relative.status, 400);
         const dotted = yield* mintFile(token, agentId, { path: `${ROOT}/../secret.env` });

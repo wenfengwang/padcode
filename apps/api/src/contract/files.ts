@@ -19,14 +19,10 @@ export const isUnderRoot = (root: string, path: string) =>
   root === "/" || path === root || path.startsWith(`${root}/`);
 
 /**
- * Body of `POST /paddock/agents/:agentId/files/url`. The URL reads `path` and every file under
- * `root` (default: the file's folder) by the same signature, so a page's relative references
- * (`./style.css`) load too.
+ * Body of `POST /paddock/agents/:agentId/files/url`. The URL reads `path`; an HTML page's URL also
+ * reads the files in its folder and below, except dot-named ones, so its relative references load.
  */
-export const AgentFileUrlRequest = Schema.Struct({
-  path: SandboxPath,
-  root: Schema.optionalKey(SandboxPath),
-});
+export const AgentFileUrlRequest = Schema.Struct({ path: SandboxPath });
 export type AgentFileUrlRequest = typeof AgentFileUrlRequest.Type;
 
 /**
