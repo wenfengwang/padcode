@@ -128,6 +128,18 @@ describe("scoped settings targets", () => {
     });
   });
 
+  it("keeps an agent whose sandbox sleeps as a target", () => {
+    const scope = resolveSettingsScope({ machine: offline.environmentId }, [], environments);
+    const selected = selectScopedSettingsEnvironments(
+      scope,
+      environments,
+      null,
+      new Set([offline.environmentId]),
+    );
+    expect(selected.connectedEnvironments).toEqual([offline]);
+    expect(selected.environment).toBe(offline);
+  });
+
   it("resolves each member's effective settings and source at project scope", () => {
     const overridden = environment("Server", {
       settings: {

@@ -124,16 +124,22 @@ export function applyPendingScopedWrites<T extends ScopedSettingsEnvironment>(
 }
 
 /** The representative supplies display values, never the set of write targets. */
+/** `agentIds`: Padcode keeps an agent's settings, so an agent is a target while its sandbox sleeps. */
 export function selectScopedSettingsEnvironments<T extends ScopedSettingsEnvironment>(
   scope: ResolvedSettingsScope,
   available: readonly T[],
   primaryEnvironmentId: EnvironmentId | null,
+  agentIds: ReadonlySet<EnvironmentId> = new Set(),
 ) {
   const selectedIds = new Set(scope.environmentIds);
   const environments = available.filter((environment) =>
     selectedIds.has(environment.environmentId),
   );
-  const connectedEnvironments = environments.filter(isConnectedWithConfig);
+  const connectedEnvironments = environments.filter(
+    (environment) =>
+      isConnectedWithConfig(environment) ||
+      (agentIds.has(environment.environmentId) && environment.serverConfig !== null),
+  );
   const environment =
     connectedEnvironments.find((candidate) => candidate.environmentId === primaryEnvironmentId) ??
     connectedEnvironments[0] ??

@@ -133,3 +133,15 @@ it("shows Boring sidebar device preferences read-only while a project is selecte
     expect(screen.getByRole("switch", { name }).element().closest("[inert]")).not.toBeNull();
   }
 });
+
+it("keeps a setting Padcode keeps for the user editable while a project is selected", async () => {
+  await using screen = await render(
+    <SettingsScopeProvider search={{ project: group!.projectKey }} onChange={() => {}}>
+      <LabsSettingsPanel />
+    </SettingsScopeProvider>,
+    { router: "/settings/labs" },
+  );
+
+  const guestLinks = screen.getByRole("switch", { name: "Guest links" }).element();
+  expect(guestLinks.closest("[inert]")).toBeNull();
+});

@@ -289,7 +289,8 @@ function AgentSecretsSection({
   );
 }
 
-export function AgentSecretsSettings() {
+/** Every agent's secrets, or only `agentId`'s. */
+export function AgentSecretsSettings({ agentId }: { readonly agentId?: string } = {}) {
   const gt = useGT();
   const agentsResult = useAtomValue(agentDirectoryAtom);
   const error = apiFailureMessage(agentsResult);
@@ -317,7 +318,9 @@ export function AgentSecretsSettings() {
       </SettingsSection>
     );
   }
-  return agentsResult.value.map(({ agent, displayName }) => (
-    <AgentSecretsSection key={agent.id} agentId={agent.id} label={displayName} />
-  ));
+  return agentsResult.value
+    .filter(({ agent }) => agentId === undefined || agent.id === agentId)
+    .map(({ agent, displayName }) => (
+      <AgentSecretsSection key={agent.id} agentId={agent.id} label={displayName} />
+    ));
 }

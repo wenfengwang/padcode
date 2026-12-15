@@ -14,6 +14,7 @@ import { useSettingsScope } from "./SettingsScopeContext";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 import { cn } from "../../lib/utils";
+import { isAgentAtom } from "../../state/agents";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { sourceControlEnvironment } from "../../state/sourceControl";
@@ -460,9 +461,10 @@ export function SourceControlSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const { scope, environment, connectedEnvironments } = useSettingsScope();
+  const isAgent = useAtomValue(isAgentAtom(environment?.environmentId ?? null));
 
   const environmentId =
-    environment?.connection.phase === "connected" ? environment.environmentId : null;
+    !isAgent && environment?.connection.phase === "connected" ? environment.environmentId : null;
   const aggregate = scope.environmentIds.length !== 1 && connectedEnvironments.length > 1;
   const environmentSuffix = aggregate && environment ? ` · ${environment.label}` : "";
   const discovery = useEnvironmentQuery(
@@ -581,7 +583,7 @@ export function SourceControlSettingsPanel() {
         </SettingsSection>
       )}
       <ProjectDefaultsSettings category="source-control" />
-      {environmentId === null ? (
+      {isAgent ? null : environmentId === null ? (
         <SettingsSection id={searchableSetting("source-control").id} title={gt`Server environment`}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
             <T>
