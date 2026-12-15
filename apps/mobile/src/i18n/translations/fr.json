@@ -9320,6 +9320,7 @@
   "d0a30b6f47110457": "Au fur et à mesure",
   "5ca599dc999ead32": "Affiche la réponse pendant que l’agent l’écrit.",
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
+  "d7cb49cae930169a": "Les agents n’utilisent pas ces réglages. Utilisez le filtre ci-dessus pour sélectionner un environnement connecté.",
   "9797f80285d76e9e": "Sélectionnez un espace de travail qui a un checkout dans un environnement connecté.",
   "3df28e6504fad0c4": "Utilisez le filtre ci-dessus pour sélectionner un environnement connecté.",
   "8a0d63098b57730b": "Espace de travail par défaut",

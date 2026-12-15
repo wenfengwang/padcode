@@ -45,6 +45,7 @@ function presentation(
 }
 
 let environments: EnvironmentPresentation[] = [];
+let environmentsReady = true;
 
 vi.mock(import("../../state/agents"), async (original) => ({
   ...(await original()),
@@ -53,7 +54,7 @@ vi.mock(import("../../state/agents"), async (original) => ({
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
   useEnvironments: () => ({
-    isReady: true,
+    isReady: environmentsReady,
     networkStatus: "online" as const,
     environments,
     presentationById: new Map(),
@@ -74,6 +75,7 @@ import { SourceControlSettingsPanel } from "./SourceControlSettings";
 const CONNECT_PROMPT = /Connect an environment to inspect/;
 
 it("asks to connect an offline T3 environment selected beside an agent", async () => {
+  environmentsReady = true;
   environments = [
     presentation(laptopId, "Laptop", "offline", null),
     presentation(agentId, "Agent", "available", agentConfig),
@@ -89,9 +91,24 @@ it("asks to connect an offline T3 environment selected beside an agent", async (
 });
 
 it("does not ask to connect while only an agent is selected and its config loads", async () => {
+  environmentsReady = true;
   environments = [presentation(agentId, "Agent", "available", null)];
   await using screen = await render(
     <SettingsScopeProvider search={{ machine: agentId }} onChange={() => {}}>
+      <SourceControlSettingsPanel />
+    </SettingsScopeProvider>,
+    { router: "/settings/source-control" },
+  );
+
+  await expect.element(screen.getByText("Repositories")).toBeVisible();
+  expect(screen.container.textContent).not.toMatch(CONNECT_PROMPT);
+});
+
+it("does not ask to connect before the agent list is ready", async () => {
+  environmentsReady = false;
+  environments = [];
+  await using screen = await render(
+    <SettingsScopeProvider search={{}} onChange={() => {}}>
       <SourceControlSettingsPanel />
     </SettingsScopeProvider>,
     { router: "/settings/source-control" },

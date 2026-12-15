@@ -14,6 +14,7 @@ import { useSettingsScope } from "./SettingsScopeContext";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 import { cn } from "../../lib/utils";
+import { useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { sourceControlEnvironment } from "../../state/sourceControl";
@@ -460,6 +461,7 @@ export function SourceControlSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const { scope, environments, t3 } = useSettingsScope();
+  const environmentsReady = useEnvironments().isReady;
   const environment = t3.environment;
   const agentsOnly = t3.environments.length === 0 && environments.length > 0;
 
@@ -583,7 +585,7 @@ export function SourceControlSettingsPanel() {
         </SettingsSection>
       )}
       <ProjectDefaultsSettings category="source-control" />
-      {agentsOnly ? null : environmentId === null ? (
+      {!environmentsReady || agentsOnly ? null : environmentId === null ? (
         <SettingsSection id={searchableSetting("source-control").id} title={gt`Server environment`}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
             <T>

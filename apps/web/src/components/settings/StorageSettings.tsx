@@ -48,8 +48,7 @@ export function WorktreesDirectoryRow() {
   const setting = useSearchableSetting();
   const gt = useGT();
   const {
-    targets,
-    t3: { connectedEnvironments },
+    t3: { targets, connectedEnvironments },
   } = useSettingsScope();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
@@ -549,9 +548,7 @@ export function WorktreeCleanupSection() {
   const gt = useGT();
   const {
     scope,
-    targets,
-    target,
-    t3: { environments, connectedEnvironments },
+    t3: { environments, connectedEnvironments, targets, target },
   } = useSettingsScope();
   const scopedSettings = useScopedSettings();
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
@@ -818,8 +815,7 @@ export function StorageCleanupSections() {
   const gt = useGT();
   const {
     scope,
-    targets,
-    t3: { connectedEnvironments },
+    t3: { connectedEnvironments, targets },
   } = useSettingsScope();
   const scopedSettings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();

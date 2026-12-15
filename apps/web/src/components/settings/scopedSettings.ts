@@ -14,6 +14,7 @@ import {
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import { selectSettingsTargets } from "@t3tools/client-runtime/state/shared-settings";
 import {
   clearProjectSettingsOverrides,
   resolveProjectSettings,
@@ -55,12 +56,6 @@ export function isServerSettingKey(key: string): key is keyof ServerSettings {
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isConnectedWithConfig(
-  environment: Pick<ScopedSettingsEnvironment, "connection" | "serverConfig">,
-) {
-  return environment.connection.phase === "connected" && environment.serverConfig !== null;
 }
 
 /**
@@ -126,11 +121,7 @@ export function applyPendingScopedWrites<T extends ScopedSettingsEnvironment>(
   });
 }
 
-/**
- * The representative supplies display values, never the set of write targets. Padcode keeps
- * settings per user, so an agent in `agentIds` needs no connection to be a settings target.
- * `t3` is the same selection without agents, for pages about a T3 server's own tools.
- */
+/** The representative supplies display values, never the set of write targets. */
 export function selectScopedSettingsEnvironments<T extends ScopedSettingsEnvironment>(
   scope: ResolvedSettingsScope,
   available: readonly T[],
@@ -141,25 +132,19 @@ export function selectScopedSettingsEnvironments<T extends ScopedSettingsEnviron
   const environments = available.filter((environment) =>
     selectedIds.has(environment.environmentId),
   );
-  const connectedEnvironments = environments.filter(
-    (environment) =>
-      isConnectedWithConfig(environment) ||
-      (agentIds.has(environment.environmentId) && environment.serverConfig !== null),
-  );
-  const representative = (candidates: readonly T[]) =>
+  const { targets, t3 } = selectSettingsTargets(environments, agentIds);
+  const representative = <C extends T>(candidates: readonly C[]) =>
     candidates.find((candidate) => candidate.environmentId === primaryEnvironmentId) ??
     candidates[0] ??
     null;
-  const isT3 = (environment: T) => !agentIds.has(environment.environmentId);
-  const t3ConnectedEnvironments = connectedEnvironments.filter(isT3);
   return {
     environments,
-    connectedEnvironments,
-    environment: representative(connectedEnvironments),
+    connectedEnvironments: targets,
+    environment: representative(targets),
     t3: {
-      environments: environments.filter(isT3),
-      connectedEnvironments: t3ConnectedEnvironments,
-      environment: representative(t3ConnectedEnvironments),
+      environments: t3.environments,
+      connectedEnvironments: t3.targets,
+      environment: representative(t3.targets),
     },
   };
 }

@@ -43,7 +43,7 @@ vi.mock(import("./SettingsScopeContext"), async (original) => ({
     return {
       scope: { kind: "all", environmentIds: environments.map((entry) => entry.environmentId) },
       ...selected,
-      t3: selected,
+      t3: { ...selected, targets: state.targets, target: null },
       targets: state.targets,
       target: null,
     };

@@ -1,4 +1,8 @@
-import { DEFAULT_SERVER_SETTINGS, type ServerSettingsPatch } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
+  type ServerSettingsPatch,
+} from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { act } from "react";
@@ -15,7 +19,7 @@ const { Children, mocks } = vi.hoisted(() => ({
     afterDays: 7 as number | null,
     alert: vi.fn(),
     targets: [] as ReturnType<typeof environment>[],
-    agents: new Set<string>(),
+    agents: new Set<EnvironmentId>(),
     readOnly: new Set<string>(),
     projectSelected: false,
   },
@@ -148,26 +152,31 @@ vi.mock("./components/BranchNamingSettings", () => ({
     return null;
   },
 }));
-vi.mock("./settings-environment-filter", () => ({
-  useSettingsEnvironmentFilter: () => ({
-    selectedTargets: mocks.targets,
-    t3: {
-      selectedTargets: mocks.targets.filter((target) => !mocks.agents.has(target.environmentId)),
+vi.mock("./settings-environment-filter", async () => {
+  const { selectSettingsTargets } = await import("@t3tools/client-runtime/state/shared-settings");
+  return {
+    useSettingsEnvironmentFilter: () => {
+      const { targets, t3 } = selectSettingsTargets(mocks.targets as never[], mocks.agents);
+      return {
+        selectedTargets: targets,
+        t3: { selectedTargets: t3.targets },
+        projectGroups: [
+          {
+            key: "project",
+            label: "Project",
+            members: mocks.targets.map((target) => ({
+              project: { environmentId: target.environmentId, id: "project" },
+            })),
+          },
+        ],
+        selectedProjectKey: mocks.projectSelected ? "project" : null,
+      };
     },
-    projectGroups: [
-      {
-        key: "project",
-        label: "Project",
-        members: mocks.targets.map((target) => ({
-          project: { environmentId: target.environmentId, id: "project" },
-        })),
-      },
-    ],
-    selectedProjectKey: mocks.projectSelected ? "project" : null,
-  }),
-}));
+  };
+});
 
 import {
+  SettingsEnvironmentSourceControlRouteScreen,
   SettingsThreadsRouteScreen,
   SettingsWorktreesRouteScreen,
 } from "./SettingsServerControlsRouteScreen";
@@ -267,13 +276,32 @@ describe("SettingsServerControlsRouteScreen", () => {
 
   it("leaves an agent out of Worktrees and keeps it a target on Threads", () => {
     mocks.targets = [environment("agent", "Agent")];
-    mocks.agents = new Set(["agent"]);
+    mocks.agents = new Set([EnvironmentId.make("agent")]);
     act(() => root.render(<SettingsWorktreesRouteScreen />));
-    expect(container.textContent).toContain(
-      "Use the filter above to select a connected environment.",
-    );
+    expect(container.textContent).toContain("Agents don't use these settings.");
 
     act(() => root.render(<SettingsThreadsRouteScreen />));
     expect(container.textContent).not.toContain("Use the filter above");
+  });
+
+  it("saves source control rows to the T3 environments only", () => {
+    mocks.targets = [environment("local", "Local"), environment("agent", "Agent")];
+    mocks.agents = new Set([EnvironmentId.make("agent")]);
+    act(() => root.render(<SettingsEnvironmentSourceControlRouteScreen />));
+    act(() => toggle("Automatically pull").click());
+    expect(mocks.updateSettings).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "local",
+      input: { patch: { defaultAutoPull: true } },
+    });
+  });
+
+  it("offers no source control rows when only an agent is selected", () => {
+    mocks.targets = [environment("agent", "Agent")];
+    mocks.agents = new Set([EnvironmentId.make("agent")]);
+    act(() => root.render(<SettingsEnvironmentSourceControlRouteScreen />));
+    expect(
+      [...container.querySelectorAll('[role="switch"]')].map((element) => element.textContent),
+    ).toEqual([]);
+    expect(container.textContent).toContain("Agents don't use these settings.");
   });
 });
