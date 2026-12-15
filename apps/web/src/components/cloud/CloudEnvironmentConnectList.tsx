@@ -312,13 +312,18 @@ export function CloudEnvironmentConnectRows({
     const discoveryProblem = environmentsState.offline
       ? gt`You appear to be offline.`
       : thrownErrorMessage(Option.getOrNull(environmentsState.error), m);
-    if (discoveryProblem !== null && !environmentsState.refreshing) {
+    if (
+      (environmentsState.offline || Option.isSome(environmentsState.error)) &&
+      !environmentsState.refreshing
+    ) {
       return (
         <div className={ITEM_ROW_CLASSNAME}>
           <p className="text-sm font-medium text-destructive">
             <T>Could not load T3 Connect environments</T>
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">{discoveryProblem}</p>
+          {discoveryProblem !== null ? (
+            <p className="mt-1 text-xs text-muted-foreground">{discoveryProblem}</p>
+          ) : null}
           <Button
             size="sm"
             variant="outline"

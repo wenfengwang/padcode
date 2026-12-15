@@ -21,5 +21,6 @@ describe("thrownErrorMessage", () => {
 
   it("has no text for an error without a message, so callers fall back to their own", () => {
     expect(thrownErrorMessage(new Error(""))).toBeNull();
+    expect(thrownErrorMessage(new Error("  "))).toBeNull();
   });
 });

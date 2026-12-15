@@ -7,7 +7,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { isLoopbackHost } from "@t3tools/shared/preview";
-import { T, useGT, Var } from "gt-react";
+import { msg, T, useGT, Var } from "gt-react";
 import { m } from "~/i18n/messages";
 import { CableIcon, GlobeIcon, SquareIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { type MouseEvent, useState } from "react";
@@ -69,7 +69,7 @@ function ThreadServersList(props: ThreadServersPanelProps) {
       stackedThreadToast({
         type: "error",
         title,
-        description: thrownErrorMessage(error, m) ?? String(error),
+        description: thrownErrorMessage(error, m) ?? m(msg("An unexpected error occurred.")),
       }),
     );
   };

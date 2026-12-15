@@ -1,6 +1,6 @@
 import type { Item, TurnHead } from "@paddockai/client";
 import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
-import { ComposerContextId, EnvironmentId, MessageId } from "@t3tools/contracts";
+import { ComposerContextId, EnvironmentId } from "@t3tools/contracts";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { createRef, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
@@ -245,42 +245,32 @@ it("reads an attachment shown under a child thread from the session that holds i
 
 it("previews an SVG file the user sent from the session's input", async () => {
   reads.length = 0;
-  const svg = {
-    type: "file" as const,
-    id: "msg_svg-0",
-    name: "logo.svg",
-    mimeType: "image/svg+xml",
-    sizeBytes: BYTES["logo.svg"].length,
-  };
   const record = {
     version: 1 as const,
     kind: "file" as const,
     contextId: ComposerContextId.make("file_logo"),
-    label: svg.name,
-    attachmentId: svg.id,
-    name: svg.name,
-    mimeType: svg.mimeType,
-    sizeBytes: svg.sizeBytes,
+    label: "logo.svg",
+    attachmentId: "draft-logo",
+    name: "logo.svg",
+    mimeType: "application/octet-stream",
+    sizeBytes: BYTES["logo.svg"].length,
+  };
+  const [input] = items as unknown as Array<{ message: Record<string, unknown> }>;
+  const svgInput = {
+    ...input,
+    id: "msg_svg",
+    message: {
+      ...input!.message,
+      text: "Use logo.svg as the logo",
+      metadata: {
+        text: `Use ${formatComposerContextReference(record)} as the logo`,
+        context: { version: 1, records: [record] },
+      },
+    },
+    attachments: [attachment("logo.svg", "application/octet-stream")],
   };
   await using screen = await renderSession({
-    timelineEntries: [
-      {
-        id: "entry-svg",
-        kind: "message",
-        createdAt: stamp.occurredAt,
-        message: {
-          id: MessageId.make("msg_svg"),
-          role: "user",
-          text: `Use ${formatComposerContextReference(record)} as the logo`,
-          runId: null,
-          createdAt: stamp.occurredAt,
-          updatedAt: stamp.occurredAt,
-          streaming: false,
-          attachments: [svg],
-          context: { version: 1, records: [record] },
-        },
-      },
-    ] as TimelineProps["timelineEntries"],
+    timelineEntries: sessionEntries([svgInput as unknown as Item]),
   });
   await vi.waitFor(() =>
     expect(screen.container.querySelector('img[src^="blob:"]')).not.toBeNull(),
@@ -297,5 +287,8 @@ it("shows the image a tool returned from the bytes in its Paddock result", async
   await expect.element(image).toHaveAttribute("src", `data:image/png;base64,${PNG}`);
   await expect.poll(() => (image.element() as HTMLImageElement).naturalWidth).toBe(1);
   await image.click();
-  expect(onImageExpand.mock.calls[0]?.[0].images[0]?.actionsSource?.name).toBe("tool-output-1.png");
+  expect(onImageExpand.mock.calls[0]?.[0].images[0]?.actionsSource).toMatchObject({
+    name: "Tool output image",
+    fileName: "mcp__playwright__browser_take_screenshot-1.png",
+  });
 });

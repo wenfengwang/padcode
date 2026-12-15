@@ -56,15 +56,9 @@ export function errorDisplayMessage(error: unknown, resolve: M = mFallback): str
     : null;
 }
 
-/**
- * A thrown `Error`'s text in the active language, or its plain `message` when it has no marked
- * text; null for an empty message and for anything that is not an `Error`.
- */
+/** {@link errorDisplayMessage} of a thrown `Error`; null for anything that is not one. */
 export function thrownErrorMessage(error: unknown, resolve: M = mFallback): string | null {
-  if (!(error instanceof Error)) return null;
-  const text = errorI18nMessage(error);
-  if (text !== undefined) return resolveMarkedText(text, resolve);
-  return error.message === "" ? null : error.message;
+  return error instanceof Error ? errorDisplayMessage(error, resolve) : null;
 }
 
 /** Carries another error's message, and its marked text when it has one, into `detail`. */

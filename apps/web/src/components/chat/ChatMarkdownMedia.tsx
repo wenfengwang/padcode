@@ -407,7 +407,7 @@ export function assetMediaActionsSource(input: {
 
 export function ChatMarkdownUrlImage(props: {
   readonly src: string;
-  readonly name: string;
+  readonly fileName: string;
   readonly alt: string;
   readonly maxHeightRem: number;
   readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
@@ -421,7 +421,7 @@ export function ChatMarkdownUrlImage(props: {
       className={CHAT_MARKDOWN_WORKSPACE_IMAGE_CLASS_NAME}
       style={{ maxHeight: `${props.maxHeightRem}rem` }}
       frameStyle={unsizedImageFrameStyle(props.maxHeightRem)}
-      actionsSource={{ kind: "image", name: props.name, src: props.src }}
+      actionsSource={{ kind: "image", name: props.alt, fileName: props.fileName, src: props.src }}
       onImageExpand={props.onImageExpand}
     />
   );
