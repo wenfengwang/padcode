@@ -327,6 +327,7 @@ export function SettingsRow({
   managedPaths = EMPTY_MANAGED_PATHS,
   mixed: mixedOverride,
   managed,
+  unsupported = false,
   children,
   className,
   ...rowProps
@@ -346,6 +347,8 @@ export function SettingsRow({
   mixed?: boolean;
   /** Why an administrator's policy turns this row's control off, from the contract's denial helpers. */
   managed?: string | undefined;
+  /** Padcode does not keep this setting: the row stays, inert, and its control shows no value. */
+  unsupported?: boolean;
   children?: ReactNode;
 }) {
   const gt = useGT();
@@ -381,9 +384,9 @@ export function SettingsRow({
   const environmentWide = isProjectScope && serverScoped && scopedKeys.length === 0;
   const deviceReadOnly = isProjectScope && devicePreference;
   const comparedTargets = compared.targets;
-  const mixed = mixedOverride ?? compared.mixed;
+  const mixed = !unsupported && (mixedOverride ?? compared.mixed);
   const source = isProjectScope ? compared.source : null;
-  const unavailable = serverScoped && !userLevel && !workspaceLevel;
+  const unavailable = unsupported || (serverScoped && !userLevel && !workspaceLevel);
   const inheritedFrom =
     source === "environment" && context?.scope.environmentIds.length === 1
       ? (context.environments.find(
@@ -480,7 +483,7 @@ export function SettingsRow({
               ? { state: "environment", summary: gt`Set on the environment` }
               : { state: "default", summary: gt`Built-in default` };
   const renderedInheritance =
-    context && serverScoped && serverKeys.length > 0 && !userLevel ? (
+    context && serverScoped && serverKeys.length > 0 && !userLevel && !unsupported ? (
       <SettingInheritance
         state={inheritance.state}
         summary={inheritance.summary}

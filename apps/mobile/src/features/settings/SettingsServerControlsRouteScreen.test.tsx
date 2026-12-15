@@ -102,7 +102,9 @@ vi.mock("../../state/use-atom-command", () => ({
 }));
 vi.mock("../threads/thread-settings-options", () => ({
   compatibleRuntimeModeForChoices: (mode: unknown) => mode,
-  runtimeModeChoicesForSupportedModes: () => [],
+  runtimeModeChoicesForSupportedModes: () => [
+    { mode: "full-access", label: "Full access", description: "No approvals." },
+  ],
   withManagedRuntimeModeLimits: (choices: readonly unknown[]) => choices,
 }));
 vi.mock("../../components/ui/ScreenScrollView", () => ({ ScreenScrollView: Children }));
@@ -331,11 +333,27 @@ describe("SettingsServerControlsRouteScreen", () => {
     mocks.targets = [environment("local", "Local"), environment("agent", "Agent")];
     mocks.agents = new Set([EnvironmentId.make("agent")]);
     act(() => root.render(<SettingsEnvironmentSourceControlRouteScreen />));
-    act(() => toggle("Automatically pull").click());
+    act(() => toggle("Clone into host folders").click());
     expect(mocks.updateSettings).toHaveBeenCalledExactlyOnceWith({
       environmentId: "local",
-      input: { patch: { defaultAutoPull: true } },
+      input: { patch: { ghqCloneLayout: !DEFAULT_SERVER_SETTINGS.ghqCloneLayout } },
     });
+  });
+
+  it("keeps the settings Padcode does not keep inert and without a value, even for a T3 server", () => {
+    mocks.targets = [environment("local", "Local")];
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(button("Full access").disabled).toBe(true);
+    expect(button("Full access").getAttribute("aria-pressed")).toBe("false");
+
+    act(() => root.render(<SettingsEnvironmentSourceControlRouteScreen />));
+    for (const label of ["Remove agent credits when merging", "Automatically pull"]) {
+      expect(toggle(label).disabled).toBe(true);
+      expect(toggle(label).getAttribute("aria-checked")).toBe("mixed");
+    }
+    act(() => toggle("Automatically pull").click());
+    act(() => button("Full access")?.click());
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
   });
 
   it("keeps source control rows inert with a notice when only an agent is selected", () => {

@@ -232,3 +232,29 @@ it("shows T3-only defaults as unavailable, not mixed, when only agents are selec
     .toHaveTextContent("Unavailable");
   expect(screen.container.textContent).not.toContain("Mixed");
 });
+
+it("keeps the settings Padcode does not keep inert and without a value", async () => {
+  await ensureClientSettingsHydrated();
+  await using screen = await render(
+    <SettingsScopeProvider search={{}} onChange={() => {}}>
+      <ProjectDefaultsSettings category="general" />
+      <ProjectDefaultsSettings category="source-control" />
+    </SettingsScopeProvider>,
+    { router: "/settings/general" },
+  );
+
+  const permissions = screen.getByRole("combobox", { name: "Default permissions" });
+  await expect.element(permissions).toHaveTextContent("Unavailable");
+  expect(permissions.element().closest("[inert]")).not.toBeNull();
+  const fallback = [...screen.container.querySelectorAll('[data-slot="settings-row"]')].find(
+    (row) => row.textContent?.includes("Fallback model"),
+  );
+  expect(fallback?.querySelector("[inert]")).toBeInstanceOf(HTMLElement);
+  expect(fallback?.textContent).not.toContain("None");
+  for (const name of ["Default automatic pull", "Remove agent credits when merging"]) {
+    const toggle = screen.getByRole("switch", { name });
+    await expect.element(toggle).not.toBeChecked();
+    expect(toggle.element().closest("[inert]")).not.toBeNull();
+  }
+  expect(screen.container.textContent).not.toContain("Mixed");
+});

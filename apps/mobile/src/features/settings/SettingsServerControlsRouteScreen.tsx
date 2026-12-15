@@ -19,7 +19,6 @@ import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
-  compatibleRuntimeModeForChoices,
   runtimeModeChoicesForSupportedModes,
   withManagedRuntimeModeLimits,
 } from "../threads/thread-settings-options";
@@ -332,11 +331,6 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
     targets.map((target) => target.environment.serverConfig.managedPolicy),
     m,
   );
-  const defaultRuntimeMode = uniform("defaultRuntimeMode");
-  const shownDefaultRuntimeMode =
-    defaultRuntimeMode === null
-      ? null
-      : compatibleRuntimeModeForChoices(defaultRuntimeMode, runtimeModeChoices);
   const disabledFor = (key: string) =>
     disabled ||
     managed(key) !== undefined ||
@@ -439,18 +433,15 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                 <SettingsSection
                   title={gt`Default permissions`}
                   footer={managed("defaultRuntimeMode")}
-                  trailing={mixedLabel(uniform("defaultRuntimeMode") === null)}
                 >
                   {runtimeModeChoices.map((choice, index) => (
                     <SettingsChoiceRow
                       key={choice.mode}
                       label={m(choice.label)}
                       description={choice.disabledReason ?? m(choice.description)}
-                      selected={shownDefaultRuntimeMode === choice.mode}
+                      selected={false}
                       separated={index > 0}
-                      disabled={
-                        disabledFor("defaultRuntimeMode") || choice.disabledReason !== undefined
-                      }
+                      disabled
                       onPress={() => write({ defaultRuntimeMode: choice.mode })}
                     />
                   ))}
@@ -493,8 +484,8 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       "removeAgentCreditsOnMerge",
                       gt`Remove recognized agent credits from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.`,
                     )}
-                    value={uniform("removeAgentCreditsOnMerge")}
-                    disabled={disabledFor("removeAgentCreditsOnMerge")}
+                    value={null}
+                    disabled
                     onValueChange={(value) => write({ removeAgentCreditsOnMerge: value })}
                   />
                 </SettingsSection>
@@ -506,8 +497,8 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       "defaultAutoPull",
                       gt`Keep the default branch current when there are no local changes.`,
                     )}
-                    value={uniform("defaultAutoPull")}
-                    disabled={disabledFor("defaultAutoPull")}
+                    value={null}
+                    disabled
                     onValueChange={(value) => write({ defaultAutoPull: value })}
                   />
                 </SettingsSection>
