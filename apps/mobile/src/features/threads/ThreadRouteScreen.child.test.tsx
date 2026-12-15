@@ -14,6 +14,8 @@ const harness = vi.hoisted(() => ({
   timelineThreads: new Map<string, unknown>(),
   timelineTasks: [] as unknown[],
   stop: vi.fn(async (_target?: unknown) => {}),
+  stopSessions: [] as string[],
+  alerts: [] as string[],
   canOperateThreads: true,
   requestThreadIds: [] as string[],
   askingThreads: new Map<string, unknown>(),
@@ -39,7 +41,12 @@ vi.mock("@paddockai/react", () => ({
     connection: "live",
     error: harness.sessionError,
     reconnect: () => {},
-    stop: harness.stop,
+  }),
+  usePaddock: () => ({
+    session: (sessionId: string) => {
+      harness.stopSessions.push(sessionId);
+      return { stop: harness.stop };
+    },
   }),
   useThread: () => ({
     thread: harness.thread,
@@ -113,7 +120,10 @@ vi.mock("../../components/ui/AppText", () => ({
     return <span>{children}</span>;
   },
 }));
-vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn(), confirm: vi.fn() }));
+vi.mock("../../components/ui/Dialog", () => ({
+  alert: (title: string) => harness.alerts.push(title),
+  confirm: vi.fn(),
+}));
 vi.mock("../../components/ui/ScreenScrollView", () => ({
   ScreenScrollView: ({ children }: { children: ReactNode }) => children,
 }));
@@ -248,8 +258,10 @@ beforeEach(() => {
     canOperateThreads: true,
     requestThreadIds: [],
     askingThreads: new Map(),
+    stopSessions: [],
+    alerts: [],
   });
-  harness.stop.mockClear();
+  harness.stop.mockReset();
   harness.dispatch.mockClear();
   root = createRoot(document.createElement("div"));
 });
@@ -296,8 +308,16 @@ it("opens a subagent's thread read only, in its session, with the subagent bar's
   expect(binding.queuedMessages).toEqual([]);
   expect(binding.canStopThread).toBe(true);
   await act(async () => (binding.onStopThread as () => void)());
-  expect(harness.stop).toHaveBeenCalledWith({ threadId: "a8cb82871a275031c" });
+  expect(harness.stopSessions).toEqual(["ses_01m9"]);
+  expect(harness.stop).toHaveBeenCalledWith({ target: { threadId: "a8cb82871a275031c" } });
   expect(harness.watermarks).toBe(0);
+});
+
+it("says so when a subagent's stop was not taken", async () => {
+  harness.stop.mockRejectedValueOnce(new Error("gone"));
+  renderRoute("ses_01m9~a8cb82871a275031c");
+  await act(async () => (harness.binding!.onStopThread as () => void)());
+  expect(harness.alerts).toEqual(["Could not stop the agent"]);
 });
 
 it("offers no Stop for one agent of a workflow, or to a user who may not operate threads", () => {
@@ -347,7 +367,10 @@ it("counts the session's subagents and their tasks as background work, and stops
     { taskId: "task_sub", kind: "command", description: "sleep 240", command: "sleep 240" },
   ]);
   await act(async () => (binding.onStopBackgroundWork as () => Promise<void>)());
-  expect(harness.stop.mock.calls).toEqual([[{ threadId: child.id }], [{ taskId: "task_sub" }]]);
+  expect(harness.stop.mock.calls).toEqual([
+    [{ target: { threadId: child.id } }],
+    [{ target: { taskId: "task_sub" } }],
+  ]);
   harness.canOperateThreads = false;
   renderRoute("ses_01m9");
   expect(harness.binding!.onStopBackgroundWork).toBeUndefined();

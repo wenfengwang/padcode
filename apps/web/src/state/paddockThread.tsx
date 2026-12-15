@@ -4,6 +4,7 @@ import type { Connection } from "@paddockai/react";
 import {
   SessionScope,
   useLive,
+  usePaddock,
   useSession,
   useThread,
   useTimeline,
@@ -19,7 +20,7 @@ import {
 } from "@t3tools/client-runtime/paddock-child-threads";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { paddockPendingBackgroundWork } from "@t3tools/client-runtime/paddock-background";
-import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
+import { paddockThreadShell, stopPaddockSession } from "@t3tools/client-runtime/paddock-sessions";
 import { paddockTokenUsage } from "@t3tools/client-runtime/paddock-timeline";
 import {
   paddockTurnChanges,
@@ -63,6 +64,7 @@ export interface PaddockThread {
   readonly live: LiveFacts | null;
   readonly canStop: boolean;
   readonly backgroundTasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
+  /** Rejects when the stop was not taken. */
   readonly stop: (target?: { threadId: string } | { taskId: string }) => Promise<void>;
   readonly compact: () => Promise<void>;
   /** Set where the view shows one of the session's child threads instead of its main thread. */
@@ -208,7 +210,8 @@ function PaddockThreadGate({
   readonly missing: ReactNode;
   readonly children: ReactNode;
 }) {
-  const { session, connection, error, reconnect, stop, compact } = useSession();
+  const client = usePaddock();
+  const { session, connection, error, reconnect, compact } = useSession();
   const { canStop } = useThread("main");
   const live = useLive(sessionId);
   const liveModel = live?.facts.model ?? null;
@@ -228,7 +231,7 @@ function PaddockThreadGate({
     session === null
       ? null
       : paddockThreadShell(session, undefined, live?.facts ?? null, m, pullRequestStatus);
-  const thread =
+  const thread: Omit<PaddockThread, "backgroundTasks"> | null =
     session === null || shell === null
       ? null
       : {
@@ -242,7 +245,7 @@ function PaddockThreadGate({
           reconnect,
           live: live?.facts ?? null,
           canStop,
-          stop,
+          stop: (target) => stopPaddockSession(client, session.id, target),
           compact,
           child: null,
         };
@@ -283,7 +286,8 @@ function PaddockChildThreadGate({
   readonly missing: ReactNode;
   readonly children: ReactNode;
 }) {
-  const { session, connection, error, reconnect, stop } = useSession();
+  const client = usePaddock();
+  const { session, connection, error, reconnect } = useSession();
   const { thread, canStop, entries, error: threadError } = useThread(child.threadId);
   const latestTurn = useTurn(entries.findLast((entry) => entry.kind === "turn")?.id ?? "").turn;
   const parentRef =
@@ -313,7 +317,8 @@ function PaddockChildThreadGate({
           reconnect,
           live: live?.facts ?? null,
           canStop,
-          stop: (target) => stop(target ?? { threadId: child.threadId }),
+          stop: (target) =>
+            stopPaddockSession(client, child.sessionId, target ?? { threadId: child.threadId }),
           compact: NO_COMPACT,
           child: {
             thread,

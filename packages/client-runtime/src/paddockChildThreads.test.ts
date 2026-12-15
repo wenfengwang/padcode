@@ -1,6 +1,6 @@
 import type { PendingQuestion, Session, Thread } from "@paddockai/client";
 import * as DateTime from "effect/DateTime";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   paddockChildThreadId,
@@ -14,15 +14,12 @@ import {
   paddockSessionIdOf,
   paddockSubagentHeader,
   paddockSubagentStatus,
-  paddockSubagentStopTarget,
-  paddockThreadStoppable,
+  paddockThreadStop,
   paddockTurnSubagents,
   parsePaddockChildThreadId,
-  stopPaddockChildThread,
 } from "./paddockChildThreads.ts";
 import {
   isProviderNativeSubagentThread,
-  ThreadId,
   type OrchestrationV2Run,
   type OrchestrationV2Subagent,
 } from "@t3tools/contracts";
@@ -361,49 +358,27 @@ describe("paddockSubagentHeader", () => {
   });
 });
 
-describe("paddockThreadStoppable", () => {
-  it("stops a running subagent or workflow", () => {
-    expect(paddockThreadStoppable(thread({}))).toBe(true);
-    expect(paddockThreadStoppable(thread({ state: "unknown" }))).toBe(true);
-    expect(paddockThreadStoppable(thread({ kind: "workflow" }))).toBe(true);
+describe("paddockThreadStop", () => {
+  it("stops a running subagent, and a running workflow as a whole", () => {
+    expect(paddockThreadStop("ses_01m9", thread({}))).toEqual({
+      ref: { sessionId: "ses_01m9", threadId: "a8cb82871a275031c" },
+      workflow: false,
+      run: "ses_01m9~a8cb82871a275031c:1:trn_child",
+    });
+    expect(paddockThreadStop("ses_01m9", thread({ state: "unknown" }))?.workflow).toBe(false);
+    expect(paddockThreadStop("ses_01m9", thread({ kind: "workflow" }))?.workflow).toBe(true);
   });
 
-  it("leaves an ended thread and a workflow's own agents alone", () => {
-    expect(paddockThreadStoppable(thread({ state: "idle" }))).toBe(false);
-    expect(paddockThreadStoppable(thread({ state: "stopped" }))).toBe(false);
-    expect(paddockThreadStoppable(thread({ kind: "workflow_agent" }))).toBe(false);
-  });
-});
-
-describe("paddockSubagentStopTarget", () => {
-  const childThreadId = paddockChildThreadId({ sessionId: "ses_01m9", threadId: "a8cb" });
-
-  it("names the child thread of a subagent at work", () => {
-    for (const status of ["pending", "running", "waiting"] as const) {
-      expect(paddockSubagentStopTarget({ childThreadId, status })).toEqual({
-        sessionId: "ses_01m9",
-        threadId: "a8cb",
-      });
-    }
+  it("names each run apart, so a stop sent for one run does not hold the next", () => {
+    const first = paddockThreadStop("ses_01m9", thread({}));
+    const resumed = paddockThreadStop("ses_01m9", thread({ openTurnId: "trn_next" }));
+    expect(first?.run).not.toBe(resumed?.run);
   });
 
-  it("has none for an ended subagent or one without a child thread", () => {
-    expect(paddockSubagentStopTarget({ childThreadId, status: "completed" })).toBeNull();
-    expect(paddockSubagentStopTarget({ childThreadId, status: "idle" })).toBeNull();
-    expect(paddockSubagentStopTarget({ childThreadId: null, status: "running" })).toBeNull();
-    expect(
-      paddockSubagentStopTarget({ childThreadId: ThreadId.make("ses_01m9"), status: "running" }),
-    ).toBeNull();
-  });
-});
-
-describe("stopPaddockChildThread", () => {
-  it("stops only that thread through its session", async () => {
-    const stop = vi.fn(async () => ({}));
-    const session = vi.fn(() => ({ stop }));
-    await stopPaddockChildThread({ session } as never, { sessionId: "ses_01m9", threadId: "a8cb" });
-    expect(session).toHaveBeenCalledWith("ses_01m9");
-    expect(stop).toHaveBeenCalledWith({ target: { threadId: "a8cb" } });
+  it("has none for an ended thread or one agent of a workflow", () => {
+    expect(paddockThreadStop("ses_01m9", thread({ state: "idle" }))).toBeNull();
+    expect(paddockThreadStop("ses_01m9", thread({ state: "stopped" }))).toBeNull();
+    expect(paddockThreadStop("ses_01m9", thread({ kind: "workflow_agent" }))).toBeNull();
   });
 });
 

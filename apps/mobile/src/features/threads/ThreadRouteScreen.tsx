@@ -1,10 +1,17 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
-import { SessionScope, useSession, useTasks, useThread, useTurn } from "@paddockai/react";
+import {
+  SessionScope,
+  usePaddock,
+  useSession,
+  useTasks,
+  useThread,
+  useTurn,
+} from "@paddockai/react";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { PADCODE_HARNESS } from "@t3tools/client-runtime/paddock-session-config";
-import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
+import { paddockThreadShell, stopPaddockSession } from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockPendingBackgroundWork,
   stopPaddockBackgroundWork,
@@ -14,7 +21,7 @@ import {
   paddockChildThreadInputs,
   paddockChildThreadShell,
   paddockSubagentStatus,
-  paddockThreadStoppable,
+  paddockThreadStop,
   parsePaddockChildThreadId,
 } from "@t3tools/client-runtime/paddock-child-threads";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
@@ -424,7 +431,8 @@ function PaddockChildThreadRoute(
   const gt = useGT();
   const m = useMessages();
   const navigation = useNavigation();
-  const { session, connection, error, reconnect, stop } = useSession();
+  const client = usePaddock();
+  const { session, connection, error, reconnect } = useSession();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back from the background, the session watch resumes from its cursor at once instead of after its backoff
   useEffect(() => {
     let previous = AppState.currentState;
@@ -500,8 +508,12 @@ function PaddockChildThreadRoute(
         status={paddockSubagentStatus(thread, latestTurn)}
         harness={session.harness}
         sessionModel={session.config.model}
-        canStop={canOperateThreads && paddockThreadStoppable(thread)}
-        onStop={() => void stop({ threadId: props.child.threadId }).catch(stopFailed)}
+        canStop={canOperateThreads && paddockThreadStop(props.child.sessionId, thread) !== null}
+        onStop={() =>
+          void stopPaddockSession(client, props.child.sessionId, {
+            threadId: props.child.threadId,
+          }).catch(stopFailed)
+        }
         connectionPhase={paddockConnectionPhase(connection)}
         environmentLabel={environmentLabel}
       />
@@ -533,7 +545,8 @@ function ChildThreadRouteContent(
   const m = useMessages();
   const locale = useLocale();
   const { layout } = useAdaptiveWorkspaceLayout();
-  const { connection, reconnect, stop } = useSession();
+  const client = usePaddock();
+  const { connection, reconnect } = useSession();
   const navigation = useNavigation();
   const backgroundTasks = paddockPendingBackgroundWork(
     props.child.sessionId,
@@ -673,7 +686,10 @@ function ChildThreadRouteContent(
         {...(canStopBackgroundWork
           ? {
               onStopBackgroundWork: () =>
-                stopPaddockBackgroundWork(stop, backgroundTasks).catch((cause: unknown) => {
+                stopPaddockBackgroundWork(
+                  (target) => stopPaddockSession(client, props.child.sessionId, target),
+                  backgroundTasks,
+                ).catch((cause: unknown) => {
                   Dialog.alert(
                     gt`Could not stop the agent`,
                     errorDisplayMessage(cause, m) ?? gt`Try again.`,
@@ -800,7 +816,8 @@ function ThreadRouteContent(
   const { selectedThreadProject } = useThreadSelection();
   useRememberThreadProject(selectedThreadProject);
   const selectedThread = props.thread;
-  const { session, connection, stop, reconnect } = useSession();
+  const client = usePaddock();
+  const { session, connection, reconnect } = useSession();
   const { canStop } = useThread("main");
   const canOperateThread = connection !== "deleted";
   const agentAccess = useAgentAccess(selectedThread.environmentId);
@@ -1041,11 +1058,14 @@ function ThreadRouteContent(
       message: gt`Stop ${{ label: selectedThread.title }}?`,
       confirmText: gt({ context: "verb, confirm button" })`Stop`,
       destructive: true,
-      onConfirm: () => void stop().catch(stopFailed),
+      onConfirm: () => void stopPaddockSession(client, selectedThread.id).catch(stopFailed),
     });
   };
   const handleStopBackgroundWork = async () => {
-    await stopPaddockBackgroundWork(stop, backgroundTasks).catch(stopFailed);
+    await stopPaddockBackgroundWork(
+      (target) => stopPaddockSession(client, selectedThread.id, target),
+      backgroundTasks,
+    ).catch(stopFailed);
   };
 
   const handleOpenTerminal = (nextTerminalId?: string | null) => {

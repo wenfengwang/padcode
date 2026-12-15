@@ -1,8 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
 import { usePaddock } from "@paddockai/react";
-import {
-  paddockSubagentStopTarget,
-  stopPaddockChildThread,
-} from "@t3tools/client-runtime/paddock-child-threads";
+import { paddockThreadStop } from "@t3tools/client-runtime/paddock-child-threads";
+import { stopPaddockSession } from "@t3tools/client-runtime/paddock-sessions";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentId, OrchestrationV2Subagent } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -11,6 +11,7 @@ import { View } from "react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { IconButton } from "../../components/ui/IconButton";
 import { useAgentAccess } from "../../state/agentFiles";
+import { paddockThreadFacts } from "../../state/threads";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 
 export function SubagentStopButton(props: {
@@ -21,25 +22,29 @@ export function SubagentStopButton(props: {
   const gt = useGT();
   const messages = useMessages();
   const client = usePaddock();
-  const target = paddockSubagentStopTarget(props.subagent);
-  const canStop = useAgentAccess(props.environmentId).canOperateThreads;
-  const [stopping, setStopping] = useState(false);
+  const canOperate = useAgentAccess(props.environmentId).canOperateThreads;
+  const sessionId = props.subagent.threadId;
+  const thread = useAtomValue(
+    paddockThreadFacts.factsAtom(
+      threadKey({ environmentId: props.environmentId, threadId: sessionId }),
+    ),
+    (facts) => facts?.threads.get(props.subagent.id),
+  );
+  const [inFlight, setInFlight] = useState<string | null>(null);
+  const stop = canOperate && thread !== undefined ? paddockThreadStop(sessionId, thread) : null;
 
-  if (target === null || !canStop) return null;
+  if (stop === null) return null;
 
-  const workflow = props.subagent.workflow !== undefined;
+  const { workflow } = stop;
+  const stopping = inFlight === stop.run;
   const label =
     props.subagent.workflow?.name ?? resolveSubagentRowPresentation(props.subagent, messages).title;
-  const stop = async () => {
-    setStopping(true);
-    const stopped = await stopPaddockChildThread(client, target).then(
-      () => true,
-      () => false,
-    );
-    setStopping(false);
-    if (!stopped) {
+  const send = () => {
+    setInFlight(stop.run);
+    stopPaddockSession(client, stop.ref.sessionId, { threadId: stop.ref.threadId }).catch(() => {
+      setInFlight(null);
       Dialog.alert(workflow ? gt`Could not stop workflow` : gt`Could not stop agent`);
-    }
+    });
   };
 
   return (
@@ -65,7 +70,7 @@ export function SubagentStopButton(props: {
               : gt`Stop ${{ label }}?`,
             confirmText: gt({ context: "verb, confirm button" })`Stop`,
             destructive: true,
-            onConfirm: () => void stop(),
+            onConfirm: send,
           })
         }
       />

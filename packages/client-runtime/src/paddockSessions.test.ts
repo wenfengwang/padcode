@@ -27,6 +27,7 @@ import {
   sessionMetadataPatch,
   paddockUntimedQuestions,
   sessionsRetryDelayMs,
+  stopPaddockSession,
 } from "./paddockSessions.ts";
 
 function session(overrides: Partial<Session> = {}): Session {
@@ -800,5 +801,34 @@ describe("paddockSessionTakesModel", () => {
         model: "claude-code",
       }),
     ).toBe(true);
+  });
+});
+
+describe("stopPaddockSession", () => {
+  const client = (fails: boolean) => {
+    const stop = vi.fn(async () => {
+      if (fails) throw new Error("not taken");
+      return {};
+    });
+    return { stop, client: { session: vi.fn(() => ({ stop })) } };
+  };
+
+  it("stops the main turn, or only the child thread or task it names", async () => {
+    const { stop, client: paddock } = client(false);
+    await stopPaddockSession(paddock as never, "ses_1");
+    await stopPaddockSession(paddock as never, "ses_1", { threadId: "a8cb" });
+    await stopPaddockSession(paddock as never, "ses_1", { taskId: "tsk_1" });
+    expect(paddock.session).toHaveBeenCalledWith("ses_1");
+    expect(stop.mock.calls).toEqual([
+      [{}],
+      [{ target: { threadId: "a8cb" } }],
+      [{ target: { taskId: "tsk_1" } }],
+    ]);
+  });
+
+  it("rejects when the stop was not taken", async () => {
+    await expect(
+      stopPaddockSession(client(true).client as never, "ses_1", { threadId: "a8cb" }),
+    ).rejects.toThrow("not taken");
   });
 });

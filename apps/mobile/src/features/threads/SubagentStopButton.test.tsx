@@ -1,16 +1,13 @@
-import {
-  EnvironmentId,
-  NodeId,
-  ThreadId,
-  type OrchestrationV2Subagent,
-  type OrchestrationV2TurnItemStatus,
-} from "@t3tools/contracts";
+import type { Thread } from "@paddockai/client";
+import { EnvironmentId, NodeId, ThreadId, type OrchestrationV2Subagent } from "@t3tools/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 const harness = vi.hoisted(() => ({
   canOperateThreads: true,
+  threads: new Map<string, unknown>(),
+  factsKeys: [] as string[],
   sessions: [] as string[],
   stops: [] as unknown[],
   stopFails: false,
@@ -34,6 +31,17 @@ vi.mock("../../components/ui/Dialog", () => ({
 vi.mock("../../state/agentFiles", () => ({
   useAgentAccess: () => ({ canOperateThreads: harness.canOperateThreads }),
 }));
+vi.mock("../../state/threads", () => ({
+  paddockThreadFacts: {
+    factsAtom: (key: string) => {
+      harness.factsKeys.push(key);
+      return { threads: harness.threads };
+    },
+  },
+}));
+vi.mock("@effect/atom-react", () => ({
+  useAtomValue: (facts: unknown, select: (facts: unknown) => unknown) => select(facts),
+}));
 vi.mock("@paddockai/react", () => ({
   usePaddock: () => ({
     session: (sessionId: string) => {
@@ -53,6 +61,16 @@ import { SubagentStopButton } from "./SubagentStopButton";
 
 const environmentId = EnvironmentId.make("agt_1");
 
+const thread = (overrides: Partial<Thread> = {}) =>
+  ({
+    id: "a8cb",
+    kind: "subagent",
+    state: "running",
+    generation: 1,
+    openTurnId: "trn_child",
+    ...overrides,
+  }) as Thread;
+
 const subagent = (overrides: Partial<OrchestrationV2Subagent> = {}) =>
   ({
     id: NodeId.make("a8cb"),
@@ -68,21 +86,25 @@ const subagent = (overrides: Partial<OrchestrationV2Subagent> = {}) =>
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
-function render(element: ReactNode) {
+function render(row: OrchestrationV2Subagent = subagent()) {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  act(() => root!.render(element));
+  act(() => root!.render(<SubagentStopButton environmentId={environmentId} subagent={row} />));
   return container;
 }
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  harness.canOperateThreads = true;
-  harness.sessions = [];
-  harness.stops = [];
-  harness.stopFails = false;
-  harness.alerts = [];
+  Object.assign(harness, {
+    canOperateThreads: true,
+    threads: new Map([["a8cb", thread()]]),
+    factsKeys: [],
+    sessions: [],
+    stops: [],
+    stopFails: false,
+    alerts: [],
+  });
 });
 
 afterEach(() => {
@@ -93,56 +115,66 @@ afterEach(() => {
 });
 
 it("stops a running subagent's child thread through its session", async () => {
-  const view = render(<SubagentStopButton environmentId={environmentId} subagent={subagent()} />);
+  const view = render();
   const button = view.querySelector("button")!;
   expect(button.textContent).toBe("Stop agent BG sleeper");
   await act(async () => button.click());
+  expect(harness.factsKeys).toContain("agt_1\u0000ses_01m9");
   expect(harness.sessions).toEqual(["ses_01m9"]);
   expect(harness.stops).toEqual([{ target: { threadId: "a8cb" } }]);
   expect(harness.alerts).toEqual([]);
 });
 
-it("stops a workflow as a whole through its thread", async () => {
-  const workflow = subagent({
-    childThreadId: ThreadId.make("ses_01m9~wf1"),
-    workflow: { name: "Review" } as OrchestrationV2Subagent["workflow"],
-  });
-  const view = render(<SubagentStopButton environmentId={environmentId} subagent={workflow} />);
+it("keeps the stop in flight while the subagent still runs, so a second press sends nothing", async () => {
+  const view = render();
+  await act(async () => view.querySelector("button")!.click());
+  const button = view.querySelector("button")!;
+  expect(button.textContent).toBe("Stopping agent BG sleeper");
+  expect(button.disabled).toBe(true);
+  await act(async () => button.click());
+  expect(harness.stops).toHaveLength(1);
+});
+
+it("names a Paddock workflow by its thread, and stops it as a whole", async () => {
+  harness.threads = new Map([["wf1", thread({ id: "wf1", kind: "workflow" })]]);
+  const view = render(
+    subagent({
+      id: NodeId.make("wf1"),
+      childThreadId: ThreadId.make("ses_01m9~wf1"),
+      title: "Review",
+    }),
+  );
   const button = view.querySelector("button")!;
   expect(button.textContent).toBe("Stop workflow Review");
   await act(async () => button.click());
   expect(harness.stops).toEqual([{ target: { threadId: "wf1" } }]);
 });
 
-it("says so when the stop fails", async () => {
+it("says so when the stop was not taken, and lets it be tried again", async () => {
   harness.stopFails = true;
-  const view = render(<SubagentStopButton environmentId={environmentId} subagent={subagent()} />);
+  const view = render();
   await act(async () => view.querySelector("button")!.click());
   expect(harness.alerts).toEqual(["Could not stop agent"]);
+  const button = view.querySelector("button")!;
+  expect(button.textContent).toBe("Stop agent BG sleeper");
+  expect(button.disabled).toBe(false);
 });
 
 it("shows only to a user who may operate the agent's threads", () => {
   harness.canOperateThreads = false;
-  const view = render(<SubagentStopButton environmentId={environmentId} subagent={subagent()} />);
-  expect(view.querySelector("button")).toBeNull();
+  expect(render().querySelector("button")).toBeNull();
 });
 
-it.each<OrchestrationV2TurnItemStatus>(["completed", "idle", "failed", "interrupted"])(
-  "offers no Stop for a %s subagent",
-  (status) => {
-    const view = render(
-      <SubagentStopButton environmentId={environmentId} subagent={subagent({ status })} />,
-    );
-    expect(view.querySelector("button")).toBeNull();
-  },
-);
+it.each([
+  ["an ended subagent", thread({ state: "completed" })],
+  ["an idle subagent", thread({ state: "idle" })],
+  ["one agent of a workflow", thread({ kind: "workflow_agent" })],
+])("offers no Stop for %s", (_name, child) => {
+  harness.threads = new Map([["a8cb", child]]);
+  expect(render().querySelector("button")).toBeNull();
+});
 
-it("offers no Stop for a row without a child thread of the session", () => {
-  const view = render(
-    <SubagentStopButton
-      environmentId={environmentId}
-      subagent={subagent({ childThreadId: null })}
-    />,
-  );
-  expect(view.querySelector("button")).toBeNull();
+it("offers no Stop for a row whose thread the session has not reported", () => {
+  harness.threads = new Map();
+  expect(render().querySelector("button")).toBeNull();
 });
