@@ -3,6 +3,7 @@ import {
   type AssetResource,
   type ChatFileAttachment,
   type EnvironmentId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { videoMimeType } from "@t3tools/shared/video";
 
@@ -87,12 +88,14 @@ export type VideoPreviewSource = LocalVideoPreviewSource | MediaVideoPreviewSour
 export function attachmentVideoPreviewSource(
   environmentId: EnvironmentId,
   attachment: ChatFileAttachment,
+  threadId: ThreadId | null,
   sourceIdentifier?: string,
 ): MediaVideoPreviewSource {
   const mimeType = videoMimeType(attachment) ?? attachment.mimeType;
   const resource = {
     _tag: "attachment" as const,
     attachmentId: attachment.id,
+    ...(threadId === null ? {} : { threadId }),
     fileName: attachment.name,
     mimeType,
   };

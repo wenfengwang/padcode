@@ -4,14 +4,17 @@ import { useEnvironmentQuery } from "../state/query";
 import { resolveMobileMarkdownMediaSource } from "../lib/markdownMediaSource";
 import { environmentRequestHeaders } from "../lib/environmentRequestHeaders";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
+import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { MarkdownImageSourceResolver } from "./SelectableMarkdownText.types";
 import { normalizeNativeMarkdownUrl } from "../lib/markdownLinks";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import * as Option from "effect/Option";
 
 import { m } from "../i18n/messages";
+import { useAgentAccess } from "../state/agentFiles";
 import { assetEnvironment } from "../state/assets";
+import { paddockResourceUrls } from "../state/paddockResourceUrls";
 import { environmentSession, usePreparedConnection } from "../state/session";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 
@@ -37,6 +40,16 @@ export function useMarkdownImageSource(props: {
   );
   const httpBaseUrl = Option.isSome(connection) ? connection.value.httpBaseUrl : null;
   const createUrl = useAtomQueryRunner(assetEnvironment.createUrl, { reportFailure: false });
+  const canReadAgentFiles = useAgentAccess(environmentId).canRead;
+  const held = useRef(new Set<() => void>());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the Paddock files this text's images were read into when it unmounts
+  useEffect(() => {
+    const releases = held.current;
+    return () => {
+      for (const release of releases) release();
+      releases.clear();
+    };
+  }, []);
   return useCallback(
     async (image) => {
       const media = resolveMobileMarkdownMediaSource(image.href, {
@@ -45,6 +58,12 @@ export function useMarkdownImageSource(props: {
         imageEmbed: true,
       });
       if (media?.access === "direct") return { uri: normalizeNativeMarkdownUrl(media.uri) };
+      if (media?.access === "environment" && isPaddockResource(media.resource)) {
+        if (captured || !canReadAgentFiles) throw new Error("Markdown image is unavailable");
+        const { url, release } = await paddockResourceUrls.awaitUrl(environmentId, media.resource);
+        held.current.add(release);
+        return { uri: url };
+      }
       if (
         captured ||
         !fileAccess.canReadFiles ||
@@ -66,6 +85,7 @@ export function useMarkdownImageSource(props: {
     },
     [
       captured,
+      canReadAgentFiles,
       fileAccess.canReadFiles,
       connectionPhase,
       createUrl,

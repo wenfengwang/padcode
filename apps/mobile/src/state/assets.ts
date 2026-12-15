@@ -9,8 +9,14 @@ import {
   EMPTY_ASSET_URL_ATOM,
   makeRevisionedAssetUrlFamily,
 } from "@t3tools/client-runtime/state/assets";
+import {
+  isPaddockResource,
+  type PaddockResourceError,
+  type PaddockResourceUrl,
+} from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { msg, useMessages } from "gt-react-native";
+import { useId } from "react";
 import { m } from "../i18n/messages";
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -21,8 +27,10 @@ import { Atom, AsyncResult } from "effect/reactivity";
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { projectFaviconDatabaseCache } from "../lib/projectFaviconDatabaseCache";
+import { type AgentAccess, readAgentAccess, useAgentAccess } from "./agentFiles";
 import { type AssetUrlState, deriveAssetUrlState } from "./asset-url-state";
 import { appAtomRegistry } from "./atom-registry";
+import { paddockResourceUrls } from "./paddockResourceUrls";
 import { environmentProjectCloneListAtom } from "./projectClones";
 import { environmentSession, usePreparedConnection } from "./session";
 import { useEnvironmentPresentation } from "./presentation";
@@ -46,16 +54,44 @@ const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createU
  * Pass `revision` for a host file whose bytes can change under the same path; each new
  * revision re-mints the URL so the image reloads.
  */
+function paddockAssetUrlState(
+  access: AgentAccess,
+  result: AsyncResult.AsyncResult<PaddockResourceUrl, PaddockResourceError>,
+): AssetUrlState {
+  if (!access.canRead) {
+    if (access.isPending) return { _tag: "Loading" };
+    return {
+      _tag: "Failure",
+      reason: access.error === null ? "missing-file-access" : "failed",
+    };
+  }
+  if (AsyncResult.isFailure(result)) return { _tag: "Failure", reason: "failed" };
+  if (!AsyncResult.isSuccess(result)) return { _tag: "Loading" };
+  return { _tag: "Success", ...result.value };
+}
+
+/**
+ * Pass `revision` for a host file whose bytes can change under the same path; each new
+ * revision re-mints the URL so the image reloads.
+ */
 export function useAssetUrlState(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
   revision?: string | null,
 ): AssetUrlState {
+  const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
+  const paddockAccess = useAgentAccess(paddockResource === null ? null : environmentId);
+  const paddockResult = useAtomValue(
+    paddockResource === null || environmentId === null || !paddockAccess.canRead
+      ? EMPTY_ASSET_URL_ATOM
+      : paddockResourceUrls.urlAtom(environmentId, paddockResource, revision),
+  );
+  const t3EnvironmentId = paddockResource === null ? environmentId : null;
   const fileAccessSession = useEnvironmentQuery(
-    environmentId === null ? null : environmentSession.sessionStateAtom(environmentId),
+    t3EnvironmentId === null ? null : environmentSession.sessionStateAtom(t3EnvironmentId),
   );
   const messages = useMessages();
-  const fileEnvironment = useEnvironmentPresentation(environmentId);
+  const fileEnvironment = useEnvironmentPresentation(t3EnvironmentId);
   const fileAccess = resolveFilesystemReadAccess(
     {
       isCatalogReady: fileEnvironment.isReady,
@@ -66,15 +102,16 @@ export function useAssetUrlState(
     messages,
   );
   const blocked = blockedAssetUrlState(resource, fileAccess);
-  const preparedConnection = usePreparedConnection(environmentId);
+  const preparedConnection = usePreparedConnection(t3EnvironmentId);
   const connectionPhase = fileEnvironment.presentation?.connection.phase ?? "available";
   const result = useAtomValue(
-    blocked !== null || environmentId === null || resource === null
+    blocked !== null || t3EnvironmentId === null || resource === null
       ? EMPTY_ASSET_URL_ATOM
       : revision === undefined
-        ? assetEnvironment.createUrl({ environmentId, input: { resource } })
-        : revisionedAssetUrl({ environmentId, input: { resource }, revision }),
+        ? assetEnvironment.createUrl({ environmentId: t3EnvironmentId, input: { resource } })
+        : revisionedAssetUrl({ environmentId: t3EnvironmentId, input: { resource }, revision }),
   );
+  if (paddockResource !== null) return paddockAssetUrlState(paddockAccess, paddockResult);
   const shared =
     blocked ??
     assetUrlStateFromResult(
@@ -106,8 +143,13 @@ export function useRefreshAssetUrl(
     refresh: true,
     reportFailure: false,
   });
+  const purpose = useId();
   return async () => {
-    if (environmentId === null || resource === null || httpBaseUrl === null) return null;
+    if (environmentId === null || resource === null) return null;
+    if (isPaddockResource(resource)) {
+      return paddockResourceUrls.refreshUrl(environmentId, resource, purpose);
+    }
+    if (httpBaseUrl === null) return null;
     const state = assetUrlStateFromResult(
       await createUrl({ environmentId, input: { resource } }),
       httpBaseUrl,
@@ -119,12 +161,18 @@ export function useRefreshAssetUrl(
 /**
  * {@link useRefreshAssetUrl} for async tasks that resolve several resources at once. Resolves
  * null without a connection and rejects with the server's error when it refuses the URL.
+ * A Paddock resource's URL is made for `purpose`, replacing the one made before for it.
  */
 export async function refreshAssetUrl(
   environmentId: EnvironmentId,
   resource: AssetResource,
   signal?: AbortSignal,
+  purpose = "refresh",
 ): Promise<string | null> {
+  if (isPaddockResource(resource)) {
+    if (!readAgentAccess(environmentId).canRead) return null;
+    return paddockResourceUrls.refreshUrl(environmentId, resource, purpose);
+  }
   const connectionAtom = environmentSession.preparedConnectionValueAtom(environmentId);
   if (appAtomRegistry.get(connectionAtom)._tag === "None") return null;
   const atom = assetEnvironment.createUrl({ environmentId, input: { resource } });
@@ -199,27 +247,46 @@ const noFreshAssetUrl = Atom.make(
 ).pipe(Atom.withLabel("fresh-asset-url:none"));
 const noSessionGeneration = Atom.make(0);
 
+const paddockFreshAssetUrlFamily = Atom.family(
+  (atom: Atom.Atom<AsyncResult.AsyncResult<PaddockResourceUrl, PaddockResourceError>>) =>
+    Atom.make((get) =>
+      AsyncResult.map(get(atom), (value): AuthorizedAssetUrl => ({
+        url: value.url,
+        authorizedAt: value.expiresAt,
+      })),
+    ).pipe(Atom.withLabel("fresh-asset-url:paddock")),
+);
+
 /**
  * A signed URL minted when the reader mounts, not a cached one: cached links can
- * expire while the client is suspended.
+ * expire while the client is suspended. A Paddock resource is read again per revision.
  */
 export function useFreshAssetUrl(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
   revision: number,
 ): AsyncResult.AsyncResult<AuthorizedAssetUrl, Error> {
-  const connection = usePreparedConnection(environmentId);
+  const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
+  const paddockAccess = useAgentAccess(paddockResource === null ? null : environmentId);
+  const t3EnvironmentId = paddockResource === null ? environmentId : null;
+  const connection = usePreparedConnection(t3EnvironmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
-  const atom =
-    resource === null
-      ? noFreshAssetUrl
-      : freshAssetUrlFamily({ environmentId, resource, httpBaseUrl, revision });
+  const atom: Atom.Atom<AsyncResult.AsyncResult<AuthorizedAssetUrl, Error>> =
+    paddockResource !== null
+      ? environmentId === null || !paddockAccess.canRead
+        ? noFreshAssetUrl
+        : paddockFreshAssetUrlFamily(
+            paddockResourceUrls.urlAtom(environmentId, paddockResource, String(revision)),
+          )
+      : resource === null
+        ? noFreshAssetUrl
+        : freshAssetUrlFamily({ environmentId, resource, httpBaseUrl, revision });
   // Minting fails at once while the environment is unreachable; mint again once a new session is
   // up instead of keeping the error until Retry.
   const sessionGeneration =
-    environmentId === null
+    t3EnvironmentId === null
       ? noSessionGeneration
-      : environmentCatalog.sessionGenerationAtom(environmentId);
+      : environmentCatalog.sessionGenerationAtom(t3EnvironmentId);
   // A listener alone does not compute the atom, so nothing would follow the connection.
   useAtomMount(sessionGeneration);
   useAtomSubscribe(sessionGeneration, () => {

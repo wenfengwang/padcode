@@ -6,7 +6,7 @@ import * as Dialog from "../components/ui/Dialog";
 import { msg, useMessages } from "gt-react-native";
 import { m } from "../i18n/messages";
 import { filePreviewDelimiter, parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
-import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
+import type { AssetResource, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { readFilePreviewResponse } from "@t3tools/client-runtime/file-preview";
 import { filePreviewKind, FILE_TEXT_PREVIEW_MAX_BYTES } from "@t3tools/shared/filePreview";
 import { fetch } from "expo/fetch";
@@ -97,6 +97,7 @@ export function useAttachmentDocument(input: {
   readonly sizeBytes: number;
   readonly attachmentId: string;
   readonly environmentId: EnvironmentId | null;
+  readonly threadId: ThreadId | null;
   readonly attachment: FileBackedComposerAttachment | null;
 }) {
   const resolve = useMessages();
@@ -112,6 +113,7 @@ export function useAttachmentDocument(input: {
   const resource = {
     _tag: "attachment" as const,
     attachmentId: input.attachmentId,
+    ...(input.threadId === null ? {} : { threadId: input.threadId }),
     fileName: input.name,
     mimeType: input.mimeType,
     disposition: "inline" as const,

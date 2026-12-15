@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { safeDecodeURIComponent } from "@t3tools/shared/markdownLinks";
 import type { FilePreviewItem, FilePreviewSource } from "../components/ui/FilePreviewModal.types";
 
@@ -6,10 +6,12 @@ export function remoteAttachmentImageSource(
   environmentId: EnvironmentId,
   attachmentId: string,
   { name, mimeType }: { readonly name: string; readonly mimeType: string },
+  threadId: ThreadId | null,
 ) {
   const resource = {
     _tag: "attachment" as const,
     attachmentId,
+    ...(threadId === null ? {} : { threadId }),
     fileName: name,
     mimeType,
   };
@@ -27,7 +29,7 @@ export function filePreviewKey(source: FilePreviewItem): string {
     return JSON.stringify([
       source.environmentId,
       Object.entries(source.resource)
-        .filter(([key]) => key !== "mimeType" && key !== "fileName")
+        .filter(([key]) => key !== "mimeType" && key !== "fileName" && key !== "threadId")
         .sort(([a], [b]) => a.localeCompare(b)),
     ]);
   if ("attachment" in source) return `attachment:${source.attachment.id}`;

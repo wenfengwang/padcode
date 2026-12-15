@@ -375,6 +375,10 @@
       "types": "./src/state/paddockAgentFiles.ts",
       "default": "./src/state/paddockAgentFiles.ts"
     },
+    "./state/paddock-resource-urls": {
+      "types": "./src/state/paddockResourceUrls.ts",
+      "default": "./src/state/paddockResourceUrls.ts"
+    },
     "./state/paddock-vcs": {
       "types": "./src/state/paddockVcs.ts",
       "default": "./src/state/paddockVcs.ts"

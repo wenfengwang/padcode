@@ -16,7 +16,7 @@ export function contextImageGallery(
     const local = attachments.find((item) => item.id === record.attachmentId);
     if (local) return composerImageGallery([local]);
     return environmentId
-      ? [remoteAttachmentImageSource(environmentId, record.attachmentId, record)]
+      ? [remoteAttachmentImageSource(environmentId, record.attachmentId, record, null)]
       : [];
   });
 }

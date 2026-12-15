@@ -80,7 +80,7 @@ import {
   downloadAndShareAttachment,
   downloadAttachmentForPreview,
   shareLocalAttachment,
-  writeStreamedAttachmentFile,
+  writeAttachmentFileChunks,
 } from "./attachmentDownload";
 import { isForegroundHandoffActive } from "./foreground-handoff";
 
@@ -364,21 +364,17 @@ describe("attachment preview files", () => {
   });
 });
 
-describe("writeStreamedAttachmentFile", () => {
-  const stream = (...chunks: ReadonlyArray<Uint8Array | Error>) =>
-    new ReadableStream<Uint8Array>({
-      pull(controller) {
-        const next = chunks[0];
-        chunks = chunks.slice(1);
-        if (next === undefined) controller.close();
-        else if (next instanceof Error) controller.error(next);
-        else controller.enqueue(next);
-      },
-    });
+describe("writeAttachmentFileChunks", () => {
+  async function* chunks(...items: ReadonlyArray<Uint8Array | Error>) {
+    for (const item of items) {
+      if (item instanceof Error) throw item;
+      yield item;
+    }
+  }
 
-  it("writes a streamed file chunk by chunk into a cached preview file", async () => {
-    const file = await writeStreamedAttachmentFile({
-      stream: stream(new Uint8Array([1, 2]), new Uint8Array([3])),
+  it("writes a file chunk by chunk into a cached preview file", async () => {
+    const file = await writeAttachmentFileChunks({
+      chunks: chunks(new Uint8Array([1, 2]), new Uint8Array([3])),
       attachment: { name: "clip.mp4", mimeType: "video/mp4" },
     });
 
@@ -392,10 +388,10 @@ describe("writeStreamedAttachmentFile", () => {
     expect(mocks.deleted).toHaveBeenCalledTimes(1);
   });
 
-  it("removes the partial file when the stream fails", async () => {
+  it("removes the partial file when a read fails", async () => {
     await expect(
-      writeStreamedAttachmentFile({
-        stream: stream(new Uint8Array([1]), new Error("connection lost")),
+      writeAttachmentFileChunks({
+        chunks: chunks(new Uint8Array([1]), new Error("connection lost")),
         attachment: { name: "clip.mp4", mimeType: "video/mp4" },
       }),
     ).rejects.toThrow("connection lost");

@@ -176,6 +176,7 @@ vi.mock("../state/projects", async () => {
 });
 vi.mock("../state/agentFiles", () => ({
   readAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
+  useAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
   searchAgentEntries: (input: unknown) => input,
   readAgentFileMetadata: async () => ({ kind: "file", byteLength: 1 }),
 }));
