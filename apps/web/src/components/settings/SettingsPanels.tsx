@@ -50,7 +50,6 @@ import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { isElectron } from "../../env";
 import { buildHostedChannelSelectionUrl, type HostedAppChannel } from "../../hostedApp";
-import { appearanceDefaultPatch, themeDefaultPatch } from "../../hooks/useDefaultTheme";
 import { pickSavedSettings } from "../../hooks/useSettings";
 import {
   readAppearanceModePreference,
@@ -787,8 +786,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       browserCustomSearchUrl: DEFAULT_UNIFIED_SETTINGS.browserCustomSearchUrl,
       browserAutoShowFloatingPreview: DEFAULT_UNIFIED_SETTINGS.browserAutoShowFloatingPreview,
       pullRequestLinksOpenInApp: DEFAULT_UNIFIED_SETTINGS.pullRequestLinksOpenInApp,
-      ...(needsThemeReset ? themeDefaultPatch("system") : {}),
-      ...(needsFollowSystemReset ? appearanceDefaultPatch("system") : {}),
+      ...(needsThemeReset ? { defaultTheme: "" } : {}),
+      ...(needsFollowSystemReset ? { defaultAppearance: "system" as const } : {}),
     };
     updateSettings(pickSavedSettings(defaults));
     onRestored?.();

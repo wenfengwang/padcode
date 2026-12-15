@@ -86,7 +86,7 @@ describe("Restore device defaults", () => {
 
     await screen.getByRole("button", { name: /Snooze options/ }).click();
     await expect.element(screen.getByRole("button", { name: "Restore: nothing" })).toBeVisible();
-    expect(state.patch).toMatchObject({ defaultTheme: "", defaultThemeSetAt: expect.any(String) });
+    expect(state.patch).toMatchObject({ defaultTheme: "" });
     expect(
       Object.keys(state.patch ?? {}).filter(
         (key) => !isUserSettingKey(key) && !Object.hasOwn(ClientSettingsSchema.fields, key),

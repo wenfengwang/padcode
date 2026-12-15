@@ -626,8 +626,6 @@ export function ThemeLibrary({
     const removedIds = new Set(themeIdsToRemove);
     if (removedIds.size === 0) return;
     const removesBase = removedIds.has(getThemeDefinition(theme)?.id ?? "");
-    // Read raw halves before applyLocalTheme clears them; themeHalves omits published themes not yet
-    // streamed in.
     const storedHalves = readThemeHalvesRaw();
     if (removesBase && !applyLocalTheme(appearanceMode === "system" ? "system" : appearanceMode)) {
       return;
@@ -658,8 +656,6 @@ export function ThemeLibrary({
     const otherAppearance = appearance === "light" ? "dark" : "light";
     // To restore one default appearance, move the themed base to the opposite explicit half.
     if (cardId === null && baseCardId !== null) {
-      // Read raw before applyLocalTheme clears the mix; unstreamed published halves must not fall back
-      // to the base.
       const otherOwner = readThemeHalvesRaw()[otherAppearance] ?? baseCardId;
       if (!applyLocalTheme(appearanceMode === "system" ? "system" : appearanceMode)) return;
       if (!setThemeHalf(otherAppearance, otherOwner)) {

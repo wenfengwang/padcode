@@ -1,4 +1,6 @@
 import * as ByteSize from "effect/ByteSize";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -37,6 +39,20 @@ const invalid = (message: string) =>
 const toSettings = (stored: unknown) =>
   decodeSettings(isObject(stored) ? stored : {}).pipe(Effect.orDie);
 
+const SET_AT_KEYS = {
+  defaultTheme: "defaultThemeSetAt",
+  defaultAppearance: "defaultAppearanceSetAt",
+} as const;
+
+/** Later than `now` and than every set time `stored` holds, so set times follow the saves. */
+const setTimeAfter = (now: number, stored: Record<string, unknown>): string => {
+  const latest = Math.max(
+    0,
+    ...Object.values(SET_AT_KEYS).map((key) => Date.parse(String(stored[key] ?? "")) || 0),
+  );
+  return DateTime.formatIso(DateTime.makeUnsafe(Math.max(now, latest + 1)));
+};
+
 const layerGet = HttpRouter.add(
   "GET",
   "/settings",
@@ -69,6 +85,8 @@ const layerPatch = HttpRouter.add(
     if (!isObject(changes)) return yield* invalid("The body must be a JSON object");
     const unknown = Object.keys(changes).filter((key) => !isKnownKey(key));
     if (unknown.length > 0) return yield* invalid(`Unknown settings: ${unknown.join(", ")}`);
+    const stamped = Object.values(SET_AT_KEYS).filter((key) => Object.hasOwn(changes, key));
+    if (stamped.length > 0) return yield* invalid(`Set by the server: ${stamped.join(", ")}`);
     yield* decodeSettings(changes, { onExcessProperty: "error" }).pipe(
       Effect.mapError((error) => invalid(error.message)),
     );
@@ -83,7 +101,12 @@ const layerPatch = HttpRouter.add(
         const [row] = yield* sql<{ readonly settings: unknown }>`
           SELECT settings FROM user_settings WHERE user_id = ${user.userId} FOR UPDATE
         `;
-        const next = { ...(isObject(row?.settings) ? row.settings : {}), ...changes };
+        const stored = isObject(row?.settings) ? row.settings : {};
+        const setAt = setTimeAfter(yield* Clock.currentTimeMillis, stored);
+        const next: Record<string, unknown> = { ...stored, ...changes };
+        for (const [key, setAtKey] of Object.entries(SET_AT_KEYS)) {
+          if (Object.hasOwn(changes, key)) next[setAtKey] = setAt;
+        }
         const json = yield* encodeJson(next).pipe(Effect.orDie);
         if (json.length > MAX_SETTINGS_BYTES) {
           return yield* invalid(`Settings are limited to ${MAX_SETTINGS_BYTES} bytes`);
