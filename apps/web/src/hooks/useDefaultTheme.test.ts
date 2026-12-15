@@ -4,16 +4,18 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 const server = vi.hoisted(() => ({
   settings: null as unknown as import("effect/reactivity").Atom.Writable<Settings>,
+  pending: null as unknown as import("effect/reactivity").Atom.Writable<ReadonlyArray<string>>,
   updateSettings: vi.fn(),
 }));
 vi.mock(import("../state/userSettings"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   const { DEFAULT_USER_SETTINGS } = await import("@t3tools/client-runtime/user-settings");
   server.settings = Atom.make<Settings>(DEFAULT_USER_SETTINGS);
+  server.pending = Atom.make<ReadonlyArray<string>>([]);
   return {
     ...(await original()),
     userConfirmedSettingsAtom: server.settings,
-    userPendingSettingKeysAtom: Atom.make<ReadonlyArray<string>>([]),
+    userPendingSettingKeysAtom: server.pending,
   };
 });
 vi.mock(import("../state/server"), async () => {
@@ -89,7 +91,7 @@ describe("adopting both defaults together", () => {
   ) => {
     stubWindowStorage();
     appAtomRegistry.set(server.settings, { ...DEFAULT_SETTINGS, ...defaults });
-    const stop = startDefaultThemeAdoption();
+    const stop = startDefaultThemeAdoption("user_1");
     try {
       const { theme, appearanceMode } = getThemeSnapshot();
       return { theme, appearanceMode };
@@ -126,7 +128,7 @@ describe("adopting both defaults together", () => {
       defaultThemeSetAt: "2026-11-13T10:00:00.000Z",
     };
     appAtomRegistry.set(server.settings, first);
-    const stop = startDefaultThemeAdoption();
+    const stop = startDefaultThemeAdoption("user_1");
     try {
       setAppearanceMode("light");
       appAtomRegistry.set(server.settings, {
@@ -143,6 +145,8 @@ describe("adopting both defaults together", () => {
 
   it("saves a picked theme as the user's default without adopting it again here", () => {
     stubWindowStorage();
+    appAtomRegistry.set(server.settings, DEFAULT_SETTINGS);
+    const stop = startDefaultThemeAdoption("user_1");
     try {
       expect(chooseTheme("nightfall")).toBe(true);
       const saved = server.updateSettings.mock.lastCall?.[0];
@@ -152,14 +156,10 @@ describe("adopting both defaults together", () => {
         ...saved,
         defaultThemeSetAt: "2026-11-13T10:00:00.000Z",
       });
-      const stop = startDefaultThemeAdoption();
-      try {
-        const { theme, appearanceMode } = getThemeSnapshot();
-        expect({ theme, appearanceMode }).toEqual({ theme: "nightfall", appearanceMode: "light" });
-      } finally {
-        stop();
-      }
+      const { theme, appearanceMode } = getThemeSnapshot();
+      expect({ theme, appearanceMode }).toEqual({ theme: "nightfall", appearanceMode: "light" });
     } finally {
+      stop();
       vi.unstubAllGlobals();
     }
   });
@@ -172,10 +172,12 @@ describe("adopting both defaults together", () => {
       defaultThemeSetAt: "2026-01-01T00:00:00.000Z",
     };
     appAtomRegistry.set(server.settings, known);
-    setTheme("ocean");
-    keepLocalTheme();
-    const stop = startDefaultThemeAdoption();
+    const stop = startDefaultThemeAdoption("user_1");
     try {
+      expect(getThemeSnapshot().theme).toBe("grove");
+      setTheme("ocean");
+      keepLocalTheme();
+      appAtomRegistry.set(server.settings, { ...known, chatWidth: "wide" });
       expect(getThemeSnapshot().theme).toBe("ocean");
       appAtomRegistry.set(server.settings, {
         ...known,
@@ -189,10 +191,57 @@ describe("adopting both defaults together", () => {
     }
   });
 
+  it("keeps this device's own theme over a default it knew of but had not adopted yet", () => {
+    stubWindowStorage();
+    appAtomRegistry.set(server.settings, DEFAULT_SETTINGS);
+    const stop = startDefaultThemeAdoption("user_1");
+    try {
+      appAtomRegistry.set(server.pending, ["defaultTheme"]);
+      appAtomRegistry.set(server.settings, {
+        ...DEFAULT_SETTINGS,
+        defaultTheme: "grove",
+        defaultThemeSetAt: "2026-01-01T00:00:00.000Z",
+      });
+      setTheme("ocean");
+      keepLocalTheme();
+      appAtomRegistry.set(server.pending, []);
+      expect(getThemeSnapshot().theme).toBe("ocean");
+    } finally {
+      stop();
+      appAtomRegistry.set(server.pending, []);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps what each user's device adopted apart", () => {
+    stubWindowStorage();
+    const grove = {
+      ...DEFAULT_SETTINGS,
+      defaultTheme: "grove",
+      defaultThemeSetAt: "2026-01-02T00:00:00.000Z",
+    };
+    appAtomRegistry.set(server.settings, grove);
+    const stopFirst = startDefaultThemeAdoption("user_1");
+    stopFirst();
+    setTheme("ocean");
+    appAtomRegistry.set(server.settings, {
+      ...grove,
+      defaultTheme: "ember",
+      defaultThemeSetAt: "2026-01-01T00:00:00.000Z",
+    });
+    const stopSecond = startDefaultThemeAdoption("user_2");
+    try {
+      expect(getThemeSnapshot().theme).toBe("ember");
+    } finally {
+      stopSecond();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("defers theme adoption when persisting the mode generation fails", () => {
     let failOnce = true;
     stubWindowStorage((store, key, value) => {
-      if (failOnce && key === "t3code:default-appearance-applied:v2") {
+      if (failOnce && key.startsWith("t3code:default-appearance-applied:v2:")) {
         failOnce = false;
         throw new Error("storage write failed");
       }
@@ -207,13 +256,13 @@ describe("adopting both defaults together", () => {
       defaultAppearanceSetAt: "2026-11-13T09:00:00.000Z",
     });
     try {
-      const stopFirst = startDefaultThemeAdoption();
+      const stopFirst = startDefaultThemeAdoption("user_1");
       try {
         expect(getThemeSnapshot().theme).toBe(initialTheme);
       } finally {
         stopFirst();
       }
-      const stopRetry = startDefaultThemeAdoption();
+      const stopRetry = startDefaultThemeAdoption("user_1");
       try {
         const { theme, appearanceMode } = getThemeSnapshot();
         expect({ theme, appearanceMode }).toEqual({

@@ -2,6 +2,7 @@ import { useAtomMount } from "@effect/atom-react";
 import { PaddockProvider } from "@paddockai/react";
 import { type ReactNode, useEffect, useState } from "react";
 
+import { startDefaultThemeAdoption } from "../hooks/useDefaultTheme";
 import type { Me } from "../padcodeApi";
 import { agentDirectoryAtom, fetchAgentToken } from "../state/agents";
 import { paddockClientFor } from "../state/paddockClient";
@@ -24,9 +25,11 @@ export function PadcodePaddockProvider({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the signed-in user's settings in step with the API and /events while the shell is mounted
   useEffect(() => {
     const stopSettings = startUserSettingsSync(me.userId);
+    const stopThemeDefaults = startDefaultThemeAdoption(me.userId);
     const stopStarPrompt = startGitHubStarPromptSync();
     return () => {
       stopStarPrompt();
+      stopThemeDefaults();
       stopSettings();
     };
   }, [me.userId]);
