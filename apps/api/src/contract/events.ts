@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { GitHubStatus, PullRequestStatus } from "./github.ts";
 import { SessionQueue } from "./queue.ts";
 import { ReadState } from "./readState.ts";
+import { ScheduledTaskList } from "./scheduledTasks.ts";
 import { Settings } from "./settings.ts";
 
 export const SettingsChanged = Schema.Struct({
@@ -39,6 +40,12 @@ export const QueueChanged = Schema.Struct({
   queue: SessionQueue,
 });
 
+/** The user's scheduled tasks changed: the whole list as it is now. */
+export const ScheduledTasksChanged = Schema.Struct({
+  type: Schema.Literal("scheduledTasks.changed"),
+  list: ScheduledTaskList,
+});
+
 /**
  * A change to the user's own Padcode data, pushed on `GET /events` to all their devices. Each
  * member is tagged by `type`; a lane that adds Padcode data appends its member here and publishes
@@ -52,6 +59,7 @@ export const UserEvent = Schema.Union([
   PullRequestStatusChanged,
   PullRequestStatusRemoved,
   QueueChanged,
+  ScheduledTasksChanged,
 ]);
 export type UserEvent = typeof UserEvent.Type;
 

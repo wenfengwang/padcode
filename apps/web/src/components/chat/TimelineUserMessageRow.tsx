@@ -19,7 +19,7 @@ import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironment, useEnvironmentMachines } from "../../state/environments";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { useEnvironmentQuery } from "../../state/query";
-import { scheduledTasksAtom } from "../settings/scheduledTasksSettings.logic";
+import { scheduledTasksAtom } from "../../state/scheduledTasks";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
 import { memo, use, useState, type ReactNode } from "react";
@@ -451,10 +451,12 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
 }
 
 export function useScheduledTaskTitle(
-  _environmentId: EnvironmentId,
+  environmentId: EnvironmentId,
   scheduledTaskId: ScheduledTaskId | undefined,
 ): string | undefined {
-  const tasksQuery = useEnvironmentQuery(scheduledTaskId ? scheduledTasksAtom : null);
+  const tasksQuery = useEnvironmentQuery(
+    scheduledTaskId ? scheduledTasksAtom(environmentId) : null,
+  );
   return tasksQuery.data?.tasks.find((task) => task.id === scheduledTaskId)?.title;
 }
 

@@ -57,6 +57,7 @@ function useResolvedSettingsScope(rawSearch: SettingsScopeSearch, singleEnvironm
     ...selected,
     ...resolveTargets(selected),
     t3: { ...selected.t3, ...resolveTargets(selected.t3) },
+    agents: { ...selected.agents, ...resolveTargets(selected.agents) },
   };
 }
 

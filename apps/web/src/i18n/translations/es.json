@@ -156,6 +156,11 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " activado"],
   "c3ebf54d06929c29": [["label"], " desactivado"],
+  "39a1bd316c5cea3a": "Padcode todavía no ejecuta tareas de webhook.",
+  "b1fc778288e1a823": "Padcode ejecuta las tareas programadas en el checkout del espacio de trabajo.",
+  "151c342d587d346a": "Esta tarea ya no existe.",
+  "456b4bba4528c92f": "No hay agentes disponibles",
+  "b9b0c92069adb43d": "Añade un agente en Conexiones para gestionar las tareas programadas.",
   "818f78b094bb9fcd": "Preparando la rama de funcionalidad...",
   "dc533af7f0eb96c0": "Haciendo commit...",
   "a6bef233b30bb10c": "Enviando...",
@@ -16009,8 +16014,6 @@
   "5baf27d764acc26d": "Se ejecuta solo cuando coinciden todos los filtros. Las demás solicitudes se registran como filtradas. Separa los valores de «es uno de» con comas; un valor no puede contener una coma.",
   "1abe7fdace9bed26": "Añadir filtro",
   "ce5c81a41b72193a": "Nueva tarea",
-  "58d9625d53534eab": "No hay entornos disponibles",
-  "5a8eb023f363e0d8": "Conecta un entorno para gestionar las tareas programadas.",
   "8273d53bd6a6f665": [
     "Próxima ejecución ",
     {

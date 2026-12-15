@@ -11,7 +11,10 @@ import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import type { ModelProviderHealth } from "@t3tools/client-runtime/agents/models";
 import { parseSettingsCursor, type SettingsAt } from "@t3tools/client-runtime/user-settings";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
-import { createPadcodeShares } from "@t3tools/client-runtime/padcode-shares";
+import {
+  createPadcodeShares,
+  type PadcodeApiRequest,
+} from "@t3tools/client-runtime/padcode-shares";
 import type { AgentFileUrlRequest, SignedUrl } from "@t3tools/padcode-api/contract/files";
 import type {
   GitHubMediaUrlRequest,
@@ -151,6 +154,9 @@ async function request<A>(path: string, init?: RequestInit): Promise<A> {
 }
 
 export const padcodeShares = createPadcodeShares(request);
+
+/** A Padcode API call with the app's token, for the clients in client-runtime. */
+export const padcodeRequest: PadcodeApiRequest = request;
 
 const json = (body: unknown): RequestInit => ({
   headers: { "content-type": "application/json" },

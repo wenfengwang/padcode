@@ -21,6 +21,7 @@ import { isApiError } from "../http.ts";
 import { call, collect, isPadcodeAgent } from "../paddock.ts";
 import * as Push from "../push/handler.ts";
 import * as FollowUps from "../queue/handler.ts";
+import * as ScheduledTasks from "../scheduledTasks/runner.ts";
 import * as Search from "../search/indexer.ts";
 import {
   type StreamContext,
@@ -756,6 +757,7 @@ export const layerHandlers = Layer.effect(StreamHandlers)(
     Search.make,
     FollowUps.make,
     CreatedPullRequests.make,
+    ScheduledTasks.make,
   ]).pipe(Effect.map((handlers) => StreamHandlers.of(handlers))),
 );
 

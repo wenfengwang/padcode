@@ -2319,7 +2319,7 @@ function renderFeedEntry(
           threadId={props.threadId}
           text={presentation.text}
           context={message.context}
-          scheduledTaskId={undefined}
+          scheduledTaskId={message.scheduledTaskId}
           timestampLabel={props.formatMessageTime(message.createdAt)}
           expanded={props.expandedWorkRows[rowId] ?? false}
           onToggle={() => props.onToggleWorkRow(rowId, entry.id)}

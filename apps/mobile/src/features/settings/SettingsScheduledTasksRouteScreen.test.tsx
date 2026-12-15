@@ -13,8 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 const { Children, mocks } = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => children,
   mocks: {
-    agentOnly: false,
+    t3Only: false,
     alert: vi.fn(),
+    save: vi.fn(),
+    tasks: [] as unknown[],
     timePicker: null as {
       value: Date;
       onValueChange: (event: unknown, selected: Date) => void;
@@ -132,28 +134,38 @@ vi.mock("../../state/entities", () => ({
   useThreadShell: () => null,
 }));
 vi.mock("./settings-environment-filter", () => {
-  const agent = { environmentId: "agent", label: "Agent" };
+  const laptop = { environmentId: "laptop", label: "Laptop" };
   const environment = { environmentId: "environment", label: "Environment" };
   const target = { environmentId: "target", label: "Target" };
   return {
     useSettingsEnvironmentFilter: () =>
-      mocks.agentOnly
+      mocks.t3Only
         ? {
-            selectedTargets: [agent],
-            availableTargets: [agent],
-            t3: { selectedTargets: [], availableTargets: [] },
+            selectedTargets: [laptop],
+            availableTargets: [laptop],
+            t3: { selectedTargets: [laptop], availableTargets: [laptop] },
+            agents: { selectedTargets: [], availableTargets: [] },
             selectedProjectKey: null,
             projectGroups: [],
           }
         : {
-            selectedTargets: [environment, agent],
-            availableTargets: [environment, target, agent],
-            t3: { selectedTargets: [environment], availableTargets: [environment, target] },
+            selectedTargets: [environment, laptop],
+            availableTargets: [environment, target, laptop],
+            t3: { selectedTargets: [laptop], availableTargets: [laptop] },
+            agents: { selectedTargets: [environment], availableTargets: [environment, target] },
             selectedProjectKey: null,
             projectGroups: [],
           },
   };
 });
+vi.mock("../../state/scheduledTasks", () => ({
+  saveScheduledTask: mocks.save,
+  setScheduledTaskEnabled: vi.fn(),
+  runScheduledTaskNow: vi.fn(),
+  deleteScheduledTask: vi.fn(),
+  rotateScheduledTaskWebhook: vi.fn(),
+  useAgentScheduledTasks: () => ({ data: { tasks: mocks.tasks }, error: null }),
+}));
 vi.mock("../../lib/modelOptions", () => ({
   buildModelOptions: () => [],
   resolveDefaultableModelSelection: () => null,
@@ -184,8 +196,10 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div");
   root = createRoot(container);
-  mocks.agentOnly = false;
+  mocks.t3Only = false;
   mocks.alert.mockReset();
+  mocks.save.mockReset();
+  mocks.save.mockResolvedValue({ _tag: "Success", value: undefined });
   mocks.timePicker = null;
   const task: ScheduledTask = {
     id: ScheduledTaskId.make("task"),
@@ -202,16 +216,14 @@ beforeEach(() => {
     },
     runtimeMode: "full-access",
     interactionMode: "default",
-    createdBy: "user",
-    creationSource: "mobile",
     createdAt: "2026-10-22T00:00:00.000Z",
     updatedAt: "2026-10-22T00:00:00.000Z",
     nextRunAt: null,
     lastRunAt: null,
     lastRunStatus: "never",
     lastRunError: null,
-    runCount: 0,
   };
+  mocks.tasks = [task];
   const draft = editDraft(task);
   startScheduledTaskEditor({
     environmentId: EnvironmentId.make("environment"),
@@ -244,6 +256,17 @@ describe("scheduled task batched edits", () => {
       button("Save changes").click();
     });
     expect(mocks.alert).not.toHaveBeenCalled();
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        environmentId: "environment",
+        input: expect.objectContaining({
+          id: "task",
+          schedule: { type: "interval", everyMs: 3_600_000 },
+          workspaceStrategy: { type: "root" },
+        }),
+      },
+      expect.any(Function),
+    );
     expect(appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current?.draft).toMatchObject({
       schedule: { mode: "interval", intervalMinutes: "60" },
     });
@@ -264,7 +287,18 @@ describe("scheduled task batched edits", () => {
     });
   });
   it("keeps every webhook filter added before React commits", () => {
-    act(() => button("On webhook").click());
+    const editor = appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current;
+    if (!editor) throw new Error("Missing editor");
+    act(() =>
+      startScheduledTaskEditor({
+        ...editor,
+        draft: {
+          ...editor.draft,
+          enabled: false,
+          schedule: { ...editor.draft.schedule, mode: "webhook" },
+        },
+      }),
+    );
     act(() => {
       button("Add filter").click();
       button("Add filter").click();
@@ -336,7 +370,7 @@ describe("scheduled task batched edits", () => {
   });
 });
 describe("scheduled task hosts", () => {
-  it("offers only T3 environments as hosts in the editor", () => {
+  it("offers only agents as hosts in the editor", () => {
     const editor = appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current;
     if (!editor) throw new Error("Missing editor");
     act(() => startScheduledTaskEditor({ ...editor, draft: { ...editor.draft, task: null } }));
@@ -344,14 +378,12 @@ describe("scheduled task hosts", () => {
       (element) => element.textContent,
     );
     expect(labels).toContain("Select Target");
-    expect(labels).not.toContain("Select Agent");
+    expect(labels).not.toContain("Select Laptop");
   });
-  it("lists no hosts and offers no new task when only an agent is selected", () => {
-    mocks.agentOnly = true;
+  it("lists no hosts and offers no new task when only a T3 environment is selected", () => {
+    mocks.t3Only = true;
     act(() => root.render(<SettingsScheduledTasksRouteScreen />));
     expect(button("New task").disabled).toBe(true);
-    expect(container.textContent).toContain(
-      "Connect an environment to view and create scheduled tasks.",
-    );
+    expect(container.textContent).toContain("Add an agent to view and create scheduled tasks.");
   });
 });

@@ -667,6 +667,10 @@
       "types": "./src/paddockSessions.ts",
       "default": "./src/paddockSessions.ts"
     },
+    "./padcode-scheduled-tasks": {
+      "types": "./src/padcodeScheduledTasks.ts",
+      "default": "./src/padcodeScheduledTasks.ts"
+    },
     "./padcode-shares": {
       "types": "./src/padcodeShares.ts",
       "default": "./src/padcodeShares.ts"

@@ -155,15 +155,12 @@ const legacyTask: ScheduledTask = {
   modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
   runtimeMode: "full-access",
   interactionMode: "default",
-  createdBy: "user",
-  creationSource: "web",
   createdAt: "2026-09-17T00:00:00.000Z",
   updatedAt: "2026-09-17T00:00:00.000Z",
   nextRunAt: null,
   lastRunAt: null,
   lastRunStatus: "never",
   lastRunError: null,
-  runCount: 0,
 };
 
 describe("editing scheduled task branch settings", () => {
@@ -215,7 +212,7 @@ describe("fixed-time scheduled tasks", () => {
 });
 
 describe("scheduled task destination", () => {
-  it("unbinding leaves the shared checkout for a new worktree from the remote", () => {
+  it("unbinding keeps the workspace checkout, the only one an agent's task runs in", () => {
     const rootBound = taskToDraft({
       ...legacyTask,
       threadId: ThreadId.make("thread:bound"),
@@ -223,8 +220,7 @@ describe("scheduled task destination", () => {
     });
     expect(unbindDraftFromThread(rootBound)).toMatchObject({
       threadId: "",
-      workspaceMode: "worktree",
-      startFromOrigin: true,
+      workspaceMode: "root",
     });
   });
 });

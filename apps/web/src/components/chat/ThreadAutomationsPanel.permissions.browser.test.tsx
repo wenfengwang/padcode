@@ -11,9 +11,10 @@ vi.mock(import("@tanstack/react-router"), async (importOriginal) => ({
   ...(await importOriginal()),
   useNavigate: () => vi.fn(),
 }));
-vi.mock(import("../settings/scheduledTasksSettings.logic"), async (importOriginal) => ({
+vi.mock(import("../../state/scheduledTasks"), async (importOriginal) => ({
   ...(await importOriginal()),
-  scheduledTaskCommand: ((input: unknown) => state.command(input)) as never,
+  setScheduledTaskEnabled: ((input: unknown) => state.command(input)) as never,
+  runScheduledTaskNow: ((input: unknown) => state.command(input)) as never,
 }));
 vi.mock(import("../../state/query"), async (importOriginal) => ({
   ...(await importOriginal()),

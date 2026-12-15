@@ -165,6 +165,11 @@
   "ecc6d3027eee509d": "Normalny",
   "4d4fa2e9cff279f9": [["label"], ": włączone"],
   "c3ebf54d06929c29": [["label"], ": wyłączone"],
+  "39a1bd316c5cea3a": "Padcode nie uruchamia jeszcze zadań webhook.",
+  "b1fc778288e1a823": "Padcode uruchamia zaplanowane zadania w checkoucie obszaru roboczego.",
+  "151c342d587d346a": "To zadanie już nie istnieje.",
+  "456b4bba4528c92f": "Brak dostępnych agentów",
+  "b9b0c92069adb43d": "Dodaj agenta w Połączeniach, aby zarządzać zaplanowanymi zadaniami.",
   "818f78b094bb9fcd": "Przygotowywanie gałęzi funkcji...",
   "dc533af7f0eb96c0": "Tworzenie commita...",
   "a6bef233b30bb10c": "Wypychanie...",
@@ -17333,8 +17338,6 @@
   "5baf27d764acc26d": "Uruchamiaj tylko, gdy wszystkie filtry pasują. Pozostałe żądania są rejestrowane jako odfiltrowane. Oddziel wartości „należy do” przecinkami; wartość nie może zawierać przecinka.",
   "1abe7fdace9bed26": "Dodaj filtr",
   "ce5c81a41b72193a": "Nowe zadanie",
-  "58d9625d53534eab": "Brak dostępnych środowisk",
-  "5a8eb023f363e0d8": "Połącz środowisko, aby zarządzać zaplanowanymi zadaniami.",
   "8273d53bd6a6f665": [
     "Następne uruchomienie ",
     {

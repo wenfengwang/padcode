@@ -1,18 +1,24 @@
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react-native";
-import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+import { WEBHOOK_TASKS_UNAVAILABLE } from "@t3tools/client-runtime/padcode-scheduled-tasks";
 import * as Dialog from "../../components/ui/Dialog";
-import { AsyncResult } from "effect/reactivity";
 import {
   AuthOrchestrationOperateScope,
   clampManagedRuntimeMode,
   resolveProjectProviderInstanceEnabled,
 } from "@t3tools/contracts";
+import {
+  deleteScheduledTask,
+  rotateScheduledTaskWebhook,
+  runScheduledTaskNow,
+  saveScheduledTask,
+  setScheduledTaskEnabled,
+  useAgentScheduledTasks,
+} from "../../state/scheduledTasks";
 import { readEnvironmentScope } from "../../state/session";
 import type {
   EnvironmentId,
   ProjectId,
   ScheduledTask,
-  ScheduledTaskListResult,
   ScheduledTaskThreadMode,
   ScheduledTaskUpsertInput,
 } from "@t3tools/contracts";
@@ -107,13 +113,6 @@ type ScheduledTaskRoutes = {
   SettingsScheduledTaskBranch: undefined;
   SettingsScheduledTaskThread: undefined;
 };
-
-const NO_SCHEDULED_TASKS: ScheduledTaskListResult = { tasks: [] };
-
-const settleScheduledTaskCommand = (_request: {
-  readonly environmentId: EnvironmentId;
-  readonly input: unknown;
-}): Promise<AtomCommandResult<void, never>> => Promise.resolve(AsyncResult.success(undefined));
 
 const DAYS = [1, 2, 3, 4, 5, 6, 0].map((index) => ({ index }));
 
@@ -460,7 +459,7 @@ export function SettingsScheduledTasksRouteScreen() {
     };
   });
   const {
-    t3: { availableTargets, selectedTargets },
+    agents: { availableTargets, selectedTargets },
     selectedProjectKey,
     projectGroups,
   } = useSettingsEnvironmentFilter();
@@ -529,7 +528,7 @@ export function SettingsScheduledTasksRouteScreen() {
         ) : (
           <Text className="px-2 text-base text-foreground-muted">
             {availableTargets.length === 0
-              ? gt`Connect an environment to view and create scheduled tasks.`
+              ? gt`Add an agent to view and create scheduled tasks.`
               : gt`No environments match these filters. Change the filter above.`}
           </Text>
         )}
@@ -562,7 +561,7 @@ function SettingsScheduledTaskEditorScreen({ title }: { readonly title: string }
     setSaving,
     draftForEnvironment,
   } = useScheduledTaskEditor();
-  const { availableTargets } = useSettingsEnvironmentFilter().t3;
+  const { availableTargets } = useSettingsEnvironmentFilter().agents;
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   // Set once the save lands, so the removal guard lets the editor close.
@@ -704,7 +703,7 @@ function SettingsScheduledTaskEditorScreen({ title }: { readonly title: string }
         ) : (
           <Text className="px-2 text-base text-foreground-muted">
             {availableTargets.length === 0
-              ? gt`Connect an environment to create a scheduled task.`
+              ? gt`Add an agent to create a scheduled task.`
               : gt`No environments match the current filters. Change the filters to create a task.`}
           </Text>
         )}
@@ -745,7 +744,7 @@ function TaskForm({
   const locale = useLocale();
   const { readEditor } = useScheduledTaskEditor();
   const navigation = useNavigation<NativeStackNavigationProp<ScheduledTaskRoutes>>();
-  const tasks = { data: NO_SCHEDULED_TASKS, error: null };
+  const tasks = useAgentScheduledTasks(environmentId);
   // Pinned first. The chosen project stays listed after it is archived.
   const projects = useProjects()
     .filter(
@@ -779,9 +778,9 @@ function TaskForm({
     draft.threadId === null ? draft.modelSelection : (boundThread?.modelSelection ?? null);
   const modelOptions = buildModelOptions(config, null, undefined);
   // Existing webhook tasks keep the option so they can still switch to a timer.
-  const webhookDenial = managedCapabilityDenial(config?.managedPolicy, "webhookTasks", m);
+  const webhookDenial = m(WEBHOOK_TASKS_UNAVAILABLE);
   const canOperate = true;
-  const upsert = settleScheduledTaskCommand;
+  const upsert = saveScheduledTask;
   const submissionPending = useRef(false);
   const [timePickerOpen, setTimePickerOpen] = useState(false);
   const [runAtPicker, setRunAtPicker] = useState<"date" | "time" | null>(null);
@@ -897,11 +896,11 @@ function TaskForm({
       runtimeMode:
         clampManagedRuntimeMode(config?.managedPolicy, draft.runtimeMode) ?? draft.runtimeMode,
       interactionMode: draft.task?.interactionMode ?? "default",
-      creationSource: draft.task?.creationSource ?? "mobile",
+      creationSource: "mobile",
     };
     submissionPending.current = true;
     setSaving(true);
-    const result = await upsert({ environmentId, input });
+    const result = await upsert({ environmentId, input }, m);
     setSaving(false);
     if (result._tag === "Failure") {
       submissionPending.current = false;
@@ -1089,6 +1088,7 @@ function TaskForm({
                 id: "worktree",
                 title: gt`New worktree`,
                 state: draft.workspace === "worktree" ? "on" : undefined,
+                attributes: { disabled: true },
               },
               {
                 id: "root",
@@ -1099,6 +1099,7 @@ function TaskForm({
                 id: "existing_worktree",
                 title: gt`Specific checkout`,
                 state: draft.workspace === "existing_worktree" ? "on" : undefined,
+                attributes: { disabled: true },
               },
             ]}
             onSelect={(id) => {
@@ -1489,7 +1490,7 @@ function WebhookScheduleDetails({
   const gt = useGT();
   const m = useMessages();
   const [rotating, setRotating] = useState(false);
-  const rotate = settleScheduledTaskCommand;
+  const rotate = rotateScheduledTaskWebhook;
   const preparedConnection = usePreparedConnection(environmentId);
   const httpBaseUrl =
     preparedConnection._tag === "Some" ? preparedConnection.value.httpBaseUrl : null;
@@ -1577,14 +1578,14 @@ function EnvironmentTasks({
   const m = useMessages();
   const locale = useLocale();
   const environmentId = environment.environmentId;
-  const tasks = { data: NO_SCHEDULED_TASKS, error: null };
+  const tasks = useAgentScheduledTasks(environmentId);
   const visibleTasks = tasks.data?.tasks.filter(
     (task) => projectIds === null || projectIds.includes(task.projectId),
   );
   const canOperate = true;
-  const setEnabled = settleScheduledTaskCommand;
-  const runNow = settleScheduledTaskCommand;
-  const remove = settleScheduledTaskCommand;
+  const setEnabled = setScheduledTaskEnabled;
+  const runNow = runScheduledTaskNow;
+  const remove = deleteScheduledTask;
   const selectDetail = useSelectWorkspaceDetail();
   const failure = (title: string, result: AtomCommandResult<unknown, unknown>) => {
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {

@@ -36,6 +36,14 @@ describe("selectSettingsTargets", () => {
     expect(selectSettingsTargets([agent, loadingAgent], agentIds)).toEqual({
       targets: [agent],
       t3: { environments: [], targets: [] },
+      agents: { environments: [agent, loadingAgent], targets: [agent] },
+    });
+  });
+
+  it("keeps only agents in the agent selection, a loading one without a config as no target", () => {
+    expect(selectSettingsTargets([laptop, offline, agent, loadingAgent], agentIds).agents).toEqual({
+      environments: [agent, loadingAgent],
+      targets: [agent],
     });
   });
 });

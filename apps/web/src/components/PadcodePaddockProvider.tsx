@@ -9,6 +9,7 @@ import { paddockClientFor } from "../state/paddockClient";
 import { PaddockRecentSessions } from "../state/paddockRecentSessions";
 import { agentSessionListsAtom } from "../state/paddockSessions";
 import { startFollowUpQueueSync } from "../state/followUpQueue";
+import { startScheduledTaskSync } from "../state/scheduledTasks";
 import { startReadStateSync } from "../state/readState";
 import { startUserSettingsSync } from "../state/userSettings";
 import { startGitHubStarPromptSync } from "./GitHubStarPrompt";
@@ -38,6 +39,8 @@ export function PadcodePaddockProvider({
   useEffect(() => startReadStateSync(), []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's follow-up queues in step with the API and /events while the shell is mounted
   useEffect(() => startFollowUpQueueSync(), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's scheduled tasks in step with the API and /events while the shell is mounted
+  useEffect(() => startScheduledTaskSync(), []);
   return (
     <PaddockProvider client={client}>
       <PaddockRecentSessions />

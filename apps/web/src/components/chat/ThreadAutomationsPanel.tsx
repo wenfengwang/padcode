@@ -21,12 +21,13 @@ import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { ScheduledRelativeLabel } from "../settings/ScheduledTasksSettings";
-import {
-  scheduleLabel,
-  scheduledTaskCommand,
-  scheduledTasksAtom,
-} from "../settings/scheduledTasksSettings.logic";
+import { scheduleLabel } from "../settings/scheduledTasksSettings.logic";
 import { useEnvironmentQuery } from "../../state/query";
+import {
+  runScheduledTaskNow,
+  scheduledTasksAtom,
+  setScheduledTaskEnabled,
+} from "../../state/scheduledTasks";
 
 import { readEnvironmentScope } from "../../state/session";
 import { Switch } from "../ui/switch";
@@ -79,9 +80,9 @@ export function ThreadAutomationsPanel(props: {
   readonly threadId: ThreadId;
 }) {
   const canOperate = true;
-  const tasksQuery = useEnvironmentQuery(scheduledTasksAtom, useMessages());
-  const setTaskEnabled = scheduledTaskCommand;
-  const runTaskNow = scheduledTaskCommand;
+  const tasksQuery = useEnvironmentQuery(scheduledTasksAtom(props.environmentId), useMessages());
+  const setTaskEnabled = setScheduledTaskEnabled;
+  const runTaskNow = runScheduledTaskNow;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const navigate = useNavigate();
   const gt = useGT();

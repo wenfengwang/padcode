@@ -132,7 +132,7 @@ export function selectScopedSettingsEnvironments<T extends ScopedSettingsEnviron
   const environments = available.filter((environment) =>
     selectedIds.has(environment.environmentId),
   );
-  const { targets, t3 } = selectSettingsTargets(environments, agentIds);
+  const { targets, t3, agents } = selectSettingsTargets(environments, agentIds);
   const representative = <C extends T>(candidates: readonly C[]) =>
     candidates.find((candidate) => candidate.environmentId === primaryEnvironmentId) ??
     candidates[0] ??
@@ -145,6 +145,11 @@ export function selectScopedSettingsEnvironments<T extends ScopedSettingsEnviron
       environments: t3.environments,
       connectedEnvironments: t3.targets,
       environment: representative(t3.targets),
+    },
+    agents: {
+      environments: agents.environments,
+      connectedEnvironments: agents.targets,
+      environment: representative(agents.targets),
     },
   };
 }

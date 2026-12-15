@@ -161,6 +161,11 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " på"],
   "c3ebf54d06929c29": [["label"], " av"],
+  "39a1bd316c5cea3a": "Padcode kör inte webhook-uppgifter än.",
+  "b1fc778288e1a823": "Padcode kör schemalagda uppgifter i arbetsytans checkout.",
+  "151c342d587d346a": "Den här uppgiften finns inte längre.",
+  "456b4bba4528c92f": "Inga agenter tillgängliga",
+  "b9b0c92069adb43d": "Lägg till en agent under Anslutningar för att hantera schemalagda uppgifter.",
   "818f78b094bb9fcd": "Förbereder funktionsgren...",
   "dc533af7f0eb96c0": "Committar...",
   "a6bef233b30bb10c": "Pushar...",
@@ -15951,8 +15956,6 @@
   "5baf27d764acc26d": "Kör bara när alla filter matchar. Andra begäranden loggas som filtrerade. Separera värden för ”är en av” med kommatecken; ett värde får inte innehålla kommatecken.",
   "1abe7fdace9bed26": "Lägg till filter",
   "ce5c81a41b72193a": "Ny uppgift",
-  "58d9625d53534eab": "Inga miljöer tillgängliga",
-  "5a8eb023f363e0d8": "Anslut en miljö för att hantera schemalagda uppgifter.",
   "8273d53bd6a6f665": [
     "Nästa körning ",
     {

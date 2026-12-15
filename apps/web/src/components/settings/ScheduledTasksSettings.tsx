@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+import { WEBHOOK_TASKS_UNAVAILABLE } from "@t3tools/client-runtime/padcode-scheduled-tasks";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -88,7 +88,6 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ConnectionStatusDot, connectionPhaseDotClassName } from "../ConnectionStatusDot";
 import { AuthOrchestrationOperateScope, clampManagedRuntimeMode } from "@t3tools/contracts";
 import { resolvePastedPath } from "@t3tools/shared/path";
-import { useManagedPolicy } from "~/state/managedPolicy";
 import { ManagedNotice } from "../ManagedPolicy";
 import { readEnvironmentScope } from "~/state/session";
 import { useSettingsScope } from "./SettingsScopeContext";
@@ -107,9 +106,7 @@ import {
   matchesScheduledTaskScope,
   scheduleFromDraft,
   scheduleLabel,
-  scheduledTaskCommand,
   scheduledTaskDefaultModel,
-  scheduledTasksAtom,
   weekdayShortLabel,
   taskToDraft,
   unbindDraftFromThread,
@@ -117,6 +114,14 @@ import {
   type ScheduleMode,
   type WorkspaceMode,
 } from "./scheduledTasksSettings.logic";
+import {
+  deleteScheduledTask,
+  rotateScheduledTaskWebhook,
+  runScheduledTaskNow,
+  saveScheduledTask,
+  scheduledTasksAtom,
+  setScheduledTaskEnabled,
+} from "../../state/scheduledTasks";
 import { Label } from "../ui/label";
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from "../ui/menu";
 import { ToggleGroup, Toggle } from "../ui/toggle-group";
@@ -207,7 +212,7 @@ const EMPTY_DRAFT: DraftState = {
   threadId: "",
   savedThreadId: "",
   threadMode: "new_thread",
-  workspaceMode: "worktree",
+  workspaceMode: "root",
   baseRef: "",
   startFromOrigin: true,
   existingWorktreePath: "",
@@ -410,7 +415,7 @@ export function ScheduledTasksSettings(target: {
   const gt = useGT();
   const {
     scope,
-    t3: { environments, connectedEnvironments, environment },
+    agents: { environments, connectedEnvironments, environment },
   } = useSettingsScope();
   const [editor, setEditor] = useState<{
     environmentId: EnvironmentId;
@@ -422,14 +427,11 @@ export function ScheduledTasksSettings(target: {
   const defaultEnvironment = environment ?? connectedEnvironments[0];
   const linkedEnvironmentId = target.environmentId ?? defaultEnvironment?.environmentId;
   const linkedEnvironmentConnected = environments.some(
-    (entry) =>
-      entry.environmentId === linkedEnvironmentId &&
-      entry.connection.phase === "connected" &&
-      entry.serverConfig !== null,
+    (entry) => entry.environmentId === linkedEnvironmentId && entry.serverConfig !== null,
   );
   const linkedTasksQuery = useEnvironmentQuery(
     target.taskId !== undefined && linkedEnvironmentId !== undefined && linkedEnvironmentConnected
-      ? scheduledTasksAtom
+      ? scheduledTasksAtom(linkedEnvironmentId)
       : null,
   );
   const linkedTask = linkedTasksQuery.data?.tasks.find(
@@ -495,10 +497,10 @@ export function ScheduledTasksSettings(target: {
                 <Clock3Icon />
               </EmptyMedia>
               <EmptyTitle>
-                <T>No environments available</T>
+                <T>No agents available</T>
               </EmptyTitle>
               <EmptyDescription>
-                <T>Connect an environment to manage scheduled tasks.</T>
+                <T>Add an agent in Connections to manage scheduled tasks.</T>
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -537,10 +539,7 @@ const webhookDeliveriesAtom = Atom.make(
   AsyncResult.success<ScheduledTaskListWebhookDeliveriesResult, never>({ deliveries: [] }),
 );
 
-const scheduledTasksListAtom = environmentAtomList(
-  "web-scheduled-tasks-list",
-  () => scheduledTasksAtom,
-);
+const scheduledTasksListAtom = environmentAtomList("web-scheduled-tasks-list", scheduledTasksAtom);
 
 function ScheduledTaskEnvironmentList({
   environmentId,
@@ -555,12 +554,10 @@ function ScheduledTaskEnvironmentList({
   const gt = useGT();
   const {
     scope,
-    t3: { environments },
+    agents: { environments },
   } = useSettingsScope();
   const connectedIds = environments.flatMap((environment) =>
-    environment.connection.phase === "connected" && environment.serverConfig !== null
-      ? [environment.environmentId]
-      : [],
+    environment.serverConfig !== null ? [environment.environmentId] : [],
   );
   const queries = useAtomValue(scheduledTasksListAtom(environmentIdsKey(connectedIds)));
   const states = environments.map((environment) => {
@@ -706,9 +703,11 @@ function ScheduledTaskEnvironmentSection({
 }) {
   const gt = useGT();
   const { scope } = useSettingsScope();
-  const connected =
-    environment.connection.phase === "connected" && environment.serverConfig !== null;
-  const tasksQuery = useEnvironmentQuery(connected ? scheduledTasksAtom : null, useMessages());
+  const connected = environment.serverConfig !== null;
+  const tasksQuery = useEnvironmentQuery(
+    connected ? scheduledTasksAtom(environment.environmentId) : null,
+    useMessages(),
+  );
   const tasks = tasksQuery.data?.tasks.filter((task) =>
     matchesScheduledTaskScope(scope, environment.environmentId, task.projectId),
   );
@@ -814,9 +813,9 @@ function ScheduledTaskRow({
   const [busy, setBusy] = useState(false);
   const [deliveriesOpen, setDeliveriesOpen] = useState(false);
   const isWebhook = task.schedule.type === "webhook";
-  const toggle = scheduledTaskCommand;
-  const run = scheduledTaskCommand;
-  const remove = scheduledTaskCommand;
+  const toggle = setScheduledTaskEnabled;
+  const run = runScheduledTaskNow;
+  const remove = deleteScheduledTask;
   const act = async (action: "toggle" | "run" | "delete") => {
     if (busy || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
     if (action === "delete") {
@@ -1166,7 +1165,7 @@ function WebhookEndpointField({
       failureMessage: msg("Failed to copy webhook URL to the clipboard."),
     },
   });
-  const rotate = scheduledTaskCommand;
+  const rotate = rotateScheduledTaskWebhook;
   const [rotating, setRotating] = useState(false);
   const endpoint = task?.webhook;
   if (!task || !endpoint) {
@@ -1471,7 +1470,7 @@ function ScheduledTaskEditorForm({
   const gt = useGT();
   const {
     scope,
-    t3: { connectedEnvironments },
+    agents: { connectedEnvironments },
   } = useSettingsScope();
   const [environmentId, setEnvironmentId] = useState(initialEnvironmentId);
   const environment = useEnvironment(environmentId);
@@ -1481,9 +1480,11 @@ function ScheduledTaskEditorForm({
     task?.schedule.type === "once";
   const offersThreadModes =
     environment?.serverConfig?.environment.capabilities.scheduledTaskThreadModes === true;
-  const connected =
-    environment?.connection.phase === "connected" && environment.serverConfig !== null;
-  const tasksQuery = useEnvironmentQuery(connected ? scheduledTasksAtom : null, messages);
+  const connected = (environment?.serverConfig ?? null) !== null;
+  const tasksQuery = useEnvironmentQuery(
+    connected ? scheduledTasksAtom(environmentId) : null,
+    messages,
+  );
   const allProjects = useProjects();
   const projectsOn = (id: EnvironmentId) =>
     allProjects.filter(
@@ -1494,12 +1495,8 @@ function ScheduledTaskEditorForm({
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
   const canOperate = true;
-  const upsertTask = scheduledTaskCommand;
-  const webhookDenial = managedCapabilityDenial(
-    useManagedPolicy(environmentId),
-    "webhookTasks",
-    messages,
-  );
+  const upsertTask = saveScheduledTask;
+  const webhookDenial = messages(WEBHOOK_TASKS_UNAVAILABLE);
   const [draft, setDraft] = useState<DraftState>(() =>
     task
       ? taskToDraft(task)
@@ -1680,7 +1677,7 @@ function ScheduledTaskEditorForm({
     // Lock before React renders, and keep successful creates locked until the form closes.
     submissionPending.current = true;
     setSaving(true);
-    const result = await upsertTask({ environmentId, input });
+    const result = await upsertTask({ environmentId, input }, messages);
     setSaving(false);
     if (result._tag === "Failure") {
       submissionPending.current = false;
@@ -1862,13 +1859,13 @@ function ScheduledTaskEditorForm({
                   <SelectValue>{messages(WORKSPACE_MODE_LABELS[draft.workspaceMode])}</SelectValue>
                 </SelectTrigger>
                 <SelectPopup>
-                  <SelectItem value="worktree">
+                  <SelectItem value="worktree" disabled>
                     <T>Create a new worktree</T>
                   </SelectItem>
                   <SelectItem value="root">
                     <T>Use the workspace checkout</T>
                   </SelectItem>
-                  <SelectItem value="existing_worktree">
+                  <SelectItem value="existing_worktree" disabled>
                     <T>Use a specific checkout</T>
                   </SelectItem>
                 </SelectPopup>
