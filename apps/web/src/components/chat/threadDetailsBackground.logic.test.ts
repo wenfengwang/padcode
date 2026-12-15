@@ -28,7 +28,7 @@ function subagent(overrides: Overrides): Subagent {
     parentNodeId: "node-root",
     origin: "provider_native",
     driver: "paddock",
-    providerInstanceId: "paddock",
+    providerInstanceId: "claude-code",
     providerThreadId: null,
     childThreadId: `child-${overrides.id}`,
     nativeTaskRef: { driver: "paddock", nativeId: `native-${overrides.id}`, strength: "strong" },

@@ -9,6 +9,7 @@ import {
   ShieldCheckIcon,
   ShieldOffIcon,
 } from "lucide-react";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
 
 type RuntimeModeConfigEntry = { label: string | Msg; description: string; icon: LucideIcon };
 
@@ -74,13 +75,14 @@ const paddockRuntimeModeOrder: ReadonlyArray<RuntimeMode> = [
 /** A mode's label, description and icon as the provider driver names it. */
 export function runtimeModeConfigFor(mode: RuntimeMode, driver?: string): RuntimeModeConfigEntry {
   return (
-    (driver === "paddock" ? paddockRuntimeModeConfig[mode] : undefined) ?? runtimeModeConfig[mode]
+    (driver === PADDOCK_DRIVER ? paddockRuntimeModeConfig[mode] : undefined) ??
+    runtimeModeConfig[mode]
   );
 }
 
 /** The order the picker lists modes in for a driver. */
 export function orderRuntimeModes(modes: ReadonlyArray<RuntimeMode>, driver?: string) {
-  if (driver !== "paddock") return modes;
+  if (driver !== PADDOCK_DRIVER) return modes;
   const rank = (mode: RuntimeMode) => {
     const index = paddockRuntimeModeOrder.indexOf(mode);
     return index === -1 ? paddockRuntimeModeOrder.length : index;

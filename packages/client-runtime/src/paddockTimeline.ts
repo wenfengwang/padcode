@@ -26,7 +26,6 @@ import {
   OrchestrationMessageContext,
   NodeId,
   PlanId,
-  ProviderDriverKind,
   ProviderInstanceId,
   RunId,
   RuntimeRequestId,
@@ -49,6 +48,7 @@ import {
 } from "@t3tools/contracts";
 import type { Entry } from "@paddockai/react";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
+import { paddockClient } from "@t3tools/provider-paddock/client";
 import {
   backgroundWorkNotification,
   type BackgroundWorkReport,
@@ -96,7 +96,7 @@ export interface PaddockTimelineInput {
 }
 
 /** The driver of every agent harness's provider. */
-export const PADDOCK_DRIVER = ProviderDriverKind.make("paddock");
+export const PADDOCK_DRIVER = paddockClient.driverKind;
 const EPOCH = DateTime.makeUnsafe(0);
 
 // Paddock reports the question itself as a question item.

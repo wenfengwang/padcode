@@ -48,6 +48,7 @@ import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { AutoSettleRuleSettings, AutoSettleSettingsRows } from "./ThreadSettingsSections";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 
@@ -290,7 +291,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
     return reason === undefined ? subtitle : gt`${{ subtitle }} ${{ reason }}`;
   };
   const runtimeModeChoices = withManagedRuntimeModeLimits(
-    runtimeModeChoicesForSupportedModes(undefined, "paddock"),
+    runtimeModeChoicesForSupportedModes(undefined, PADDOCK_DRIVER),
     targets.map((target) => target.environment.serverConfig.managedPolicy),
     m,
   );

@@ -49,6 +49,7 @@ import {
   useScopedSettingSource,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
 
 const WORKTREE_SUBMODULES_OPTIONS = ["recursive", "top-level", "none"] as const;
 function isWorktreeSubmodules(value: string | null): value is WorktreeSubmodules {
@@ -116,7 +117,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     settings.defaultRuntimeMode,
     undefined,
   ).mode;
-  const PermissionIcon = runtimeModeConfigFor(defaultRuntimeMode, "paddock").icon;
+  const PermissionIcon = runtimeModeConfigFor(defaultRuntimeMode, PADDOCK_DRIVER).icon;
   const mixedWorkspace = useScopedSettingsMixed(["defaultThreadEnvMode"]);
   const mixedAutoPull = useScopedSettingsMixed(["defaultAutoPull"]);
   const mixedAgentCredits = useScopedSettingsMixed(["removeAgentCreditsOnMerge"]);
@@ -409,12 +410,12 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                   <SelectValue>
                     {mixedPermissions
                       ? gt({ context: "values differ across targets" })`Mixed`
-                      : m(runtimeModeConfigFor(defaultRuntimeMode, "paddock").label)}
+                      : m(runtimeModeConfigFor(defaultRuntimeMode, PADDOCK_DRIVER).label)}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectPopup align="end" alignItemWithTrigger={false}>
-                  {orderRuntimeModes(runtimeModeOptions, "paddock").map((mode) => {
-                    const option = runtimeModeConfigFor(mode, "paddock");
+                  {orderRuntimeModes(runtimeModeOptions, PADDOCK_DRIVER).map((mode) => {
+                    const option = runtimeModeConfigFor(mode, PADDOCK_DRIVER);
                     const Icon = option.icon;
                     const managedReason = firstManagedDenial(
                       connectedEnvironments.map(

@@ -12,6 +12,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
 
 export interface BackgroundWorkflowAgent extends BackgroundTiming {
   readonly index: number;
@@ -212,7 +213,7 @@ export function deriveThreadBackground(projection: BackgroundProjection): Thread
 
 /** Native subagents whose provider can stop one task without ending the session. */
 export function stopsNativeSubagent(driver: string | undefined): boolean {
-  return driver === "claudeAgent" || driver === "paddock";
+  return driver === "claudeAgent" || driver === PADDOCK_DRIVER;
 }
 
 export function canStopSubagent(

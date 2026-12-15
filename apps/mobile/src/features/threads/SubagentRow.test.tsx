@@ -36,7 +36,7 @@ const subagent = (fields: Partial<OrchestrationV2Subagent>) =>
     childThreadId: ThreadId.make("ses_1~a1"),
     model: "claude-haiku-4-5",
     driver: ProviderDriverKind.make("paddock"),
-    providerInstanceId: ProviderInstanceId.make("paddock"),
+    providerInstanceId: ProviderInstanceId.make("claude-code"),
     title: "Explore the repo",
     prompt: "Explore the repo",
     status: "completed",
@@ -60,7 +60,7 @@ async function renderedText(row: OrchestrationV2Subagent): Promise<string> {
 it("names the model a subagent ran on and the one it was asked for when they differ", async () => {
   const text = await renderedText(
     subagent({
-      modelSelection: { instanceId: ProviderInstanceId.make("paddock"), model: "opus" },
+      modelSelection: { instanceId: ProviderInstanceId.make("claude-code"), model: "opus" },
     }),
   );
   expect(text).toContain("Claude Haiku 4.5");
