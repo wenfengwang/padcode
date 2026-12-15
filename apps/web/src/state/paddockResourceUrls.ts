@@ -52,6 +52,7 @@ function createBlobStore(): PaddockResourceStore {
     keep: async (key, file, chunks) => {
       const blob = await blobOf(file.mimeType, chunks);
       forget(key);
+      if (blob.size > KEPT_MAX_BYTES) return servedBlob(blob);
       kept.set(key, blob);
       keptBytes += blob.size;
       for (const oldest of kept.keys()) {
@@ -101,6 +102,56 @@ export function usePaddockResourceOpener() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets go of this component's lease when it goes away
   useEffect(() => () => opener.dispose(), [opener]);
   return opener;
+}
+
+export interface PaddockResourceRead {
+  readonly url: string | null;
+  readonly failed: boolean;
+  readonly retry: () => void;
+}
+
+/**
+ * A viewer's own read of `resource`, as the user opened it: read afresh, held while it is shown,
+ * and let go when the viewer closes or shows another.
+ */
+export function usePaddockResourceRead(
+  environmentId: EnvironmentId | null,
+  resource: PaddockResource | null,
+): PaddockResourceRead {
+  const opener = usePaddockResourceOpener();
+  const [attempt, setAttempt] = useState(0);
+  const target =
+    environmentId === null || resource === null
+      ? null
+      : JSON.stringify([environmentId, resource, attempt]);
+  const [read, setRead] = useState<{
+    readonly target: string;
+    readonly url: string | null;
+    readonly failed: boolean;
+  } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the viewer's lease for the resource it shows and lets go when it changes
+  useEffect(() => {
+    if (target === null || environmentId === null || resource === null) return;
+    let shown = true;
+    opener.open(environmentId, resource).then(
+      (url) => {
+        if (shown && url !== null) setRead({ target, url, failed: false });
+      },
+      () => {
+        if (shown) setRead({ target, url: null, failed: true });
+      },
+    );
+    return () => {
+      shown = false;
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- `target` names the environment, resource and attempt
+  }, [opener, target]);
+  const current = read !== null && read.target === target ? read : null;
+  return {
+    url: current?.url ?? null,
+    failed: current?.failed ?? false,
+    retry: () => setAttempt((value) => value + 1),
+  };
 }
 
 export async function readPaddockResourceBlob(

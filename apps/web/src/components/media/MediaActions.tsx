@@ -23,7 +23,10 @@ import { useRef, useState, type ReactElement } from "react";
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import { readLocalApi } from "../../localApi";
 import { readAgentFilesAccess, useAgentFilesAccess } from "../../state/agentFiles";
-import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import {
+  canReadPaddockResource,
+  isPaddockResource,
+} from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { usePaddockResourceOpener } from "../../state/paddockResourceUrls";
 import { assetEnvironment } from "../../state/assets";
 import { readPreparedConnection } from "../../state/session";
@@ -59,9 +62,13 @@ export function useMediaActions(source: MediaActionSource) {
       : null;
   const agentFileAccess = useAgentFilesAccess(agentFile?.environmentId ?? null);
   const opener = usePaddockResourceOpener();
-  const canReadMedia = agentFile === null || agentFileAccess.canReadFiles;
+  const canReadMedia =
+    agentFile === null || canReadPaddockResource(agentFile.resource, agentFileAccess.canReadFiles);
   const assertCanReadMedia = () => {
-    if (agentFile !== null && !readAgentFilesAccess(agentFile.environmentId)) {
+    if (
+      agentFile !== null &&
+      !canReadPaddockResource(agentFile.resource, readAgentFilesAccess(agentFile.environmentId))
+    ) {
       throw new Error(m(msg("This connection cannot read host files.")));
     }
   };

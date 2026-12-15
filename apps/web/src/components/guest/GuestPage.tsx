@@ -327,7 +327,10 @@ function GuestThread({ share }: { readonly share: GuestShare }) {
   const threadId = ThreadId.make(share.sessionId);
   const opener = usePaddockResourceOpener();
   const openFile = useStableCallback((file: ChatFileAttachment) => {
-    void opener
+    const tab = window.open("", "_blank");
+    if (tab === null) return;
+    tab.opener = null;
+    opener
       .open(READ_ONLY_ENVIRONMENT_ID, {
         _tag: "attachment",
         attachmentId: file.id,
@@ -335,9 +338,13 @@ function GuestThread({ share }: { readonly share: GuestShare }) {
         fileName: file.name,
         mimeType: file.mimeType,
       })
-      .then((url) => {
-        if (url !== null) openInNewTab(url);
-      });
+      .then(
+        (url) => {
+          if (url === null) tab.close();
+          else tab.location.href = url;
+        },
+        () => tab.close(),
+      );
   });
   const renderHtmlRender = useStableCallback(
     (row: Extract<TimelineRow, { kind: "html-render" }>) => (

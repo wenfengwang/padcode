@@ -454,18 +454,20 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
   const resource = props.resource;
   const threadWorkspaceMutationId = use(WorkspaceMutationIdContext);
   const workspaceMutationId = props.workspaceMutationId ?? threadWorkspaceMutationId;
+  const assetRevision =
+    workspaceMutationId !== undefined &&
+    props.kind !== "video" &&
+    (resource._tag === "media-file" ||
+      resource._tag === "workspace-file" ||
+      resource._tag === "draft-workspace-file")
+      ? workspaceMutationId
+      : undefined;
   const assetUrl = useAssetUrlState(
     props.environmentId,
     props.pending ? null : resource,
-    workspaceMutationId !== undefined &&
-      props.kind !== "video" &&
-      (resource._tag === "media-file" ||
-        resource._tag === "workspace-file" ||
-        resource._tag === "draft-workspace-file")
-      ? workspaceMutationId
-      : undefined,
+    assetRevision,
   );
-  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource);
+  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource, assetRevision);
   const fallbackSrc = assetUrl._tag === "Failure" ? props.fallbackSrc : undefined;
   const missingFileAccess =
     assetUrl._tag === "Failure" &&

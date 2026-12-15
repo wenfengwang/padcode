@@ -20,7 +20,7 @@ import type { FileBackedComposerAttachment } from "./composerImages";
 import { localAttachmentPreviewAtom, localAttachmentPreviewState } from "./localAttachmentPreview";
 import { isLocalAttachmentUri, shareAttachmentUrl } from "./attachmentDownload";
 import { environmentRequestHeaders } from "./environmentRequestHeaders";
-import { openAssetUrl, useFreshAssetUrl, useRefreshAssetUrl } from "../state/assets";
+import { openAssetUrl, retryAssetUrl, useFreshAssetUrl, useRefreshAssetUrl } from "../state/assets";
 import { attachmentDocumentPresentation } from "./attachmentDocumentPresentation";
 
 /** Signed asset URLs live for an hour; treat anything older than this as worth re-minting. */
@@ -211,6 +211,7 @@ export function useAttachmentDocument(input: {
     retry: () => {
       setRevision((value) => value + 1);
       if (attachment) refreshLocalPreview();
+      else if (environmentId !== null) retryAssetUrl(environmentId, resource);
     },
     share,
     sharing,

@@ -105,7 +105,8 @@ describe("createPaddockProjectFavicons", () => {
 
   it("finds a project's icon in its sandbox folder, reads it once and caches the image", async () => {
     calls.stdout = "3141592 6 public/favicon.svg\n";
-    const { registry, favicons } = setup();
+    const { registry, sandbox, favicons } = setup();
+    const userAction = vi.spyOn(sandbox, "userAction");
     const release = registry.mount(favicons.urlAtom(target));
     await vi.waitFor(() =>
       expect(registry.get(favicons.urlAtom(target))).toBe("data:image/png;base64,aWNvbg=="),
@@ -128,6 +129,7 @@ describe("createPaddockProjectFavicons", () => {
     release();
 
     favicons.refresh(target);
+    expect(userAction).not.toHaveBeenCalled();
     const again = registry.mount(favicons.urlAtom(target));
     await vi.waitFor(() => expect(calls.execs).toHaveLength(2));
     await vi.waitFor(() =>

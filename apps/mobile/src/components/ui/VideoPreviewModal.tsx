@@ -11,7 +11,10 @@ import { loadLocalAttachmentPreview } from "../../lib/localAttachmentPreview";
 import { usePreviewPresentation, videoPreviewKey } from "../../lib/previewPresentation";
 import { fullscreenVideoClosed, fullscreenVideoOpened } from "../../lib/videoAudioSession";
 import { mediaVideoPreviewUri, type VideoPreviewSource } from "../../lib/videoPreviewSource";
-import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import {
+  isPaddockResource,
+  isPaddockResourceError,
+} from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { openAssetUrl } from "../../state/assets";
 import { usePreparedConnection } from "../../state/session";
 import {
@@ -52,10 +55,17 @@ function NativeVideoPreview(props: {
   // Mints a fresh URL for each presentation: AVKit retains the URL and offers no retry,
   // so a cached link that expired while the app was suspended would fail to play.
   const resolvePlayback = useEffectEvent(
-    async (): Promise<{ readonly uri: string; readonly dispose: () => void }> => {
+    async (
+      signal: AbortSignal,
+    ): Promise<{ readonly uri: string; readonly dispose: () => void }> => {
       if (source.type !== "media") throw new Error(m(msg("Could not load this video.")));
       if (!("resource" in source)) return { uri: source.uri, dispose: () => {} };
-      const lease = await openAssetUrl(source.environmentId, source.resource).catch(() => null);
+      const lease = await openAssetUrl(source.environmentId, source.resource, signal).catch(
+        (error: unknown) => {
+          if (isPaddockResourceError(error)) throw error;
+          return null;
+        },
+      );
       const playbackUrl = mediaVideoPreviewUri(source, lease?.url ?? null);
       if (playbackUrl !== null) return { uri: playbackUrl, dispose: lease?.release ?? (() => {}) };
       lease?.release();
@@ -105,7 +115,7 @@ function NativeVideoPreview(props: {
       const held =
         localAttachment !== null
           ? await loadLocalAttachmentPreview(localAttachment, controller.signal)
-          : await resolvePlayback();
+          : await resolvePlayback(controller.signal);
       if (held === null) return;
       playback = held;
       if (controller.signal.aborted) {
