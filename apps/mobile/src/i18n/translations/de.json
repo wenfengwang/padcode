@@ -5290,7 +5290,7 @@
     ["environment"],
     " die Aufnahme an OpenRouter. OpenRouter wählt aus, wer dein Modell ausführt. ",
     ["environment"],
-    " fordert keine Datenspeicherung an; dein OpenRouter-Konto erlaubt möglicherweise eine Speicherung aus Sicherheitsgründen."
+    " fordert an, dass keine Daten gespeichert werden; dein OpenRouter-Konto erlaubt möglicherweise eine Speicherung aus Sicherheitsgründen."
   ],
   "24a2f10f11884b83": [
     "Wenn du stoppst, sendet ",
@@ -9646,8 +9646,8 @@
   "ef18889a17246e0b": "transkription",
   "b4c6180d93ec8095": "transkribieren auf",
   "26424b49761bacf4": "transkriptionsmodell",
-  "72040d29ddaad9b9": "dieses gerät",
-  "5d74dca3617f2818": "auf dem gerät",
+  "dda5febb85c0e37d": "Sprachanbieter",
+  "50aa38e269f4cfd8": "API-Schlüssel",
   "9af34f01e4a7048c": "audioeingang",
   "5e1c8b8b6c8dc95c": "bevorzugtes mikrofon",
   "344f18b7e0c9de55": "mikrofonreihenfolge",
