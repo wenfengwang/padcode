@@ -144,7 +144,7 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
               </Text>
             </View>
             <Text className="px-1 text-xs text-foreground-muted">
-              <T>Send it to one person. It works once and expires in 24 hours.</T>
+              <T>Anyone with the link can read the thread until it expires in 24 hours.</T>
             </Text>
           </View>
           <View className="flex-row gap-3">
@@ -180,7 +180,7 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
             <Text className="min-w-0 flex-1 text-sm leading-normal text-foreground-secondary">
               <T>
                 The guest sees the thread as you do, including command output and the agent's
-                reasoning. Each message they send waits for you.
+                reasoning, without signing in. Files, terminal and git stay with you.
               </T>
             </Text>
           </View>
@@ -201,7 +201,7 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
               </Text>
             ) : (
               <Text className="text-sm text-foreground">
-                <T>The link works once and expires in 24 hours.</T>
+                <T>Anyone with the link can read the thread until it expires in 24 hours.</T>
               </Text>
             )}
             {hasPendingMessages ? (
