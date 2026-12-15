@@ -44,11 +44,15 @@ vi.mock(import("../../state/paddockClient"), async (original) => ({
       },
     }) as unknown as PaddockClient,
 }));
-vi.mock(import("../../padcodeApi"), async (original) => ({
-  ...(await original()),
-  fetchAgentConfig: async () =>
-    ({ merged: { model: "claude-opus-5-5" } }) as unknown as ConfigLayers,
-}));
+vi.mock(import("../../padcodeApi"), async (original) => {
+  const { paddockAgent } = await import("../../../test/paddockApp");
+  return {
+    ...(await original()),
+    fetchAgents: async () => [paddockAgent("agt_model_pick", "model pick")],
+    fetchAgentConfig: async () =>
+      ({ merged: { model: "claude-opus-5-5" } }) as unknown as ConfigLayers,
+  };
+});
 
 const threadRef: ScopedThreadRef = {
   environmentId: EnvironmentId.make("agt_model_pick"),

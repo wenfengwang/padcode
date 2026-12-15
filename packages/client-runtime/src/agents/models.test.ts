@@ -13,6 +13,7 @@ import {
 } from "./models.ts";
 
 const AGENT = EnvironmentId.make("agt_models");
+const AGENT_TWO = EnvironmentId.make("agt_models_two");
 
 const harness = (name: string, commands: AgentHarness["commands"] = null): AgentHarness => ({
   harness: name,
@@ -143,6 +144,92 @@ describe("agent model catalog", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("stops reading again after a refusal, and waits longer after each failure", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const refused = fixture({
+        harnesses: async () => {
+          throw Object.assign(new Error("not found"), { status: 404 });
+        },
+      });
+      const registry = AtomRegistry.make();
+      await settled(registry, refused.catalog.agentModelCatalogAtom(AGENT));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(refused.harnesses).toHaveBeenCalledTimes(1);
+
+      const offline = fixture({
+        harnesses: async () => {
+          throw new Error("offline");
+        },
+      });
+      await settled(registry, offline.catalog.agentModelCatalogAtom(AGENT_TWO));
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => expect(offline.harnesses).toHaveBeenCalledTimes(2));
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(offline.harnesses).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => expect(offline.harnesses).toHaveBeenCalledTimes(3));
+      registry.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the catalog while a harness that showed up reads its models", async () => {
+    let listed: ReadonlyArray<AgentHarness> = [harness("claude-code")];
+    let releaseCodex!: () => void;
+    const { catalog, models } = fixture({
+      harnesses: async () => ({ harnesses: listed }),
+    });
+    models.mockImplementation((params: { readonly harness: string }) => ({
+      all: () =>
+        params.harness === "codex"
+          ? new Promise<ReadonlyArray<Model>>((resolve) => {
+              releaseCodex = () => resolve(CODEX_MODELS);
+            })
+          : Promise.resolve(CLAUDE_MODELS),
+    }));
+    const registry = AtomRegistry.make();
+    const first = await settled(registry, catalog.agentModelCatalogAtom(AGENT));
+    listed = [harness("claude-code"), harness("codex")];
+    catalog.reloadAgentModels(registry, AGENT);
+    await vi.waitFor(() =>
+      expect(models.mock.calls.some(([params]) => params.harness === "codex")).toBe(true),
+    );
+    expect(registry.get(catalog.agentModelCatalogAtom(AGENT))).toBe(first);
+    releaseCodex();
+    await vi.waitFor(() =>
+      expect(registry.get(catalog.agentProvidersAtom(AGENT)).map((p) => p.instanceId)).toEqual([
+        "claude-code",
+        "codex",
+      ]),
+    );
+    registry.dispose();
+  });
+
+  it("settles a session's harness without waiting for the agent's other harnesses", async () => {
+    const { catalog, models } = fixture();
+    models.mockImplementation((params: { readonly harness: string }) => ({
+      all: () =>
+        params.harness === "codex"
+          ? new Promise<ReadonlyArray<Model>>(() => {})
+          : Promise.resolve(CLAUDE_MODELS),
+    }));
+    const registry = AtomRegistry.make();
+    const result = await settled(registry, catalog.agentSessionCatalogAtom(AGENT, "claude-code"));
+    expect(AsyncResult.isSuccess(result)).toBe(true);
+    if (AsyncResult.isSuccess(result)) {
+      const provider = agentSessionProvider(result.value, {
+        harness: "claude-code",
+        live: null,
+        sessionModel: null,
+      });
+      expect(provider.models.find((model) => model.isDefault)?.slug).toBe("claude-opus-5-5");
+    }
+    expect(AsyncResult.isInitial(registry.get(catalog.agentModelCatalogAtom(AGENT)))).toBe(true);
+    registry.dispose();
   });
 
   it("refresh reads the harnesses, their models and the agent config again", async () => {

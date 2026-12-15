@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
 
+vi.mock("../../state/agents", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const notAgent = Atom.make(false);
+  return { isAgentAtom: () => notAgent };
+});
 vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
 
 vi.mock("../../state/queries", () => ({
