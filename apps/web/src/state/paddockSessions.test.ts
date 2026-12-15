@@ -1,4 +1,5 @@
 import type { Session } from "@paddockai/client";
+import type { EnvironmentListState } from "@t3tools/client-runtime/state/connections";
 import { EnvironmentId } from "@t3tools/contracts";
 import { AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -10,6 +11,17 @@ const list = vi.fn();
 vi.mock("./paddockClient", () => ({
   readPaddockClient: () => ({ agent: () => ({ sessions: { list } }) }),
 }));
+vi.mock("./agents", async (importOriginal) => {
+  const { Atom } = await import("effect/reactivity");
+  const listed: EnvironmentListState = {
+    isReady: true,
+    entries: new Map([[EnvironmentId.make("agt_w1_delete"), { enabled: true }]]),
+  };
+  return {
+    ...(await importOriginal<typeof import("./agents")>()),
+    agentListAtom: Atom.make(listed),
+  };
+});
 
 const AGENT = EnvironmentId.make("agt_w1_test");
 
