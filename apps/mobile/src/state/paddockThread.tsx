@@ -187,10 +187,6 @@ export function usePaddockThreadTimeline(threadId?: string): PaddockThreadTimeli
   };
 }
 
-/**
- * The files each settled turn of the timeline changed, from its file tool calls; `threadId` names
- * the child thread the timeline reads, as for `usePaddockThreadTimeline`.
- */
 export function usePaddockTurnChanges(
   timeline: PaddockThreadTimeline,
   threadId?: string,

@@ -43,12 +43,19 @@ const NO_TURN_DIFFS_ATOM = Atom.make<Readonly<Record<number, string>>>({}).pipe(
   Atom.withLabel("mobile:review:turn-diffs:null"),
 );
 
+export interface PaddockReviewTurns {
+  readonly changes: PaddockTurnChanges;
+  readonly workspaceRoot: string | null;
+  readonly isLoading: boolean;
+  readonly error: string | null;
+}
+
 export function useReviewSections(input: {
   readonly enabled?: boolean;
   readonly environmentId?: EnvironmentId;
   readonly threadId?: ThreadId;
   readonly reviewCache: ReviewCacheForThread;
-  readonly paddockTurns: PaddockTurnChanges | null;
+  readonly paddockTurns: PaddockReviewTurns | null;
 }) {
   const { environmentId, paddockTurns, reviewCache, threadId } = input;
   const messages = useMessages();
@@ -105,24 +112,23 @@ export function useReviewSections(input: {
       : NO_TURN_DIFFS_ATOM,
   );
 
+  const turnChanges = paddockTurns?.changes ?? null;
+  const turnsRoot = paddockTurns?.workspaceRoot ?? undefined;
   const readyCheckpoints = getReadyReviewCheckpoints(
-    paddockTurns?.summaries ??
+    turnChanges?.summaries ??
       (selectedThread === null ? [] : deriveThreadCheckpointSummaries(selectedThread.projection)),
   );
   const paddockTurnPatches = useMemo(
     () =>
-      paddockTurns === null
+      turnChanges === null
         ? null
         : new Map(
-            paddockTurns.summaries.map((summary) => [
+            turnChanges.summaries.map((summary) => [
               getReviewSectionIdForCheckpoint(summary),
-              paddockTurnPatch(
-                paddockTurns.fileChanges.get(summary.runId) ?? [],
-                selectedThreadCwd ?? undefined,
-              ),
+              paddockTurnPatch(turnChanges.fileChanges.get(summary.runId) ?? [], turnsRoot),
             ]),
           ),
-    [paddockTurns, selectedThreadCwd],
+    [turnChanges, turnsRoot],
   );
   const checkpointBySectionId = new Map(
     readyCheckpoints.map((checkpoint) => [getReviewSectionIdForCheckpoint(checkpoint), checkpoint]),
@@ -223,9 +229,11 @@ export function useReviewSections(input: {
 
   return {
     error:
-      (selectedSection?.kind === "turn"
-        ? activeTurnDiff.error
-        : (selectedGitPreview?.error ?? null)) ??
+      (selectedSection === null
+        ? (paddockTurns?.error ?? null)
+        : selectedSection.kind === "turn"
+          ? activeTurnDiff.error
+          : (selectedGitPreview?.error ?? null)) ??
       (selectedSection === null && !fileAccess.isPending && !canReadFiles
         ? (fileAccess.error ?? messages(msg("This connection cannot read local diffs.")))
         : null),
@@ -233,6 +241,7 @@ export function useReviewSections(input: {
       selectedSection?.kind === "turn"
         ? activeTurnDiff.isPending
         : (selectedGitPreview?.isPending ?? false),
+    isLoadingTurns: paddockTurns?.isLoading === true,
     reviewSections,
     selectedSection,
     refreshSelectedSection,

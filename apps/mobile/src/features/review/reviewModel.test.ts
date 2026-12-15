@@ -424,6 +424,15 @@ describe("applyReviewDiffMetadata", () => {
     expect(applyReviewDiffMetadata(parsed, null)).toEqual(parsed);
   });
 
+  it("notes a truncated section even when none of its changes could be shown", () => {
+    const empty = buildReviewParsedDiff("", "cut");
+    expect(applyReviewDiffMetadata(empty, { truncated: true })).toEqual({
+      kind: "empty",
+      notice: "This preview exceeds the size limit. Changes shown are incomplete.",
+    });
+    expect(applyReviewDiffMetadata(empty, { truncated: false })).toEqual({ kind: "empty" });
+  });
+
   it("keeps exact paths from mode-only Git headers", () => {
     const parsed = buildReviewParsedDiff(
       [

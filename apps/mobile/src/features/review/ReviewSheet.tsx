@@ -1,7 +1,6 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { SessionScope } from "@paddockai/react";
 import { parsePaddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
-import type { PaddockTurnChanges } from "@t3tools/client-runtime/paddock-turn-changes";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -35,8 +34,7 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetPane } from "../../components/ui/SheetPane";
 import { useAgentAccess } from "../../state/agentFiles";
 import { agentEnvironmentsAtom } from "../../state/agents";
-import { usePaddockThreadTimeline, usePaddockTurnChanges } from "../../state/paddockThread";
-import { agentEnvironmentIdsAtom } from "../../state/paddockSessions";
+import { agentEnvironmentListAtom } from "../../state/paddockSessions";
 import { useSandboxUserAction } from "../../state/sandboxActivity";
 import { useThreadDraftForThread } from "../../state/use-thread-composer-state";
 import { EnvironmentConnectionNotice } from "../connection/EnvironmentConnectionNotice";
@@ -58,7 +56,8 @@ import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCo
 import { useReviewDiffData } from "./useReviewDiffData";
 import { useReviewDiffPrewarming } from "./useReviewDiffPrewarming";
 import { useReviewFileVisibility } from "./reviewFileVisibility";
-import { useReviewSections } from "./useReviewSections";
+import { type PaddockReviewTurns, useReviewSections } from "./useReviewSections";
+import { LOADING_REVIEW_TURNS, usePaddockReviewTurns } from "./usePaddockReviewTurns";
 import { useNativeReviewDiffBridge } from "./useNativeReviewDiffBridge";
 import { useReviewCommentSelectionController } from "./useReviewCommentSelectionController";
 import { resolveReviewAvailability } from "./reviewAvailability";
@@ -414,8 +413,11 @@ type ReviewSheetProps = StaticScreenProps<{
 
 export function ReviewSheet(props: ReviewSheetProps) {
   const { environmentId, threadId } = props.route.params;
-  const agentIds = useAtomValue(agentEnvironmentIdsAtom);
-  if (!agentIds.has(environmentId)) return <ReviewSheetContent {...props} paddockTurns={null} />;
+  const agents = useAtomValue(agentEnvironmentListAtom);
+  if (!agents.isReady) return <ReviewSheetContent {...props} paddockTurns={LOADING_REVIEW_TURNS} />;
+  if (!agents.entries.has(environmentId)) {
+    return <ReviewSheetContent {...props} paddockTurns={null} />;
+  }
   const child = parsePaddockChildThreadId(threadId);
   return (
     <SessionScope key={threadId} sessionId={child?.sessionId ?? threadId}>
@@ -428,18 +430,17 @@ function PaddockReviewSheet(
   props: ReviewSheetProps & { readonly childThreadId: string | undefined },
 ) {
   const { childThreadId, ...sheet } = props;
-  const timeline = usePaddockThreadTimeline(childThreadId);
-  const turnChanges = usePaddockTurnChanges(timeline, childThreadId);
+  const { turns, sources } = usePaddockReviewTurns(childThreadId);
   return (
     <>
-      {timeline.sources}
-      <ReviewSheetContent {...sheet} paddockTurns={turnChanges} />
+      {sources}
+      <ReviewSheetContent {...sheet} paddockTurns={turns} />
     </>
   );
 }
 
 function ReviewSheetContent(
-  props: ReviewSheetProps & { readonly paddockTurns: PaddockTurnChanges | null },
+  props: ReviewSheetProps & { readonly paddockTurns: PaddockReviewTurns | null },
 ) {
   const gt = useGT();
   const reduceMotion = useReduceMotionEnabled();
@@ -462,6 +463,7 @@ function ReviewSheetContent(
 
   const {
     error,
+    isLoadingTurns,
     reviewSections,
     selectedSection,
     refreshSelectedSection,
@@ -642,8 +644,7 @@ function ReviewSheetContent(
     }
   };
 
-  const parsedDiffNotice =
-    parsedDiff.kind === "files" || parsedDiff.kind === "raw" ? parsedDiff.notice : null;
+  const parsedDiffNotice = parsedDiff.notice ?? null;
   const hasCachedSelectedDiff = selectedSection?.diff != null;
   const hasAnyCachedDiff = reviewSections.some((section) => section.diff != null);
   const sectionMenu = buildReviewSectionMenu(reviewSections);
@@ -870,7 +871,9 @@ function ReviewSheetContent(
             >
               {listHeader}
               {!selectedSection ? (
-                error ? null : (
+                error ? null : isLoadingTurns ? (
+                  <ContentStatus loading detail={gt`Loading diff…`} />
+                ) : (
                   <ContentStatus
                     title={gt`No review diffs`}
                     detail={gt`This thread has no ready turn diffs and the worktree diff is empty.`}
