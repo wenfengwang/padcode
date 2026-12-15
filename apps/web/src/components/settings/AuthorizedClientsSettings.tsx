@@ -192,10 +192,7 @@ export function PadcodeSignOutButton() {
       <Button
         size="xs"
         variant="outline"
-        onClick={() => {
-          clearUserSettings();
-          void signOutOfDesktop(desktopBridge);
-        }}
+        onClick={() => void signOutOfDesktop(desktopBridge, clearUserSettings)}
       >
         <T>Sign out</T>
       </Button>
@@ -203,14 +200,7 @@ export function PadcodeSignOutButton() {
   }
   if (!hasPadcodeSignIn()) return null;
   return (
-    <Button
-      size="xs"
-      variant="outline"
-      onClick={() => {
-        clearUserSettings();
-        void signOutOfWeb();
-      }}
-    >
+    <Button size="xs" variant="outline" onClick={() => void signOutOfWeb(clearUserSettings)}>
       <T>Sign out</T>
     </Button>
   );

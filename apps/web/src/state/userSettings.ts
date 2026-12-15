@@ -71,6 +71,7 @@ export const {
   usagePriceSettingsAtom: userUsagePriceSettingsAtom,
   read: readUserSettings,
   whenLoaded: whenUserSettingsLoaded,
+  open: openUserSettings,
   start: startUserSettingsSync,
   clear: clearUserSettings,
   updateWorkspaces: updateUserWorkspaces,

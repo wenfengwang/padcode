@@ -43,6 +43,7 @@ import { GUEST_PAGE_PATH } from "../guestPage";
 import { SignInRequiredSurface } from "../components/auth/SignInRequiredSurface";
 import { useHostedPromptLinkLanding } from "../components/promptLinks/HostedPromptLinkLanding";
 import { resolveAuthGateState } from "../padcodeApi";
+import { openUserSettings } from "../state/userSettings";
 
 import { getDesktopSnapShotBridge } from "../lib/desktopSnapShot";
 import { isChunkLoadError } from "../lib/chunkReloadGuard";
@@ -59,6 +60,7 @@ export const Route = createRootRoute({
     }
 
     const authGateState = await resolveAuthGateState();
+    if (authGateState.status === "authenticated") openUserSettings(authGateState.me.userId);
     if (
       authGateState.status === "authenticated" &&
       getDesktopSnapShotBridge() &&

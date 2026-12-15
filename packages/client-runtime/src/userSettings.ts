@@ -110,11 +110,10 @@ export function createUserSettingsStore(input: {
     saving: Promise<unknown>;
     queued: number;
     failed: ReadonlyArray<{ readonly keys: ReadonlySet<string>; readonly through: number }>;
-    readonly controllers: Set<AbortController>;
+    controller: AbortController | null;
   }
 
   interface State {
-    readonly signedIn: boolean;
     readonly known: boolean;
     readonly loaded: boolean;
     readonly confirmed: Settings;
@@ -122,27 +121,32 @@ export function createUserSettingsStore(input: {
     readonly pendingKeys: ReadonlyArray<string>;
   }
 
+  const emptySession = (userId: string | null): Session => ({
+    userId,
+    confirmed: DEFAULT_USER_SETTINGS,
+    cursor: -1,
+    known: false,
+    loaded: false,
+    changes: [],
+    saving: Promise.resolve(),
+    queued: 0,
+    failed: [],
+    controller: null,
+  });
+
   const sessionFor = (userId: string | null): Session => {
+    const next = emptySession(userId);
     const cached = userId === null ? null : (cache?.read() ?? null);
-    const settings = cached?.userId === userId ? cached.settings : null;
-    return {
-      userId,
-      confirmed: settings ?? DEFAULT_USER_SETTINGS,
-      cursor: -1,
-      known: settings !== null,
-      loaded: false,
-      changes: [],
-      saving: Promise.resolve(),
-      queued: 0,
-      failed: [],
-      controllers: new Set(),
-    };
+    if (cached?.userId === userId) {
+      next.confirmed = cached.settings;
+      next.known = true;
+    }
+    return next;
   };
 
   let session = sessionFor(null);
 
   const stateAtom = Atom.make<State>({
-    signedIn: false,
     known: false,
     loaded: false,
     confirmed: session.confirmed,
@@ -192,8 +196,7 @@ export function createUserSettingsStore(input: {
    * null until a signed-in user's settings are known.
    */
   const modelPreferencesAtom = Atom.make((get): ModelPreferences | null => {
-    const { signedIn, known } = get(stateAtom);
-    if (!signedIn || !known) return null;
+    if (!get(stateAtom).known) return null;
     const { favorites, providerModelPreferences } = get(serverSettingsAtom);
     const previous = Option.getOrNull(get.self<ModelPreferences | null>());
     return previous !== null &&
@@ -233,7 +236,6 @@ export function createUserSettingsStore(input: {
         ? current.pendingKeys
         : keys;
     const next: State = {
-      signedIn: session.userId !== null,
       known: session.known,
       loaded: session.loaded,
       confirmed: session.confirmed,
@@ -241,7 +243,6 @@ export function createUserSettingsStore(input: {
       pendingKeys,
     };
     if (
-      next.signedIn !== current.signedIn ||
       next.known !== current.known ||
       next.loaded !== current.loaded ||
       next.confirmed !== current.confirmed ||
@@ -253,7 +254,7 @@ export function createUserSettingsStore(input: {
   };
 
   const adopt = (owner: Session, { settings, cursor }: SettingsAt) => {
-    if (owner !== session) return;
+    if (owner !== session || owner.userId === null) return;
     owner.loaded = true;
     owner.known = true;
     if (cursor > owner.cursor) {
@@ -265,7 +266,7 @@ export function createUserSettingsStore(input: {
   };
 
   const begin = (userId: string | null) => {
-    for (const controller of session.controllers) controller.abort();
+    session.controller?.abort();
     session = sessionFor(userId);
     publish();
   };
@@ -283,9 +284,14 @@ export function createUserSettingsStore(input: {
           });
         });
 
+  /** Shows the user's settings, from this device's copy when it has one, before anything loads. */
+  const open = (userId: string) => {
+    if (session.userId !== userId) begin(userId);
+  };
+
   /** Loads the user's settings and keeps them current until stopped. */
   const start = (userId: string): (() => void) => {
-    if (session.userId !== userId) begin(userId);
+    open(userId);
     const owner = session;
     let stopped = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -323,6 +329,7 @@ export function createUserSettingsStore(input: {
     write: (signal: AbortSignal) => Promise<SettingsAt>,
   ): Promise<void> => {
     const owner = session;
+    if (owner.userId === null) throw new Error("No one is signed in.");
     const order = (owner.queued += 1);
     owner.changes = [...owner.changes, change];
     publish();
@@ -340,7 +347,7 @@ export function createUserSettingsStore(input: {
         throw new Error("An earlier change to this setting could not be saved.");
       }
       const controller = new AbortController();
-      owner.controllers.add(controller);
+      owner.controller = controller;
       // @effect-diagnostics-next-line globalTimers:off - Plain async code outside an Effect runtime.
       const timeout = setTimeout(
         () => controller.abort(new Error("Saving the setting took too long.")),
@@ -353,7 +360,7 @@ export function createUserSettingsStore(input: {
         })
         .finally(() => {
           clearTimeout(timeout);
-          owner.controllers.delete(controller);
+          owner.controller = null;
         });
     });
     owner.saving = saved.catch(() => undefined);
@@ -403,6 +410,7 @@ export function createUserSettingsStore(input: {
     usagePriceSettingsAtom,
     read,
     whenLoaded,
+    open,
     start,
     update,
     updateWorkspaces,
@@ -410,7 +418,7 @@ export function createUserSettingsStore(input: {
     __saved: (): Promise<unknown> => session.saving,
     __reset: () => begin(null),
     __seed: (patch: SettingsPatch) => {
-      if (session.userId === null) session = sessionFor("test");
+      if (session.userId === null) session = emptySession("test");
       session.confirmed = { ...session.confirmed, ...patch } as Settings;
       session.known = true;
       session.loaded = true;

@@ -7,6 +7,7 @@ import {
   DEFAULT_USER_SETTINGS,
   parseSettingsCursor,
   type SettingsAt,
+  type UserSettingsCache,
   type UserSettingsSource,
 } from "./userSettings.ts";
 
@@ -20,7 +21,7 @@ function deferred<A>() {
   return { promise, resolve, reject };
 }
 
-function fixture() {
+function fixture(options?: { readonly abortable?: boolean; readonly cache?: UserSettingsCache }) {
   const registry = AtomRegistry.make();
   const loads: Array<ReturnType<typeof deferred<SettingsAt>>> = [];
   const saves: Array<{
@@ -36,7 +37,9 @@ function fixture() {
     },
     patch: (patch, signal) => {
       const answer = deferred<SettingsAt>();
-      signal.addEventListener("abort", () => answer.reject(signal.reason));
+      if (options?.abortable !== false) {
+        signal.addEventListener("abort", () => answer.reject(signal.reason));
+      }
       saves.push({ patch, answer });
       return answer.promise;
     },
@@ -54,7 +57,12 @@ function fixture() {
       };
     },
   };
-  const store = createUserSettingsStore({ registry, source, label: "test-user-settings" });
+  const store = createUserSettingsStore({
+    registry,
+    source,
+    ...(options?.cache ? { cache: options.cache } : {}),
+    label: "test-user-settings",
+  });
   return {
     registry,
     store,
@@ -315,7 +323,8 @@ describe("user settings store", () => {
     store.start("user_1");
     store.clear();
     loads[0]!.resolve({ settings: favorites("opus"), cursor: 1 });
-    await Promise.resolve();
+    await loads[0]!.promise;
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
     expect(store.read().favorites).toEqual([]);
     expect(registry.get(store.loadedAtom)).toBe(false);
     expect(registry.get(store.modelPreferencesAtom)).toBeNull();
@@ -328,6 +337,70 @@ describe("user settings store", () => {
     loads[0]!.resolve({ settings: favorites("opus"), cursor: 1 });
     await store.whenLoaded();
     expect(registry.get(store.modelPreferencesAtom)?.favorites).toEqual([favorite("opus")]);
+  });
+
+  it("keeps a refusal from before sign-out away from the next user's saves", async () => {
+    const { store, loads, saves } = fixture({ abortable: false });
+    store.start("user_1");
+    loads[0]!.resolve({ settings: favorites(), cursor: 1 });
+    await store.whenLoaded();
+    const old = store.update({ favorites: [favorite("opus")] });
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+    store.clear();
+
+    store.start("user_2");
+    loads[1]!.resolve({ settings: favorites(), cursor: 1 });
+    await store.whenLoaded();
+    const first = store.update({ favorites: [favorite("sonnet")] });
+    const second = store.update({ favorites: [favorite("sonnet"), favorite("haiku")] });
+    saves[0]!.answer.reject(new Error("refused"));
+    await expect(old).rejects.toThrow("refused");
+    await vi.waitFor(() => expect(saves).toHaveLength(2));
+    saves[1]!.answer.resolve({ settings: favorites("sonnet"), cursor: 2 });
+    await first;
+    await vi.waitFor(() => expect(saves).toHaveLength(3));
+    saves[2]!.answer.resolve({ settings: favorites("sonnet", "haiku"), cursor: 3 });
+    await second;
+    expect(store.read().favorites).toEqual([favorite("sonnet"), favorite("haiku")]);
+  });
+
+  it("shows this device's copy only for the user it belongs to, and forgets it on sign-out", async () => {
+    let stored: {
+      readonly userId: string;
+      readonly settings: typeof DEFAULT_USER_SETTINGS;
+    } | null = { userId: "user_1", settings: favorites("opus") };
+    const cache: UserSettingsCache = {
+      read: () => stored,
+      write: (userId, settings) => {
+        stored = { userId, settings };
+      },
+      clear: () => {
+        stored = null;
+      },
+    };
+    const { registry, store, loads } = fixture({ cache });
+    store.open("user_2");
+    expect(store.read().favorites).toEqual([]);
+    expect(registry.get(store.modelPreferencesAtom)).toBeNull();
+
+    store.open("user_1");
+    expect(store.read().favorites).toEqual([favorite("opus")]);
+    expect(registry.get(store.modelPreferencesAtom)?.favorites).toEqual([favorite("opus")]);
+
+    store.start("user_1");
+    store.clear();
+    expect(stored).toBeNull();
+    loads[0]!.resolve({ settings: favorites("sonnet"), cursor: 1 });
+    await loads[0]!.promise;
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    expect(stored).toBeNull();
+    expect(store.read().favorites).toEqual([]);
+  });
+
+  it("saves nothing while no one is signed in", async () => {
+    const { store, saves } = fixture();
+    await expect(store.update({ favorites: [favorite("opus")] })).rejects.toThrow("No one");
+    expect(saves).toHaveLength(0);
   });
 
   it("shows a workspace change over the other records at once and sends only that change", async () => {

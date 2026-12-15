@@ -144,16 +144,21 @@ export async function signInWithPaddock(): Promise<void> {
   if ((await desktopBridge.padcodeAuth.signIn()) !== null) window.location.reload();
 }
 
-export async function signOutOfWeb(): Promise<void> {
+export async function signOutOfWeb(onSignedOut: () => void): Promise<void> {
   try {
     await request<void>("/auth/logout", { method: "POST" });
+    onSignedOut();
   } finally {
     window.location.reload();
   }
 }
 
-export async function signOutOfDesktop(desktopBridge: DesktopBridge): Promise<void> {
+export async function signOutOfDesktop(
+  desktopBridge: DesktopBridge,
+  onSignedOut: () => void,
+): Promise<void> {
   await desktopBridge.padcodeAuth.signOut();
+  onSignedOut();
   window.location.reload();
 }
 
