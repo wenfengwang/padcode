@@ -41,6 +41,17 @@ const ModelId = BoundedString.check(Schema.isTrimmed());
 
 const TokenPrice = Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0));
 
+const ModelIds = Schema.Array(BoundedString).check(Schema.isMaxLength(512));
+
+/** A model the user starred: `provider` is the harness it runs on, `model` its id. */
+export const ModelFavorite = Schema.Struct({ provider: BoundedString, model: BoundedString });
+
+/** For one harness: the model ids the picker hides, and the order the user put models in. */
+export const ModelPreferences = Schema.Struct({
+  hiddenModels: defaulted(ModelIds, []),
+  modelOrder: defaulted(ModelIds, []),
+});
+
 /** A user's own price for a model, in USD per million tokens; omitted cache rates use the input rate. */
 export const UsageModelPriceOverride = Schema.Struct({
   inputCostPerMillionTokens: TokenPrice,
@@ -163,6 +174,10 @@ export const Settings = Schema.Struct({
 
   onboardingCompletedAt: defaulted(Schema.NullOr(Schema.String), null),
   githubStarPromptDismissed: defaulted(Schema.Boolean, false),
+
+  favorites: defaulted(Schema.Array(ModelFavorite).check(Schema.isMaxLength(512)), []),
+  /** By harness. */
+  providerModelPreferences: defaulted(Schema.Record(BoundedString, ModelPreferences), {}),
 
   keybindings: defaulted(Schema.Array(KeybindingRule).check(Schema.isMaxLength(256)), []),
 

@@ -8228,9 +8228,6 @@
   "77872157aa06ac0a": "Impossible de démarrer sans espace de travail",
   "8df2dbefb38f01e9": "Paramètre non enregistré",
   "b17960a16cc445b4": "L’enregistrement a échoué. Essayez de vous reconnecter puis d’enregistrer à nouveau.",
-  "21db41cd2ce37666": "Préférences de modèle non enregistrées",
-  "66e62841a76eeb10": "Impossible de charger les préférences de modèle enregistrées. Réessayez.",
-  "de8fbb2569e34724": "Favoris non enregistrés",
   "80de00f35ecbf9bd": "Padcode does not save this setting.",
   "5ddd22b70b76ed3e": "Ouvrir dans le panneau latéral",
   "8d739f39efade9eb": ["Copie impossible. Saisissez plutôt ", ["command"], "."],
@@ -15827,6 +15824,7 @@
     ["provider"],
     " à la valeur par défaut"
   ],
+  "929f2a947225ef61": "Lecture des modèles de l’agent.",
   "c40a1eb48fd35be8": "Vérification indisponible",
   "45b380abd2784dcd": [
     "Vérifié il y a",

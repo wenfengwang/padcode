@@ -167,6 +167,9 @@ describe("user data", () => {
           { chatWidth: null },
           { keybindings: [{ key: "a", command: "b", extra: "x" }] },
           { hiddenThreadTags: Array.from({ length: 10_000 }, (_, i) => `tag-${i}`) },
+          { favorites: [{ provider: "claude-code" }] },
+          { favorites: [{ provider: "claude-code", model: "" }] },
+          { providerModelPreferences: { "claude-code": { hiddenModels: [1] } } },
           {
             usagePriceOverrides: {
               m: { inputCostPerMillionTokens: -1, outputCostPerMillionTokens: 1 },
@@ -180,6 +183,30 @@ describe("user data", () => {
           assert.strictEqual(refused.status, 400);
           assert.strictEqual(refused.body.error.code, "invalid_settings");
         }
+      }),
+    );
+
+    it.effect("model favorites, hidden models and order are kept per user", () =>
+      Effect.gen(function* () {
+        const { headers } = yield* signUp;
+        const favorites = [{ provider: "claude-code", model: "claude-opus-5-5" }];
+        const patched = yield* call("PATCH", "/settings", headers, {
+          favorites,
+          providerModelPreferences: { "claude-code": { hiddenModels: ["claude-haiku-5-5"] } },
+        });
+        assert.strictEqual(patched.status, 200);
+        const expected = {
+          ...DEFAULTS,
+          favorites,
+          providerModelPreferences: {
+            "claude-code": { hiddenModels: ["claude-haiku-5-5"], modelOrder: [] },
+          },
+        };
+        assert.deepStrictEqual(patched.body, expected);
+        assert.deepStrictEqual((yield* call("GET", "/settings", headers)).body, expected);
+
+        const other = yield* signUp;
+        assert.deepStrictEqual((yield* call("GET", "/settings", other.headers)).body, DEFAULTS);
       }),
     );
 

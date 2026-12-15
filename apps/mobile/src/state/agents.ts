@@ -25,6 +25,7 @@ import { appAtomRegistry } from "./atom-registry";
 import { padcodeAuthAtom, padcodeUserIdAtom } from "./padcodeAuthState";
 import { readPaddockClient } from "./paddockClient";
 import { sandboxActivity } from "./sandboxActivity";
+import { userServerSettingsAtom } from "./userSettings";
 
 const signedInUserAtom = Atom.make((get): string | null | undefined =>
   get(padcodeAuthAtom).status === "loading" ? undefined : get(padcodeUserIdAtom),
@@ -70,6 +71,7 @@ export const appVersion = Constants.expoConfig?.version ?? "0.0.0";
 export const { agentCapabilitiesAtom, agentServerConfigAtom } = createAgentCapabilities({
   directory: agentDirectory,
   version: appVersion,
+  settingsAtom: userServerSettingsAtom,
   label: "mobile-agent-capabilities",
 });
 

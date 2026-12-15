@@ -8039,9 +8039,6 @@
   "77872157aa06ac0a": "Could not start without a workspace",
   "8df2dbefb38f01e9": "Setting not saved",
   "b17960a16cc445b4": "The save failed. Try reconnecting and saving again.",
-  "21db41cd2ce37666": "Model preferences not saved",
-  "66e62841a76eeb10": "Could not load saved model preferences. Try again.",
-  "de8fbb2569e34724": "Favorites not saved",
   "80de00f35ecbf9bd": "Padcode does not save this setting.",
   "5ddd22b70b76ed3e": "Open in side panel",
   "8d739f39efade9eb": ["Could not copy. Type ", ["command"], " instead."],
@@ -15560,6 +15557,7 @@
   "a36126c542953a4f": "Provider health check interval in seconds",
   "0992fd545f355637": "Increase provider health check interval",
   "8692642720160391": ["Reset ", ["provider"], " provider settings to default"],
+  "929f2a947225ef61": "Reading the agent's models.",
   "c40a1eb48fd35be8": "Checked unavailable",
   "45b380abd2784dcd": [
     "Checked",
