@@ -93,6 +93,7 @@ vi.mock("expo-image-manipulator", () => ({
 }));
 vi.mock("./uuid", () => ({ uuidv4: () => "attachment-id" }));
 
+import { isComposerImageAttachment } from "./composerImageAttachment";
 import {
   persistComposerAttachmentFile,
   pickComposerFiles,
@@ -592,6 +593,9 @@ describe("composer file attachments", () => {
         expect(result.error).toBeNull();
         expect(result.files[0]?.type).toBe(
           size > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES ? "file" : "image",
+        );
+        expect(isComposerImageAttachment(result.files[0]!)).toBe(
+          size <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
         );
         expect(mocks.readBase64).toHaveBeenCalledTimes(
           size > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES ? 0 : 1,

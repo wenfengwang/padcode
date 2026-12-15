@@ -433,18 +433,13 @@ describe("prepareTurnAttachments", () => {
     }),
   );
 
-  it.effect("uploads a file draft of a small picture as the file it is", () =>
+  it.effect("sends a document-picked picture with the mime it was uploaded under", () =>
     Effect.gen(function* () {
-      const picture = { ...documentPickedImage, mimeType: "image/png" };
-      const prepared = yield* prepare({ environmentId, attachments: [picture] });
+      const prepared = yield* prepare({
+        environmentId,
+        attachments: [documentPickedImage],
+      });
 
-      expect(mocks.runAtomCommand).toHaveBeenCalledWith(
-        expect.anything(),
-        mocks.createUploadUrl,
-        expect.objectContaining({
-          input: { type: "file", name: "photo.png", mimeType: "image/png", sizeBytes: 3 },
-        }),
-      );
       expect(mocks.upload).toHaveBeenCalledWith(
         "file:///documents/photo.png",
         "https://environment.example/api/attachments/upload/signed",
@@ -453,12 +448,31 @@ describe("prepareTurnAttachments", () => {
       expect(prepared.status).toBe("ready");
       if (prepared.status !== "ready") return;
       expect(prepared.attachments[0]).toEqual({
-        type: "file",
+        type: "image",
         id: MINTED_ID,
         name: "photo.png",
         mimeType: "image/png",
         sizeBytes: 3,
       });
+    }),
+  );
+
+  it.effect("uploads an SVG filed as a file as a file", () =>
+    Effect.gen(function* () {
+      const logo = { ...documentPickedImage, name: "logo.svg", mimeType: "image/svg+xml" };
+      const prepared = yield* prepare({ environmentId, attachments: [logo] });
+
+      expect(prepared.status).toBe("ready");
+      if (prepared.status !== "ready") return;
+      expect(prepared.attachments).toEqual([
+        {
+          type: "file",
+          id: MINTED_ID,
+          name: "logo.svg",
+          mimeType: "image/svg+xml",
+          sizeBytes: 3,
+        },
+      ]);
       expect(mocks.readBase64).not.toHaveBeenCalled();
     }),
   );

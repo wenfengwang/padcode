@@ -21,6 +21,7 @@ import {
   ThreadMediaVisibleContext,
 } from "./ThreadMarkdownVideo";
 import { useMarkdownImageSource } from "../../native/useMarkdownImageSource";
+import { sentComposerAttachment } from "../../lib/composerImageAttachment";
 import {
   enrichedContextLinkCustomization,
   enrichedThreadLinkCustomization,
@@ -2371,7 +2372,9 @@ function renderFeedEntry(
           !(standaloneMedia && isMediaAttachment(attachment)) &&
           (isImageAttachment(attachment) || !inlineAttachmentIds.has(attachment.id)),
       );
-      const pendingAttachments = entry.pendingMessage?.attachments ?? [];
+      const pendingAttachments = (entry.pendingMessage?.attachments ?? []).map(
+        sentComposerAttachment,
+      );
       const pendingMedia = standaloneMedia ? pendingAttachments.filter(isMediaAttachment) : [];
       const pendingBubbleAttachments = standaloneMedia
         ? pendingAttachments.filter(
