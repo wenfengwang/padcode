@@ -42,7 +42,6 @@ import { serverEnvironment } from "../../state/server";
 import { environmentSession, useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
-import { useConnectionsReady } from "../../state/workspace";
 import { ConnectionEnvironmentRow } from "../connection/ConnectionEnvironmentRow";
 import { EnvironmentRoutesSection } from "./EnvironmentRoutesSection";
 import { MachinesSection } from "./MachinesSection";
@@ -87,7 +86,6 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
     ? (agents.value.find((entry) => entry.environmentId === environmentId)?.agent ?? null)
     : null;
   const agentAccess = useAgentAccess(environmentId);
-  const agentsReady = useConnectionsReady();
   const templateResult = useAtomValue(agent === null ? noTemplateAtom : padcodeTemplateAtom);
   const template = AsyncResult.getOrElse(templateResult, () => null);
   const harnessResult = useAtomValue(agentHarnessRowsAtom(agent === null ? null : environmentId));
@@ -291,11 +289,9 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         {!environment ? (
-          agentsReady ? (
-            <Text className="text-base text-foreground-muted">
-              <T>This server is no longer saved on this device.</T>
-            </Text>
-          ) : null
+          <Text className="text-base text-foreground-muted">
+            <T>This server is no longer saved on this device.</T>
+          </Text>
         ) : (
           <>
             <SettingsSection title={gt`Connection`}>
@@ -306,9 +302,10 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 connectionReadOnly
                 onReconnect={connections.onReconnectEnvironment}
                 onRemove={(id) =>
-                  connections.onRemoveEnvironmentPress(id, () =>
-                    leaveSettingsPage(navigation, workspaceHasColumns(), "SettingsEnvironments"),
-                  )
+                  connections.onRemoveEnvironmentPress(id, () => {
+                    if (navigation.isFocused())
+                      leaveSettingsPage(navigation, workspaceHasColumns(), "SettingsEnvironments");
+                  })
                 }
                 onSetEnabled={connections.onSetEnvironmentEnabled}
                 onUpdate={connections.onUpdateEnvironment}

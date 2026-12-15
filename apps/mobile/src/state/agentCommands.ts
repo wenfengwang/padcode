@@ -67,7 +67,9 @@ export function confirmDeleteAgent(
         },
         (cause: unknown) => {
           refreshAgents();
-          Dialog.alert(m(msg("Could not delete agent")), toPadcodeApiError(cause).message);
+          const error = toPadcodeApiError(cause);
+          if (error.status === 404) onDeleted?.();
+          else Dialog.alert(m(msg("Could not delete agent")), error.message);
         },
       );
     },

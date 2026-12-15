@@ -67,9 +67,11 @@ async function settledRows(agent: EnvironmentId | null) {
 
 it("lists each harness of the agent with its name, icon provider and model count", async () => {
   const rows = await settledRows(agentId);
-  expect(rows.map((row) => [row.provider.displayName, row.modelCount])).toEqual([
-    ["Claude Code", 12],
-    ["Codex", null],
+  expect(
+    rows.map((row) => [row.provider.displayName, row.provider.iconDriverKind, row.modelCount]),
+  ).toEqual([
+    ["Claude Code", "claudeAgent", 12],
+    ["Codex", "codex", null],
   ]);
   expect(harness.harnessCalls).toBe(1);
 });

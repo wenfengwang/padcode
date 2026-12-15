@@ -16,7 +16,6 @@ import { splitEnvironmentSections } from "../connection/environmentSections";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { promptNewAgent } from "../../state/agentCommands";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
-import { useConnectionsReady } from "../../state/workspace";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { relayEnvironmentDiscovery } from "../../state/relay";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -40,7 +39,6 @@ export function SettingsEnvironmentsRouteScreen() {
   } = useRemoteConnections();
   const navigation = useNavigation();
   const signedIn = usePadcodeAuth().status === "signedIn";
-  const agentsReady = useConnectionsReady();
   const insets = useSafeAreaInsets();
   const environmentSections = splitEnvironmentSections({
     connectedEnvironments,
@@ -136,8 +134,7 @@ export function SettingsEnvironmentsRouteScreen() {
         }
       >
         {/* Its empty state would claim nothing is connected while saved T3 Connect rows are listed below. */}
-        {localEnvironments.length > 0 ||
-        (agentsReady && connectedCloudEnvironments.length === 0) ? (
+        {localEnvironments.length > 0 || connectedCloudEnvironments.length === 0 ? (
           <LocalEnvironmentList
             environments={localEnvironments}
             expandedId={null}
