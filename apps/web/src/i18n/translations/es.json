@@ -18044,6 +18044,7 @@
   "4bec371d2bc40155": "Varía entre los entornos seleccionados",
   "275a4b1ea4085e0c": "Anulado para este espacio de trabajo",
   "d8e7674da43f3186": "Heredado del t3.json del repositorio",
+  "bdbe66f90834de9c": "Heredado de tu configuración",
   "c4477849dc0359c1": "Heredado del entorno",
   "84fa83b8efce4497": ["Heredado de ", ["environment"]],
   "c57cf74f4032f4ac": "Definido en el entorno",

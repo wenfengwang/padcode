@@ -1,0 +1,171 @@
+import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
+import { EnvironmentId, ProjectId, ServerConfig } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { AsyncResult } from "effect/reactivity";
+import { page } from "vite-plus/test/browser";
+import { expect, it, vi } from "vite-plus/test";
+
+import { render } from "../../../test/render";
+import "../../index.css";
+import { ensureClientSettingsHydrated } from "../../hooks/useSettings";
+import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
+import type { EnvironmentPresentation } from "../../state/environments";
+import type { Project } from "../../types";
+
+const environmentId = EnvironmentId.make("agt_workspace_defaults");
+const config = Schema.decodeSync(ServerConfig)({
+  environment: {
+    environmentId,
+    label: "Agent",
+    platform: { os: "linux", arch: "x64" },
+    serverVersion: "1.0.0",
+    orchestrationProtocolVersion: 2,
+    capabilities: {},
+  },
+  auth: {
+    policy: "loopback-browser",
+    bootstrapMethods: ["one-time-token"],
+    sessionMethods: ["browser-session-cookie"],
+    sessionCookieName: "t3_session",
+  },
+  cwd: "/home/user/workspace",
+  keybindingsConfigPath: "/home/user/workspace",
+  keybindings: [],
+  issues: [],
+  providers: [],
+  availableEditors: [],
+  observability: {
+    logsDirectoryPath: "/home/user/logs",
+    localTracingEnabled: false,
+    otlpTracesEnabled: false,
+    otlpMetricsEnabled: false,
+  },
+  settings: { defaultThreadEnvMode: "worktree" },
+});
+const environments: EnvironmentPresentation[] = [
+  {
+    environmentId,
+    label: "Agent",
+    displayUrl: "http://localhost:12345",
+    relayManaged: false,
+    entry: {
+      target: new PrimaryConnectionTarget({
+        environmentId,
+        label: "Agent",
+        httpBaseUrl: "http://localhost:12345",
+        wsBaseUrl: "ws://localhost:12345/ws",
+      }),
+      profile: Option.none(),
+      enabled: true,
+    },
+    connection: { phase: "connected", error: null, traceId: null },
+    refusedRouteIds: [],
+    serverConfig: config,
+  },
+];
+const projectId = ProjectId.make("/home/user/workspace/api");
+const projects: Project[] = [
+  {
+    id: projectId,
+    environmentId,
+    title: "api",
+    workspaceRoot: "/home/user/workspace/api",
+    repositoryIdentity: null,
+    defaultModelSelection: null,
+    defaultThreadEnvMode: "local",
+    scripts: [],
+    createdAt: "2026-12-15T00:00:00.000Z",
+    updatedAt: "2026-12-15T00:00:00.000Z",
+  },
+];
+const saved = vi.hoisted(() => [] as unknown[]);
+
+vi.mock(import("../../state/environments"), async (original) => ({
+  ...(await original()),
+  useEnvironments: () => ({
+    isReady: true,
+    networkStatus: "online" as const,
+    environments,
+    presentationById: new Map(),
+  }),
+  useConnectionEnvironments: () => ({
+    isReady: true,
+    networkStatus: "online" as const,
+    environments,
+    presentationById: new Map(),
+  }),
+  usePrimaryEnvironmentId: () => environmentId,
+  usePrimaryEnvironment: () => environments[0]!,
+  readEnvironment: () => environments[0]!,
+}));
+vi.mock(import("../../state/agents"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    ...(await original()),
+    agentEnvironmentIdsAtom: Atom.make(new Set([EnvironmentId.make("agt_workspace_defaults")])),
+  };
+});
+vi.mock(import("../../state/entities"), async (original) => ({
+  ...(await original()),
+  useProjects: () => projects,
+  useServerConfigs: () => new Map([[environmentId, config]]),
+}));
+vi.mock(import("../../state/use-atom-command"), async (original) => {
+  const actual = await original();
+  const { agentProjectCommands } = await import("../../state/projects");
+  return {
+    ...actual,
+    useAtomCommand: ((command: unknown, options: never) =>
+      command === agentProjectCommands.updateWorkspace
+        ? async (input: unknown) => {
+            saved.push(input);
+            return AsyncResult.success(undefined);
+          }
+        : actual.useAtomCommand(command as never, options)) as typeof actual.useAtomCommand,
+  };
+});
+
+import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
+import { SettingsScopeProvider } from "./SettingsScopeContext";
+
+const [group] = buildSidebarProjectSnapshots({
+  projects,
+  settings: DEFAULT_CLIENT_SETTINGS,
+  primaryEnvironmentId: environmentId,
+  resolveEnvironmentLabel: () => "Agent",
+});
+
+it("shows and saves an agent workspace's own new-thread workspace", async () => {
+  await ensureClientSettingsHydrated();
+  await using screen = await render(
+    <SettingsScopeProvider search={{ project: group!.projectKey }} onChange={() => {}}>
+      <ProjectDefaultsSettings category="project" />
+    </SettingsScopeProvider>,
+    { router: "/settings/general" },
+  );
+
+  const trigger = screen.getByRole("combobox", { name: "Default workspace" });
+  await expect.element(trigger).toHaveTextContent("Current checkout");
+  const row = trigger.element().closest('[data-slot="settings-row"]')!;
+  expect(trigger.element().closest("[inert]")).toBeNull();
+  expect(row.textContent).not.toContain("Applies to all workspaces");
+
+  await trigger.click();
+  await page.getByRole("option", { name: "New worktree" }).click();
+  await expect
+    .poll(() => saved)
+    .toContainEqual({
+      environmentId,
+      input: { projectId, defaultThreadEnvMode: "worktree" },
+    });
+
+  await screen.getByRole("button", { name: "Reset Workspace to default" }).click();
+  await expect
+    .poll(() => saved)
+    .toContainEqual({
+      environmentId,
+      input: { projectId, defaultThreadEnvMode: null },
+    });
+});
