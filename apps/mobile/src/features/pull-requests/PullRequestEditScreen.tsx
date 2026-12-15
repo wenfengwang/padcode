@@ -54,8 +54,7 @@ export function PullRequestEditScreen({ route }: StaticScreenProps<PullRequestEd
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? original ?? "";
   const completions = usePullRequestCompletions({
-    environmentId: params.environmentId,
-    projectId: params.projectId,
+    target: target,
     value: value,
     onChangeValue: setDraft,
     support: params.field === "title" ? null : (pr?.capabilities ?? null),

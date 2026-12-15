@@ -1,9 +1,10 @@
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, PullRequestRef } from "@t3tools/contracts";
 import {
   debouncedPullRequestCompletionSearch,
   detectPullRequestComposerTrigger,
   insertPullRequestCompletion,
   pullRequestCompletionKey,
+  pullRequestCompletionOptionsInput,
   pullRequestCompletions,
   type PullRequestCompletion,
   type PullRequestCompletionSupport,
@@ -19,8 +20,8 @@ const COMPLETION_SUGGESTION_LIMIT = 6;
 
 /** Completes `@login`, `#123` and GitLab `!123` in a pull request text input. */
 export function usePullRequestCompletions(input: {
-  readonly environmentId: string;
-  readonly projectId: string;
+  /** The pull request whose repository the completions come from. */
+  readonly target: { readonly environmentId: EnvironmentId; readonly input: PullRequestRef };
   readonly value: string;
   readonly onChangeValue: (value: string) => void;
   /** What the pull request's host completes (its `capabilities`); null where the field takes none. */
@@ -41,20 +42,8 @@ export function usePullRequestCompletions(input: {
     trigger === null
       ? null
       : composerPullRequests.filterOptions({
-          environmentId: EnvironmentId.make(input.environmentId),
-          input:
-            trigger.kind === "mention"
-              ? {
-                  kind: "authors",
-                  projectId: ProjectId.make(input.projectId),
-                  ...(sent ? { query: sent } : {}),
-                }
-              : {
-                  kind: "references",
-                  projectId: ProjectId.make(input.projectId),
-                  sigil: trigger.sigil,
-                  ...(sent ? { query: sent } : {}),
-                },
+          environmentId: input.target.environmentId,
+          input: pullRequestCompletionOptionsInput(input.target.input, trigger, sent),
         }),
   );
   // Older answers stay useful while the debounced search catches up, narrowed to what is typed now.

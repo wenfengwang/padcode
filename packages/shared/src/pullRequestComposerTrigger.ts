@@ -2,6 +2,8 @@ import type {
   PullRequestActor,
   PullRequestCapabilities,
   PullRequestFilterOptions,
+  PullRequestFilterOptionsInput,
+  PullRequestRef,
   PullRequestReferenceCandidate,
   PullRequestReferenceSigil,
 } from "@t3tools/contracts";
@@ -27,6 +29,23 @@ export type PullRequestCompletionSupport = Pick<
   PullRequestCapabilities,
   "mentions" | "referenceSigils"
 >;
+
+/** The filter options a trigger completes from: the pull request's own repository, by `query`. */
+export function pullRequestCompletionOptionsInput(
+  reference: Pick<PullRequestRef, "projectId" | "host" | "repository">,
+  trigger: PullRequestComposerTrigger,
+  query: string | undefined,
+): PullRequestFilterOptionsInput {
+  const within = {
+    projectId: reference.projectId,
+    ...(reference.host === undefined ? {} : { host: reference.host }),
+    repository: reference.repository,
+    ...(query ? { query } : {}),
+  };
+  return trigger.kind === "mention"
+    ? { kind: "authors", ...within }
+    : { kind: "references", ...within, sigil: trigger.sigil };
+}
 
 /**
  * The `@login`, `#123` or `!123` being typed at the caret, when the caret sits at its end and the

@@ -73,8 +73,7 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
   const filePath = thread?.path ?? null;
   const [body, setBody] = useState("");
   const completions = usePullRequestCompletions({
-    environmentId: params.environmentId,
-    projectId: params.projectId,
+    target: target,
     value: body,
     onChangeValue: setBody,
     support: detail.data?.capabilities ?? null,

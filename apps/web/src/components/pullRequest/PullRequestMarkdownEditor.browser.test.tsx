@@ -47,7 +47,7 @@ async function openEditor(options?: { value?: string; allowEmpty?: boolean }) {
       environmentId={secondary}
       completionScope={{
         environmentId: secondary,
-        projectId: ProjectId.make("project"),
+        reference: { projectId: ProjectId.make("project"), repository: "acme/web", number: 7 },
         support: { mentions: true, referenceSigils: ["#", "!"] },
       }}
       label="Pull request description"

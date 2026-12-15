@@ -18,6 +18,8 @@ import {
   type PullRequestDiffResult,
   type PullRequestFileViewedState,
   type PullRequestFilesViewedResult,
+  type PullRequestFilterOptions,
+  type PullRequestFilterOptionsInput,
   type PullRequestLabel,
   type PullRequestLabelCandidateList,
   type PullRequestLabelChangeInput,
@@ -32,6 +34,7 @@ import {
   type PullRequestReactionContent,
   type PullRequestReactionInput,
   type PullRequestRef,
+  type PullRequestReferenceCandidate,
   type PullRequestReviewDecision,
   type PullRequestReviewPosition,
   type PullRequestReviewThread,
@@ -54,6 +57,7 @@ import {
   PullRequestUnavailableError,
   SourceControlProviderKind,
 } from "@t3tools/contracts";
+import { foldPullRequestCompletionSearch } from "@t3tools/shared/pullRequestComposerTrigger";
 import * as Schema from "effect/Schema";
 
 import type { GitExec } from "./paddockGit.ts";
@@ -518,6 +522,8 @@ const GITHUB_PULL_REQUEST_CAPABILITIES: PullRequestCapabilities = {
   edit: { changeRequest: true, comment: true, maintainerEdits: true },
   labels: true,
   checksAlwaysReport: true,
+  mentions: true,
+  referenceSigils: ["#"],
 };
 
 const canWrite = (permission: string | null | undefined) =>
@@ -2162,6 +2168,283 @@ export async function readPullRequestStats(
     });
   }
   return { stats };
+}
+
+const FILTER_OPTIONS_LIMIT = 100;
+
+/** Exact matches first, then names that begin with the query, then the rest that contain it. */
+function rankFilterOptions<A>(
+  found: { readonly items: ReadonlyArray<A>; readonly truncated: boolean },
+  input: {
+    readonly query: string | undefined;
+    readonly keyOf: (item: A) => string;
+    readonly textsOf: (item: A) => ReadonlyArray<string | null>;
+    readonly hostOrder?: boolean;
+  },
+): { readonly items: ReadonlyArray<A>; readonly truncated: boolean } {
+  const query = foldPullRequestCompletionSearch(input.query?.trim() ?? "");
+  const unique = new Map<string, A>();
+  for (const item of found.items) {
+    const key = input.keyOf(item).toLowerCase();
+    if (!unique.has(key)) unique.set(key, item);
+  }
+  const rank = (item: A) => {
+    if (query.length === 0) return 0;
+    const texts = input
+      .textsOf(item)
+      .flatMap((value) => (value ? [foldPullRequestCompletionSearch(value)] : []));
+    if (texts.includes(query)) return 0;
+    if (texts.some((value) => value.startsWith(query))) return 1;
+    if (texts.some((value) => value.includes(query))) return 2;
+    return null;
+  };
+  const ranked = [...unique.values()]
+    .flatMap((item) => {
+      const score = rank(item);
+      return score === null ? [] : [{ item, score, key: input.keyOf(item) }];
+    })
+    .sort(
+      (left, right) =>
+        left.score - right.score ||
+        (input.hostOrder === true
+          ? 0
+          : left.key.localeCompare(right.key, undefined, { sensitivity: "base" })),
+    );
+  return {
+    items: ranked.slice(0, FILTER_OPTIONS_LIMIT).map(({ item }) => item),
+    truncated: ranked.length > FILTER_OPTIONS_LIMIT || found.truncated,
+  };
+}
+
+const NO_OPTIONS = { labels: [], authors: [], references: [] } as const;
+
+function rankedLabels(
+  found: { readonly items: ReadonlyArray<PullRequestLabel>; readonly truncated: boolean },
+  query: string | undefined,
+): PullRequestFilterOptions {
+  const { items, truncated } = rankFilterOptions(found, {
+    query,
+    keyOf: (label) => label.name,
+    textsOf: (label) => [label.name],
+  });
+  return { ...NO_OPTIONS, labels: items, truncated };
+}
+
+function rankedAuthors(
+  found: { readonly items: ReadonlyArray<PullRequestActor>; readonly truncated: boolean },
+  query: string | undefined,
+): PullRequestFilterOptions {
+  const { items, truncated } = rankFilterOptions(found, {
+    query,
+    keyOf: (author) => author.login,
+    textsOf: (author) => [author.login, author.name],
+  });
+  return { ...NO_OPTIONS, authors: items, truncated };
+}
+
+const INVOLVED_FACETS_QUERY = `query($q:String!){search(query:$q,type:ISSUE,first:100){pageInfo{hasNextPage}nodes{__typename ...on PullRequest{author{${ACTOR_FIELDS}}labels(first:20){nodes{name color description}}}}}}`;
+
+const GhInvolvedFacets = Schema.Struct({
+  search: Schema.Struct({
+    pageInfo: PageInfo,
+    nodes: Schema.Array(
+      Schema.NullOr(
+        Schema.Struct({
+          __typename: Schema.String,
+          author: Schema.optional(Schema.NullOr(GhActor)),
+          labels: Schema.optional(Schema.NullOr(Nodes(GhLabel))),
+        }),
+      ),
+    ),
+  }),
+});
+
+/** The authors and labels of the pull requests the listing covers, most recently updated first. */
+export interface InvolvedPullRequestFacets {
+  readonly authors: ReadonlyArray<PullRequestActor>;
+  readonly labels: ReadonlyArray<PullRequestLabel>;
+  readonly truncated: boolean;
+}
+
+export async function readInvolvedPullRequestFacets(
+  exec: GitExec,
+  cwd: string,
+): Promise<InvolvedPullRequestFacets> {
+  const answer = await ghGraphQl(
+    exec,
+    "filterOptions",
+    cwd,
+    {
+      query: INVOLVED_FACETS_QUERY,
+      variables: { q: pullRequestSearchQuery({ state: "all" }) },
+    },
+    GhInvolvedFacets,
+  );
+  const pulls = nodesOf(answer.search).filter((node) => node.__typename === "PullRequest");
+  return {
+    authors: pulls.flatMap((node) => {
+      const author = toActor(node.author);
+      return author === null ? [] : [author];
+    }),
+    labels: pulls.flatMap((node) => toLabels(node.labels)),
+    truncated: answer.search.pageInfo.hasNextPage === true,
+  };
+}
+
+/** Options for a listing that spans the account: those its pull requests carry, by `query`. */
+export function involvedFilterOptions(
+  facets: InvolvedPullRequestFacets,
+  input: Pick<PullRequestFilterOptionsInput, "kind" | "query">,
+): PullRequestFilterOptions {
+  const { truncated } = facets;
+  switch (input.kind) {
+    case "labels":
+      return rankedLabels({ items: facets.labels, truncated }, input.query);
+    case "authors":
+      return rankedAuthors({ items: facets.authors, truncated }, input.query);
+    case "references":
+      return { ...NO_OPTIONS, truncated: false };
+  }
+}
+
+const REPOSITORY_LABELS_QUERY = `query($owner:String!,$name:String!,$query:String){repository(owner:$owner,name:$name){labels(first:100,query:$query,orderBy:{field:NAME,direction:ASC}){pageInfo{hasNextPage}nodes{name color description}}}}`;
+const REPOSITORY_AUTHORS_QUERY = `query($owner:String!,$name:String!,$query:String){repository(owner:$owner,name:$name){mentionableUsers(first:50,query:$query){pageInfo{hasNextPage}nodes{${ACTOR_FIELDS}}}}}`;
+const REFERENCE_FIELDS =
+  "__typename ...on Issue{number title issueState:state}...on PullRequest{number title pullRequestState:state}";
+const REPOSITORY_REFERENCES_QUERY = `query($owner:String!,$name:String!,$q:String!,$number:Int!,$exact:Boolean!){search(query:$q,type:ISSUE,first:20){pageInfo{hasNextPage}nodes{${REFERENCE_FIELDS}}}repository(owner:$owner,name:$name)@include(if:$exact){issueOrPullRequest(number:$number){${REFERENCE_FIELDS}}}}`;
+
+const Connection = <S extends Schema.Top>(node: S) =>
+  Schema.Struct({ pageInfo: PageInfo, nodes: Schema.Array(Schema.NullOr(node)) });
+const GhRepositoryLabels = Schema.Struct({
+  repository: Schema.NullOr(Schema.Struct({ labels: Schema.NullOr(Connection(GhLabel)) })),
+});
+const GhRepositoryAuthors = Schema.Struct({
+  repository: Schema.NullOr(Schema.Struct({ mentionableUsers: Connection(GhActor) })),
+});
+const GhReferenceNode = Schema.Struct({
+  __typename: Schema.String,
+  number: Schema.optional(Schema.Int),
+  title: Schema.optional(Schema.String),
+  issueState: Schema.optional(Schema.String),
+  pullRequestState: Schema.optional(Schema.String),
+});
+const GhRepositoryReferences = Schema.Struct({
+  search: Connection(GhReferenceNode),
+  repository: Schema.optional(
+    Schema.NullOr(Schema.Struct({ issueOrPullRequest: Schema.NullOr(GhReferenceNode) })),
+  ),
+});
+
+function toReferenceCandidate(
+  node: typeof GhReferenceNode.Type,
+): PullRequestReferenceCandidate | null {
+  if (node.number === undefined || node.number < 1) return null;
+  const base = { reference: `#${node.number}`, number: node.number, title: node.title ?? "" };
+  if (node.__typename === "Issue") {
+    return { ...base, kind: "issue", state: node.issueState === "OPEN" ? "open" : "closed" };
+  }
+  if (node.__typename !== "PullRequest") return null;
+  const state = node.pullRequestState;
+  return {
+    ...base,
+    kind: "change-request",
+    state: state === "OPEN" ? "open" : state === "MERGED" ? "merged" : "closed",
+  };
+}
+
+const searchPhrase = (query: string) =>
+  `"${query.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+
+/** A numeric query also looks the number up, since `search` cannot match a number. */
+function referenceSearch(repository: string, query: string | undefined) {
+  const typed = query?.trim() ?? "";
+  const numeric = /^\d+$/.test(typed);
+  const titled = typed.length === 0 || numeric ? [] : [`in:title ${searchPhrase(typed)}`];
+  const number = numeric ? Number(typed) : 0;
+  return {
+    q: [`repo:${repository}`, ...titled, "sort:updated-desc"].join(" "),
+    number: number > 0 && number <= 2_147_483_647 ? number : null,
+  };
+}
+
+/** Options within one repository: its labels, the users it can mention, its issues and PRs. */
+export async function readRepositoryFilterOptions(
+  exec: GitExec,
+  cwd: string,
+  input: PullRequestFilterOptionsInput & { readonly repository: string },
+): Promise<PullRequestFilterOptions> {
+  const locator = locate({ repository: input.repository, host: input.host });
+  const repository = { owner: locator.owner, name: locator.name };
+  const query = input.query ?? null;
+  if (input.kind === "labels") {
+    const answer = await graphQl(
+      exec,
+      "filterOptions",
+      cwd,
+      locator,
+      REPOSITORY_LABELS_QUERY,
+      { ...repository, query },
+      GhRepositoryLabels,
+    );
+    const labels = answer.repository?.labels ?? null;
+    return rankedLabels(
+      { items: toLabels(labels), truncated: labels?.pageInfo.hasNextPage === true },
+      input.query,
+    );
+  }
+  if (input.kind === "authors") {
+    const answer = await graphQl(
+      exec,
+      "filterOptions",
+      cwd,
+      locator,
+      REPOSITORY_AUTHORS_QUERY,
+      { ...repository, query },
+      GhRepositoryAuthors,
+    );
+    const users = answer.repository?.mentionableUsers ?? null;
+    return rankedAuthors(
+      {
+        items: nodesOf(users).flatMap((node) => {
+          const actor = toActor(node);
+          return actor === null ? [] : [actor];
+        }),
+        truncated: users?.pageInfo.hasNextPage === true,
+      },
+      input.query,
+    );
+  }
+  const search = referenceSearch(input.repository, input.query);
+  const read = (exact: boolean) =>
+    graphQl(
+      exec,
+      "filterOptions",
+      cwd,
+      locator,
+      REPOSITORY_REFERENCES_QUERY,
+      { ...repository, q: search.q, number: exact ? search.number : 0, exact },
+      GhRepositoryReferences,
+    );
+  // A missing number fails the whole query, which would drop the search's answers with it.
+  const answer =
+    search.number === null ? await read(false) : await read(true).catch(() => read(false));
+  const exact = answer.repository?.issueOrPullRequest ?? null;
+  const { items, truncated } = rankFilterOptions(
+    {
+      items: [...(exact === null ? [] : [exact]), ...nodesOf(answer.search)].flatMap((node) => {
+        const candidate = toReferenceCandidate(node);
+        return candidate === null ? [] : [candidate];
+      }),
+      truncated: answer.search.pageInfo.hasNextPage === true,
+    },
+    {
+      query: input.query,
+      keyOf: (candidate) => candidate.reference,
+      textsOf: (candidate) => [String(candidate.number), candidate.title],
+      hostOrder: true,
+    },
+  );
+  return { ...NO_OPTIONS, references: items, truncated };
 }
 
 function parsePullRequestUrl(
