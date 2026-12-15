@@ -11,6 +11,12 @@ import { Atom, type AtomRegistry } from "effect/reactivity";
 
 import type { UsagePriceSettings } from "./paddockUsage.ts";
 
+/**
+ * The model settings every environment's config takes from the user: the model new threads start
+ * on, and the picker's favorites, hidden models and order.
+ */
+export type UserModelPreferences = ModelPreferences & Pick<ServerSettings, "defaultModelSelection">;
+
 /** The user's settings as the Padcode API sent them, and the `/events` cursor they are current as of. */
 export interface SettingsAt {
   readonly settings: Settings;
@@ -193,18 +199,23 @@ export function createUserSettingsStore(input: {
   }).pipe(Atom.withLabel(`${input.label}:server`));
 
   /**
-   * The user's model favorites, hidden models and order, which every environment's config carries;
-   * null until a signed-in user's settings are known.
+   * The user's default model, model favorites, hidden models and order, which every environment's
+   * config carries; null until a signed-in user's settings are known.
    */
-  const modelPreferencesAtom = Atom.make((get): ModelPreferences | null => {
+  const modelPreferencesAtom = Atom.make((get): UserModelPreferences | null => {
     if (!get(stateAtom).known) return null;
-    const { favorites, providerModelPreferences } = get(serverSettingsAtom);
-    const previous = Option.getOrNull(get.self<ModelPreferences | null>());
+    const { defaultModelSelection, favorites, providerModelPreferences } = get(serverSettingsAtom);
+    const previous = Option.getOrNull(get.self<UserModelPreferences | null>());
     return previous !== null &&
+      previous.defaultModelSelection === defaultModelSelection &&
       previous.favorites === favorites &&
       previous.providerModelPreferences === providerModelPreferences
       ? previous
-      : { favorites: favorites ?? [], providerModelPreferences: providerModelPreferences ?? {} };
+      : {
+          defaultModelSelection,
+          favorites: favorites ?? [],
+          providerModelPreferences: providerModelPreferences ?? {},
+        };
   }).pipe(Atom.withLabel(`${input.label}:model-preferences`));
 
   /** The tags whose threads the lists hide, or null when none are hidden. */

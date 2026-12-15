@@ -88,7 +88,7 @@ test("the model picker offers the deployment's Claude models and their effort le
 
 async function resetModelPreferences(page: Page) {
   const reset = await page.request.patch(`${stack.apiUrl}/settings`, {
-    data: { favorites: [], providerModelPreferences: {} },
+    data: { defaultModelSelection: null, favorites: [], providerModelPreferences: {} },
   });
   expect(reset.status()).toBe(200);
 }
@@ -97,10 +97,74 @@ async function modelPreferences(page: Page) {
   const response = await page.request.get(`${stack.apiUrl}/settings`);
   expect(response.status()).toBe(200);
   return (await response.json()) as {
+    defaultModelSelection: { instanceId: string; model: string } | null;
     favorites: { provider: string; model: string }[];
     providerModelPreferences: Record<string, { hiddenModels: string[]; modelOrder: string[] }>;
   };
 }
+
+test("the default model is saved for the user, shown after a reload and used by a new thread", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(420_000);
+  await signIn(page);
+  await resetModelPreferences(page);
+
+  await page.goto("/settings/threads");
+  const rowPicker = page
+    .locator("#default-model")
+    .locator('[data-chat-provider-model-picker="true"]');
+  await expect(rowPicker).toBeVisible({ timeout: 120_000 });
+  await rowPicker.click();
+  await page
+    .getByRole("option", { name: /claude-sonnet-5-5/ })
+    .first()
+    .click();
+  await expect
+    .poll(async () => (await modelPreferences(page)).defaultModelSelection, { timeout: 30_000 })
+    .toMatchObject({ instanceId: "claude-code", model: "claude-sonnet-5-5" });
+
+  await page.reload();
+  await expect(
+    page.locator("#default-model").locator('[data-chat-provider-model-picker="true"]'),
+  ).toContainText("claude-sonnet-5-5", { timeout: 60_000 });
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/draft\//, { timeout: 60_000 });
+  const draftPicker = page.locator('[data-chat-provider-model-picker="true"]').first();
+  await expect(draftPicker).toContainText("claude-sonnet-5-5", { timeout: 60_000 });
+  const editor = page.locator('[contenteditable="true"]').first();
+  await editor.click();
+  await editor.pressSequentially("Reply with exactly the word DEFAULT-MODEL-OK and nothing else.");
+  await editor.press("Enter");
+  await expect(page).toHaveURL(/\/agt_[^/]+\/ses_/, { timeout: 60_000 });
+  const sessionId = /\/(ses_[^/?#]+)/.exec(page.url())![1]!;
+  const config = await paddock<{ merged: { model?: string } }>(
+    request,
+    "GET",
+    `/sessions/${sessionId}/config`,
+  );
+  expect(config.merged.model).toBe("claude-sonnet-5-5");
+  await resetModelPreferences(page);
+});
+
+test("a default model the agent's catalog does not list falls back to the agent's model", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await signIn(page);
+  const saved = await page.request.patch(`${stack.apiUrl}/settings`, {
+    data: { defaultModelSelection: { instanceId: "claude-code", model: "claude-retired-1" } },
+  });
+  expect(saved.status()).toBe(200);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/draft\//, { timeout: 60_000 });
+  const draftPicker = page.locator('[data-chat-provider-model-picker="true"]').first();
+  await expect(draftPicker).toContainText(/claude-(opus|sonnet|haiku)-5-5/, { timeout: 60_000 });
+  await expect(draftPicker).not.toContainText("claude-retired-1");
+  await resetModelPreferences(page);
+});
 
 test("a model starred in the picker is saved for the user and stays starred after a reload", async ({
   page,

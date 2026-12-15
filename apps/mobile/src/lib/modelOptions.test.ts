@@ -382,7 +382,7 @@ describe("mobile model options", () => {
     expect(resolveSelectableModelSelection(null, disabled)).toBe(disabled);
   });
 
-  it("keeps legacy models out of implicit defaults", () => {
+  it("keeps legacy and unlisted models out of implicit defaults", () => {
     const config = {
       providers: [
         {
@@ -411,6 +411,12 @@ describe("mobile model options", () => {
 
     expect(resolveDefaultableModelSelection(config, current)).toBe(current);
     expect(resolveDefaultableModelSelection(config, legacy)).toBeNull();
+    expect(
+      resolveDefaultableModelSelection(config, {
+        instanceId: ProviderInstanceId.make("codex"),
+        model: "gpt-4.1",
+      }),
+    ).toBeNull();
     expect(resolveDefaultableModelSelection(null, legacy)).toBe(legacy);
   });
 

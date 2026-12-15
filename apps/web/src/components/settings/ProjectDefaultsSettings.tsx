@@ -133,20 +133,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     : null;
 
   const modelDisabledReason = useScopedModelDisabledReason(settings, entries);
-  const effortDisabledReason = selection
-    ? modelDisabledReason(selection.instanceId, selection.model)
-    : null;
 
   const setModel = (value: ModelSelection | null) => {
-    const reason = value ? modelDisabledReason(value.instanceId, value.model) : null;
-    if (reason) {
-      toastManager.add({
-        type: "error",
-        title: gt`Default model not saved`,
-        description: reason,
-      });
-      return;
-    }
     updateSettings({ defaultModelSelection: value });
   };
 
@@ -158,18 +146,16 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       id="default-model"
       title={gt`Model`}
       description={
-        isProjectScope
-          ? gt`Model for new threads in this workspace.`
-          : !unavailable && modelSource !== "project" && automaticModel
-            ? gt`Default model for new threads, selected automatically. Workspaces can override it.`
-            : gt`Default model for new threads. Workspaces can override it.`
+        !unavailable && modelSource !== "project" && automaticModel
+          ? gt`Default model for new threads, selected automatically. Workspaces can override it.`
+          : gt`Default model for new threads. Workspaces can override it.`
       }
       status={
         mixedModel
           ? automaticModel
             ? gt`Automatic defaults differ. Select one environment or choose a shared model to edit effort.`
             : gt`Defaults differ. Select one environment or choose a shared model to edit effort.`
-          : (presentation.providerNote ?? effortDisabledReason)
+          : presentation.providerNote
       }
       resetAction={
         settings.defaultModelSelection !== null ? (
@@ -197,7 +183,6 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                       : gt({ context: "values differ across targets" })`Mixed`,
                   }
                 : {})}
-              getModelDisabledReason={modelDisabledReason}
               onOpenProviderSetup={(instanceId) => {
                 if (representative)
                   void navigate({
@@ -209,7 +194,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                 setModel(pickModelSelection(mixedModel ? null : selection, instanceId, model))
               }
             />
-            {!mixedModel && !presentation.providerNote && !effortDisabledReason && activeEntry ? (
+            {!mixedModel && !presentation.providerNote && activeEntry ? (
               <TraitsPicker
                 provider={activeEntry.driverKind}
                 models={activeEntry.models}

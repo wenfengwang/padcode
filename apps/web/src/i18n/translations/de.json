@@ -8515,6 +8515,7 @@
   "b991a2cc677317b0": "Each attachment can be at most 20 MB.",
   "9249fe41d1f5fd1a": "Attachments on one message can be at most 32 MB together.",
   "0c2408352fbf45df": "Nachricht konnte nicht gesendet werden.",
+  "095a31bac63ac346": "Der Pull Request des Threads kann nicht aktualisiert werden",
   "e08b80d1dd34d864": "Refs konnten nicht geladen werden.",
   "ee22957b5fbb641a": "Diese Verbindung kann keine Host-Dateien durchsuchen.",
   "41641060bcd240e1": ["Die Suche ist auf ", ["count"], " Zeichen begrenzt."],
@@ -14072,7 +14073,6 @@
       }
     ]
   ],
-  "095a31bac63ac346": "Der Pull Request des Threads kann nicht aktualisiert werden",
   "e53d737fef7dbe38": "Arbeitsbereichsinhalte durchsuchen…",
   "3a69e037cacc240b": ["Dateiinhalte in ", ["project"], " durchsuchen"],
   "add8167a1410648f": "Groß-/Kleinschreibung beachten",
@@ -15384,9 +15384,7 @@
   "7802c1a28d81ded4": "Dieser Anbieter ist in dieser Umgebung nicht verfügbar.",
   "ac497701853768ee": [["provider"], " ist ausgeschaltet."],
   "200ff55eaf23c2f1": [["provider"], " ist nicht verfügbar."],
-  "97c143e17621f8a1": "Standardmodell nicht gespeichert",
   "c64ab020a8d1c210": "Modell",
-  "543a9580657a094f": "Modell für neue Threads in diesem Arbeitsbereich.",
   "515d595ca229a0cc": "Standardmodell für neue Threads, automatisch ausgewählt. Arbeitsbereiche können es überschreiben.",
   "3351206505cd5826": "Standardmodell für neue Threads. Arbeitsbereiche können es überschreiben.",
   "7e128bf076790e29": "Die automatischen Standards unterscheiden sich. Wähle eine Umgebung oder ein gemeinsames Modell, um den Aufwand zu bearbeiten.",

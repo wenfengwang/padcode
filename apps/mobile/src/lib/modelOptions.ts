@@ -190,7 +190,7 @@ export function resolveDefaultableModelSelection(
   }
   const provider = config.providers.find((candidate) => candidate.instanceId === usable.instanceId);
   const model = provider?.models.find((candidate) => candidate.slug === usable.model);
-  return model?.isLegacy === true ? null : usable;
+  return model === undefined || model.isLegacy === true ? null : usable;
 }
 
 export function resolveNewTaskModelSelection(input: {

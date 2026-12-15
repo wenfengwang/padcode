@@ -8504,6 +8504,7 @@
   "b991a2cc677317b0": "Each attachment can be at most 20 MB.",
   "9249fe41d1f5fd1a": "Attachments on one message can be at most 32 MB together.",
   "0c2408352fbf45df": "Échec de l’envoi du message.",
+  "095a31bac63ac346": "Impossible de mettre à jour la pull request du fil",
   "e08b80d1dd34d864": "Échec du chargement des refs.",
   "ee22957b5fbb641a": "Cette connexion ne peut pas rechercher dans les fichiers de l’hôte.",
   "41641060bcd240e1": ["La recherche est limitée à ", ["count"], " caractères."],
@@ -14116,7 +14117,6 @@
       }
     ]
   ],
-  "095a31bac63ac346": "Impossible de mettre à jour la pull request du fil",
   "e53d737fef7dbe38": "Rechercher dans le contenu de l’espace de travail…",
   "3a69e037cacc240b": ["Rechercher dans le contenu des fichiers de ", ["project"]],
   "add8167a1410648f": "Respecter la casse",
@@ -15429,9 +15429,7 @@
   "7802c1a28d81ded4": "Ce fournisseur n’est pas disponible dans cet environnement.",
   "ac497701853768ee": [["provider"], " est désactivé."],
   "200ff55eaf23c2f1": [["provider"], " n’est pas disponible."],
-  "97c143e17621f8a1": "Modèle par défaut non enregistré",
   "c64ab020a8d1c210": "Modèle",
-  "543a9580657a094f": "Modèle des nouveaux fils de cet espace de travail.",
   "515d595ca229a0cc": "Modèle par défaut des nouveaux fils, sélectionné automatiquement. Les espaces de travail peuvent le remplacer.",
   "3351206505cd5826": "Modèle par défaut des nouveaux fils. Les espaces de travail peuvent le remplacer.",
   "7e128bf076790e29": "Les valeurs automatiques diffèrent. Sélectionnez un environnement ou choisissez un modèle commun pour modifier l’effort.",

@@ -5,7 +5,6 @@ import {
   ProviderInstanceId,
   ServerObservability,
   EnvironmentThemeId,
-  type ModelPreferences,
   type ServerConfig,
   type ServerConfigStreamEvent,
   type ServerProvider,
@@ -73,10 +72,12 @@ import {
 import { errorDisplayMessage, errorI18nMessage } from "../errors/translatable.ts";
 import { runAtomCommand } from "./runtime.ts";
 import { applyServerConfigProjection } from "./serverConfigProjection.ts";
+import type { UserModelPreferences } from "../userSettings.ts";
 
 const NO_AGENT_CONFIG = Atom.make<ServerConfig | null>(null);
 const NO_AGENT_PROVIDERS = Atom.make<ReadonlyArray<ServerProvider>>([]);
-const NO_MODEL_PREFERENCES = Atom.make<ModelPreferences>({
+const NO_MODEL_PREFERENCES = Atom.make<UserModelPreferences>({
+  defaultModelSelection: null,
   favorites: [],
   providerModelPreferences: {},
 });
@@ -1909,14 +1910,19 @@ describe("agent environments", () => {
     registry.dispose();
   });
 
-  it("a T3 environment's config carries the user's model preferences", () => {
+  it("a T3 environment's config carries the user's default model and model preferences", () => {
     const environment = EnvironmentId.make("env_t3");
     const initial = Atom.make<ServerConfig | null>({
       ...CONFIG,
       environment: { ...CONFIG.environment, environmentId: environment },
       settings: { ...CONFIG.settings, favorites: null },
     } as ServerConfig);
-    const preferences = Atom.make<ModelPreferences>({
+    const defaultModelSelection = {
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-5.5",
+    };
+    const preferences = Atom.make<UserModelPreferences>({
+      defaultModelSelection,
       favorites: [{ provider: ProviderInstanceId.make("codex"), model: "gpt-5.5" }],
       providerModelPreferences: {},
     });
@@ -1941,10 +1947,17 @@ describe("agent environments", () => {
     registry.mount(atoms.configValueAtom(environment));
     const first = registry.get(atoms.configValueAtom(environment));
     expect(first?.settings.favorites).toEqual([{ provider: "codex", model: "gpt-5.5" }]);
+    expect(first?.settings.defaultModelSelection).toBe(defaultModelSelection);
     expect(registry.get(atoms.configValueAtom(environment))).toBe(first);
 
-    registry.set(preferences, { favorites: [], providerModelPreferences: {} });
-    expect(registry.get(atoms.configValueAtom(environment))?.settings.favorites).toEqual([]);
+    registry.set(preferences, {
+      defaultModelSelection: null,
+      favorites: [],
+      providerModelPreferences: {},
+    });
+    const next = registry.get(atoms.configValueAtom(environment));
+    expect(next?.settings.favorites).toEqual([]);
+    expect(next?.settings.defaultModelSelection).toBeNull();
     registry.dispose();
   });
 
@@ -1971,7 +1984,7 @@ describe("agent environments", () => {
     const atoms = createServerEnvironmentAtoms(runtime, {
       initialConfigValueAtom: (id) => (id === environment ? initial : NO_AGENT_CONFIG),
       ...NO_AGENTS,
-      modelPreferencesAtom: Atom.make<ModelPreferences | null>(null),
+      modelPreferencesAtom: Atom.make<UserModelPreferences | null>(null),
     });
     const registry = AtomRegistry.make();
     registry.mount(atoms.configValueAtom(environment));

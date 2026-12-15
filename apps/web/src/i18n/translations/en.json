@@ -8315,6 +8315,7 @@
   "b991a2cc677317b0": "Each attachment can be at most 20 MB.",
   "9249fe41d1f5fd1a": "Attachments on one message can be at most 32 MB together.",
   "0c2408352fbf45df": "Failed to send message.",
+  "095a31bac63ac346": "Unable to update the thread pull request",
   "e08b80d1dd34d864": "Failed to load refs.",
   "ee22957b5fbb641a": "This connection cannot search host files.",
   "41641060bcd240e1": ["Search is limited to ", ["count"], " characters."],
@@ -13881,7 +13882,6 @@
       }
     ]
   ],
-  "095a31bac63ac346": "Unable to update the thread pull request",
   "e53d737fef7dbe38": "Search workspace contents…",
   "3a69e037cacc240b": ["Search file contents in ", ["project"]],
   "add8167a1410648f": "Match case",
@@ -15176,9 +15176,7 @@
   "7802c1a28d81ded4": "This provider is not available on this environment.",
   "ac497701853768ee": [["provider"], " is turned off."],
   "200ff55eaf23c2f1": [["provider"], " is unavailable."],
-  "97c143e17621f8a1": "Default model not saved",
   "c64ab020a8d1c210": "Model",
-  "543a9580657a094f": "Model for new threads in this workspace.",
   "515d595ca229a0cc": "Default model for new threads, selected automatically. Workspaces can override it.",
   "3351206505cd5826": "Default model for new threads. Workspaces can override it.",
   "7e128bf076790e29": "Automatic defaults differ. Select one environment or choose a shared model to edit effort.",

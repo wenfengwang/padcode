@@ -182,6 +182,10 @@ describe("user data", () => {
           { hiddenThreadTags: Array.from({ length: 10_000 }, (_, i) => `tag-${i}`) },
           { favorites: [{ provider: "claude-code" }] },
           { favorites: [{ provider: "claude-code", model: "" }] },
+          { defaultModelSelection: { instanceId: "claude-code" } },
+          {
+            defaultModelSelection: { instanceId: "claude-code", model: "m", options: [{ id: "" }] },
+          },
           { providerModelPreferences: { "claude-code": { hiddenModels: [1] } } },
           {
             usagePriceOverrides: {
@@ -237,17 +241,24 @@ describe("user data", () => {
       }),
     );
 
-    it.effect("model favorites, hidden models and order are kept per user", () =>
+    it.effect("default model, model favorites, hidden models and order are kept per user", () =>
       Effect.gen(function* () {
         const { headers } = yield* signUp;
         const favorites = [{ provider: "claude-code", model: "claude-opus-5-5" }];
+        const defaultModelSelection = {
+          instanceId: "claude-code",
+          model: "claude-opus-5-5",
+          options: [{ id: "effort", value: "high" }],
+        };
         const patched = yield* call("PATCH", "/settings", headers, {
+          defaultModelSelection,
           favorites,
           providerModelPreferences: { "claude-code": { hiddenModels: ["claude-haiku-5-5"] } },
         });
         assert.strictEqual(patched.status, 200);
         const expected = {
           ...DEFAULTS,
+          defaultModelSelection,
           favorites,
           providerModelPreferences: {
             "claude-code": { hiddenModels: ["claude-haiku-5-5"], modelOrder: [] },

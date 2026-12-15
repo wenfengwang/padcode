@@ -43,6 +43,20 @@ const TokenPrice = Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOr
 
 const ModelIds = Schema.Array(BoundedString).check(Schema.isMaxLength(512));
 
+/**
+ * A model as the model picker names it: `instanceId` is the harness it runs on, `model` its id,
+ * `options` the picker's option choices such as effort.
+ */
+export const ModelSelection = Schema.Struct({
+  instanceId: BoundedString,
+  model: BoundedString,
+  options: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ id: BoundedString, value: Schema.Union([BoundedString, Schema.Boolean]) }),
+    ).check(Schema.isMaxLength(32)),
+  ),
+});
+
 /** A model the user starred: `provider` is the harness it runs on, `model` its id. */
 export const ModelFavorite = Schema.Struct({ provider: BoundedString, model: BoundedString });
 
@@ -249,6 +263,8 @@ export const Settings = Schema.Struct({
   onboardingCompletedAt: defaulted(Schema.NullOr(Schema.String), null),
   githubStarPromptDismissed: defaulted(Schema.Boolean, false),
 
+  /** The model new threads start on; null picks the first available model. */
+  defaultModelSelection: defaulted(Schema.NullOr(ModelSelection), null),
   favorites: defaulted(Schema.Array(ModelFavorite).check(Schema.isMaxLength(512)), []),
   /** By harness. */
   providerModelPreferences: defaulted(Schema.Record(BoundedString, ModelPreferences), {}),
