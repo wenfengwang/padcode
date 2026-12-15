@@ -492,7 +492,9 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                       onPress={() =>
                         catalogState.hasReadyEnvironment
                           ? navigation.dispatch(StackActions.push("AddProject"))
-                          : navigation.navigate("ConnectionsNew")
+                          : signedIn
+                            ? openSettings(navigation, "SettingsEnvironments")
+                            : navigation.navigate("ConnectionsNew")
                       }
                     />
                   </View>

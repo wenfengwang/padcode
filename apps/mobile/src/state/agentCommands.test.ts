@@ -46,6 +46,7 @@ it("renames an agent through the Padcode API, and only when the name changed", a
   expect(harness.refreshAgents).toHaveBeenCalledOnce();
 
   expect(AsyncResult.isSuccess(await renameAgentTo(agentId, "Agent two", "Agent two"))).toBe(true);
+  expect(AsyncResult.isSuccess(await renameAgentTo(agentId, "Agent two", ""))).toBe(true);
   expect(harness.renameAgent).toHaveBeenCalledOnce();
 
   harness.renameAgent.mockRejectedValueOnce(
@@ -58,7 +59,8 @@ it("renames an agent through the Padcode API, and only when the name changed", a
 });
 
 it("deletes an agent only after a confirmation that names what is deleted", async () => {
-  confirmDeleteAgent(agentId, "Agent one");
+  const onDeleted = vi.fn();
+  confirmDeleteAgent(agentId, "Agent one", onDeleted);
   expect(harness.confirms).toHaveLength(1);
   const confirmation = harness.confirms[0]!;
   expect(confirmation).toMatchObject({
@@ -73,13 +75,16 @@ it("deletes an agent only after a confirmation that names what is deleted", asyn
   confirmation.onConfirm();
   await vi.waitFor(() => expect(harness.refreshAgents).toHaveBeenCalledOnce());
   expect(harness.deleteAgent).toHaveBeenCalledWith(agentId);
+  expect(onDeleted).toHaveBeenCalledOnce();
 
   harness.deleteAgent.mockRejectedValueOnce(
     new PadcodeApiError({ status: 503, code: "unavailable", message: "Try again" }),
   );
-  confirmDeleteAgent(agentId, "Agent one");
+  confirmDeleteAgent(agentId, "Agent one", onDeleted);
   harness.confirms[1]!.onConfirm();
   await vi.waitFor(() => expect(harness.alerts).toEqual([["Could not delete agent", "Try again"]]));
+  expect(harness.refreshAgents).toHaveBeenCalledTimes(2);
+  expect(onDeleted).toHaveBeenCalledOnce();
 });
 
 it("adds an agent with the name typed into the prompt", async () => {

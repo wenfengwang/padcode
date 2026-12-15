@@ -9,6 +9,9 @@ const harness = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => <>{children}</>,
   promptNewAgent: vi.fn(),
   navigate: vi.fn(),
+  signedIn: true,
+  agentsReady: true,
+  connected: null as ReadonlyArray<ConnectedEnvironmentSummary> | null,
   listProps: [] as Array<{
     readonly environments: ReadonlyArray<ConnectedEnvironmentSummary>;
     readonly connectionReadOnly?: boolean;
@@ -40,9 +43,16 @@ vi.mock("../../lib/useUniwindTheme", () => ({ useUniwindTheme: () => ({}) }));
 vi.mock("../../state/relay", () => ({ relayEnvironmentDiscovery: { refresh: {} } }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
 vi.mock("../../state/agentCommands", () => ({ promptNewAgent: harness.promptNewAgent }));
+vi.mock("../../state/padcodeAuthState", () => ({
+  usePadcodeAuth: () => ({ status: harness.signedIn ? "signedIn" : "signedOut" }),
+}));
+vi.mock("../../state/workspace", () => ({ useConnectionsReady: () => harness.agentsReady }));
 vi.mock("../../state/use-remote-environment-registry", () => ({
   useRemoteConnections: () => ({
-    connectedEnvironments: [agent("agt_one", "Agent one"), agent("agt_two", "Agent two")],
+    connectedEnvironments: harness.connected ?? [
+      agent("agt_one", "Agent one"),
+      agent("agt_two", "Agent two"),
+    ],
     onReconnectEnvironment: vi.fn(),
     onRemoveEnvironmentPress: vi.fn(),
     onSetEnvironmentEnabled: vi.fn(),
@@ -114,5 +124,31 @@ it("Servers lists each agent once, read-only for connection settings, and + adds
     expect(harness.navigate).not.toHaveBeenCalled();
   } finally {
     act(() => root.unmount());
+  }
+});
+
+it("Servers sends a signed-out user to sign-in from + and shows no empty list while agents load", () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  harness.signedIn = false;
+  harness.agentsReady = false;
+  harness.connected = [];
+  harness.promptNewAgent.mockClear();
+  harness.listProps.length = 0;
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  act(() => root.render(<SettingsEnvironmentsRouteScreen />));
+  try {
+    expect(harness.listProps).toHaveLength(0);
+    const add = [...el.querySelectorAll("button")].find(
+      (button) => button.textContent === "Add server",
+    )!;
+    act(() => add.click());
+    expect(harness.navigate).toHaveBeenCalledWith("SettingsEnvironmentNew");
+    expect(harness.promptNewAgent).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+    harness.signedIn = true;
+    harness.agentsReady = true;
+    harness.connected = null;
   }
 });

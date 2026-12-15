@@ -35,7 +35,7 @@ export async function renameAgentTo(
   currentName: string,
   name: string,
 ): Promise<AtomCommandResult<void, PadcodeApiError>> {
-  if (name === currentName) return AsyncResult.success(undefined);
+  if (name === "" || name === currentName) return AsyncResult.success(undefined);
   try {
     await renameAgent(agentId, name);
   } catch (cause) {
@@ -45,7 +45,11 @@ export async function renameAgentTo(
   return AsyncResult.success(undefined);
 }
 
-export function confirmDeleteAgent(agentId: EnvironmentId, name: string): void {
+export function confirmDeleteAgent(
+  agentId: EnvironmentId,
+  name: string,
+  onDeleted?: () => void,
+): void {
   Dialog.confirm({
     title: m(msg`Delete ${{ label: name }}?`),
     message: m(
@@ -56,8 +60,15 @@ export function confirmDeleteAgent(agentId: EnvironmentId, name: string): void {
     confirmText: m(msg("Delete agent")),
     destructive: true,
     onConfirm: () => {
-      deleteAgent(agentId).then(refreshAgents, (cause: unknown) =>
-        Dialog.alert(m(msg("Could not delete agent")), toPadcodeApiError(cause).message),
+      deleteAgent(agentId).then(
+        () => {
+          refreshAgents();
+          onDeleted?.();
+        },
+        (cause: unknown) => {
+          refreshAgents();
+          Dialog.alert(m(msg("Could not delete agent")), toPadcodeApiError(cause).message);
+        },
       );
     },
   });

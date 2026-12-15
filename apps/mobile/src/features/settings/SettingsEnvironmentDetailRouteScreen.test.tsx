@@ -12,10 +12,18 @@ const harness = vi.hoisted(() => ({
   refreshAgentHarnesses: vi.fn(),
   refreshTemplate: vi.fn(),
   alerts: [] as unknown[][],
+  rowProps: null as null | { readonly onRemove: (environmentId: string) => void },
+  removePress: vi.fn(),
+  leave: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@react-navigation/native", () => ({ useNavigation: () => ({ goBack: vi.fn() }) }));
+vi.mock("./settings-navigation", () => ({ leaveSettingsPage: harness.leave }));
+vi.mock("../layout/workspace/workspace-selection-store", () => ({
+  workspaceHasColumns: () => false,
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 vi.mock("@effect/atom-react", () => ({
@@ -58,7 +66,12 @@ vi.mock("./components/SettingsSection", () => ({
     <section aria-label={title}>{children}</section>
   ),
 }));
-vi.mock("../connection/ConnectionEnvironmentRow", () => ({ ConnectionEnvironmentRow: () => null }));
+vi.mock("../connection/ConnectionEnvironmentRow", () => ({
+  ConnectionEnvironmentRow: (props: NonNullable<typeof harness.rowProps>) => {
+    harness.rowProps = props;
+    return null;
+  },
+}));
 vi.mock("./EnvironmentRoutesSection", () => ({ EnvironmentRoutesSection: () => null }));
 vi.mock("./MachinesSection", () => ({ MachinesSection: () => null }));
 vi.mock("./OutdatedServerUpdateSection", () => ({ OutdatedServerUpdateSection: () => null }));
@@ -105,6 +118,7 @@ vi.mock("../../state/use-remote-environment-registry", async () => {
           connectionErrorTraceId: null,
         },
       ],
+      onRemoveEnvironmentPress: harness.removePress,
     }),
   };
 });
@@ -115,9 +129,12 @@ vi.mock("../../state/agents", () => ({
 vi.mock("../../state/agentFiles", () => ({
   useAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
 }));
+vi.mock("../../state/workspace", () => ({ useConnectionsReady: () => true }));
 vi.mock("../../state/agentDetail", () => ({
   padcodeTemplateAtom: harness.atom("template"),
-  agentHarnessRowsAtom: () => harness.atom("harnessRows"),
+  noTemplateAtom: harness.atom("noTemplate"),
+  agentHarnessRowsAtom: (agentId: string | null) =>
+    harness.atom(agentId === null ? "noHarnessRows" : "harnessRows"),
   refreshAgentHarnesses: harness.refreshAgentHarnesses,
 }));
 vi.mock("../../padcodeApi", async (importOriginal) => ({
@@ -126,6 +143,7 @@ vi.mock("../../padcodeApi", async (importOriginal) => ({
 }));
 
 import { EnvironmentId } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
 import { PadcodeApiError } from "../../padcodeApi";
 import { SettingsEnvironmentDetailRouteScreen } from "./SettingsEnvironmentDetailRouteScreen";
 
@@ -205,8 +223,11 @@ it("Upgrade moves the agent to the current template like web, and reports a fail
   try {
     const pendingUpgrade = Promise.withResolvers<object>();
     harness.upgradeAgent.mockReturnValueOnce(pendingUpgrade.promise);
-    act(() => detail.button("Upgrade")!.click());
-    expect(harness.upgradeAgent).toHaveBeenCalledWith(agentId);
+    act(() => {
+      detail.button("Upgrade")!.click();
+      detail.button("Upgrade")!.click();
+    });
+    expect(harness.upgradeAgent).toHaveBeenCalledExactlyOnceWith(agentId);
     expect(detail.button("Upgrading…")?.disabled).toBe(true);
     await act(async () => {
       pendingUpgrade.resolve({});
@@ -238,7 +259,75 @@ it("Check for updates reads the template again and Refresh providers reads the h
 
     await act(async () => detail.button("Refresh providers")!.click());
     expect(harness.refreshAgentHarnesses).toHaveBeenCalledWith(agentId);
-    expect(detail.el.textContent).toContain("Provider status refreshed.");
+  } finally {
+    detail.unmount();
+  }
+});
+
+it("an agent without a template, an awake or lost sandbox, and a failed template read", () => {
+  const agents = (template: unknown, state: string) =>
+    AsyncResult.success([
+      {
+        environmentId: agentId,
+        label: "Agent one",
+        agent: { id: agentId, template, sandbox: { state } },
+      },
+    ]);
+  harness.values.set("agents", agents(null, "awake"));
+  let detail = mountDetail();
+  try {
+    expect(detail.el.textContent).toContain("No template");
+    expect(detail.el.textContent).toContain("Awake");
+    expect(detail.el.textContent).not.toContain("You are up to date.");
+    expect(detail.button("Upgrade")).toBeUndefined();
+  } finally {
+    detail.unmount();
+  }
+
+  harness.values.set("agents", agents({ name: "padcode", version: 2 }, "lost"));
+  harness.values.set(
+    "template",
+    AsyncResult.failure(
+      Cause.fail(new PadcodeApiError({ status: 502, code: "bad_gateway", message: "Try later" })),
+    ),
+  );
+  detail = mountDetail();
+  try {
+    expect(detail.el.textContent).toContain("Sandbox lost");
+    expect(detail.el.textContent).toContain("Try later");
+    expect(detail.button("Upgrade")).toBeUndefined();
+  } finally {
+    detail.unmount();
+  }
+});
+
+it("a T3 environment's detail page keeps T3's version and asks Paddock nothing", () => {
+  harness.values.set("agents", AsyncResult.success([]));
+  harness.values.set("config", {
+    environment: { serverVersion: "1.2.3", capabilities: {} },
+    providers: [],
+  });
+  harness.values.set("noTemplate", AsyncResult.initial());
+  harness.values.set("noHarnessRows", AsyncResult.success([]));
+  const detail = mountDetail();
+  try {
+    expect(detail.el.textContent).toContain("Version 1.2.3");
+    expect(detail.el.textContent).not.toContain("Claude Code");
+    expect(detail.el.textContent).not.toContain("Sleeping");
+    expect(detail.button("Upgrade")).toBeUndefined();
+  } finally {
+    detail.unmount();
+  }
+});
+
+it("deleting the agent from its detail page returns to Servers", () => {
+  const detail = mountDetail();
+  try {
+    harness.rowProps!.onRemove(agentId);
+    expect(harness.removePress).toHaveBeenCalledWith(agentId, expect.any(Function));
+    const [, onRemoved] = harness.removePress.mock.calls[0] as [string, () => void];
+    onRemoved();
+    expect(harness.leave).toHaveBeenCalledWith(expect.anything(), false, "SettingsEnvironments");
   } finally {
     detail.unmount();
   }

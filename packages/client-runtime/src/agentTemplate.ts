@@ -1,11 +1,8 @@
-export interface TemplateVersion {
-  readonly name: string;
-  readonly version: number;
-}
+import type { Agent, TemplateRef } from "@paddockai/client";
 
 export function canUpgradeAgent(
-  agent: { readonly template: TemplateVersion | null },
-  template: TemplateVersion | null,
+  agent: Pick<Agent, "template">,
+  template: TemplateRef | null,
 ): boolean {
   return (
     template !== null &&

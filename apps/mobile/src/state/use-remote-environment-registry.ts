@@ -180,7 +180,7 @@ export function useRemoteConnections() {
       updates.label,
     );
 
-  const onRemoveEnvironmentPress = (environmentId: EnvironmentId) => {
+  const onRemoveEnvironmentPress = (environmentId: EnvironmentId, onRemoved?: () => void) => {
     const environment = connectedEnvironments.find(
       (candidate) => candidate.environmentId === environmentId,
     );
@@ -215,7 +215,7 @@ export function useRemoteConnections() {
       );
       return;
     }
-    confirmDeleteAgent(environmentId, environment.environmentLabel);
+    confirmDeleteAgent(environmentId, environment.environmentLabel, onRemoved);
   };
 
   return {
