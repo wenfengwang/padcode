@@ -883,21 +883,20 @@ export default function ChatView(props: ChatViewProps) {
     : undefined;
   const isServerThread = serverThread !== null;
   const activeThread = isServerThread ? serverThread : localDraftThread;
-  const serverLatestRun =
-    serverProjection === null ? null : deriveLatestThreadRun(serverProjection);
+  const runProjection = paddockThread === null ? serverProjection : null;
+  const serverLatestRun = runProjection === null ? null : deriveLatestThreadRun(runProjection);
   const serverActivityRun =
-    serverProjection === null
+    runProjection === null
       ? null
       : deriveThreadActivityRun(
-          serverProjection,
+          runProjection,
           serverThread === null
             ? undefined
             : providersByEnvironment.get(serverThread.environmentId),
         );
-  const serverRuntime =
-    serverProjection === null ? null : deriveThreadStructureRuntime(serverProjection);
+  const serverRuntime = runProjection === null ? null : deriveThreadStructureRuntime(runProjection);
   const runlessWorkStartedAt =
-    serverProjection === null ? null : deriveRunlessWorkStartedAt(serverProjection);
+    runProjection === null ? null : deriveRunlessWorkStartedAt(runProjection);
   const providerSubagentStatus =
     paddockChild?.status ??
     (serverProjection === null ? null : deriveProviderSubagentStatus(serverProjection));

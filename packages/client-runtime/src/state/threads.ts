@@ -27,7 +27,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { HttpClient } from "effect/http";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 
 import { observeServerTime } from "../clock.ts";
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
@@ -1329,6 +1329,13 @@ export function createEnvironmentThreadStateAtoms<R, E>(
     | R,
     E
   >,
+  options: {
+    /** A Paddock agent's thread from Paddock; null for any other thread, which reads its T3 server. */
+    readonly agentThreadStateAtom: (
+      environmentId: EnvironmentIdType,
+      threadId: ThreadIdType,
+    ) => Atom.Atom<EnvironmentThreadState | null>;
+  },
 ) {
   // Cache definitions must outlive collectible live-atom definitions. The
   // registry retains these nodes without retaining environment or RPC scopes.
@@ -1361,9 +1368,17 @@ export function createEnvironmentThreadStateAtoms<R, E>(
       .pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-state:${key}`));
   });
 
+  const routed = Atom.family((key: string) => {
+    const { environmentId, threadId } = parseThreadKey(key);
+    return Atom.make((get) => {
+      const agentState = get(options.agentThreadStateAtom(environmentId, threadId));
+      return agentState === null ? get(family(key)) : AsyncResult.success(agentState);
+    }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-state-routed:${key}`));
+  });
+
   return {
     stateAtom: (environmentId: EnvironmentIdType, threadId: ThreadIdType) =>
-      family(threadKey({ environmentId, threadId })),
+      routed(threadKey({ environmentId, threadId })),
   };
 }
 

@@ -80,6 +80,7 @@ vi.mock("../../state/paddockThread", () => ({
       loadMore: async () => {},
     };
   },
+  usePublishPaddockThreadFacts: () => undefined,
 }));
 vi.mock("../../state/paddockProviders", () => ({ usePaddockServerConfig: () => null }));
 vi.mock("../../state/agents", async () => {

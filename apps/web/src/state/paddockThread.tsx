@@ -19,6 +19,7 @@ import {
   parsePaddockChildThreadId,
 } from "@t3tools/client-runtime/paddock-child-threads";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockPendingBackgroundTasks,
@@ -36,6 +37,7 @@ import {
 import {
   isOrchestrationV2WorkActive,
   RunId,
+  ThreadId,
   type EnvironmentId,
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ProviderTurnTokenUsage,
@@ -50,6 +52,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { m } from "../i18n/messages";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   paddockChildShellAtom,
   publishPaddockChildFileChanges,
@@ -57,6 +60,7 @@ import {
 } from "./paddockChildThreadAtoms";
 import { PaddockNoQuestions, PaddockQuestionsProvider } from "./paddockQuestions";
 import { recordSessionLiveModel } from "./paddockSessions";
+import { paddockThreadFacts } from "./threads";
 
 import type { SessionPhase } from "../types";
 import { usePaddockVisibleTurnItems } from "./paddockTimeline";
@@ -150,6 +154,27 @@ function PaddockTimelineScope({
       publishPaddockChildFileChanges(`${environmentId}:${threadId}`, turnChanges.items);
     }
   }, [environmentId, threadId, turnChanges]);
+  const factsKey =
+    session === null || threadId !== undefined
+      ? null
+      : threadKey({ environmentId, threadId: ThreadId.make(session.id) });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the open session's rows, runs and subagents to the thread projection T3 views read for it
+  useLayoutEffect(() => {
+    if (factsKey === null) return;
+    paddockThreadFacts.publish(appAtomRegistry, factsKey, {
+      visibleTurnItems: timeline.visibleTurnItems,
+      childThreads: threads,
+      loading: timeline.loading,
+      hasMore: timeline.hasMore,
+      loadingMore: timeline.loadingMore,
+      error: timeline.error,
+    });
+  }, [factsKey, timeline, threads]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the projection falls back to the listed shell once the session closes
+  useLayoutEffect(() => {
+    if (factsKey === null) return;
+    return () => paddockThreadFacts.publish(appAtomRegistry, factsKey, null);
+  }, [factsKey]);
   return (
     <PaddockTimelineContext value={timeline}>
       <PaddockTurnChangesContext value={turnChanges}>
