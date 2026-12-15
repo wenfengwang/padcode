@@ -42,6 +42,7 @@ export interface UserSettingsCache {
 
 const LOAD_RETRY_MS = 5_000;
 const SAVE_TIMEOUT_MS = 20_000;
+const TEST_USER_ID = "test";
 
 export const DEFAULT_USER_SETTINGS = Schema.decodeSync(Settings)({});
 
@@ -416,9 +417,13 @@ export function createUserSettingsStore(input: {
     updateWorkspaces,
     clear,
     __saved: (): Promise<unknown> => session.saving,
-    __reset: () => begin(null),
+    __reset: () => {
+      session.controller?.abort();
+      session = emptySession(TEST_USER_ID);
+      publish();
+    },
     __seed: (patch: SettingsPatch) => {
-      if (session.userId === null) session = emptySession("test");
+      if (session.userId === null) session = emptySession(TEST_USER_ID);
       session.confirmed = { ...session.confirmed, ...patch } as Settings;
       session.known = true;
       session.loaded = true;
