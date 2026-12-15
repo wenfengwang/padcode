@@ -16,9 +16,7 @@ import type { DraftId } from "../composerDraftStore";
 import {
   addProjectRemoteSourceLabel,
   addProjectRemoteSourcePathHint,
-  buildAddProjectRemoteSourceReadiness,
   type AddProjectRemoteSource,
-  type AddProjectRemoteSourceReadiness,
 } from "@t3tools/client-runtime/operations/projects";
 import {
   type ScopedThreadRef,
@@ -27,7 +25,6 @@ import {
   type EnvironmentMachineKind,
   type FilesystemBrowseEntry,
   type KeybindingCommand,
-  type SourceControlDiscoveryResult,
   type SourceControlRepositoryInfo,
   THREAD_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts";
@@ -917,13 +914,6 @@ export function remoteProjectInputPlaceholder(
   return resolve(
     msg`Enter ${{ source: addProjectRemoteSourceLabel(flow.source, resolve) }} repository (${{ hint: addProjectRemoteSourcePathHint(flow.source, resolve) }})`,
   );
-}
-
-export function buildPaletteRemoteSourceReadiness(
-  discovery: SourceControlDiscoveryResult | null,
-  resolve: MessageResolver = m,
-): AddProjectRemoteSourceReadiness {
-  return buildAddProjectRemoteSourceReadiness(discovery, resolve);
 }
 
 export function errorMessage(error: unknown, resolve: MessageResolver = m): string {

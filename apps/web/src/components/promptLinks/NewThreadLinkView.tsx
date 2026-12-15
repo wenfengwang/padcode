@@ -1,11 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  getAddProjectInitialQuery,
-  getCloneDestinationPath,
-  getCloneDirectoryPath,
-} from "@t3tools/client-runtime/operations/projects";
+import { lastActiveAgent } from "@t3tools/client-runtime/paddock-workspace-commands";
 import {
   findPromptLinkProjects,
   findPromptLinkPullRequestThread,
@@ -25,7 +21,7 @@ import {
 } from "@t3tools/shared/promptLinks";
 import { useAtomValue } from "@effect/atom-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { T, useGT } from "gt-react";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -33,15 +29,15 @@ import { useComposerDraftStore } from "~/composerDraftStore";
 import { isElectron } from "~/env";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useScratchProject } from "~/hooks/useScratchProject";
-import { newProjectId } from "~/lib/utils";
 import { useProjects, useThreadShells, waitForProject } from "~/state/entities";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
+import { usePrimaryEnvironmentId } from "~/state/environments";
+import { agentDirectoryAtom } from "~/state/agents";
 import { environmentPresentations } from "~/state/presentation";
 import { allEnvironmentShellsBootstrappedAtom, environmentShell } from "~/state/shell";
-import { sourceControlEnvironment } from "~/state/sourceControl";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { agentWorkspaceCommands } from "~/state/workspaceCommands";
 
 import { usePullRequestHandoffs } from "../pullRequest/usePullRequestActions";
 import { sortScopedProjectsForSidebar } from "../Sidebar.logic";
@@ -49,7 +45,6 @@ import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { SidebarInset } from "../ui/sidebar";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { suggestAppAccessForRemote } from "../sourceControlAppAccessToast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { placeLinkedPrompt, warnAboutHiddenCharacters } from "./linkedPrompt";
 
@@ -58,6 +53,7 @@ type LinkState =
   | { readonly status: "opened" }
   | { readonly status: "failed"; readonly message: string; readonly title?: string }
   | { readonly status: "missing-repository"; readonly repository: PromptLinkRepository }
+  | { readonly status: "cloning"; readonly repository: PromptLinkRepository }
   | {
       readonly status: "pull-request-checkout";
       readonly project: EnvironmentProject;
@@ -111,13 +107,11 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   const ready = useAtomValue(allEnvironmentShellsBootstrappedAtom);
   const projects = useProjects();
   const threads = useThreadShells();
-  const { environments } = useEnvironments();
+  const agentDirectory = useAtomValue(agentDirectoryAtom);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const handleNewThread = useNewThreadHandler();
   const { scratchEnvironmentId, openScratchProject } = useScratchProject();
-  const startProjectClone = useAtomCommand(sourceControlEnvironment.startProjectClone, {
-    reportFailure: false,
-  });
+  const cloneIntoAgent = useAtomCommand(agentWorkspaceCommands.clone, { reportFailure: false });
   const [state, setState] = useState<LinkState>(() =>
     openedLinkKeys.has(locationKey) ? { status: "opened" } : { status: "opening" },
   );
@@ -204,34 +198,23 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   };
 
   const cloneRepository = async (repository: PromptLinkRepository) => {
-    const environmentId = lastActiveEnvironmentId();
-    const environment = environments.find((entry) => entry.environmentId === environmentId);
-    const serverConfig = environment?.serverConfig ?? null;
-    const newProjectsRoot = serverConfig?.newProjectsRoot ?? null;
-    if (environmentId === null || serverConfig === null || newProjectsRoot === null) {
+    const environmentId = lastActiveAgent(
+      threads,
+      AsyncResult.isSuccess(agentDirectory)
+        ? agentDirectory.value.map((entry) => entry.environmentId)
+        : [],
+    );
+    if (environmentId === null) {
       setState({
         status: "failed",
-        message: gt`This machine cannot clone from a link. Update Padcode on it, or clone the repository from the command palette.`,
+        message: gt`Padcode could not tell which agent to clone into. Clone the repository from the command palette.`,
       });
       return;
     }
-    setState({ status: "opening" });
-    const remoteUrl = `https://github.com/${repository.owner}/${repository.name}.git`;
-    const settings = serverConfig.settings;
-    const result = await startProjectClone({
+    setState({ status: "cloning", repository });
+    const result = await cloneIntoAgent({
       environmentId,
-      input: {
-        projectId: newProjectId(),
-        title: repository.name,
-        createdAt: new Date().toISOString(),
-        remoteUrl,
-        destinationPath: getCloneDestinationPath(
-          settings.ghqCloneLayout
-            ? getAddProjectInitialQuery(settings.addProjectBaseDirectory)
-            : newProjectsRoot,
-          getCloneDirectoryPath(remoteUrl, settings.ghqCloneLayout === true),
-        ),
-      },
+      remoteUrl: `https://github.com/${repository.owner}/${repository.name}.git`,
     });
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
@@ -247,27 +230,18 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
       setState({ status: "missing-repository", repository });
       return;
     }
-    void suggestAppAccessForRemote(
-      environmentId,
-      `https://github.com/${repository.owner}/${repository.name}.git`,
+    const project = await waitForProject(scopeProjectRef(environmentId, result.value), 5_000).catch(
+      () => null,
     );
-    const project = await waitForProject(
-      scopeProjectRef(environmentId, result.value.projectId),
-      5_000,
-    ).catch(() => null);
     if (project === null) {
       setState({
         status: "failed",
-        message: gt`The clone started, but its workspace did not appear.`,
+        message: gt`The repository was cloned, but its workspace did not appear.`,
       });
       return;
     }
     if (link.kind === "pull-request") {
-      setState({
-        status: "failed",
-        title: gt`Cloning ${{ repository: `${repository.owner}/${repository.name}` }}`,
-        message: gt`Open this link again when the clone finishes.`,
-      });
+      setState({ status: "pull-request-checkout", project });
       return;
     }
     await openDraft(project);
@@ -353,6 +327,12 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   switch (state.status) {
     case "opening":
       return <LinkPage title={gt`Opening the link...`} />;
+    case "cloning":
+      return (
+        <LinkPage
+          title={gt`Cloning ${{ repository: `${state.repository.owner}/${state.repository.name}` }}...`}
+        />
+      );
     case "opened":
       return (
         <LinkPage title={gt`This link is open`}>

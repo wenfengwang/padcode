@@ -218,6 +218,7 @@
   "799a1638edfde197": ["Session settings changed: ", ["changes"], "."],
   "8cd41b03b9a9be63": ["Some settings did not apply: ", ["changes"], "."],
   "713092a202eb6690": ["The agent's runtime was upgraded from ", ["from"], " to ", ["to"], "."],
+  "d0ce911006205e52": "GitHub에서 클론하려면 설정 → 소스 제어에서 GitHub를 연결하세요.",
   "a4656c0da1840e7b": [
     ["names"],
     "을(를) 사용하려면 ",

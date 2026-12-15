@@ -651,6 +651,10 @@
       "types": "./src/paddockProjects.ts",
       "default": "./src/paddockProjects.ts"
     },
+    "./paddock-workspace-commands": {
+      "types": "./src/paddockWorkspaceCommands.ts",
+      "default": "./src/paddockWorkspaceCommands.ts"
+    },
     "./paddock-connection-banner": {
       "types": "./src/paddockConnectionBanner.ts",
       "default": "./src/paddockConnectionBanner.ts"

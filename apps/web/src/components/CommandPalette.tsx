@@ -15,7 +15,6 @@ import {
   getCloneDestinationForPickedFolder,
   getCloneDestinationPath,
   getCloneDirectoryLeafName,
-  getCloneDirectoryPath,
   getDefaultCloneUrl,
   getNewProjectPathPreview,
   getNewProjectPublishTarget,
@@ -45,8 +44,6 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
-  AuthOrchestrationOperateScope,
-  AuthSourceControlWriteScope,
   type DesktopWslState,
   type EnvironmentId,
   type FilesystemBrowseResult,
@@ -126,10 +123,16 @@ import { agentDirectoryAtom, useAgentCapability } from "../state/agents";
 import { agentProjectCommands, projectEnvironment } from "../state/projects";
 import { sandboxActivity } from "../state/sandboxActivity";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
+import {
+  agentCloneFolder,
+  agentRemoteSourceReadiness,
+} from "@t3tools/client-runtime/paddock-workspace-commands";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
+import { readAgentFilesAccess, useAgentFilesAccess } from "../state/agentFiles";
+import { gitHubStatusAtom } from "../state/github";
+import { agentWorkspaceCommands } from "../state/workspaceCommands";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
@@ -166,7 +169,6 @@ import {
   findProjectByPath,
   getBrowseDirectoryPath,
   hasTrailingPathSeparator,
-  inferProjectTitleFromPath,
   isExplicitRelativeProjectPath,
   isFilesystemBrowseQuery,
   isScratchProject,
@@ -187,13 +189,7 @@ import {
 } from "../rightPanelStore";
 import { getLatestThreadForProject, sortThreads } from "@t3tools/client-runtime/state/thread-sort";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
-import {
-  cn,
-  getLocalFileManagerName,
-  isMacPlatform,
-  isWindowsPlatform,
-  newProjectId,
-} from "../lib/utils";
+import { cn, getLocalFileManagerName, isMacPlatform, isWindowsPlatform } from "../lib/utils";
 import { buildThreadRouteParams } from "../threadRoutes";
 import {
   applyWslEnvironmentConfiguration,
@@ -230,7 +226,6 @@ import {
   resolveAddProjectEntry,
   type AddProjectCloneFlow,
   type AddProjectEnvironmentOption,
-  buildPaletteRemoteSourceReadiness,
   errorMessage,
   getEnvironmentBrowsePlatform,
   remoteProjectInputPlaceholder,
@@ -284,7 +279,6 @@ import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindin
 import { CommandDialog, CommandDialogPopup, CommandFooterAction } from "./ui/command";
 import { Button } from "./ui/button";
 import { stackedThreadToast, toastManager } from "./ui/toast";
-import { suggestAppAccessForRemote } from "./sourceControlAppAccessToast";
 import { ComposerHandleContext, useComposerHandleContext } from "../composerHandleContext";
 import type { ChatComposerHandle } from "./chat/ChatComposer";
 import {
@@ -519,14 +513,14 @@ function OpenCommandPaletteDialog(props: {
   });
   const { scratchEnvironmentId, scratchWorkspaceRootFor, startScratchThread } = useScratchProject();
   const startTriage = useStartTriage();
-  const lookupRepository = useAtomQueryRunner(sourceControlEnvironment.repository, {
+  const lookupRepository = useAtomCommand(agentWorkspaceCommands.lookupGitHubRepository, {
     reportFailure: false,
   });
   const loadBrowsePath = useAtomQueryRunner(filesystemEnvironment.browse, {
     reportFailure: false,
     reportDefect: false,
   });
-  const startProjectClone = useAtomCommand(sourceControlEnvironment.startProjectClone, {
+  const cloneIntoAgent = useAtomCommand(agentWorkspaceCommands.clone, {
     reportFailure: false,
   });
   const desktopLocalBootstraps = useDesktopLocalBootstraps();
@@ -720,6 +714,11 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const agentEnvironments = useAtomValue(agentDirectoryAtom);
+  const gitHubStatus = useAtomValue(gitHubStatusAtom);
+  const agentSourceReadiness = agentRemoteSourceReadiness(
+    AsyncResult.getOrElse(gitHubStatus, () => null),
+    messages,
+  );
   const addProjectEnvironmentOptions = (
     AsyncResult.isSuccess(agentEnvironments) ? agentEnvironments.value : []
   )
@@ -840,10 +839,6 @@ function OpenCommandPaletteDialog(props: {
   const isBrowsing = browsePath.isBrowsing;
   const browseDirectoryPath = browsePath.directoryPath;
   const paletteMode = getCommandPaletteMode({ currentView, isBrowsing });
-  const getAddProjectInitialQueryForEnvironment = (environmentId: EnvironmentId | null): string => {
-    const environment = environments.find((candidate) => candidate.environmentId === environmentId);
-    return getAddProjectInitialQuery(environment?.serverConfig?.settings.addProjectBaseDirectory);
-  };
 
   const activeThreadKey = activeThread
     ? scopedThreadKey(scopeThreadRef(activeThread.environmentId, activeThread.id))
@@ -1395,7 +1390,12 @@ function OpenCommandPaletteDialog(props: {
       );
       return;
     }
-    void startAddProjectBrowse(environmentId);
+    setAddProjectEnvironmentId(environmentId);
+    setAddProjectCloneFlow(null);
+    pushPaletteView({
+      addonIcon: <FolderPlusIcon className={ADDON_ICON_CLASS} />,
+      groups: buildAddProjectSourceGroups(environmentId, agentSourceReadiness),
+    });
   };
 
   const buildEnvironmentItem = (
@@ -1493,15 +1493,7 @@ function OpenCommandPaletteDialog(props: {
         if (sandboxWorkspaceDirectoryFor(addProjectEntry.environmentId) !== null) {
           return buildMachinePickerGroups(addProjectEntry.environmentId);
         }
-        return buildAddProjectSourceGroups(
-          addProjectEntry.environmentId,
-          buildPaletteRemoteSourceReadiness(
-            browseEnvironmentId === addProjectEntry.environmentId
-              ? sourceControlDiscovery.data
-              : null,
-            messages,
-          ),
-        );
+        return buildAddProjectSourceGroups(addProjectEntry.environmentId, agentSourceReadiness);
     }
   };
 
@@ -1998,10 +1990,7 @@ function OpenCommandPaletteDialog(props: {
     addProjectEnvironmentId !== null &&
     currentView !== null &&
     currentView.groups[0]?.value === sourceSelectionViewValue
-      ? buildAddProjectSourceGroups(
-          addProjectEnvironmentId,
-          buildPaletteRemoteSourceReadiness(sourceControlDiscovery.data, messages),
-        )
+      ? buildAddProjectSourceGroups(addProjectEnvironmentId, agentSourceReadiness)
       : currentView?.groups[0]?.value === MACHINE_PICKER_GROUP && addProjectEnvironmentId !== null
         ? buildMachinePickerGroups(addProjectEnvironmentId)
         : currentView?.groups[0]?.value === ADD_PROJECT_ENTRY_GROUP
@@ -2382,20 +2371,8 @@ function OpenCommandPaletteDialog(props: {
     if (created.value) closeProjectView();
   }
 
-  function getDefaultCloneDestination(
-    environmentId: EnvironmentId,
-    remoteUrl: string,
-    repository?: string,
-  ): string {
-    const environment = environments.find((candidate) => candidate.environmentId === environmentId);
-    return getCloneDestinationPath(
-      getAddProjectInitialQueryForEnvironment(environmentId),
-      getCloneDirectoryPath(
-        remoteUrl,
-        environment?.serverConfig?.settings.ghqCloneLayout === true,
-        repository,
-      ),
-    );
+  function getDefaultCloneDestination(remoteUrl: string, repository?: string): string {
+    return agentCloneFolder(remoteUrl, repository) ?? `${AGENT_WORKSPACE_PATH}/`;
   }
 
   async function submitAddProjectCloneFlow(destinationPathInput?: string): Promise<void> {
@@ -2440,10 +2417,7 @@ function OpenCommandPaletteDialog(props: {
       const provider = addProjectRemoteSourceProvider(addProjectCloneFlow.source);
       if (!provider) {
         const remoteUrl = normalizePastedCloneUrl(rawRepository);
-        const destinationPath = getDefaultCloneDestination(
-          addProjectCloneFlow.environmentId,
-          remoteUrl,
-        );
+        const destinationPath = getDefaultCloneDestination(remoteUrl);
         setAddProjectCloneFlow({
           step: "confirm",
           environmentId: addProjectCloneFlow.environmentId,
@@ -2462,10 +2436,7 @@ function OpenCommandPaletteDialog(props: {
       const lookupGeneration = ++cloneLookupGeneration.current;
       const lookupResult = await lookupRepository({
         environmentId: addProjectCloneFlow.environmentId,
-        input: {
-          provider,
-          repository: rawRepository,
-        },
+        repository: rawRepository,
       });
       if (lookupGeneration !== cloneLookupGeneration.current) return;
       setIsRemoteProjectLookingUp(false);
@@ -2483,11 +2454,7 @@ function OpenCommandPaletteDialog(props: {
       }
       const repository = lookupResult.value;
       const remoteUrl = getDefaultCloneUrl(repository);
-      const destinationPath = getDefaultCloneDestination(
-        addProjectCloneFlow.environmentId,
-        remoteUrl,
-        repository.nameWithOwner,
-      );
+      const destinationPath = getDefaultCloneDestination(remoteUrl, repository.nameWithOwner);
       setAddProjectCloneFlow({
         step: "confirm",
         environmentId: addProjectCloneFlow.environmentId,
@@ -2503,15 +2470,12 @@ function OpenCommandPaletteDialog(props: {
     }
 
     const rawDestination = (destinationPathInput ?? query).trim();
-    if (
-      !readEnvironmentScope(addProjectCloneFlow.environmentId, AuthSourceControlWriteScope) ||
-      !readEnvironmentScope(addProjectCloneFlow.environmentId, AuthOrchestrationOperateScope)
-    ) {
+    if (!readAgentFilesAccess(addProjectCloneFlow.environmentId)) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
           title: gt`Clone unavailable`,
-          description: gt`This connection needs permission to write source control and add workspaces.`,
+          description: gt`You cannot change files on this agent.`,
         }),
       );
       return;
@@ -2553,15 +2517,10 @@ function OpenCommandPaletteDialog(props: {
     const flowGeneration = cloneLookupGeneration.current;
     using projectOpen = captureProjectOpen();
     setIsRemoteProjectCloning(true);
-    const startResult = await startProjectClone({
+    const startResult = await cloneIntoAgent({
       environmentId: addProjectCloneFlow.environmentId,
-      input: {
-        projectId: newProjectId(),
-        title: inferProjectTitleFromPath(destinationPath),
-        createdAt: new Date().toISOString(),
-        remoteUrl: addProjectCloneFlow.remoteUrl,
-        destinationPath,
-      },
+      remoteUrl: addProjectCloneFlow.remoteUrl,
+      folder: destinationPath,
     });
     setIsRemoteProjectCloning(false);
     if (startResult._tag === "Failure") {
@@ -2576,10 +2535,6 @@ function OpenCommandPaletteDialog(props: {
       }
       return;
     }
-    void suggestAppAccessForRemote(
-      addProjectCloneFlow.environmentId,
-      addProjectCloneFlow.remoteUrl,
-    );
     const palette = useCommandPaletteStore.getState();
     if (
       palette.session !== paletteAtStart.session ||
@@ -2589,10 +2544,7 @@ function OpenCommandPaletteDialog(props: {
       return;
     }
     if (palette.open) setOpen(false);
-    const projectRef = scopeProjectRef(
-      addProjectCloneFlow.environmentId,
-      startResult.value.projectId,
-    );
+    const projectRef = scopeProjectRef(addProjectCloneFlow.environmentId, startResult.value);
     const project = await waitForProject(
       projectRef,
       addProjectDraftId === null ? 3_000 : 6_000,
@@ -2828,15 +2780,9 @@ function OpenCommandPaletteDialog(props: {
           getCommandPaletteInputPlaceholder(paletteMode, messages));
   const isSubmenu = paletteMode === "submenu" || paletteMode === "submenu-browse";
   const hasHighlightedBrowseItem = highlightedItemValue?.startsWith("browse:") ?? false;
-  const canWriteSourceControl = useEnvironmentScope(
+  const canCloneProject = useAgentFilesAccess(
     addProjectCloneFlow?.environmentId ?? null,
-    AuthSourceControlWriteScope,
-  );
-  const canCreateClonedProject = useEnvironmentScope(
-    addProjectCloneFlow?.environmentId ?? null,
-    AuthOrchestrationOperateScope,
-  );
-  const canCloneProject = canWriteSourceControl && canCreateClonedProject;
+  ).canWriteFiles;
   const isCloneDestinationStep = addProjectCloneFlow?.step === "confirm";
   const canSubmitBrowsePath =
     isBrowsing &&
