@@ -76,6 +76,7 @@ const reactTests = [
   "src/features/connection/ConnectionsNewRouteScreen.test.tsx",
   "src/features/connection/ConnectionEnvironmentRow.test.tsx",
   "src/features/settings/SettingsEnvironmentsRouteScreen.test.tsx",
+  "src/features/settings/SettingsEnvironmentDetailRouteScreen.test.tsx",
   "src/features/keyboard/keyboardControllerState.test.tsx",
   "src/features/voice-input/useVoiceInputController.test.tsx",
 ];

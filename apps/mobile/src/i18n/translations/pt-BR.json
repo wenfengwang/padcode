@@ -8847,12 +8847,29 @@
     ". O servidor vai reiniciar e se reconectar. As threads em execução podem ser interrompidas."
   ],
   "56a8ce1ec65b9995": ["Atualizado para ", ["version"], "."],
+  "0b22b1c734847fe6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " modelo"],
+        "other": [["count"], " modelos"]
+      }
+    ]
+  ],
+  "eda5c57d63187d34": ["Não foi possível atualizar ", ["label"]],
   "4b600395ccdec9fc": "Conexão",
   "a37c665c8a22d423": "Esta conexão não tem permissão para gerenciar este servidor.",
+  "d77ee610e8e7a7e7": "Sem modelo",
+  "00f15881481a736f": "Ativo",
+  "841b636f251131b3": "Em repouso",
+  "94a286d343a84460": "Sandbox perdida",
   "a15257510a1a91f5": "Você está atualizado.",
   "cc6d88f9820517a8": "Atualize o app desktop nesta máquina.",
   "41b67c1c5549c994": ["Atualize e reinicie o ", ["product"], " nesta máquina."],
   "513d89bb3dc1272b": ["Obter ajuda de ", ["organization"]],
+  "3a0c16593c1a52e9": "Atualizando…",
+  "be6dea34e50efaf5": "Atualizar",
   "c77fb2068a5a56ec": "Provedores",
   "034a77be6f19e5b8": "Atualizar provedores",
   "3ca016f9b59fd6a9": "Status dos provedores atualizado.",

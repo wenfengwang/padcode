@@ -8898,12 +8898,29 @@
     ". Le serveur va redémarrer et se reconnecter. Les fils en cours peuvent être interrompus."
   ],
   "56a8ce1ec65b9995": ["Mis à jour vers ", ["version"], "."],
+  "0b22b1c734847fe6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " modèle"],
+        "other": [["count"], " modèles"]
+      }
+    ]
+  ],
+  "eda5c57d63187d34": ["Impossible de mettre à niveau ", ["label"]],
   "4b600395ccdec9fc": "Connexion",
   "a37c665c8a22d423": "Cette connexion n'a pas l'autorisation de gérer ce serveur.",
+  "d77ee610e8e7a7e7": "Aucun modèle",
+  "00f15881481a736f": "Actif",
+  "841b636f251131b3": "En veille",
+  "94a286d343a84460": "Sandbox perdue",
   "a15257510a1a91f5": "Vous êtes à jour.",
   "cc6d88f9820517a8": "Mettez à jour l’app de bureau sur cette machine.",
   "41b67c1c5549c994": ["Mettez à jour et redémarrez ", ["product"], " sur cette machine."],
   "513d89bb3dc1272b": ["Obtenir de l’aide de ", ["organization"]],
+  "3a0c16593c1a52e9": "Mise à niveau…",
+  "be6dea34e50efaf5": "Mettre à niveau",
   "c77fb2068a5a56ec": "Fournisseurs",
   "034a77be6f19e5b8": "Actualiser les fournisseurs",
   "3ca016f9b59fd6a9": "Statut des fournisseurs actualisé.",

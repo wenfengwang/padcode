@@ -8847,12 +8847,29 @@
     ". El servidor se reiniciará y se volverá a conectar. Los hilos en ejecución pueden interrumpirse."
   ],
   "56a8ce1ec65b9995": ["Actualizado a ", ["version"], "."],
+  "0b22b1c734847fe6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " modelo"],
+        "other": [["count"], " modelos"]
+      }
+    ]
+  ],
+  "eda5c57d63187d34": ["No se pudo actualizar ", ["label"]],
   "4b600395ccdec9fc": "Conexión",
   "a37c665c8a22d423": "Esta conexión no tiene permiso para gestionar este servidor.",
+  "d77ee610e8e7a7e7": "Sin plantilla",
+  "00f15881481a736f": "Activo",
+  "841b636f251131b3": "En reposo",
+  "94a286d343a84460": "Sandbox perdido",
   "a15257510a1a91f5": "Está todo actualizado.",
   "cc6d88f9820517a8": "Actualiza la app de escritorio en esta máquina.",
   "41b67c1c5549c994": ["Actualiza y reinicia ", ["product"], " en esta máquina."],
   "513d89bb3dc1272b": ["Obtener ayuda de ", ["organization"]],
+  "3a0c16593c1a52e9": "Actualizando…",
+  "be6dea34e50efaf5": "Actualizar",
   "c77fb2068a5a56ec": "Proveedores",
   "034a77be6f19e5b8": "Actualizar proveedores",
   "3ca016f9b59fd6a9": "Estado de los proveedores actualizado.",

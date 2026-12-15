@@ -9736,12 +9736,31 @@
     ". Serwer uruchomi się ponownie i połączy ponownie. Działające wątki mogą zostać przerwane."
   ],
   "56a8ce1ec65b9995": ["Zaktualizowano do ", ["version"], "."],
+  "0b22b1c734847fe6": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " modele"],
+        "many": [["count"], " modeli"],
+        "one": [["count"], " model"],
+        "other": [["count"], " modeli"]
+      }
+    ]
+  ],
+  "eda5c57d63187d34": ["Nie udało się zaktualizować ", ["label"]],
   "4b600395ccdec9fc": "Połączenie",
   "a37c665c8a22d423": "To połączenie nie ma uprawnień do zarządzania tym serwerem.",
+  "d77ee610e8e7a7e7": "Brak szablonu",
+  "00f15881481a736f": "Aktywny",
+  "841b636f251131b3": "Uśpiony",
+  "94a286d343a84460": "Utracono piaskownicę",
   "a15257510a1a91f5": "Masz aktualną wersję.",
   "cc6d88f9820517a8": "Zaktualizuj aplikację desktopową na tej maszynie.",
   "41b67c1c5549c994": ["Zaktualizuj i uruchom ponownie ", ["product"], " na tej maszynie."],
   "513d89bb3dc1272b": ["Uzyskaj pomoc od ", ["organization"]],
+  "3a0c16593c1a52e9": "Aktualizowanie…",
+  "be6dea34e50efaf5": "Zaktualizuj",
   "c77fb2068a5a56ec": "Dostawcy",
   "034a77be6f19e5b8": "Odśwież dostawców",
   "3ca016f9b59fd6a9": "Stan dostawców odświeżony.",

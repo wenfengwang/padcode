@@ -8719,12 +8719,29 @@
     ". The server will restart and reconnect. Running threads may be interrupted."
   ],
   "56a8ce1ec65b9995": ["Updated to ", ["version"], "."],
+  "0b22b1c734847fe6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " model"],
+        "other": [["count"], " models"]
+      }
+    ]
+  ],
+  "eda5c57d63187d34": ["Could not upgrade ", ["label"]],
   "4b600395ccdec9fc": "Connection",
   "a37c665c8a22d423": "This connection does not have permission to manage this server.",
+  "d77ee610e8e7a7e7": "No template",
+  "00f15881481a736f": "Awake",
+  "841b636f251131b3": "Sleeping",
+  "94a286d343a84460": "Sandbox lost",
   "a15257510a1a91f5": "You are up to date.",
   "cc6d88f9820517a8": "Update the desktop app on this machine.",
   "41b67c1c5549c994": ["Update and restart ", ["product"], " on this machine."],
   "513d89bb3dc1272b": ["Get help from ", ["organization"]],
+  "3a0c16593c1a52e9": "Upgrading…",
+  "be6dea34e50efaf5": "Upgrade",
   "c77fb2068a5a56ec": "Providers",
   "034a77be6f19e5b8": "Refresh providers",
   "3ca016f9b59fd6a9": "Provider status refreshed.",

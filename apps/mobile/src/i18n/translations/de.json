@@ -8853,12 +8853,29 @@
     " installieren. Der Server startet neu und verbindet sich wieder. Laufende Threads können unterbrochen werden."
   ],
   "56a8ce1ec65b9995": ["Auf ", ["version"], " aktualisiert."],
+  "0b22b1c734847fe6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Modell"],
+        "other": [["count"], " Modelle"]
+      }
+    ]
+  ],
+  "eda5c57d63187d34": [["label"], " konnte nicht aktualisiert werden"],
   "4b600395ccdec9fc": "Verbindung",
   "a37c665c8a22d423": "Diese Verbindung hat keine Berechtigung, diesen Server zu verwalten.",
+  "d77ee610e8e7a7e7": "Keine Vorlage",
+  "00f15881481a736f": "Wach",
+  "841b636f251131b3": "Schläft",
+  "94a286d343a84460": "Sandbox verloren",
   "a15257510a1a91f5": "Du bist auf dem neuesten Stand.",
   "cc6d88f9820517a8": "Aktualisiere die Desktop-App auf diesem Rechner.",
   "41b67c1c5549c994": [["product"], " auf diesem Rechner aktualisieren und neu starten."],
   "513d89bb3dc1272b": ["Hilfe von ", ["organization"], " erhalten"],
+  "3a0c16593c1a52e9": "Wird aktualisiert…",
+  "be6dea34e50efaf5": "Aktualisieren",
   "c77fb2068a5a56ec": "Anbieter",
   "034a77be6f19e5b8": "Anbieter aktualisieren",
   "3ca016f9b59fd6a9": "Anbieterstatus aktualisiert.",

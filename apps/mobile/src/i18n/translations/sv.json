@@ -8770,12 +8770,29 @@
     ". Servern startar om och återansluter. Pågående trådar kan avbrytas."
   ],
   "56a8ce1ec65b9995": ["Uppdaterad till ", ["version"], "."],
+  "0b22b1c734847fe6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " modell"],
+        "other": [["count"], " modeller"]
+      }
+    ]
+  ],
+  "eda5c57d63187d34": ["Det gick inte att uppgradera ", ["label"]],
   "4b600395ccdec9fc": "Anslutning",
   "a37c665c8a22d423": "Den här anslutningen har inte behörighet att hantera den här servern.",
+  "d77ee610e8e7a7e7": "Ingen mall",
+  "00f15881481a736f": "Vaken",
+  "841b636f251131b3": "Sover",
+  "94a286d343a84460": "Sandlådan har förlorats",
   "a15257510a1a91f5": "Du har den senaste versionen.",
   "cc6d88f9820517a8": "Uppdatera skrivbordsappen på den här datorn.",
   "41b67c1c5549c994": ["Uppdatera och starta om ", ["product"], " på den här datorn."],
   "513d89bb3dc1272b": ["Få hjälp från ", ["organization"]],
+  "3a0c16593c1a52e9": "Uppgraderar…",
+  "be6dea34e50efaf5": "Uppgradera",
   "c77fb2068a5a56ec": "Leverantörer",
   "034a77be6f19e5b8": "Uppdatera leverantörer",
   "3ca016f9b59fd6a9": "Leverantörsstatusen uppdaterades.",

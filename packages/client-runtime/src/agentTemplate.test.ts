@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { canUpgradeAgent } from "./agents";
+import { canUpgradeAgent } from "./agentTemplate.ts";
 
 describe("canUpgradeAgent", () => {
   it("offers upgrades only to older versions of the same template", () => {

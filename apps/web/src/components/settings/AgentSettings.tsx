@@ -1,5 +1,6 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Agent } from "@paddockai/client";
+import { canUpgradeAgent } from "@t3tools/client-runtime/agent-template";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";
@@ -11,7 +12,6 @@ import {
   agentDisplayName,
   agentEnvironmentsAtom,
   agentSecretsAtom,
-  canUpgradeAgent,
   padcodeTemplateAtom,
 } from "../../state/agents";
 import {
