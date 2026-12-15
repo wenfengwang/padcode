@@ -23,7 +23,7 @@ import {
 } from "../layout/workspace/workspace-selection-store";
 import { T3KeyboardCommands } from "../../native/T3KeyboardCommands";
 import { useThreadShell } from "../../state/entities";
-import { useSavedRemoteConnection } from "../../state/use-remote-environment-registry";
+import { useThreadLinkAppUrl } from "../../lib/threadLinkAppUrl";
 import type { GitActionProgress } from "../../state/use-vcs-action-state";
 import { GitActionProgressOverlay } from "../threads/GitActionProgressOverlay";
 import { CommandPalette } from "./CommandPalette";
@@ -61,10 +61,10 @@ export function HardwareKeyboardCommandProvider({
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   const activeThreadRef = useMemo(() => parseActiveThreadPath(pathname), [pathname]);
   const activeThread = useThreadShell(activeThreadRef);
-  const appUrl = useSavedRemoteConnection(activeThreadRef?.environmentId ?? null)?.httpBaseUrl;
+  const appUrl = useThreadLinkAppUrl(activeThreadRef?.environmentId ?? null);
   const copyTarget = useMemo(
     () =>
-      activeThreadRef === null || appUrl === undefined
+      activeThreadRef === null || appUrl === null
         ? null
         : resolveThreadReferenceCopyTarget(
             {

@@ -1,9 +1,12 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { hostedThreadLink } from "@t3tools/shared/threadLinks";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import {
   deleteVoiceConfig,
   fetchVoiceConfig,
   fetchVoiceModels,
+  padcodeWebUrl,
   saveVoiceConfig,
   setPadcodeBearerToken,
 } from "./padcodeApi";
@@ -104,4 +107,21 @@ it("surfaces the API's error when the voice config is rejected", async () => {
     code: "invalid_voice_config",
     message: "The API key is not valid",
   });
+});
+
+it("links threads to the web app the build names", () => {
+  vi.stubEnv("EXPO_PUBLIC_PADCODE_WEB_URL", " https://ade.paddockai.dev/ ");
+  const appUrl = padcodeWebUrl();
+  expect(appUrl).toBe("https://ade.paddockai.dev");
+  expect(
+    hostedThreadLink(
+      { environmentId: EnvironmentId.make("agt_01"), threadId: ThreadId.make("ses_01") },
+      appUrl!,
+    ),
+  ).toBe("https://ade.paddockai.dev/threads/agt_01/ses_01");
+});
+
+it("has no web app in a build without one", () => {
+  vi.stubEnv("EXPO_PUBLIC_PADCODE_WEB_URL", "");
+  expect(padcodeWebUrl()).toBeNull();
 });
