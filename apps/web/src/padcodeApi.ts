@@ -23,6 +23,7 @@ import {
   SETTINGS_CURSOR_HEADER,
   Settings,
   type SettingsPatch,
+  type WorkspacesPatch,
 } from "@t3tools/padcode-api/contract/settings";
 import { UsagePrices } from "@t3tools/padcode-api/contract/usagePrices";
 import type { SettingsAt } from "@t3tools/client-runtime/user-settings";
@@ -186,10 +187,10 @@ const decodeSettings = Schema.decodeUnknownSync(Settings);
 /** The user's settings and the `/events` cursor they are current as of. */
 export type { SettingsAt };
 
-async function requestSettings(init?: RequestInit): Promise<SettingsAt> {
-  const response = await send("/settings", init);
+async function requestSettings(init?: RequestInit, path = "/settings"): Promise<SettingsAt> {
+  const response = await send(path, init);
   return {
-    settings: decodeSettings(await readJson<unknown>("/settings", response)),
+    settings: decodeSettings(await readJson<unknown>(path, response)),
     cursor: Number(response.headers.get(SETTINGS_CURSOR_HEADER)),
   };
 }
@@ -204,6 +205,17 @@ export function patchSettings(patch: SettingsPatch): Promise<SettingsAt> {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(patch),
   });
+}
+
+export function patchWorkspaces(patch: WorkspacesPatch): Promise<SettingsAt> {
+  return requestSettings(
+    {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    },
+    "/settings/workspaces",
+  );
 }
 
 const decodeUsagePrices = Schema.decodeUnknownSync(UsagePrices);

@@ -1,4 +1,4 @@
-import type { SettingsPatch } from "@t3tools/padcode-api/contract/settings";
+import type { SettingsPatch, WorkspacesPatch } from "@t3tools/padcode-api/contract/settings";
 import { AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -23,7 +23,7 @@ function fixture() {
   const registry = AtomRegistry.make();
   const loads: Array<ReturnType<typeof deferred<SettingsAt>>> = [];
   const saves: Array<{
-    readonly patch: SettingsPatch;
+    readonly patch: SettingsPatch | WorkspacesPatch;
     readonly answer: ReturnType<typeof deferred<SettingsAt>>;
   }> = [];
   let listener: Parameters<UserSettingsSource["subscribe"]>[0] | null = null;
@@ -34,6 +34,11 @@ function fixture() {
       return load.promise;
     },
     patch: (patch) => {
+      const answer = deferred<SettingsAt>();
+      saves.push({ patch, answer });
+      return answer.promise;
+    },
+    patchWorkspaces: (patch) => {
       const answer = deferred<SettingsAt>();
       saves.push({ patch, answer });
       return answer.promise;
@@ -157,5 +162,36 @@ describe("user settings store", () => {
       favorite("opus"),
       favorite("sonnet"),
     ]);
+  });
+  it("shows a workspace change over the other records at once and sends only that change", async () => {
+    const { store, loads, saves } = fixture();
+    const app = "agt_1:/home/user/workspace/app";
+    const web = "agt_1:/home/user/workspace/web";
+    store.start("user_1");
+    loads[0]!.resolve({
+      settings: {
+        ...DEFAULT_USER_SETTINGS,
+        workspaces: {
+          [app]: { title: "App", pinnedAt: "2026-12-15T10:00:00.000Z" },
+          [web]: { title: "Web" },
+        },
+      },
+      cursor: 1,
+    });
+    await store.whenLoaded();
+    const saved = store.updateWorkspaces({ [app]: { title: "Renamed", pinnedAt: null } });
+    expect(store.read().workspaces).toEqual({
+      [app]: { title: "Renamed" },
+      [web]: { title: "Web" },
+    });
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]!.patch).toEqual({ [app]: { title: "Renamed", pinnedAt: null } });
+    const fromServer = { [app]: { title: "Renamed" }, [web]: { title: "Web 2" } };
+    saves[0]!.answer.resolve({
+      settings: { ...DEFAULT_USER_SETTINGS, workspaces: fromServer },
+      cursor: 2,
+    });
+    await saved;
+    expect(store.read().workspaces).toEqual(fromServer);
   });
 });

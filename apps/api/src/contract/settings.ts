@@ -79,23 +79,71 @@ const IsoTime = Schema.String.check(
 /** A workspace (an agent folder) by `<agentId>:<absolute folder path>`. */
 const WorkspaceKey = Schema.String.check(Schema.isMaxLength(4352), Schema.isPattern(/^[^:/]+:\/./));
 
+const WorkspaceTitle = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(200),
+  Schema.isTrimmed(),
+);
+const WorkspaceFaviconPath = Schema.String.check(Schema.isMaxLength(1024));
+const WorkspaceScripts = Schema.Array(Schema.Unknown).check(Schema.isMaxLength(64));
+const WorkspaceThreadEnvMode = Schema.Literals(["local", "worktree"]);
+
 /**
  * What Padcode keeps about one of the user's workspaces. Icon, scripts and default model are
  * stored as the clients send them; clients validate them when they read.
  */
 export const WorkspaceRecord = Schema.Struct({
-  title: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200), Schema.isTrimmed()),
-  ),
+  title: Schema.optionalKey(WorkspaceTitle),
   projectIcon: Schema.optionalKey(Schema.Unknown),
-  faviconPath: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1024))),
+  faviconPath: Schema.optionalKey(WorkspaceFaviconPath),
   pinnedAt: Schema.optionalKey(IsoTime),
   archivedAt: Schema.optionalKey(IsoTime),
-  scripts: Schema.optionalKey(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(64))),
+  scripts: Schema.optionalKey(WorkspaceScripts),
   defaultModelSelection: Schema.optionalKey(Schema.Unknown),
-  defaultThreadEnvMode: Schema.optionalKey(Schema.Literals(["local", "worktree"])),
+  defaultThreadEnvMode: Schema.optionalKey(WorkspaceThreadEnvMode),
 });
 export type WorkspaceRecord = typeof WorkspaceRecord.Type;
+
+/** A change to one workspace's record: a field set to null is removed, fields not named are kept. */
+export const WorkspaceRecordPatch = Schema.Struct({
+  title: Schema.optionalKey(Schema.NullOr(WorkspaceTitle)),
+  projectIcon: Schema.optionalKey(Schema.NullOr(Schema.Unknown)),
+  faviconPath: Schema.optionalKey(Schema.NullOr(WorkspaceFaviconPath)),
+  pinnedAt: Schema.optionalKey(Schema.NullOr(IsoTime)),
+  archivedAt: Schema.optionalKey(Schema.NullOr(IsoTime)),
+  scripts: Schema.optionalKey(Schema.NullOr(WorkspaceScripts)),
+  defaultModelSelection: Schema.optionalKey(Schema.NullOr(Schema.Unknown)),
+  defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(WorkspaceThreadEnvMode)),
+});
+export type WorkspaceRecordPatch = typeof WorkspaceRecordPatch.Type;
+
+/**
+ * Body of `PATCH /settings/workspaces`: changes by workspace key, each merged field by field into
+ * the stored record while the row is locked, so edits to different workspaces or fields from
+ * several devices never overwrite each other. Null removes a workspace's record. Responds like
+ * `PATCH /settings`.
+ */
+export const WorkspacesPatch = Schema.Record(WorkspaceKey, Schema.NullOr(WorkspaceRecordPatch));
+export type WorkspacesPatch = typeof WorkspacesPatch.Type;
+
+/** The records after a `WorkspacesPatch`, as the API stores them; fields it doesn't name are kept. */
+export function applyWorkspacesPatch<R extends object>(
+  records: Readonly<Record<string, R>>,
+  patch: WorkspacesPatch,
+): Record<string, R> {
+  const next: Record<string, R> = { ...records };
+  for (const [key, change] of Object.entries(patch)) {
+    const record: Record<string, unknown> =
+      change === null ? {} : { ...(Object.hasOwn(records, key) ? records[key] : {}) };
+    for (const [field, value] of Object.entries(change ?? {})) {
+      if (value === null) delete record[field];
+      else if (value !== undefined) record[field] = value;
+    }
+    if (Object.keys(record).length === 0) delete next[key];
+    else next[key] = record as R;
+  }
+  return next;
+}
 
 /** Increases whenever a stored settings document needs a migration to read under this schema. */
 export const SETTINGS_SCHEMA_VERSION = 1;
@@ -219,12 +267,13 @@ export const Settings = Schema.Struct({
 export type Settings = typeof Settings.Type;
 
 /**
- * Body of `PATCH /settings`: the keys to change, each replaced as a whole and validated; keys not
- * named keep their stored value. The stored row is locked while a patch merges, so two devices
- * changing different keys never overwrite each other; for one key the last write wins. To go back
- * to a default, send the default value (`Schema.decodeSync(Settings)({})` has them all).
+ * Body of `PATCH /settings`: keys to replace whole; others keep their stored value, and the row is
+ * locked while a patch merges, so for one key the last write wins. Defaults are in
+ * `Schema.decodeSync(Settings)({})`. `workspaces` changes only through `PATCH /settings/workspaces`.
  */
-export type SettingsPatch = Partial<Omit<Settings, "defaultThemeSetAt" | "defaultAppearanceSetAt">>;
+export type SettingsPatch = Partial<
+  Omit<Settings, "defaultThemeSetAt" | "defaultAppearanceSetAt" | "workspaces">
+>;
 
 /**
  * Response header of `GET` and `PATCH /settings`: the user's `/events` cursor the returned settings

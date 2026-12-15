@@ -1,5 +1,10 @@
 import { DEFAULT_SERVER_SETTINGS, type ModelPreferences, ServerSettings } from "@t3tools/contracts";
-import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
+import {
+  applyWorkspacesPatch,
+  Settings,
+  type SettingsPatch,
+  type WorkspacesPatch,
+} from "@t3tools/padcode-api/contract/settings";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Atom, type AtomRegistry } from "effect/reactivity";
@@ -13,13 +18,14 @@ export interface SettingsAt {
 }
 
 /**
- * Where the user's settings live: `fetch` reads them, `patch` saves a change and answers with the
- * result. `subscribe` calls `onLoad` whenever they must be read again (once live, and after lost
- * events) and `onChanged` with each change after that.
+ * Where the user's settings live: `fetch` reads them, `patch` and `patchWorkspaces` save a change
+ * and answer with the result. `subscribe` calls `onLoad` whenever they must be read again (once
+ * live, and after lost events) and `onChanged` with each change after that.
  */
 export interface UserSettingsSource {
   readonly fetch: () => Promise<SettingsAt>;
   readonly patch: (patch: SettingsPatch) => Promise<SettingsAt>;
+  readonly patchWorkspaces: (patch: WorkspacesPatch) => Promise<SettingsAt>;
   readonly subscribe: (listener: {
     readonly onChanged: (changed: SettingsAt) => void;
     readonly onLoad: () => void;
@@ -81,7 +87,7 @@ export function createUserSettingsStore(input: {
   let userId: string | null = cached?.userId ?? null;
   let confirmed = cached?.settings ?? DEFAULT_USER_SETTINGS;
   let confirmedCursor = -1;
-  let pending: ReadonlyArray<{ readonly patch: SettingsPatch }> = [];
+  let pending: ReadonlyArray<{ readonly apply: (settings: Settings) => Settings }> = [];
   let saving: Promise<unknown> = Promise.resolve();
 
   const settingsAtom = Atom.make<Settings>(confirmed).pipe(
@@ -140,7 +146,7 @@ export function createUserSettingsStore(input: {
     const current = registry.get(settingsAtom);
     const next = keepUnchanged(
       current,
-      Object.assign({}, confirmed, ...pending.map(({ patch }) => patch)) as Settings,
+      pending.reduce((settings, { apply }) => apply(settings), confirmed),
     );
     if (next !== current) registry.set(settingsAtom, next);
   };
@@ -199,20 +205,36 @@ export function createUserSettingsStore(input: {
     };
   };
 
-  /** Shows the change at once and saves it; rejects, dropping the change, when the save fails. */
-  const update = async (patch: SettingsPatch): Promise<void> => {
-    const entry = { patch };
+  const save = async (
+    apply: (settings: Settings) => Settings,
+    write: () => Promise<SettingsAt>,
+  ): Promise<void> => {
+    const entry = { apply };
     pending = [...pending, entry];
     publish();
-    const save = saving.then(() => source.patch(patch));
-    saving = save.catch(() => undefined);
+    const saved = saving.then(write);
+    saving = saved.catch(() => undefined);
     try {
-      adopt(await save);
+      adopt(await saved);
     } finally {
       pending = pending.filter((candidate) => candidate !== entry);
       publish();
     }
   };
+
+  /** Shows the change at once and saves it; rejects, dropping the change, when the save fails. */
+  const update = (patch: SettingsPatch): Promise<void> =>
+    save(
+      (settings) => ({ ...settings, ...patch }) as Settings,
+      () => source.patch(patch),
+    );
+
+  /** Changes workspace records the same way; the API merges each change field by field. */
+  const updateWorkspaces = (patch: WorkspacesPatch): Promise<void> =>
+    save(
+      (settings) => ({ ...settings, workspaces: applyWorkspacesPatch(settings.workspaces, patch) }),
+      () => source.patchWorkspaces(patch),
+    );
 
   return {
     settingsAtom,
@@ -225,6 +247,7 @@ export function createUserSettingsStore(input: {
     whenLoaded,
     start,
     update,
+    updateWorkspaces,
     __saved: (): Promise<unknown> => saving,
     __reset: () => {
       userId = null;

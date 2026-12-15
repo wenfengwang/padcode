@@ -8,7 +8,7 @@ import {
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 
-import { fetchSettings, patchSettings } from "../padcodeApi";
+import { fetchSettings, patchSettings, patchWorkspaces } from "../padcodeApi";
 import { subscribePadcodeEvents } from "../padcodeEvents";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 
@@ -23,6 +23,7 @@ const store = createUserSettingsStore({
   source: {
     fetch: () => fetchSettings(),
     patch: (patch) => patchSettings(patch),
+    patchWorkspaces: (patch) => patchWorkspaces(patch),
     subscribe: ({ onChanged, onLoad }) =>
       subscribePadcodeEvents({
         onEvent: (event, cursor) => {
@@ -64,6 +65,7 @@ export const {
   read: readUserSettings,
   whenLoaded: whenUserSettingsLoaded,
   start: startUserSettingsSync,
+  updateWorkspaces: updateUserWorkspaces,
   update: updateUserSettings,
   __reset: __resetUserSettingsForTests,
   __saved: __userSettingsSavedForTests,

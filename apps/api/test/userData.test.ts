@@ -236,7 +236,7 @@ describe("user data", () => {
             defaultThreadEnvMode: "local",
           },
         };
-        const patched = yield* call("PATCH", "/settings", headers, { workspaces });
+        const patched = yield* call("PATCH", "/settings/workspaces", headers, workspaces);
         assert.strictEqual(patched.status, 200);
         assert.deepStrictEqual(patched.body.workspaces, workspaces);
         assert.deepStrictEqual(
@@ -252,9 +252,49 @@ describe("user data", () => {
           { "agt_1:/home/user/x": { defaultThreadEnvMode: "cloud" } },
           { "agt_1:/home/user/x": { color: "red" } },
         ]) {
-          const refused = yield* call("PATCH", "/settings", headers, { workspaces: bad });
+          const refused = yield* call("PATCH", "/settings/workspaces", headers, bad);
           assert.strictEqual(refused.status, 400);
         }
+        const whole = yield* call("PATCH", "/settings", headers, { workspaces: {} });
+        assert.strictEqual(whole.status, 400);
+      }),
+    );
+
+    it.effect("merges workspace changes field by field, so edits from two devices both land", () =>
+      Effect.gen(function* () {
+        const { headers } = yield* signUp;
+        const app = "agt_1:/home/user/workspace/app";
+        const api = "agt_1:/home/user/workspace/api";
+        yield* call("PATCH", "/settings/workspaces", headers, {
+          [app]: { title: "App", scripts: [{ id: "x", future: true }] },
+          [api]: { title: "Api" },
+        });
+        yield* Effect.all(
+          [
+            call("PATCH", "/settings/workspaces", headers, {
+              [app]: { pinnedAt: "2026-12-15T10:00:00.000Z" },
+            }),
+            call("PATCH", "/settings/workspaces", headers, { [app]: { title: "Renamed" } }),
+            call("PATCH", "/settings/workspaces", headers, {
+              [api]: { archivedAt: "2026-12-15T11:00:00.000Z" },
+            }),
+          ],
+          { concurrency: "unbounded" },
+        );
+        assert.deepStrictEqual((yield* call("GET", "/settings", headers)).body.workspaces, {
+          [app]: {
+            title: "Renamed",
+            scripts: [{ id: "x", future: true }],
+            pinnedAt: "2026-12-15T10:00:00.000Z",
+          },
+          [api]: { title: "Api", archivedAt: "2026-12-15T11:00:00.000Z" },
+        });
+
+        const cleared = yield* call("PATCH", "/settings/workspaces", headers, {
+          [app]: { title: null, scripts: null, pinnedAt: null },
+          [api]: null,
+        });
+        assert.deepStrictEqual(cleared.body.workspaces, {});
       }),
     );
 

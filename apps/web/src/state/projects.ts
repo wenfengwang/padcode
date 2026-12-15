@@ -15,7 +15,8 @@ import { updateAgentProjects } from "../padcodeApi";
 import { agentDirectoryAtom, agentListAtom, refreshAgentDirectory } from "./agents";
 import { agentSessionsAtom, agentSessionsErrorAtom } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
-import { updateUserSettings, userWorkspaceRecordsAtom } from "./userSettings";
+import { readPaddockClient } from "./paddockClient";
+import { updateUserWorkspaces, userWorkspaceRecordsAtom } from "./userSettings";
 import { agentGitExec } from "./vcs";
 
 const userWorkspacesAtom = Atom.make((get) =>
@@ -71,7 +72,9 @@ export const agentProjectCommands = createAgentProjectCommands({
   update: (environmentId, change) => updateAgentProjects(environmentId, change),
   refreshAgents: refreshAgentDirectory,
   workspacesAtom: userWorkspacesAtom,
-  saveWorkspaces: (_registry, workspaces) => updateUserSettings({ workspaces }),
+  saveWorkspaces: updateUserWorkspaces,
+  sessionsAtom: agentSessionsAtom,
+  deleteSession: (sessionId) => readPaddockClient().session(sessionId).delete(),
 });
 
 export const projectEnvironment = {

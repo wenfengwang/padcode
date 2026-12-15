@@ -21,7 +21,8 @@ import {
   agentSessionsPagedAtom,
 } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
-import { updateUserSettings, userWorkspaceRecordsAtom } from "./userSettings";
+import { readPaddockClient } from "./paddockClient";
+import { updateUserWorkspaces, userWorkspaceRecordsAtom } from "./userSettings";
 import { agentGitExec } from "./vcs";
 
 const userWorkspacesAtom = Atom.make((get) =>
@@ -52,11 +53,9 @@ export const agentProjectCommands = createAgentProjectCommands({
   update: (environmentId, change) => updateAgentProjects(environmentId, change),
   refreshAgents,
   workspacesAtom: userWorkspacesAtom,
-  saveWorkspaces: async (_registry, workspaces) => {
-    if (!(await updateUserSettings({ workspaces }))) {
-      throw new Error("The workspace could not be saved.");
-    }
-  },
+  saveWorkspaces: updateUserWorkspaces,
+  sessionsAtom: agentSessionsAtom,
+  deleteSession: (sessionId) => readPaddockClient().session(sessionId).delete(),
 });
 
 export const projectEnvironment = {
