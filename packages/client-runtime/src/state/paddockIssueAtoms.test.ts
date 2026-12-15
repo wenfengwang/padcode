@@ -55,7 +55,9 @@ const searchAnswer = {
   },
 };
 
-function setup() {
+const awake = async () => ({ sandbox: { state: "awake" } });
+
+function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awake) {
   const execCalls: Array<ReadonlyArray<string>> = [];
   const trackerCalls: string[] = [];
   const query = (name: string) => () => Atom.make(AsyncResult.success(`tracker:${name}`));
@@ -83,9 +85,8 @@ function setup() {
     setState: command("setState"),
     react: command("react"),
   } as unknown as IssueTrackerAtoms;
-  const client = {
-    agent: () => ({ get: async () => ({ sandbox: { state: "awake" } }) }),
-  } as unknown as PaddockClient;
+  const client = { agent: () => ({ get: sandboxState }) } as unknown as PaddockClient;
+  const sandbox = createPaddockSandboxActivity(() => client);
   const issues = createPaddockIssueAtoms({
     tracker,
     agentsAtom: Atom.make(
@@ -118,12 +119,14 @@ function setup() {
           durationMs: 0,
         };
       },
-    sandbox: createPaddockSandboxActivity(() => client),
+    sandbox,
     canWrite: (environmentId) => Atom.make(environmentId === agent),
     formatError: () => "failed",
   });
-  return { issues, execCalls, trackerCalls };
+  return { issues, sandbox, execCalls, trackerCalls };
 }
+
+const listing = { state: "open", involvement: "all", limit: 50 } as const;
 
 const settled = <A, E>(
   registry: AtomRegistry.AtomRegistry,
@@ -189,10 +192,7 @@ describe("issue routing", () => {
       const registry = AtomRegistry.make();
       const list = yield* settled(
         registry,
-        issues.issueEnvironment.list({
-          environmentId: agent,
-          input: { state: "open", involvement: "all", limit: 50 },
-        }),
+        issues.issueEnvironment.list({ environmentId: agent, input: listing }),
       );
       expect(list.entries.map((entry) => [entry.scope, entry.key])).toEqual([
         ["acme/widgets", "7"],
@@ -206,6 +206,24 @@ describe("issue routing", () => {
     }),
   );
 
+  it.effect("rereads an agent's lists after a write to one of its issues", () =>
+    Effect.gen(function* () {
+      const { issues, execCalls } = setup();
+      const registry = AtomRegistry.make();
+      const list = issues.issueEnvironment.list({ environmentId: agent, input: listing });
+      yield* settled(registry, list);
+      const searches = () => execCalls.filter((command) => command[0] === "gh").length;
+      expect(searches()).toBe(1);
+      yield* issues.issueEnvironment.react.run(registry, {
+        environmentId: agent,
+        input: { ...ref(github), content: "heart", reacted: true },
+      });
+      const afterWrite = searches();
+      yield* settled(registry, list);
+      expect(searches()).toBe(afterWrite + 1);
+    }),
+  );
+
   it("lets the device change an agent's issues when it may write to the agent", () => {
     const { issues } = setup();
     const registry = AtomRegistry.make();
@@ -214,6 +232,64 @@ describe("issue routing", () => {
     expect(registry.get(comment.permissionAtom(agent))).toBe(true);
     expect(registry.get(update.permissionAtom(t3))).toBe(false);
     expect(registry.get(update.permissionAtom(null))).toBe(false);
+  });
+});
+
+describe("a sleeping agent", () => {
+  it("is not read with gh until the user acts on it", async () => {
+    let asked = 0;
+    const { issues, sandbox, execCalls } = setup(async () => {
+      asked += 1;
+      return { sandbox: { state: "sleeping" } };
+    });
+    const registry = AtomRegistry.make();
+    const list = issues.issueEnvironment.list({ environmentId: agent, input: listing });
+    const unmount = registry.mount(list);
+    await expect.poll(() => asked).toBe(1);
+    await Promise.resolve();
+    expect(execCalls).toEqual([]);
+    expect(AsyncResult.isInitial(registry.get(list))).toBe(true);
+    sandbox.userAction(agent);
+    await expect.poll(() => AsyncResult.isSuccess(registry.get(list))).toBe(true);
+    expect(execCalls.map((command) => command[0])).toEqual(["sh", "gh"]);
+    unmount();
+  });
+
+  it("is read when the user acts while its state is still being asked for", async () => {
+    const answer = Promise.withResolvers<void>();
+    let asked = 0;
+    const { issues, sandbox, execCalls } = setup(async () => {
+      asked += 1;
+      await answer.promise;
+      return { sandbox: { state: "sleeping" } };
+    });
+    const registry = AtomRegistry.make();
+    const list = issues.issueEnvironment.list({ environmentId: agent, input: listing });
+    const unmount = registry.mount(list);
+    await expect.poll(() => asked).toBe(1);
+    sandbox.userAction(agent);
+    answer.resolve();
+    await expect.poll(() => AsyncResult.isSuccess(registry.get(list))).toBe(true);
+    expect(execCalls.map((command) => command[0])).toEqual(["sh", "gh"]);
+    unmount();
+  });
+
+  it("is read when the user refreshes one of its issues", async () => {
+    let asked = 0;
+    const { issues, execCalls } = setup(async () => {
+      asked += 1;
+      return { sandbox: { state: "sleeping" } };
+    });
+    const registry = AtomRegistry.make();
+    const detail = issues.issueEnvironment.detail({ environmentId: agent, input: ref(github) });
+    const unmount = registry.mount(detail);
+    await expect.poll(() => asked).toBe(1);
+    await Promise.resolve();
+    expect(execCalls).toEqual([]);
+    registry.refresh(detail);
+    await expect.poll(() => execCalls.length).toBe(1);
+    expect(execCalls[0]?.slice(0, 2)).toEqual(["gh", "api"]);
+    unmount();
   });
 });
 

@@ -5,11 +5,12 @@ import {
   ProjectId,
   type IssueListResult,
 } from "@t3tools/contracts";
-import { act, createContext, type ReactNode } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
 const agent = EnvironmentId.make("agt_1");
+const harness = vi.hoisted(() => ({ userActions: [] as string[] }));
 const github = IssueTrackerKind.make("github");
 
 const answer: IssueListResult = {
@@ -86,9 +87,6 @@ vi.mock("../../native/NativeScrollViewMarker", () => ({ NativeScrollView: () => 
 vi.mock("../../native/native-layout-metrics", () => ({
   useNativeColumnLayoutMetrics: () => null,
 }));
-vi.mock("../../native/v5-workspace-context", () => ({
-  NativePrimaryColumnContext: createContext(null),
-}));
 vi.mock("../../state/entities", () => ({ useProjects: () => [] }));
 vi.mock("../../state/queries", () => ({ useDebouncedValue: (value: string) => value }));
 vi.mock("../../state/presentation", async () => {
@@ -106,7 +104,11 @@ vi.mock("../../state/issues", () => ({
     refresh: () => {},
   }),
 }));
-vi.mock("../../state/sandboxActivity", () => ({ useSandboxUserAction: () => {} }));
+vi.mock("../../state/sandboxActivity", () => ({
+  useSandboxUserAction: (environmentIds: ReadonlyArray<string>) => {
+    harness.userActions.push(environmentIds.join(" "));
+  },
+}));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => async () => null }));
 vi.mock("../../state/workspace", () => ({
   useWorkspaceState: () => ({
@@ -137,6 +139,7 @@ vi.mock("./IssueListRow", () => ({
   IssueListRow: (props: { item: { title: string } }) => <p>{props.item.title}</p>,
 }));
 
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { IssuesScreen } from "./IssuesScreen";
 
 it("lists the GitHub issues of an agent's repositories", () => {
@@ -146,5 +149,24 @@ it("lists the GitHub issues of an agent's repositories", () => {
   act(() => root.render(<IssuesScreen />));
   expect(container.textContent).toContain("Widgets crash on launch");
   expect(container.textContent).not.toContain("Issues unavailable");
+  act(() => root.unmount());
+});
+
+it("acts on the agents' sandboxes only while its pane is the shown one", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(document.createElement("div"));
+  const render = (active: boolean) =>
+    act(() =>
+      root.render(
+        <NativeWorkspaceTabActivityContext value={{ active, isActive: () => active }}>
+          <IssuesScreen />
+        </NativeWorkspaceTabActivityContext>,
+      ),
+    );
+  harness.userActions.length = 0;
+  render(false);
+  expect(harness.userActions.at(-1)).toBe("");
+  render(true);
+  expect(harness.userActions.at(-1)).toBe(agent);
   act(() => root.unmount());
 });
