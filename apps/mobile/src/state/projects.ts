@@ -14,7 +14,11 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { updateAgentProjects } from "../padcodeApi";
 import { agentDirectoryAtom, refreshAgents } from "./agents";
-import { agentSessionsAtom, agentSessionsErrorAtom } from "./paddockSessions";
+import {
+  agentSessionsAtom,
+  agentSessionsErrorAtom,
+  agentSessionsPagedAtom,
+} from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
 import { agentGitExec } from "./vcs";
 
@@ -54,7 +58,7 @@ const agentProjectsReadyAtom = Atom.family((environmentId: EnvironmentId | null)
   Atom.make(
     (get) =>
       environmentId === null ||
-      get(agentSessionsAtom(environmentId)) !== null ||
+      get(agentSessionsPagedAtom(environmentId)) ||
       get(agentSessionsErrorAtom(environmentId)) !== null,
   ).pipe(Atom.withLabel(`mobile-agent-projects-ready:${environmentId}`)),
 );

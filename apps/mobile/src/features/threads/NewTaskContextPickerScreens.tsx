@@ -72,18 +72,22 @@ function EnvironmentPickerRow(props: {
   const diagnosis = agent === null ? connectionDiagnosis.diagnosis : null;
   const { onReconnectEnvironment } = useRemoteConnections();
   const connection = presentation?.connection;
-  const sandboxState = agent?.agent.sandbox.state;
   const status =
-    agent !== null
-      ? sandboxState === "awake"
-        ? gt`Awake`
-        : sandboxState === "sleeping"
-          ? gt`Sleeping`
-          : gt`Sandbox lost`
-      : (diagnosis?.headline ??
+    agent === null
+      ? (diagnosis?.headline ??
         (connection
           ? environmentStatusText({ ...connection, error: null }, messages)
-          : gt`Offline`));
+          : gt`Offline`))
+      : agent.agent.sandbox.state === "lost"
+        ? gt`Sandbox lost`
+        : agent.connection === "connected"
+          ? gt`Awake`
+          : agent.connection === "offline"
+            ? gt`Sleeping`
+            : environmentStatusText(
+                { phase: agent.connection, error: null, traceId: null },
+                messages,
+              );
   return (
     <View className={cn("bg-grouped-card", !props.isLast && "border-b border-border-subtle")}>
       <View className="flex-row items-center">
@@ -105,7 +109,13 @@ function EnvironmentPickerRow(props: {
               {props.title}
             </Text>
             <View className="flex-row items-center gap-1.5">
-              <ConnectionStatusDot state={connection?.phase ?? "offline"} pulse={false} size={6} />
+              <ConnectionStatusDot
+                state={
+                  agent?.agent.sandbox.state === "lost" ? "error" : (connection?.phase ?? "offline")
+                }
+                pulse={false}
+                size={6}
+              />
               <Text className="shrink text-xs text-foreground-muted" numberOfLines={2}>
                 {status}
               </Text>
