@@ -122,16 +122,13 @@ export function clearedSessionRequest(
 }
 
 function checkoutMetadata(session: Pick<Session, "metadata">, key: "branch" | "worktreeOf") {
-  const value = session.metadata[key];
-  return typeof value === "string" && value.trim() !== "" ? { [key]: value } : {};
+  const value = metadataText(session, key);
+  return value === null ? {} : { [key]: value };
 }
 
 /** A session's project folder: the folder its worktree was made from, else its cwd. */
 export function paddockSessionFolder(session: Pick<Session, "cwd" | "metadata">): string {
-  const worktreeOf = session.metadata.worktreeOf;
-  return agentFolderPath(
-    typeof worktreeOf === "string" && worktreeOf.trim() !== "" ? worktreeOf : session.cwd,
-  );
+  return agentFolderPath(metadataText(session, "worktreeOf") ?? session.cwd);
 }
 
 /**
@@ -231,14 +228,11 @@ export function paddockLinkedPullRequestUrl(session: Pick<Session, "metadata">):
   readonly url: string;
   readonly linkedAt: string;
 } | null {
-  const url = session.metadata.prUrl;
-  const linkedAt = session.metadata.prLinkedAt;
-  return typeof url === "string" &&
-    url.trim() !== "" &&
-    typeof linkedAt === "string" &&
-    !Number.isNaN(Date.parse(linkedAt))
-    ? { url: url.trim(), linkedAt }
-    : null;
+  const url = metadataText(session, "prUrl");
+  const linkedAt = metadataText(session, "prLinkedAt");
+  return url === null || linkedAt === null || Number.isNaN(Date.parse(linkedAt))
+    ? null
+    : { url: url.trim(), linkedAt };
 }
 
 function paddockPullRequestLink(
@@ -271,7 +265,7 @@ export function paddockSendRefused(error: unknown): boolean {
   );
 }
 
-function metadataText(session: Session, key: string): string | null {
+function metadataText(session: Pick<Session, "metadata">, key: string): string | null {
   const value = session.metadata[key];
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }

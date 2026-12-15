@@ -14,7 +14,11 @@ import { vcsEnvironment } from "./vcs";
 
 interface NewTaskCheckout {
   readonly session: ReturnType<typeof newSessionCheckout>;
-  readonly createdWorktree: { readonly folder: string; readonly path: string } | null;
+  readonly createdWorktree: {
+    readonly folder: string;
+    readonly path: string;
+    readonly branch: string;
+  } | null;
 }
 
 export async function prepareNewTaskCheckout(
@@ -65,7 +69,7 @@ export async function prepareNewTaskCheckout(
   });
   return mapAtomCommandResult(created, ({ worktree }) => ({
     session: newSessionCheckout({ folder, worktreePath: worktree.path, branch: worktree.refName }),
-    createdWorktree: { folder, path: worktree.path },
+    createdWorktree: { folder, path: worktree.path, branch: worktree.refName },
   }));
 }
 
@@ -74,12 +78,12 @@ export async function discardNewTaskCheckout(
   checkout: NewTaskCheckout,
 ): Promise<void> {
   if (checkout.createdWorktree === null) return;
-  await runAtomCommand(appAtomRegistry, vcsEnvironment.removeWorktree, {
+  await runAtomCommand(appAtomRegistry, vcsEnvironment.discardSessionWorktree, {
     environmentId,
     input: {
       cwd: checkout.createdWorktree.folder,
       path: checkout.createdWorktree.path,
-      force: true,
+      branch: checkout.createdWorktree.branch,
     },
   });
 }

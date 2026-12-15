@@ -76,6 +76,7 @@ import {
   isModelSelectionUnavailable,
   resolveSelectableModelSelection,
 } from "../../lib/modelOptions";
+import { paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
 import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
 import {
   draftSessionConfig,
@@ -739,7 +740,7 @@ export function NewTaskDraftScreen(props: {
           },
         }),
     );
-    if (AsyncResult.isFailure(created)) {
+    if (AsyncResult.isFailure(created) && paddockSendRefused(squashAtomCommandFailure(created))) {
       await discardNewTaskCheckout(message.environmentId, checkout.value);
     }
     flow.setSubmitting(false);
