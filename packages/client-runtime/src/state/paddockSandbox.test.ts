@@ -1,5 +1,4 @@
 // @effect-diagnostics globalDate:off -- Tests move the wall clock past the sandbox state cache.
-import type { PaddockClient } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -9,23 +8,24 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   backgroundRead,
   createPaddockSandboxActivity,
+  type SandboxState,
   sandboxWakeFailure,
 } from "./paddockSandbox.ts";
 import { toGitError } from "./paddockVcs.ts";
 
 const agentId = EnvironmentId.make("agt_1");
 
-function fakeAgents(initial = "sleeping") {
-  const state = { value: initial, gets: 0 };
-  const client = {
-    agent: () => ({
-      get: async () => {
-        state.gets += 1;
-        return { sandbox: { state: state.value } };
-      },
-    }),
-  } as unknown as PaddockClient;
-  return { state, sandbox: createPaddockSandboxActivity(() => client) };
+function fakeAgents(initial = "sleeping", active: () => boolean = () => true) {
+  const state = { value: initial, gets: 0, fails: false };
+  const sandbox = createPaddockSandboxActivity({
+    readAgents: async () => {
+      state.gets += 1;
+      if (state.fails) throw new Error("network");
+      return [{ id: agentId, sandbox: { state: state.value as SandboxState } }];
+    },
+    isActive: active,
+  });
+  return { state, sandbox };
 }
 
 function countingRead(sandbox: ReturnType<typeof fakeAgents>["sandbox"], key = "read") {
@@ -105,6 +105,10 @@ describe("sandboxWakeFailure", () => {
   });
 });
 
+function forking(message = "agent is forking") {
+  return { status: 503, code: "unavailable", reason: "forking", message };
+}
+
 describe("createPaddockSandboxActivity", () => {
   it("treats only an awake sandbox as awake, and caches the answer for a few seconds", async () => {
     vi.useFakeTimers();
@@ -118,13 +122,34 @@ describe("createPaddockSandboxActivity", () => {
     expect(state.gets).toBe(2);
   });
 
-  it("lets reads run for one minute after a user action on the agent", async () => {
+  it("reads every agent's state in one request, one request at a time", async () => {
+    const other = EnvironmentId.make("agt_2");
+    let reads = 0;
+    const sandbox = createPaddockSandboxActivity({
+      readAgents: async () => {
+        reads += 1;
+        return [
+          { id: agentId, sandbox: { state: "awake" } },
+          { id: other, sandbox: { state: "sleeping" } },
+        ];
+      },
+    });
+    expect(await Promise.all([sandbox.isAwake(agentId), sandbox.isAwake(other)])).toEqual([
+      true,
+      false,
+    ]);
+    expect(reads).toBe(1);
+    expect(sandbox.status(other)).toEqual({ state: "asleep" });
+  });
+
+  it("lets reads run for one minute after a user action, then reads the states once", async () => {
     vi.useFakeTimers();
     const { state, sandbox } = fakeAgents();
     sandbox.userAction(agentId);
     expect(await sandbox.isAwake(agentId)).toBe(true);
     expect(state.gets).toBe(0);
-    vi.advanceTimersByTime(60_000);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(state.gets).toBe(1);
     expect(await sandbox.isAwake(agentId)).toBe(false);
     expect(state.gets).toBe(1);
   });
@@ -139,8 +164,31 @@ describe("createPaddockSandboxActivity", () => {
     stop();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(state.gets).toBe(1);
-    await vi.advanceTimersByTimeAsync(120_000);
+    await vi.advanceTimersByTimeAsync(300_000);
     expect(state.gets).toBe(1);
+  });
+
+  it("backs off after a failed read, and keeps the last report for the status", async () => {
+    vi.useFakeTimers();
+    const { state, sandbox } = fakeAgents("awake");
+    expect(await sandbox.isAwake(agentId)).toBe(true);
+    state.fails = true;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await sandbox.isAwake(agentId)).toBe(false);
+    expect(state.gets).toBe(2);
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+    expect(await sandbox.isAwake(agentId)).toBe(false);
+    expect(state.gets).toBe(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await sandbox.isAwake(agentId)).toBe(false);
+    expect(state.gets).toBe(3);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await sandbox.isAwake(agentId)).toBe(false);
+    expect(state.gets).toBe(3);
+    state.fails = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await sandbox.isAwake(agentId)).toBe(true);
+    expect(state.gets).toBe(4);
   });
 });
 
@@ -157,91 +205,88 @@ describe("status", () => {
     expect(state.gets).toBe(0);
   });
 
-  it("ignores a report older than the last one", () => {
-    const { sandbox } = fakeAgents();
-    sandbox.observe(agentId, "awake", 2_000);
-    sandbox.observe(agentId, "sleeping", 1_000);
+  it("orders reports by the time their request started", async () => {
+    const answers: Array<(state: SandboxState) => void> = [];
+    vi.useFakeTimers({ now: 10_000 });
+    const sandbox = createPaddockSandboxActivity({
+      readAgents: () =>
+        new Promise((resolve) =>
+          answers.push((state) => resolve([{ id: agentId, sandbox: { state } }])),
+        ),
+    });
+    const slow = sandbox.isAwake(agentId);
+    await vi.advanceTimersByTimeAsync(0);
+    sandbox.observe(agentId, "awake", 10_001);
+    answers[0]!("sleeping");
+    await slow;
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+    sandbox.observe(agentId, "sleeping", 0);
     expect(sandbox.status(agentId)).toEqual({ state: "awake" });
   });
 
   it("is the same object until it changes", () => {
     const { sandbox } = fakeAgents();
-    sandbox.reportFailure(agentId, wakeFailed());
+    sandbox.reportFailure(agentId, wakeFailed(), 1_000);
     const first = sandbox.status(agentId);
     expect(sandbox.status(agentId)).toBe(first);
-    sandbox.userAction(agentId);
+    sandbox.observe(agentId, "awake", 2_000);
     expect(sandbox.status(agentId)).not.toBe(first);
   });
 
-  it("is unknown again when asking for the state fails", async () => {
-    const client = {
-      agent: () => ({
-        get: async () => {
-          throw new Error("network");
-        },
-      }),
-    } as unknown as PaddockClient;
-    const sandbox = createPaddockSandboxActivity(() => client);
-    sandbox.observe(agentId, "awake", 0);
-    await expect(sandbox.isAwake(agentId)).rejects.toThrow("network");
-    expect(sandbox.status(agentId)).toEqual({ state: "unknown" });
-  });
-
-  it("is awake for the user's minute, then emits a change and asks again without waking", async () => {
+  it("does not show the user's minute as awake, and reads the states once it ends", async () => {
     vi.useFakeTimers();
     const { state, sandbox } = fakeAgents();
-    sandbox.observe(agentId, "sleeping");
-    const changes = vi.fn();
-    sandbox.subscribe(changes);
+    sandbox.observe(agentId, "lost");
     sandbox.userAction(agentId);
-    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
-    changes.mockClear();
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(changes).toHaveBeenCalled();
-    expect(state.gets).toBe(1);
-    expect(sandbox.status(agentId)).toEqual({ state: "asleep" });
+    expect(sandbox.status(agentId)).toEqual({ state: "lost" });
     state.value = "awake";
-    sandbox.userAction(agentId);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(state.gets).toBe(2);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(state.gets).toBe(0);
+    expect(sandbox.status(agentId)).toEqual({ state: "lost" });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(state.gets).toBe(1);
     expect(sandbox.status(agentId)).toEqual({ state: "awake" });
   });
 
-  it("asks again while watched once the last report is a minute old, only while active", async () => {
+  it("reads the states while a view shows one that is a minute old, only while active and out of the user's minute", async () => {
     vi.useFakeTimers();
     const active = { value: true };
-    const state = { value: "sleeping", gets: 0 };
-    const client = {
-      agent: () => ({
-        get: async () => {
-          state.gets += 1;
-          return { sandbox: { state: state.value } };
-        },
-      }),
-    } as unknown as PaddockClient;
-    const sandbox = createPaddockSandboxActivity(
-      () => client,
-      () => active.value,
-    );
+    const { state, sandbox } = fakeAgents("sleeping", () => active.value);
     sandbox.observe(agentId, "awake");
     const stop = sandbox.watchStatus(agentId);
+    const again = sandbox.watchStatus(agentId);
     await vi.advanceTimersByTimeAsync(45_000);
     expect(state.gets).toBe(0);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(state.gets).toBe(1);
     expect(sandbox.status(agentId)).toEqual({ state: "asleep" });
+
     active.value = false;
     await vi.advanceTimersByTimeAsync(120_000);
     expect(state.gets).toBe(1);
     active.value = true;
-    stop();
-    await vi.advanceTimersByTimeAsync(120_000);
+    sandbox.userAction(agentId);
+    await vi.advanceTimersByTimeAsync(45_000);
     expect(state.gets).toBe(1);
-  });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(state.gets).toBe(2);
 
-  it("shows a failed wake with its reason, drops the retry time once it passes, and clears on a wake", async () => {
+    stop();
+    stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(state.gets).toBe(3);
+    again();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(state.gets).toBe(3);
+  });
+});
+
+describe("wake failures", () => {
+  const FAILED_AT = Date.parse(RETRY_AT) - 30_000;
+
+  it("shows a failed wake with its reason and drops the retry time once it passes", async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(Date.parse(RETRY_AT) - 30_000);
+    vi.setSystemTime(FAILED_AT);
     const { sandbox } = fakeAgents();
     sandbox.reportFailure(agentId, wakeFailed("no capacity"));
     expect(sandbox.status(agentId)).toEqual({
@@ -253,15 +298,50 @@ describe("status", () => {
       state: "wakeFailed",
       failure: { reason: "wake_failed", message: "no capacity", retryAt: null },
     });
-    sandbox.observe(agentId, "awake");
-    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
   });
-});
 
-describe("wake failures", () => {
+  it("ends a failed wake on a newer awake or lost report, or a newer sleeping one after retryAt", () => {
+    const failedThen = (state: SandboxState, at: number) => {
+      const { sandbox } = fakeAgents();
+      sandbox.reportFailure(agentId, wakeFailed(), FAILED_AT);
+      sandbox.observe(agentId, state, at);
+      return sandbox.status(agentId).state;
+    };
+    expect(failedThen("awake", FAILED_AT + 1)).toBe("awake");
+    expect(failedThen("lost", FAILED_AT + 1)).toBe("lost");
+    expect(failedThen("sleeping", FAILED_AT + 1)).toBe("wakeFailed");
+    expect(failedThen("sleeping", Date.parse(RETRY_AT))).toBe("asleep");
+    expect(failedThen("awake", FAILED_AT - 1)).toBe("wakeFailed");
+  });
+
+  it("ends a fork only on a newer awake or lost report", () => {
+    const forkedThen = (state: SandboxState) => {
+      const { sandbox } = fakeAgents();
+      sandbox.reportFailure(agentId, forking(), FAILED_AT);
+      sandbox.observe(agentId, state, Date.parse(RETRY_AT) + 60_000);
+      return sandbox.status(agentId).state;
+    };
+    expect(forkedThen("sleeping")).toBe("wakeFailed");
+    expect(forkedThen("awake")).toBe("awake");
+    expect(forkedThen("lost")).toBe("lost");
+  });
+
+  it("orders failures by the time their request started", () => {
+    const { sandbox } = fakeAgents();
+    sandbox.observe(agentId, "awake", FAILED_AT + 10);
+    sandbox.reportFailure(agentId, wakeFailed(), FAILED_AT);
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+    sandbox.reportFailure(agentId, wakeFailed("later"), FAILED_AT + 20);
+    sandbox.reportFailure(agentId, wakeFailed("earlier"), FAILED_AT + 15);
+    expect(sandbox.status(agentId)).toMatchObject({
+      state: "wakeFailed",
+      failure: { message: "later" },
+    });
+  });
+
   it("ends the user's window so background reads never wake the sandbox, and rechecks at retryAt", async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(Date.parse(RETRY_AT) - 30_000);
+    vi.setSystemTime(FAILED_AT);
     const { state, sandbox } = fakeAgents();
     const woken = vi.fn();
     const changes = vi.fn();
@@ -272,36 +352,23 @@ describe("wake failures", () => {
 
     expect(sandbox.reportFailure(agentId, new Error("boom"))).toBe(false);
     expect(sandbox.reportFailure(agentId, wakeFailed())).toBe(true);
-    expect(sandbox.status(agentId)).toEqual({
-      state: "wakeFailed",
-      failure: {
-        reason: "wake_failed",
-        message: "the sandbox did not wake",
-        retryAt: Date.parse(RETRY_AT),
-      },
-    });
     expect(changes).toHaveBeenCalled();
     expect(await sandbox.isAwake(agentId)).toBe(false);
     expect(state.gets).toBe(0);
 
-    vi.advanceTimersByTime(30_000);
+    state.value = "awake";
+    await vi.advanceTimersByTimeAsync(30_000);
     expect(woken).toHaveBeenCalledTimes(1);
-    expect(sandbox.status(agentId).state).toBe("wakeFailed");
-    expect(await sandbox.isAwake(agentId)).toBe(false);
+    expect(await sandbox.isAwake(agentId)).toBe(true);
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
   });
 
-  it("clears the failure when the user acts again or the sandbox is seen awake", async () => {
-    vi.useFakeTimers();
-    const { state, sandbox } = fakeAgents();
+  it("keeps showing a failed wake through a user action, which still lets reads run", async () => {
+    const { sandbox } = fakeAgents();
     sandbox.reportFailure(agentId, wakeFailed());
     sandbox.userAction(agentId);
-    expect(sandbox.status(agentId).state).not.toBe("wakeFailed");
-
-    sandbox.reportFailure(agentId, wakeFailed());
-    state.value = "awake";
-    vi.advanceTimersByTime(5_000);
+    expect(sandbox.status(agentId).state).toBe("wakeFailed");
     expect(await sandbox.isAwake(agentId)).toBe(true);
-    expect(sandbox.status(agentId).state).not.toBe("wakeFailed");
   });
 });
 
@@ -412,11 +479,8 @@ describe("backgroundRead", () => {
     expect(AsyncResult.isInitial(registry.get(atom))).toBe(true);
     expect(sandbox.status(agentId)).toEqual({ state: "asleep" });
 
-    const changes = vi.fn();
-    sandbox.subscribe(changes);
     sandbox.userAction(agentId);
-    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
-    expect(changes).toHaveBeenCalled();
+    expect(sandbox.status(agentId)).toEqual({ state: "asleep" });
     await expect.poll(() => reads.count).toBe(1);
     unmount();
   });
@@ -450,16 +514,13 @@ describe("backgroundRead", () => {
   it("reads when the user acts while the sandbox state is still being asked for", async () => {
     const answer = Promise.withResolvers<void>();
     let gets = 0;
-    const client = {
-      agent: () => ({
-        get: async () => {
-          gets += 1;
-          await answer.promise;
-          return { sandbox: { state: "sleeping" } };
-        },
-      }),
-    } as unknown as PaddockClient;
-    const sandbox = createPaddockSandboxActivity(() => client);
+    const sandbox = createPaddockSandboxActivity({
+      readAgents: async () => {
+        gets += 1;
+        await answer.promise;
+        return [{ id: agentId, sandbox: { state: "sleeping" } }];
+      },
+    });
     const { atom, reads } = countingRead(sandbox, "pending-check");
     const registry = AtomRegistry.make();
     const unmount = registry.mount(atom);
@@ -471,46 +532,40 @@ describe("backgroundRead", () => {
     unmount();
   });
 
-  function flakyAgents(state: { ready: boolean; fails: boolean; value: string }) {
+  function flakyAgents(state: { fails: boolean; value: SandboxState }) {
     const asked = { count: 0 };
-    const client = {
-      agent: () => ({
-        get: async () => {
-          if (state.fails) throw new Error("network");
-          return { sandbox: { state: state.value } };
-        },
-      }),
-    } as unknown as PaddockClient;
-    const sandbox = createPaddockSandboxActivity(() => {
-      asked.count += 1;
-      if (!state.ready) throw new Error("The Paddock client is not ready before sign-in.");
-      return client;
+    const sandbox = createPaddockSandboxActivity({
+      readAgents: async () => {
+        asked.count += 1;
+        if (state.fails) throw new Error("network");
+        return [{ id: agentId, sandbox: { state: state.value } }];
+      },
     });
     return { asked, sandbox };
   }
 
-  it("never reads while the sandbox state cannot be read, and reads once the sandbox is seen awake", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    const state = { ready: false, fails: false, value: "awake" };
+  it("never reads while the sandbox states cannot be read, and reads once the sandbox is seen awake", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const state = { fails: true, value: "awake" as SandboxState };
     const { asked, sandbox } = flakyAgents(state);
     const { atom, reads } = countingRead(sandbox);
     const registry = AtomRegistry.make();
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(asked.count).toBe(1));
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(asked.count).toBe(2);
     expect(reads.count).toBe(0);
     expect(AsyncResult.isInitial(registry.get(atom))).toBe(true);
 
-    state.ready = true;
-    await vi.advanceTimersByTimeAsync(10_000);
+    state.fails = false;
+    await vi.advanceTimersByTimeAsync(60_000);
     await vi.waitFor(() => expect(reads.count).toBe(1));
     unmount();
   });
 
-  it("never reads when asking for the state fails, also after the sandbox was seen awake", async () => {
+  it("never reads when the states cannot be read, also after the sandbox was seen awake", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-    const state = { ready: true, fails: false, value: "awake" };
+    const state = { fails: false, value: "awake" as SandboxState };
     const { sandbox } = flakyAgents(state);
     const first = countingRead(sandbox, "first");
     const registry = AtomRegistry.make();
@@ -521,16 +576,16 @@ describe("backgroundRead", () => {
     vi.setSystemTime(Date.now() + 6_000);
     const second = countingRead(sandbox, "second");
     const unmountSecond = registry.mount(second.atom);
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(second.reads.count).toBe(0);
 
     state.fails = false;
     state.value = "sleeping";
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(second.reads.count).toBe(0);
 
     state.value = "awake";
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(120_000);
     await vi.waitFor(() => expect(second.reads.count).toBe(1));
     unmountFirst();
     unmountSecond();

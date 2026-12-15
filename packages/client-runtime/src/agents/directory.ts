@@ -117,7 +117,7 @@ export function createAgentDirectory<E>(input: {
         ).map((entry) => [entry.environmentId, entry] as const),
       );
       const next = AsyncResult.map(agents, (agents) => {
-        const entries = agents.map((agent): AgentEntry => {
+        const entries = agents.map(({ sandbox: _sandbox, ...agent }): AgentEntry => {
           const environmentId = EnvironmentId.make(agent.id);
           const entry: AgentEntry = {
             environmentId,
@@ -203,19 +203,29 @@ export function createAgentDirectory<E>(input: {
     }).pipe(Atom.withLabel(`${input.label}:sandbox-watch:${environmentId}`)),
   );
 
-  /** A listed agent's sandbox status, kept fresh while it is shown; null for anything else. */
-  const agentSandboxStatusAtom = Atom.family((environmentId: EnvironmentId | null) =>
+  const sandboxStatusAtom = Atom.family((environmentId: EnvironmentId | null) =>
     Atom.make((get): AgentSandboxStatus | null => {
       if (environmentId === null || !get(agentListAtom).entries.has(environmentId)) return null;
       get(sandboxChangesAtom);
-      get(sandboxWatchAtom(environmentId));
       return input.sandbox.status(environmentId);
     }).pipe(Atom.withLabel(`${input.label}:sandbox-status:${environmentId}`)),
   );
 
+  /**
+   * A listed agent's sandbox status for a view that shows it, which keeps every state fresh while
+   * it is mounted; null for anything else.
+   */
+  const agentSandboxStatusAtom = Atom.family((environmentId: EnvironmentId | null) =>
+    Atom.make((get): AgentSandboxStatus | null => {
+      if (environmentId !== null) get(sandboxWatchAtom(environmentId));
+      return get(sandboxStatusAtom(environmentId));
+    }).pipe(Atom.withLabel(`${input.label}:shown-sandbox-status:${environmentId}`)),
+  );
+
+  /** The T3 phase of a listed agent: it reads the status without keeping it fresh. */
   const agentConnectionPhaseAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get): EnvironmentConnectionPhase | undefined => {
-      const status = get(agentSandboxStatusAtom(environmentId));
+      const status = get(sandboxStatusAtom(environmentId));
       return status === null ? undefined : agentConnectionPhase(status);
     }).pipe(Atom.withLabel(`${input.label}:connection:${environmentId}`)),
   );

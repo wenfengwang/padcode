@@ -1,4 +1,3 @@
-import type { PaddockClient } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -20,23 +19,21 @@ function agent(
 }
 
 function fakeSandbox() {
-  const gets: Array<string> = [];
-  const client = {
-    agent: (id: string) => ({
-      get: async () => {
-        gets.push(id);
-        return { sandbox: { state: "sleeping" } };
-      },
-    }),
-  } as unknown as PaddockClient;
-  return { gets, sandbox: createPaddockSandboxActivity(() => client) };
+  const reads = { count: 0 };
+  const sandbox = createPaddockSandboxActivity({
+    readAgents: async () => {
+      reads.count += 1;
+      return [];
+    },
+  });
+  return { reads, sandbox };
 }
 
 function harness(
   fetchAgents: () => Promise<ReadonlyArray<ListedAgent>>,
   userIdAtom?: Atom.Atom<string | null | undefined>,
 ) {
-  const { gets, sandbox } = fakeSandbox();
+  const { reads, sandbox } = fakeSandbox();
   const directory = createAgentDirectory({
     fetchAgents,
     toError: (cause) => String(cause),
@@ -45,7 +42,7 @@ function harness(
     ...(userIdAtom === undefined ? {} : { userIdAtom }),
   });
   const registry = AtomRegistry.make();
-  return { directory, registry, sandbox, gets };
+  return { directory, registry, sandbox, reads };
 }
 
 afterEach(() => {
@@ -102,11 +99,14 @@ describe("agent directory", () => {
     expect(status("agt_3")).toEqual({ state: "lost" });
     expect(status("agt_4")).toBeNull();
     expect(h.registry.get(h.directory.agentSandboxStatusAtom(null))).toBeNull();
-    expect(h.gets).toEqual([]);
+    expect(h.reads.count).toBe(0);
 
     const before = AsyncResult.getOrThrow(h.registry.get(h.directory.agentDirectoryAtom));
     const phase = h.directory.agentConnectionPhaseAtom(EnvironmentId.make("agt_2"));
     expect(h.registry.get(phase)).toBe("connected");
+    expect(h.registry.get(h.directory.agentConnectionPhaseAtom(EnvironmentId.make("agt_3")))).toBe(
+      "offline",
+    );
     h.sandbox.reportFailure(EnvironmentId.make("agt_2"), {
       status: 503,
       reason: "wake_failed",
@@ -116,6 +116,46 @@ describe("agent directory", () => {
     expect(status("agt_2")).toMatchObject({ state: "wakeFailed" });
     expect(h.registry.get(phase)).toBe("error");
     expect(AsyncResult.getOrThrow(h.registry.get(h.directory.agentDirectoryAtom))).toBe(before);
+    stop();
+  });
+
+  it("never reads the states for phases, and at most once a minute while views show them", async () => {
+    vi.useFakeTimers();
+    const ids = Array.from({ length: 8 }, (_, index) => EnvironmentId.make(`agt_${index}`));
+    let listings = 0;
+    const h = harness(async () => {
+      listings += 1;
+      return ids.map((id) => agent(id));
+    });
+    const stops = [h.registry.mount(h.directory.agentDirectoryAtom)];
+    await vi.advanceTimersByTimeAsync(0);
+    for (const id of ids) stops.push(h.registry.mount(h.directory.agentConnectionPhaseAtom(id)));
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(h.reads.count).toBe(0);
+
+    for (const id of ids) stops.push(h.registry.mount(h.directory.agentSandboxStatusAtom(id)));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.reads.count).toBe(1);
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(h.reads.count).toBeLessThanOrEqual(5);
+    expect(listings).toBe(1);
+    for (const stop of stops) stop();
+  });
+
+  it("reports each agent's state as of the time its read started", async () => {
+    vi.useFakeTimers();
+    const answer = Promise.withResolvers<ReadonlyArray<ListedAgent>>();
+    const h = harness(() => answer.promise);
+    const stop = h.registry.mount(h.directory.agentDirectoryAtom);
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.sandbox.observe(EnvironmentId.make("agt_1"), "lost");
+    answer.resolve([agent("agt_1", {}, "awake")]);
+    await vi.waitFor(() =>
+      expect(AsyncResult.isSuccess(h.registry.get(h.directory.agentDirectoryAtom))).toBe(true),
+    );
+    expect(h.registry.get(h.directory.agentSandboxStatusAtom(EnvironmentId.make("agt_1")))).toEqual(
+      { state: "lost" },
+    );
     stop();
   });
 

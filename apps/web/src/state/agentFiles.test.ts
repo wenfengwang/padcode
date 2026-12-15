@@ -17,6 +17,9 @@ vi.mock("./paddockClient", () => ({
 vi.mock("../padcodeApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../padcodeApi")>()),
   execInAgent: (_agentId: string, request: unknown) => fake.run(request),
+  fetchAgents: async () => [
+    { id: "agt_files_test", metadata: {}, grants: [], sandbox: { state: "awake" } },
+  ],
 }));
 vi.mock("./agents", async () => {
   const reactivity = await import("effect/reactivity");

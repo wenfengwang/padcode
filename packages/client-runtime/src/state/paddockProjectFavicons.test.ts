@@ -41,7 +41,9 @@ const client = {
 
 function setup(stored: ReadonlyArray<ProjectFaviconEntry> = []) {
   const registry = AtomRegistry.make();
-  const sandbox = createPaddockSandboxActivity(() => client);
+  const sandbox = createPaddockSandboxActivity({
+    readAgents: async () => [{ ...(await client.agent(agentId).get()), id: agentId }],
+  });
   const resourceUrls = createPaddockResourceUrls({
     paddock: () => client,
     gate: sandbox,

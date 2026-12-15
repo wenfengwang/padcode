@@ -130,7 +130,7 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { ChangeBreakdownGrid } from "./pullRequest/ChangeBreakdownGrid";
 import { useOpenLink } from "~/browser/useOpenLink";
-import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
+import { agentSandboxNotice } from "@t3tools/client-runtime/agents/sandbox-status";
 import { agentSandboxStatusAtom } from "~/state/agents";
 
 /** The folder a Git actions control acts on: a thread's own folder or a tracked repository. */
@@ -1007,12 +1007,9 @@ function CheckoutGitActionsControl({
   const { data: gitStatus, error: gitStatusError } = gitStatusQuery;
   const sandboxStatus = useAtomValue(agentSandboxStatusAtom(activeEnvironmentId));
   const sandboxLabel =
-    sandboxStatus === null ||
-    sandboxStatus.state === "awake" ||
-    sandboxStatus.state === "unknown" ||
-    (sandboxStatus.state !== "wakeFailed" && gitStatus !== null)
+    sandboxStatus?.state !== "wakeFailed" && gitStatus !== null
       ? null
-      : agentSandboxLabel(sandboxStatus, m);
+      : agentSandboxNotice(sandboxStatus, m);
   const sourceControlPresentation = getSourceControlPresentation(gitStatus?.sourceControlProvider);
   const changeRequestTerminology = sourceControlPresentation.terminology;
   const SourceControlIcon = sourceControlPresentation.Icon;

@@ -7,6 +7,12 @@ import { ChatMarkdownAssetImage, markdownImageCopy } from "./ChatMarkdownMedia";
 
 // Every read of the image file from the sandbox is one load of its Blob URL.
 const assetQuery = vi.hoisted(() => ({ mints: 0 }));
+// The sandbox tracker reads every agent's state from the agent list.
+vi.mock(import("~/padcodeApi"), async (original) => ({
+  ...(await original()),
+  fetchAgents: async () =>
+    [{ id: "environment-1", metadata: {}, grants: [], sandbox: { state: "awake" } }] as never,
+}));
 vi.mock(import("~/state/paddockClient"), async (original) => {
   const gif = Uint8Array.from(
     atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"),

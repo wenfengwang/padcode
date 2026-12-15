@@ -4,6 +4,7 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
 import { agentServerConfig } from "../agents/capabilities.ts";
+import { agentConnectionPhase } from "../agents/sandboxStatus.ts";
 import type { AgentEntry } from "../agents/directory.ts";
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
@@ -260,6 +261,10 @@ describe("agent presentations", () => {
         environmentId: AGENT,
         label: "box",
       });
+      expect(h.registry.get(h.connectedEnvironmentIdsAtom)).toContain(AGENT);
+      h.registry.set(h.phases, new Map([[AGENT, agentConnectionPhase({ state: "lost" })]]));
+      expect(h.registry.get(h.connectedEnvironmentIdsAtom)).not.toContain(AGENT);
+      h.registry.set(h.phases, new Map([[AGENT, agentConnectionPhase({ state: "asleep" })]]));
       expect(h.registry.get(h.connectedEnvironmentIdsAtom)).toContain(AGENT);
       expect(h.registry.get(h.machineByIdAtom).get(AGENT)).toBe("cloud");
       expect(

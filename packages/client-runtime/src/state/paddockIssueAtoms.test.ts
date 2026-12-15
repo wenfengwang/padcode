@@ -1,4 +1,4 @@
-import type { ExecRequest, ExecResult, PaddockClient } from "@paddockai/client";
+import type { ExecRequest, ExecResult } from "@paddockai/client";
 import {
   EnvironmentId,
   IssueTrackerKind,
@@ -123,9 +123,13 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
     setState: command("setState"),
     react: command("react"),
   } as unknown as IssueTrackerAtoms;
-  const client = { agent: () => ({ get: sandboxState }) } as unknown as PaddockClient;
   const listedState = sandboxState === awake ? "awake" : "sleeping";
-  const sandbox = createPaddockSandboxActivity(() => client);
+  const sandbox = createPaddockSandboxActivity({
+    readAgents: async () => {
+      const answer = (await sandboxState()) as { sandbox: { state: "awake" | "sleeping" } };
+      return [agent, otherAgent].map((id) => ({ ...answer, id }));
+    },
+  });
   const listed = {
     agents: [
       { id: "agt_1", metadata: {}, grants: [], sandbox: { state: listedState } },

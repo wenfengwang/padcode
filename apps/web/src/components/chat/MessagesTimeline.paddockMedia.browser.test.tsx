@@ -58,6 +58,15 @@ function readerOf(log: Array<{ sessionId: string; messageId: string; name: strin
   });
 }
 
+// The sandbox tracker reads every agent's state from the agent list.
+vi.mock(import("~/padcodeApi"), async (original) => ({
+  ...(await original()),
+  fetchAgents: async () =>
+    [
+      { id: "agt_media", metadata: {}, grants: [], sandbox: { state: "awake" } },
+      { id: "agt_asleep", metadata: {}, grants: [], sandbox: { state: "sleeping" } },
+    ] as never,
+}));
 vi.mock(import("~/state/paddockClient"), async (original) => ({
   ...(await original()),
   readPaddockClient: () =>

@@ -2465,9 +2465,9 @@
     " a échoué : ",
     ["error"]
   ],
-  "00f15881481a736f": "Awake",
-  "841b636f251131b3": "Sleeping",
-  "94a286d343a84460": "Sandbox lost",
+  "00f15881481a736f": "Actif",
+  "841b636f251131b3": "En veille",
+  "94a286d343a84460": "Sandbox perdue",
   "4a9aafccd5a90045": "Statut inconnu",
   "0b2fa5101f3a84e9": "Duplication en cours",
   "5e7b5e0a1d021209": "Échec du réveil",

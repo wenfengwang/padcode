@@ -25,6 +25,7 @@ type Clone = AddFolder & { readonly remoteUrl: string };
 const scopes = vi.hoisted(() => ({
   isBrowsePending: false,
   hasRemote: false,
+  sandboxStatuses: new Map<string, unknown>(),
   browse: vi.fn().mockResolvedValue({ _tag: "Success", value: { entries: [] } }),
   moveWorkspace: vi.fn().mockResolvedValue({ _tag: "Success" }),
   openDraft: vi.fn<(projectRef?: ReturnType<typeof scopeProjectRef>) => Promise<void>>(),
@@ -37,6 +38,7 @@ const scopes = vi.hoisted(() => ({
 }));
 const setup = (isBrowsePending = false) => {
   scopes.hasRemote = false;
+  scopes.sandboxStatuses = new Map();
   scopes.browse.mockClear();
   scopes.moveWorkspace.mockClear();
   scopes.openDraft.mockReset().mockResolvedValue(undefined);
@@ -72,7 +74,7 @@ vi.mock("@effect/atom-react", async (original) => ({
             ...(scopes.hasRemote ? [agent("remote", "Build machine")] : []),
           ])
         : atom === agentSandboxStatusesAtom
-          ? new Map()
+          ? scopes.sandboxStatuses
           : [],
 }));
 vi.mock("../hooks/useTheme", () => ({
@@ -216,6 +218,20 @@ it("browses and updates the project on the thread's remote machine", async () =>
     },
   });
   expect(scopes.addProject).not.toHaveBeenCalled();
+});
+
+it("names each machine's sandbox status in the add-workspace machine list", async () => {
+  setup();
+  scopes.hasRemote = true;
+  scopes.sandboxStatuses = new Map([
+    ["local", { state: "awake" }],
+    ["remote", { state: "lost" }],
+  ]);
+  await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+  await act(() => openCommandPalette({ open: "add-project" }));
+  await expect.element(page.getByText("Build machine", { exact: true })).toBeInTheDocument();
+  await expect.element(page.getByText("Sandbox lost", { exact: true })).toBeInTheDocument();
+  await expect.element(page.getByText("Awake", { exact: true })).toBeInTheDocument();
 });
 
 async function chooseAgent(source = "Local folder") {

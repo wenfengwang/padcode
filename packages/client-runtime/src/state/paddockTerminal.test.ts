@@ -223,7 +223,7 @@ describe("createPaddockTerminalAtoms", () => {
     unmount();
   });
 
-  it("names a failed wake with its retry time and reports it to the sandbox activity", async () => {
+  it("names a failed wake by the sandbox status it reports to the sandbox activity", async () => {
     const wake = new PaddockError({
       status: 503,
       code: "unavailable",
@@ -239,6 +239,10 @@ describe("createPaddockTerminalAtoms", () => {
         reported.push(cause);
         return true;
       },
+      status: () => ({
+        state: "wakeFailed",
+        failure: { reason: "wake_failed", message: "sandbox did not start", retryAt: null },
+      }),
     } as unknown as PaddockSandboxActivity;
     const atoms = createPaddockTerminalAtoms(() => fake.client, sandbox);
     const result = await runAtomCommand(

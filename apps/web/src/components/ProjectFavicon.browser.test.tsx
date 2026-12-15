@@ -224,7 +224,13 @@ it("shows the icon found in an agent's sandbox, and the monogram while the sandb
     }),
   } as unknown as PaddockClient;
   const icons = (registry: AtomRegistry.AtomRegistry) => {
-    const sandbox = createPaddockSandboxActivity(() => client);
+    const sandbox = createPaddockSandboxActivity({
+      readAgents: async () =>
+        ["agt_site", "agt_asleep"].map((id) => ({
+          id,
+          sandbox: { state: sandboxState.value as "awake" | "sleeping" | "lost" },
+        })),
+    });
     return createPaddockProjectFavicons({
       exec: () => async (request) => {
         looked.push(request.cwd ?? undefined);
