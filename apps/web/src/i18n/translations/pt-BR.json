@@ -15593,6 +15593,7 @@
   "6b841ed86e53896b": "Driver",
   "2ae162803828606a": "Status",
   "c2beebce85252a36": "Nome de exibição",
+  "502e1de56ce98af5": "Rótulo da instância",
   "9cd256a649ccf009": "Acesso ao uso",
   "8b47a54db7cec7b7": ["Acesso ao uso de ", ["provider"]],
   "35ec87449559ba42": "Configuração",
@@ -15621,8 +15622,7 @@
     },
     ", que não está disponível nesta build. A configuração dela é preservada."
   ],
-  "cabc978c9c77acee": "Favoritos, modelos ocultos e a ordem são salvos na sua conta.",
-  "1abc93dae93af054": "Os modelos personalizados são salvos no ambiente selecionado.",
+  "8e2b9ed46b08e39d": "Favoritos, modelos ocultos e a ordem são salvos na sua conta. Os modelos personalizados são salvos no ambiente selecionado.",
   "7a011c17a2c1423b": "Modo rápido",
   "5d6fbee1bb17357c": "Sem raciocínio",
   "b04661ee57be5a4b": "Informe o slug de um modelo.",

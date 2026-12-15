@@ -16861,6 +16861,7 @@
   "6b841ed86e53896b": "Sterownik",
   "2ae162803828606a": "Status",
   "c2beebce85252a36": "Nazwa wyświetlana",
+  "502e1de56ce98af5": "Etykieta instancji",
   "9cd256a649ccf009": "Dostęp do użycia",
   "8b47a54db7cec7b7": ["Dostęp do użycia dla ", ["provider"]],
   "35ec87449559ba42": "Konfiguracja",
@@ -16889,8 +16890,7 @@
     },
     ", który nie jest dostępny w tym wydaniu. Jego konfiguracja zostaje zachowana."
   ],
-  "cabc978c9c77acee": "Ulubione, ukryte modele i kolejność są zapisywane na Twoim koncie.",
-  "1abc93dae93af054": "Modele niestandardowe są zapisywane na wybranym środowisku.",
+  "8e2b9ed46b08e39d": "Ulubione, ukryte modele i kolejność są zapisywane na Twoim koncie. Modele niestandardowe są zapisywane na wybranym środowisku.",
   "7a011c17a2c1423b": "Tryb szybki",
   "5d6fbee1bb17357c": "Bez rozumowania",
   "b04661ee57be5a4b": "Wpisz slug modelu.",

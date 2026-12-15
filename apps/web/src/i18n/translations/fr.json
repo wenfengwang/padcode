@@ -15636,6 +15636,7 @@
   "6b841ed86e53896b": "Pilote",
   "2ae162803828606a": "Statut",
   "c2beebce85252a36": "Nom affiché",
+  "502e1de56ce98af5": "Libellé de l’instance",
   "9cd256a649ccf009": "Accès à l'utilisation",
   "8b47a54db7cec7b7": ["Accès à l'utilisation pour ", ["provider"]],
   "35ec87449559ba42": "Configuration",
@@ -15664,8 +15665,7 @@
     },
     ", qui n’est pas disponible dans cette version. Sa configuration est conservée."
   ],
-  "cabc978c9c77acee": "Les favoris, les modèles masqués et l’ordre sont enregistrés dans votre compte.",
-  "1abc93dae93af054": "Les modèles personnalisés sont enregistrés dans l’environnement sélectionné.",
+  "8e2b9ed46b08e39d": "Les favoris, les modèles masqués et l’ordre sont enregistrés dans votre compte. Les modèles personnalisés sont enregistrés dans l’environnement sélectionné.",
   "7a011c17a2c1423b": "Mode rapide",
   "5d6fbee1bb17357c": "Sans raisonnement",
   "b04661ee57be5a4b": "Saisissez un slug de modèle.",

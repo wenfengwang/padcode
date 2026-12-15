@@ -15485,6 +15485,7 @@
   "6b841ed86e53896b": "Drivrutin",
   "2ae162803828606a": "Status",
   "c2beebce85252a36": "Visningsnamn",
+  "502e1de56ce98af5": "Instansetikett",
   "9cd256a649ccf009": "Användningsåtkomst",
   "8b47a54db7cec7b7": ["Användningsåtkomst för ", ["provider"]],
   "35ec87449559ba42": "Konfiguration",
@@ -15513,8 +15514,7 @@
     },
     ", som inte finns i den här versionen. Dess konfiguration bevaras."
   ],
-  "cabc978c9c77acee": "Favoriter, dolda modeller och ordning sparas på ditt konto.",
-  "1abc93dae93af054": "Anpassade modeller sparas i den valda miljön.",
+  "8e2b9ed46b08e39d": "Favoriter, dolda modeller och ordning sparas i ditt konto. Anpassade modeller sparas i den valda miljön.",
   "7a011c17a2c1423b": "Snabbläge",
   "5d6fbee1bb17357c": "Inget resonerande",
   "b04661ee57be5a4b": "Ange en modell-slug.",
