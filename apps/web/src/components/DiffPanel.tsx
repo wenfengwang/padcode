@@ -34,7 +34,7 @@ import {
   openDiffFilePrimaryAction,
   resolveDiffPathForWorkspace,
 } from "../diffFileActions";
-import { toolCallDiff } from "../lib/toolCallDiff";
+import { toolCallDiff } from "@t3tools/client-runtime/tool-call-diff";
 import {
   branchChangesStatusRevision,
   revisionedQuery,
@@ -76,7 +76,10 @@ import { LIVE_REFRESH_MIN_INTERVAL_MS, useLiveRefresh } from "../hooks/useLiveRe
 import { useProject, useQuietThreadProjection } from "../state/entities";
 import { usePaddockThread, usePaddockTurnChanges } from "../state/paddockThread";
 import { paddockChildFileChangeAtom } from "../state/paddockChildThreadAtoms";
-import { paddockFileChangeKey } from "@t3tools/client-runtime/paddock-turn-changes";
+import {
+  paddockFileChangeKey,
+  paddockTurnPatch,
+} from "@t3tools/client-runtime/paddock-turn-changes";
 import { useClientSettings, updateClientSettings } from "../hooks/useSettings";
 import { formatRelativeTimeLabel, formatShortTimestamp } from "../timestampFormat";
 import { DiffFilePathCopyButton } from "./DiffFilePathCopyButton";
@@ -142,23 +145,6 @@ const AUTOMATIC_BASE_REF = "__automatic_base_ref__";
 const ALL_REPOSITORIES = "__all_repositories__";
 const THREAD_FOLDER = "__thread_folder__";
 const NO_GIT_REPOSITORIES: ReturnType<typeof threadChangedRepositories> = Object.freeze([]);
-function joinTurnPatches(
-  previews: ReadonlyArray<{ readonly fileName: string; readonly patch: string | undefined }>,
-): string {
-  const byFile = new Map<string, string[]>();
-  for (const { fileName, patch } of previews) {
-    if (!patch?.trim()) continue;
-    const parts = byFile.get(fileName);
-    const firstHunk = patch.indexOf("\n@@");
-    const singleFile = (patch.match(/^\+\+\+ /gm) ?? []).length <= 1;
-    if (parts === undefined) byFile.set(fileName, [patch.trimEnd()]);
-    else parts.push((singleFile && firstHunk >= 0 ? patch.slice(firstHunk + 1) : patch).trimEnd());
-  }
-  return byFile.size === 0
-    ? ""
-    : `${[...byFile.values()].map((parts) => parts.join("\n")).join("\n")}\n`;
-}
-
 const NO_TURN_DIFF_SECTIONS: ReadonlyArray<TurnDiffSection> = [];
 const DIFF_FILE_TREE_STORAGE_KEY = "t3code.diffFileTreeOpen";
 
@@ -592,19 +578,9 @@ export default function DiffPanel({
     toolCallSelection && toolCallItem?.type === "file_change"
       ? toolCallDiff(toolCallItem, activeCwd, messages)
       : null;
-  const turnPreviews = selectedTurn
-    ? (turnChanges.fileChanges.get(selectedTurn.runId) ?? []).map((change) => ({
-        fileName: change.fileName,
-        ...toolCallDiff(
-          change.changes?.[0]?.operation === "add" && change.oldStr === undefined
-            ? { ...change, oldStr: "" }
-            : change,
-          activeCwd,
-          messages,
-        ),
-      }))
-    : [];
-  const turnPatch = selectedTurn ? joinTurnPatches(turnPreviews) : undefined;
+  const turnDiff = selectedTurn
+    ? paddockTurnPatch(turnChanges.fileChanges.get(selectedTurn.runId) ?? [], activeCwd)
+    : undefined;
   const repositorySections = NO_TURN_DIFF_SECTIONS;
   const repositoryFilter =
     diffSelection.kind === "turn" ? (diffSelection.repository ?? null) : null;
@@ -614,14 +590,12 @@ export default function DiffPanel({
   const selectedPatch = toolCallSelection
     ? toolCallPreview?.patch
     : selectedTurn
-      ? turnPatch
+      ? turnDiff?.patch
       : gitDiff;
   const isSelectedPatchTruncated =
     toolCallPreview?.truncated === true ||
     (isGitSelection && selectedGitSource?.truncated === true) ||
-    (!toolCallSelection &&
-      selectedTurn !== undefined &&
-      turnPreviews.some((turnPreview) => turnPreview.truncated));
+    (!toolCallSelection && turnDiff?.truncated === true);
   const isLoadingSelectedPatch =
     !toolCallSelection &&
     selectedTurn === undefined &&

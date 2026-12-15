@@ -26,6 +26,7 @@ import {
 } from "@t3tools/client-runtime/paddock-timeline";
 import {
   paddockTurnChanges,
+  paddockTurnChangesKey,
   type PaddockTurnChanges,
 } from "@t3tools/client-runtime/paddock-turn-changes";
 import {
@@ -117,10 +118,7 @@ export function usePaddockTurnChanges(): PaddockTurnChanges {
 
 function useTurnChanges(timeline: PaddockThreadTimeline, runningRunId: RunId | null) {
   const next = paddockTurnChanges(timeline.visibleTurnItems, runningRunId);
-  const key = JSON.stringify([
-    next.summaries,
-    [...next.items].map(([itemKey, change]) => [itemKey, change.updatedAt, change.status]),
-  ]);
+  const key = paddockTurnChangesKey(next);
   const [stable, setStable] = useState({ key, value: next });
   if (stable.key === key) return stable.value;
   setStable({ key, value: next });

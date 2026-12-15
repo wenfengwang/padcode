@@ -1,4 +1,7 @@
-import { useAtomRefresh } from "@effect/atom-react";
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { SessionScope } from "@paddockai/react";
+import { parsePaddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
+import type { PaddockTurnChanges } from "@t3tools/client-runtime/paddock-turn-changes";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -32,6 +35,8 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetPane } from "../../components/ui/SheetPane";
 import { useAgentAccess } from "../../state/agentFiles";
 import { agentEnvironmentsAtom } from "../../state/agents";
+import { usePaddockThreadTimeline, usePaddockTurnChanges } from "../../state/paddockThread";
+import { agentEnvironmentIdsAtom } from "../../state/paddockSessions";
 import { useSandboxUserAction } from "../../state/sandboxActivity";
 import { useThreadDraftForThread } from "../../state/use-thread-composer-state";
 import { EnvironmentConnectionNotice } from "../connection/EnvironmentConnectionNotice";
@@ -408,6 +413,34 @@ type ReviewSheetProps = StaticScreenProps<{
 }>;
 
 export function ReviewSheet(props: ReviewSheetProps) {
+  const { environmentId, threadId } = props.route.params;
+  const agentIds = useAtomValue(agentEnvironmentIdsAtom);
+  if (!agentIds.has(environmentId)) return <ReviewSheetContent {...props} paddockTurns={null} />;
+  const child = parsePaddockChildThreadId(threadId);
+  return (
+    <SessionScope key={threadId} sessionId={child?.sessionId ?? threadId}>
+      <PaddockReviewSheet {...props} childThreadId={child?.threadId} />
+    </SessionScope>
+  );
+}
+
+function PaddockReviewSheet(
+  props: ReviewSheetProps & { readonly childThreadId: string | undefined },
+) {
+  const { childThreadId, ...sheet } = props;
+  const timeline = usePaddockThreadTimeline(childThreadId);
+  const turnChanges = usePaddockTurnChanges(timeline, childThreadId);
+  return (
+    <>
+      {timeline.sources}
+      <ReviewSheetContent {...sheet} paddockTurns={turnChanges} />
+    </>
+  );
+}
+
+function ReviewSheetContent(
+  props: ReviewSheetProps & { readonly paddockTurns: PaddockTurnChanges | null },
+) {
   const gt = useGT();
   const reduceMotion = useReduceMotionEnabled();
   const { nativeReviewDiffStyle } = useAppearanceCodeSurface();
@@ -439,6 +472,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
     environmentId,
     threadId,
     reviewCache,
+    paddockTurns: props.paddockTurns,
   });
   useReviewDiffPrewarming({
     threadKey: reviewCache.threadKey,

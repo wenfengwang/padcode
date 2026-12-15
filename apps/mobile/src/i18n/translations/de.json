@@ -2452,6 +2452,8 @@
   "bbb06b41a032f146": "Laufende Subagenten",
   "62d0b7045746d0a3": "Zeit und Status",
   "064952735a6b1186": "Abstand",
+  "4bb4b32106c1f2a9": "Aufgezeichneter Inhalt vorher",
+  "3c508acf751e65ff": "Aufgezeichneter Inhalt nachher",
   "df4fdf30955a7955": "Wird komprimiert, bevor der Cache abläuft…",
   "01072a167f10eb08": "Wird komprimiert…",
   "cd7b04b6cf312a8e": "Vor Ablauf des Caches automatisch komprimiert",

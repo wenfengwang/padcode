@@ -1041,9 +1041,6 @@ importers:
       culori:
         specifier: ^4.0.2
         version: 4.0.2
-      diff:
-        specifier: 9.0.0
-        version: 9.0.0
       dompurify:
         specifier: ^3.4.17
         version: 3.4.17
@@ -1379,6 +1376,9 @@ importers:
       '@zip.js/zip.js':
         specifier: 2.25.0
         version: 2.25.0(patch_hash=cb3596293f7a8a6cfe3fade1ab0be9aa33accc3e96e14c1fc8e17bcd333fdb36)
+      diff:
+        specifier: 9.0.0
+        version: 9.0.0
       effect:
         specifier: 4.2.0
         version: 4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)
