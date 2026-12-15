@@ -1905,7 +1905,9 @@ export default function ChatView(props: ChatViewProps) {
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const activeThreadWorktreePath = activeThread?.worktreePath ?? null;
   const activeWorkspaceRoot = activeThreadWorktreePath ?? activeProjectCwd ?? undefined;
-  const filesAvailable = sessionCwd !== null;
+  const filesCwd =
+    sessionCwd ?? (routeKind === "draft" ? (fallbackDraftProject?.workspaceRoot ?? null) : null);
+  const filesAvailable = filesCwd !== null;
   const activeTerminalLaunchContext =
     terminalUiLaunchContext?.threadId === activeThreadId ? terminalUiLaunchContext : null;
   const liveIsGitRepo = gitStatusQuery.data?.isRepo;
@@ -3367,10 +3369,10 @@ export default function ChatView(props: ChatViewProps) {
       files={{
         projectId: activeProject?.id,
         projectName:
-          sessionCwd === null
+          filesCwd === null
             ? null
-            : (sessionCwd.split("/").findLast((segment) => segment !== "") ?? sessionCwd),
-        workspaceRoot: sessionCwd ?? undefined,
+            : (filesCwd.split("/").findLast((segment) => segment !== "") ?? filesCwd),
+        workspaceRoot: filesCwd ?? undefined,
         pendingSurfaceIds: pendingFileSurfaceIds,
         onOpenFile: openFileSurfaceStable,
         onPendingChange: handleFilePendingChangeStable,
