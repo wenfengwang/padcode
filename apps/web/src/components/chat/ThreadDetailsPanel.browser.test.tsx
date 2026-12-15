@@ -17,6 +17,8 @@ import { page } from "vite-plus/test/browser";
 const SCRATCH_ROOT = "/home/user/.t3/scratch";
 
 const state = vi.hoisted(() => ({
+  isAgent: false,
+  canOperateAgent: false,
   workspaceRoot: "",
   folder: "",
   pullRequests: [] as unknown[],
@@ -133,6 +135,22 @@ vi.mock(import("~/state/session"), async (importOriginal) => {
     },
   };
 });
+vi.mock(import("~/state/agents"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    isAgentAtom: (() => Atom.make(state.isAgent)) as never,
+    agentAccessAtom: (() =>
+      Atom.make({
+        canReadFiles: false,
+        canWriteFiles: false,
+        canOperateThreads: state.canOperateAgent,
+        canUseTerminal: false,
+        isPending: false,
+        error: null,
+      })) as never,
+  };
+});
 // Neither folder is a repository by default, which is what the server reports for both.
 vi.mock(import("~/state/vcs"), async (importOriginal) => {
   const actual = await importOriginal();
@@ -203,7 +221,10 @@ function setup(input: {
   hasServerThread?: boolean;
   repo?: { currentBranch: string; refs: readonly VcsRef[] };
   draftId?: DraftId;
+  agent?: { canOperate: boolean };
 }) {
+  state.isAgent = input.agent !== undefined;
+  state.canOperateAgent = input.agent?.canOperate ?? false;
   state.configLoaded = input.configLoaded ?? true;
   state.workspaceRoot = input.workspaceRoot;
   state.folder = input.folder;
@@ -413,6 +434,23 @@ it("lists the t3.json actions on disk when the actions menu opens again after th
   await chooser.click();
   await expect.element(page.getByRole("menuitem", { name: /Dev 4200/ })).toBeVisible();
 });
+
+it.each([true, false])(
+  "lets an agent thread add workspace actions when the user operates the agent: %s",
+  async (canOperate) => {
+    t3File.disk = "";
+    t3File.cached = "";
+    using fixture = setup({
+      workspaceRoot: "/home/user/workspace",
+      folder: "/home/user/workspace",
+      agent: { canOperate },
+    });
+    await using _screen = await render(<Panel fixture={fixture} withScripts />);
+    const add = page.getByRole("button", { name: "Add workspace script" });
+    if (canOperate) await expect.element(add).toBeEnabled();
+    else await expect.element(add).toBeDisabled();
+  },
+);
 
 it("updates the draft base branch instead of checking out a previous worktree when forceNewWorktree is set", async () => {
   const worktreePath = "/work/repo/.t3/worktrees/prev";

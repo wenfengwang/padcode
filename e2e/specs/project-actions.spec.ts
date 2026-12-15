@@ -33,7 +33,7 @@ async function seedAgent(page: Page): Promise<string> {
 }
 
 interface SavedSettings {
-  readonly workspaces: Record<string, { scripts?: { name: string }[] }>;
+  readonly workspaces: Record<string, { scripts?: { id: string; name: string }[] }>;
   readonly keybindings: { key: string; command: string }[];
 }
 
@@ -98,15 +98,17 @@ test("adds an action to an agent workspace, keeps it after a reload, and runs it
   await dialog.getByRole("button", { name: "Save action" }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
 
-  await expect
-    .poll(async () => {
-      const saved = await readSettings(page);
-      return {
-        scripts: saved.workspaces[recordKey]?.scripts?.map((script) => script.name),
-        shortcut: saved.keybindings.find((rule) => rule.key === "mod+alt+shift+h")?.command,
-      };
-    })
-    .toEqual({ scripts: [name], shortcut: expect.stringMatching(/^script\..+\.run$/) });
+  const actions = async () => {
+    const saved = await readSettings(page);
+    const scripts = saved.workspaces[recordKey]?.scripts ?? [];
+    return {
+      scripts: scripts.map((script) => script.name),
+      shortcuts: saved.keybindings
+        .filter((rule) => rule.key === "mod+alt+shift+h")
+        .map((rule) => scripts.find((script) => rule.command === `script.${script.id}.run`)?.name),
+    };
+  };
+  await expect.poll(actions).toEqual({ scripts: [name], shortcuts: [name] });
 
   await page.reload();
   await expect(settings.getByText(name, { exact: true })).toBeVisible({ timeout: 120_000 });
@@ -121,4 +123,23 @@ test("adds an action to an agent workspace, keeps it after a reload, and runs it
     .poll(async () => await readFile(request, agentId, output), { timeout: 120_000 })
     .toBe("H07-42");
   await page.screenshot({ path: NodePath.join(shots, "02-ran.png") });
+
+  await page.getByRole("button", { name: "Script actions" }).click();
+  await page.getByRole("menuitem", { name: new RegExp(name) }).hover();
+  await page.getByRole("button", { name: `Edit ${name}` }).click();
+  const editor = page.getByRole("dialog", { name: "Edit Action" });
+  await editor.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete action" }).click();
+  await expect.poll(actions).toEqual({ scripts: [], shortcuts: [] });
+
+  const added = `Added ${NodeCrypto.randomBytes(3).toString("hex")}`;
+  await page.getByRole("button", { name: "Add workspace script" }).click();
+  const creator = page.getByRole("dialog", { name: "Add Action" });
+  await creator.getByRole("textbox", { name: "Name" }).fill(added);
+  await creator.getByRole("textbox", { name: "Command" }).fill("true");
+  await creator.getByRole("button", { name: "Save action" }).click();
+  await expect(page.getByRole("button", { name: `Run ${added}` })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect.poll(actions).toEqual({ scripts: [added], shortcuts: [] });
 });

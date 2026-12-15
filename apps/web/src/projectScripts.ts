@@ -139,6 +139,17 @@ export type WorkspaceScriptChange =
     }
   | { readonly type: "delete"; readonly scriptId: string };
 
+/** An action that claims neither the worktree-creation role nor the settle roles. */
+export function withoutScriptRoles<I extends ProjectScriptInput>(input: I): I {
+  return {
+    ...input,
+    runOnWorktreeCreate: false,
+    waitForSetup: false,
+    runOnSettle: false,
+    stopOnSettle: false,
+  };
+}
+
 /** A workspace's actions after one change; null when the action to edit is gone. */
 export function nextWorkspaceScripts(
   current: ReadonlyArray<ProjectScript>,

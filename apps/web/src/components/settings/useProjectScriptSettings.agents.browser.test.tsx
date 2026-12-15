@@ -54,7 +54,7 @@ vi.mock(import("~/padcodeApi"), async (original) => ({
 
 import { AppAtomRegistryProvider, appAtomRegistry } from "~/rpc/atomRegistry";
 import { agentDirectoryAtom, fetchAgentToken } from "~/state/agents";
-import { __resetUserSettingsForTests, __setUserSettingsForTests } from "~/state/userSettings";
+import { __setUserSettingsForTests, clearUserSettings } from "~/state/userSettings";
 import type { NewProjectScriptInput } from "../projectScriptEditor";
 import { useProjectScriptSettings } from "./useProjectScriptSettings";
 
@@ -92,6 +92,7 @@ function Probe(props: { onResult: (settings: ProjectScriptSettings) => void }) {
 describe("useProjectScriptSettings on an agent workspace", () => {
   it("adds and removes an action in the workspace record, with its shortcut", async () => {
     paddock.saves.length = 0;
+    clearUserSettings();
     __setUserSettingsForTests({});
     await fetchAgentToken({ agentIds: [paddock.agent.id] } as never);
     let settings: ProjectScriptSettings | undefined;
@@ -131,6 +132,6 @@ describe("useProjectScriptSettings on an agent workspace", () => {
       { workspaces: { [RECORD_KEY]: { scripts: null } } },
       { settings: { keybindings: [] } },
     ]);
-    __resetUserSettingsForTests();
+    clearUserSettings();
   });
 });

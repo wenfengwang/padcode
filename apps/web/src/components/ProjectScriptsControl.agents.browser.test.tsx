@@ -58,8 +58,8 @@ import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
 import { fetchAgentToken } from "~/state/agents";
 import { environmentProjects } from "~/state/projects";
 import {
-  __resetUserSettingsForTests,
   __setUserSettingsForTests,
+  clearUserSettings,
   updateUserWorkspaces,
 } from "~/state/userSettings";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
@@ -92,6 +92,7 @@ function AgentWorkspaceActions() {
 }
 
 async function renderActions(settings: SettingsPatch, workspaces: WorkspacesPatch = {}) {
+  clearUserSettings();
   __setUserSettingsForTests(settings);
   await updateUserWorkspaces(workspaces);
   paddock.saves.length = 0;
@@ -104,7 +105,7 @@ async function renderActions(settings: SettingsPatch, workspaces: WorkspacesPatc
   return {
     async [Symbol.asyncDispose]() {
       await screen[Symbol.asyncDispose]();
-      __resetUserSettingsForTests();
+      clearUserSettings();
     },
   };
 }
@@ -179,6 +180,71 @@ describe("actions on an agent workspace", () => {
         { workspaces: { [RECORD_KEY]: { scripts: null } } },
         { settings: { keybindings: [] } },
       ]);
+  });
+
+  it("keeps an action from taking the id and shortcut of one in a workspace no longer listed", async () => {
+    const hidden = `agt_hidden:${WORKSPACE}`;
+    await using _screen = await renderActions(
+      { keybindings: [{ key: "mod+shift+t", command: "script.test.run" }] },
+      {
+        [hidden]: {
+          scripts: [
+            {
+              id: "test",
+              name: "Test",
+              command: "vp test",
+              icon: "test",
+              runOnWorktreeCreate: false,
+            },
+          ],
+        },
+      },
+    );
+    await page.getByRole("button", { name: "Add action" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Test");
+    await dialog.getByRole("textbox", { name: "Command" }).fill("vp test --watch");
+    await dialog.getByLabelText("Keybinding").click();
+    await userEvent.keyboard(`{${mod}>}{Shift>}y{/Shift}{/${mod}}`);
+    await dialog.getByRole("button", { name: "Save action" }).click();
+
+    await expect
+      .poll(() => paddock.saves)
+      .toEqual([
+        {
+          workspaces: {
+            [RECORD_KEY]: { scripts: [expect.objectContaining({ id: "test-2" })] },
+          },
+        },
+        {
+          settings: {
+            keybindings: [
+              { key: "mod+shift+t", command: "script.test.run" },
+              { key: "mod+shift+y", command: "script.test-2.run" },
+            ],
+          },
+        },
+      ]);
+  });
+
+  it("offers no worktree or settle roles, which nothing runs for an agent", async () => {
+    await using _screen = await renderActions({});
+    await page.getByRole("button", { name: "Add action" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect
+      .element(
+        dialog.getByText(
+          "Agent workspaces don't run actions on worktree creation or when a thread settles.",
+        ),
+      )
+      .toBeVisible();
+    for (const name of [
+      "Run automatically on worktree creation",
+      "Run in the thread's worktree when the thread settles",
+      "Stop this action when the thread settles",
+    ]) {
+      await expect.element(dialog.getByRole("switch", { name })).toBeDisabled();
+    }
   });
 
   it("keeps actions closed to a user who cannot operate the agent", async () => {

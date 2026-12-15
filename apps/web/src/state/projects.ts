@@ -23,7 +23,7 @@ import { readPaddockClient } from "./paddockClient";
 import { updateUserWorkspaces, userWorkspaceRecordsAtom } from "./userSettings";
 import { agentGitExec } from "./vcs";
 
-const userWorkspacesAtom = Atom.make((get) =>
+export const userWorkspacesAtom = Atom.make((get) =>
   decodeAgentWorkspaces(get(userWorkspaceRecordsAtom)),
 ).pipe(Atom.withLabel("web-user-workspaces"));
 

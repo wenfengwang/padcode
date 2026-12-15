@@ -10,6 +10,7 @@ import {
   nextScriptKeybindings,
   nextWorkspaceScripts,
   primaryProjectScript,
+  withoutScriptRoles,
   projectScriptIdsInEnvironment,
   releaseClaimedRoles,
 } from "./projectScripts";
@@ -176,6 +177,26 @@ describe("workspace script changes", () => {
     expect(
       nextWorkspaceScripts([lint], { type: "save", scriptId: "test", input, creating: false }),
     ).toBeNull();
+  });
+
+  it("saves an action without roles, leaving the roles other actions hold", () => {
+    const saved = nextWorkspaceScripts([lint], {
+      type: "save",
+      scriptId: "test",
+      input: withoutScriptRoles({
+        ...input,
+        runOnWorktreeCreate: true,
+        waitForSetup: true,
+        runOnSettle: true,
+        stopOnSettle: true,
+      }),
+      creating: true,
+    });
+    expect(saved).toEqual([
+      lint,
+      { id: "test", name: "Test", command: "vp test", icon: "test", runOnWorktreeCreate: false },
+    ]);
+    expect(primaryProjectScript(saved!)?.id).toBe("test");
   });
 
   const custom: ReadonlyArray<KeybindingRule> = [

@@ -36,7 +36,7 @@ import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { useProjects } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useAgentWorkspaceScripts } from "../../state/workspaceScripts";
+import { agentScriptIds, useAgentWorkspaceScripts } from "../../state/workspaceScripts";
 import type { NewProjectScriptInput } from "../projectScriptEditor";
 import { m } from "../../i18n/messages";
 import { toastManager } from "../ui/toast";
@@ -238,6 +238,7 @@ export function useProjectScriptSettings(targets: readonly ProjectScriptTarget[]
     retryingCreation = false,
   ) {
     const existingIds = [
+      ...agentScriptIds(),
       ...projects.flatMap((project) => project.scripts.map((script) => script.id)),
       ...targets.flatMap(({ settings, project }) =>
         [

@@ -84,11 +84,13 @@ export const userWorkspaceRecordsAtom = Atom.make((get) => get(store.settingsAto
   Atom.withLabel("web-user-workspace-records"),
 );
 
+const userKeybindingRulesAtom = Atom.make((get) => get(store.settingsAtom).keybindings).pipe(
+  Atom.withLabel("web-user-keybinding-rules"),
+);
+
 export const userKeybindingsAtom = Atom.make((get) =>
   mergeWithDefaultKeybindings(
-    compileResolvedKeybindingsConfig(
-      get(store.settingsAtom).keybindings as ReadonlyArray<KeybindingRule>,
-    ),
+    compileResolvedKeybindingsConfig(get(userKeybindingRulesAtom) as ReadonlyArray<KeybindingRule>),
   ),
 ).pipe(Atom.withLabel("web-user-keybindings"));
 
