@@ -116,6 +116,8 @@ const makeFakes = Effect.gen(function* () {
   const sessions = new Map<string, Record<string, unknown>>();
   const paddockRequests: Array<string> = [];
   const building = new Map<string, number>();
+  const failing = new Map<string, number>();
+  const refused = new Set<string>();
 
   const apnsServer = (environment: "sandbox" | "production") => {
     const server = NodeHttp2.createServer();
@@ -169,7 +171,22 @@ const makeFakes = Effect.gen(function* () {
     NodeHttp.createServer((req, res) => {
       paddockRequests.push(req.url ?? "");
       const parts = (req.url ?? "").split("?")[0]?.split("/").filter(Boolean) ?? [];
-      const session = sessions.get(parts[2] ?? "");
+      const sessionId = parts[2] ?? "";
+      const session = sessions.get(sessionId);
+      if (session !== undefined && req.method === "POST" && parts[3] === "messages") {
+        return refused.has(sessionId)
+          ? send(res, 422, {
+              error: { code: "invalid", message: "refused", reason: "bad_message", details: {} },
+            })
+          : send(res, 200, {});
+      }
+      if (session !== undefined && parts.length === 3) return send(res, 200, session);
+      if ((failing.get(sessionId) ?? 0) > 0) {
+        failing.set(sessionId, (failing.get(sessionId) ?? 0) - 1);
+        return send(res, 500, {
+          error: { code: "internal", message: "view failed", reason: null, details: {} },
+        });
+      }
       if (session === undefined || parts[3] !== "view") {
         return send(res, 404, {
           error: { code: "not_found", message: "no such session", reason: null, details: {} },
@@ -203,6 +220,8 @@ const makeFakes = Effect.gen(function* () {
     sessions,
     paddockRequests,
     building,
+    failing,
+    refused,
   };
 });
 
@@ -211,6 +230,19 @@ class Fakes extends Context.Service<Fakes, Effect.Success<typeof makeFakes>>()(
 ) {}
 
 const layerFakes = Layer.effect(Fakes)(makeFakes);
+
+const layerCredentials = Layer.effect(Credentials.PaddockCredentials)(
+  Effect.map(Fakes, (fakes) =>
+    Credentials.PaddockCredentials.of({
+      forUser: (userId) =>
+        Effect.succeed({
+          baseUrl: fakes.urls.paddock,
+          projectId: `prj_${userId}`,
+          credential: () => Promise.resolve("pdk_sk_test"),
+        }),
+    }),
+  ),
+);
 
 const layerEndpoints = Layer.effect(PushSenders.PushEndpoints)(
   Effect.map(Fakes, (fakes) => ({
@@ -232,8 +264,8 @@ const layerApp = Layer.mergeAll(
   layerCleanup,
 ).pipe(
   Layer.provideMerge(layerEndpoints),
+  Layer.provideMerge(layerCredentials),
   Layer.provideMerge(layerFakes),
-  Layer.provide(Credentials.layer),
   Layer.provideMerge(Db.layer),
   Layer.provideMerge(ApiConfig.layer),
   Layer.provide(
@@ -472,6 +504,37 @@ const deviceIds = (userId: string) =>
     `;
     return rows.map((row) => row.device_id);
   });
+
+const CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz";
+
+const queueFollowUp = (userId: string, sessionId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const messageId = `msg_${Array.from(NodeCrypto.randomBytes(26), (byte) => CROCKFORD[byte % 32]).join("")}`;
+    yield* sql`
+      INSERT INTO queue_sessions (user_id, session_id, handled_seq, checked_at)
+      VALUES (${userId}, ${sessionId}, 1, now())
+      ON CONFLICT DO NOTHING
+    `;
+    yield* sql`
+      INSERT INTO queued_messages (message_id, user_id, session_id, position, text, metadata)
+      VALUES (${messageId}, ${userId}, ${sessionId}, 1, 'next', '{}')
+    `;
+    return messageId;
+  });
+
+const holdQueue = (sessionId: string) =>
+  Effect.flatMap(
+    SqlClient.SqlClient,
+    (sql) => sql`UPDATE queue_sessions SET held = true WHERE session_id = ${sessionId}`,
+  );
+
+const deferredTurn = (sessionId: string) =>
+  Effect.flatMap(SqlClient.SqlClient, (sql) =>
+    sql<{ readonly deferred_turn: string | null }>`
+      SELECT deferred_turn FROM queue_sessions WHERE session_id = ${sessionId}
+    `.pipe(Effect.map(([row]) => row?.deferred_turn ?? null)),
+  );
 
 describe("push", () => {
   it.layer(layerApp, { excludeTestServices: true })((it) => {
@@ -954,16 +1017,12 @@ describe("push", () => {
           fakes.apnsRequests
             .filter((r) => r.token === token)
             .map((r) => [r.body.body.kind, r.body.aps.alert.body]);
-        yield* sql`
-          INSERT INTO queue_sessions (user_id, session_id) VALUES (${userId}, ${session.sessionId})
-        `;
-        yield* sql`
-          INSERT INTO queued_messages (message_id, user_id, session_id, position, text, metadata)
-          VALUES (${`msg_${session.sessionId}`}, ${userId}, ${session.sessionId}, 1, 'next', '{}')
-        `;
+        yield* queueFollowUp(userId, session.sessionId);
 
         yield* handle(yield* turnEnded(session, "completed"), userId);
+        assert.strictEqual(yield* deferredTurn(session.sessionId), session.turnId);
         yield* handle(yield* turnEnded(session, "failed", 0, "harness_failed"), userId);
+        assert.isNull(yield* deferredTurn(session.sessionId));
         assert.deepStrictEqual(bodies(), [["turn.failed", "Failed: Agent failed"]]);
 
         yield* sql`
@@ -990,48 +1049,116 @@ describe("push", () => {
       }),
     );
 
-    it.effect("pushes a held-back finished turn once when its follow-up is refused and held", () =>
+    it.effect(
+      "a held queue releases the held-back finished turn once, retrying a failed view",
+      () =>
+        Effect.gen(function* () {
+          const fakes = yield* Fakes;
+          const sql = yield* SqlClient.SqlClient;
+          const { userId, headers } = yield* signUp;
+          const token = apnsToken();
+          yield* registerIos(headers, token);
+          const session = yield* startSession("Queued", "Last reply");
+          const bodies = () =>
+            fakes.apnsRequests
+              .filter((r) => r.token === token)
+              .map((r) => [r.body.body.kind, r.body.aps.alert.body]);
+          yield* queueFollowUp(userId, session.sessionId);
+          yield* handle(yield* turnEnded(session, "completed"), userId);
+          yield* Push.releaseHeldCompletions;
+          assert.deepStrictEqual(bodies(), []);
+
+          yield* holdQueue(session.sessionId);
+          fakes.failing.set(session.sessionId, 100);
+          yield* Push.releaseHeldCompletions;
+          fakes.failing.delete(session.sessionId);
+          yield* Push.releaseHeldCompletions;
+          assert.deepStrictEqual(bodies(), []);
+          assert.strictEqual(yield* deferredTurn(session.sessionId), session.turnId);
+
+          yield* sql`
+          UPDATE queue_sessions SET deferred_retry_at = now() - interval '1 second'
+          WHERE session_id = ${session.sessionId}
+        `;
+          yield* Push.releaseHeldCompletions;
+          yield* Push.releaseHeldCompletions;
+          assert.deepStrictEqual(bodies(), [["turn.completed", "Last reply"]]);
+          assert.isNull(yield* deferredTurn(session.sessionId));
+        }),
+    );
+
+    it.effect("a hold from the dispatcher or from send now releases the held-back turn", () =>
       Effect.gen(function* () {
         const fakes = yield* Fakes;
-        const sql = yield* SqlClient.SqlClient;
         const { userId, headers } = yield* signUp;
         const token = apnsToken();
         yield* registerIos(headers, token);
-        const session = yield* startSession("Queued", "Last reply");
         const { paddock } = yield* contextFor(userId);
-        const holds = yield* Queue.QueueHolds.pipe(Effect.provide(Push.layerQueueHolds));
-        const bodies = () =>
+        const dispatched = yield* startSession("Dispatched", "First reply");
+        const sentNow = yield* startSession("Sent now", "Second reply");
+        yield* queueFollowUp(userId, dispatched.sessionId);
+        const messageId = yield* queueFollowUp(userId, sentNow.sessionId);
+        yield* handle(yield* turnEnded(dispatched, "completed"), userId);
+        yield* handle(yield* turnEnded(sentNow, "completed"), userId);
+        fakes.refused.add(dispatched.sessionId);
+        fakes.refused.add(sentNow.sessionId);
+
+        assert.strictEqual(yield* Queue.dispatch(paddock, userId, dispatched.sessionId), "held");
+        assert.strictEqual(
+          yield* Queue.sendNow(paddock, userId, sentNow.sessionId, messageId),
+          "held",
+        );
+        yield* Push.releaseHeldCompletions;
+        assert.deepStrictEqual(
           fakes.apnsRequests
             .filter((r) => r.token === token)
-            .map((r) => [r.body.body.kind, r.body.aps.alert.body]);
-        const queued = (messageId: string, createdAt: string) => sql`
-          INSERT INTO queued_messages
-            (message_id, user_id, session_id, position, text, metadata, created_at)
-          VALUES (${messageId}, ${userId}, ${session.sessionId}, 1, 'next', '{}',
-            ${createdAt}::timestamptz)
-        `;
-        const hold = (held: boolean) => sql`
-          UPDATE queue_sessions SET held = ${held} WHERE session_id = ${session.sessionId}
-        `;
-        yield* sql`
-          INSERT INTO queue_sessions (user_id, session_id) VALUES (${userId}, ${session.sessionId})
-        `;
+            .map((r) => [r.body.aps.alert.title, r.body.aps.alert.body])
+            .sort(),
+          [
+            ["Dispatched", "First reply"],
+            ["Sent now", "Second reply"],
+          ],
+        );
+      }),
+    );
 
-        yield* queued(`late_${session.sessionId}`, "2026-12-09T00:00:02.000Z");
-        yield* hold(true);
-        yield* holds.held(paddock, userId, session.sessionId);
-        assert.deepStrictEqual(bodies(), []);
+    it.effect("pushes a turn once when its event and the held queue release race", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const session = yield* startSession("Raced", "Once");
+        yield* queueFollowUp(userId, session.sessionId);
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        yield* holdQueue(session.sessionId);
+        const event = yield* turnEnded(session, "completed");
+        yield* Effect.all(
+          [handle(event, userId), handle(event, userId), Push.releaseHeldCompletions],
+          { concurrency: "unbounded", discard: true },
+        );
+        assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 1);
+      }),
+    );
 
-        yield* sql`DELETE FROM queued_messages WHERE session_id = ${session.sessionId}`;
-        yield* hold(false);
-        yield* queued(`early_${session.sessionId}`, "2026-12-09T00:00:00.500Z");
+    it.effect("never pushes a held-back turn once a newer turn has ended", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const session = yield* startSession("Stale", "Old reply");
+        const snapshot = fakes.sessions.get(session.sessionId)! as Record<string, any>;
+        yield* queueFollowUp(userId, session.sessionId);
         yield* handle(yield* turnEnded(session, "completed"), userId);
-        assert.deepStrictEqual(bodies(), []);
-        yield* hold(true);
-        yield* holds.held(paddock, userId, session.sessionId);
-        yield* holds.held(paddock, userId, session.sessionId);
-        yield* handle(yield* turnEnded(session, "completed"), userId);
-        assert.deepStrictEqual(bodies(), [["turn.completed", "Last reply"]]);
+        snapshot.summary = {
+          ...snapshot.summary,
+          lastTurn: { ...snapshot.summary.lastTurn, id: `${session.turnId}_newer` },
+        };
+        yield* holdQueue(session.sessionId);
+        yield* Push.releaseHeldCompletions;
+        assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 0);
+        assert.isNull(yield* deferredTurn(session.sessionId));
       }),
     );
 
@@ -1081,6 +1208,10 @@ describe("push", () => {
         assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 1);
 
         yield* handle(yield* turnEnded({ ...session, turnId: "trn_older" }, "completed"), userId);
+        yield* handle(
+          yield* turnEnded({ ...session, turnId: "trn_older" }, "failed", 0, "harness_failed"),
+          userId,
+        );
         const bodies = fakes.apnsRequests
           .filter((r) => r.token === token)
           .map((r) => r.body.aps.alert.body);

@@ -23,6 +23,7 @@ import Migration014 from "./migrations/014_StreamRetries.ts";
 import Migration015 from "./migrations/015_UserMessageTimes.ts";
 import Migration016 from "./migrations/016_AgentSessionWatches.ts";
 import Migration017 from "./migrations/017_AutoSettle.ts";
+import Migration018 from "./migrations/018_DeferredCompletions.ts";
 
 const migrations = Migrator.fromRecord({
   "001_Baseline": Migration001,
@@ -42,6 +43,7 @@ const migrations = Migrator.fromRecord({
   "015_UserMessageTimes": Migration015,
   "016_AgentSessionWatches": Migration016,
   "017_AutoSettle": Migration017,
+  "018_DeferredCompletions": Migration018,
 });
 
 export const MIGRATIONS_TABLE = "padcode_api_migrations";
