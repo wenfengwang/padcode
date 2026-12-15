@@ -10838,6 +10838,7 @@
   ],
   "31c8f30f37ec949b": "Oddelegowano z powiązanego środowiska. Połącz się z nim, aby otworzyć wątek nadrzędny.",
   "a11ac76703e592b9": ["Otwórz agenta nadrzędnego na ", ["label"]],
+  "70072b424c800470": ["Zatrzymaj subagenta ", ["threadTitle"]],
   "010274c4de338057": ["Pochodzenie · ", ["runningCount"], " w toku"],
   "205aebd39280171b": "Pochodzenie",
   "2f1833ad03b2c8e2": "Poprzedni agenci",
@@ -10848,7 +10849,6 @@
   "7de8abc5df9004cc": "Zakończ uruchomienie w tym forku przed scaleniem z powrotem",
   "3e43ba38dc317506": ["Scal tę rozmowę z powrotem z ", ["parentTitle"]],
   "74a75caba8d196d3": "Scal tę rozmowę z powrotem z jej źródłem",
-  "70072b424c800470": ["Zatrzymaj subagenta ", ["threadTitle"]],
   "e9cc11706d0f04d4": "Więcej akcji wątku",
   "e570baebc968676c": ["Czaty boczne · ", ["runningSideChats"], " w toku"],
   "f3867dc4375508d8": "Czaty boczne",
@@ -16892,7 +16892,7 @@
     },
     ", który nie jest dostępny w tym wydaniu. Jego konfiguracja zostaje zachowana."
   ],
-  "b534d4cd528ede39": "Preferencje modeli i modele niestandardowe są zapisywane na wybranym środowisku i współdzielone między połączonymi urządzeniami.",
+  "8e2b9ed46b08e39d": "Ulubione, ukryte modele i kolejność są zapisywane na Twoim koncie. Modele niestandardowe są zapisywane na wybranym środowisku.",
   "7a011c17a2c1423b": "Tryb szybki",
   "5d6fbee1bb17357c": "Bez rozumowania",
   "b04661ee57be5a4b": "Wpisz slug modelu.",
@@ -17044,6 +17044,7 @@
   "0992fd545f355637": "Zwiększ interwał sprawdzania kondycji dostawcy",
   "8692642720160391": ["Przywróć domyślne ustawienia dostawcy ", ["provider"]],
   "929f2a947225ef61": "Odczytywanie modeli agenta.",
+  "a0c9c837f8cb4d53": "Nie udało się odczytać modeli agenta.",
   "c40a1eb48fd35be8": "Sprawdzono: niedostępne",
   "45b380abd2784dcd": [
     "Sprawdzono",

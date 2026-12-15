@@ -9949,6 +9949,7 @@
   ],
   "31c8f30f37ec949b": "Délégué depuis un environnement associé. Connectez-vous-y pour ouvrir le fil parent.",
   "a11ac76703e592b9": ["Ouvrir l’agent parent sur ", ["label"]],
+  "70072b424c800470": ["Arrêter le sous-agent ", ["threadTitle"]],
   "010274c4de338057": ["Lignée · ", ["runningCount"], " en cours"],
   "205aebd39280171b": "Lignée",
   "2f1833ad03b2c8e2": "Agents précédents",
@@ -9959,7 +9960,6 @@
   "7de8abc5df9004cc": "Terminez une exécution dans ce fork avant de le fusionner en retour",
   "3e43ba38dc317506": ["Fusionner cette conversation dans ", ["parentTitle"]],
   "74a75caba8d196d3": "Fusionner cette conversation dans sa source",
-  "70072b424c800470": ["Arrêter le sous-agent ", ["threadTitle"]],
   "e9cc11706d0f04d4": "Plus d’actions sur le fil",
   "e570baebc968676c": ["Discussions annexes · ", ["runningSideChats"], " en cours"],
   "f3867dc4375508d8": "Discussions annexes",
@@ -15667,7 +15667,7 @@
     },
     ", qui n’est pas disponible dans cette version. Sa configuration est conservée."
   ],
-  "b534d4cd528ede39": "Les préférences de modèle et les modèles personnalisés sont enregistrés dans l’environnement sélectionné et partagés entre les appareils connectés.",
+  "8e2b9ed46b08e39d": "Les favoris, les modèles masqués et l’ordre sont enregistrés dans votre compte. Les modèles personnalisés sont enregistrés dans l’environnement sélectionné.",
   "7a011c17a2c1423b": "Mode rapide",
   "5d6fbee1bb17357c": "Sans raisonnement",
   "b04661ee57be5a4b": "Saisissez un slug de modèle.",
@@ -15828,6 +15828,7 @@
     " à la valeur par défaut"
   ],
   "929f2a947225ef61": "Lecture des modèles de l’agent.",
+  "a0c9c837f8cb4d53": "Impossible de lire les modèles de l’agent.",
   "c40a1eb48fd35be8": "Vérification indisponible",
   "45b380abd2784dcd": [
     "Vérifié il y a",

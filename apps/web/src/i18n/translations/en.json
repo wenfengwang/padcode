@@ -9727,6 +9727,7 @@
   "d31763024acacb68": ["Delegated from ", ["label"], ". Connect to it to open the parent thread."],
   "31c8f30f37ec949b": "Delegated from a linked environment. Connect to it to open the parent thread.",
   "a11ac76703e592b9": ["Open parent agent on ", ["label"]],
+  "70072b424c800470": ["Stop subagent ", ["threadTitle"]],
   "010274c4de338057": ["Lineage · ", ["runningCount"], " running"],
   "205aebd39280171b": "Lineage",
   "2f1833ad03b2c8e2": "Previous agents",
@@ -9737,7 +9738,6 @@
   "7de8abc5df9004cc": "Complete a run in this fork before merging it back",
   "3e43ba38dc317506": ["Merge this conversation back into ", ["parentTitle"]],
   "74a75caba8d196d3": "Merge this conversation back into its source",
-  "70072b424c800470": ["Stop subagent ", ["threadTitle"]],
   "e9cc11706d0f04d4": "More thread actions",
   "e570baebc968676c": ["Side chats · ", ["runningSideChats"], " running"],
   "f3867dc4375508d8": "Side chats",
@@ -15413,7 +15413,7 @@
     },
     ", which is not available in this build. Its configuration is preserved."
   ],
-  "b534d4cd528ede39": "Model preferences and custom models are saved on the selected environment and shared across connected devices.",
+  "8e2b9ed46b08e39d": "Favorites, hidden models and order are saved to your account. Custom models are saved on the selected environment.",
   "7a011c17a2c1423b": "Fast mode",
   "5d6fbee1bb17357c": "No reasoning",
   "b04661ee57be5a4b": "Enter a model slug.",
@@ -15561,6 +15561,7 @@
   "0992fd545f355637": "Increase provider health check interval",
   "8692642720160391": ["Reset ", ["provider"], " provider settings to default"],
   "929f2a947225ef61": "Reading the agent's models.",
+  "a0c9c837f8cb4d53": "Could not read the agent's models.",
   "c40a1eb48fd35be8": "Checked unavailable",
   "45b380abd2784dcd": [
     "Checked",

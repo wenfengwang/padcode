@@ -9840,6 +9840,7 @@
   ],
   "31c8f30f37ec949b": "Delegerad från en länkad miljö. Anslut till den för att öppna den överordnade tråden.",
   "a11ac76703e592b9": ["Öppna den överordnade agenten på ", ["label"]],
+  "70072b424c800470": ["Stoppa subagenten ", ["threadTitle"]],
   "010274c4de338057": ["Härkomst · ", ["runningCount"], " körs"],
   "205aebd39280171b": "Härkomst",
   "2f1833ad03b2c8e2": "Tidigare agenter",
@@ -9850,7 +9851,6 @@
   "7de8abc5df9004cc": "Slutför en körning i den här forken innan du mergar tillbaka den",
   "3e43ba38dc317506": ["Merga tillbaka den här konversationen till ", ["parentTitle"]],
   "74a75caba8d196d3": "Merga tillbaka den här konversationen till källan",
-  "70072b424c800470": ["Stoppa subagenten ", ["threadTitle"]],
   "e9cc11706d0f04d4": "Fler trådåtgärder",
   "e570baebc968676c": ["Sidochattar · ", ["runningSideChats"], " körs"],
   "f3867dc4375508d8": "Sidochattar",
@@ -15516,7 +15516,7 @@
     },
     ", som inte finns i den här versionen. Dess konfiguration bevaras."
   ],
-  "b534d4cd528ede39": "Modellinställningar och anpassade modeller sparas i den valda miljön och delas mellan anslutna enheter.",
+  "8e2b9ed46b08e39d": "Favoriter, dolda modeller och ordning sparas i ditt konto. Anpassade modeller sparas i den valda miljön.",
   "7a011c17a2c1423b": "Snabbläge",
   "5d6fbee1bb17357c": "Inget resonerande",
   "b04661ee57be5a4b": "Ange en modell-slug.",
@@ -15665,6 +15665,7 @@
   "0992fd545f355637": "Öka intervall för leverantörens hälsokontroll",
   "8692642720160391": ["Återställ leverantörsinställningar för ", ["provider"], " till standard"],
   "929f2a947225ef61": "Läser agentens modeller.",
+  "a0c9c837f8cb4d53": "Det gick inte att läsa agentens modeller.",
   "c40a1eb48fd35be8": "Kontrolltid inte tillgänglig",
   "45b380abd2784dcd": [
     "Kontrollerades för",

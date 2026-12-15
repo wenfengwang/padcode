@@ -9875,6 +9875,7 @@
   "d31763024acacb68": ["Delegado desde ", ["label"], ". Conéctate para abrir el hilo principal."],
   "31c8f30f37ec949b": "Delegado desde un entorno vinculado. Conéctate a él para abrir el hilo principal.",
   "a11ac76703e592b9": ["Abrir el agente principal en ", ["label"]],
+  "70072b424c800470": ["Detener el subagente ", ["threadTitle"]],
   "010274c4de338057": ["Linaje · ", ["runningCount"], " en ejecución"],
   "205aebd39280171b": "Linaje",
   "2f1833ad03b2c8e2": "Agentes anteriores",
@@ -9885,7 +9886,6 @@
   "7de8abc5df9004cc": "Completa una ejecución en esta bifurcación antes de fusionarla de vuelta",
   "3e43ba38dc317506": ["Fusionar esta conversación de vuelta en ", ["parentTitle"]],
   "74a75caba8d196d3": "Fusionar esta conversación de vuelta en su original",
-  "70072b424c800470": ["Detener el subagente ", ["threadTitle"]],
   "e9cc11706d0f04d4": "Más acciones del hilo",
   "e570baebc968676c": ["Chats laterales · ", ["runningSideChats"], " en curso"],
   "f3867dc4375508d8": "Chats laterales",
@@ -15571,7 +15571,7 @@
     },
     ", que no está disponible en esta compilación. Se conserva su configuración."
   ],
-  "b534d4cd528ede39": "Las preferencias de modelos y los modelos personalizados se guardan en el entorno seleccionado y se comparten entre los dispositivos conectados.",
+  "8e2b9ed46b08e39d": "Los favoritos, los modelos ocultos y el orden se guardan en tu cuenta. Los modelos personalizados se guardan en el entorno seleccionado.",
   "7a011c17a2c1423b": "Modo rápido",
   "5d6fbee1bb17357c": "Sin razonamiento",
   "b04661ee57be5a4b": "Introduce el slug de un modelo.",
@@ -15728,6 +15728,7 @@
     " al valor predeterminado"
   ],
   "929f2a947225ef61": "Leyendo los modelos del agente.",
+  "a0c9c837f8cb4d53": "No se pudieron leer los modelos del agente.",
   "c40a1eb48fd35be8": "Comprobación no disponible",
   "45b380abd2784dcd": [
     "Comprobado hace",

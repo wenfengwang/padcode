@@ -12,7 +12,7 @@ export type ModelRowProps = {
   readonly selected: boolean;
   readonly onPress: () => void;
   readonly isFavorite: boolean;
-  readonly favoritesLoaded: boolean;
+  readonly preferencesLoaded: boolean;
   readonly onToggleFavorite: () => void;
   readonly onToggleHidden?: () => void;
   readonly hiddenUpdatePending?: boolean;
@@ -145,9 +145,11 @@ export function ModelRowContent(
               : gt`Hide model: ${{ provider: props.option.providerLabel }}, ${{ model: props.option.label }}`
           }
           accessibilityRole="button"
-          accessibilityState={{ disabled: props.hiddenUpdatePending === true }}
+          accessibilityState={{
+            disabled: !props.preferencesLoaded || props.hiddenUpdatePending === true,
+          }}
           className="min-h-[44px] min-w-[44px] items-center justify-center android:min-h-[48px] android:min-w-[48px]"
-          disabled={props.hiddenUpdatePending}
+          disabled={!props.preferencesLoaded || props.hiddenUpdatePending}
           onPress={props.onToggleHidden}
         >
           <SymbolView
@@ -165,9 +167,9 @@ export function ModelRowContent(
             : gt`Add to favorites: ${{ provider: props.option.providerLabel }}, ${{ model: props.option.label }}`
         }
         accessibilityRole="button"
-        accessibilityState={{ disabled: !props.favoritesLoaded, selected: props.isFavorite }}
+        accessibilityState={{ disabled: !props.preferencesLoaded, selected: props.isFavorite }}
         className="min-h-[44px] min-w-[44px] items-center justify-center android:min-h-[48px] android:min-w-[48px]"
-        disabled={!props.favoritesLoaded}
+        disabled={!props.preferencesLoaded}
         onPress={props.onToggleFavorite}
       >
         <SymbolView

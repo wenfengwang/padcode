@@ -145,18 +145,20 @@ export function createAgentCapabilities<E>(input: {
       if (entry === null || capabilities === null) return null;
       const settings = get(input.settingsAtom);
       const previous = Option.getOrNull(get.self<ServerConfig | null>());
-      return previous !== null &&
-        previous.environment.environmentId === entry.environmentId &&
-        previous.environment.label === entry.machineLabel &&
-        previous.settings === settings
-        ? previous
-        : agentServerConfig({
-            agent: entry,
-            providers: [],
-            version: input.version,
-            capabilities,
-            settings,
-          });
+      if (
+        previous === null ||
+        previous.environment.environmentId !== entry.environmentId ||
+        previous.environment.label !== entry.machineLabel
+      ) {
+        return agentServerConfig({
+          agent: entry,
+          providers: [],
+          version: input.version,
+          capabilities,
+          settings,
+        });
+      }
+      return previous.settings === settings ? previous : { ...previous, settings };
     }).pipe(Atom.withLabel(`${input.label}:server-config:${environmentId}`)),
   );
   return { agentCapabilitiesAtom, agentServerConfigAtom };
