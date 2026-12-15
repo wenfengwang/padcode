@@ -3,7 +3,7 @@ import { serverUpdateFailureText } from "@t3tools/client-runtime/state/server";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import { type StaticScreenProps } from "@react-navigation/native";
+import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import {
   AuthProvidersManageScope,
   AuthOrchestrationReadScope,
@@ -30,6 +30,7 @@ import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { toPadcodeApiError, upgradeAgent } from "../../padcodeApi";
 import {
   agentHarnessRowsAtom,
+  noTemplateAtom,
   padcodeTemplateAtom,
   refreshAgentHarnesses,
 } from "../../state/agentDetail";
@@ -41,11 +42,13 @@ import { serverEnvironment } from "../../state/server";
 import { environmentSession, useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
+import { useConnectionsReady } from "../../state/workspace";
 import { ConnectionEnvironmentRow } from "../connection/ConnectionEnvironmentRow";
 import { EnvironmentRoutesSection } from "./EnvironmentRoutesSection";
 import { MachinesSection } from "./MachinesSection";
 import { OutdatedServerUpdateSection } from "./OutdatedServerUpdateSection";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
+import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import {
@@ -54,6 +57,7 @@ import {
   supportsEnvironmentUpdate,
 } from "./environment-maintenance";
 import { environmentReleaseCheckAtom, releaseCheckValue } from "./environmentUpdateCheck";
+import { leaveSettingsPage } from "./settings-navigation";
 
 export function SettingsEnvironmentDetailRouteScreen({
   route,
@@ -73,6 +77,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const messages = useMessages();
   const insets = useSafeAreaInsets();
   const connections = useRemoteConnections();
+  const navigation = useNavigation();
   const environment = connections.connectedEnvironments.find(
     (entry) => entry.environmentId === environmentId,
   );
@@ -82,13 +87,18 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
     ? (agents.value.find((entry) => entry.environmentId === environmentId)?.agent ?? null)
     : null;
   const agentAccess = useAgentAccess(environmentId);
-  const templateResult = useAtomValue(padcodeTemplateAtom);
+  const agentsReady = useConnectionsReady();
+  const templateResult = useAtomValue(agent === null ? noTemplateAtom : padcodeTemplateAtom);
   const template = AsyncResult.getOrElse(templateResult, () => null);
-  const harnessRows = AsyncResult.getOrElse(
-    useAtomValue(agentHarnessRowsAtom(environmentId)),
-    () => [],
-  );
+  const harnessResult = useAtomValue(agentHarnessRowsAtom(agent === null ? null : environmentId));
+  const harnessRows = AsyncResult.getOrElse(harnessResult, () => []);
+  const agentReadFailure = AsyncResult.isFailure(templateResult)
+    ? templateResult.cause
+    : AsyncResult.isFailure(harnessResult)
+      ? harnessResult.cause
+      : null;
   const [upgrading, setUpgrading] = useState(false);
+  const upgradingRef = useRef(false);
   const session = useAtomValue(environmentSession.sessionStateValueAtom(environmentId));
   const sessionResult = useAtomValue(environmentSession.sessionStateAtom(environmentId));
   const updateState = useAtomValue(serverEnvironment.updateStateAtom(environmentId));
@@ -235,6 +245,14 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
 
   const refreshTemplate = useAtomRefresh(padcodeTemplateAtom);
 
+  function failureText(cause: Cause.Cause<unknown>) {
+    const squashed = Cause.squash(cause);
+    return squashed instanceof Error
+      ? (errorDisplayMessage(squashed, messages) ?? squashed.message)
+      : gt`The action could not be completed. Try again.`;
+  }
+  const shownError = error ?? (agentReadFailure === null ? null : failureText(agentReadFailure));
+
   function modelCountText(instanceId: ServerProvider["instanceId"]) {
     const count = harnessRows.find((row) => row.provider.instanceId === instanceId)?.modelCount;
     return count === null || count === undefined
@@ -246,7 +264,8 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   }
 
   function upgrade(label: string) {
-    if (upgrading) return;
+    if (upgradingRef.current) return;
+    upgradingRef.current = true;
     setUpgrading(true);
     upgradeAgent(environmentId)
       .then(
@@ -257,7 +276,10 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
         (cause: unknown) =>
           Dialog.alert(gt`Could not upgrade ${{ label }}`, toPadcodeApiError(cause).message),
       )
-      .finally(() => setUpgrading(false));
+      .finally(() => {
+        upgradingRef.current = false;
+        setUpgrading(false);
+      });
   }
 
   return (
@@ -269,9 +291,11 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         {!environment ? (
-          <Text className="text-base text-foreground-muted">
-            <T>This server is no longer saved on this device.</T>
-          </Text>
+          agentsReady ? (
+            <Text className="text-base text-foreground-muted">
+              <T>This server is no longer saved on this device.</T>
+            </Text>
+          ) : null
         ) : (
           <>
             <SettingsSection title={gt`Connection`}>
@@ -281,7 +305,11 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 onToggle={() => setConnectionExpanded((value) => !value)}
                 connectionReadOnly
                 onReconnect={connections.onReconnectEnvironment}
-                onRemove={connections.onRemoveEnvironmentPress}
+                onRemove={(id) =>
+                  connections.onRemoveEnvironmentPress(id, () =>
+                    leaveSettingsPage(navigation, workspaceHasColumns(), "SettingsEnvironments"),
+                  )
+                }
                 onSetEnabled={connections.onSetEnvironmentEnabled}
                 onUpdate={connections.onUpdateEnvironment}
               />
@@ -319,9 +347,9 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                   : gt`This connection does not have permission to manage this server.`}
               </Text>
             ) : null}
-            {error ? (
+            {shownError ? (
               <Text selectable className="px-2 text-sm text-danger-foreground">
-                {error}
+                {shownError}
               </Text>
             ) : null}
             {notice ? <Text className="px-2 text-sm text-foreground-muted">{notice}</Text> : null}
@@ -368,7 +396,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                         {serverUpdateFailureText(updateState, messages)}
                       </Text>
                     ) : null}
-                    {agent && template ? (
+                    {agent && template && agent.template?.name === template.name ? (
                       <Text className="text-sm text-foreground-muted">
                         {agentUpgradable
                           ? gt`Version ${{ version: template.version }} is available.`
@@ -452,13 +480,12 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                     icon="arrow.clockwise"
                     label={gt`Refresh providers`}
                     disabled={busy || !canRead}
-                    loading={pending === "refresh"}
+                    loading={pending === "refresh" || (agent !== null && harnessResult.waiting)}
                     onPress={() => {
                       if (busy || !canRead) return;
                       void run("refresh", async () => {
                         if (agent) {
                           refreshAgentHarnesses(environmentId);
-                          setNotice(gt`Provider status refreshed.`);
                           return;
                         }
                         if (!readEnvironmentScope(environmentId, AuthOrchestrationReadScope))

@@ -85,6 +85,7 @@ import { agentProjectCommands, projectEnvironment } from "../../state/projects";
 import { agentEnvironmentsAtom } from "../../state/agents";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { promptNewAgent } from "../../state/agentCommands";
+import { openSettings } from "../settings/settings-navigation";
 import { sandboxActivity } from "../../state/sandboxActivity";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { NO_MACHINES } from "../settings/MachinesSection";
@@ -487,7 +488,7 @@ function EmptyEnvironmentState() {
   const gt = useGT();
   const signedIn = usePadcodeAuth().status === "signedIn";
   const agents = useAtomValue(agentEnvironmentsAtom);
-  const noAgents = signedIn && AsyncResult.isSuccess(agents);
+  const noAgents = signedIn && AsyncResult.isSuccess(agents) && agents.value.length === 0;
 
   return (
     <View className="items-center gap-3 rounded-2xl bg-grouped-card px-5 py-8">
@@ -506,7 +507,9 @@ function EmptyEnvironmentState() {
           onPress={
             noAgents
               ? promptNewAgent
-              : () => navigation.dispatch(StackActions.replace("ConnectionsNew"))
+              : signedIn
+                ? () => openSettings(navigation, "SettingsEnvironments")
+                : () => navigation.dispatch(StackActions.replace("ConnectionsNew"))
           }
         />
       </View>
