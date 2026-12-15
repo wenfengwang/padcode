@@ -1,10 +1,5 @@
-import type {
-  ExecutionEnvironmentCapabilities,
-  ThreadId,
-  ThreadPullRequestKey,
-} from "@t3tools/contracts";
+import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "./state/models.ts";
-import { normalizeThreadPullRequestKey } from "./threadPullRequests.ts";
 
 /** "unsupported" until the environment's server config has loaded, or where it links none. */
 export function threadPullRequestLinkMode(
@@ -25,35 +20,4 @@ export function canStartThreadPullRequestWatch(
     thread.settledOverride !== "settled" &&
     thread.lineage.relationshipToParent !== "subagent"
   );
-}
-
-export function planThreadPullRequestMutation({
-  capabilities,
-  threadId,
-  reference,
-  linked,
-}: {
-  capabilities: ExecutionEnvironmentCapabilities | null | undefined;
-  threadId: ThreadId;
-  reference: ThreadPullRequestKey & { readonly url: string };
-  linked: boolean;
-}) {
-  const key = normalizeThreadPullRequestKey(reference);
-  switch (threadPullRequestLinkMode(capabilities)) {
-    case "multiple":
-      return linked
-        ? {
-            type: "thread.pull-request.link" as const,
-            input: { threadId, ...reference, ...key, source: "manual" as const },
-          }
-        : {
-            type: "thread.pull-request.unlink" as const,
-            input: {
-              threadId,
-              ...key,
-            },
-          };
-    case "unsupported":
-      return null;
-  }
 }

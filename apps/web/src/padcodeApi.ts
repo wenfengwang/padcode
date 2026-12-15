@@ -13,6 +13,7 @@ import type {
 } from "@paddockai/client";
 import type { ModelProvider, ProviderTest } from "@paddockai/server";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
+import type { PullRequestStatus } from "@t3tools/padcode-api/contract/github";
 import type { QueuedAttachmentUpload, SessionQueue } from "@t3tools/padcode-api/contract/queue";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import type { CreateShare, GuestShare, Share } from "@t3tools/padcode-api/contract/shares";
@@ -332,6 +333,11 @@ export interface GitHubStatus {
 
 export function fetchGitHubStatus(): Promise<GitHubStatus> {
   return request<GitHubStatus>("/github");
+}
+
+export async function fetchPullRequestStatuses(): Promise<ReadonlyArray<PullRequestStatus>> {
+  return (await request<{ readonly data: ReadonlyArray<PullRequestStatus> }>("/github/pr-status"))
+    .data;
 }
 
 export function disconnectGitHub(): Promise<void> {

@@ -63,6 +63,7 @@ import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { uuidv4 } from "../../lib/uuid";
 import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
 import { agentEntryAtom, useAgentSessionServerConfig } from "../../state/agents";
+import { pullRequestStatusesAtom } from "../../state/github";
 import { usePaddockThreadTimeline, usePublishPaddockThreadFacts } from "../../state/paddockThread";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";
@@ -689,6 +690,9 @@ function PaddockThreadRoute(
   const { selectedThread: listedThread, selectedEnvironmentConnection } = useThreadSelection();
   const environmentLabel =
     useAtomValue(agentEntryAtom(props.environmentId))?.machineLabel ?? props.environmentId;
+  const pullRequestStatus = useAtomValue(pullRequestStatusesAtom, (statuses) =>
+    session === null ? null : (statuses.get(session.id) ?? null),
+  );
   const [shownSessionId, setShownSessionId] = useState<string | null>(null);
   if (session !== null && shownSessionId !== session.id) setShownSessionId(session.id);
   const withInspectorHeader = (content: ReactNode) =>
@@ -739,7 +743,7 @@ function PaddockThreadRoute(
   }
   const shell = presentThreadShell(
     EnvironmentId.make(session.agentId),
-    paddockThreadShell(session),
+    paddockThreadShell(session, undefined, null, undefined, pullRequestStatus),
   );
   const thread: EnvironmentThreadShell =
     listedThread?.id === session.id

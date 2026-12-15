@@ -90,3 +90,33 @@ describe("createPaddockThreadCommands setAutoSettleOptOut", () => {
     }),
   );
 });
+
+describe("createPaddockThreadCommands pull request and branch", () => {
+  const sessionTarget = <I>(input: I) => ({
+    environmentId: EnvironmentId.make("agt_1"),
+    input: { threadId: ThreadId.make("ses_1"), ...input },
+  });
+
+  it.effect("writes the link, the unlink and the branch to the session's metadata", () =>
+    Effect.gen(function* () {
+      const update = vi.fn((_patch: unknown, _options: unknown) => Promise.resolve({}));
+      const session = vi.fn((_id: string) => ({ update }));
+      const commands = createPaddockThreadCommands({
+        client: () => ({ session }) as unknown as PaddockClient,
+      });
+      const registry = AtomRegistry.make();
+      const url = "https://github.com/acme/widgets/pull/42";
+
+      yield* commands.linkPullRequest.run(registry, sessionTarget({ url }));
+      yield* commands.unlinkPullRequest.run(registry, sessionTarget({}));
+      yield* commands.setBranch.run(registry, sessionTarget({ branch: "feature/thing" }));
+
+      expect(session.mock.calls.map(([id]) => id)).toEqual(["ses_1", "ses_1", "ses_1"]);
+      expect(update.mock.calls.map(([patch]) => patch)).toEqual([
+        { metadata: { prUrl: url } },
+        { metadata: { prUrl: null } },
+        { metadata: { branch: "feature/thing" } },
+      ]);
+    }),
+  );
+});

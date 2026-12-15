@@ -8034,7 +8034,6 @@
   "b842c62e5dcfaca0": "This connection cannot change workspaces in this environment.",
   "b719f07ff036aabd": ["This connection cannot change workspaces in ", ["environment"], "."],
   "3dbc99316ad469fa": "The pull request is not available in this environment.",
-  "57f3d7b112a367d4": "This environment does not support linking this pull request.",
   "9133f5853fb54758": "Link update interrupted.",
   "56ce2cacf0b1c470": "Failed to remove workspace",
   "77872157aa06ac0a": "Could not start without a workspace",

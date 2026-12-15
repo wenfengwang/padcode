@@ -391,6 +391,10 @@
       "types": "./src/state/paddockPullRequestAtoms.ts",
       "default": "./src/state/paddockPullRequestAtoms.ts"
     },
+    "./state/paddock-pull-request-statuses": {
+      "types": "./src/state/paddockPullRequestStatuses.ts",
+      "default": "./src/state/paddockPullRequestStatuses.ts"
+    },
     "./state/paddock-issues": {
       "types": "./src/state/paddockIssueAtoms.ts",
       "default": "./src/state/paddockIssueAtoms.ts"

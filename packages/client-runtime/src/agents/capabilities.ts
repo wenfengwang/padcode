@@ -21,6 +21,7 @@ export const AGENT_MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
  */
 export interface AgentCapabilities {
   readonly pullRequests: boolean;
+  readonly pullRequestLinking: boolean;
   readonly issues: boolean;
   readonly threadFind: boolean;
   readonly freshContext: boolean;
@@ -39,6 +40,7 @@ export interface AgentCapabilities {
 
 export const AGENT_CAPABILITIES: AgentCapabilities = {
   pullRequests: true,
+  pullRequestLinking: true,
   issues: false,
   threadFind: false,
   freshContext: true,
@@ -71,7 +73,7 @@ function environmentCapabilities(
     threadPinReorder: capabilities.threadPinning,
     threadAutoSettleOptOut: capabilities.threadAutoSettleOptOut,
     threadTitleRegeneration: capabilities.threadTitleRegeneration,
-    threadPullRequestLinking: false,
+    threadPullRequestLinking: capabilities.pullRequestLinking,
     questionAttachments: capabilities.questionAttachments,
     attachmentUploads: false,
     ...(capabilities.fileAttachments

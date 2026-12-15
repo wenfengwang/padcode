@@ -85,6 +85,16 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
           ? sessionMetadataPatch.disableAutoSettle(now)
           : sessionMetadataPatch.enableAutoSettle(),
     ),
+    linkPullRequest: metadataCommand<{ readonly url: string }>("link-pull-request", ({ url }) =>
+      sessionMetadataPatch.linkPullRequest(url),
+    ),
+    unlinkPullRequest: metadataCommand(
+      "unlink-pull-request",
+      sessionMetadataPatch.unlinkPullRequest,
+    ),
+    setBranch: metadataCommand<{ readonly branch: string | null }>("set-branch", ({ branch }) =>
+      sessionMetadataPatch.branch(branch),
+    ),
     delete: {
       label: "paddock:thread:delete",
       run: (_registry, { input: command }) =>

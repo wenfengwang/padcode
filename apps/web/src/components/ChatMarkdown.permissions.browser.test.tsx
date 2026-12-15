@@ -33,13 +33,13 @@ vi.mock(import("../state/use-atom-query-runner"), async (original) => ({
   useAtomQueryRunner: (() => state.search) as never,
 }));
 vi.mock(import("../state/use-atom-command"), async (original) => {
-  const { threadEnvironment } = await import("../state/threads");
+  const { paddockThreadCommands } = await import("../state/paddockThreadCommands");
   return {
     ...(await original()),
     useAtomCommand: ((command: unknown) =>
-      command === threadEnvironment.linkPullRequest
+      command === paddockThreadCommands.linkPullRequest
         ? state.link
-        : command === threadEnvironment.unlinkPullRequest
+        : command === paddockThreadCommands.unlinkPullRequest
           ? state.unlink
           : state.otherCommand) as never,
   };
@@ -261,11 +261,10 @@ it.each(["link-to-thread", "unlink-from-thread"])(
     await vi.waitFor(() =>
       expect(command).toHaveBeenCalledExactlyOnceWith({
         environmentId: threadRef.environmentId,
-        input: expect.objectContaining({
-          threadId: threadRef.threadId,
-          repository: "example/repo",
-          number: 42,
-        }),
+        input:
+          action === "link-to-thread"
+            ? { threadId: threadRef.threadId, url: linkedPullRequest.url }
+            : { threadId: threadRef.threadId },
       }),
     );
   },

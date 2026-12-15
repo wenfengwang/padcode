@@ -14,7 +14,6 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   canStartThreadPullRequestWatch,
-  planThreadPullRequestMutation,
   threadPullRequestLinkMode,
 } from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
@@ -28,6 +27,7 @@ import { m } from "../../i18n/messages";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import type { MenuProps } from "../../components/ui/Menu.types";
 import type { EnvironmentRuntimeState } from "../../state/remote-runtime-types";
+import { paddockThreadCommands } from "../../state/paddockThreadCommands";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -50,8 +50,8 @@ export function useLinkedPullRequestActions(input: {
   const canEdit = canOperate && threadPullRequestLinkMode(capabilities) !== "unsupported";
   const canWatch = canOperate && capabilities?.threadPullRequestWatch === true;
   const canStartWatch = canWatch && thread !== null && canStartThreadPullRequestWatch(thread);
-  const link = useAtomCommand(threadEnvironment.linkPullRequest, { reportFailure: false });
-  const unlink = useAtomCommand(threadEnvironment.unlinkPullRequest, { reportFailure: false });
+  const link = useAtomCommand(paddockThreadCommands.linkPullRequest, { reportFailure: false });
+  const unlink = useAtomCommand(paddockThreadCommands.unlinkPullRequest, { reportFailure: false });
   const watch = useAtomCommand(threadEnvironment.watchPullRequest, { reportFailure: false });
 
   const run = async (
@@ -64,19 +64,9 @@ export function useLinkedPullRequestActions(input: {
     Dialog.alert(failureTitle, errorDisplayMessage(cause, m) ?? gt`Try again.`);
   };
 
-  const setLinked = (
-    reference: { host: string; repository: string; number: number; url: string },
-    linked: boolean,
-  ) => {
-    if (thread === null) return;
-    const mutation = planThreadPullRequestMutation({
-      capabilities,
-      threadId: thread.id,
-      reference,
-      linked,
-    });
-    if (mutation === null) return;
-    const environmentId = thread.environmentId;
+  const setLinked = (reference: { readonly url: string }, linked: boolean) => {
+    if (thread === null || !canEdit) return;
+    const target = { environmentId: thread.environmentId, input: { threadId: thread.id } };
     void run(
       linked
         ? gt`${select(
@@ -95,9 +85,7 @@ export function useLinkedPullRequestActions(input: {
               other: "Couldn't unlink this pull request",
             },
           )}`,
-      mutation.type === "thread.pull-request.link"
-        ? link({ environmentId, input: mutation.input })
-        : unlink({ environmentId, input: mutation.input }),
+      linked ? link({ ...target, input: { ...target.input, url: reference.url } }) : unlink(target),
     );
   };
 
