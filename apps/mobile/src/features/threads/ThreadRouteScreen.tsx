@@ -38,7 +38,12 @@ import {
 } from "@react-navigation/native";
 import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import { DEFAULT_SERVER_SETTINGS, EnvironmentId, type ProjectScript } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
+  type OrchestrationV2ThreadShell,
+  type ProjectScript,
+} from "@t3tools/contracts";
 import {
   projectScriptCwd,
   projectScriptRuntimeEnv,
@@ -743,10 +748,8 @@ function PaddockThreadRoute(
       ),
     );
   }
-  const shell = presentThreadShell(
-    EnvironmentId.make(session.agentId),
-    paddockThreadShell(session, undefined, null, undefined, pullRequestStatus),
-  );
+  const sessionShell = paddockThreadShell(session, undefined, null, undefined, pullRequestStatus);
+  const shell = presentThreadShell(EnvironmentId.make(session.agentId), sessionShell);
   const thread: EnvironmentThreadShell =
     listedThread?.id === session.id
       ? { ...shell, lastVisitedAt: listedThread.lastVisitedAt }
@@ -756,6 +759,7 @@ function PaddockThreadRoute(
       <ThreadRouteContent
         {...props}
         thread={thread}
+        shell={sessionShell}
         connectionPhase={paddockConnectionPhase(connection)}
         environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? environmentLabel}
       />
@@ -766,6 +770,7 @@ function PaddockThreadRoute(
 function ThreadRouteContent(
   props: ThreadRouteScreenProps & {
     readonly thread: EnvironmentThreadShell;
+    readonly shell: OrchestrationV2ThreadShell;
     readonly connectionPhase: EnvironmentConnectionPhase;
     readonly environmentLabel: string;
   },
@@ -785,7 +790,7 @@ function ThreadRouteContent(
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const missingWorkspace = useMissingWorkspace(selectedThread);
   const timeline = usePaddockThreadTimeline();
-  usePublishPaddockThreadFacts(selectedThread.environmentId, selectedThread.id, timeline);
+  usePublishPaddockThreadFacts(selectedThread.environmentId, props.shell, timeline);
   const serverConfig = useAgentSessionServerConfig({
     environmentId: selectedThread.environmentId,
     harness: session?.harness ?? PADCODE_HARNESS,

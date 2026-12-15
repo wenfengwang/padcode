@@ -93,16 +93,23 @@ describe("threadStreamHaptics", () => {
       },
     }) as unknown as OrchestrationV2ProjectedTurnItem;
   const agentThread = (items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>) => {
-    const state = paddockThreadState(shell, {
-      visibleTurnItems: items,
-      childThreads: new Map(),
-      subagents: new Map(),
-      tasks: [],
-      loading: false,
-      hasMore: false,
-      loadingMore: false,
-      error: null,
-    });
+    const state = paddockThreadState(
+      {
+        shell,
+        nodes: [],
+        visibleTurnItems: items,
+        threads: new Map(),
+        subagents: new Map(),
+        tasks: [],
+        openTurnId: null,
+        loading: false,
+        hasMore: false,
+        loadingMore: false,
+        error: null,
+        loadMore: async () => {},
+      },
+      null,
+    );
     return { environmentId, projection: Option.getOrThrow(state.data) } satisfies EnvironmentThread;
   };
 

@@ -1,15 +1,8 @@
-import {
-  createPaddockThreadFactsAtoms,
-  paddockThreadState,
-} from "@t3tools/client-runtime/agents/thread-facts";
+import { createPaddockThreadFacts } from "@t3tools/client-runtime/agents/thread-facts";
 import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomValue } from "@effect/atom-react";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
-import {
-  arrayElementsEqual,
-  parseThreadKey,
-  threadKey,
-} from "@t3tools/client-runtime/state/entities";
+import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
 import {
   createEnvironmentThreadDetailAtoms,
   createEnvironmentThreadShellAtoms,
@@ -45,25 +38,13 @@ export const threadEnvironment = createThreadEnvironmentAtoms(
   environmentShell.statusAtom,
   environmentShell.commandHistoryAtom,
 );
-export const paddockThreadFacts = createPaddockThreadFactsAtoms("web-paddock-thread-facts");
-
-const agentThreadStateFamily = Atom.family((key: string) => {
-  const ref = parseThreadKey(key);
-  return Atom.make((get): EnvironmentThreadState | null => {
-    if (!get(agentListAtom).entries.has(ref.environmentId)) return null;
-    const shell =
-      get(agentShellSnapshotAtom(ref.environmentId))?.threads.find(
-        (thread) => thread.id === ref.threadId,
-      ) ?? null;
-    return shell === null
-      ? EMPTY_ENVIRONMENT_THREAD_STATE
-      : paddockThreadState(shell, get(paddockThreadFacts.factsAtom(key)));
-  }).pipe(Atom.withLabel(`web-agent-thread-state:${key}`));
+export const paddockThreadFacts = createPaddockThreadFacts({
+  directory: { agentListAtom },
+  label: "web-paddock-thread-facts",
 });
 
 const environmentThreads = createEnvironmentThreadStateAtoms(connectionAtomRuntime, {
-  agentThreadStateAtom: (environmentId, threadId) =>
-    agentThreadStateFamily(threadKey({ environmentId, threadId })),
+  agentThreadStateAtom: paddockThreadFacts.stateAtom,
 });
 export const environmentThreadStateAtom = environmentThreads.stateAtom;
 export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(

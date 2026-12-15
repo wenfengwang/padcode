@@ -18,7 +18,7 @@ const environmentId = EnvironmentId.make("agt_1");
 const threadId = ThreadId.make("ses_1");
 const key = threadKey({ environmentId, threadId });
 
-const fixture = vi.hoisted(() => ({ shells: [] as unknown[], t3Turns: [] as string[] }));
+const fixture = vi.hoisted(() => ({ t3Turns: [] as string[] }));
 
 vi.mock("../connection/runtime", () => ({ connectionAtomRuntime: {} }));
 vi.mock("../connection/catalog", () => ({ environmentCatalog: {} }));
@@ -53,7 +53,7 @@ vi.mock("@t3tools/client-runtime/state/threads", async (importOriginal) => {
 vi.mock("./paddockSessions", async () => {
   const { Atom } = await import("effect/reactivity");
   return {
-    agentShellSnapshotAtom: Atom.family(() => Atom.make(() => ({ threads: fixture.shells }))),
+    agentShellSnapshotAtom: Atom.family(() => Atom.make(null)),
   };
 });
 
@@ -105,30 +105,33 @@ const subagentRow = (id: string, runId: string, status: string) =>
     },
   }) as unknown as OrchestrationV2ProjectedTurnItem;
 
+const view = paddockThreadFacts.owner(appAtomRegistry);
+
 afterEach(() => {
-  paddockThreadFacts.publish(appAtomRegistry, key, null);
-  fixture.shells = [];
+  view.release();
 });
 
 it("lists an open agent thread's subagents of every turn, the running ones first", () => {
-  fixture.shells = [shell];
-  paddockThreadFacts.publish(appAtomRegistry, key, {
+  view.publish(environmentId, shell, {
+    nodes: [],
     visibleTurnItems: [
       subagentRow("early", "run_1", "completed"),
       subagentRow("bg", "run_1", "running"),
       subagentRow("late", "run_2", "running"),
     ],
-    childThreads: new Map([
+    threads: new Map([
       ["early", child("early", "completed", "0001")],
       ["bg", child("bg", "running", "0002")],
       ["late", child("late", "running", "0003")],
     ]),
     subagents: new Map(),
     tasks: [],
+    openTurnId: null,
     loading: false,
     hasMore: false,
     loadingMore: false,
     error: null,
+    loadMore: async () => {},
   });
   const turn = appAtomRegistry.get(threadTurnSubagentsAtom(key));
   expect(turn?.subagents.map((subagent) => [subagent.id, subagent.childThreadId])).toEqual([
@@ -140,20 +143,22 @@ it("lists an open agent thread's subagents of every turn, the running ones first
 });
 
 it("carries the model a subagent was asked for to its row", () => {
-  fixture.shells = [shell];
-  paddockThreadFacts.publish(appAtomRegistry, key, {
+  view.publish(environmentId, shell, {
+    nodes: [],
     visibleTurnItems: [subagentRow("a", "run_1", "completed")],
-    childThreads: new Map([
+    threads: new Map([
       ["a", { ...child("a", "completed", "0001"), model: "claude-haiku-4-5" } as Thread],
     ]),
     subagents: new Map([
       ["a", { agentType: null, model: "claude-haiku-4-5", requestedModel: "opus" }],
     ]),
     tasks: [],
+    openTurnId: null,
     loading: false,
     hasMore: false,
     loadingMore: false,
     error: null,
+    loadMore: async () => {},
   });
   const [row] = appAtomRegistry.get(threadTurnSubagentsAtom(key))?.subagents ?? [];
   expect(row?.model).toBe("claude-haiku-4-5");
@@ -170,6 +175,5 @@ it("leaves a T3 environment's thread to T3's turn", () => {
 });
 
 it("has no subagents for an agent thread that is not open", () => {
-  fixture.shells = [shell];
   expect(appAtomRegistry.get(threadTurnSubagentsAtom(key))).toBeNull();
 });

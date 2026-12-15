@@ -1,12 +1,9 @@
-import {
-  createPaddockThreadFactsAtoms,
-  paddockThreadState,
-} from "@t3tools/client-runtime/agents/thread-facts";
+import { createPaddockThreadFacts } from "@t3tools/client-runtime/agents/thread-facts";
 import type { Thread } from "@paddockai/client";
 import { paddockTurnSubagents } from "@t3tools/client-runtime/paddock-child-threads";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import type { ThreadTurnSubagents } from "@t3tools/client-runtime/state/thread-subagents";
-import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
+import { parseThreadKey } from "@t3tools/client-runtime/state/entities";
 import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -49,25 +46,13 @@ export const threadEnvironment = createThreadEnvironmentAtoms(
   environmentShell.statusAtom,
   environmentShell.commandHistoryAtom,
 );
-export const paddockThreadFacts = createPaddockThreadFactsAtoms("mobile-paddock-thread-facts");
-
-const agentThreadStateFamily = Atom.family((key: string) => {
-  const ref = parseThreadKey(key);
-  return Atom.make((get): EnvironmentThreadState | null => {
-    if (!get(agentListAtom).entries.has(ref.environmentId)) return null;
-    const shell =
-      get(agentShellSnapshotAtom(ref.environmentId))?.threads.find(
-        (thread) => thread.id === ref.threadId,
-      ) ?? null;
-    return shell === null
-      ? EMPTY_ENVIRONMENT_THREAD_STATE
-      : paddockThreadState(shell, get(paddockThreadFacts.factsAtom(key)));
-  }).pipe(Atom.withLabel(`mobile-agent-thread-state:${key}`));
+export const paddockThreadFacts = createPaddockThreadFacts({
+  directory: { agentListAtom },
+  label: "mobile-paddock-thread-facts",
 });
 
 export const environmentThreads = createEnvironmentThreadStateAtoms(connectionAtomRuntime, {
-  agentThreadStateAtom: (environmentId, threadId) =>
-    agentThreadStateFamily(threadKey({ environmentId, threadId })),
+  agentThreadStateAtom: paddockThreadFacts.stateAtom,
 });
 export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(
   environmentThreads.stateAtom,
@@ -83,7 +68,7 @@ export const threadTurnSubagentsAtom = Atom.family((key: string) => {
     if (!get(agentListAtom).entries.has(ref.environmentId)) {
       return get(environmentThreadDetails.turnSubagentsAtom(ref));
     }
-    const threads = get(paddockThreadFacts.factsAtom(key))?.childThreads ?? null;
+    const threads = get(paddockThreadFacts.factsAtom(key))?.threads ?? null;
     const projection = get(environmentThreadDetails.quietThreadAtom(ref))?.projection ?? null;
     if (threads === null || projection === null) return null;
     if (previous?.threads !== threads || previous.projection !== projection) {

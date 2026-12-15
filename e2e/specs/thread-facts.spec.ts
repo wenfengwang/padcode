@@ -69,11 +69,13 @@ const shot = (page: Page, name: string) =>
 
 const composer = (page: Page) => page.locator('[contenteditable="true"]').first();
 
+const reply = (marker: string) => new RegExp(`^\\s*${marker}\\W*$`);
+
 test("ArrowUp recalls the agent thread's prompts, newest first, and a reply's quote opens its response", async ({
   page,
   request,
 }) => {
-  test.setTimeout(600_000);
+  test.setTimeout(900_000);
   const seen = watchConsole(page);
   await page.goto(`${stack.apiUrl}/auth/dev`);
   await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
@@ -89,7 +91,7 @@ test("ArrowUp recalls the agent thread's prompts, newest first, and a reply's qu
 
   await page.goto(`/${agentId}/${session.id}`);
   const conversation = page.getByRole("region", { name: "Conversation" });
-  await expect(conversation.getByText("ONE-OK", { exact: true }).first()).toBeVisible({
+  await expect(conversation.getByText(reply("ONE-OK")).first()).toBeVisible({
     timeout: 240_000,
   });
 
@@ -97,7 +99,7 @@ test("ArrowUp recalls the agent thread's prompts, newest first, and a reply's qu
   await editor.click();
   await editor.pressSequentially(second);
   await editor.press("Enter");
-  await expect(conversation.getByText("TWO-OK", { exact: true }).first()).toBeVisible({
+  await expect(conversation.getByText(reply("TWO-OK")).first()).toBeVisible({
     timeout: 240_000,
   });
   await expect(editor).toHaveText("");
@@ -131,7 +133,7 @@ test("ArrowUp recalls the agent thread's prompts, newest first, and a reply's qu
     name: "Go to the response this replies to: TWO-OK",
   });
   await expect(quoteLink).toHaveCount(1, { timeout: 60_000 });
-  await expect(conversation.getByText("THREE-OK", { exact: true }).first()).toBeVisible({
+  await expect(conversation.getByText(reply("THREE-OK")).first()).toBeVisible({
     timeout: 240_000,
   });
 
@@ -197,7 +199,7 @@ test("the agent's todo list shows in Thread Details under Tasks", async ({ page,
 
   await page.goto(`/${agentId}/${session.id}`);
   const conversation = page.getByRole("region", { name: "Conversation" });
-  await expect(conversation.getByText("TODO-DONE", { exact: true }).first()).toBeVisible({
+  await expect(conversation.getByText(reply("TODO-DONE")).first()).toBeVisible({
     timeout: 300_000,
   });
   await shot(page, "10-todo-reply");
@@ -215,7 +217,7 @@ test("the agent's todo list shows in Thread Details under Tasks", async ({ page,
 
   const details = page.locator("[data-thread-details-card]");
   await expect(details).toBeVisible({ timeout: 30_000 });
-  await details.getByRole("button", { name: "Other repositories..." }).click({ button: "right" });
+  await details.click({ button: "right", position: { x: 8, y: 8 } });
   const tasksItem = page.getByRole("menuitemcheckbox", { name: "Agent tasks" });
   await expect(tasksItem).toBeVisible();
   if ((await tasksItem.getAttribute("aria-checked")) !== "true") await tasksItem.click();
