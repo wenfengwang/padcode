@@ -1,4 +1,4 @@
-import type { ModelUsage } from "@paddockai/client";
+import type { Agent, ModelUsage, PaddockClient } from "@paddockai/client";
 import {
   EnvironmentId,
   USAGE_CONTRACT_VERSION,
@@ -6,9 +6,14 @@ import {
   type UsageSummaryInput,
 } from "@t3tools/contracts";
 import { mergeUsage } from "@t3tools/shared/usageMerge";
-import { describe, expect, it } from "vite-plus/test";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { describe, expect, it, vi } from "vite-plus/test";
 
+import type { AgentEntry } from "./agents/directory.ts";
 import {
+  AGENT_LIST_ONLY,
+  createPaddockUsage,
+  mergeAnsweredUsage,
   paddockUsagePeriods,
   paddockUsageProvider,
   paddockUsageSummary,
@@ -227,5 +232,131 @@ describe("paddockUsageSummary", () => {
     expect(merged.daily.find((day) => day.day === "2026-03-07")?.totalTokens).toBe(
       merged.totalTokens,
     );
+  });
+});
+
+describe("createPaddockUsage", () => {
+  const window: UsageSummaryInput = {
+    sinceDay: UsageDay.make("2026-01-01"),
+    untilDay: UsageDay.make("2026-01-02"),
+    timeZone: "UTC",
+    resolution: "day",
+  };
+
+  const entry = (id: string, name: string): AgentEntry => ({
+    environmentId: EnvironmentId.make(id),
+    agent: { id, metadata: { name } } as unknown as Agent,
+    displayName: name,
+    machineLabel: name,
+    connection: "connected",
+  });
+
+  async function usageOf(agentId: string, _period: unknown, options: { signal: AbortSignal }) {
+    await Promise.resolve();
+    options.signal.throwIfAborted();
+    if (agentId === "agt_b") throw new Error("403 forbidden");
+    return {
+      usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4 },
+      requests: 1,
+      durationMs: 5,
+      models: [
+        modelUsage({
+          usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4 },
+          requests: 1,
+        }),
+      ],
+      sandboxes: [],
+    };
+  }
+
+  function setup(read: typeof usageOf = usageOf) {
+    const usage = vi.fn(read);
+    const registry = AtomRegistry.make();
+    const { usageStatusesAtom, refreshUsage } = createPaddockUsage({
+      client: () =>
+        ({
+          agent: (agentId: string) => ({
+            usage: (period: unknown, options: { signal: AbortSignal }) =>
+              usage(agentId, period, options),
+          }),
+        }) as unknown as PaddockClient,
+      agentDirectoryAtom: Atom.make(
+        AsyncResult.success([entry("agt_a", "Alpha"), entry("agt_b", "Beta")]),
+      ),
+      agentSessionsAtom: () => Atom.make(null),
+      label: "test-usage",
+    });
+    const settled = async (windowKey: string) => {
+      const atom = usageStatusesAtom(windowKey);
+      await vi.waitFor(() => {
+        expect(registry.get(atom).environments.every((status) => !status.isPending)).toBe(true);
+      });
+      return registry.get(atom);
+    };
+    return { usage, registry, usageStatusesAtom, refreshUsage, settled };
+  }
+
+  it("reads each agent's usage per day and reports a failing agent by itself", async () => {
+    const { usage, registry, usageStatusesAtom, settled } = setup();
+    const key = JSON.stringify(window);
+    const release = registry.mount(usageStatusesAtom(key));
+    const [alpha, beta] = (await settled(key)).environments;
+    expect(alpha).toMatchObject({ label: "Alpha", error: null, isConnected: true });
+    expect(alpha?.summary?.buckets.map((bucket) => bucket.day)).toEqual([
+      "2026-01-01",
+      "2026-01-02",
+    ]);
+    expect(beta).toMatchObject({ label: "Beta", error: "403 forbidden", summary: null });
+    expect(usage).toHaveBeenCalledWith(
+      "agt_a",
+      { from: "2026-01-01T00:00:00.000Z", to: "2026-01-02T00:00:00.000Z" },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(mergeAnsweredUsage([alpha!, beta!]).totalTokens).toBe(20);
+    release();
+  });
+
+  it("keeps closed days across a refresh that interrupts a read", async () => {
+    const { usage, registry, usageStatusesAtom, refreshUsage, settled } = setup();
+    const key = JSON.stringify({ ...window, untilDay: "2026-01-03", sinceDay: "2026-01-03" });
+    const release = registry.mount(usageStatusesAtom(key));
+    refreshUsage(registry, key);
+    expect((await settled(key)).environments[0]).toMatchObject({ error: null });
+    const calls = usage.mock.calls.length;
+    refreshUsage(registry, key);
+    await settled(key);
+    expect(usage.mock.calls.length).toBe(calls + 1);
+    release();
+  });
+
+  it("reads a range once and splits only the parts that had model calls", async () => {
+    const { usage, registry, usageStatusesAtom, settled } = setup(
+      async (agentId, period, options) => {
+        const read = await usageOf(agentId, period, options);
+        const { from, to } = period as { from: string; to: string };
+        const busy = from <= "2026-02-10T00:00:00.000Z" && to > "2026-02-10T00:00:00.000Z";
+        return busy ? read : { ...read, models: [] };
+      },
+    );
+    const key = JSON.stringify({ ...window, sinceDay: "2026-02-01", untilDay: "2026-02-28" });
+    const release = registry.mount(usageStatusesAtom(key));
+    const [alpha] = (await settled(key)).environments;
+    expect(alpha?.summary?.buckets.map((bucket) => bucket.day)).toEqual(["2026-02-10"]);
+    expect(usage.mock.calls.filter(([agentId]) => agentId === "agt_a")).toHaveLength(12);
+    release();
+  });
+
+  it("lists agents without reading usage for the limits view", () => {
+    const { usage, registry, usageStatusesAtom } = setup();
+    const release = registry.mount(usageStatusesAtom(AGENT_LIST_ONLY));
+    expect(registry.get(usageStatusesAtom(AGENT_LIST_ONLY))).toMatchObject({
+      agentsLoading: false,
+      environments: [
+        { label: "Alpha", isPending: false, summary: null },
+        { label: "Beta", isPending: false, summary: null },
+      ],
+    });
+    expect(usage).not.toHaveBeenCalled();
+    release();
   });
 });
