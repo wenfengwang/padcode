@@ -19,7 +19,8 @@ import { type PaddockSessionError, toPaddockSessionError } from "../paddockThrea
 import type { AtomCommand } from "../state/runtime.ts";
 
 const CATALOG_IDLE_MS = 5 * 60_000;
-const RETRY = Duration.seconds(5);
+const RETRY_FIRST_MS = 5_000;
+const RETRY_MAX_MS = 5 * 60_000;
 const NEVER_CHECKED = DateTime.formatIso(DateTime.makeUnsafe(0));
 
 /** One harness of an agent: what its probe reported, and the models it runs. */
@@ -130,24 +131,41 @@ export function agentSessionProvider(
   return harnessProvider(catalog, session.harness, session, resolve);
 }
 
-/** A read that failed is read again after a pause; the value it had stays until then. */
+function statusOf(error: unknown): number | null {
+  if (typeof error !== "object" || error === null) return null;
+  const { status, cause } = error as { readonly status?: unknown; readonly cause?: unknown };
+  if (typeof status === "number") return status;
+  return cause === error ? null : statusOf(cause);
+}
+
+function isPermanentFailure(error: unknown): boolean {
+  const status = statusOf(error);
+  return status !== null && status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
 function readAgain<A, E>(
   get: Atom.AtomContext,
+  failures: { count: number },
   read: Effect.Effect<A, E>,
 ): Effect.Effect<A, E, Scope.Scope> {
   return read.pipe(
-    Effect.tapError(() =>
-      Effect.sleep(RETRY).pipe(
+    Effect.tap(() => Effect.sync(() => (failures.count = 0))),
+    Effect.tapError((error) => {
+      if (isPermanentFailure(error)) return Effect.void;
+      const delay = Math.min(RETRY_FIRST_MS * 2 ** failures.count, RETRY_MAX_MS);
+      failures.count += 1;
+      return Effect.sleep(Duration.millis(delay)).pipe(
         Effect.andThen(Effect.sync(() => get.refreshSelf())),
         Effect.forkScoped,
-      ),
-    ),
+      );
+    }),
   );
 }
 
 /**
  * The one model catalog of each agent: its harnesses (`agent.harnesses()`), each harness's models
  * (`agent.models({ harness })`) and the agent config's model. Reading it never wakes the sandbox.
+ * A failed read is read again with growing pauses, except a refusal (4xx); the last value stays.
  */
 export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input: {
   readonly client: () => Pick<PaddockClient, "agent">;
@@ -159,42 +177,50 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
 }) {
   const resolve = input.resolve ?? mFallback;
 
-  const agentConfigAtom = Atom.family((agentId: string) =>
-    Atom.make((get) =>
+  const agentConfigAtom = Atom.family((agentId: string) => {
+    const failures = { count: 0 };
+    return Atom.make((get) =>
       readAgain(
         get,
+        failures,
         Effect.tryPromise({
           try: () => input.fetchAgentConfig(agentId),
           catch: input.toConfigError,
         }),
       ),
-    ).pipe(Atom.withLabel(`${input.label}:agent-config:${agentId}`)),
-  );
+    ).pipe(Atom.withLabel(`${input.label}:agent-config:${agentId}`));
+  });
 
+  const modelProviderFailures = { count: 0 };
   const modelProvidersAtom = Atom.make((get) =>
     readAgain(
       get,
+      modelProviderFailures,
       Effect.tryPromise({ try: input.fetchModelProviders, catch: input.toConfigError }),
     ),
   ).pipe(Atom.withLabel(`${input.label}:model-providers`));
 
-  const agentHarnessesAtom = Atom.family((agentId: EnvironmentId) =>
-    Atom.make((get) =>
+  const agentHarnessesAtom = Atom.family((agentId: EnvironmentId) => {
+    const failures = { count: 0 };
+    return Atom.make((get) =>
       readAgain(
         get,
+        failures,
         Effect.tryPromise({
           try: () => input.client().agent(agentId).harnesses(),
           catch: toPaddockSessionError,
         }).pipe(Effect.map(({ harnesses }): ReadonlyArray<AgentHarness> => harnesses)),
       ),
-    ).pipe(Atom.setIdleTTL(CATALOG_IDLE_MS), Atom.withLabel(`${input.label}:harnesses:${agentId}`)),
-  );
+    ).pipe(Atom.setIdleTTL(CATALOG_IDLE_MS), Atom.withLabel(`${input.label}:harnesses:${agentId}`));
+  });
 
   const harnessModelsFamily = Atom.family((key: string) => {
     const [agentId, harness] = JSON.parse(key) as [string, string];
+    const failures = { count: 0 };
     return Atom.make((get) =>
       readAgain(
         get,
+        failures,
         Effect.tryPromise({
           try: () => input.client().agent(agentId).models({ harness }).all(),
           catch: toPaddockSessionError,
@@ -205,10 +231,33 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
   const harnessModelsAtom = (agentId: EnvironmentId, harness: string) =>
     harnessModelsFamily(JSON.stringify([agentId, harness]));
 
-  /**
-   * Settled once the harnesses, every harness's models and the agent config are read. A harness
-   * whose models failed offers none; a failed agent config leaves no model as the default.
-   */
+  const failingProviders = (get: Atom.AtomContext) =>
+    AsyncResult.getOrElse(get(modelProvidersAtom), () => []).flatMap((provider) =>
+      provider.status === "failing"
+        ? [{ name: provider.name, error: provider.lastError ?? "" }]
+        : [],
+    );
+  const defaultModelOf = (get: Atom.AtomContext, agentId: EnvironmentId) =>
+    Option.match(AsyncResult.value(get(agentConfigAtom(agentId))), {
+      onNone: () => null,
+      onSome: (layers) => layers.merged.model,
+    });
+  const settled = (get: Atom.AtomContext, next: AgentModelCatalog): CatalogResult => {
+    const previous = Option.getOrNull(get.self<CatalogResult>());
+    return previous !== null &&
+      AsyncResult.isSuccess(previous) &&
+      !previous.waiting &&
+      JSON.stringify(previous.value) === JSON.stringify(next)
+      ? previous
+      : AsyncResult.success(next);
+  };
+  const stillLoading = (get: Atom.AtomContext): CatalogResult => {
+    const previous = Option.getOrNull(get.self<CatalogResult>());
+    return previous !== null && AsyncResult.isSuccess(previous)
+      ? previous
+      : AsyncResult.initial(true);
+  };
+
   const agentModelCatalogAtom = Atom.family((agentId: EnvironmentId) =>
     Atom.make((get): CatalogResult => {
       const harnessesResult = get(agentHarnessesAtom(agentId));
@@ -221,33 +270,49 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
       const config = get(agentConfigAtom(agentId));
       const models = harnesses.map((harness) => get(harnessModelsAtom(agentId, harness.harness)));
       if (AsyncResult.isInitial(config) || models.some(AsyncResult.isInitial)) {
-        return AsyncResult.initial(true);
+        return stillLoading(get);
       }
-      const next: AgentModelCatalog = {
+      return settled(get, {
         harnesses: harnesses.map((harness, index) => ({
           harness,
           models: Option.getOrNull(AsyncResult.value(models[index]!)),
         })),
-        defaultModel: Option.match(AsyncResult.value(config), {
-          onNone: () => null,
-          onSome: (layers) => layers.merged.model,
-        }),
-        failingProviders: AsyncResult.getOrElse(get(modelProvidersAtom), () => []).flatMap(
-          (provider) =>
-            provider.status === "failing"
-              ? [{ name: provider.name, error: provider.lastError ?? "" }]
-              : [],
-        ),
-      };
-      const previous = Option.getOrNull(get.self<CatalogResult>());
-      return previous !== null &&
-        AsyncResult.isSuccess(previous) &&
-        !previous.waiting &&
-        JSON.stringify(previous.value) === JSON.stringify(next)
-        ? previous
-        : AsyncResult.success(next);
+        defaultModel: defaultModelOf(get, agentId),
+        failingProviders: failingProviders(get),
+      });
     }).pipe(Atom.withLabel(`${input.label}:catalog:${agentId}`)),
   );
+
+  const agentSessionCatalogFamily = Atom.family((key: string) => {
+    const [agentId, harness] = JSON.parse(key) as [EnvironmentId, string];
+    return Atom.make((get): CatalogResult => {
+      const models = get(harnessModelsAtom(agentId, harness));
+      const template = harness === PADCODE_HARNESS;
+      const config = template ? get(agentConfigAtom(agentId)) : null;
+      if (AsyncResult.isInitial(models) || (config !== null && AsyncResult.isInitial(config))) {
+        return stillLoading(get);
+      }
+      const probed = Option.getOrNull(AsyncResult.value(get(agentHarnessesAtom(agentId))))?.find(
+        (candidate) => candidate.harness === harness,
+      );
+      return settled(get, {
+        harnesses: [
+          {
+            harness: probed ?? { harness, commands: null, subagents: null, checkedAt: null },
+            models: Option.getOrNull(AsyncResult.value(models)),
+          },
+        ],
+        defaultModel: template ? defaultModelOf(get, agentId) : null,
+        failingProviders: failingProviders(get),
+      });
+    }).pipe(Atom.withLabel(`${input.label}:session-catalog:${key}`));
+  });
+  /**
+   * One harness of the agent, as a session or draft on it picks its model: settled once that
+   * harness's models (and, for the template harness, the agent config) are read.
+   */
+  const agentSessionCatalogAtom = (agentId: EnvironmentId, harness: string) =>
+    agentSessionCatalogFamily(JSON.stringify([agentId, harness]));
 
   /** The agent's harnesses as providers; none until the catalog is read. */
   const agentProvidersAtom = Atom.family((agentId: EnvironmentId) =>
@@ -264,11 +329,9 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
 
   /** Reads the agent's harnesses, their models and the agent config again. */
   const reloadAgentModels = (registry: AtomRegistry.AtomRegistry, agentId: EnvironmentId) => {
-    const known = registry.get(agentHarnessesAtom(agentId));
-    if (AsyncResult.isSuccess(known)) {
-      for (const harness of known.value) {
-        registry.refresh(harnessModelsAtom(agentId, harness.harness));
-      }
+    const known = Option.getOrNull(AsyncResult.value(registry.get(agentHarnessesAtom(agentId))));
+    for (const harness of known ?? []) {
+      registry.refresh(harnessModelsAtom(agentId, harness.harness));
     }
     registry.refresh(agentHarnessesAtom(agentId));
     registry.refresh(agentConfigAtom(agentId));
@@ -311,6 +374,7 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
     modelProvidersAtom,
     agentConfigAtom,
     agentModelCatalogAtom,
+    agentSessionCatalogAtom,
     agentProvidersAtom,
     reloadAgentModels,
     refreshAgentModels,

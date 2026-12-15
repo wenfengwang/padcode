@@ -10,6 +10,7 @@ const harness = vi.hoisted(() => ({
   upgradeAgent: vi.fn(async (_agentId: string) => ({})),
   refreshAgents: vi.fn(),
   refreshAgentHarnesses: vi.fn(),
+  runCommand: vi.fn(async (_input: unknown) => ({ _tag: "Success" })),
   refreshTemplate: vi.fn(),
   alerts: [] as unknown[][],
   rowProps: null as null | { readonly onRemove: (environmentId: string) => void },
@@ -88,7 +89,7 @@ vi.mock("./environmentUpdateCheck", () => ({
 }));
 vi.mock("../../lib/openExternalUrl", () => ({ tryOpenExternalUrl: vi.fn() }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: { get: () => null } }));
-vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
+vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => harness.runCommand }));
 vi.mock("../../state/server", () => ({
   serverEnvironment: {
     configValueAtom: () => harness.atom("config"),
@@ -131,6 +132,7 @@ vi.mock("../../state/use-remote-environment-registry", async () => {
 });
 vi.mock("../../state/agents", () => ({
   agentDirectoryAtom: harness.atom("agents"),
+  refreshAgentModels: { label: "refresh-agent-models", run: vi.fn() },
   refreshAgents: harness.refreshAgents,
 }));
 vi.mock("../../state/agentFiles", () => ({
@@ -274,7 +276,7 @@ it("Check for updates reads the template again and Refresh providers reads the h
     expect(harness.refreshTemplate).toHaveBeenCalledOnce();
 
     await act(async () => detail.button("Refresh providers")!.click());
-    expect(harness.refreshAgentHarnesses).toHaveBeenCalledWith(agentId);
+    expect(harness.runCommand).toHaveBeenCalledWith({ environmentId: agentId });
   } finally {
     detail.unmount();
   }

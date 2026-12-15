@@ -19,6 +19,7 @@ import type {
   ProviderOptionDescriptor,
   ProviderOptionSelection,
   RuntimeMode,
+  ServerConfig,
   ServerSettings,
   ThreadId,
 } from "@t3tools/contracts";
@@ -298,6 +299,8 @@ type ThreadSettingsSubmenuPage =
 
 type ThreadSettingsSessionProps = {
   readonly environmentId: EnvironmentId | null;
+  /** The config the sheet's models come from, when it is not the environment's own. */
+  readonly serverConfig?: ServerConfig | null;
   readonly cwd: string | null;
   readonly providerInstanceId?: ProviderInstanceId;
   readonly lockedProviderInstanceId?: ProviderInstanceId;
@@ -370,7 +373,8 @@ function ThreadSettingsSessionProvider(
   const registry = use(RegistryContext);
   const preferences = useAtomValue(mobilePreferencesAtom);
   const configs = useAtomValue(environmentServerConfigsAtom);
-  const config = props.environmentId ? configs.get(props.environmentId) : undefined;
+  const config =
+    props.serverConfig ?? (props.environmentId ? configs.get(props.environmentId) : undefined);
   const isAgent = useAtomValue(isAgentAtom(props.environmentId));
   const settings = config?.settings;
   const connection = useEnvironmentQuery(
@@ -1668,6 +1672,7 @@ export function ExistingThreadSettingsRouteScreen({
   return (
     <ThreadSettingsPickerScreen
       environmentId={selectedThread.environmentId}
+      serverConfig={paddockConfig}
       cwd={selectedThreadCwd}
       providerInstanceId={modelSelection.instanceId}
       {...(lockedProviderInstanceId ? { lockedProviderInstanceId } : {})}

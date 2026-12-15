@@ -2,6 +2,11 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
+vi.mock("../../state/agents", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const notAgent = Atom.make(false);
+  return { isAgentAtom: () => notAgent };
+});
 vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
 vi.mock("../../state/queries", () => ({
   useComposerPathSearch: () => ({ entries: [], isPending: false }),

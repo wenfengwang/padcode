@@ -35,7 +35,7 @@ import {
   refreshAgentHarnesses,
 } from "../../state/agentDetail";
 import { useAgentAccess } from "../../state/agentFiles";
-import { agentDirectoryAtom, refreshAgents } from "../../state/agents";
+import { agentDirectoryAtom, refreshAgentModels, refreshAgents } from "../../state/agents";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
@@ -108,6 +108,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders);
   const [connectionExpanded, setConnectionExpanded] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
+  const refreshAgentCatalog = useAtomCommand(refreshAgentModels, { reportFailure: false });
   const pendingRef = useRef(false);
   const [updatingProviders, setUpdatingProviders] = useState<
     ReadonlySet<ServerProvider["instanceId"]>
@@ -477,12 +478,15 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                     icon="arrow.clockwise"
                     label={gt`Refresh providers`}
                     disabled={busy || !canRead}
-                    loading={pending === "refresh" || (agent !== null && harnessResult.waiting)}
+                    loading={pending === "refresh"}
                     onPress={() => {
                       if (busy || !canRead) return;
                       void run("refresh", async () => {
                         if (agent) {
-                          refreshAgentHarnesses(environmentId);
+                          const refreshed = await refreshAgentCatalog({ environmentId });
+                          if (AsyncResult.isFailure(refreshed)) {
+                            throw squashAtomCommandFailure(refreshed);
+                          }
                           return;
                         }
                         if (!readEnvironmentScope(environmentId, AuthOrchestrationReadScope))

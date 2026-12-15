@@ -148,6 +148,27 @@ describe("isProviderInstancePickerReady", () => {
 });
 
 describe("applyProviderInstanceSettings", () => {
+  it("keeps an agent harness's own on or off state, with no T3 instance settings", () => {
+    const entries = deriveProviderInstanceEntries([
+      provider({ provider: ProviderDriverKind.make("paddock"), instanceId: "claude-code" }),
+      provider({
+        provider: ProviderDriverKind.make("paddock"),
+        instanceId: "codex",
+        enabled: false,
+      }),
+    ]);
+    const applied = applyProviderInstanceSettings(
+      entries,
+      { providerInstances: {}, projectSettingsOverrides: {} },
+      null,
+    );
+
+    expect(applied.map((entry) => [entry.instanceId, entry.enabled])).toEqual([
+      ["claude-code", true],
+      ["codex", false],
+    ]);
+  });
+
   it("uses settings when a streamed snapshot still reports a disabled default as enabled", () => {
     const entries = deriveProviderInstanceEntries([
       provider({ provider: ProviderDriverKind.make("codex"), instanceId: "codex" }),
