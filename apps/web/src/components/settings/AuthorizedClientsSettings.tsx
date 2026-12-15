@@ -10,6 +10,7 @@ import {
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { signOutOfDesktop, signOutOfWeb } from "../../padcodeApi";
+import { clearUserSettings } from "../../state/userSettings";
 import { cn } from "../../lib/utils";
 import { formatElapsedDurationLabel } from "../../timestampFormat";
 import { useNowSecond } from "../../hooks/useNowSecond";
@@ -188,14 +189,28 @@ export function PadcodeSignOutButton() {
   const desktopBridge = window.desktopBridge;
   if (desktopBridge) {
     return (
-      <Button size="xs" variant="outline" onClick={() => void signOutOfDesktop(desktopBridge)}>
+      <Button
+        size="xs"
+        variant="outline"
+        onClick={() => {
+          clearUserSettings();
+          void signOutOfDesktop(desktopBridge);
+        }}
+      >
         <T>Sign out</T>
       </Button>
     );
   }
   if (!hasPadcodeSignIn()) return null;
   return (
-    <Button size="xs" variant="outline" onClick={() => void signOutOfWeb()}>
+    <Button
+      size="xs"
+      variant="outline"
+      onClick={() => {
+        clearUserSettings();
+        void signOutOfWeb();
+      }}
+    >
       <T>Sign out</T>
     </Button>
   );

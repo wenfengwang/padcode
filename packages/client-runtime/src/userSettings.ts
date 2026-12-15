@@ -33,10 +33,11 @@ export interface UserSettingsSource {
   }) => () => void;
 }
 
-/** A device's copy of the settings it last held, so the next start shows them at once. */
+/** A device's copy of the settings it last held, so the next start for that user shows them at once. */
 export interface UserSettingsCache {
   readonly read: () => { readonly userId: string; readonly settings: Settings } | null;
   readonly write: (userId: string, settings: Settings) => void;
+  readonly clear: () => void;
 }
 
 const LOAD_RETRY_MS = 5_000;
@@ -83,7 +84,8 @@ function keepUnchanged(previous: Settings, next: Settings): Settings {
 /**
  * The signed-in user's Padcode settings on one device. A change shows at once and is saved after
  * the changes before it, so the user's last change wins; settings from the API are taken only when
- * newer than what the store holds. Values that did not change keep their identity.
+ * newer than what the store holds. Values that did not change keep their identity. Everything a
+ * signed-in user's settings touch belongs to one session, which signing out or another user ends.
  */
 export function createUserSettingsStore(input: {
   readonly registry: AtomRegistry.AtomRegistry;
@@ -92,43 +94,82 @@ export function createUserSettingsStore(input: {
   readonly label: string;
 }) {
   const { registry, source, cache } = input;
-  const cached = cache?.read() ?? null;
-  let userId: string | null = cached?.userId ?? null;
-  let confirmed = cached?.settings ?? DEFAULT_USER_SETTINGS;
-  let confirmedCursor = -1;
-  let pending: ReadonlyArray<{
+
+  interface Change {
     readonly keys: ReadonlyArray<string>;
     readonly apply: (settings: Settings) => Settings;
-  }> = [];
-  let saving: Promise<unknown> = Promise.resolve();
-  let queued = 0;
-  let failed: ReadonlyArray<{ readonly keys: ReadonlySet<string>; readonly through: number }> = [];
-  let session = 0;
+  }
 
-  const settingsAtom = Atom.make<Settings>(confirmed).pipe(
+  interface Session {
+    readonly userId: string | null;
+    confirmed: Settings;
+    cursor: number;
+    known: boolean;
+    loaded: boolean;
+    changes: ReadonlyArray<Change>;
+    saving: Promise<unknown>;
+    queued: number;
+    failed: ReadonlyArray<{ readonly keys: ReadonlySet<string>; readonly through: number }>;
+    readonly controllers: Set<AbortController>;
+  }
+
+  interface State {
+    readonly signedIn: boolean;
+    readonly known: boolean;
+    readonly loaded: boolean;
+    readonly confirmed: Settings;
+    readonly shown: Settings;
+    readonly pendingKeys: ReadonlyArray<string>;
+  }
+
+  const sessionFor = (userId: string | null): Session => {
+    const cached = userId === null ? null : (cache?.read() ?? null);
+    const settings = cached?.userId === userId ? cached.settings : null;
+    return {
+      userId,
+      confirmed: settings ?? DEFAULT_USER_SETTINGS,
+      cursor: -1,
+      known: settings !== null,
+      loaded: false,
+      changes: [],
+      saving: Promise.resolve(),
+      queued: 0,
+      failed: [],
+      controllers: new Set(),
+    };
+  };
+
+  let session = sessionFor(null);
+
+  const stateAtom = Atom.make<State>({
+    signedIn: false,
+    known: false,
+    loaded: false,
+    confirmed: session.confirmed,
+    shown: session.confirmed,
+    pendingKeys: [],
+  }).pipe(Atom.keepAlive, Atom.withLabel(`${input.label}:state`));
+
+  const settingsAtom = Atom.make((get) => get(stateAtom).shown).pipe(
     Atom.keepAlive,
     Atom.withLabel(input.label),
   );
 
   /** The settings as the API last confirmed them, without this device's unsaved changes. */
-  const confirmedAtom = Atom.make<Settings>(confirmed).pipe(
-    Atom.keepAlive,
+  const confirmedAtom = Atom.make((get) => get(stateAtom).confirmed).pipe(
     Atom.withLabel(`${input.label}:confirmed`),
   );
 
-  /** The keys of the settings this device has a save in flight for, sorted. */
-  const pendingKeysAtom = Atom.make<ReadonlyArray<string>>([]).pipe(
-    Atom.keepAlive,
+  /** The keys of the settings this device has changes not yet saved for, sorted. */
+  const pendingKeysAtom = Atom.make((get) => get(stateAtom).pendingKeys).pipe(
     Atom.withLabel(`${input.label}:pending-keys`),
   );
 
-  const signedInAtom = Atom.make(userId !== null).pipe(
-    Atom.keepAlive,
-    Atom.withLabel(`${input.label}:signed-in`),
-  );
-
   /** Whether this session holds the user's settings from the API, so a change starts from them. */
-  const loadedAtom = Atom.make(false).pipe(Atom.keepAlive, Atom.withLabel(`${input.label}:loaded`));
+  const loadedAtom = Atom.make((get) => get(stateAtom).loaded).pipe(
+    Atom.keepAlive,
+    Atom.withLabel(`${input.label}:loaded`),
+  );
 
   /** The server settings the UI and every agent's config read: defaults, the user's keys on top. */
   const serverSettingsAtom = Atom.make((get): ServerSettings => {
@@ -148,10 +189,11 @@ export function createUserSettingsStore(input: {
 
   /**
    * The user's model favorites, hidden models and order, which every environment's config carries;
-   * null while no one is signed in.
+   * null until a signed-in user's settings are known.
    */
   const modelPreferencesAtom = Atom.make((get): ModelPreferences | null => {
-    if (!get(signedInAtom)) return null;
+    const { signedIn, known } = get(stateAtom);
+    if (!signedIn || !known) return null;
     const { favorites, providerModelPreferences } = get(serverSettingsAtom);
     const previous = Option.getOrNull(get.self<ModelPreferences | null>());
     return previous !== null &&
@@ -179,29 +221,52 @@ export function createUserSettingsStore(input: {
   }).pipe(Atom.withLabel(`${input.label}:usage-prices`));
 
   const publish = () => {
-    const current = registry.get(settingsAtom);
-    const next = keepUnchanged(
-      current,
-      pending.reduce((settings, { apply }) => apply(settings), confirmed),
+    const current = registry.get(stateAtom);
+    const shown = keepUnchanged(
+      current.shown,
+      session.changes.reduce((settings, { apply }) => apply(settings), session.confirmed),
     );
-    if (next !== current) registry.set(settingsAtom, next);
-    const keys = [...new Set(pending.flatMap((entry) => entry.keys))].sort();
-    const pendingKeys = registry.get(pendingKeysAtom);
+    const keys = [...new Set(session.changes.flatMap((change) => change.keys))].sort();
+    const pendingKeys =
+      keys.length === current.pendingKeys.length &&
+      keys.every((key, index) => key === current.pendingKeys[index])
+        ? current.pendingKeys
+        : keys;
+    const next: State = {
+      signedIn: session.userId !== null,
+      known: session.known,
+      loaded: session.loaded,
+      confirmed: session.confirmed,
+      shown,
+      pendingKeys,
+    };
     if (
-      keys.length !== pendingKeys.length ||
-      keys.some((key, index) => key !== pendingKeys[index])
+      next.signedIn !== current.signedIn ||
+      next.known !== current.known ||
+      next.loaded !== current.loaded ||
+      next.confirmed !== current.confirmed ||
+      next.shown !== current.shown ||
+      next.pendingKeys !== current.pendingKeys
     ) {
-      registry.set(pendingKeysAtom, keys);
+      registry.set(stateAtom, next);
     }
   };
 
-  const adopt = ({ settings, cursor }: SettingsAt) => {
-    registry.set(loadedAtom, true);
-    if (cursor <= confirmedCursor) return;
-    confirmed = keepUnchanged(confirmed, settings);
-    confirmedCursor = cursor;
-    registry.set(confirmedAtom, confirmed);
-    if (userId !== null) cache?.write(userId, settings);
+  const adopt = (owner: Session, { settings, cursor }: SettingsAt) => {
+    if (owner !== session) return;
+    owner.loaded = true;
+    owner.known = true;
+    if (cursor > owner.cursor) {
+      owner.confirmed = keepUnchanged(owner.confirmed, settings);
+      owner.cursor = cursor;
+      if (owner.userId !== null) cache?.write(owner.userId, settings);
+    }
+    publish();
+  };
+
+  const begin = (userId: string | null) => {
+    for (const controller of session.controllers) controller.abort();
+    session = sessionFor(userId);
     publish();
   };
 
@@ -218,39 +283,28 @@ export function createUserSettingsStore(input: {
           });
         });
 
-  const forget = (nextUserId: string | null) => {
-    session += 1;
-    userId = nextUserId;
-    confirmed = DEFAULT_USER_SETTINGS;
-    confirmedCursor = -1;
-    pending = [];
-    saving = Promise.resolve();
-    queued = 0;
-    failed = [];
-    registry.set(confirmedAtom, confirmed);
-    registry.set(signedInAtom, nextUserId !== null);
-    registry.set(loadedAtom, false);
-    publish();
-  };
-
   /** Loads the user's settings and keeps them current until stopped. */
-  const start = (nextUserId: string): (() => void) => {
-    if (userId !== nextUserId) forget(nextUserId);
+  const start = (userId: string): (() => void) => {
+    if (session.userId !== userId) begin(userId);
+    const owner = session;
     let stopped = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const load = () => {
       clearTimeout(retry);
       source.fetch().then(
         (loaded) => {
-          if (!stopped) adopt(loaded);
+          if (!stopped) adopt(owner, loaded);
         },
         () => {
           // @effect-diagnostics-next-line globalTimers:off - Plain async code outside an Effect runtime.
-          if (!stopped) retry = setTimeout(load, LOAD_RETRY_MS);
+          if (!stopped && owner === session) retry = setTimeout(load, LOAD_RETRY_MS);
         },
       );
     };
-    const unsubscribe = source.subscribe({ onChanged: adopt, onLoad: load });
+    const unsubscribe = source.subscribe({
+      onChanged: (changed) => adopt(owner, changed),
+      onLoad: load,
+    });
     return () => {
       stopped = true;
       clearTimeout(retry);
@@ -258,46 +312,57 @@ export function createUserSettingsStore(input: {
     };
   };
 
+  /** Ends the signed-in user's session: their settings, cached copy and waiting saves go. */
+  const clear = () => {
+    cache?.clear();
+    begin(null);
+  };
+
   const save = async (
-    keys: ReadonlyArray<string>,
-    apply: (settings: Settings) => Settings,
+    change: Change,
     write: (signal: AbortSignal) => Promise<SettingsAt>,
   ): Promise<void> => {
-    const entry = { keys, apply };
-    const order = (queued += 1);
     const owner = session;
-    pending = [...pending, entry];
+    const order = (owner.queued += 1);
+    owner.changes = [...owner.changes, change];
     publish();
-    const saved = saving.then(() => {
+    const blocked = () =>
+      owner.failed.some(
+        (earlier) => order <= earlier.through && change.keys.some((key) => earlier.keys.has(key)),
+      );
+    const fail = () => {
+      owner.failed = [...owner.failed, { keys: new Set(change.keys), through: owner.queued }];
+    };
+    const saved = owner.saving.then(() => {
       if (owner !== session) throw new Error("The signed-in user changed.");
-      if (
-        failed.some(
-          (earlier) => order <= earlier.through && keys.some((key) => earlier.keys.has(key)),
-        )
-      ) {
+      if (blocked()) {
+        fail();
         throw new Error("An earlier change to this setting could not be saved.");
       }
       const controller = new AbortController();
+      owner.controllers.add(controller);
       // @effect-diagnostics-next-line globalTimers:off - Plain async code outside an Effect runtime.
       const timeout = setTimeout(
         () => controller.abort(new Error("Saving the setting took too long.")),
         SAVE_TIMEOUT_MS,
       );
       return write(controller.signal)
-        .finally(() => clearTimeout(timeout))
         .catch((cause: unknown) => {
-          failed = [...failed, { keys: new Set(keys), through: queued }];
+          if (!controller.signal.aborted) fail();
           throw cause;
+        })
+        .finally(() => {
+          clearTimeout(timeout);
+          owner.controllers.delete(controller);
         });
     });
-    saving = saved.catch(() => undefined);
+    owner.saving = saved.catch(() => undefined);
     try {
-      const answer = await saved;
-      if (owner === session) adopt(answer);
+      adopt(owner, await saved);
     } finally {
       if (owner === session) {
-        pending = pending.filter((candidate) => candidate !== entry);
-        if (pending.length === 0) failed = [];
+        owner.changes = owner.changes.filter((candidate) => candidate !== change);
+        if (owner.changes.length === 0) owner.failed = [];
         publish();
       }
     }
@@ -305,20 +370,25 @@ export function createUserSettingsStore(input: {
 
   /**
    * Shows the change at once and saves it; rejects, dropping the change, when the save fails. A
-   * failed save also drops the changes to the same settings queued behind it, which may build on it.
+   * save the API refused also drops the changes to the same settings queued behind it, which may
+   * build on it; one that only took too long does not, as the API may have taken it.
    */
   const update = (patch: SettingsPatch): Promise<void> =>
     save(
-      Object.keys(patch),
-      (settings) => ({ ...settings, ...patch }) as Settings,
+      { keys: Object.keys(patch), apply: (settings) => ({ ...settings, ...patch }) as Settings },
       (signal) => source.patch(patch, signal),
     );
 
   /** Changes workspace records the same way; the API merges each change field by field. */
   const updateWorkspaces = (patch: WorkspacesPatch): Promise<void> =>
     save(
-      ["workspaces"],
-      (settings) => ({ ...settings, workspaces: applyWorkspacesPatch(settings.workspaces, patch) }),
+      {
+        keys: ["workspaces"],
+        apply: (settings) => ({
+          ...settings,
+          workspaces: applyWorkspacesPatch(settings.workspaces, patch),
+        }),
+      },
       (signal) => source.patchWorkspaces(patch, signal),
     );
 
@@ -336,15 +406,14 @@ export function createUserSettingsStore(input: {
     start,
     update,
     updateWorkspaces,
-    /** Drops the signed-out user's settings, saves still waiting included. */
-    clear: () => forget(null),
-    __saved: (): Promise<unknown> => saving,
-    __reset: () => forget(null),
+    clear,
+    __saved: (): Promise<unknown> => session.saving,
+    __reset: () => begin(null),
     __seed: (patch: SettingsPatch) => {
-      confirmed = { ...confirmed, ...patch } as Settings;
-      registry.set(confirmedAtom, confirmed);
-      registry.set(signedInAtom, true);
-      registry.set(loadedAtom, true);
+      if (session.userId === null) session = sessionFor("test");
+      session.confirmed = { ...session.confirmed, ...patch } as Settings;
+      session.known = true;
+      session.loaded = true;
       publish();
     },
   };
