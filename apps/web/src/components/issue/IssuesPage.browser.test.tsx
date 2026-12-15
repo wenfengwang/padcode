@@ -60,7 +60,6 @@ vi.mock(import("~/state/environments"), async (original) => ({
       },
     ],
   })) as never,
-  useIssuesSupported: () => true,
 }));
 vi.mock(import("~/state/entities"), async (original) => ({
   ...(await original()),
@@ -78,6 +77,7 @@ vi.mock(import("~/state/issues"), async (original) => {
       }) as never,
     },
     useServesIssues: () => (id: EnvironmentId) => id === environmentId,
+    useIssuesAvailable: () => true,
     useIssueList: () => ({
       answers: useAtomValue(answers),
       fresh: new Map(),
@@ -108,7 +108,8 @@ vi.mock(import("~/state/use-atom-command"), async (original) => {
   const { issueEnvironment } = await import("~/state/issues");
   return {
     useAtomCommand: (command, options) =>
-      Object.is(command, issueEnvironment.listPage)
+      Object.is(command, issueEnvironment.listPage) ||
+      Object.is(command, issueEnvironment.rereadPage)
         ? (state.loadPage as never)
         : useAtomCommand(command, options),
   };

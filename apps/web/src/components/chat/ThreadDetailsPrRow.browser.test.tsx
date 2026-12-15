@@ -44,14 +44,17 @@ vi.mock(import("~/state/entities"), async (importOriginal) => ({
     new Map([
       [
         EnvironmentId.make("environment"),
-        { environment: { capabilities: { pullRequests: true, issues: state.issuesSupported } } },
+        { environment: { capabilities: { pullRequests: true } } },
       ],
     ])) as never,
   useProjects: (() => state.projects) as never,
   useQuietThreadShell: ((ref: unknown) =>
     ref === null ? null : { branch: null, pullRequests: state.pullRequests }) as never,
 }));
-vi.mock(import("~/state/issues"), () => ({ useLinkedIssueDetail: () => null }));
+vi.mock(import("~/state/issues"), () => ({
+  useLinkedIssueDetail: () => null,
+  useEnvironmentServesIssues: () => state.issuesSupported,
+}));
 
 const queryData = () => ({
   projectId: ProjectId.make("project"),

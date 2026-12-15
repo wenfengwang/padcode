@@ -27,8 +27,9 @@ vi.mock("../state/entities", () => ({
       },
     },
   ],
-  useServerConfigs: () =>
-    new Map([[environmentId, { environment: { capabilities: { issues: true } } }]]),
+}));
+vi.mock("../state/issues", () => ({
+  useServesIssues: () => (id: EnvironmentId) => id === environmentId,
 }));
 
 const { useOpenIssueLink } = await import("./openIssueLink");
