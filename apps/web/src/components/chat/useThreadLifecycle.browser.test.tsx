@@ -156,6 +156,7 @@ function RestoreBranchHarness(props: {
       {lifecycle.childInputNow?.description}
       {lifecycle.childInputNow?.actions}
       {lifecycle.workNow?.actions}
+      {lifecycle.threadStatusLine}
       <button
         type="button"
         disabled={lifecycle.isRestoringThreadBranch}
@@ -371,6 +372,35 @@ it("leaves settle, pin, and regenerate-title shortcuts alone while a menu is ope
   expect(settleThread).not.toHaveBeenCalled();
   expect(pinThread).not.toHaveBeenCalled();
   expect(atomCommand).not.toHaveBeenCalled();
+});
+
+it.each<{
+  readonly shell: Partial<EnvironmentThreadShell>;
+  readonly action: string;
+  readonly call: string;
+}>([
+  {
+    shell: { snoozedUntil: "2999-01-01T00:00:00.000Z" },
+    action: "Wake now",
+    call: "unsnoozeThread",
+  },
+  { shell: { settledOverride: "settled" }, action: "Un-settle", call: "unsettleThread" },
+])("$action on the thread page runs the thread action", async ({ shell, action, call }) => {
+  setup();
+  const run = vi.fn(async () => ({ _tag: "Success", value: undefined }));
+  state.threadActions = { [call]: run };
+  const thread = threadInput("thread:a", "main");
+  await using screen = await render(
+    <RestoreBranchHarness
+      thread={thread}
+      currentRouteThreadKeyRef={{ current: thread.routeThreadKey }}
+      refreshGitStatus={() => undefined}
+      focusComposer={() => undefined}
+      shell={{ id: thread.activeThreadId, environmentId, ...shell } as EnvironmentThreadShell}
+    />,
+  );
+  await screen.getByRole("button", { name: action }).click();
+  await vi.waitFor(() => expect(run).toHaveBeenCalledWith(thread.activeThreadRef));
 });
 
 it("sends a goal command through the session composer", async () => {
