@@ -18,7 +18,8 @@ export type SpeedRates = typeof SpeedRates.Type;
 
 /**
  * A model's list price. A request whose prompt is over a tier's `aboveTokens` bills all its tokens
- * at that tier's rates; tiers are sorted by descending threshold.
+ * at that tier's rates; tiers are sorted by descending threshold. A fast-mode request uses the
+ * tier's `fast`, else the model's `fast`, else the tier's standard rates.
  */
 export const ModelRate = Schema.Struct({
   ...SpeedRates.fields,

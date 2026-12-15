@@ -37,6 +37,8 @@ const IdleCompactionMode = Schema.Literals(["onReturn", "beforeCacheExpires", "o
 
 const BoundedString = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256));
 
+const ModelId = BoundedString.check(Schema.isTrimmed());
+
 const TokenPrice = Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0));
 
 /** A user's own price for a model, in USD per million tokens; omitted cache rates use the input rate. */
@@ -163,9 +165,9 @@ export const Settings = Schema.Struct({
   keybindings: defaulted(Schema.Array(KeybindingRule).check(Schema.isMaxLength(256)), []),
 
   /** The user's prices by model id, in place of the automatic price; a mapped model takes its target's. */
-  usagePriceOverrides: defaulted(Schema.Record(BoundedString, UsageModelPriceOverride), {}),
+  usagePriceOverrides: defaulted(Schema.Record(ModelId, UsageModelPriceOverride), {}),
   /** A model id as the harness reports it → the model id its usage is counted and priced as. */
-  usageModelAliases: defaulted(Schema.Record(BoundedString, BoundedString), {}),
+  usageModelAliases: defaulted(Schema.Record(ModelId, ModelId), {}),
 });
 export type Settings = typeof Settings.Type;
 

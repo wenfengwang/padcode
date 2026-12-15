@@ -30,6 +30,7 @@ const LITELLM_PRICES_API_URL =
 
 const PRICES_TTL_MS = 24 * 60 * 60 * 1000;
 const RETRY_FLOOR_MS = 60 * 1000;
+const FETCH_TIMEOUT = Duration.seconds(30);
 
 export type RateTable = ReadonlyMap<string, ModelRate>;
 
@@ -88,8 +89,7 @@ function readSpeedRates(entry: LiteLlmEntry, standard: TokenRates, suffix = ""):
   };
 }
 
-const CONTEXT_TIER_INPUT_KEY =
-  /^input_cost_per_token_above_(\d{1,7})k_tokens(?:_priority|_ultrafast)?$/;
+const CONTEXT_TIER_INPUT_KEY = /^input_cost_per_token_above_(\d{1,7})k_tokens(?:_priority)?$/;
 
 function readContextTiers(entry: LiteLlmEntry, base: TokenRates): ModelRate["tiers"] {
   const thresholds = new Set<string>();
@@ -231,7 +231,8 @@ export class UsagePrices extends Context.Service<UsagePrices, UsagePricesShape>(
 ) {}
 
 export const make = Effect.gen(function* () {
-  const http = (yield* HttpClient.HttpClient).pipe(HttpClient.timeout(Duration.seconds(20)));
+  const http = yield* HttpClient.HttpClient;
+  const scope = yield* Effect.scope;
   const lock = yield* Semaphore.make(1);
   let table: RateTable = new Map();
   let fetchedAtMs: number | null = null;
@@ -248,34 +249,41 @@ export const make = Effect.gen(function* () {
       .pipe(
         Effect.flatMap(HttpClientResponse.filterStatusOk),
         Effect.flatMap((response) => response.json),
+        Effect.timeout(FETCH_TIMEOUT),
         Effect.map((document) => {
           const parsed = parseRateTable(document);
           return parsed.size > 0 ? parsed : null;
         }),
-        Effect.catchCause(() => Effect.succeed(null)),
+        Effect.catchCause((cause) =>
+          Effect.logWarning(`Could not read model prices from ${url}`, cause).pipe(Effect.as(null)),
+        ),
       );
 
-  const refresh = lock.withPermit(
-    Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis;
-      if (fetchedAtMs !== null && now - fetchedAtMs < PRICES_TTL_MS) return;
-      if (failedAtMs !== null && now - failedAtMs < RETRY_FLOOR_MS) return;
-      const fetched =
-        (yield* fetchTable(LITELLM_PRICES_URL, "application/json")) ??
-        (yield* fetchTable(LITELLM_PRICES_API_URL, "application/vnd.github.raw+json"));
-      if (fetched === null) {
-        failedAtMs = now;
-        return;
-      }
-      table = fetched;
-      fetchedAtMs = now;
-      failedAtMs = null;
-    }),
-  );
+  const due = (now: number) =>
+    (fetchedAtMs === null || now - fetchedAtMs >= PRICES_TTL_MS) &&
+    (failedAtMs === null || now - failedAtMs >= RETRY_FLOOR_MS);
+
+  const refresh = Effect.gen(function* () {
+    if (!due(yield* Clock.currentTimeMillis)) return;
+    const fetched =
+      (yield* fetchTable(LITELLM_PRICES_URL, "application/json")) ??
+      (yield* fetchTable(LITELLM_PRICES_API_URL, "application/vnd.github.raw+json"));
+    const now = yield* Clock.currentTimeMillis;
+    if (fetched === null) {
+      failedAtMs = now;
+      return;
+    }
+    table = fetched;
+    fetchedAtMs = now;
+    failedAtMs = null;
+  });
 
   return UsagePrices.of({
     lookup: Effect.fn("UsagePrices.lookup")(function* (models) {
-      yield* refresh;
+      if (fetchedAtMs === null) yield* lock.withPermit(refresh);
+      else if (due(yield* Clock.currentTimeMillis)) {
+        yield* lock.withPermitsIfAvailable(1)(refresh).pipe(Effect.forkIn(scope));
+      }
       const prices: Record<string, ModelRate> = {};
       for (const model of models) {
         const rate = lookupRate(table, model);
@@ -310,8 +318,11 @@ export const layerRoutes = Layer.unwrap(
             message: `Ask for at most ${MAX_USAGE_PRICE_MODELS} models at once`,
           });
         }
-        return HttpServerResponse.jsonUnsafe(yield* prices.lookup(models), {
-          headers: { "cache-control": "private, max-age=3600" },
+        const answer = yield* prices.lookup(models);
+        return HttpServerResponse.jsonUnsafe(answer, {
+          headers: {
+            "cache-control": answer.fetchedAt === null ? "no-store" : "private, max-age=3600",
+          },
         });
       }),
     ).pipe(Layer.provide(Auth.layerMiddleware));

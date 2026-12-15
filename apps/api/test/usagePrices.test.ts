@@ -5,7 +5,9 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -86,16 +88,19 @@ describe("parseRateTable", () => {
   });
 });
 
-const layerSource = (respond: (url: string) => Response) => {
+const layerSource = (respond: (url: string) => Response | null) => {
   const urls: string[] = [];
   const layer = Layer.effect(UsagePrices.UsagePrices)(UsagePrices.make).pipe(
     Layer.provide(
       Layer.succeed(
         HttpClient.HttpClient,
         HttpClient.make((request) =>
-          Effect.sync(() => {
+          Effect.suspend(() => {
             urls.push(request.url);
-            return HttpClientResponse.fromWeb(request, respond(request.url));
+            const response = respond(request.url);
+            return response === null
+              ? Effect.never
+              : Effect.succeed(HttpClientResponse.fromWeb(request, response));
           }),
         ),
       ),
@@ -103,6 +108,11 @@ const layerSource = (respond: (url: string) => Response) => {
   );
   return { urls, layer };
 };
+
+const settle = Effect.repeat(Effect.yieldNow, { times: 20 });
+
+const inputRate = (answer: { readonly models: Record<string, { readonly input: number }> }) =>
+  answer.models["claude-sonnet-4-5"]?.input;
 
 describe("UsagePrices", () => {
   it.effect("falls back to the GitHub API, then reads the list once a day", () => {
@@ -119,6 +129,66 @@ describe("UsagePrices", () => {
       yield* prices.lookup(["gpt-5"]);
       assert.strictEqual(source.urls.length, 2);
       assert.match(source.urls[1]!, /api\.github\.com/);
+    }).pipe(Effect.provide(source.layer));
+  });
+
+  it.effect("reads a day-old list again in the background, answering from it meanwhile", () => {
+    let list: object = LITELLM;
+    const source = layerSource(() => Response.json(list));
+    return Effect.gen(function* () {
+      const prices = yield* UsagePrices.UsagePrices;
+      assert.strictEqual(inputRate(yield* prices.lookup(["claude-sonnet-4-5"])), 3e-6);
+      list = {
+        "claude-sonnet-4-5": { input_cost_per_token: 4e-6, output_cost_per_token: 16e-6 },
+      };
+      yield* TestClock.adjust("23 hours");
+      assert.strictEqual(inputRate(yield* prices.lookup(["claude-sonnet-4-5"])), 3e-6);
+      assert.strictEqual(source.urls.length, 1);
+
+      yield* TestClock.adjust("2 hours");
+      assert.strictEqual(inputRate(yield* prices.lookup(["claude-sonnet-4-5"])), 3e-6);
+      yield* settle;
+      assert.strictEqual(source.urls.length, 2);
+      assert.strictEqual(inputRate(yield* prices.lookup(["claude-sonnet-4-5"])), 4e-6);
+    }).pipe(Effect.provide(source.layer));
+  });
+
+  it.effect("keeps the last list when a read fails and tries again after a minute", () => {
+    let up = true;
+    const source = layerSource(() =>
+      up ? Response.json(LITELLM) : new Response("down", { status: 500 }),
+    );
+    return Effect.gen(function* () {
+      const prices = yield* UsagePrices.UsagePrices;
+      yield* prices.lookup([]);
+      up = false;
+      yield* TestClock.adjust("25 hours");
+      yield* prices.lookup([]);
+      yield* settle;
+      assert.strictEqual(source.urls.length, 3);
+      assert.strictEqual(inputRate(yield* prices.lookup(["claude-sonnet-4-5"])), 3e-6);
+      yield* settle;
+      assert.strictEqual(source.urls.length, 3);
+
+      up = true;
+      yield* TestClock.adjust("61 seconds");
+      yield* prices.lookup([]);
+      yield* settle;
+      assert.strictEqual(source.urls.length, 4);
+    }).pipe(Effect.provide(source.layer));
+  });
+
+  it.effect("gives up on a list that never arrives", () => {
+    const source = layerSource(() => null);
+    return Effect.gen(function* () {
+      const prices = yield* UsagePrices.UsagePrices;
+      const lookup = yield* prices.lookup(["claude-sonnet-4-5"]).pipe(Effect.forkChild);
+      yield* settle;
+      yield* TestClock.adjust("30 seconds");
+      yield* settle;
+      yield* TestClock.adjust("30 seconds");
+      assert.deepStrictEqual(yield* Fiber.join(lookup), { fetchedAt: null, models: {} });
+      assert.strictEqual(source.urls.length, 2);
     }).pipe(Effect.provide(source.layer));
   });
 
@@ -194,7 +264,11 @@ const get = (path: string, headers: Record<string, string> = {}) =>
     const response = yield* HttpClient.execute(
       HttpClientRequest.get(path).pipe(HttpClientRequest.setHeaders(headers)),
     );
-    return { status: response.status, body: (yield* response.json) as any };
+    return {
+      status: response.status,
+      cacheControl: response.headers["cache-control"],
+      body: (yield* response.json) as any,
+    };
   });
 
 describe("GET /usage/prices", () => {
@@ -213,6 +287,7 @@ describe("GET /usage/prices", () => {
           headers,
         );
         assert.strictEqual(answer.status, 200);
+        assert.strictEqual(answer.cacheControl, "private, max-age=3600");
         assert.deepStrictEqual(Object.keys(answer.body.models).toSorted(), [
           "claude-sonnet-4-5",
           "gpt-5",
