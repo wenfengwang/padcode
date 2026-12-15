@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   paddockSubagentHeader,
-  paddockThreadStoppable,
+  paddockThreadStop,
 } from "@t3tools/client-runtime/paddock-child-threads";
 import { promptTitle, type RuntimeSubagent } from "@t3tools/client-runtime/state/subagentRuntime";
 import { selectLatestSubagentsByChildThread } from "@t3tools/client-runtime/state/thread-relationships";
@@ -20,6 +20,7 @@ import { useState } from "react";
 
 import { agentAccessAtom } from "../../state/agents";
 import { useQuietThreadProjection } from "../../state/entities";
+import { usePaddockThreadStops } from "../../state/paddockChildThreads";
 import { usePaddockThread } from "../../state/paddockThread";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentScope } from "../../state/session";
@@ -111,33 +112,23 @@ export function SubagentPaneHeader(props: {
 
 /** A Paddock child thread's tab header, from the thread its session reports. */
 export function PaddockSubagentPaneHeader() {
-  const gt = useGT();
   const paddockThread = usePaddockThread();
   const canOperate = useAtomValue(
     agentAccessAtom(paddockThread?.shell.environmentId ?? null),
   ).canOperateThreads;
-  const [stopping, setStopping] = useState(false);
+  const stops = usePaddockThreadStops();
   if (paddockThread?.child == null) return null;
   const header = paddockSubagentHeader(paddockThread.child.thread, paddockThread.child.status);
-  const stop = async () => {
-    if (stopping) return;
-    setStopping(true);
-    await paddockThread.stop().catch(() => {
-      toastManager.add({ type: "error", title: gt`Could not stop subagent` });
-    });
-    setStopping(false);
-  };
+  const stop = canOperate
+    ? paddockThreadStop(paddockThread.session.id, paddockThread.child.thread)
+    : null;
   return (
     <SubagentPaneHeaderBar
       title={header.title}
       timing={header.status}
       model={header.model}
       totalTokens={header.totalTokens}
-      stop={
-        canOperate && paddockThreadStoppable(paddockThread.child.thread)
-          ? { stopping, onStop: () => void stop() }
-          : null
-      }
+      stop={stop ? { stopping: stops.stopping(stop), onStop: () => stops.stop(stop) } : null}
     />
   );
 }

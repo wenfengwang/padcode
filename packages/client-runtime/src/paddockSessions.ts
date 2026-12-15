@@ -584,3 +584,16 @@ export function createPaddockQuestionTimes(client: () => PaddockClient) {
   };
   return { times, read };
 }
+
+/**
+ * Stops a session's main turn, or with a target only that child thread or task. Unlike the
+ * session scope's stop, which keeps a failure as the session's error, it rejects when the stop was
+ * not taken, so the caller can say so.
+ */
+export async function stopPaddockSession(
+  client: Pick<PaddockClient, "session">,
+  sessionId: string,
+  target?: { readonly threadId: string } | { readonly taskId: string },
+): Promise<void> {
+  await client.session(sessionId).stop(target === undefined ? {} : { target });
+}
