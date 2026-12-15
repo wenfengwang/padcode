@@ -29,6 +29,7 @@ import {
   type GitExec,
   createGitRef,
   createGitWorktree,
+  discardGitWorktree,
   fetchGitRemote,
   initGitRepository,
   listGitRefs,
@@ -479,6 +480,13 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
     removeWorktree: checkoutCommand({
       label: "remove-worktree",
       execute: (exec, input: VcsRemoveWorktreeInput) => removeGitWorktree(exec, input),
+    }),
+    discardSessionWorktree: checkoutCommand({
+      label: "discard-session-worktree",
+      execute: (
+        exec,
+        input: { readonly cwd: string; readonly path: string; readonly branch: string },
+      ) => discardGitWorktree(exec, input),
     }),
     worktreeSetup: (_target: GitTarget<{ readonly threadId: ThreadId }>) => NO_WORKTREE_SETUP,
     cancelWorktreeSetup: {
