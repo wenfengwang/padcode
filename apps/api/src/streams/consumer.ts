@@ -17,7 +17,7 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { PaddockCredentials, paddockClient } from "../credentials.ts";
-import { ApiError, isApiError } from "../http.ts";
+import { isApiError } from "../http.ts";
 import { call, collect, isPadcodeAgent } from "../paddock.ts";
 import * as Push from "../push/handler.ts";
 import * as FollowUps from "../queue/handler.ts";

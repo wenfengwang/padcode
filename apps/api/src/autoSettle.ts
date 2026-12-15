@@ -21,7 +21,7 @@ import {
   UNSETTLED_METADATA_KEY,
 } from "./contract/threads.ts";
 import { PaddockCredentials } from "./credentials.ts";
-import { ApiError, isApiError } from "./http.ts";
+import { isApiError } from "./http.ts";
 import { call, collect, listPadcodeAgents, paddockFor, type UserPaddock } from "./paddock.ts";
 import { LATEST_USER_MESSAGE_AT } from "./streams/userMessages.ts";
 
