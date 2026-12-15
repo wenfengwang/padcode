@@ -1,18 +1,26 @@
 import type { ChatAttachment } from "@t3tools/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vite-plus/test";
+import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 const rendered = vi.hoisted(() => ({
   images: [] as Array<{ uri: string; cacheKey: string; headers: Record<string, string> }>,
   symbols: [] as string[],
   failImage: null as null | (() => void),
+  presses: new Map<string, () => void>(),
 }));
 
 vi.mock("react-native", () => ({
-  View: (props: { children?: ReactNode }) => props.children,
+  View: (props: { children?: ReactNode }) => props.children ?? null,
   ScrollView: (props: { children?: ReactNode }) => props.children,
-  Pressable: (props: { children?: ReactNode }) => props.children ?? null,
+  Pressable: (props: {
+    children?: ReactNode;
+    accessibilityLabel?: string;
+    onPress: () => void;
+  }) => {
+    rendered.presses.set(props.accessibilityLabel ?? "", props.onPress);
+    return props.children ?? null;
+  },
 }));
 vi.mock("expo-image", () => ({
   Image: (props: {
@@ -59,36 +67,63 @@ const attachment = (id: string, name: string, mimeType: string): ChatAttachment 
   sizeBytes: 3,
 });
 
-it("shows a queued message's images from the Padcode API queue while it is edited", () => {
+const imageUrl = "https://api.test/sessions/ses_1/queue/msg_1/attachments/0";
+
+beforeEach(() => {
+  rendered.images = [];
+  rendered.symbols = [];
+  rendered.failImage = null;
+  rendered.presses = new Map();
+});
+
+function renderChips() {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const root = createRoot(document.createElement("div"));
-  act(() =>
-    root.render(
-      <ComposerQueuedEditAttachments
-        sessionId="ses_1"
-        messageId="msg_1"
-        updatedAt="2026-12-15T10:00:00.000Z"
-        attachments={[
-          attachment("queued-0", "shot.png", "image/png"),
-          attachment("queued-1", "notes.pdf", "application/pdf"),
-        ]}
-        disabled={false}
-        onRemove={() => {}}
-      />,
-    ),
-  );
-  expect(rendered.images).toEqual([
-    {
-      uri: "https://api.test/sessions/ses_1/queue/msg_1/attachments/0",
-      cacheKey:
-        "https://api.test/sessions/ses_1/queue/msg_1/attachments/0@2026-12-15T10:00:00.000Z",
-      headers: { authorization: "Bearer padcode-token" },
-    },
-  ]);
+  const render = (updatedAt: string) =>
+    act(() =>
+      root.render(
+        <ComposerQueuedEditAttachments
+          sessionId="ses_1"
+          messageId="msg_1"
+          updatedAt={updatedAt}
+          attachments={[
+            attachment("queued-0", "shot.png", "image/png"),
+            attachment("queued-1", "notes.pdf", "application/pdf"),
+          ]}
+          disabled={false}
+          onRemove={() => {}}
+        />,
+      ),
+    );
+  return { render, unmount: () => act(() => root.unmount()) };
+}
+
+it("shows a queued message's images from the Padcode API queue while it is edited", () => {
+  const chips = renderChips();
+  chips.render("2026-12-15T10:00:00.000Z");
+  expect(rendered.images.at(-1)).toEqual({
+    uri: imageUrl,
+    cacheKey: `${imageUrl}@2026-12-15T10:00:00.000Z`,
+    headers: { authorization: "Bearer padcode-token" },
+  });
   expect(rendered.symbols).toContain("doc");
   expect(rendered.symbols).not.toContain("photo");
+  chips.unmount();
+});
 
+it("shows a retrying photo placeholder for an image that fails, and loads a new revision", () => {
+  const chips = renderChips();
+  chips.render("2026-12-15T10:00:00.000Z");
   act(() => rendered.failImage?.());
   expect(rendered.symbols).toContain("photo");
-  act(() => root.unmount());
+
+  rendered.images = [];
+  act(() => rendered.presses.get("Retry")?.());
+  expect(rendered.images.at(-1)?.cacheKey).toBe(`${imageUrl}@2026-12-15T10:00:00.000Z`);
+
+  act(() => rendered.failImage?.());
+  rendered.images = [];
+  chips.render("2026-12-15T11:00:00.000Z");
+  expect(rendered.images.at(-1)?.cacheKey).toBe(`${imageUrl}@2026-12-15T11:00:00.000Z`);
+  chips.unmount();
 });

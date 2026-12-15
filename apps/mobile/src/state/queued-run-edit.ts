@@ -48,7 +48,7 @@ export interface QueuedRunEdit {
   readonly messageId: MessageId;
   readonly originalText: string;
   /** A Padcode queued message's `updatedAt` when the edit began; its save is refused if it changed. */
-  readonly updatedAt?: string;
+  readonly updatedAt: string;
   /** Includes files whose chips the user deleted; read `keptQueuedEditAttachments` instead. */
   readonly existingAttachments: ReadonlyArray<ChatAttachment>;
   readonly context?: OrchestrationMessageContext;

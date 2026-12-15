@@ -80,6 +80,7 @@ function edit(attachments: ReadonlyArray<ChatAttachment>): QueuedRunEdit {
     runId: RunId.make("run-1"),
     messageId: MessageId.make("message-1"),
     originalText: "original",
+    updatedAt: "2026-12-10T00:00:00.000Z",
     existingAttachments: attachments,
   };
 }
