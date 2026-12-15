@@ -501,10 +501,7 @@ function PaddockChildThreadRoute(
     <InspectorHeaderShownContext value={props.inspectorPresentation !== undefined}>
       <ChildThreadRouteContent
         {...props}
-        thread={presentThreadShell(
-          EnvironmentId.make(session.agentId),
-          paddockChildThreadShell(session, thread, m),
-        )}
+        shell={paddockChildThreadShell(session, thread, m)}
         status={paddockSubagentStatus(thread, latestTurn)}
         harness={session.harness}
         sessionModel={session.config.model}
@@ -530,8 +527,9 @@ const NO_CHILD_THREAD_INPUTS: ReadonlyArray<EnvironmentThreadShell> = [];
 /** A child thread's screen: its timeline and the subagent bar in place of a composer. */
 function ChildThreadRouteContent(
   props: ThreadRouteScreenProps & {
+    readonly environmentId: EnvironmentId;
     readonly child: PaddockChildThreadRef;
-    readonly thread: EnvironmentThreadShell;
+    readonly shell: OrchestrationV2ThreadShell;
     readonly status: ProviderSubagentStatus;
     readonly harness: Harness;
     readonly sessionModel: string | null;
@@ -553,9 +551,13 @@ function ChildThreadRouteContent(
     [],
     useTasks({ threadId: props.child.threadId }),
   );
-  const selectedThread = { ...props.thread, pendingBackgroundTasks: backgroundTasks };
+  const selectedThread = {
+    ...presentThreadShell(props.environmentId, props.shell),
+    pendingBackgroundTasks: backgroundTasks,
+  };
   const canStopBackgroundWork = useAgentAccess(selectedThread.environmentId).canOperateThreads;
   const timeline = usePaddockThreadTimeline(props.child.threadId);
+  usePublishPaddockThreadFacts(selectedThread.environmentId, props.shell, timeline);
   const requests = useSelectedThreadRequests(props.child.threadId);
   const serverConfig = useAgentSessionServerConfig({
     environmentId: selectedThread.environmentId,

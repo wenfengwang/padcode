@@ -1,5 +1,5 @@
 import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { mFallback } from "gt-react-native";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -194,6 +194,7 @@ function renderOpened(row: ReturnType<typeof paddockToolRow>) {
         activities={[row]}
         anchorKey="anchor"
         environmentId={EnvironmentId.make("agt_1")}
+        threadId={ThreadId.make("ses_1")}
         copiedRowId={null}
         expandedRows={{ [row.id]: true }}
         rowSizing={{} as never}

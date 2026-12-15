@@ -14,6 +14,7 @@ import type {
   OrchestrationV2Subagent,
   OrchestrationV2TurnItem,
   ServerConfig,
+  ThreadId,
 } from "@t3tools/contracts";
 import { Pressable, View, type ColorValue } from "react-native";
 
@@ -96,6 +97,7 @@ function SubagentAvatar(props: {
 export function ThreadSubagentGroup(props: {
   readonly activities: ReadonlyArray<ThreadFeedActivity>;
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
   readonly anchorKey: string;
   readonly expandedRows: Readonly<Record<string, boolean>>;
   readonly iconSubtleColor: ColorValue;
@@ -110,7 +112,7 @@ export function ThreadSubagentGroup(props: {
     projectedItem.item.type === "subagent" ? [projectedItem.item] : [],
   );
   const liveAgents = useAtomValue(
-    environmentThreadDetails.threadAtom(scopeThreadRef(props.environmentId, members[0]!.threadId)),
+    environmentThreadDetails.threadAtom(scopeThreadRef(props.environmentId, props.threadId)),
     (thread) => thread?.projection.subagents,
   );
   const agents = members.map((item) => {

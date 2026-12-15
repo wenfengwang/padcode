@@ -11,7 +11,7 @@ import * as DateTime from "effect/DateTime";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
 import { appAtomRegistry } from "./atom-registry";
-import { paddockThreadFacts, threadTurnSubagentsAtom } from "./threads";
+import { environmentThreadDetails, paddockThreadFacts, threadTurnSubagentsAtom } from "./threads";
 
 const AT = DateTime.makeUnsafe("2026-12-15T00:00:00.000Z");
 const environmentId = EnvironmentId.make("agt_1");
@@ -237,6 +237,44 @@ it("carries the model a subagent was asked for to its row", () => {
   const [row] = appAtomRegistry.get(threadTurnSubagentsAtom(key))?.subagents ?? [];
   expect(row?.model).toBe("claude-haiku-4-5");
   expect(row === undefined ? null : paddockRequestedModel(row)).toBe("opus");
+});
+
+it("projects the subagents a subagent started, with their models, on the subagent's own thread", () => {
+  const childId = ThreadId.make(`${threadId}~a`);
+  const childView = paddockThreadFacts.owner(appAtomRegistry);
+  childView.publish(
+    environmentId,
+    { ...shell, id: childId },
+    {
+      nodes: [],
+      visibleTurnItems: [subagentRow("nested", "run_c1", "completed")],
+      threads: new Map([
+        [
+          "nested",
+          {
+            ...child("nested", "completed", "0001"),
+            parentThreadId: "a",
+            model: "claude-haiku-4-5",
+          } as Thread,
+        ],
+      ]),
+      subagents: new Map(),
+      tasks: [],
+      openTurnId: null,
+      loading: false,
+      hasMore: false,
+      loadingMore: false,
+      error: null,
+      loadMore: async () => {},
+    },
+  );
+  const subagents = appAtomRegistry.get(
+    environmentThreadDetails.threadAtom({ environmentId, threadId: childId }),
+  )?.projection.subagents;
+  expect(subagents?.map((subagent) => [subagent.id, subagent.model])).toEqual([
+    ["nested", "claude-haiku-4-5"],
+  ]);
+  childView.release();
 });
 
 it("leaves a T3 environment's thread to T3's turn", () => {
