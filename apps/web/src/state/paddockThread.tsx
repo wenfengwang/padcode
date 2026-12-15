@@ -5,7 +5,6 @@ import {
   SessionScope,
   useLive,
   useSession,
-  useTasks,
   useThread,
   useTimeline,
   useTurn,
@@ -19,11 +18,9 @@ import {
   parsePaddockChildThreadId,
 } from "@t3tools/client-runtime/paddock-child-threads";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { paddockPendingBackgroundWork } from "@t3tools/client-runtime/paddock-background";
 import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
-import {
-  paddockPendingBackgroundTasks,
-  paddockTokenUsage,
-} from "@t3tools/client-runtime/paddock-timeline";
+import { paddockTokenUsage } from "@t3tools/client-runtime/paddock-timeline";
 import {
   paddockTurnChanges,
   paddockTurnChangesKey,
@@ -125,12 +122,14 @@ function useTurnChanges(timeline: PaddockThreadTimeline, runningRunId: RunId | n
 function PaddockTimelineScope({
   environmentId,
   threadId,
+  thread,
   shell,
   runningRunId,
   children,
 }: {
   readonly environmentId: EnvironmentId;
   readonly threadId?: string;
+  readonly thread: Omit<PaddockThread, "backgroundTasks"> | null;
   readonly shell: OrchestrationV2ThreadShell | null;
   readonly runningRunId: RunId | null;
   readonly children: ReactNode;
@@ -157,13 +156,28 @@ function PaddockTimelineScope({
   }, [facts, environmentId, shell, timeline]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the thread has no projection once no view has it open
   useLayoutEffect(() => facts.release, [facts]);
+  const value =
+    thread === null
+      ? null
+      : {
+          ...thread,
+          backgroundTasks: paddockPendingBackgroundWork(
+            thread.session.id,
+            threads.values(),
+            threadId === undefined
+              ? timeline.tasks
+              : timeline.tasks.filter((task) => task.threadId === threadId),
+          ),
+        };
   return (
-    <PaddockTimelineContext value={timeline}>
-      <PaddockTurnChangesContext value={turnChanges}>
-        {timeline.sources}
-        {children}
-      </PaddockTurnChangesContext>
-    </PaddockTimelineContext>
+    <PaddockThreadContext value={value}>
+      <PaddockTimelineContext value={timeline}>
+        <PaddockTurnChangesContext value={turnChanges}>
+          {timeline.sources}
+          {children}
+        </PaddockTurnChangesContext>
+      </PaddockTimelineContext>
+    </PaddockThreadContext>
   );
 }
 
@@ -207,7 +221,6 @@ function PaddockThreadGate({
     if (liveModel !== null) recordSessionLiveModel(sessionId, liveModel);
   }, [sessionId, liveModel]);
   const { entries } = useTimeline();
-  const tasks = useTasks();
   const turnIds = entries.flatMap((entry) => (entry.kind === "turn" ? [entry.id] : []));
   const latest = useTurn(turnIds.at(-1) ?? "").turn;
   const previous = useTurn(turnIds.at(-2) ?? "").turn;
@@ -229,7 +242,6 @@ function PaddockThreadGate({
           reconnect,
           live: live?.facts ?? null,
           canStop,
-          backgroundTasks: paddockPendingBackgroundTasks(tasks),
           stop,
           compact,
           child: null,
@@ -241,17 +253,16 @@ function PaddockThreadGate({
     return missing;
   const opening = thread === null ? { failed: connection === "error", retry: reconnect } : null;
   return (
-    <PaddockThreadContext value={thread}>
-      <PaddockThreadOpeningContext value={opening}>
-        <PaddockTimelineScope
-          environmentId={environmentId}
-          shell={shell}
-          runningRunId={latest?.state === "running" ? RunId.make(latest.id) : null}
-        >
-          {children}
-        </PaddockTimelineScope>
-      </PaddockThreadOpeningContext>
-    </PaddockThreadContext>
+    <PaddockThreadOpeningContext value={opening}>
+      <PaddockTimelineScope
+        environmentId={environmentId}
+        thread={thread}
+        shell={shell}
+        runningRunId={latest?.state === "running" ? RunId.make(latest.id) : null}
+      >
+        {children}
+      </PaddockTimelineScope>
+    </PaddockThreadOpeningContext>
   );
 }
 
@@ -285,14 +296,13 @@ function PaddockChildThreadGate({
     paddockChildShellAtom(parentIsChild ? scopedThreadKey(parentRef) : ""),
   );
   const live = useLive(child.sessionId);
-  const tasks = useTasks({ threadId: child.threadId });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this child thread's shell, for its tab even where no open timeline spawned it
   useLayoutEffect(() => {
     if (session !== null && thread !== undefined) {
       publishPaddockChildShells(environmentId, session, [thread]);
     }
   }, [environmentId, session, thread]);
-  const value: PaddockThread | null =
+  const value: Omit<PaddockThread, "backgroundTasks"> | null =
     session === null || thread === undefined
       ? null
       : {
@@ -303,7 +313,6 @@ function PaddockChildThreadGate({
           reconnect,
           live: live?.facts ?? null,
           canStop,
-          backgroundTasks: paddockPendingBackgroundTasks(tasks, child.threadId),
           stop: (target) => stop(target ?? { threadId: child.threadId }),
           compact: NO_COMPACT,
           child: {
@@ -325,18 +334,17 @@ function PaddockChildThreadGate({
       ? { failed: connection === "error" || threadError !== null, retry: reconnect }
       : null;
   return (
-    <PaddockThreadContext value={value}>
-      <PaddockThreadOpeningContext value={opening}>
-        <PaddockTimelineScope
-          environmentId={environmentId}
-          threadId={child.threadId}
-          shell={null}
-          runningRunId={thread?.openTurnId ? RunId.make(thread.openTurnId) : null}
-        >
-          <PaddockNoQuestions>{children}</PaddockNoQuestions>
-        </PaddockTimelineScope>
-      </PaddockThreadOpeningContext>
-    </PaddockThreadContext>
+    <PaddockThreadOpeningContext value={opening}>
+      <PaddockTimelineScope
+        environmentId={environmentId}
+        threadId={child.threadId}
+        thread={value}
+        shell={null}
+        runningRunId={thread?.openTurnId ? RunId.make(thread.openTurnId) : null}
+      >
+        <PaddockNoQuestions>{children}</PaddockNoQuestions>
+      </PaddockTimelineScope>
+    </PaddockThreadOpeningContext>
   );
 }
 
