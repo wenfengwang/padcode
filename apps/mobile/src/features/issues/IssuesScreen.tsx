@@ -40,9 +40,10 @@ import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
 import { useProjects } from "../../state/entities";
-import { issueEnvironment, useIssueList } from "../../state/issues";
+import { issueEnvironment, useAgentIssueEnvironmentIds, useIssueList } from "../../state/issues";
 import { useDebouncedValue } from "../../state/queries";
 import { environmentPresentations } from "../../state/presentation";
+import { useSandboxUserAction } from "../../state/sandboxActivity";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useWorkspaceState } from "../../state/workspace";
 import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
@@ -153,10 +154,13 @@ export function IssuesScreen(
     ...(assignee === null ? {} : { assignee: assignee.login }),
     ...(sort === "updated" ? {} : { sort }),
   };
+  const agentIds = useAgentIssueEnvironmentIds();
   const capable = environments.filter(
     (environment) =>
-      configs.get(environment.environmentId)?.environment.capabilities.issues === true,
+      configs.get(environment.environmentId)?.environment.capabilities.issues === true ||
+      agentIds?.has(environment.environmentId) === true,
   );
+  useSandboxUserAction(capable.map((environment) => environment.environmentId));
   const connected = capable.filter((environment) => environment.connectionState === "connected");
   const targets = connected
     .map((environment) => ({ environmentId: environment.environmentId, input: listInput }))
