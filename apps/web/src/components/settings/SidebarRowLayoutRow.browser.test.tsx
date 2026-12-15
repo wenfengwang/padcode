@@ -3,6 +3,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
+import { __resetUserSettingsForTests } from "~/state/userSettings";
 import { SidebarRowLayoutRow } from "./SidebarRowLayoutRow";
 
 describe("SidebarRowLayoutRow", () => {
@@ -12,6 +13,7 @@ describe("SidebarRowLayoutRow", () => {
     // At the default narrow viewport the overlay ends up away from the pointer, so the release
     // never lands on it.
     await page.viewport(1280, 900);
+    __resetUserSettingsForTests();
     await using screen = await render(<SidebarRowLayoutRow />);
     await userEvent.click(screen.getByRole("button", { name: "Customize" }));
     const dialog = page.getByRole("dialog", { name: "Sidebar thread rows" });

@@ -5,8 +5,7 @@ import { addThreadLinkAppUrl } from "@t3tools/shared/threadLinks";
 
 import { initializeI18n } from "../src/i18n/initializeI18n";
 
-// Components save user settings and read state through the Padcode API; tests get an in-memory one,
-// signed in as a test user whose settings start from the defaults in every test.
+// Components save user settings and read state through the Padcode API; tests get an in-memory one.
 vi.mock(import("../src/padcodeEvents"), () => ({
   subscribePadcodeEvents: (listener) => {
     listener.onLoad?.();
@@ -69,7 +68,6 @@ await Promise.all(
 // running and can move the mouse after its own afterEach.
 beforeEach(async () => {
   await commands.resetPointer();
-  (await import("../src/state/userSettings")).__resetUserSettingsForTests();
 });
 
 // The app initializes GT at startup; components using its hooks need the same here.
