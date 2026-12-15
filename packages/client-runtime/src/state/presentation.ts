@@ -74,12 +74,7 @@ export interface EnvironmentPresentationWithProviders extends Omit<
   readonly serverConfig: ServerConfig | null;
 }
 
-export interface AgentPresentationSource extends Pick<
-  AgentDirectory,
-  "agentListAtom" | "agentEntryAtom" | "isAgentAtom"
-> {
-  readonly agentServerConfigAtom: (environmentId: EnvironmentId) => Atom.Atom<ServerConfig | null>;
-}
+export type AgentPresentationSource = Pick<AgentDirectory, "agentListAtom" | "agentEntryAtom">;
 
 function agentCatalogEntry(agent: AgentEntry, previous: EnvironmentPresentation | null) {
   const label = agent.machineLabel;
@@ -183,7 +178,7 @@ export function createEnvironmentPresentationAtoms<E>(input: {
           ? null
           : agentPresentation(
               agent,
-              get(input.agents.agentServerConfigAtom(environmentId)),
+              get(input.serverConfigValueAtom(environmentId)),
               Option.getOrNull(get.self<EnvironmentPresentation | null>()),
             );
       }
@@ -285,9 +280,7 @@ export function createEnvironmentPresentationAtoms<E>(input: {
     for (const environmentId of get(enabledIdsAtom)) {
       const presentation = get(presentationAtom(environmentId));
       if (presentation === null) continue;
-      const serverConfig = get(input.agents.isAgentAtom(environmentId))
-        ? get(input.agents.agentServerConfigAtom(environmentId))
-        : get(input.serverConfigValueAtom(environmentId));
+      const serverConfig = get(input.serverConfigValueAtom(environmentId));
       const prior = previous?.get(environmentId);
       next.set(
         environmentId,
@@ -438,7 +431,8 @@ export function createEnvironmentSummaryAtoms(input: {
   const pullRequestsSupportedAtom = Atom.make((get) =>
     get(environmentIdsAtom).some(
       (environmentId) =>
-        (get(input.presentationAtom(environmentId))?.serverConfig ?? null) !== null,
+        get(input.presentationAtom(environmentId))?.serverConfig?.environment.capabilities
+          .pullRequests === true,
     ),
   );
   return {

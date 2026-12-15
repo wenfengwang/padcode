@@ -85,7 +85,6 @@ vi.mock("./use-atom-query-runner", () => ({ useAtomQueryRunner: () => state.mint
 vi.mock("./agentFiles", () => ({
   useAgentAccess: (environmentId: string | null) => ({
     canReadFiles: environmentId !== null && state.agentReadable,
-    canOperate: false,
     isPending: false,
     error: null,
   }),

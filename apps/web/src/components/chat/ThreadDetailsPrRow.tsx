@@ -114,7 +114,8 @@ export function ThreadDetailsPrRow({
   const gt = useGT();
   const m = useMessages();
   const serverConfigs = useServerConfigs();
-  const supportsPullRequests = serverConfigs.get(environmentId) !== undefined;
+  const supportsPullRequests =
+    serverConfigs.get(environmentId)?.environment.capabilities.pullRequests === true;
   const repository = sourceControlClients.repositorySelector(project?.repositoryIdentity);
   const reference: PullRequestRef | null =
     supportsPullRequests && project !== null

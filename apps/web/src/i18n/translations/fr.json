@@ -6026,6 +6026,7 @@
   "28846ef77c2a6f87": "Message non envoyé",
   "a3bf0c85c10be78d": "Les discussions annexes ne peuvent pas lancer de discussions annexes.",
   "809d0e3585ae77f9": "Les fils de sous-agents ne peuvent pas lancer de discussions annexes.",
+  "4744106a2102bcb9": "Les fils d'agents n'ont pas encore de discussions annexes.",
   "2bf8fbd744403f7e": "Les discussions annexes ne sont pas encore prêtes. Réessayez dans un instant.",
   "737f8150c86e7109": "Mettez à jour le serveur Padcode de cet environnement pour utiliser les discussions annexes.",
   "04c97ae61f290b83": "Les discussions annexes sont disponibles après le premier message.",

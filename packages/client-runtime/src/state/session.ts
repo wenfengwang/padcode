@@ -130,18 +130,9 @@ export type AgentSessionStates = (
   environmentId: EnvironmentId,
 ) => Atom.Atom<AsyncResult.AsyncResult<AuthSessionState> | null>;
 
-const agentSessionStatesByRuntime = new WeakMap<object, AgentSessionStates>();
-
-/**
- * Agents answer T3's session lookups (scope checks, command permissions) from Paddock instead of
- * a T3 connection they never have.
- */
-export function provideAgentSessionStates(runtime: object, states: AgentSessionStates): void {
-  agentSessionStatesByRuntime.set(runtime, states);
-}
-
 function makeEnvironmentSessionAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, E>,
+  options: { readonly agentSessionStateAtom: AgentSessionStates },
 ) {
   const initialConfigAtom = Atom.family((environmentId: EnvironmentId) =>
     runtime.atom(
@@ -221,8 +212,7 @@ function makeEnvironmentSessionAtoms<R, E>(
     let backoffConnection: RpcSession | null = null;
     return runtime
       .atom((get) => {
-        const agentStates = agentSessionStatesByRuntime.get(runtime);
-        const agentState = agentStates === undefined ? null : get(agentStates(environmentId));
+        const agentState = get(options.agentSessionStateAtom(environmentId));
         if (agentState !== null) {
           return AsyncResult.isSuccess(agentState)
             ? Effect.succeed(agentState.value)
@@ -299,12 +289,26 @@ function makeEnvironmentSessionAtoms<R, E>(
 
 const sessionAtomsByRuntime = new WeakMap<object, ReturnType<typeof makeEnvironmentSessionAtoms>>();
 
+/**
+ * The session atoms of `runtime`. Agents answer T3's session lookups (scope checks, command
+ * permissions) from `agentSessionStateAtom` instead of a T3 connection they never have.
+ */
 export function createEnvironmentSessionAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, E>,
+  options: { readonly agentSessionStateAtom: AgentSessionStates },
 ): ReturnType<typeof makeEnvironmentSessionAtoms<R, E>> {
-  const existing = sessionAtomsByRuntime.get(runtime);
-  if (existing) return existing as ReturnType<typeof makeEnvironmentSessionAtoms<R, E>>;
-  const atoms = makeEnvironmentSessionAtoms(runtime);
+  const atoms = makeEnvironmentSessionAtoms(runtime, options);
   sessionAtomsByRuntime.set(runtime, atoms);
   return atoms;
+}
+
+/** The session atoms the app created for `runtime` with `createEnvironmentSessionAtoms`. */
+export function environmentSessionAtoms<R, E>(
+  runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, E>,
+): ReturnType<typeof makeEnvironmentSessionAtoms<R, E>> {
+  const atoms = sessionAtomsByRuntime.get(runtime);
+  if (atoms === undefined) {
+    throw new Error("createEnvironmentSessionAtoms has not run for this runtime.");
+  }
+  return atoms as ReturnType<typeof makeEnvironmentSessionAtoms<R, E>>;
 }

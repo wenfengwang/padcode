@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../../components/ui/Dialog";
 import { useOpenPullRequest } from "../../../native/useOpenPullRequest";
 import {
@@ -30,7 +31,7 @@ import { ScreenContent } from "../../../components/ui/ScreenContent";
 import { SheetPane } from "../../../components/ui/SheetPane";
 import { InspectorSheetContext } from "../../layout/workspace-inspector-sheet";
 import { AppText as Text } from "../../../components/ui/AppText";
-import { useAgentAccess } from "../../../state/agentFiles";
+import { isAgentAtom } from "../../../state/agents";
 import { filesystemEnvironment } from "../../../state/filesystem";
 import { useEnvironmentQuery } from "../../../state/query";
 import {
@@ -126,7 +127,7 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
   );
 
   const isRepo = gitStatus.data?.isRepo ?? true;
-  const isAgentThread = useAgentAccess(environmentId).canReadFiles;
+  const isAgentThread = useAtomValue(isAgentAtom(environmentId));
   // A plain folder that tracks repositories has no branch of its own; its turns still have diffs.
   const projectRepositoryCount = selectedThreadProject?.trackedFolders?.length ?? 0;
   const trackedRepositoryCount = isRepo || repository !== undefined ? 0 : projectRepositoryCount;

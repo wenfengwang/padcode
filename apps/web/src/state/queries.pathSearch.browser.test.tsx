@@ -21,7 +21,6 @@ vi.mock(import("./agentFiles"), async (original) => {
       canWriteFiles: true,
       canOperateThreads: true,
       canUseTerminal: true,
-      canReadUsage: true,
       isPending: false,
       error: null,
     }),

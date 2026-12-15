@@ -37,8 +37,14 @@ vi.mock(import("@t3tools/client-runtime/state/session"), async (original) => {
   const actual = await original();
   return {
     ...actual,
-    createEnvironmentSessionAtoms: ((runtime: never) => ({
-      ...actual.createEnvironmentSessionAtoms(runtime),
+    createEnvironmentSessionAtoms: ((
+      ...args: Parameters<typeof actual.createEnvironmentSessionAtoms>
+    ) => ({
+      ...actual.createEnvironmentSessionAtoms(...args),
+      sessionStateAtom: (id: EnvironmentId) => state.sessions.get(id),
+    })) as never,
+    environmentSessionAtoms: ((...args: Parameters<typeof actual.environmentSessionAtoms>) => ({
+      ...actual.environmentSessionAtoms(...args),
       sessionStateAtom: (id: EnvironmentId) => state.sessions.get(id),
     })) as never,
   };

@@ -107,9 +107,11 @@ const mintToken = Effect.gen(function* () {
   );
 });
 
+/** `GET /paddock/agents`: the user's Padcode agents, each with the grants its agent token carries. */
 const listAgents = Effect.gen(function* () {
   const user = yield* userPaddock;
-  return json({ data: yield* listPadcodeAgents(user) });
+  const agents = yield* listPadcodeAgents(user);
+  return json({ data: agents.map((agent) => ({ ...agent, grants: AGENT_GRANTS })) });
 });
 
 const EXEC_MAX_TIMEOUT_SECONDS = 600;

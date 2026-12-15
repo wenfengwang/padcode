@@ -55,7 +55,6 @@ vi.mock(import("~/state/filesystem"), async (original) => ({
     canWriteFiles: true,
     canOperateThreads: true,
     canUseTerminal: true,
-    canReadUsage: true,
     isPending: false,
     error: null,
   }),
@@ -67,7 +66,6 @@ vi.mock(import("~/state/agents"), async (original) => {
     canWriteFiles: true,
     canOperateThreads: true,
     canUseTerminal: true,
-    canReadUsage: true,
     isPending: false,
     error: null,
   });
@@ -83,7 +81,6 @@ vi.mock(import("~/state/agentFiles"), async (original) => {
       canWriteFiles: true,
       canOperateThreads: true,
       canUseTerminal: true,
-      canReadUsage: true,
       isPending: false,
       error: null,
     }),

@@ -5975,6 +5975,7 @@
   "28846ef77c2a6f87": "Mensaje no enviado",
   "a3bf0c85c10be78d": "Los chats laterales no pueden iniciar chats laterales.",
   "809d0e3585ae77f9": "Los hilos de subagentes no pueden iniciar chats laterales.",
+  "4744106a2102bcb9": "Los hilos de agentes aún no tienen chats laterales.",
   "2bf8fbd744403f7e": "Los chats laterales aún no están listos. Vuelve a intentarlo en un momento.",
   "737f8150c86e7109": "Actualiza el servidor de Padcode de este entorno para usar chats laterales.",
   "04c97ae61f290b83": "Los chats laterales empiezan después del primer mensaje.",

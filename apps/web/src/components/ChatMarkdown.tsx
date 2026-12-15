@@ -142,6 +142,7 @@ import { serverEnvironment } from "../state/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { searchAgentEntries } from "../state/agentFiles";
+import { isAgentAtom } from "../state/agents";
 import { filesystemEnvironment } from "../state/filesystem";
 import {
   findAgentDirectoryMatch,
@@ -600,6 +601,7 @@ function useChatMarkdownState(
   const environmentId = threadRef?.environmentId ?? explicitEnvironmentId ?? null;
   const canOperateHost = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const canOperatePreview = useEnvironmentScope(environmentId, AuthPreviewOperateScope);
+  const agentEnvironment = useAtomValue(isAgentAtom(environmentId));
   const downloadFile = useFileDownload(environmentId);
   const openMarkdownMedia = (
     source: string,
@@ -736,6 +738,7 @@ function useChatMarkdownState(
       !workspaceRelativePath ||
       !cwd ||
       environmentId === null ||
+      agentEnvironment ||
       !readEnvironmentScope(environmentId, AuthFilesystemReadScope)
     ) {
       return null;

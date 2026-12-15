@@ -10,13 +10,14 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { scopeRequiredError } from "../rpc/client.ts";
-import { createEnvironmentSessionAtoms } from "./session.ts";
+import { environmentSessionAtoms } from "./session.ts";
 
 function makeCommandPermissions<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
   method: string,
 ) {
-  const sessions = createEnvironmentSessionAtoms(runtime);
+  const sessionStateAtom = (environmentId: EnvironmentId) =>
+    environmentSessionAtoms(runtime).sessionStateAtom(environmentId);
   const requiredScopes = (input?: unknown) => clientRpcRequiredScopes(method, input);
   const atomsByEnvironment = Atom.family((environmentId: EnvironmentId | null) =>
     Atom.family((scopeKey: string) =>
@@ -24,7 +25,7 @@ function makeCommandPermissions<R, E>(
         if (environmentId === null) return false;
         const scopes = scopeKey.split(",").filter(Boolean) as AuthEnvironmentScope[];
         if (scopes.length === 0) return true;
-        const result = get(sessions.sessionStateAtom(environmentId));
+        const result = get(sessionStateAtom(environmentId));
         const session = AsyncResult.getOrElse(result, () => null);
         return (
           result._tag !== "Failure" &&
@@ -44,7 +45,7 @@ function makeCommandPermissions<R, E>(
     Effect.suspend(() => {
       const scopes = requiredScopes(input);
       if (scopes.length === 0) return Effect.void;
-      const atom = sessions.sessionStateAtom(environmentId);
+      const atom = sessionStateAtom(environmentId);
       return Effect.scoped(
         Effect.gen(function* () {
           yield* AtomRegistry.mount(registry, atom);

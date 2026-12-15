@@ -47,6 +47,8 @@ const SESSION = {
   scopes: ["orchestration:read"],
 } satisfies AuthSessionState;
 
+const NO_AGENT_SESSION = Atom.make<AsyncResult.AsyncResult<AuthSessionState> | null>(null);
+
 const rpcSession = (): RpcSession => ({ closed: Effect.never }) as unknown as RpcSession;
 
 const makeHarness = Effect.fn("TestSessionState.makeHarness")(function* (
@@ -89,7 +91,9 @@ const makeHarness = Effect.fn("TestSessionState.makeHarness")(function* (
     Effect.sync(() => registry.dispose()),
   );
   const results = yield* Queue.unbounded<AsyncResult.AsyncResult<AuthSessionState, unknown>>();
-  const atom = createEnvironmentSessionAtoms(runtime).sessionStateAtom(TARGET.environmentId);
+  const atom = createEnvironmentSessionAtoms(runtime, {
+    agentSessionStateAtom: () => NO_AGENT_SESSION,
+  }).sessionStateAtom(TARGET.environmentId);
   const unsubscribe = registry.subscribe(atom, (result) => Queue.offerUnsafe(results, result), {
     immediate: true,
   });

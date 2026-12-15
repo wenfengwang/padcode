@@ -7,7 +7,6 @@ const state = vi.hoisted(() => ({
     canWriteFiles: false,
     canOperateThreads: false,
     canUseTerminal: false,
-    canReadUsage: false,
     isPending: true,
     error: null as string | null,
   },
@@ -63,7 +62,6 @@ beforeEach(() => {
     canWriteFiles: false,
     canOperateThreads: false,
     canUseTerminal: false,
-    canReadUsage: false,
     isPending: true,
     error: null,
   };
@@ -75,7 +73,6 @@ const granted = {
   canWriteFiles: true,
   canOperateThreads: true,
   canUseTerminal: true,
-  canReadUsage: true,
   isPending: false,
   error: null,
 };

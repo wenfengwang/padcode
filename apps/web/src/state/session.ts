@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   createEnvironmentSessionAtoms,
-  provideAgentSessionStates,
   sessionDeniesScope,
 } from "@t3tools/client-runtime/state/session";
 import {
@@ -19,8 +18,9 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentSessionStateAtom } from "./agents";
 import { environmentAtomList, environmentIdsKey } from "./environmentAtomList";
 
-provideAgentSessionStates(connectionAtomRuntime, agentSessionStateAtom);
-export const environmentSession = createEnvironmentSessionAtoms(connectionAtomRuntime);
+export const environmentSession = createEnvironmentSessionAtoms(connectionAtomRuntime, {
+  agentSessionStateAtom,
+});
 export const environmentSessionStatesAtom = environmentAtomList(
   "web-environment-session-states",
   environmentSession.sessionStateAtom,

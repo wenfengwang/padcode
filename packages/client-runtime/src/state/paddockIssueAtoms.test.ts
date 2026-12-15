@@ -1,4 +1,4 @@
-import type { Agent, ExecRequest, ExecResult, PaddockClient } from "@paddockai/client";
+import type { ExecRequest, ExecResult, PaddockClient } from "@paddockai/client";
 import {
   EnvironmentId,
   IssueTrackerKind,
@@ -17,7 +17,7 @@ import {
   dedupeAgentGitHubScopes,
   type IssueTrackerAtoms,
 } from "./paddockIssueAtoms.ts";
-import { createAgentDirectory } from "../agents/directory.ts";
+import { createAgentDirectory, type ListedAgent } from "../agents/directory.ts";
 import { createPaddockSandboxActivity } from "./paddockSandbox.ts";
 import { freshIssueKey } from "../issueList.ts";
 
@@ -127,9 +127,9 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
   const sandbox = createPaddockSandboxActivity(() => client);
   const listed = {
     agents: [
-      { id: "agt_1", metadata: {} },
-      { id: "agt_2", metadata: { name: " Second " } },
-    ] as unknown as ReadonlyArray<Agent>,
+      { id: "agt_1", metadata: {}, grants: [] },
+      { id: "agt_2", metadata: { name: " Second " }, grants: [] },
+    ] as unknown as ReadonlyArray<ListedAgent>,
     failing: false,
   };
   const held = new Map<EnvironmentId, Promise<void>>();
@@ -184,7 +184,11 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
     sandbox,
     canWrite: (environmentId) => Atom.make(environmentId === agent),
     serverConfigsAtom: Atom.make(
-      new Map([[t3, { environment: { capabilities: { issues: true } } } as never]]),
+      new Map([
+        [t3, { environment: { capabilities: { issues: true } } } as never],
+        [agent, { environment: { capabilities: { issues: true } } } as never],
+        [otherAgent, { environment: { capabilities: {} } } as never],
+      ]),
     ),
     formatError: () => "failed",
   });
@@ -454,6 +458,7 @@ describe("issue routing", () => {
       expect(servesIssues(agent)).toBe(true);
       expect(servesIssues(agent, github)).toBe(true);
       expect(servesIssues(agent, jira)).toBe(false);
+      expect(servesIssues(otherAgent)).toBe(false);
       expect(servesIssues(EnvironmentId.make("env-old"))).toBe(false);
       expect(registry.get(issues.issuesAvailableAtom)).toBe(true);
       agents.refreshAgentDirectory(registry);

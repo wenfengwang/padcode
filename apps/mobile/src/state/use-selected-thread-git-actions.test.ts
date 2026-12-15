@@ -42,7 +42,6 @@ vi.mock("./agentFiles", () => {
     canWriteFiles: state.canWriteFiles,
     canOperateThreads: true,
     canUseTerminal: true,
-    canReadUsage: true,
     isPending: false,
     error: null,
   });

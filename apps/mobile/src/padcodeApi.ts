@@ -7,6 +7,7 @@ import type {
   TemplateRef,
   TokenScope,
 } from "@paddockai/client";
+import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import type { ModelProviderHealth } from "@t3tools/client-runtime/agents/models";
 import type { SettingsAt } from "@t3tools/client-runtime/user-settings";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
@@ -176,8 +177,8 @@ export function fetchPaddockToken(scope: TokenScope): Promise<ClientToken> {
   return request<ClientToken>("/paddock/token", { method: "POST", ...json(scope) });
 }
 
-export async function fetchAgents(): Promise<ReadonlyArray<Agent>> {
-  return (await request<{ readonly data: ReadonlyArray<Agent> }>("/paddock/agents")).data;
+export async function fetchAgents(): Promise<ReadonlyArray<ListedAgent>> {
+  return (await request<{ readonly data: ReadonlyArray<ListedAgent> }>("/paddock/agents")).data;
 }
 
 const decodeSettings = Schema.decodeUnknownSync(Settings);

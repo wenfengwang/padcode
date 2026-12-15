@@ -177,7 +177,6 @@ function StopButton(props: { readonly label: ReactNode; readonly onStop: () => P
 function CommandDetail(props: {
   readonly threadRef: ScopedThreadRef;
   readonly row: BackgroundTaskRow;
-  /** A Paddock task stops through its session instead of a T3 command. */
   readonly stop?: (() => Promise<boolean>) | null;
 }) {
   const { row, threadRef } = props;

@@ -21,7 +21,13 @@ vi.mock("./presentation", async () => {
 });
 vi.mock("../padcodeApi", async (original) => ({
   ...(await original<typeof import("../padcodeApi")>()),
-  fetchAgents: async () => [{ id: "agt_mobile", metadata: { name: "Phone agent" } }],
+  fetchAgents: async () => [
+    {
+      id: "agt_mobile",
+      metadata: { name: "Phone agent" },
+      grants: ["sessions:manage", "files:read", "files:write"],
+    },
+  ],
   execInAgent: async (environmentId: string, request: ExecRequest): Promise<ExecResult> => {
     harness.execs.push({ environmentId, request });
     const query = request.stdin ? (JSON.parse(request.stdin) as { query?: string }).query : "";
@@ -64,7 +70,6 @@ vi.mock("../padcodeApi", async (original) => ({
   },
 }));
 
-import { recordAgentToken } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
 import { issueEnvironment } from "./issues";
 import { padcodeAuthAtom } from "./padcodeAuthState";
@@ -87,11 +92,6 @@ it.effect("lists an agent's GitHub issues and comments on one with gh in its san
       me: { userId: "user-1" } as never,
     });
     sandboxActivity.userAction(agent);
-    recordAgentToken(
-      appAtomRegistry,
-      { agentIds: [agent] },
-      { grants: ["sessions:manage", "files:read", "files:write"] },
-    );
 
     const list = yield* read(
       issueEnvironment.list({
