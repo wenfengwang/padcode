@@ -61,7 +61,7 @@ export const threadTurnSubagentsAtom = Atom.family((key: string) => {
   const ref = parseThreadKey(key);
   let previous: {
     readonly threads: ReadonlyMap<string, Thread>;
-    readonly projection: ThreadStructure;
+    readonly projection: Pick<ThreadStructure, "runs" | "subagents">;
     readonly value: ThreadTurnSubagents | null;
   } | null = null;
   return Atom.make((get) => {
@@ -71,7 +71,11 @@ export const threadTurnSubagentsAtom = Atom.family((key: string) => {
     const threads = get(paddockThreadFacts.factsAtom(key))?.threads ?? null;
     const projection = get(environmentThreadDetails.quietThreadAtom(ref))?.projection ?? null;
     if (threads === null || projection === null) return null;
-    if (previous?.threads !== threads || previous.projection !== projection) {
+    if (
+      previous?.threads !== threads ||
+      previous.projection.runs !== projection.runs ||
+      previous.projection.subagents !== projection.subagents
+    ) {
       previous = {
         threads,
         projection,

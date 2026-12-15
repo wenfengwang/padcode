@@ -142,6 +142,47 @@ it("lists an open agent thread's subagents of every turn, the running ones first
   expect(turn).toMatchObject({ liveCount: 2, settledCount: 1 });
 });
 
+it("keeps the same subagents while only a reply's text streams in", () => {
+  const threads = new Map([["bg", child("bg", "running", "0001")]]);
+  const reply = (text: string) =>
+    ({
+      item: {
+        id: "reply",
+        threadId,
+        runId: "run_1",
+        nodeId: null,
+        status: "running",
+        startedAt: AT,
+        completedAt: null,
+        updatedAt: AT,
+        title: null,
+        type: "assistant_message",
+        messageId: "msg_reply",
+        text,
+        streaming: true,
+      },
+    }) as unknown as OrchestrationV2ProjectedTurnItem;
+  const timeline = (text: string) => ({
+    nodes: [],
+    visibleTurnItems: [subagentRow("bg", "run_1", "running"), reply(text)],
+    threads,
+    subagents: new Map(),
+    tasks: [],
+    openTurnId: "run_1",
+    loading: false,
+    hasMore: false,
+    loadingMore: false,
+    error: null,
+    loadMore: async () => {},
+  });
+  const release = appAtomRegistry.mount(threadTurnSubagentsAtom(key));
+  view.publish(environmentId, shell, timeline("Work"));
+  const first = appAtomRegistry.get(threadTurnSubagentsAtom(key));
+  view.publish(environmentId, shell, timeline("Working on it"));
+  expect(appAtomRegistry.get(threadTurnSubagentsAtom(key))).toBe(first);
+  release();
+});
+
 it("carries the model a subagent was asked for to its row", () => {
   view.publish(environmentId, shell, {
     nodes: [],
