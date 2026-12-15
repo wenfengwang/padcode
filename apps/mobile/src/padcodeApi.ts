@@ -16,6 +16,7 @@ import type {
 } from "@t3tools/padcode-api/contract/queue";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
+import { UsagePrices } from "@t3tools/padcode-api/contract/usagePrices";
 import type {
   VoiceConfig,
   VoiceConfigInput,
@@ -172,6 +173,13 @@ export async function fetchSettings(): Promise<Settings> {
 
 export async function patchSettings(patch: SettingsPatch): Promise<Settings> {
   return decodeSettings(await request<unknown>("/settings", { method: "PATCH", ...json(patch) }));
+}
+
+const decodeUsagePrices = Schema.decodeUnknownSync(UsagePrices);
+
+export async function fetchUsagePrices(models: ReadonlyArray<string>): Promise<UsagePrices> {
+  const query = new URLSearchParams(models.map((model) => ["model", model]));
+  return decodeUsagePrices(await request<unknown>(`/usage/prices?${query.toString()}`));
 }
 
 export async function fetchReadState(): Promise<ReadonlyArray<ReadState>> {

@@ -1,16 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AuthSettingsWriteScope, type EnvironmentId, sessionGrantsScope } from "@t3tools/contracts";
+import type { EnvironmentUsageStatus } from "@t3tools/client-runtime/paddock-usage";
+import { EnvironmentId } from "@t3tools/contracts";
 import { ChevronDownIcon, PlusIcon, RotateCcwIcon, XIcon } from "lucide-react";
-import { AsyncResult, Atom } from "effect/reactivity";
-import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
+import { Atom } from "effect/reactivity";
+import { T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { useRef, useState } from "react";
 
 import { cn } from "../../lib/utils";
-import { agentEnvironmentIdsAtom } from "../../state/agents";
-import { environmentPresentations } from "../../state/presentation";
-import { serverEnvironment } from "../../state/server";
-import { environmentSession } from "../../state/session";
-import type { EnvironmentUsageStatus } from "@t3tools/client-runtime/paddock-usage";
+import {
+  readUserSettings,
+  updateUserSettings,
+  userUsagePriceSettingsAtom,
+} from "../../state/userSettings";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -37,46 +38,26 @@ import {
   type UsagePriceField,
 } from "./usagePriceTable";
 import {
+  usagePriceSettingsPatch,
   writeUsagePrices,
   type UsagePriceTarget,
   type UsagePriceWriteResult,
 } from "./usagePriceTargets";
 
-const priceTargetsAtom = Atom.make((get): readonly UsagePriceTarget[] =>
-  [...get(environmentPresentations.presentationsAtom)]
-    .filter(([environmentId]) => !get(agentEnvironmentIdsAtom).has(environmentId))
-    .map(([environmentId, environment]) => {
-      const settings = get(serverEnvironment.settingsValueAtom(environmentId));
-      const session = get(environmentSession.sessionStateAtom(environmentId));
-      const sessionData = AsyncResult.getOrElse(session, () => null);
-      const access =
-        session._tag === "Failure"
-          ? "denied"
-          : sessionData === null
-            ? session.waiting
-              ? "pending"
-              : "denied"
-            : sessionGrantsScope(sessionData, AuthSettingsWriteScope)
-              ? "granted"
-              : "denied";
-      return {
-        environmentId,
-        label: environment.entry.target.label,
-        prices: null,
-        aliases: null,
-        unavailable:
-          environment.connection.phase !== "connected"
-            ? msg("Offline")
-            : settings === null
-              ? msg("Prices not loaded")
-              : access === "pending"
-                ? msg("Checking permissions…")
-                : access === "denied"
-                  ? msg("Read-only access")
-                  : null,
-      };
-    }),
-);
+const PADCODE_PRICES = EnvironmentId.make("padcode");
+
+const priceTargetsAtom = Atom.make((get): readonly UsagePriceTarget[] => {
+  const settings = get(userUsagePriceSettingsAtom);
+  return [
+    {
+      environmentId: PADCODE_PRICES,
+      label: "Padcode",
+      prices: settings.usagePriceOverrides,
+      aliases: settings.usageModelAliases,
+      unavailable: null,
+    },
+  ];
+});
 
 type SaveAttempt = {
   readonly drafts: readonly UsagePriceDraft[];
@@ -103,9 +84,7 @@ export function UsagePriceOverrides({
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const environments = useAtomValue(priceTargetsAtom).map((target) =>
-    target.unavailable === null ? target : { ...target, unavailable: messages(target.unavailable) },
-  );
+  const environments = useAtomValue(priceTargetsAtom);
   const [selectedIds, setSelectedIds] = useState(initialSelectedEnvironmentIds);
   const selected = environments.filter(
     (environment) => selectedIds === null || selectedIds.has(environment.environmentId),
@@ -135,11 +114,9 @@ export function UsagePriceOverrides({
   const models = [
     ...new Set([
       ...customModels,
-      ...usage
-        .filter((environment) =>
-          selected.some((target) => target.environmentId === environment.environmentId),
-        )
-        .flatMap((environment) => environment.summary?.buckets.map((bucket) => bucket.model) ?? []),
+      ...(selected.length === 0 ? [] : usage).flatMap(
+        (environment) => environment.summary?.buckets.map((bucket) => bucket.model) ?? [],
+      ),
     ]),
   ].sort();
   const newModels = new Set(
@@ -280,7 +257,10 @@ export function UsagePriceOverrides({
           target.unavailable ?? [...changes.get(target.environmentId)!.errors.values()][0] ?? null,
       })),
       changes: new Map([...changes].map(([id, plan]) => [id, plan.changes])),
-      write: () => Promise.resolve({ _tag: "Success" }),
+      write: async ({ input: { patch } }) => {
+        await updateUserSettings(usagePriceSettingsPatch(readUserSettings(), patch));
+        return { _tag: "Success" };
+      },
       onResult: (environmentId, result) => {
         if (result.status === "failed") failed = true;
         setAttempt((previous) =>

@@ -1,63 +1,50 @@
+import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
+import * as Schema from "effect/Schema";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 
-const ENVIRONMENT_ID = vi.hoisted(() => "workstation");
+const saved = vi.hoisted(() => ({ patches: [] as SettingsPatch[] }));
 
-vi.mock(import("~/state/presentation"), async (original) => {
-  const { Atom } = await import("effect/reactivity");
+vi.mock(import("~/padcodeApi"), async (original) => {
   const actual = await original();
-  const presentation = {
-    entry: { target: { label: "workstation" } },
-    connection: { phase: "connected" },
-    serverConfig: { environment: { capabilities: {} } },
-  };
   return {
     ...actual,
-    environmentPresentations: {
-      ...actual.environmentPresentations,
-      presentationsAtom: Atom.make(new Map([[ENVIRONMENT_ID, presentation]])) as never,
-    },
-  };
-});
-vi.mock(import("~/state/server"), async (original) => {
-  const { Atom } = await import("effect/reactivity");
-  const actual = await original();
-  const settings = Atom.make({});
-  return {
-    ...actual,
-    serverEnvironment: {
-      ...actual.serverEnvironment,
-      settingsValueAtom: (() => settings) as never,
-    },
-  };
-});
-vi.mock(import("~/state/session"), async (original) => {
-  const { AsyncResult, Atom } = await import("effect/reactivity");
-  const actual = await original();
-  const session = Atom.make(
-    AsyncResult.success({ authenticated: true, scopes: ["settings:write"] }),
-  );
-  return {
-    ...actual,
-    environmentSession: {
-      ...actual.environmentSession,
-      sessionStateAtom: (() => session) as never,
+    patchSettings: async (patch: SettingsPatch) => {
+      saved.patches.push(patch);
+      const { readUserSettings } = await import("~/state/userSettings");
+      return { ...readUserSettings(), ...patch };
     },
   };
 });
 
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { __resetUserSettingsForTests, __setUserSettingsForTests } from "~/state/userSettings";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
+
+const DEFAULTS = Schema.decodeSync(Settings)({});
+
+function userSettings(patch: SettingsPatch): Disposable {
+  __setUserSettingsForTests(patch);
+  return {
+    [Symbol.dispose]: () => {
+      saved.patches.length = 0;
+      __resetUserSettingsForTests();
+    },
+  };
+}
 
 const renderPrices = (initialModel?: string) =>
   render(
-    <UsagePriceOverrides
-      usage={[]}
-      initialSelectedEnvironmentIds={null}
-      initialModel={initialModel}
-      onOpenChange={() => {}}
-    />,
+    <AppAtomRegistryProvider>
+      <UsagePriceOverrides
+        usage={[]}
+        initialSelectedEnvironmentIds={null}
+        initialModel={initialModel}
+        onOpenChange={() => {}}
+      />
+    </AppAtomRegistryProvider>,
   );
 
 describe("UsagePriceOverrides", () => {
@@ -88,9 +75,30 @@ describe("UsagePriceOverrides", () => {
     await expect.element(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
   });
 
-  it("lists no saved model prices", async () => {
-    await using _screen = await renderPrices();
-    await expect.element(page.getByRole("button", { name: "Add model price" })).toBeVisible();
-    expect(page.getByLabelText("Input price for priced-model").elements()).toEqual([]);
+  it("saves prices and mappings into the user's Padcode settings", async () => {
+    using _settings = userSettings({
+      usagePriceOverrides: {
+        "priced-model": { inputCostPerMillionTokens: 3, outputCostPerMillionTokens: 15 },
+      },
+      usageModelAliases: { "old-model": "priced-model" },
+    });
+    await using _screen = await renderPrices("glm-5.3");
+    await expect.element(page.getByLabelText("Input price for priced-model")).toHaveValue("3");
+
+    await userEvent.type(page.getByLabelText("Input price for glm-5.3"), "1");
+    await userEvent.type(page.getByLabelText("Output price for glm-5.3"), "4");
+    await page.getByRole("button", { name: "Reset price for old-model to automatic" }).click();
+    (page.getByRole("button", { name: "Save changes" }).element() as HTMLButtonElement).click();
+
+    await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
+    expect(saved.patches).toEqual([
+      {
+        usagePriceOverrides: {
+          "priced-model": { inputCostPerMillionTokens: 3, outputCostPerMillionTokens: 15 },
+          "glm-5.3": { inputCostPerMillionTokens: 1, outputCostPerMillionTokens: 4 },
+        },
+        usageModelAliases: DEFAULTS.usageModelAliases,
+      },
+    ]);
   });
 });

@@ -763,38 +763,38 @@ function CostSection(props: { readonly merged: MergedUsage; readonly wide: boole
   const byType = [
     {
       label: gt({ context: "input tokens" })`Input`,
-      value: categoryCost.input,
+      usd: categoryCost.input,
       color: colors.input,
     },
-    { label: gt`Cache read`, value: categoryCost.cacheRead, color: colors.cacheRead },
-    { label: gt`Cache write`, value: categoryCost.cacheWrite, color: colors.cacheWrite },
+    { label: gt`Cache read`, usd: categoryCost.cacheRead, color: colors.cacheRead },
+    { label: gt`Cache write`, usd: categoryCost.cacheWrite, color: colors.cacheWrite },
     {
       label: gt({ context: "output tokens" })`Output`,
-      value: categoryCost.output,
+      usd: categoryCost.output,
       color: colors.output,
     },
     // Reported cost with no rates to split it, or from older servers. Below a
     // cent it is rounding, not usage.
     {
       label: gt({ context: "cost category" })`Other`,
-      value: categoryCost.unsplit >= 0.005 ? categoryCost.unsplit : 0,
+      usd: categoryCost.unsplit >= 0.005 ? categoryCost.unsplit : 0,
       color: colors.other,
     },
   ];
   const bySpeed = [
     {
       label: gt({ context: "model speed tier" })`Standard`,
-      value: speedCost.standard,
+      usd: speedCost.standard,
       color: colors.standard,
     },
     {
       label: gt({ context: "model speed tier" })`Fast`,
-      value: speedCost.fast,
+      usd: speedCost.fast,
       color: colors.fast,
     },
     {
       label: gt({ context: "model speed tier" })`Ultrafast`,
-      value: speedCost.ultrafast,
+      usd: speedCost.ultrafast,
       color: colors.ultrafast,
     },
   ];
@@ -828,10 +828,10 @@ function CostSection(props: { readonly merged: MergedUsage; readonly wide: boole
 
 function ShareBar(props: {
   readonly label: string;
-  readonly segments: readonly { label: string; value: number; color: string }[];
+  readonly segments: readonly { label: string; usd: number; color: string }[];
   readonly aside?: string;
 }) {
-  const visible = props.segments.filter((segment) => segment.value > 0);
+  const visible = props.segments.filter((segment) => segment.usd > 0);
   if (visible.length === 0) return null;
 
   return (
@@ -847,7 +847,7 @@ function ShareBar(props: {
           <View
             key={segment.label}
             className="h-full rounded-sm"
-            style={{ flex: segment.value, backgroundColor: segment.color }}
+            style={{ flex: segment.usd, backgroundColor: segment.color }}
           />
         ))}
       </View>
@@ -856,7 +856,7 @@ function ShareBar(props: {
           <View key={segment.label} className="flex-row items-center gap-1.5">
             <View className="size-2 rounded-sm" style={{ backgroundColor: segment.color }} />
             <Text className="text-sm text-foreground-muted">{segment.label}</Text>
-            <Text className="text-sm tabular-nums text-foreground">{formatUsd(segment.value)}</Text>
+            <Text className="text-sm tabular-nums text-foreground">{formatUsd(segment.usd)}</Text>
           </View>
         ))}
       </View>

@@ -22,6 +22,36 @@ export interface UsagePricePatch {
   readonly usageModelAliases?: Readonly<Record<string, string | null>>;
 }
 
+function patched<V>(
+  current: Readonly<Record<string, V>>,
+  changes: Readonly<Record<string, V | null>>,
+): Record<string, V> {
+  const next = { ...current };
+  for (const [model, value] of Object.entries(changes)) {
+    if (value === null) delete next[model];
+    else next[model] = value;
+  }
+  return next;
+}
+
+/** The Padcode settings a price patch writes: each changed record whole, with the patch applied. */
+export function usagePriceSettingsPatch(
+  current: {
+    readonly usagePriceOverrides: Readonly<Record<string, UsageModelPriceOverride>>;
+    readonly usageModelAliases: Readonly<Record<string, string>>;
+  },
+  patch: UsagePricePatch,
+) {
+  return {
+    ...(patch.usagePriceOverrides === undefined
+      ? {}
+      : { usagePriceOverrides: patched(current.usagePriceOverrides, patch.usagePriceOverrides) }),
+    ...(patch.usageModelAliases === undefined
+      ? {}
+      : { usageModelAliases: patched(current.usageModelAliases, patch.usageModelAliases) }),
+  };
+}
+
 export type UsagePriceWriteResult =
   | { readonly status: "saved" }
   | { readonly status: "failed"; readonly error: string };

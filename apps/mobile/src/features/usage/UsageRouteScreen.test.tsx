@@ -1,4 +1,5 @@
 import {
+  NO_USAGE_PRICES,
   paddockUsagePeriods,
   paddockUsageSummary,
   type EnvironmentUsageStatus,
@@ -155,9 +156,9 @@ function agentUsage(windowKey: string): PaddockUsageStatuses {
             model: "claude-sonnet-4-5",
             mode: null,
             usage: {
-              inputTokens: 1_000,
-              outputTokens: 500,
-              cacheReadTokens: 2_000,
+              inputTokens: 100_000,
+              outputTokens: 20_000,
+              cacheReadTokens: 1_000_000,
               cacheWriteTokens: 0,
             },
             requests: 4,
@@ -168,6 +169,20 @@ function agentUsage(windowKey: string): PaddockUsageStatuses {
       },
     ],
     readAt: lastDay.to,
+    prices: {
+      ...NO_USAGE_PRICES,
+      fetchedAt: lastDay.to,
+      rates: {
+        "claude-sonnet-4-5": {
+          input: 3e-6,
+          output: 15e-6,
+          cacheRead: 0.3e-6,
+          cacheWrite: 3.75e-6,
+          fast: null,
+          tiers: [],
+        },
+      },
+    },
   });
   return {
     environments: [{ ...agent("agt_a", "Alpha"), summary }],
@@ -196,15 +211,17 @@ afterEach(() => {
 const button = (label: string) =>
   [...host.querySelectorAll("button")].find((element) => element.textContent === label);
 
-// regression: #342 the Usage tab was hard-coded empty and opened on Limits
-it("opens on cost with the agents' Paddock usage, and pull to refresh reads it again", () => {
+it("opens on the agents' Paddock usage and its cost, and pull to refresh reads it again", () => {
   act(() => root.render(<UsageRouteScreen workspace />));
 
   expect(button("Cost")?.getAttribute("aria-pressed")).toBe("true");
   expect(host.textContent).toContain("Daily chart");
   expect(host.textContent).not.toContain("No activity in this window.");
   expect(host.textContent).toContain("claude-sonnet-4-5");
-  expect(host.textContent).toContain("Processed tokens3.50K");
+  expect(host.textContent).toContain("$0.90");
+  expect(host.textContent).toContain("Unpriced0.0%");
+  expect(host.textContent).toContain("claude-sonnet-4-5100.0% of cost · 1.12M tokens$0.90");
+  expect(host.textContent).toContain("Processed tokens1.12M");
   const windowKey = harness.reads.at(-1)!;
   expect(JSON.parse(windowKey)).toMatchObject({ resolution: "day" });
 
@@ -217,7 +234,7 @@ it("shows the agents' token totals on the Tokens view", () => {
   act(() => button("Tokens")!.click());
 
   expect(button("Tokens")?.getAttribute("aria-pressed")).toBe("true");
-  expect(host.textContent).toContain("Processed tokens3.50K");
+  expect(host.textContent).toContain("Processed tokens1.12M");
   expect(harness.reads.at(-1)).not.toBe("");
 });
 
