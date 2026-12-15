@@ -9,6 +9,8 @@ import {
   type PaddockFileChange,
   paddockFileChangeKey,
   paddockTurnChanges,
+  paddockTurnChangesKey,
+  paddockTurnPatch,
 } from "./paddockTurnChanges.ts";
 
 const snapshot = recorded as unknown as SessionSnapshot;
@@ -154,5 +156,74 @@ describe("paddockTurnChanges", () => {
         null,
       ).summaries,
     ).toEqual([]);
+  });
+});
+
+describe("paddockTurnChangesKey", () => {
+  it("changes only when a turn summary or a file tool call's revision does", () => {
+    const key = paddockTurnChangesKey(paddockTurnChanges(rows, null));
+    expect(paddockTurnChangesKey(paddockTurnChanges([...rows], null))).toBe(key);
+    expect(
+      paddockTurnChangesKey(paddockTurnChanges(withChange({ status: "failed" }), null)),
+    ).not.toBe(key);
+    expect(
+      paddockTurnChangesKey(paddockTurnChanges(rows, RunId.make(snapshot.turns[0]!.id))),
+    ).not.toBe(key);
+  });
+});
+
+describe("paddockTurnPatch", () => {
+  const edit = (fileName: string, oldStr: string, newStr: string): PaddockFileChange => ({
+    ...(write.item as PaddockFileChange),
+    fileName,
+    oldStr,
+    newStr,
+    changes: [{ operation: "update", path: fileName }],
+  });
+
+  it("names a recorded turn's written file relative to the workspace", () => {
+    expect(paddockTurnPatch([write.item as PaddockFileChange], "/home/user/workspace")).toEqual({
+      patch: "--- notes.txt\n+++ notes.txt\n@@ -0,0 +1,1 @@\n+alpha\n",
+      truncated: false,
+    });
+  });
+
+  it("shows each file once, with its edits in the order the turn made them", () => {
+    const { patch } = paddockTurnPatch(
+      [
+        edit("/w/a.ts", "one\ntwo\n", "ONE\ntwo\n"),
+        edit("/w/b.ts", "x\n", "y\n"),
+        edit("/w/a.ts", "ONE\ntwo\n", "ONE\nTWO\n"),
+      ],
+      "/w",
+    );
+    expect(patch).toBe(
+      [
+        "--- a.ts",
+        "+++ a.ts",
+        "@@ -1,2 +1,2 @@",
+        "-one",
+        "+ONE",
+        " two",
+        "@@ -1,2 +1,2 @@",
+        " ONE",
+        "-two",
+        "+TWO",
+        "--- b.ts",
+        "+++ b.ts",
+        "@@ -1,1 +1,1 @@",
+        "-x",
+        "+y",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("reports an edit cut for transport, and is empty for a turn without edits", () => {
+    expect(
+      paddockTurnPatch([edit("/w/a.ts", "before\n", "after\n… output truncated for transport")])
+        .truncated,
+    ).toBe(true);
+    expect(paddockTurnPatch([])).toEqual({ patch: "", truncated: false });
   });
 });

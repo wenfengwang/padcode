@@ -16,8 +16,13 @@ import {
   type PaddockAttachmentRef,
   type PaddockTimelineCache,
 } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  paddockTurnChanges,
+  paddockTurnChangesKey,
+  type PaddockTurnChanges,
+} from "@t3tools/client-runtime/paddock-turn-changes";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import { type OrchestrationV2ProjectedTurnItem, RunId } from "@t3tools/contracts";
 import { Directory, File, Paths } from "expo-file-system";
 import { useLocale, useMessages } from "gt-react-native";
 import { type ReactNode, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
@@ -180,4 +185,32 @@ export function usePaddockThreadTimeline(threadId?: string): PaddockThreadTimeli
     error: timeline.error?.message ?? null,
     loadMore: timeline.loadMore,
   };
+}
+
+/**
+ * The files each settled turn of the timeline changed, from its file tool calls; `threadId` names
+ * the child thread the timeline reads, as for `usePaddockThreadTimeline`.
+ */
+export function usePaddockTurnChanges(
+  timeline: PaddockThreadTimeline,
+  threadId?: string,
+): PaddockTurnChanges {
+  const { entries } = useTimeline();
+  const latest = useTurn(entries.findLast((entry) => entry.kind === "turn")?.id ?? "").turn;
+  const { thread } = useThread(threadId ?? "main");
+  const runningTurnId =
+    threadId === undefined
+      ? latest?.state === "running"
+        ? latest.id
+        : null
+      : (thread?.openTurnId ?? null);
+  const next = paddockTurnChanges(
+    timeline.visibleTurnItems,
+    runningTurnId === null ? null : RunId.make(runningTurnId),
+  );
+  const key = paddockTurnChangesKey(next);
+  const [stable, setStable] = useState({ key, value: next });
+  if (stable.key === key) return stable.value;
+  setStable({ key, value: next });
+  return next;
 }

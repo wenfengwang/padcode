@@ -8,6 +8,7 @@ import {
 import * as DateTime from "effect/DateTime";
 
 import type { ThreadCheckpointSummary } from "./state/threadCheckpoints.ts";
+import { toolCallDiff } from "./toolCallDiff.ts";
 
 export type PaddockFileChange = Extract<OrchestrationV2TurnItem, { type: "file_change" }>;
 
@@ -195,4 +196,47 @@ export function paddockTurnChanges(
     });
   }
   return { summaries, fileChanges, items };
+}
+
+/** Equal for two readings with the same turn summaries and file tool calls at the same revisions. */
+export function paddockTurnChangesKey(changes: PaddockTurnChanges): string {
+  return JSON.stringify([
+    changes.summaries,
+    [...changes.items].map(([itemKey, change]) => [itemKey, change.updatedAt, change.status]),
+  ]);
+}
+
+/**
+ * A turn's file tool calls as one patch, each file once with its edits in the order the turn made
+ * them, its headers naming files under `workspaceRoot` relative to it.
+ */
+export function paddockTurnPatch(
+  changes: ReadonlyArray<PaddockFileChange>,
+  workspaceRoot?: string,
+): { readonly patch: string; readonly truncated: boolean } {
+  const byFile = new Map<string, string[]>();
+  let truncated = false;
+  for (const change of changes) {
+    const diff = toolCallDiff(
+      change.changes?.[0]?.operation === "add" && change.oldStr === undefined
+        ? { ...change, oldStr: "" }
+        : change,
+      workspaceRoot,
+    );
+    truncated ||= diff.truncated;
+    const patch = diff.patch;
+    if (!patch?.trim()) continue;
+    const parts = byFile.get(change.fileName);
+    const firstHunk = patch.indexOf("\n@@");
+    const singleFile = (patch.match(/^\+\+\+ /gm) ?? []).length <= 1;
+    if (parts === undefined) byFile.set(change.fileName, [patch.trimEnd()]);
+    else parts.push((singleFile && firstHunk >= 0 ? patch.slice(firstHunk + 1) : patch).trimEnd());
+  }
+  return {
+    patch:
+      byFile.size === 0
+        ? ""
+        : `${[...byFile.values()].map((parts) => parts.join("\n")).join("\n")}\n`,
+    truncated,
+  };
 }

@@ -7,6 +7,10 @@ import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 import { msg, useMessages } from "gt-react-native";
 
+import {
+  paddockTurnPatch,
+  type PaddockTurnChanges,
+} from "@t3tools/client-runtime/paddock-turn-changes";
 import { deriveThreadCheckpointSummaries } from "@t3tools/client-runtime/state/thread-checkpoints";
 import type { EnvironmentId, ReviewDiffPreviewSource, ThreadId } from "@t3tools/contracts";
 
@@ -44,8 +48,9 @@ export function useReviewSections(input: {
   readonly environmentId?: EnvironmentId;
   readonly threadId?: ThreadId;
   readonly reviewCache: ReviewCacheForThread;
+  readonly paddockTurns: PaddockTurnChanges | null;
 }) {
-  const { environmentId, reviewCache, threadId } = input;
+  const { environmentId, paddockTurns, reviewCache, threadId } = input;
   const messages = useMessages();
   const enabled = input.enabled ?? true;
   const fileAccess = useAgentAccess(environmentId ?? null);
@@ -101,7 +106,23 @@ export function useReviewSections(input: {
   );
 
   const readyCheckpoints = getReadyReviewCheckpoints(
-    selectedThread === null ? [] : deriveThreadCheckpointSummaries(selectedThread.projection),
+    paddockTurns?.summaries ??
+      (selectedThread === null ? [] : deriveThreadCheckpointSummaries(selectedThread.projection)),
+  );
+  const paddockTurnPatches = useMemo(
+    () =>
+      paddockTurns === null
+        ? null
+        : new Map(
+            paddockTurns.summaries.map((summary) => [
+              getReviewSectionIdForCheckpoint(summary),
+              paddockTurnPatch(
+                paddockTurns.fileChanges.get(summary.runId) ?? [],
+                selectedThreadCwd ?? undefined,
+              ),
+            ]),
+          ),
+    [paddockTurns, selectedThreadCwd],
   );
   const checkpointBySectionId = new Map(
     readyCheckpoints.map((checkpoint) => [getReviewSectionIdForCheckpoint(checkpoint), checkpoint]),
@@ -111,7 +132,12 @@ export function useReviewSections(input: {
   const cachedSections = buildReviewSectionItems({
     checkpoints: readyCheckpoints,
     gitSections: canReadFiles || fileAccess.isPending ? gitSections : [],
-    turnDiffById: reviewTurnDiffsBySectionId(readyCheckpoints, lastTurnDiffs),
+    turnDiffById:
+      paddockTurnPatches === null
+        ? reviewTurnDiffsBySectionId(readyCheckpoints, lastTurnDiffs)
+        : Object.fromEntries(
+            [...paddockTurnPatches].map(([sectionId, { patch }]) => [sectionId, patch]),
+          ),
     gitSectionStates: {
       "working-tree": gitSectionState(fileAccess.isPending, workingTreePreview),
       "branch-range": gitSectionState(fileAccess.isPending, branchPreview),
@@ -130,12 +156,15 @@ export function useReviewSections(input: {
   const activeSectionId = activeCheckpoint
     ? getReviewSectionIdForCheckpoint(activeCheckpoint)
     : null;
+  const readsCheckpointDiff = enabled && paddockTurns === null;
   const activeTurnDiff = useCheckpointDiff({
-    environmentId: enabled ? (environmentId ?? null) : null,
-    threadId: enabled ? (threadId ?? null) : null,
+    environmentId: readsCheckpointDiff ? (environmentId ?? null) : null,
+    threadId: readsCheckpointDiff ? (threadId ?? null) : null,
     fromTurnCount:
-      enabled && activeCheckpoint ? Math.max(0, activeCheckpoint.checkpointTurnCount - 1) : null,
-    toTurnCount: enabled ? (activeCheckpoint?.checkpointTurnCount ?? null) : null,
+      readsCheckpointDiff && activeCheckpoint
+        ? Math.max(0, activeCheckpoint.checkpointTurnCount - 1)
+        : null,
+    toTurnCount: readsCheckpointDiff ? (activeCheckpoint?.checkpointTurnCount ?? null) : null,
     ignoreWhitespace: false,
   });
   const activeTurnDiffData = activeTurnDiff.data;
@@ -146,6 +175,9 @@ export function useReviewSections(input: {
 
   const reviewSections = cachedSections.map((section): ReviewSectionItem => {
     if (section.kind === "turn") {
+      if (paddockTurnPatches !== null) {
+        return { ...section, truncated: paddockTurnPatches.get(section.id)?.truncated === true };
+      }
       return section.id === activeSectionId
         ? {
             ...section,
