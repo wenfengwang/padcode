@@ -173,12 +173,18 @@ interface ToolOutputState {
   readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
 }
 
+function toolOutputImageName(image: ToolOutputState["images"][number]): string {
+  const subtype = image.url.slice("data:image/".length, image.url.indexOf(";"));
+  return `tool-output-${image.index + 1}.${subtype === "jpeg" ? "jpg" : subtype}`;
+}
+
 function ToolOutputImages(props: ToolOutputState) {
   const gt = useGT();
   return props.images.map((image) => (
     <ChatMarkdownUrlImage
       key={image.index}
       src={image.url}
+      name={toolOutputImageName(image)}
       alt={gt`Tool output image`}
       maxHeightRem={16}
       onImageExpand={props.onImageExpand}

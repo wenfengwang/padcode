@@ -2712,6 +2712,53 @@ describe("MessagesTimeline attachments", () => {
     },
   );
 
+  it("copies a sent snapshot with the thread its attachment is read from", async () => {
+    const source = {
+      kind: "snap-shot" as const,
+      appName: "Finder",
+      windowTitle: "Downloads",
+      capturedAt: "2026-01-01T00:00:00.000Z",
+      accessibleText: "Downloads",
+    };
+    const attachment = {
+      type: "image" as const,
+      id: "snap",
+      name: "photo.png",
+      mimeType: "image/png",
+      sizeBytes: 70,
+      previewUrl:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+      source,
+    };
+    const record = {
+      version: 1 as const,
+      kind: "image" as const,
+      contextId: ComposerContextId.make("image_snap"),
+      label: attachment.name,
+      attachmentId: attachment.id,
+      name: attachment.name,
+      mimeType: attachment.mimeType,
+      sizeBytes: attachment.sizeBytes,
+      source,
+    };
+    const onImageExpand = vi.fn<TimelineProps["onImageExpand"]>();
+    await using screen = await renderTimeline(
+      [message("", { attachments: [attachment], context: { version: 1, records: [record] } })],
+      { routeThreadKey: `${ENVIRONMENT_ID}:ses_snap`, onImageExpand },
+    );
+    await click(screen.button("Preview photo.png"));
+    const copy = onImageExpand.mock.calls[0]?.[0].images[0]?.onCopySnapshot;
+    using write = vi.spyOn(navigator.clipboard, "write").mockResolvedValue();
+    await copy!();
+    const [item] = write.mock.calls[0]![0];
+    const fragment = await (await item!.getType(COMPOSER_CONTEXT_CLIPBOARD_MIME)).text();
+    expect(decodeComposerContextFragment(fragment)?.source).toEqual({
+      environmentId: ENVIRONMENT_ID,
+      threadId: "ses_snap",
+      messageId: "message-1",
+    });
+  });
+
   it.each(["loadedmetadata", "loadeddata", "canplay"])(
     "plays audio with unknown duration after %s and updates the total later",
     async (readyEvent) => {

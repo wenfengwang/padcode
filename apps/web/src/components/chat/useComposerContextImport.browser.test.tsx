@@ -45,7 +45,6 @@ vi.mock("../../state/use-atom-command", async (importOriginal) => ({
   useAtomCommand: () => () => {},
 }));
 
-// The source thread's attachment is read from Paddock into a Blob URL, which the import fetches.
 const savedResources = vi
   .spyOn(paddockResourceUrls, "saveResource")
   .mockResolvedValue("blob:source-attachment");

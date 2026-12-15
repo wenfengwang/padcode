@@ -18,4 +18,8 @@ describe("thrownErrorMessage", () => {
       "RPC contract is registered but unavailable in the control plane: projectClone.start",
     );
   });
+
+  it("has no text for an error without a message, so callers fall back to their own", () => {
+    expect(thrownErrorMessage(new Error(""))).toBeNull();
+  });
 });
