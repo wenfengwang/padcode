@@ -91,9 +91,7 @@ it("pages an agent's session list to its end, past the second page", async () =>
       </RegistryContext.Provider>,
     ),
   );
-  await vi.waitFor(() => expect(appAtomRegistry.get(agentSessionsPagedAtom(AGENT))).toBe(true), {
-    timeout: 5_000,
-  });
+  await vi.waitFor(() => expect(appAtomRegistry.get(agentSessionsPagedAtom(AGENT))).toBe(true));
   expect(appAtomRegistry.get(agentSessionsAtom(AGENT))).toHaveLength(5 * PAGE);
   expect(reads.count).toBe(5);
   act(() => root.unmount());
