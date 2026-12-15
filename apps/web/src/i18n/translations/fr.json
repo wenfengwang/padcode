@@ -17107,8 +17107,15 @@
       "v": "v"
     }
   ],
-  "795283fe03fcfac4": "Accède aux dépôts des comptes et organisations qui ont installé l’app.",
-  "834dced9a4651f60": "Installer sur une organisation",
+  "1fc8d0ebba0f9e13": [
+    "Accède aux dépôts auxquels votre compte GitHub a accès. Une organisation qui restreint les apps OAuth doit d’abord accorder l’accès à ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "840fd9a2728f41cd": "Accorder l’accès à une organisation",
   "d15cc7522e8d9637": "Gérer sur GitHub",
   "ba513bd51a61d626": "Authentifié",
   "70a1cf200c5e035f": "Non authentifié",

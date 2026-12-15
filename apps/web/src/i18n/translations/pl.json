@@ -18333,8 +18333,15 @@
       "v": "v"
     }
   ],
-  "795283fe03fcfac4": "Dociera do repozytoriów w kontach i organizacjach, które zainstalowały aplikację.",
-  "834dced9a4651f60": "Zainstaluj w organizacji",
+  "1fc8d0ebba0f9e13": [
+    "Sięga do repozytoriów, do których ma dostęp Twoje konto GitHub. Organizacja, która ogranicza aplikacje OAuth, musi najpierw przyznać dostęp ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "840fd9a2728f41cd": "Przyznaj dostęp organizacji",
   "d15cc7522e8d9637": "Zarządzaj na GitHubie",
   "ba513bd51a61d626": "Uwierzytelniono",
   "70a1cf200c5e035f": "Brak uwierzytelnienia",

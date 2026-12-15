@@ -11607,12 +11607,14 @@
   "d1d712929b8d6716": "No se pudo conectar GitHub. Inténtalo de nuevo.",
   "b7dba7405298738a": "No se pudo iniciar el inicio de sesión",
   "1938bd55c89b26c4": "No se pudo cerrar sesión",
-  "b71597c81d9ac959": [
+  "9999d26dba5bed5a": [
     "Sesión iniciada. Tus agentes usan git y gh en ",
     ["host"],
-    " como tú, en los repositorios donde está instalada la app."
+    " como tú, en los repositorios a los que llega tu cuenta. Una organización que restringe las apps OAuth debe dar acceso a ",
+    ["app"],
+    " primero."
   ],
-  "052f42fe57914893": "Instalar en una organización",
+  "5f143e4c39644cdd": "Dar acceso a una organización",
   "e3a01750ea5d09a5": ["Introduce ", ["code"]],
   "efe494823426a7f9": "Volver a iniciar sesión",
   "7ff599ce2f4147af": "Ramas y worktrees",

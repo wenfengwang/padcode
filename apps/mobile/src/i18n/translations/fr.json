@@ -11670,12 +11670,14 @@
   "d1d712929b8d6716": "Impossible de connecter GitHub. Réessayez.",
   "b7dba7405298738a": "Impossible de démarrer la connexion",
   "1938bd55c89b26c4": "Impossible de se déconnecter",
-  "b71597c81d9ac959": [
+  "9999d26dba5bed5a": [
     "Connecté. Vos agents utilisent git et gh sur ",
     ["host"],
-    " en votre nom, dans les dépôts où l’app est installée."
+    " en votre nom, dans les dépôts auxquels votre compte a accès. Une organisation qui restreint les apps OAuth doit d’abord accorder l’accès à ",
+    ["app"],
+    "."
   ],
-  "052f42fe57914893": "Installer sur une organisation",
+  "5f143e4c39644cdd": "Accorder l’accès à une organisation",
   "e3a01750ea5d09a5": ["Saisissez ", ["code"]],
   "efe494823426a7f9": "Se reconnecter",
   "7ff599ce2f4147af": "Branches et worktrees",

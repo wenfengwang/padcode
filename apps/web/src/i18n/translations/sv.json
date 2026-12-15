@@ -16934,8 +16934,15 @@
       "v": "v"
     }
   ],
-  "795283fe03fcfac4": "Når repon i konton och organisationer som har installerat appen.",
-  "834dced9a4651f60": "Installera i en organisation",
+  "1fc8d0ebba0f9e13": [
+    "Når de repon ditt GitHub-konto har åtkomst till. En organisation som begränsar OAuth-appar måste först ge ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " åtkomst."
+  ],
+  "840fd9a2728f41cd": "Ge organisationsåtkomst",
   "d15cc7522e8d9637": "Hantera på GitHub",
   "ba513bd51a61d626": "Autentiserad",
   "70a1cf200c5e035f": "Inte autentiserad",
