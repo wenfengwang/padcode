@@ -14,12 +14,13 @@ import type {
 import type { ModelProvider, ProviderTest } from "@paddockai/server";
 import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
+import { createPadcodeShares } from "@t3tools/client-runtime/padcode-shares";
 import type { PullRequestStatus } from "@t3tools/padcode-api/contract/github";
 import type { QueuedAttachmentUpload, SessionQueue } from "@t3tools/padcode-api/contract/queue";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import type { AgentFileUrlRequest, SignedUrl } from "@t3tools/padcode-api/contract/files";
 import type { GitHubMediaUrlRequest } from "@t3tools/padcode-api/contract/github";
-import type { CreateShare, GuestShare, Share } from "@t3tools/padcode-api/contract/shares";
+import type { GuestShare } from "@t3tools/padcode-api/contract/shares";
 import {
   SETTINGS_CURSOR_HEADER,
   Settings,
@@ -604,25 +605,11 @@ export function testModelProvider(name: string, testModel?: string): Promise<Pro
   );
 }
 
-export async function fetchShares(sessionId: string): Promise<ReadonlyArray<Share>> {
-  return (
-    await request<{ readonly data: ReadonlyArray<Share> }>(
-      `/shares?sessionId=${encodeURIComponent(sessionId)}`,
-    )
-  ).data;
-}
-
-export function createShare(input: CreateShare): Promise<Share> {
-  return request<Share>("/shares", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(input),
-  });
-}
-
-export function revokeShare(shareId: string): Promise<void> {
-  return request<void>(`/shares/${encodeURIComponent(shareId)}`, { method: "DELETE" });
-}
+export const {
+  list: fetchShares,
+  create: createShare,
+  revoke: revokeShare,
+} = createPadcodeShares(request);
 
 export interface GuestToken {
   readonly token: ClientToken;

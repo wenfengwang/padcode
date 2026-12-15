@@ -663,6 +663,10 @@
       "types": "./src/paddockSessions.ts",
       "default": "./src/paddockSessions.ts"
     },
+    "./padcode-shares": {
+      "types": "./src/padcodeShares.ts",
+      "default": "./src/padcodeShares.ts"
+    },
     "./paddock-child-threads": {
       "types": "./src/paddockChildThreads.ts",
       "default": "./src/paddockChildThreads.ts"

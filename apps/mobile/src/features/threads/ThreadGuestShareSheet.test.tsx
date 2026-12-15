@@ -1,18 +1,28 @@
-import { EnvironmentId, GuestShareId, ThreadId, type ThreadGuestShare } from "@t3tools/contracts";
-import * as DateTime from "effect/DateTime";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { Share } from "@t3tools/padcode-api/contract/shares";
+import { AsyncResult } from "effect/reactivity";
 import { act, type ReactNode } from "react";
-import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vite-plus/test";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
-const { Slot, sharing, created } = vi.hoisted(() => ({
+const { Slot, harness } = vi.hoisted(() => ({
   Slot: ({ children }: { children?: ReactNode }) => children,
-  created: {
-    share: undefined as ThreadGuestShare | null | undefined,
-    updatedAt: "1970-01-01T00:00:00.000Z",
-    command: vi.fn(),
+  harness: {
+    canShare: true,
+    live: [] as Array<{ id: string; createdAt: string; expiresAt: string }>,
+    calls: [] as string[],
+    failCreate: false,
+    next: 0,
   },
-  sharing: { messages: [] as Array<{ status: "pending" | "dismissed" }> },
 }));
+
+const share = (entry: (typeof harness.live)[number]): Share => ({
+  ...entry,
+  agentId: "agt_1",
+  sessionId: "ses_1",
+  allowSend: false,
+  url: `https://padcode.test/guest#${entry.id}`,
+});
 
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
@@ -26,35 +36,47 @@ vi.mock("@react-navigation/native", () => ({
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 vi.mock("@effect/atom-react", () => ({
-  useAtomValue: (atom: { value: unknown }, select?: (value: unknown) => unknown) =>
-    select
-      ? select(atom.value)
-      : atom.value === "thread"
-        ? { projection: { thread: { updatedAt: DateTime.makeUnsafe(created.updatedAt) } } }
-        : atom.value,
-}));
-vi.mock("../../state/server", () => ({
-  serverEnvironment: { createGuestShare: { permissionAtom: () => ({ value: true }) } },
-  environmentServerConfigsAtom: {},
-}));
-vi.mock("../../state/threads", () => ({
-  environmentThreadDetails: {
-    threadAtom: () => ({ value: "thread" }),
-    statusAtom: () => ({ value: "ready" }),
-    errorAtom: () => ({ value: null }),
+  useAtomValue: (atom: { value: unknown }, select?: (value: unknown) => unknown) => {
+    const value =
+      atom.value === "shares" ? AsyncResult.success(harness.live.map(share)) : atom.value;
+    return select ? select(value) : value;
   },
 }));
-vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => created.command }));
-vi.mock("./ThreadGuestShareBar", () => ({
-  useThreadGuestShare: () =>
-    created.share !== undefined
-      ? created.share
-      : {
-          guestName: null,
-          expiresAt: "1970-01-01T00:00:01.000Z",
-          messages: sharing.messages,
-        },
+vi.mock("../../state/guestShares", () => ({
+  sessionSharesAtom: (sessionId: string) => {
+    harness.calls.push(`read ${sessionId}`);
+    return { value: "shares" };
+  },
+  refreshSessionShares: () => {},
 }));
+vi.mock("../../padcodeApi", async () => {
+  const { createPadcodeShares: shares } = await import("@t3tools/client-runtime/padcode-shares");
+  const request = async <A,>(path: string, init?: RequestInit): Promise<A> => {
+    const method = init?.method ?? "GET";
+    harness.calls.push(`${method} ${path}${init?.body ? ` ${String(init.body)}` : ""}`);
+    if (method === "GET") return { data: harness.live.map(share) } as A;
+    if (method === "POST") {
+      if (harness.failCreate) throw new Error("Session not found");
+      harness.next += 1;
+      const entry = {
+        id: `shr_new${harness.next}`,
+        createdAt: `1970-01-01T00:00:00.${String(harness.next).padStart(3, "0")}Z`,
+        expiresAt: "1970-01-02T00:00:00.000Z",
+      };
+      harness.live.unshift(entry);
+      return share(entry) as A;
+    }
+    const id = path.slice("/shares/".length);
+    harness.live = harness.live.filter((entry) => entry.id !== id);
+    return undefined as A;
+  };
+  return { padcodeShares: shares(request), isPadcodeApiError: () => false };
+});
+vi.mock("./useCanShareWithGuest", () => ({ useCanShareWithGuest: () => harness.canShare }));
+vi.mock("../../state/threads", () => ({
+  environmentThreadDetails: { statusAtom: () => ({ value: "live" }) },
+}));
+vi.mock("./ThreadGuestShareBar", () => ({ useThreadGuestShare: () => null }));
 vi.mock("../../components/ui/AppText", () => ({ AppText: Slot }));
 vi.mock("../../components/ui/Button", () => ({
   Button: ({
@@ -81,110 +103,100 @@ vi.mock("../../lib/copyTextWithHaptic", () => ({ tryCopyTextWithHaptic: () => tr
 
 import { ThreadGuestShareSheet } from "./ThreadGuestShareSheet";
 
-it("stops treating a retained guest link as active when it expires", async () => {
-  sharing.messages = [];
-  created.share = undefined;
-  vi.useFakeTimers();
-  vi.setSystemTime(0);
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  const renderSheet = () =>
+let root: Root;
+let container: HTMLDivElement;
+
+const renderSheet = (threadId = "ses_1") =>
+  act(() =>
     root.render(
       <ThreadGuestShareSheet
         route={{
-          params: {
-            environmentId: EnvironmentId.make("test"),
-            threadId: ThreadId.make("thread"),
-          },
+          params: { environmentId: EnvironmentId.make("agt_1"), threadId: ThreadId.make(threadId) },
         }}
       />,
-    );
-  try {
-    await act(renderSheet);
-    expect(container.textContent).toContain("A guest link is active.");
-    expect(container.querySelector("button")?.textContent).toBe("Create new link");
+    ),
+  );
+const button = () => container.querySelector("button")!;
 
-    await act(() => vi.advanceTimersByTimeAsync(1000));
-
-    expect(container.textContent).not.toContain("A guest link is active.");
-    expect(container.querySelector("button")?.textContent).toBe("Create link");
-    sharing.messages = [{ status: "pending" }];
-    await act(renderSheet);
-    expect(container.querySelector("button")?.disabled).toBe(true);
-    expect(container.textContent).toContain("Send or dismiss pending guest messages");
-
-    sharing.messages = [{ status: "dismissed" }];
-    await act(renderSheet);
-    expect(container.querySelector("button")?.disabled).toBe(false);
-  } finally {
-    act(() => root.unmount());
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  }
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(0);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  Object.assign(harness, { canShare: true, live: [], calls: [], failCreate: false, next: 0 });
+  container = document.createElement("div");
+  root = createRoot(container);
 });
 
-it.each(["expired", "stopped", "replaced", "redeemed"] as const)(
-  "hides a created link after it is %s, while keeping it through projection catch-up",
-  async (change) => {
-    created.share = undefined;
-    created.updatedAt = "1970-01-01T00:00:00.000Z";
-    sharing.messages = [];
-    const share: ThreadGuestShare = {
-      id: GuestShareId.make("created"),
-      host: "env.t3.test",
-      createdAt: "1970-01-01T00:00:00.100Z",
-      expiresAt: "1970-01-01T00:00:01.000Z",
-      guestName: null,
-      messages: [],
-    };
-    const url = "https://env.t3.test/guest#invite";
-    created.command.mockResolvedValue({ _tag: "Success", value: { url, share } });
-    vi.useFakeTimers();
-    vi.setSystemTime(0);
-    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    const container = document.createElement("div");
-    const root = createRoot(container);
-    const renderSheet = () =>
-      root.render(
-        <ThreadGuestShareSheet
-          route={{
-            params: {
-              environmentId: EnvironmentId.make("test"),
-              threadId: ThreadId.make("thread"),
-            },
-          }}
-        />,
-      );
-    try {
-      await act(renderSheet);
-      await act(async () => container.querySelector("button")!.click());
-      expect(container.textContent).toContain(url);
-      created.share = share;
-      created.updatedAt = share.createdAt;
-      await act(renderSheet);
-      expect(container.textContent).toContain(url);
-      expect(container.textContent).toContain("Copy");
-      if (change === "expired") {
-        await act(() => vi.advanceTimersByTimeAsync(1000));
-      } else {
-        created.updatedAt = "1970-01-01T00:00:00.200Z";
-        created.share =
-          change === "redeemed"
-            ? { ...share, guestName: "Sam" }
-            : { ...share, id: GuestShareId.make("other") };
-        if (change === "stopped") created.share = null;
-        await act(renderSheet);
-      }
-      expect(container.textContent).not.toContain(url);
-      expect(container.textContent).not.toContain("Copy");
-      expect(container.textContent).not.toContain("Share");
-    } finally {
-      act(() => root.unmount());
-      vi.useRealTimers();
-      vi.unstubAllGlobals();
-      created.command.mockReset();
-      created.share = undefined;
-    }
-  },
-);
+afterEach(() => {
+  act(() => root.unmount());
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it("creates the thread's read-only guest link through the Padcode API", async () => {
+  await renderSheet();
+  expect(container.textContent).toContain(
+    "Anyone with the link can read the thread until it expires in 24 hours.",
+  );
+  expect(button().textContent).toBe("Create link");
+  expect(button().disabled).toBe(false);
+
+  await act(async () => button().click());
+
+  expect(harness.calls).toContain('POST /shares {"sessionId":"ses_1"}');
+  expect(container.textContent).toContain("https://padcode.test/guest#shr_new1");
+  expect(container.textContent).toContain("Copy");
+});
+
+it("ends the current link when a new one is created, leaving one link", async () => {
+  harness.live = [
+    { id: "shr_old", createdAt: "1970-01-01T00:00:00.000Z", expiresAt: "1970-01-02T00:00:00.000Z" },
+  ];
+  await renderSheet();
+  expect(container.textContent).toContain(
+    "A guest link is active. A new link ends the current one.",
+  );
+  expect(button().textContent).toBe("Create new link");
+
+  await act(async () => button().click());
+
+  expect(harness.calls.filter((call) => !call.startsWith("read"))).toEqual([
+    "GET /shares?sessionId=ses_1",
+    'POST /shares {"sessionId":"ses_1"}',
+    "DELETE /shares/shr_old",
+  ]);
+  expect(harness.live.map((entry) => entry.id)).toEqual(["shr_new1"]);
+  expect(container.textContent).toContain("https://padcode.test/guest#shr_new1");
+});
+
+it("shares the session of a subagent's thread", async () => {
+  await renderSheet("ses_1~a8cb");
+  await act(async () => button().click());
+  expect(harness.calls).toContain("read ses_1");
+  expect(harness.calls).toContain('POST /shares {"sessionId":"ses_1"}');
+});
+
+it("says so when the link could not be created, and offers to try again", async () => {
+  harness.failCreate = true;
+  await renderSheet();
+  await act(async () => button().click());
+  expect(container.textContent).toContain("Could not create a guest link.");
+  expect(button().textContent).toBe("Try again");
+});
+
+it("stops treating a link as active once it expires", async () => {
+  harness.live = [
+    { id: "shr_old", createdAt: "1970-01-01T00:00:00.000Z", expiresAt: "1970-01-01T00:00:01.000Z" },
+  ];
+  await renderSheet();
+  expect(button().textContent).toBe("Create new link");
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(container.textContent).not.toContain("A guest link is active.");
+  expect(button().textContent).toBe("Create link");
+});
+
+it("offers no link on an agent that does not share", async () => {
+  harness.canShare = false;
+  await renderSheet();
+  expect(button().disabled).toBe(true);
+});
