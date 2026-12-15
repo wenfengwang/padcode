@@ -1,3 +1,4 @@
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -76,7 +77,7 @@ test("shows an agent's real token usage on the usage page", async ({ page, reque
   await page.goto("/usage");
   await expect(
     page.getByRole("group", { name: "Usage metric" }).getByRole("button", { name: "Cost" }),
-  ).toHaveAttribute("aria-pressed", "true");
+  ).toHaveAttribute("aria-pressed", "true", { timeout: 60_000 });
   await expect(page.getByRole("button", { name: "Refresh usage" }).first()).toBeVisible();
   await page.getByRole("group", { name: "Usage metric" }).getByText("Tokens").click();
   await page.getByRole("group", { name: "Usage period" }).getByText("7 days").click();
@@ -88,5 +89,23 @@ test("shows an agent's real token usage on the usage page", async ({ page, reque
   await expect(page.getByText("1 session", { exact: true }).first()).toBeVisible();
 
   await page.getByRole("group", { name: "Usage metric" }).getByText("Cost").click();
-  await expect(page.getByText("Unpriced", { exact: true }).first()).toBeVisible();
+  const modelRow = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: model, exact: true }) });
+  const modelCost = modelRow.getByRole("cell").nth(2);
+  await expect(modelCost).toHaveText(/^\$\d/, { timeout: 30_000 });
+  const listCost = await modelCost.innerText();
+
+  const ownPrice = String(NodeCrypto.randomInt(1000, 10_000));
+  await page.getByRole("button", { name: "All environments" }).first().click();
+  await page.getByRole("menuitem", { name: "Model prices" }).click();
+  await page.getByRole("button", { name: "Add model price" }).click();
+  await page.getByLabel("New model ID").fill(model);
+  await page.getByLabel(`Input price for ${model}`).fill(ownPrice);
+  await page.getByLabel(`Output price for ${model}`).fill(ownPrice);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(modelCost).not.toHaveText(listCost);
+  await expect(modelCost).toHaveText(/^\$\d/);
 });

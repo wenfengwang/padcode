@@ -554,7 +554,7 @@ export function UsagePage() {
       {priceDialog ? (
         <UsagePriceOverrides
           usage={environments}
-          initialSelectedEnvironmentIds={selectedEnvironmentIds}
+          initialSelectedEnvironmentIds={null}
           initialModel={priceDialog.model}
           onOpenChange={(open) => {
             if (!open) setPriceDialog(null);

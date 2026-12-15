@@ -17,6 +17,7 @@ import type { QueuedAttachmentUpload, SessionQueue } from "@t3tools/padcode-api/
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import type { CreateShare, GuestShare, Share } from "@t3tools/padcode-api/contract/shares";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
+import { UsagePrices } from "@t3tools/padcode-api/contract/usagePrices";
 import type {
   VoiceConfig,
   VoiceConfigInput,
@@ -178,6 +179,13 @@ export async function patchSettings(patch: SettingsPatch): Promise<Settings> {
       body: JSON.stringify(patch),
     }),
   );
+}
+
+const decodeUsagePrices = Schema.decodeUnknownSync(UsagePrices);
+
+export async function fetchUsagePrices(models: ReadonlyArray<string>): Promise<UsagePrices> {
+  const query = new URLSearchParams(models.map((model) => ["model", model]));
+  return decodeUsagePrices(await request<unknown>(`/usage/prices?${query.toString()}`));
 }
 
 export async function fetchReadState(): Promise<ReadonlyArray<ReadState>> {

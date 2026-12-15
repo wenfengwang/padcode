@@ -1,4 +1,6 @@
+import type { UsagePriceSettings } from "@t3tools/client-runtime/paddock-usage";
 import { Settings } from "@t3tools/padcode-api/contract/settings";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 
@@ -25,6 +27,15 @@ export const userHiddenThreadTagsAtom = Atom.make((get): ReadonlyArray<string> |
   const tags = settings.hiddenThreadTags.map((tag) => tag.trim()).filter((tag) => tag !== "");
   return tags.length > 0 ? tags : null;
 }).pipe(Atom.withLabel("mobile-user-hidden-thread-tags"));
+
+export const userUsagePriceSettingsAtom = Atom.make((get): UsagePriceSettings => {
+  const { usagePriceOverrides, usageModelAliases } = get(userSettingsAtom);
+  const previous = Option.getOrNull(get.self<UsagePriceSettings>());
+  return previous?.usagePriceOverrides === usagePriceOverrides &&
+    previous.usageModelAliases === usageModelAliases
+    ? previous
+    : { usagePriceOverrides, usageModelAliases };
+}).pipe(Atom.withLabel("mobile-user-usage-prices"));
 
 export const userSnoozePresetsAtom = Atom.make((get) => get(userSettingsAtom).snoozePresets).pipe(
   Atom.withLabel("mobile-user-snooze-presets"),

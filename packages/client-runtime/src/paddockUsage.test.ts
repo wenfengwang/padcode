@@ -14,10 +14,14 @@ import {
   AGENT_LIST_ONLY,
   createPaddockUsage,
   mergeAnsweredUsage,
+  NO_USAGE_PRICES,
   paddockUsagePeriods,
   paddockUsageProvider,
   paddockUsageSummary,
   paddockUsageWithSessions,
+  type PaddockUsagePrices,
+  type UsageModelRate,
+  type UsagePriceSettings,
 } from "./paddockUsage.ts";
 
 function modelUsage(overrides: Partial<ModelUsage> = {}): ModelUsage {
@@ -53,6 +57,7 @@ describe("paddockUsageWithSessions", () => {
         },
       ],
       readAt: "2026-03-10T00:00:00.000Z",
+      prices: NO_USAGE_PRICES,
     });
     const session = (harness: string, createdAt: string, lastActivityAt: string) => ({
       harness,
@@ -181,6 +186,7 @@ describe("paddockUsageSummary", () => {
       },
       { period: second!, models: [modelUsage({ requests: 0 })] },
     ],
+    prices: NO_USAGE_PRICES,
   });
 
   it("sums modes into one unpriced bucket per day, family and model", () => {
@@ -219,6 +225,7 @@ describe("paddockUsageSummary", () => {
       window: dayWindow,
       readAt: "2026-03-09T12:00:00.000Z",
       readings: [{ period: first!, models: [modelUsage()] }],
+      prices: NO_USAGE_PRICES,
     });
     const merged = mergeUsage(
       [
@@ -232,6 +239,125 @@ describe("paddockUsageSummary", () => {
     expect(merged.daily.find((day) => day.day === "2026-03-07")?.totalTokens).toBe(
       merged.totalTokens,
     );
+  });
+});
+
+describe("paddockUsageSummary prices", () => {
+  const [first] = paddockUsagePeriods(dayWindow);
+  const standard = { input: 3e-6, output: 15e-6, cacheRead: 0.3e-6, cacheWrite: 3.75e-6 };
+  const sonnet: UsageModelRate = {
+    ...standard,
+    fast: { input: 18e-6, output: 90e-6, cacheRead: 1.8e-6, cacheWrite: 22.5e-6 },
+    tiers: [
+      {
+        aboveTokens: 200_000,
+        rate: { input: 6e-6, output: 22.5e-6, cacheRead: 0.6e-6, cacheWrite: 7.5e-6, fast: null },
+      },
+    ],
+  };
+  const priced = (
+    models: ReadonlyArray<ModelUsage>,
+    prices: Partial<PaddockUsagePrices> = {},
+    agentId = "agt_1",
+  ) =>
+    paddockUsageSummary({
+      agentId,
+      window: dayWindow,
+      readAt: "2026-03-09T12:00:00.000Z",
+      readings: [{ period: first!, models }],
+      prices: {
+        ...NO_USAGE_PRICES,
+        fetchedAt: "2026-03-09T00:00:00.000Z",
+        rates: { "claude-sonnet-4-5": sonnet },
+        ...prices,
+      },
+    });
+
+  it("multiplies tokens by the list price, with the fast mode's premium", () => {
+    const summary = priced([
+      modelUsage(),
+      modelUsage({ mode: "fast", requests: 1 }),
+      modelUsage({ provider: "openai", model: "gpt-5", requests: 2 }),
+    ]);
+    const [claude, gpt] = summary.buckets;
+    expect(claude).toMatchObject({ costSource: "modelPriced", records: 4, unpricedRecords: 0 });
+    expect(claude!.costUsd).toBeCloseTo(0.0013575 + 0.008145, 9);
+    expect(claude!.fastCostUsd).toBeCloseTo(0.008145, 6);
+    expect(claude!.speedPremiumUsd).toBeCloseTo(0.008145 - 0.0013575, 5);
+    expect(claude!.categoryCostUsd!.input).toBeCloseTo(0.0021, 6);
+    expect(claude!.categoryCostUsd!.cacheRead).toBeCloseTo(0.00189, 6);
+    expect(claude!.categoryCostUsd!.cacheWrite).toBeCloseTo(0.0013125, 5);
+    expect(claude!.categoryCostUsd!.output).toBeCloseTo(0.0042, 6);
+    expect(claude!.cacheSavingsUsd).toBeCloseTo(900 * 2.7e-6 + 900 * 16.2e-6, 9);
+    expect(gpt).toMatchObject({
+      model: "gpt-5",
+      costUsd: 0,
+      costSource: "unpriced",
+      unpricedRecords: 2,
+      unpricedTokens: 1090,
+    });
+    expect(summary.pricing).toMatchObject({ status: "fresh", knownModels: 1 });
+  });
+
+  it("bills a long prompt at its context tier", () => {
+    const [bucket] = priced([
+      modelUsage({
+        usage: {
+          inputTokens: 250_000,
+          outputTokens: 1_000,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+        },
+        requests: 1,
+      }),
+    ]).buckets;
+    expect(bucket!.costUsd).toBeCloseTo(250_000 * 6e-6 + 1_000 * 22.5e-6, 9);
+  });
+
+  it("uses the user's own price and mapping over the list price", () => {
+    const summary = priced(
+      [
+        modelUsage({ model: "my-sonnet" }),
+        modelUsage(),
+        modelUsage({ provider: "openai", model: "gpt-5", requests: 2 }),
+      ],
+      {
+        usagePriceOverrides: {
+          "gpt-5": { inputCostPerMillionTokens: 1, outputCostPerMillionTokens: 10 },
+        },
+        usageModelAliases: { "my-sonnet": "claude-sonnet-4-5", a: "b", b: "a" },
+      },
+    );
+    expect(summary.buckets.map((bucket) => [bucket.model, bucket.records])).toEqual([
+      ["claude-sonnet-4-5", 6],
+      ["gpt-5", 2],
+    ]);
+    expect(summary.buckets[0]!.costUsd).toBeCloseTo(2 * 0.0013575, 9);
+    expect(summary.buckets[1]).toMatchObject({ costSource: "modelPriced" });
+    expect(summary.buckets[1]!.costUsd).toBeCloseTo(100e-6 + 900e-6 + 50e-6 + 400e-6, 9);
+  });
+
+  it("adds priced and unpriced usage across providers and agents", () => {
+    const merged = mergeUsage(
+      [
+        {
+          environmentId: EnvironmentId.make("agt_1"),
+          label: "one",
+          summary: priced([modelUsage(), modelUsage({ provider: "openai", model: "gpt-5" })]),
+        },
+        {
+          environmentId: EnvironmentId.make("agt_2"),
+          label: "two",
+          summary: priced([modelUsage()], {}, "agt_2"),
+        },
+      ],
+      USAGE_CONTRACT_VERSION,
+    );
+    expect(merged.costUsd).toBeCloseTo(2 * 0.0013575, 9);
+    expect(merged.costQuality.unpricedShare).toBeCloseTo(3 / 9, 9);
+    expect(
+      merged.providers.find((provider) => provider.provider === "claude")?.costUsd,
+    ).toBeCloseTo(2 * 0.0013575, 9);
   });
 });
 
@@ -271,6 +397,21 @@ describe("createPaddockUsage", () => {
 
   function setup(read: typeof usageOf = usageOf) {
     const usage = vi.fn(read);
+    const fetchPrices = vi.fn(async (models: ReadonlyArray<string>) => ({
+      fetchedAt: "2026-01-03T00:00:00.000Z",
+      models: Object.fromEntries(
+        models
+          .filter((model) => model === "claude-sonnet-4-5")
+          .map((model) => [
+            model,
+            { input: 1e-6, output: 1e-6, cacheRead: 1e-6, cacheWrite: 1e-6, fast: null, tiers: [] },
+          ]),
+      ),
+    }));
+    const priceSettingsAtom = Atom.make<UsagePriceSettings>({
+      usagePriceOverrides: {},
+      usageModelAliases: {},
+    });
     const registry = AtomRegistry.make();
     const { usageStatusesAtom, refreshUsage } = createPaddockUsage({
       client: () =>
@@ -284,6 +425,8 @@ describe("createPaddockUsage", () => {
         AsyncResult.success([entry("agt_a", "Alpha"), entry("agt_b", "Beta")]),
       ),
       agentSessionsAtom: () => Atom.make(null),
+      fetchPrices,
+      priceSettingsAtom,
       label: "test-usage",
     });
     const settled = async (windowKey: string) => {
@@ -293,7 +436,15 @@ describe("createPaddockUsage", () => {
       });
       return registry.get(atom);
     };
-    return { usage, registry, usageStatusesAtom, refreshUsage, settled };
+    return {
+      usage,
+      fetchPrices,
+      priceSettingsAtom,
+      registry,
+      usageStatusesAtom,
+      refreshUsage,
+      settled,
+    };
   }
 
   it("reads each agent's usage per day and reports a failing agent by itself", async () => {
@@ -313,6 +464,37 @@ describe("createPaddockUsage", () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(mergeAnsweredUsage([alpha!, beta!]).totalTokens).toBe(20);
+    expect(mergeAnsweredUsage([alpha!, beta!]).costUsd).toBeCloseTo(20e-6, 12);
+    release();
+  });
+
+  it("asks the price list once for the mapped models and reprices when the user's prices change", async () => {
+    const { fetchPrices, priceSettingsAtom, registry, usageStatusesAtom, settled } = setup();
+    const key = JSON.stringify(window);
+    const release = registry.mount(usageStatusesAtom(key));
+    await settled(key);
+    expect(fetchPrices.mock.calls).toEqual([[["claude-sonnet-4-5"]]]);
+
+    registry.set(priceSettingsAtom, {
+      usagePriceOverrides: {
+        "claude-sonnet-4-5": { inputCostPerMillionTokens: 2, outputCostPerMillionTokens: 2 },
+      },
+      usageModelAliases: {},
+    });
+    const [alpha] = (await settled(key)).environments;
+    expect(mergeAnsweredUsage([alpha!]).costUsd).toBeCloseTo(40e-6, 12);
+    expect(fetchPrices).toHaveBeenCalledTimes(1);
+
+    registry.set(priceSettingsAtom, {
+      usagePriceOverrides: {},
+      usageModelAliases: { "claude-sonnet-4-5": "claude-opus-4-6" },
+    });
+    const [mapped] = (await settled(key)).environments;
+    expect(fetchPrices.mock.calls.at(-1)).toEqual([["claude-opus-4-6"]]);
+    expect(mapped?.summary?.buckets[0]).toMatchObject({
+      model: "claude-opus-4-6",
+      costSource: "unpriced",
+    });
     release();
   });
 

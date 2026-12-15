@@ -171,6 +171,123 @@ export function paddockUsageProvider(
   return "opencode";
 }
 
+/** USD per token. */
+export interface UsageTokenRates {
+  readonly input: number;
+  readonly output: number;
+  readonly cacheRead: number;
+  readonly cacheWrite: number;
+}
+
+export interface UsageSpeedRates extends UsageTokenRates {
+  readonly fast: UsageTokenRates | null;
+}
+
+/** A model's list price, as the Padcode API's `GET /usage/prices` answers it. */
+export interface UsageModelRate extends UsageSpeedRates {
+  readonly tiers: ReadonlyArray<{ readonly aboveTokens: number; readonly rate: UsageSpeedRates }>;
+}
+
+/** The user's own price for a model, in USD per million tokens; omitted cache rates use input. */
+export interface UsageModelPriceOverride {
+  readonly inputCostPerMillionTokens: number;
+  readonly outputCostPerMillionTokens: number;
+  readonly cacheReadCostPerMillionTokens?: number;
+  readonly cacheWriteCostPerMillionTokens?: number;
+}
+
+/** The user's prices and model mappings, as Padcode user settings keep them. */
+export interface UsagePriceSettings {
+  readonly usagePriceOverrides: Readonly<Record<string, UsageModelPriceOverride>>;
+  readonly usageModelAliases: Readonly<Record<string, string>>;
+}
+
+export interface PaddockUsagePrices extends UsagePriceSettings {
+  readonly fetchedAt: string | null;
+  readonly rates: Readonly<Record<string, UsageModelRate>>;
+}
+
+export const NO_USAGE_PRICES: PaddockUsagePrices = {
+  fetchedAt: null,
+  rates: {},
+  usagePriceOverrides: {},
+  usageModelAliases: {},
+};
+
+function resolveUsageModelAliases(
+  aliases: Readonly<Record<string, string>>,
+): ReadonlyMap<string, string> {
+  const resolved = new Map<string, string>();
+  for (const model of Object.keys(aliases)) {
+    const seen = new Set([model]);
+    let target = aliases[model]!;
+    while (Object.hasOwn(aliases, target) && !seen.has(target)) {
+      seen.add(target);
+      target = aliases[target]!;
+    }
+    if (!seen.has(target)) resolved.set(model, target);
+  }
+  return resolved;
+}
+
+function overrideRate(price: UsageModelPriceOverride): UsageModelRate {
+  const input = price.inputCostPerMillionTokens / 1_000_000;
+  return {
+    input,
+    output: price.outputCostPerMillionTokens / 1_000_000,
+    cacheRead: (price.cacheReadCostPerMillionTokens ?? price.inputCostPerMillionTokens) / 1_000_000,
+    cacheWrite:
+      (price.cacheWriteCostPerMillionTokens ?? price.inputCostPerMillionTokens) / 1_000_000,
+    fast: null,
+    tiers: [],
+  };
+}
+
+function paddockUsageRateModels(
+  readings: ReadonlyArray<PaddockUsageReading>,
+  usageModelAliases: Readonly<Record<string, string>>,
+): ReadonlyArray<string> {
+  const aliases = resolveUsageModelAliases(usageModelAliases);
+  const models = new Set<string>();
+  for (const { models: usages } of readings) {
+    for (const usage of usages) {
+      if (usage.requests > 0) models.add(aliases.get(usage.model) ?? usage.model);
+    }
+  }
+  return [...models].sort();
+}
+
+function categoryCost(usage: ModelUsage["usage"], rates: UsageTokenRates) {
+  return {
+    input: usage.inputTokens * rates.input,
+    cacheRead: usage.cacheReadTokens * rates.cacheRead,
+    cacheWrite: usage.cacheWriteTokens * rates.cacheWrite,
+    output: usage.outputTokens * rates.output,
+  };
+}
+
+const sumCategories = (cost: ReturnType<typeof categoryCost>) =>
+  cost.input + cost.cacheRead + cost.cacheWrite + cost.output;
+
+function priceModelUsage(rate: UsageModelRate, usage: ModelUsage) {
+  const tokens = usage.usage;
+  const prompt =
+    (tokens.inputTokens + tokens.cacheReadTokens + tokens.cacheWriteTokens) /
+    Math.max(1, usage.requests);
+  const tier = rate.tiers.find((candidate) => prompt > candidate.aboveTokens)?.rate ?? rate;
+  const fast = usage.mode === "fast";
+  const rates = fast ? (tier.fast ?? rate.fast ?? tier) : tier;
+  const cost = categoryCost(tokens, rates);
+  const costUsd = sumCategories(cost);
+  return {
+    costUsd,
+    category: cost,
+    fastCostUsd: fast ? costUsd : 0,
+    speedPremiumUsd: fast ? costUsd - sumCategories(categoryCost(tokens, tier)) : 0,
+    cacheSavingsUsd: tokens.cacheReadTokens * (rates.input - rates.cacheRead),
+  };
+}
+
 interface BucketTotals {
   day: string;
   hourStart: string | undefined;
@@ -181,59 +298,121 @@ interface BucketTotals {
   cacheWrite: number;
   output: number;
   requests: number;
+  costUsd: number;
+  cacheSavingsUsd: number;
+  category: { input: number; cacheRead: number; cacheWrite: number; output: number } | null;
+  fastCostUsd: number;
+  speedPremiumUsd: number;
+  unpricedRecords: number;
+  unpricedTokens: number;
 }
+
+const roundUsd = (value: number) => Math.round(value * 1e6) / 1e6;
 
 export function paddockUsageSummary(input: {
   readonly agentId: string;
   readonly window: UsageSummaryInput;
   readonly readings: ReadonlyArray<PaddockUsageReading>;
   readonly readAt: string;
+  readonly prices: PaddockUsagePrices;
 }): UsageSummary {
+  const aliases = resolveUsageModelAliases(input.prices.usageModelAliases);
   const totals = new Map<string, BucketTotals>();
   for (const { period, models } of input.readings) {
     for (const usage of models) {
       if (usage.requests === 0) continue;
       const provider = paddockUsageProvider(usage);
-      const key = JSON.stringify([period.day, period.hourStart ?? null, provider, usage.model]);
+      const model = aliases.get(usage.model) ?? usage.model;
+      const key = JSON.stringify([period.day, period.hourStart ?? null, provider, model]);
       const entry = totals.get(key) ?? {
         day: period.day,
         hourStart: period.hourStart,
         provider,
-        model: usage.model,
+        model,
         input: 0,
         cacheRead: 0,
         cacheWrite: 0,
         output: 0,
         requests: 0,
+        costUsd: 0,
+        cacheSavingsUsd: 0,
+        category: null,
+        fastCostUsd: 0,
+        speedPremiumUsd: 0,
+        unpricedRecords: 0,
+        unpricedTokens: 0,
       };
-      entry.input += usage.usage.inputTokens;
-      entry.cacheRead += usage.usage.cacheReadTokens;
-      entry.cacheWrite += usage.usage.cacheWriteTokens;
-      entry.output += usage.usage.outputTokens;
+      const tokens = usage.usage;
+      entry.input += tokens.inputTokens;
+      entry.cacheRead += tokens.cacheReadTokens;
+      entry.cacheWrite += tokens.cacheWriteTokens;
+      entry.output += tokens.outputTokens;
       entry.requests += usage.requests;
+      const { usagePriceOverrides, rates } = input.prices;
+      const rate = Object.hasOwn(usagePriceOverrides, model)
+        ? overrideRate(usagePriceOverrides[model]!)
+        : Object.hasOwn(rates, model)
+          ? rates[model]!
+          : null;
+      if (rate === null) {
+        entry.unpricedRecords += usage.requests;
+        entry.unpricedTokens +=
+          tokens.inputTokens +
+          tokens.cacheReadTokens +
+          tokens.cacheWriteTokens +
+          tokens.outputTokens;
+      } else {
+        const priced = priceModelUsage(rate, usage);
+        entry.costUsd += priced.costUsd;
+        entry.cacheSavingsUsd += priced.cacheSavingsUsd;
+        entry.fastCostUsd += priced.fastCostUsd;
+        entry.speedPremiumUsd += priced.speedPremiumUsd;
+        const category = entry.category ?? { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+        category.input += priced.category.input;
+        category.cacheRead += priced.category.cacheRead;
+        category.cacheWrite += priced.category.cacheWrite;
+        category.output += priced.category.output;
+        entry.category = category;
+      }
       totals.set(key, entry);
     }
   }
-  const buckets = [...totals.values()].map((entry): UsageBucket => ({
-    day: UsageDay.make(entry.day),
-    ...(entry.hourStart === undefined ? {} : { hourStart: entry.hourStart }),
-    provider: entry.provider,
-    model: entry.model,
-    totals: {
-      uncachedInputTokens: entry.input,
-      cachedInputTokens: entry.cacheRead,
-      cacheCreationTokens: entry.cacheWrite,
-      outputTokens: entry.output,
-      reasoningTokens: 0,
-    },
-    costUsd: 0,
-    cacheSavingsUsd: 0,
-    costSource: "unpriced",
-    records: entry.requests,
-    unpricedRecords: entry.requests,
-    unpricedTokens: entry.input + entry.cacheRead + entry.cacheWrite + entry.output,
-    sessions: 0,
-  }));
+  const buckets = [...totals.values()].map((entry): UsageBucket => {
+    const fastCostUsd = roundUsd(entry.fastCostUsd);
+    const speedPremiumUsd = roundUsd(entry.speedPremiumUsd);
+    return {
+      day: UsageDay.make(entry.day),
+      ...(entry.hourStart === undefined ? {} : { hourStart: entry.hourStart }),
+      provider: entry.provider,
+      model: entry.model,
+      totals: {
+        uncachedInputTokens: entry.input,
+        cachedInputTokens: entry.cacheRead,
+        cacheCreationTokens: entry.cacheWrite,
+        outputTokens: entry.output,
+        reasoningTokens: 0,
+      },
+      costUsd: entry.costUsd,
+      cacheSavingsUsd: entry.cacheSavingsUsd,
+      ...(entry.category === null
+        ? {}
+        : {
+            categoryCostUsd: {
+              input: roundUsd(entry.category.input),
+              cacheRead: roundUsd(entry.category.cacheRead),
+              cacheWrite: roundUsd(entry.category.cacheWrite),
+              output: roundUsd(entry.category.output),
+            },
+          }),
+      ...(fastCostUsd === 0 ? {} : { fastCostUsd }),
+      ...(speedPremiumUsd === 0 ? {} : { speedPremiumUsd }),
+      costSource: entry.unpricedRecords === entry.requests ? "unpriced" : "modelPriced",
+      records: entry.requests,
+      unpricedRecords: entry.unpricedRecords,
+      unpricedTokens: entry.unpricedTokens,
+      sessions: 0,
+    };
+  });
   const sources = [...new Set(buckets.map((bucket) => bucket.provider))].map(
     (provider): UsageSource => ({
       fingerprint: {
@@ -258,7 +437,12 @@ export function paddockUsageSummary(input: {
     untilDay: input.window.untilDay,
     buckets,
     sources,
-    pricing: { status: "unavailable", source: "paddock", fetchedAt: null, knownModels: 0 },
+    pricing: {
+      status: input.prices.fetchedAt === null ? "unavailable" : "fresh",
+      source: "padcode",
+      fetchedAt: input.prices.fetchedAt,
+      knownModels: Object.keys(input.prices.rates).length,
+    },
     scanDurationMs: 0,
   };
 }
@@ -328,6 +512,11 @@ export function createPaddockUsage<E>(input: {
   ) => Atom.Atom<ReadonlyArray<
     Pick<Session, "harness" | "createdAt" | "deleted" | "summary">
   > | null>;
+  readonly fetchPrices: (models: ReadonlyArray<string>) => Promise<{
+    readonly fetchedAt: string | null;
+    readonly models: Readonly<Record<string, UsageModelRate>>;
+  }>;
+  readonly priceSettingsAtom: Atom.Atom<UsagePriceSettings>;
   readonly label: string;
 }) {
   const closedPeriodUsage = new Map<string, PaddockUsageSummary>();
@@ -394,7 +583,7 @@ export function createPaddockUsage<E>(input: {
     return parts.flat();
   };
 
-  const agentUsageAtom = Atom.family((key: string) => {
+  const agentReadingsAtom = Atom.family((key: string) => {
     const [agentId, windowKey] = JSON.parse(key) as [string, string];
     const window = JSON.parse(windowKey) as UsageSummaryInput;
     return Atom.make(
@@ -402,16 +591,22 @@ export function createPaddockUsage<E>(input: {
         try: (signal) => readPeriods(agentId, paddockUsagePeriods(window), signal),
         catch: toPaddockSessionError,
       }).pipe(
-        Effect.map((readings): UsageSummary =>
-          paddockUsageSummary({
-            agentId,
-            window,
-            readings,
-            readAt: DateTime.formatIso(DateTime.nowUnsafe()),
-          }),
-        ),
+        Effect.map((readings) => ({
+          readings,
+          readAt: DateTime.formatIso(DateTime.nowUnsafe()),
+        })),
       ),
     ).pipe(Atom.setIdleTTL(USAGE_IDLE_TTL_MS), Atom.withLabel(`${input.label}:agent:${key}`));
+  });
+
+  const ratesAtom = Atom.family((modelsKey: string) => {
+    const models = JSON.parse(modelsKey) as string[];
+    return Atom.make(
+      Effect.tryPromise({
+        try: () => input.fetchPrices(models),
+        catch: toPaddockSessionError,
+      }).pipe(Effect.orElseSucceed(() => ({ fetchedAt: null, models: {} }))),
+    ).pipe(Atom.setIdleTTL(USAGE_IDLE_TTL_MS), Atom.withLabel(`${input.label}:rates:${modelsKey}`));
   });
 
   const usageStatusesAtom = Atom.family((windowKey: string) =>
@@ -426,6 +621,7 @@ export function createPaddockUsage<E>(input: {
             : null,
         };
       }
+      const settings = windowKey === AGENT_LIST_ONLY ? null : get(input.priceSettingsAtom);
       const environments = agents.value.map(
         ({ environmentId, agent, displayName }): EnvironmentUsageStatus => {
           const base = {
@@ -434,7 +630,7 @@ export function createPaddockUsage<E>(input: {
             accessRequests: [],
             isConnected: true,
           };
-          if (windowKey === AGENT_LIST_ONLY) {
+          if (settings === null) {
             return {
               ...base,
               isPending: false,
@@ -443,19 +639,44 @@ export function createPaddockUsage<E>(input: {
               summary: null,
             };
           }
-          const result = get(agentUsageAtom(JSON.stringify([agent.id, windowKey])));
+          const result = get(agentReadingsAtom(JSON.stringify([agent.id, windowKey])));
+          const pending = { ...base, isPending: true, canReadDiagnostics: true, error: null };
+          if (AsyncResult.isFailure(result)) {
+            return {
+              ...base,
+              isPending: result.waiting,
+              canReadDiagnostics: false,
+              error: errorMessage(Cause.squash(result.cause)),
+              summary: null,
+            };
+          }
+          if (!AsyncResult.isSuccess(result)) return { ...pending, summary: null };
+          const models = paddockUsageRateModels(result.value.readings, settings.usageModelAliases);
+          const rates =
+            models.length === 0
+              ? AsyncResult.success({ fetchedAt: null, models: {} })
+              : get(ratesAtom(JSON.stringify(models)));
+          if (!AsyncResult.isSuccess(rates)) return { ...pending, summary: null };
           return {
             ...base,
-            isPending: result.waiting || AsyncResult.isInitial(result),
-            canReadDiagnostics: !AsyncResult.isFailure(result),
-            error: AsyncResult.isFailure(result) ? errorMessage(Cause.squash(result.cause)) : null,
-            summary: AsyncResult.isSuccess(result)
-              ? paddockUsageWithSessions(
-                  result.value,
-                  get(input.agentSessionsAtom(environmentId)) ?? [],
-                  JSON.parse(windowKey) as UsageSummaryInput,
-                )
-              : null,
+            isPending: result.waiting,
+            canReadDiagnostics: true,
+            error: null,
+            summary: paddockUsageWithSessions(
+              paddockUsageSummary({
+                agentId: agent.id,
+                window: JSON.parse(windowKey) as UsageSummaryInput,
+                readings: result.value.readings,
+                readAt: result.value.readAt,
+                prices: {
+                  ...settings,
+                  fetchedAt: rates.value.fetchedAt,
+                  rates: rates.value.models,
+                },
+              }),
+              get(input.agentSessionsAtom(environmentId)) ?? [],
+              JSON.parse(windowKey) as UsageSummaryInput,
+            ),
           };
         },
       );
@@ -468,7 +689,7 @@ export function createPaddockUsage<E>(input: {
     const agents = registry.get(input.agentDirectoryAtom);
     if (!AsyncResult.isSuccess(agents)) return;
     for (const { agent } of agents.value) {
-      registry.refresh(agentUsageAtom(JSON.stringify([agent.id, windowKey])));
+      registry.refresh(agentReadingsAtom(JSON.stringify([agent.id, windowKey])));
     }
   };
 

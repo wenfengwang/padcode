@@ -2,6 +2,7 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
+  usagePriceSettingsPatch,
   writeUsagePrices,
   type UsagePriceTarget,
   type UsagePriceWriteResult,
@@ -125,5 +126,23 @@ describe("model price writes", () => {
       status: "failed",
       error: "Update server to map models",
     });
+  });
+});
+
+describe("model price settings patch", () => {
+  it("writes each changed record whole, with removals applied", () => {
+    const current = {
+      usagePriceOverrides: { kept: price, removed: price },
+      usageModelAliases: { "old-model": "kept" },
+    };
+    expect(
+      usagePriceSettingsPatch(current, {
+        usagePriceOverrides: { removed: null, added: price },
+      }),
+    ).toEqual({ usagePriceOverrides: { kept: price, added: price } });
+    expect(usagePriceSettingsPatch(current, { usageModelAliases: { "old-model": null } })).toEqual({
+      usageModelAliases: {},
+    });
+    expect(current.usagePriceOverrides).toEqual({ kept: price, removed: price });
   });
 });
