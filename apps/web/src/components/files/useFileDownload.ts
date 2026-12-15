@@ -1,11 +1,10 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { agentSandboxPath } from "@t3tools/client-runtime/agent-files";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 
 import { m } from "~/i18n/messages";
 import { useAgentFilesAccess } from "~/state/agentFiles";
-import { readAgentFileBlob, saveBlob } from "~/state/agentFileUrls";
+import { downloadPaddockResource } from "~/state/paddockResourceUrls";
 
 import { toastManager } from "../ui/toast";
 
@@ -16,8 +15,11 @@ export function useFileDownload(environmentId: EnvironmentId | null) {
   return (cwd: string, filePath: string | Promise<string>) =>
     void (async () => {
       const path = await filePath;
-      const blob = await readAgentFileBlob(environmentId, agentSandboxPath(cwd, path));
-      saveBlob(blob, path.split(/[\\/]/).at(-1) || path);
+      await downloadPaddockResource(
+        environmentId,
+        { _tag: "draft-workspace-file", cwd, path },
+        path.split(/[\\/]/).at(-1) || path,
+      );
     })().catch((cause: unknown) =>
       toastManager.add({
         type: "error",

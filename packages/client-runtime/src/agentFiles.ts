@@ -301,12 +301,11 @@ export class AgentFileTooLargeError extends Schema.TaggedError<AgentFileTooLarge
  * Reads a whole sandbox file in byte ranges, so no single response holds a large file, and
  * refuses one over `maxBytes` after its first range.
  */
-export async function readAgentFileChunks(
+export async function* agentFileChunks(
   read: (range: { readonly start: number; readonly end: number }) => Promise<FileContent>,
   options: { readonly maxBytes: number; readonly chunkBytes?: number },
-): Promise<Uint8Array[]> {
+): AsyncGenerator<Uint8Array> {
   const chunkBytes = options.chunkBytes ?? AGENT_FILE_CHUNK_BYTES;
-  const chunks: Uint8Array[] = [];
   let start = 0;
   let size = Infinity;
   while (start < size) {
@@ -314,16 +313,24 @@ export async function readAgentFileChunks(
     try {
       content = await read({ start, end: start + chunkBytes - 1 });
     } catch (cause) {
-      if (start === 0 && PaddockError.is(cause) && cause.status === 416) return chunks;
+      if (start === 0 && PaddockError.is(cause) && cause.status === 416) return;
       throw cause;
     }
     if (content.size > options.maxBytes) {
       throw new AgentFileTooLargeError({ size: content.size, maxBytes: options.maxBytes });
     }
     size = content.size;
-    if (content.data.length === 0) break;
-    chunks.push(content.data);
+    if (content.data.length === 0) return;
+    yield content.data;
     start += content.data.length;
   }
+}
+
+export async function readAgentFileChunks(
+  read: (range: { readonly start: number; readonly end: number }) => Promise<FileContent>,
+  options: { readonly maxBytes: number; readonly chunkBytes?: number },
+): Promise<Uint8Array[]> {
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of agentFileChunks(read, options)) chunks.push(chunk);
   return chunks;
 }

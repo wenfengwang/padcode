@@ -295,7 +295,7 @@ import {
   agentSessionCwd,
 } from "@t3tools/client-runtime/agent-files";
 import { usePaddockComposerProviders } from "../state/paddockProviders";
-import { readSessionAttachmentBlob, saveBlob } from "../state/agentFileUrls";
+import { downloadPaddockResource } from "../state/paddockResourceUrls";
 import { agentEnvironmentsAtom } from "../state/agents";
 import { reportSandboxWakeFailure } from "../state/sandboxActivity";
 import {
@@ -327,7 +327,6 @@ import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
-import { paddockSessionIdOf } from "@t3tools/client-runtime/paddock-child-threads";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
 import {
   PanelLayoutControls,
@@ -1630,13 +1629,15 @@ export default function ChatView(props: ChatViewProps) {
     isServerThread && (activeRunPreparing || activeActivityRun?.status === "starting");
   const downloadFileAttachment = async (attachment: ChatFileAttachment) => {
     try {
-      saveBlob(
-        await readSessionAttachmentBlob(
-          paddockSessionIdOf(threadId),
-          attachment.id,
-          attachment.name,
-          attachment.mimeType,
-        ),
+      await downloadPaddockResource(
+        environmentId,
+        {
+          _tag: "attachment",
+          attachmentId: attachment.id,
+          threadId,
+          fileName: attachment.name,
+          mimeType: attachment.mimeType,
+        },
         attachment.name,
       );
     } catch (error) {

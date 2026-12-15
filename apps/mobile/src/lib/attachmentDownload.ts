@@ -296,20 +296,18 @@ export async function writeGeneratedAttachmentFile(input: {
   }
 }
 
-export async function writeStreamedAttachmentFile(input: {
-  readonly stream: ReadableStream<Uint8Array>;
+export async function writeAttachmentFileChunks(input: {
+  readonly chunks: AsyncIterable<Uint8Array>;
   readonly attachment: AttachmentFileMetadata;
 }): Promise<AttachmentPreviewFile> {
   const cached = await createCachedAttachmentFile(input.attachment);
-  const reader = input.stream.getReader();
   try {
     await cached.file.write(new Uint8Array());
-    for (let next = await reader.read(); !next.done; next = await reader.read()) {
-      await cached.file.write(next.value, { append: true });
+    for await (const chunk of input.chunks) {
+      await cached.file.write(chunk, { append: true });
     }
     return cached.preview;
   } catch (error) {
-    void reader.cancel().catch(() => undefined);
     cached.preview.dispose();
     throw error;
   }

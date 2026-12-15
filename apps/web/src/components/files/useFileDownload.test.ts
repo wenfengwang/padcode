@@ -5,8 +5,7 @@ import { useFileDownload } from "./useFileDownload";
 
 const state = vi.hoisted(() => ({
   canRead: true,
-  read: vi.fn(async (_environmentId: string, _path: string) => new Blob(["zip"])),
-  save: vi.fn((_blob: Blob, _name: string) => {}),
+  download: vi.fn(async (_environmentId: string, _resource: unknown, _name: string) => {}),
 }));
 
 vi.mock("gt-react", async (importOriginal) => {
@@ -18,17 +17,20 @@ vi.mock("gt-react", async (importOriginal) => {
 vi.mock("~/state/agentFiles", () => ({
   useAgentFilesAccess: () => ({ canReadFiles: state.canRead }),
 }));
-vi.mock("~/state/agentFileUrls", () => ({ readAgentFileBlob: state.read, saveBlob: state.save }));
+vi.mock("~/state/paddockResourceUrls", () => ({ downloadPaddockResource: state.download }));
 
 const environmentId = EnvironmentId.make("agt_files");
 
 it("saves the sandbox file read over Paddock, and only with file access", async () => {
   const saved = Promise.withResolvers<void>();
-  state.save.mockImplementationOnce(() => saved.resolve());
+  state.download.mockImplementationOnce(async () => saved.resolve());
   useFileDownload(environmentId)!("/repo", Promise.resolve("dist/a.zip"));
   await saved.promise;
-  expect(state.read).toHaveBeenCalledWith(environmentId, "/repo/dist/a.zip");
-  expect(state.save).toHaveBeenCalledWith(expect.any(Blob), "a.zip");
+  expect(state.download).toHaveBeenCalledWith(
+    environmentId,
+    { _tag: "draft-workspace-file", cwd: "/repo", path: "dist/a.zip" },
+    "a.zip",
+  );
   state.canRead = false;
   expect(useFileDownload(environmentId)).toBeNull();
 });

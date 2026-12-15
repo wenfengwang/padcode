@@ -1,0 +1,252 @@
+import { PaddockError, type PaddockClient } from "@paddockai/client";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import { mFallback } from "gt-i18n";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+import { createPaddockResourceUrls, isPaddockResource } from "./paddockResourceUrls.ts";
+import { createPaddockSandboxActivity } from "./paddockSandbox.ts";
+
+const agentId = EnvironmentId.make("agt_files");
+
+const calls = {
+  gets: 0,
+  reads: [] as Array<{ path: string; range: { start: number; end: number } }>,
+  attachments: [] as Array<{ sessionId: string; messageId: string; name: string }>,
+  saved: [] as Array<{ name: string; mimeType: string; bytes: number[] }>,
+  released: [] as string[],
+  file: new Uint8Array() as Uint8Array,
+  failure: null as unknown,
+  state: "awake",
+};
+
+function served(range: { start: number; end: number }) {
+  const end = Math.min(range.end, calls.file.length - 1);
+  return { data: calls.file.slice(range.start, end + 1), size: calls.file.length, range };
+}
+
+const client = {
+  agent: () => ({
+    get: async () => {
+      calls.gets += 1;
+      return { sandbox: { state: calls.state } };
+    },
+    files: {
+      read: async (path: string, p: { range: { start: number; end: number } }) => {
+        calls.reads.push({ path, range: p.range });
+        if (calls.failure !== null) throw calls.failure;
+        return served(p.range);
+      },
+    },
+  }),
+  session: (sessionId: string) => ({
+    readAttachment: async (
+      messageId: string,
+      name: string,
+      p: { range: { start: number; end: number } },
+    ) => {
+      calls.attachments.push({ sessionId, messageId, name });
+      return served(p.range);
+    },
+  }),
+} as unknown as PaddockClient;
+
+function setup() {
+  const registry = AtomRegistry.make();
+  let minted = 0;
+  const sandbox = createPaddockSandboxActivity(() => client);
+  const urls = createPaddockResourceUrls({
+    paddock: () => client,
+    sandbox,
+    registry,
+    sessionCwd: (_environmentId, sessionId) =>
+      sessionId === "ses_1" ? "/home/user/workspace/app" : null,
+    store: {
+      save: async (file, chunks) => {
+        const bytes: number[] = [];
+        for await (const chunk of chunks) bytes.push(...chunk);
+        calls.saved.push({ ...file, bytes });
+        minted += 1;
+        return `mem://${minted}`;
+      },
+      release: (url) => calls.released.push(url),
+    },
+    maxBytes: 8,
+    m: mFallback,
+  });
+  return { registry, sandbox, urls };
+}
+
+beforeEach(() => {
+  calls.gets = 0;
+  calls.reads = [];
+  calls.attachments = [];
+  calls.saved = [];
+  calls.released = [];
+  calls.file = new Uint8Array([1, 2, 3]);
+  calls.failure = null;
+  calls.state = "awake";
+});
+
+describe("isPaddockResource", () => {
+  it("takes sandbox files and attachments that name their thread", () => {
+    expect(isPaddockResource({ _tag: "draft-workspace-file", cwd: "/w", path: "a" })).toBe(true);
+    expect(isPaddockResource({ _tag: "attachment", attachmentId: "itm-1-0" })).toBe(false);
+    expect(
+      isPaddockResource({
+        _tag: "attachment",
+        attachmentId: "itm-1-0",
+        threadId: ThreadId.make("ses_1"),
+      }),
+    ).toBe(true);
+    expect(isPaddockResource({ _tag: "project-favicon", cwd: "/w" })).toBe(false);
+  });
+});
+
+describe("filePath", () => {
+  it("resolves a draft file against its folder and a thread file against its session's cwd", () => {
+    const { urls } = setup();
+    expect(
+      urls.filePath(agentId, {
+        _tag: "draft-workspace-file",
+        cwd: "/home/user/workspace",
+        path: "a/b.png",
+      }),
+    ).toBe("/home/user/workspace/a/b.png");
+    expect(
+      urls.filePath(agentId, {
+        _tag: "media-file",
+        threadId: ThreadId.make("ses_1"),
+        path: "x.png",
+      }),
+    ).toBe("/home/user/workspace/app/x.png");
+    expect(
+      urls.filePath(agentId, {
+        _tag: "workspace-file",
+        threadId: ThreadId.make("ses_1~thr_2"),
+        path: "docs/y.md",
+      }),
+    ).toBe("/home/user/workspace/app/docs/y.md");
+    expect(
+      urls.filePath(agentId, {
+        _tag: "media-file",
+        threadId: ThreadId.make("ses_1"),
+        path: "/tmp/x.mp4",
+      }),
+    ).toBe("/tmp/x.mp4");
+  });
+});
+
+describe("urlAtom", () => {
+  it("reads a sandbox file in ranges into the store once the sandbox is awake, and releases it", async () => {
+    const { registry, urls } = setup();
+    const atom = urls.urlAtom(agentId, {
+      _tag: "draft-workspace-file",
+      cwd: "/home/user/workspace",
+      path: "logo.png",
+    });
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({ url: "mem://1" });
+    expect(calls.saved).toEqual([{ name: "logo.png", mimeType: "image/png", bytes: [1, 2, 3] }]);
+    expect(calls.reads[0]).toMatchObject({
+      path: "/home/user/workspace/logo.png",
+      range: { start: 0 },
+    });
+    unmount();
+    registry.dispose();
+    expect(calls.released).toEqual(["mem://1"]);
+  });
+
+  it("reads an attachment from the session its thread names, after the sandbox is awake", async () => {
+    calls.state = "sleeping";
+    const { registry, urls } = setup();
+    const resource = {
+      _tag: "attachment" as const,
+      attachmentId: "itm-7-0",
+      threadId: ThreadId.make("ses_1~thr_2"),
+      fileName: "spec.pdf",
+      mimeType: "application/pdf",
+    };
+    const atom = urls.urlAtom(agentId, resource);
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(calls.gets).toBe(1));
+    expect(calls.attachments).toEqual([]);
+    expect(AsyncResult.isInitial(registry.get(atom))).toBe(true);
+    await expect(urls.refreshUrl(agentId, resource, "open")).resolves.toBe("mem://1");
+    expect(calls.attachments).toEqual([
+      { sessionId: "ses_1", messageId: "itm-7", name: "spec.pdf" },
+    ]);
+    expect(calls.saved[0]).toMatchObject({ name: "spec.pdf", mimeType: "application/pdf" });
+    unmount();
+  });
+
+  it("names a failed wake and a file over the size limit", async () => {
+    const { registry, urls } = setup();
+    calls.file = new Uint8Array(16);
+    const tooLarge = urls.urlAtom(agentId, {
+      _tag: "draft-workspace-file",
+      cwd: "/w",
+      path: "big.bin",
+    });
+    const unmountLarge = registry.mount(tooLarge);
+    await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(tooLarge))).toBe(true));
+    const largeResult = registry.get(tooLarge);
+    expect(AsyncResult.isFailure(largeResult) && largeResult.cause).toBeTruthy();
+    unmountLarge();
+
+    calls.failure = new PaddockError({
+      status: 503,
+      code: "unavailable",
+      reason: "wake_failed",
+      message: "sandbox did not start",
+      details: { retryAt: "2999-01-01T00:00:00.000Z" },
+    });
+    await expect(
+      urls.refreshUrl(agentId, { _tag: "draft-workspace-file", cwd: "/w", path: "a.pdf" }, "save"),
+    ).rejects.toThrow(/启动失败 · sandbox did not start/);
+    calls.failure = null;
+    calls.file = new Uint8Array(16);
+    await expect(
+      urls.refreshUrl(agentId, { _tag: "draft-workspace-file", cwd: "/w", path: "b.bin" }, "save"),
+    ).rejects.toThrow("This file is too large to open.");
+  });
+});
+
+describe("refreshUrl", () => {
+  it("rereads a mounted preview and returns its URL, else replaces the URL made for the purpose", async () => {
+    const { registry, urls } = setup();
+    const resource = { _tag: "draft-workspace-file" as const, cwd: "/w", path: "a.png" };
+    await expect(urls.refreshUrl(agentId, resource, "save")).resolves.toBe("mem://1");
+    vi.useFakeTimers();
+    try {
+      await expect(urls.refreshUrl(agentId, resource, "save")).resolves.toBe("mem://2");
+      vi.advanceTimersByTime(60_000);
+      expect(calls.released).toEqual(["mem://1"]);
+    } finally {
+      vi.useRealTimers();
+    }
+    const atom = urls.urlAtom(agentId, resource);
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    await expect(urls.refreshUrl(agentId, resource, "open")).resolves.toBe("mem://4");
+    unmount();
+  });
+});
+
+describe("awaitUrl", () => {
+  it("holds a URL for a view outside atoms without waking the sandbox, until released", async () => {
+    calls.state = "sleeping";
+    const { registry, sandbox, urls } = setup();
+    const resource = { _tag: "draft-workspace-file" as const, cwd: "/w", path: "shot.png" };
+    const pending = urls.awaitUrl(agentId, resource);
+    await vi.waitFor(() => expect(calls.gets).toBe(1));
+    expect(calls.reads).toEqual([]);
+    sandbox.userAction(agentId);
+    const { url, release } = await pending;
+    expect(url).toBe("mem://1");
+    release();
+    registry.dispose();
+    expect(calls.released).toEqual(["mem://1"]);
+  });
+});

@@ -23,7 +23,8 @@ import { useId, useRef, useState, type ReactElement } from "react";
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import { readLocalApi } from "../../localApi";
 import { readAgentFilesAccess, useAgentFilesAccess } from "../../state/agentFiles";
-import { isAgentFileResource, refreshAgentFileUrl } from "../../state/agentFileUrls";
+import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { paddockResourceUrls } from "../../state/paddockResourceUrls";
 import { assetEnvironment } from "../../state/assets";
 import { readPreparedConnection } from "../../state/session";
 import { m } from "../../i18n/messages";
@@ -49,7 +50,7 @@ function mediaFileName(source: MediaActionSource): string {
 
 export function useMediaActions(source: MediaActionSource) {
   const agentFile =
-    source.asset && isAgentFileResource(source.asset.resource)
+    source.asset && isPaddockResource(source.asset.resource)
       ? { environmentId: source.asset.environmentId, resource: source.asset.resource }
       : null;
   const agentFileAccess = useAgentFilesAccess(agentFile?.environmentId ?? null);
@@ -73,7 +74,7 @@ export function useMediaActions(source: MediaActionSource) {
       return source.src;
     }
     if (agentFile !== null) {
-      return refreshAgentFileUrl(agentFile.environmentId, agentFile.resource, purpose);
+      return paddockResourceUrls.refreshUrl(agentFile.environmentId, agentFile.resource, purpose);
     }
     const { environmentId, resource } = source.asset;
     const connection = readPreparedConnection(environmentId);

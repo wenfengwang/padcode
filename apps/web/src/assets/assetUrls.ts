@@ -13,15 +13,9 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult, type Atom } from "effect/reactivity";
 
+import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { useAgentFilesAccess } from "~/state/agentFiles";
-import {
-  agentFileUrlAtom,
-  agentFileUrlKey,
-  agentFileUrlListAtom,
-  isAgentFileResource,
-  refreshAgentFileUrl,
-  sessionAttachmentUrl,
-} from "~/state/agentFileUrls";
+import { paddockResourceUrls } from "~/state/paddockResourceUrls";
 import { assetEnvironment } from "~/state/assets";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { usePreparedConnection } from "~/state/session";
@@ -48,21 +42,21 @@ export function useAssetUrlState(
   resource: AssetResource | null,
   revision?: string | null,
 ): AssetUrlState {
-  const agentFile = resource !== null && isAgentFileResource(resource) ? resource : null;
-  const t3Resource = agentFile === null ? resource : null;
-  const agentFileAccess = useAgentFilesAccess(agentFile === null ? null : environmentId);
-  const agentFileAtom: Atom.Atom<
+  const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
+  const t3Resource = paddockResource === null ? resource : null;
+  const paddockAccess = useAgentFilesAccess(paddockResource === null ? null : environmentId);
+  const paddockAtom: Atom.Atom<
     AsyncResult.AsyncResult<{ readonly url: string; readonly expiresAt: number }, unknown>
   > =
-    agentFile === null || environmentId === null || !agentFileAccess.canReadFiles
+    paddockResource === null || environmentId === null || !paddockAccess.canReadFiles
       ? EMPTY_ASSET_URL_ATOM
-      : agentFileUrlAtom(agentFileUrlKey(environmentId, agentFile, revision));
-  const agentFileResult = useAtomValue(agentFileAtom);
+      : paddockResourceUrls.urlAtom(environmentId, paddockResource, revision);
+  const paddockResult = useAtomValue(paddockAtom);
   const blocked = blockedAssetUrlState(
     t3Resource,
-    useFilesystemReadAccess(agentFile === null ? environmentId : null, useMessages()),
+    useFilesystemReadAccess(paddockResource === null ? environmentId : null, useMessages()),
   );
-  const preparedConnection = usePreparedConnection(agentFile === null ? environmentId : null);
+  const preparedConnection = usePreparedConnection(paddockResource === null ? environmentId : null);
   const result = useAtomValue(
     blocked !== null || environmentId === null || t3Resource === null
       ? EMPTY_ASSET_URL_ATOM
@@ -70,12 +64,12 @@ export function useAssetUrlState(
         ? assetEnvironment.createUrl({ environmentId, input: { resource: t3Resource } })
         : revisionedAssetUrl({ environmentId, input: { resource: t3Resource }, revision }),
   );
-  if (agentFile !== null) {
-    const agentFileBlocked = blockedAssetUrlState(agentFile, agentFileAccess);
-    if (agentFileBlocked !== null) return agentFileBlocked;
-    if (AsyncResult.isFailure(agentFileResult)) return { _tag: "Failure" };
-    if (!AsyncResult.isSuccess(agentFileResult)) return { _tag: "Loading" };
-    return { _tag: "Success", ...agentFileResult.value };
+  if (paddockResource !== null) {
+    const paddockBlocked = blockedAssetUrlState(paddockResource, paddockAccess);
+    if (paddockBlocked !== null) return paddockBlocked;
+    if (AsyncResult.isFailure(paddockResult)) return { _tag: "Failure" };
+    if (!AsyncResult.isSuccess(paddockResult)) return { _tag: "Loading" };
+    return { _tag: "Success", ...paddockResult.value };
   }
   if (blocked !== null) return blocked;
   return {
@@ -87,11 +81,9 @@ export function useAssetUrlState(
   };
 }
 
-/** `sessionId` reads an `attachment` resource from that Paddock session. */
 export function useAssetUrlRefresh(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
-  sessionId?: string | null,
 ): () => Promise<string | null> {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
@@ -102,17 +94,8 @@ export function useAssetUrlRefresh(
   const purpose = useId();
   return async () => {
     if (environmentId === null || resource === null) return null;
-    if (isAgentFileResource(resource)) {
-      return refreshAgentFileUrl(environmentId, resource, purpose);
-    }
-    if (resource._tag === "attachment" && sessionId) {
-      return sessionAttachmentUrl(
-        sessionId,
-        resource.attachmentId,
-        resource.fileName ?? "",
-        resource.mimeType ?? "",
-        purpose,
-      );
+    if (isPaddockResource(resource)) {
+      return paddockResourceUrls.refreshUrl(environmentId, resource, purpose);
     }
     if (httpBaseUrl === null) return null;
     const result = await refresh({ environmentId, input: { resource } });
@@ -127,15 +110,15 @@ export function useAssetUrls(
 ): ReadonlyArray<string | null> {
   const preparedConnection = usePreparedConnection(environmentId);
   const { canReadFiles } = useFilesystemReadAccess(environmentId);
-  const agentFileAccess = useAgentFilesAccess(environmentId);
-  const agentFileKeys = agentFileAccess.canReadFiles
-    ? resources.flatMap((resource) =>
-        isAgentFileResource(resource) ? [agentFileUrlKey(environmentId, resource, null)] : [],
-      )
-    : [];
-  const agentFileUrls = useAtomValue(agentFileUrlListAtom(JSON.stringify(agentFileKeys)));
+  const paddockAccess = useAgentFilesAccess(environmentId);
+  const paddockUrls = useAtomValue(
+    paddockResourceUrls.urlListAtom(
+      environmentId,
+      paddockAccess.canReadFiles ? resources.filter(isPaddockResource) : [],
+    ),
+  );
   const allowedResources = resources.filter(
-    (resource) => !isAgentFileResource(resource) && (canReadFiles || !isFileResource(resource)),
+    (resource) => !isPaddockResource(resource) && (canReadFiles || !isFileResource(resource)),
   );
   const results = useAtomValue(
     assetEnvironment.createUrls({
@@ -145,10 +128,10 @@ export function useAssetUrls(
   );
   const urls: Array<string | null> = [];
   let resultIndex = 0;
-  let agentFileIndex = 0;
+  let paddockIndex = 0;
   for (const resource of resources) {
-    if (isAgentFileResource(resource)) {
-      urls.push(agentFileAccess.canReadFiles ? (agentFileUrls[agentFileIndex++] ?? null) : null);
+    if (isPaddockResource(resource)) {
+      urls.push(paddockAccess.canReadFiles ? (paddockUrls[paddockIndex++] ?? null) : null);
       continue;
     }
     if (!canReadFiles && isFileResource(resource)) {

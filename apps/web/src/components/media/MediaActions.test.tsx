@@ -42,12 +42,8 @@ vi.mock("../../state/agentFiles", () => ({
   }),
   readAgentFilesAccess: (environmentId: string) => state.canRead.get(environmentId) === true,
 }));
-vi.mock("../../state/agentFileUrls", () => ({
-  isAgentFileResource: (resource: { _tag: string }) =>
-    resource._tag === "workspace-file" ||
-    resource._tag === "media-file" ||
-    resource._tag === "draft-workspace-file",
-  refreshAgentFileUrl: state.mint,
+vi.mock("../../state/paddockResourceUrls", () => ({
+  paddockResourceUrls: { refreshUrl: state.mint },
 }));
 vi.mock("./mediaContent", () => ({ downloadMedia: state.download, readMediaPng: state.png }));
 vi.mock("../ui/tooltip", () => ({
