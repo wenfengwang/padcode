@@ -15,10 +15,12 @@ import { agentDirectoryAtom } from "../state/agents";
 import { filesystemEnvironment } from "../state/filesystem";
 import { agentProjectCommands, projectEnvironment } from "../state/projects";
 import { sandboxActivity } from "../state/sandboxActivity";
+import { agentWorkspaceCommands } from "../state/workspaceCommands";
 import { openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { AsyncResult } from "effect/reactivity";
 
 type AddFolder = { readonly environmentId: EnvironmentId; readonly folder: string };
+type Clone = AddFolder & { readonly remoteUrl: string };
 
 const scopes = vi.hoisted(() => ({
   isBrowsePending: false,
@@ -27,6 +29,7 @@ const scopes = vi.hoisted(() => ({
   moveWorkspace: vi.fn().mockResolvedValue({ _tag: "Success" }),
   openDraft: vi.fn<(projectRef?: ReturnType<typeof scopeProjectRef>) => Promise<void>>(),
   addProject: vi.fn<(command?: AddFolder) => Promise<{ _tag: "Success"; value: ProjectId }>>(),
+  clone: vi.fn<(command: Clone) => Promise<{ _tag: "Success"; value: ProjectId }>>(),
   waitForProject:
     vi.fn<
       (projectRef: ReturnType<typeof scopeProjectRef>) => Promise<EnvironmentProject | undefined>
@@ -40,6 +43,10 @@ const setup = (isBrowsePending = false) => {
   scopes.addProject.mockReset().mockImplementation(async (command) => ({
     _tag: "Success",
     value: ProjectId.make(command?.folder ?? ""),
+  }));
+  scopes.clone.mockReset().mockImplementation(async (command) => ({
+    _tag: "Success",
+    value: ProjectId.make(command.folder),
   }));
   scopes.isBrowsePending = isBrowsePending;
   scopes.waitForProject
@@ -95,9 +102,16 @@ vi.mock("../state/use-atom-command", () => ({
   useAtomCommand: (command: unknown) =>
     command === agentProjectCommands.addFolder
       ? scopes.addProject
-      : command === projectEnvironment.moveThreadWorkspace
-        ? scopes.moveWorkspace
-        : async () => ({ _tag: "Success", value: undefined }),
+      : command === agentWorkspaceCommands.clone
+        ? scopes.clone
+        : command === projectEnvironment.moveThreadWorkspace
+          ? scopes.moveWorkspace
+          : async () => ({ _tag: "Success", value: undefined }),
+}));
+vi.mock("../state/agentFiles", async (original) => ({
+  ...(await original<typeof import("../state/agentFiles")>()),
+  useAgentFilesAccess: () => ({ canWriteFiles: true }),
+  readAgentFilesAccess: () => true,
 }));
 vi.mock("../state/use-atom-query-runner", () => ({
   useAtomQueryRunner: () => scopes.browse,
@@ -202,9 +216,10 @@ it("browses and updates the project on the thread's remote machine", async () =>
   expect(scopes.addProject).not.toHaveBeenCalled();
 });
 
-async function chooseAgent() {
+async function chooseAgent(source = "Local folder") {
   await act(() => openCommandPalette({ open: "add-project" }));
   await page.getByText("Sandbox", { exact: true }).click();
+  await page.getByText(source, { exact: true }).click();
 }
 
 // The real palette and Base UI input must agree that confirming composition is typing.
@@ -283,6 +298,26 @@ it("starts the folder path in the chosen agent's workspace and adds the folder t
   );
 });
 
+it("clones a Git URL into the repository's folder in the agent and opens it", async () => {
+  setup();
+  await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+  await chooseAgent("Git URL");
+  const input = page.getByRole("combobox");
+  await input.fill("git@github.com:acme/app.git");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(input).toHaveValue("/home/user/workspace/app");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => scopes.clone.mock.calls.length).toBe(1);
+  expect(scopes.clone).toHaveBeenCalledWith({
+    environmentId: "local",
+    remoteUrl: "git@github.com:acme/app.git",
+    folder: "/home/user/workspace/app",
+  });
+  await expect
+    .poll(() => scopes.openDraft.mock.calls[0]?.[0])
+    .toEqual(expect.objectContaining({ projectId: "/home/user/workspace/app" }));
+});
+
 it("keeps the caret in place when an edit briefly makes the folder path not a path", async () => {
   setup();
   await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
@@ -300,6 +335,7 @@ it("keeps the caret in place when an edit briefly makes the folder path not a pa
 async function submitProjectAdd(input: string, draftId?: DraftId) {
   await act(() => openCommandPalette({ open: "add-project", ...(draftId && { draftId }) }));
   await page.getByText("Sandbox", { exact: true }).click();
+  await page.getByText("Local folder", { exact: true }).click();
   await page.getByRole("combobox").fill(input);
   await userEvent.keyboard("{Enter}");
 }
@@ -341,11 +377,11 @@ it("keeps the view the user went back to when a folder add finishes late", async
   await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
   const finish = await startLateProjectAdd("/workspace/existing");
   await page.getByRole("combobox").fill("");
-  await expect.element(page.getByText("Sandbox", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Local folder", { exact: true })).toBeVisible();
 
   await finish();
   expect(page.getByTestId("command-palette").element()).toHaveAttribute("data-open");
-  expect(page.getByText("Sandbox", { exact: true }).element()).toBeVisible();
+  expect(page.getByText("Local folder", { exact: true }).element()).toBeVisible();
 });
 
 it.each(["/", "/?panel=files"])(

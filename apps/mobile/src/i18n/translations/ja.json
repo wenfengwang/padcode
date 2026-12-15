@@ -244,6 +244,7 @@
   "799a1638edfde197": ["Session settings changed: ", ["changes"], "."],
   "8cd41b03b9a9be63": ["Some settings did not apply: ", ["changes"], "."],
   "713092a202eb6690": ["The agent's runtime was upgraded from ", ["from"], " to ", ["to"], "."],
+  "d0ce911006205e52": "GitHub からクローンするには、設定 → ソース管理 で GitHub を接続してください。",
   "a4656c0da1840e7b": [
     ["names"],
     " を使うには ",
