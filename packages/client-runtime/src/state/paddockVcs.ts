@@ -37,6 +37,7 @@ import {
   readGitBranch,
   readGitStatus,
   removeGitWorktree,
+  discardGitWorktree,
   runGitStackedAction,
   switchGitRef,
   temporaryWorktreeBranchName,
@@ -444,11 +445,8 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
     }),
     preparePullRequestThread: checkoutCommand({
       label: "prepare-pull-request-thread",
-      execute: async (exec, input: GitPreparePullRequestThreadInput) => {
-        const result = await checkoutPullRequest(exec, input, WORKTREES_ROOT);
-        if (input.mode === "local") await linkPullRequest(input.threadId, result.pullRequest.url);
-        return result;
-      },
+      execute: (exec, input: GitPreparePullRequestThreadInput) =>
+        checkoutPullRequest(exec, input, WORKTREES_ROOT),
     }),
     pullRequestResolution: (target: GitTarget<GitPullRequestRefInput>) =>
       pullRequestResolutionFamily(JSON.stringify([target.environmentId, target.input])),
@@ -482,6 +480,13 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
     removeWorktree: checkoutCommand({
       label: "remove-worktree",
       execute: (exec, input: VcsRemoveWorktreeInput) => removeGitWorktree(exec, input),
+    }),
+    discardSessionWorktree: checkoutCommand({
+      label: "discard-session-worktree",
+      execute: (
+        exec,
+        input: { readonly cwd: string; readonly path: string; readonly branch: string },
+      ) => discardGitWorktree(exec, input),
     }),
     worktreeSetup: (_target: GitTarget<{ readonly threadId: ThreadId }>) => NO_WORKTREE_SETUP,
     cancelWorktreeSetup: {

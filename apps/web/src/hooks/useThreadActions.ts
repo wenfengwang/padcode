@@ -19,7 +19,7 @@ import { getFallbackThreadIdAfterDelete, pinOrderKeyBetween } from "../component
 import { useComposerDraftStore } from "../composerDraftStore";
 import { paddockOrphanedWorktree } from "@t3tools/client-runtime/paddock-sessions";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { agentSessionsAtom } from "../state/paddockSessions";
+import { agentSessionsAtom, agentSessionsPagedAtom } from "../state/paddockSessions";
 import { environmentServerConfigsAtom } from "../state/server";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { projectEnvironment } from "../state/projects";
@@ -323,7 +323,7 @@ export function useThreadActions() {
           )
         : new Set<ThreadId>();
     const orphanedWorktreePath =
-      thread === null
+      thread === null || !appAtomRegistry.get(agentSessionsPagedAtom(target.environmentId))
         ? null
         : paddockOrphanedWorktree(
             appAtomRegistry.get(agentSessionsAtom(target.environmentId)) ?? [],
