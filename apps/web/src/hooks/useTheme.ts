@@ -643,21 +643,8 @@ export function useTheme() {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const { theme, resolvedTheme } = snapshot;
 
-  const setFollowSystem = (nextFollowSystem: boolean): boolean => {
-    const currentMode = readAppearanceModePreference(theme);
-    const nextMode = nextFollowSystem
-      ? "system"
-      : currentMode === "system"
-        ? (getThemePreferenceMode(theme) ?? "light")
-        : currentMode;
-    return setAppearanceMode(nextMode);
-  };
-
   return {
     theme,
-    setTheme,
-    setAppearanceMode,
-    setFollowSystem,
     setThemeHalf,
     clearThemeHalves,
     refreshTheme,

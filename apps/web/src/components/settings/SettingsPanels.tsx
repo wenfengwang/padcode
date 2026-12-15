@@ -50,6 +50,8 @@ import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { isElectron } from "../../env";
 import { buildHostedChannelSelectionUrl, type HostedAppChannel } from "../../hostedApp";
+import { chooseAppearanceMode, chooseTheme } from "../../hooks/useDefaultTheme";
+import { pickSavedSettings } from "../../hooks/useSettings";
 import {
   readAppearanceModePreference,
   readThemeHalves,
@@ -485,15 +487,7 @@ function AboutVersionSection() {
 export function useSettingsRestore(onRestored?: () => void) {
   const messages = useMessages();
   const gt = useGT();
-  const {
-    theme,
-    setTheme,
-    followSystem,
-    setFollowSystem,
-    setThemeHalf,
-    clearThemeHalves,
-    themeHalves,
-  } = useTheme();
+  const { theme, followSystem, setThemeHalf, clearThemeHalves, themeHalves } = useTheme();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
 
@@ -695,11 +689,11 @@ export function useSettingsRestore(onRestored?: () => void) {
     // Restore the base preference before the mix because restoring the base clears the mix.
     const previousHalves = liveHalves;
     const rollbackThemeState = () => {
-      if (needsThemeReset) setTheme(previousTheme);
+      if (needsThemeReset) chooseTheme(previousTheme);
       if (previousHalves?.light) setThemeHalf("light", previousHalves.light);
       if (previousHalves?.dark) setThemeHalf("dark", previousHalves.dark);
     };
-    if (needsThemeReset && !setTheme("system")) {
+    if (needsThemeReset && !chooseTheme("system")) {
       notifyThemeRestoreFailure();
       return;
     }
@@ -708,12 +702,12 @@ export function useSettingsRestore(onRestored?: () => void) {
       notifyThemeRestoreFailure();
       return;
     }
-    if (needsFollowSystemReset && !setFollowSystem(true)) {
+    if (needsFollowSystemReset && !chooseAppearanceMode("system")) {
       rollbackThemeState();
       notifyThemeRestoreFailure();
       return;
     }
-    updateSettings({
+    const defaults = {
       appearanceContrast: DEFAULT_UNIFIED_SETTINGS.appearanceContrast,
       diffColorScheme: DEFAULT_UNIFIED_SETTINGS.diffColorScheme,
       chatWidth: DEFAULT_UNIFIED_SETTINGS.chatWidth,
@@ -791,7 +785,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       browserCustomSearchUrl: DEFAULT_UNIFIED_SETTINGS.browserCustomSearchUrl,
       browserAutoShowFloatingPreview: DEFAULT_UNIFIED_SETTINGS.browserAutoShowFloatingPreview,
       pullRequestLinksOpenInApp: DEFAULT_UNIFIED_SETTINGS.pullRequestLinksOpenInApp,
-    });
+    };
+    updateSettings(pickSavedSettings(defaults));
     onRestored?.();
   };
 

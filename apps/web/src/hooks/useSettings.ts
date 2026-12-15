@@ -566,22 +566,34 @@ export const UNSUPPORTED_SETTING_MESSAGE = msg("Padcode does not save this setti
 
 type UnifiedSettingsPatch = ServerSettingsPatch & ClientSettingsPatch;
 
+const CLIENT_SETTING_KEYS = new Set<string>(Object.keys(ClientSettingsSchema.fields));
+
+/** The part of a patch Padcode saves: keys it keeps for the user, and keys it keeps on this device. */
+export function pickSavedSettings<P extends object>(patch: P): Partial<P> {
+  return Object.fromEntries(
+    Object.entries(patch).filter(([key]) => isUserSettingKey(key) || CLIENT_SETTING_KEYS.has(key)),
+  ) as Partial<P>;
+}
+
+/** Saves the keys Padcode keeps and warns that the rest are not saved. */
 export function updateSettings(
   patch: UnifiedSettingsPatch,
   options?: { readonly onFailed?: () => void; readonly onSaved?: () => void },
 ): void {
-  const { userPatch, localPatch } = splitUserPatch(patch);
-  const clientKeys = new Set(Object.keys(ClientSettingsSchema.fields));
-  const unsupported = Object.keys(localPatch).filter((key) => !clientKeys.has(key));
-  if (unsupported.length > 0) {
-    options?.onFailed?.();
+  const saved = pickSavedSettings(patch);
+  const savedCount = Object.keys(saved).length;
+  if (savedCount < Object.keys(patch).length) {
     toastManager.add({
       type: "warning",
       title: m(msg("Setting not saved")),
       description: m(UNSUPPORTED_SETTING_MESSAGE),
     });
-    return;
+    if (savedCount === 0) {
+      options?.onFailed?.();
+      return;
+    }
   }
+  const { userPatch, localPatch } = splitUserPatch(saved);
   if (Object.keys(localPatch).length > 0) {
     void persistClientSettingsPatch(localPatch as ClientSettingsPatch);
   }

@@ -1,4 +1,5 @@
 import {
+  ClientSettingsSchema,
   DEFAULT_SNOOZE_PRESETS,
   DEFAULT_UNIFIED_SETTINGS,
   type UnifiedSettings,
@@ -7,11 +8,13 @@ import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
+import { isUserSettingKey } from "~/state/userSettings";
 import { render } from "../../../test/render";
 import { useSettingsRestore } from "./SettingsPanels";
 
 const state = vi.hoisted(() => ({
   settings: null as UnifiedSettings | null,
+  patch: null as Partial<UnifiedSettings> | null,
   listeners: new Set<() => void>(),
 }));
 
@@ -26,6 +29,7 @@ vi.mock(import("./useScopedSettings"), async (original) => ({
       () => state.settings ?? DEFAULT_UNIFIED_SETTINGS,
     )) as never,
   useUpdateScopedSettings: (() => (patch: Partial<UnifiedSettings>) => {
+    state.patch = patch;
     state.settings = { ...(state.settings ?? DEFAULT_UNIFIED_SETTINGS), ...patch };
     for (const listener of state.listeners) listener();
   }) as never,
@@ -65,6 +69,26 @@ describe("Restore device defaults", () => {
     expect(state.settings?.sidebarRowLayout).toEqual({});
     expect(state.settings?.threadDetailsOrder).toEqual([]);
     expect(state.settings?.fontSmoothing).toBe(true);
+  });
+
+  it("restores the Padcode settings it lists and sends only keys Padcode saves", async () => {
+    state.settings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      notificationMode: "sound",
+      snoozePresets: [{ kind: "after", minutes: 30 }],
+      sidebarAutoSettleAfterDays: 14,
+      sidebarAutoSettleOnMerge: false,
+    } as UnifiedSettings;
+    state.patch = null;
+    await using screen = await render(<RestoreProbe />);
+
+    await screen.getByRole("button", { name: /Snooze options/ }).click();
+    await expect.element(screen.getByRole("button", { name: "Restore: nothing" })).toBeVisible();
+    expect(
+      Object.keys(state.patch ?? {}).filter(
+        (key) => !isUserSettingKey(key) && !Object.hasOwn(ClientSettingsSchema.fields, key),
+      ),
+    ).toEqual([]);
   });
 
   it("does not list snooze options that only differ from the defaults in row order", async () => {
