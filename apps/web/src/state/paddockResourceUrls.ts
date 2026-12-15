@@ -6,11 +6,13 @@ import {
   type PaddockResource,
   type PaddockResourceStore,
   type PaddockResourceUrls,
+  type PaddockSigning,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { createContext, use, useEffect, useState } from "react";
 
 import { m } from "../i18n/messages";
+import { signAgentFileUrl, signGitHubMediaUrl } from "../padcodeApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readPaddockClient } from "./paddockClient";
 import { agentSessionsAtom } from "./paddockSessions";
@@ -68,6 +70,7 @@ function createBlobStore(): PaddockResourceStore {
 export const paddockResourceUrls = createPaddockResourceUrls({
   paddock: readPaddockClient,
   gate: sandboxActivity,
+  signer: { file: signAgentFileUrl, gitHubMedia: signGitHubMediaUrl },
   sessionCwd: (environmentId, sessionId) =>
     appAtomRegistry
       .get(agentSessionsAtom(environmentId))
@@ -117,6 +120,7 @@ export interface PaddockResourceRead {
 export function usePaddockResourceRead(
   environmentId: EnvironmentId | null,
   resource: PaddockResource | null,
+  signing?: PaddockSigning,
 ): PaddockResourceRead {
   const opener = usePaddockResourceOpener();
   const [attempt, setAttempt] = useState(0);
@@ -133,7 +137,7 @@ export function usePaddockResourceRead(
   useEffect(() => {
     if (target === null || environmentId === null || resource === null) return;
     let shown = true;
-    opener.open(environmentId, resource).then(
+    opener.open(environmentId, resource, signing).then(
       (url) => {
         if (shown && url !== null) setRead({ target, url, failed: false });
       },

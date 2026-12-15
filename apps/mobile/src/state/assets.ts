@@ -11,10 +11,12 @@ import {
 import { createPaddockProjectFavicons } from "@t3tools/client-runtime/state/paddock-project-favicons";
 import {
   canReadPaddockResource,
+  isGitHubMediaResource,
   isPaddockResource,
   type PaddockResource,
   type PaddockResourceError,
   type PaddockResourceUrl,
+  type PaddockSigning,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { msg, useMessages } from "gt-react-native";
@@ -56,6 +58,22 @@ const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createU
 
 const NEVER_EXPIRES = Number.MAX_SAFE_INTEGER;
 
+/** An agent file a player loads by itself, read in ranges from a signed URL. */
+export const STREAMED: PaddockSigning = {};
+
+function resourceUrlState(
+  result: AsyncResult.AsyncResult<PaddockResourceUrl, PaddockResourceError>,
+): AssetUrlState {
+  if (AsyncResult.isFailure(result)) return { _tag: "Failure", reason: "failed" };
+  if (!AsyncResult.isSuccess(result))
+    return result.waiting ? { _tag: "Loading" } : { _tag: "Loading", asleep: true };
+  return {
+    _tag: "Success",
+    url: result.value.url,
+    expiresAt: result.value.expiresAt ?? NEVER_EXPIRES,
+  };
+}
+
 function paddockAssetUrlState(
   access: AgentAccess,
   resource: PaddockResource,
@@ -68,10 +86,7 @@ function paddockAssetUrlState(
       reason: access.error === null ? "missing-file-access" : "failed",
     };
   }
-  if (AsyncResult.isFailure(result)) return { _tag: "Failure", reason: "failed" };
-  if (!AsyncResult.isSuccess(result))
-    return result.waiting ? { _tag: "Loading" } : { _tag: "Loading", asleep: true };
-  return { _tag: "Success", url: result.value.url, expiresAt: NEVER_EXPIRES };
+  return resourceUrlState(result);
 }
 
 /**
@@ -82,17 +97,21 @@ export function useAssetUrlState(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
   revision?: string | null,
+  signing?: PaddockSigning,
 ): AssetUrlState {
+  const gitHubMedia = resource !== null && isGitHubMediaResource(resource) ? resource : null;
   const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
   const paddockAccess = useAgentAccess(paddockResource === null ? null : environmentId);
   const paddockResult = useAtomValue(
-    paddockResource === null ||
-      environmentId === null ||
-      !canReadPaddockResource(paddockResource, paddockAccess.canReadFiles)
-      ? EMPTY_ASSET_URL_ATOM
-      : paddockResourceUrls.view(environmentId, paddockResource, revision),
+    environmentId !== null && gitHubMedia !== null
+      ? paddockResourceUrls.view(environmentId, gitHubMedia)
+      : paddockResource === null ||
+          environmentId === null ||
+          !canReadPaddockResource(paddockResource, paddockAccess.canReadFiles)
+        ? EMPTY_ASSET_URL_ATOM
+        : paddockResourceUrls.view(environmentId, paddockResource, revision, signing),
   );
-  const t3EnvironmentId = paddockResource === null ? environmentId : null;
+  const t3EnvironmentId = paddockResource === null && gitHubMedia === null ? environmentId : null;
   const fileAccessSession = useEnvironmentQuery(
     t3EnvironmentId === null ? null : environmentSession.sessionStateAtom(t3EnvironmentId),
   );
@@ -107,7 +126,7 @@ export function useAssetUrlState(
     },
     messages,
   );
-  const blocked = blockedAssetUrlState(resource, fileAccess);
+  const blocked = blockedAssetUrlState(t3EnvironmentId === null ? null : resource, fileAccess);
   const preparedConnection = usePreparedConnection(t3EnvironmentId);
   const connectionPhase = fileEnvironment.presentation?.connection.phase ?? "available";
   const result = useAtomValue(
@@ -117,6 +136,7 @@ export function useAssetUrlState(
         ? assetEnvironment.createUrl({ environmentId: t3EnvironmentId, input: { resource } })
         : revisionedAssetUrl({ environmentId: t3EnvironmentId, input: { resource }, revision }),
   );
+  if (gitHubMedia !== null) return resourceUrlState(paddockResult);
   if (paddockResource !== null)
     return paddockAssetUrlState(paddockAccess, paddockResource, paddockResult);
   const shared =
@@ -144,6 +164,7 @@ export function useRefreshAssetUrl(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
   revision?: string | null,
+  signing?: PaddockSigning,
 ): () => Promise<string | null> {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
@@ -156,12 +177,20 @@ export function useRefreshAssetUrl(
   const opener = usePaddockResourceOpener();
   return async () => {
     if (environmentId === null || resource === null) return null;
+    if (isGitHubMediaResource(resource)) {
+      void paddockResourceUrls.retry(environmentId, resource, { evict: true });
+      return opener.open(environmentId, resource);
+    }
     if (paddockResource !== null) {
       if (!canReadPaddockResource(paddockResource, canReadAgent)) return null;
-      void paddockResourceUrls.retry(environmentId, paddockResource, {
-        revision: revision ?? null,
-      });
-      return opener.open(environmentId, paddockResource);
+      void paddockResourceUrls.retry(
+        environmentId,
+        paddockResource,
+        signing === undefined
+          ? { revision: revision ?? null }
+          : { revision: revision ?? null, evict: true, signing },
+      );
+      return opener.open(environmentId, paddockResource, signing);
     }
     if (httpBaseUrl === null) return null;
     const state = assetUrlStateFromResult(
@@ -215,10 +244,14 @@ export async function openAssetUrl(
   environmentId: EnvironmentId,
   resource: AssetResource,
   signal?: AbortSignal,
+  signing?: PaddockSigning,
 ): Promise<AssetUrlLease | null> {
+  const request = { ...(signal ? { signal } : {}), ...(signing ? { signing } : {}) };
+  if (isGitHubMediaResource(resource))
+    return paddockResourceUrls.open(environmentId, resource, request);
   if (isPaddockResource(resource)) {
     if (!canReadPaddockResource(resource, readAgentAccess(environmentId).canReadFiles)) return null;
-    return paddockResourceUrls.open(environmentId, resource, signal ? { signal } : {});
+    return paddockResourceUrls.open(environmentId, resource, request);
   }
   const url = await serverAssetUrl(environmentId, resource, signal);
   return url === null ? null : { url, release: HOLDS_NOTHING };

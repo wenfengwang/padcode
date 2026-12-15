@@ -1,7 +1,7 @@
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import { useEffect, useRef, useState } from "react";
 
-import { useAssetUrlState } from "~/assets/assetUrls";
+import { STREAMED, useAssetUrlState } from "~/assets/assetUrls";
 
 import { AudioPreview } from "./AudioPreview";
 
@@ -20,6 +20,8 @@ export function InlineAudioPreview(props: {
   const asset = useAssetUrlState(
     visible ? (props.environmentId ?? null) : null,
     visible ? (props.resource ?? null) : null,
+    undefined,
+    STREAMED,
   );
   const src = visible ? (asset._tag === "Success" ? asset.url : props.src) : undefined;
   const failed = asset._tag === "Failure" || (src !== undefined && failedSrc === src);
