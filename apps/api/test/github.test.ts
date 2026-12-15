@@ -20,6 +20,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ApiConfig from "../src/config.ts";
 import {
+  githubPullRequestKey,
   linkedPullRequests,
   parsePullRequestUrl,
   type PullRequestStatus,
@@ -34,8 +35,10 @@ import * as Tracker from "../src/github/tracker.ts";
 import * as Server from "../src/server.ts";
 import * as Store from "../src/store.ts";
 
+const prKey = (url: string) => pullRequestMetadataKey(githubPullRequestKey(url) ?? url);
+
 const prLink = (url: string) => ({
-  [pullRequestMetadataKey(url)!]: { url, source: "manual", linkedAt: "2026-12-10T00:00:00.000Z" },
+  [prKey(url)]: { url, source: "manual", linkedAt: "2026-12-10T00:00:00.000Z" },
 });
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
@@ -646,7 +649,7 @@ describe("GitHub", () => {
           paddock.addSession(agentId, {});
           paddock.addSession(agentId, prLink("https://gitlab.com/acme/app/-/merge_requests/7"));
           paddock.addSession(agentId, {
-            [pullRequestMetadataKey(`https://github.com/${owner}/app/pull/8`)!]: {
+            [prKey(`https://github.com/${owner}/app/pull/8`)]: {
               url: `https://github.com/${owner}/app/pull/8`,
             },
           });
@@ -763,8 +766,20 @@ describe("GitHub", () => {
           assert.deepStrictEqual((yield* eventsOf(user.userId)).at(-1), {
             type: "github.pr.removed",
             sessionId: linked,
-            url: second,
+            key: prKey(second),
           });
+
+          const plain = `https://github.com/${owner}/app/pull/7`;
+          if (session) session.metadata = prLink(plain);
+          yield* dueNow(user.userId);
+          yield* sweep;
+          assert.deepStrictEqual(
+            (
+              (yield* call("GET", "/github/pr-status", user.bearer)).body
+                .data as ReadonlyArray<PullRequestStatus>
+            ).map((entry) => [entry.key, entry.url]),
+            [[prKey(first), plain]],
+          );
 
           if (session) session.metadata = {};
           yield* dueNow(user.userId);
@@ -776,7 +791,7 @@ describe("GitHub", () => {
           assert.deepStrictEqual((yield* eventsOf(user.userId)).at(-1), {
             type: "github.pr.removed",
             sessionId: linked,
-            url: first,
+            key: prKey(first),
           });
         }),
     );
@@ -898,6 +913,7 @@ describe("pull request cadence", () => {
   const iso = (msAgo: number) => new Date(now - msAgo).toISOString();
   const status = (overrides: Partial<PullRequestStatus>): PullRequestStatus => ({
     sessionId: "ses",
+    key: "pr:0000000000000000",
     agentId: "agt",
     url: "https://github.com/a/b/pull/1",
     repository: "a/b",
@@ -1003,54 +1019,55 @@ describe("pull request cadence", () => {
 });
 
 describe("pull request links in session metadata", () => {
-  it("gives a pull request one key whatever form of its URL, on every forge", () => {
-    const key = pullRequestMetadataKey("https://github.com/acme/app/pull/7");
-    assert.match(key ?? "", /^pr:[0-9a-f]{16}$/);
+  it("keys a github.com pull request by its thread key, whatever form of its URL", () => {
+    assert.strictEqual(
+      githubPullRequestKey("https://github.com/Acme/App/pull/7"),
+      "github.com/acme/app#7",
+    );
     for (const url of [
-      "https://github.com/Acme/App/pull/7/files",
-      "https://www.github.com/acme/app/pull/7#issuecomment-1",
+      "https://github.com/acme/app/pull/7/files",
+      "https://github.com/acme/app/pull/7#issuecomment-1",
       "http://github.com/acme/app/pull/7?w=1",
-      " https://github.com/acme/app/pull/7 ",
     ]) {
-      assert.strictEqual(pullRequestMetadataKey(url), key, url);
+      assert.strictEqual(githubPullRequestKey(url), "github.com/acme/app#7", url);
     }
-    const others = [
-      "https://github.com/acme/app/pull/8",
-      "https://github.com/acme/other/pull/7",
-      "https://ghe.acme.dev/acme/app/pull/7",
-      "https://gitlab.com/acme/app/-/merge_requests/7",
-      "https://bitbucket.org/acme/app/pull-requests/7",
-      "https://dev.azure.com/acme/web/_git/app/pullrequest/7",
-      "https://codeberg.org/acme/app/pulls/7",
-    ].map(pullRequestMetadataKey);
-    assert.isTrue(others.every((other) => other !== null && other !== key));
-    assert.strictEqual(new Set(others).size, others.length);
-    for (const url of [
-      "https://github.com/acme/app",
-      "https://github.com/acme/app/issues/7",
-      "nope",
-    ]) {
-      assert.isNull(pullRequestMetadataKey(url), url);
-    }
+    assert.strictEqual(
+      githubPullRequestKey("https://www.github.com/acme/app/pull/7"),
+      "www.github.com/acme/app#7",
+    );
+    assert.isUndefined(githubPullRequestKey("https://gitlab.com/acme/app/-/merge_requests/7"));
+    assert.match(pullRequestMetadataKey("github.com/acme/app#7"), /^pr:[0-9a-f]{16}$/);
+    assert.notStrictEqual(
+      pullRequestMetadataKey("github.com/acme/app#7"),
+      pullRequestMetadataKey("github.com/acme/app#8"),
+    );
   });
 
-  it("reads the links in the order they were made, leaving out what is not a link", () => {
+  it("reads the links in the order they were made, with their keys, leaving out what is not a link", () => {
     const link = (url: string, linkedAt: string, source = "manual") => ({
-      [pullRequestMetadataKey(url)!]: { url, source, linkedAt },
+      [prKey(url)]: { url, source, linkedAt },
     });
     const metadata = {
       title: "Work",
       ...link("https://github.com/acme/app/pull/9", "2026-12-12T00:00:00.000Z", "created"),
       ...link("https://github.com/acme/app/pull/8", "2026-12-11T00:00:00.000Z"),
-      [pullRequestMetadataKey("https://github.com/acme/app/pull/1")!]: null,
+      [prKey("https://github.com/acme/app/pull/1")]: null,
       ...link("https://github.com/acme/app/pull/2", "later"),
       ...link("https://github.com/acme/app/pull/3", "2026-12-11T00:00:00.000Z", "agent"),
     };
     assert.deepStrictEqual(
-      linkedPullRequests(metadata).map((entry) => [entry.url, entry.source]),
+      linkedPullRequests(metadata).map((entry) => [entry.key, entry.url, entry.source]),
       [
-        ["https://github.com/acme/app/pull/8", "manual"],
-        ["https://github.com/acme/app/pull/9", "created"],
+        [
+          prKey("https://github.com/acme/app/pull/8"),
+          "https://github.com/acme/app/pull/8",
+          "manual",
+        ],
+        [
+          prKey("https://github.com/acme/app/pull/9"),
+          "https://github.com/acme/app/pull/9",
+          "created",
+        ],
       ],
     );
   });

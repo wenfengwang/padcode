@@ -107,6 +107,31 @@ export interface PaddockPullRequestOptions {
  * Pull requests of an agent's repositories, read and changed with `gh` in its sandbox, in the
  * shapes of the T3 pull request atoms.
  */
+/** The sessions that link the pull request `reference` names, among any of their links. */
+export function paddockLinkedThreads(
+  sessions: ReadonlyArray<Session>,
+  reference: PullRequestRef,
+): PullRequestLinkedThreadsResult["threads"] {
+  return sessions.flatMap((session): PullRequestLinkedThreadsResult["threads"] => {
+    const { title, archived } = session.metadata;
+    if (
+      session.deleted ||
+      !linkedPullRequests(session.metadata).some((link) =>
+        pullRequestUrlMatches(link.url, reference),
+      )
+    )
+      return [];
+    return [
+      {
+        id: ThreadId.make(session.id),
+        projectId: ProjectId.make(paddockSessionFolder(session)),
+        title: typeof title === "string" ? title : "",
+        archivedAt: paddockArchivedAt(archived, session.summary.lastActivityAt),
+      },
+    ];
+  });
+}
+
 export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions) {
   const DETAIL_POLL_MS = 60_000;
 
@@ -285,25 +310,7 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
     reference: PullRequestRef,
   ): AsyncResult.AsyncResult<PullRequestLinkedThreadsResult, PullRequestError> {
     if (sessions === null) return AsyncResult.initial(true);
-    const threads = sessions.flatMap((session): PullRequestLinkedThreadsResult["threads"] => {
-      const { title, archived } = session.metadata;
-      if (
-        session.deleted ||
-        !linkedPullRequests(session.metadata).some((link) =>
-          pullRequestUrlMatches(link.url, reference),
-        )
-      )
-        return [];
-      return [
-        {
-          id: ThreadId.make(session.id),
-          projectId: ProjectId.make(paddockSessionFolder(session)),
-          title: typeof title === "string" ? title : "",
-          archivedAt: paddockArchivedAt(archived, session.summary.lastActivityAt),
-        },
-      ];
-    });
-    return AsyncResult.success({ threads });
+    return AsyncResult.success({ threads: paddockLinkedThreads(sessions, reference) });
   }
 
   const linkedThreadsFamily = Atom.family((key: string) => {

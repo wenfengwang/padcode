@@ -23,7 +23,7 @@ export const pullRequestStatusesAtom = createPaddockPullRequestStatuses({
       onLoad: listener.onLoad,
       onEvent: (event) => {
         if (event.type === "github.pr.status") listener.onStatus(event.pullRequest);
-        else if (event.type === "github.pr.removed") listener.onRemoved(event.sessionId, event.url);
+        else if (event.type === "github.pr.removed") listener.onRemoved(event.sessionId, event.key);
       },
     }),
   label: "padcode-api:pull-request-statuses",

@@ -165,21 +165,29 @@ const NO_WORKTREE_SETUP = Atom.make(AsyncResult.success<WorktreeSetupStreamEvent
  * Git and GitHub state of agent checkouts, run as `git`/`gh` in the agent's sandbox, in the
  * shapes of the T3 VCS atoms.
  */
+/** Links the pull request an app action opened to the thread it ran for, as one it created. */
+export async function linkCreatedPullRequest(
+  client: Pick<PaddockClient, "session">,
+  threadId: ThreadId,
+  url: string,
+): Promise<void> {
+  const metadata = sessionMetadataPatch.linkPullRequest(
+    url,
+    "created",
+    DateTime.formatIso(DateTime.nowUnsafe()),
+  );
+  if (metadata === null) return;
+  await client
+    .session(threadId)
+    .update({ metadata })
+    .catch(() => undefined);
+}
+
 export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
-  const linkPullRequest = async (threadId: ThreadId | undefined, url: string | undefined) => {
-    if (threadId === undefined || url === undefined) return;
-    await options
-      .paddockClient()
-      .session(threadId)
-      .update({
-        metadata: sessionMetadataPatch.linkPullRequest(
-          url,
-          "created",
-          DateTime.formatIso(DateTime.nowUnsafe()),
-        ),
-      })
-      .catch(() => undefined);
-  };
+  const linkPullRequest = (threadId: ThreadId | undefined, url: string | undefined) =>
+    threadId === undefined || url === undefined
+      ? Promise.resolve()
+      : linkCreatedPullRequest(options.paddockClient(), threadId, url);
 
   const checkoutRevisionAtom = Atom.family((_key: string) => Atom.make(0).pipe(Atom.keepAlive));
 

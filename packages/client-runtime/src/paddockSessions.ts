@@ -27,11 +27,7 @@ import {
   type ThreadPullRequestLink,
   type ThreadPullRequestSnapshot,
 } from "@t3tools/contracts";
-import {
-  linkedPullRequests,
-  type PullRequestLink,
-  pullRequestMetadataKey,
-} from "@t3tools/padcode-api/contract/github";
+import { linkedPullRequests, type PullRequestLink } from "@t3tools/padcode-api/contract/github";
 import {
   interruptedTurnContinues,
   turnFailureLabel,
@@ -49,22 +45,31 @@ import { mFallback, msg, type M } from "gt-i18n";
 import { agentFolderPath, agentSessionCwd } from "./agentFiles.ts";
 import { BACKGROUND_TASK_KIND, paddockFailureClass, stampTime } from "./paddockTimeline.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
-import { resolveThreadCurrentPullRequestLink } from "./threadPullRequests.ts";
+import {
+  resolveThreadCurrentPullRequestLink,
+  threadPullRequestMetadataKey,
+} from "./threadPullRequests.ts";
 
 /**
  * Thread attributes in session metadata, a removed key unset: title; archived (ISO time, legacy
  * "true"); pinned, settled, unsettled, snoozedUntil, autoSettleDisabled (ISO times); pinOrder,
- * activeOrder; tags (JSON array); one key per linked pull request (`pullRequestMetadataKey`);
+ * activeOrder; tags (JSON array); one key per linked pull request (`threadPullRequestMetadataKey`);
  * branch; worktreeOf (project folder of a worktree cwd); clearedFrom (the session `/clear` began it).
  */
 export type SessionMetadataPatch = Readonly<Record<string, string | PullRequestLink | null>>;
 
-function pullRequestMetadata(
+function pullRequestLinkMetadata(
   url: string,
-  value: (key: string) => PullRequestLink | null,
-): SessionMetadataPatch {
-  const key = pullRequestMetadataKey(url);
-  return key === null ? {} : { [key]: value(key) };
+  source: PullRequestLink["source"],
+  now: string,
+): { readonly key: string; readonly link: PullRequestLink } | null {
+  const parsed = sourceControlClients.parseChangeRequestUrl(url)?.link;
+  return parsed === undefined
+    ? null
+    : {
+        key: threadPullRequestMetadataKey({ ...parsed, url }),
+        link: { url, source, linkedAt: now },
+      };
 }
 
 export const sessionMetadataPatch = {
@@ -102,11 +107,18 @@ export const sessionMetadataPatch = {
     url: string,
     source: PullRequestLink["source"],
     now: string,
-  ): SessionMetadataPatch => pullRequestMetadata(url, () => ({ url, source, linkedAt: now })),
+  ): SessionMetadataPatch | null => {
+    const linked = pullRequestLinkMetadata(url, source, now);
+    return linked === null ? null : { [linked.key]: linked.link };
+  },
+  replacePullRequest: (key: string, url: string, now: string): SessionMetadataPatch | null => {
+    const linked = pullRequestLinkMetadata(url, "manual", now);
+    return linked === null ? null : { [key]: null, [linked.key]: linked.link };
+  },
   setAutoSettle: (enabled: boolean, now: string): SessionMetadataPatch => ({
     [AUTO_SETTLE_DISABLED_METADATA_KEY]: enabled ? null : now,
   }),
-  unlinkPullRequest: (url: string): SessionMetadataPatch => pullRequestMetadata(url, () => null),
+  unlinkPullRequest: (key: string): SessionMetadataPatch => ({ [key]: null }),
   branch: (branch: string | null): SessionMetadataPatch => ({ branch }),
 };
 
@@ -253,11 +265,11 @@ export function newSessionCheckout(input: {
       ...(worktree === null ? {} : { worktreeOf: projectFolder }),
       ...(input.pullRequest === undefined
         ? {}
-        : sessionMetadataPatch.linkPullRequest(
+        : (sessionMetadataPatch.linkPullRequest(
             input.pullRequest.url,
             "manual",
             input.pullRequest.linkedAt,
-          )),
+          ) ?? {})),
     },
   };
 }
@@ -265,6 +277,7 @@ export function newSessionCheckout(input: {
 /** The Padcode API's tracked state of a pull request a session links. */
 export interface PaddockPullRequestStatus {
   readonly sessionId: string;
+  readonly key: string;
   readonly url: string;
   readonly title: string;
   readonly state: "open" | "closed" | "merged";
@@ -310,16 +323,15 @@ function paddockPullRequestLinks(
   session: Session,
   statuses: ReadonlyArray<PaddockPullRequestStatus>,
 ): ReadonlyArray<ThreadPullRequestLink> {
-  return linkedPullRequests(session.metadata).flatMap(({ url, source, linkedAt }) => {
-    const link = sourceControlClients.parseChangeRequestUrl(url)?.link;
-    if (link === undefined) return [];
-    const key = pullRequestMetadataKey(url);
-    const status = statuses.find((candidate) => pullRequestMetadataKey(candidate.url) === key);
+  return linkedPullRequests(session.metadata).flatMap(({ key, url, source, linkedAt }) => {
+    const parsed = sourceControlClients.parseChangeRequestUrl(url)?.link;
+    if (parsed === undefined || threadPullRequestMetadataKey({ ...parsed, url }) !== key) return [];
+    const status = statuses.find((candidate) => candidate.key === key);
     return [
       {
-        host: link.host,
-        repository: link.repository,
-        number: link.number,
+        host: parsed.host,
+        repository: parsed.repository,
+        number: parsed.number,
         url,
         source,
         linkedAt,

@@ -1,4 +1,3 @@
-import { pullRequestMetadataKey } from "@t3tools/padcode-api/contract/github";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
@@ -7,7 +6,7 @@ import type { PaddockPullRequestStatus } from "../paddockSessions.ts";
 export interface PullRequestStatusListener<S> {
   readonly onLoad: () => void;
   readonly onStatus: (status: S) => void;
-  readonly onRemoved: (sessionId: string, url: string) => void;
+  readonly onRemoved: (sessionId: string, key: string) => void;
 }
 
 /**
@@ -20,10 +19,8 @@ export function createPaddockPullRequestStatuses<S extends PaddockPullRequestSta
   readonly label: string;
 }): Atom.Atom<ReadonlyMap<string, ReadonlyArray<S>>> {
   const none: ReadonlyMap<string, ReadonlyArray<S>> = new Map();
-  const others = (statuses: ReadonlyArray<S>, url: string) => {
-    const key = pullRequestMetadataKey(url);
-    return statuses.filter((status) => pullRequestMetadataKey(status.url) !== key);
-  };
+  const others = (statuses: ReadonlyArray<S>, key: string) =>
+    statuses.filter((status) => status.key !== key);
   return Atom.make((get): ReadonlyMap<string, ReadonlyArray<S>> => {
     let loads = 0;
     const current = () =>
@@ -47,13 +44,13 @@ export function createPaddockPullRequestStatuses<S extends PaddockPullRequestSta
         onStatus: (status) => {
           const statuses = current().get(status.sessionId) ?? [];
           get.setSelf(
-            new Map(current()).set(status.sessionId, [...others(statuses, status.url), status]),
+            new Map(current()).set(status.sessionId, [...others(statuses, status.key), status]),
           );
         },
-        onRemoved: (sessionId, url) => {
+        onRemoved: (sessionId, key) => {
           const statuses = current().get(sessionId);
           if (statuses === undefined) return;
-          const kept = others(statuses, url);
+          const kept = others(statuses, key);
           if (kept.length === statuses.length) return;
           const next = new Map(current());
           if (kept.length === 0) next.delete(sessionId);

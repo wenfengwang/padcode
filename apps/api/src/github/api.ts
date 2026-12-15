@@ -21,7 +21,7 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
   message: Schema.String,
 }) {}
 
-export type PullRequestRead = Omit<PullRequestStatus, "sessionId" | "agentId" | "syncedAt">;
+export type PullRequestRead = Omit<PullRequestStatus, "sessionId" | "key" | "agentId" | "syncedAt">;
 
 const TokenResponse = Schema.Struct({
   access_token: Schema.optionalKey(Schema.String),

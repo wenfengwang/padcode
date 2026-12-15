@@ -15,9 +15,6 @@ export type PullRequestLink = typeof PullRequestLink.Type;
 
 const PULL_REQUEST_METADATA_PREFIX = "pr:";
 
-const CHANGE_REQUEST_URL =
-  /^https?:\/\/(?:www\.)?([^/?#\s]+)(\/[^?#\s]*?)\/(?:-\/)?(?:pulls?|merge_requests|pull-requests|pullrequest)\/([1-9]\d{0,9})(?:[/?#]|$)/i;
-
 function digest(text: string): string {
   let hash = 0xcbf29ce484222325n;
   for (let index = 0; index < text.length; index++) {
@@ -28,15 +25,16 @@ function digest(text: string): string {
 }
 
 /**
- * The session metadata key that links the pull request at `url`, the same for every form of its
- * URL (a tab, a comment, another letter case); null when `url` names no pull request.
+ * The session metadata key of a pull request, from its thread key: `host/repository#number` as
+ * `threadPullRequestKeyOf` normalizes it, so a thread links each pull request once.
  */
-export function pullRequestMetadataKey(url: string): string | null {
-  const match = CHANGE_REQUEST_URL.exec(url.trim());
-  if (match === null) return null;
-  const [, host = "", path = "", number = ""] = match;
-  const repository = path.toLowerCase().replaceAll("%40", "@");
-  return `${PULL_REQUEST_METADATA_PREFIX}${digest(`${host.toLowerCase()}${repository}#${number}`)}`;
+export function pullRequestMetadataKey(threadKey: string): string {
+  return `${PULL_REQUEST_METADATA_PREFIX}${digest(threadKey)}`;
+}
+
+/** A link the metadata holds, with the key that holds it. */
+export interface LinkedPullRequest extends PullRequestLink {
+  readonly key: string;
 }
 
 const decodeLink = Schema.decodeUnknownOption(PullRequestLink);
@@ -44,13 +42,13 @@ const decodeLink = Schema.decodeUnknownOption(PullRequestLink);
 /** The pull requests a session's metadata links, in the order they were linked. */
 export function linkedPullRequests(
   metadata: Readonly<Record<string, unknown>>,
-): ReadonlyArray<PullRequestLink> {
-  const links: Array<PullRequestLink> = [];
+): ReadonlyArray<LinkedPullRequest> {
+  const links: Array<LinkedPullRequest> = [];
   for (const [key, value] of Object.entries(metadata)) {
     if (!key.startsWith(PULL_REQUEST_METADATA_PREFIX)) continue;
     const link = decodeLink(value);
     if (Option.isNone(link) || Number.isNaN(Date.parse(link.value.linkedAt))) continue;
-    links.push(link.value);
+    links.push({ ...link.value, key });
   }
   return links.sort(
     (left, right) =>
@@ -70,6 +68,8 @@ export type GitHubStatus = typeof GitHubStatus.Type;
 
 export const PullRequestStatus = Schema.Struct({
   sessionId: Schema.String,
+  /** The session metadata key of the link this status is for. */
+  key: Schema.String,
   agentId: Schema.String,
   url: Schema.String,
   repository: Schema.String,
@@ -104,6 +104,14 @@ export const parsePullRequestUrl = (url: unknown): PullRequestRef | undefined =>
   const [, owner, name, number] = match;
   if (owner === undefined || name === undefined || number === undefined) return undefined;
   return { owner, name, number: Number(number) };
+};
+
+/** A github.com pull request URL's thread key, as `threadPullRequestKeyOf` normalizes it. */
+export const githubPullRequestKey = (url: string): string | undefined => {
+  const ref = parsePullRequestUrl(url);
+  if (ref === undefined) return undefined;
+  const host = /^https?:\/\/www\./i.test(url.trim()) ? "www.github.com" : "github.com";
+  return `${host}/${ref.owner}/${ref.name}#${ref.number}`.toLowerCase();
 };
 
 /**

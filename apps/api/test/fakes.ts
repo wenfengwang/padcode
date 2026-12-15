@@ -310,6 +310,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
     const changes: Array<FakeChange> = [];
     const unreadable = new Set<string>();
     const full = new Set<string>();
+    const paging = { limit: options.pageLimit };
     const watchers = new Set<{
       readonly agentId: string;
       readonly res: NodeHttp.ServerResponse;
@@ -500,7 +501,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         const after = Number(url.searchParams.get("after") ?? 0);
         const limit = Math.min(
           Number(url.searchParams.get("limit") ?? 50),
-          options.pageLimit ?? Number.POSITIVE_INFINITY,
+          paging.limit ?? Number.POSITIVE_INFINITY,
         );
         reads.push({ sessionId: session.id, after });
         const matching = log.filter(
@@ -748,5 +749,6 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       titled: (sessionId: string) => signals.waitFor(`titled:${sessionId}`),
       unreadable,
       full,
+      paging,
     };
   });

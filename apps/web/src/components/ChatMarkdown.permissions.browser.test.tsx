@@ -112,6 +112,7 @@ vi.mock(import("@t3tools/client-runtime/change-request-links"), async (original)
 
 import ChatMarkdown from "./ChatMarkdown";
 import { MarkdownFileLink } from "./chat/MarkdownFileLink";
+import { pullRequestMetadataKey } from "@t3tools/padcode-api/contract/github";
 
 const threadRef = {
   environmentId: EnvironmentId.make("selected"),
@@ -261,7 +262,13 @@ it.each(["link-to-thread", "unlink-from-thread"])(
     await vi.waitFor(() =>
       expect(command).toHaveBeenCalledExactlyOnceWith({
         environmentId: threadRef.environmentId,
-        input: { threadId: threadRef.threadId, url: linkedPullRequest.url },
+        input:
+          action === "link-to-thread"
+            ? { threadId: threadRef.threadId, url: linkedPullRequest.url }
+            : {
+                threadId: threadRef.threadId,
+                key: pullRequestMetadataKey("github.com/example/repo#42"),
+              },
       }),
     );
   },

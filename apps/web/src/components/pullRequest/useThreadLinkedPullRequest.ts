@@ -10,6 +10,10 @@ import {
 } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
+  linkedThreadPullRequest,
+  threadPullRequestMetadataKey,
+} from "@t3tools/client-runtime/thread-pull-requests";
+import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -23,10 +27,7 @@ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { useLinkedThreadPullRequest } from "../ThreadStatusIndicators";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
-/**
- * Once the thread's current request merged or closed, links the newer open one on its branch,
- * moving its panel; the earlier one stays linked.
- */
+/** Replace a closed or merged request with the newer open request on the same branch, moving its panel. */
 export function useThreadLinkedPullRequest(input: {
   readonly serverThreadRef: ScopedThreadRef | null;
   readonly environmentId: EnvironmentId | null;
@@ -39,7 +40,7 @@ export function useThreadLinkedPullRequest(input: {
 }) {
   const { serverThreadRef, persisted, projectId, projectRepository, threadBranch, gitStatus } =
     input;
-  const linkPullRequest = useOrchestrationCommand(paddockThreadCommands.linkPullRequest, {
+  const replacePullRequest = useOrchestrationCommand(paddockThreadCommands.replacePullRequest, {
     reportFailure: false,
   });
   const persistedStatus = useLinkedThreadPullRequest(
@@ -97,9 +98,16 @@ export function useThreadLinkedPullRequest(input: {
 
     relinkWriteRef.current = relinkWriteRef.current.then(async () => {
       if (relinkKeysRef.current.get(threadKey) !== relinkKey) return;
-      const result = await linkPullRequest({
+      const current =
+        persisted === null ? null : linkedThreadPullRequest(input.pullRequests, persisted.url);
+      if (current === null) return;
+      const result = await replacePullRequest({
         environmentId: serverThreadRef.environmentId,
-        input: { threadId: serverThreadRef.threadId, url: replacement.url },
+        input: {
+          threadId: serverThreadRef.threadId,
+          key: threadPullRequestMetadataKey(current),
+          url: replacement.url,
+        },
       });
       if (relinkKeysRef.current.get(threadKey) !== relinkKey) return;
       if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
@@ -112,7 +120,14 @@ export function useThreadLinkedPullRequest(input: {
         }),
       );
     });
-  }, [persisted, replacement, replacementKey, serverThreadRef, linkPullRequest]);
+  }, [
+    persisted,
+    replacement,
+    replacementKey,
+    serverThreadRef,
+    replacePullRequest,
+    input.pullRequests,
+  ]);
 
   const linked = replacement ?? persisted;
   return {

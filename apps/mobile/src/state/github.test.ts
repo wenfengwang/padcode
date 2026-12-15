@@ -29,6 +29,7 @@ import { gitHubStatusAtom, pullRequestStatusesAtom } from "./github";
 
 const status = (sessionId: string, number: number): PullRequestStatus => ({
   sessionId,
+  key: `pr:${number}`,
   agentId: "agt_1",
   url: `https://github.com/acme/app/pull/${number}`,
   repository: "acme/app",
@@ -76,7 +77,7 @@ it("loads the tracked pull requests and follows their status events", async () =
   events.listener?.onEvent?.({
     type: "github.pr.removed",
     sessionId: "ses_1",
-    url: "https://github.com/acme/app/pull/1",
+    key: "pr:1",
   });
   expect([...registry.get(pullRequestStatusesAtom).keys()]).toEqual(["ses_2"]);
 

@@ -17,12 +17,14 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as AutoSettle from "../src/autoSettle.ts";
-import { pullRequestMetadataKey } from "../src/contract/github.ts";
+import { githubPullRequestKey, pullRequestMetadataKey } from "../src/contract/github.ts";
 import { Settings } from "../src/contract/settings.ts";
 import * as ApiConfig from "../src/config.ts";
 import * as Credentials from "../src/credentials.ts";
 import * as Db from "../src/db.ts";
 import * as Store from "../src/store.ts";
+
+const prKey = (url: string) => pullRequestMetadataKey(githubPullRequestKey(url) ?? url);
 
 const DAY_MS = 24 * 60 * 60_000;
 const NOW = Date.parse("2026-12-15T12:00:00.000Z");
@@ -70,13 +72,13 @@ const LONG_ON: AutoSettle.AutoSettleClocks = { idleSince: 0, mergeSince: 0 };
 const PR_URL = "https://github.com/o/r/pull/1";
 
 const linked = (url: string, linkedAt = ago(100)) => ({
-  [pullRequestMetadataKey(url)!]: { url, source: "manual", linkedAt },
+  [prKey(url)]: { url, source: "manual", linkedAt },
 });
 
 const tracked = (
   entries: ReadonlyArray<readonly [string, AutoSettle.TrackedPullRequest | null]>,
 ): ReadonlyMap<string, AutoSettle.TrackedPullRequest | null> =>
-  new Map(entries.map(([url, status]) => [pullRequestMetadataKey(url)!, status]));
+  new Map(entries.map(([url, status]) => [prKey(url), status]));
 
 const decideTracked = (
   input: SessionInput,
@@ -259,10 +261,7 @@ describe("autoSettleAt", () => {
       decide({ metadata: linked("https://gitlab.com/o/r/-/merge_requests/1") }, keep),
       null,
     );
-    assert.notStrictEqual(
-      decide({ metadata: { [pullRequestMetadataKey(PR_URL)!]: { url: PR_URL } } }, keep),
-      null,
-    );
+    assert.notStrictEqual(decide({ metadata: { [prKey(PR_URL)]: { url: PR_URL } } }, keep), null);
     assert.strictEqual(decide({}, keep, { state: "open", closedAt: null }), null);
     assert.strictEqual(decide({}, keep), ago(10));
   });
@@ -728,6 +727,7 @@ describe("AutoSettle", () => {
         ] as const) {
           const status = {
             sessionId,
+            key: prKey(PR_URL),
             agentId: "agt",
             url: "https://github.com/o/r/pull/1",
             repository: "o/r",
@@ -746,7 +746,7 @@ describe("AutoSettle", () => {
           };
           yield* sql`
             INSERT INTO github_pull_requests (user_id, session_id, pr_key, agent_id, url, status)
-            VALUES (${userId}, ${sessionId}, ${pullRequestMetadataKey(status.url)}, 'agt',
+            VALUES (${userId}, ${sessionId}, ${prKey(status.url)}, 'agt',
               ${status.url}, ${JSON.stringify(status)}::jsonb)
           `;
         }
@@ -759,6 +759,35 @@ describe("AutoSettle", () => {
         assert.deepStrictEqual(paddock.sessions.get(mergedBefore)?.metadata, link);
         for (const id of [merged, mergedBefore]) paddock.sessions.delete(id);
       }),
+    );
+
+    it.effect(
+      "waits for an unread tracked pull request, unless its account must reconnect and never read it",
+      () =>
+        Effect.gen(function* () {
+          const paddock = yield* FakePaddock;
+          const autoSettle = yield* AutoSettle.AutoSettle;
+          const sql = yield* SqlClient.SqlClient;
+          const now = yield* Clock.currentTimeMillis;
+          const idleAt = iso(now - 2 * DAY_MS);
+          const link = linked(PR_URL, iso(now - 10 * DAY_MS));
+          for (const needsReconnect of [false, true]) {
+            const userId = yield* signUp({ sidebarAutoSettleAfterDays: 1 });
+            yield* rulesOnSince(userId, 3);
+            const thread = paddock.add({ ...link }, idleAt, mine(userId));
+            yield* sql`
+              INSERT INTO github_accounts
+                (user_id, github_id, login, scopes, token_ciphertext, needs_reconnect)
+              VALUES (${userId}, 1, 'octocat', 'repo', ${new Uint8Array([1])}, ${needsReconnect})
+            `;
+            yield* sql`
+              INSERT INTO github_pull_requests (user_id, session_id, pr_key, agent_id, url)
+              VALUES (${userId}, ${thread}, ${prKey(PR_URL)}, 'agt', ${PR_URL})
+            `;
+            assert.strictEqual(yield* autoSettle.sweepUser(userId), needsReconnect ? 1 : 0);
+            paddock.sessions.delete(thread);
+          }
+        }),
     );
 
     it.effect("skips a thread whose settle write fails and settles the rest", () =>

@@ -290,7 +290,7 @@ describe("paddockChildThreadShell", () => {
         ...session,
         metadata: {
           ...session.metadata,
-          [pullRequestMetadataKey("https://github.com/acme/app/pull/7")!]: {
+          [pullRequestMetadataKey("github.com/acme/app#7")]: {
             url: "https://github.com/acme/app/pull/7",
             source: "manual",
             linkedAt: "2026-12-10T09:00:00.000Z",
