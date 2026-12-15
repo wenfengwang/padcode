@@ -64,6 +64,7 @@ function inputOf(snapshot: SessionSnapshot): PaddockTimelineInput {
   for (const item of snapshot.queue) nodes.push({ kind: "item", item });
   return {
     sessionId: snapshot.id,
+    harness: snapshot.harness,
     nodes,
     threads: new Map(snapshot.threads.map((thread) => [thread.id, thread])),
     tasks: new Map(snapshot.tasks.map((task) => [task.id, task])),
@@ -496,6 +497,7 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
     } as Thread;
     const items = paddockVisibleTurnItems({
       sessionId: recordedClaudeSession.id,
+      harness: recordedClaudeSession.harness,
       nodes: [
         { kind: "item", item: { ...ref, id: "t_1", kind: "task", taskId: task.id } },
         { kind: "item", item: { ...ref, id: "r_1", kind: "thread", spawnedThreadId: "child" } },
@@ -1235,6 +1237,7 @@ describe("Paddock facts on the timeline", () => {
   const rows = (nodes: PaddockTimelineNode[], extra: Partial<PaddockTimelineInput> = {}) =>
     paddockVisibleTurnItems({
       sessionId: recordedClaudeSession.id,
+      harness: recordedClaudeSession.harness,
       nodes,
       threads: new Map(),
       tasks: new Map(),
@@ -1489,6 +1492,7 @@ describe("Paddock facts on the timeline", () => {
     ];
     const projected = paddockVisibleTurnItems({
       sessionId: recordedClaudeSession.id,
+      harness: recordedClaudeSession.harness,
       nodes,
       threads: new Map(),
       tasks: new Map(),
@@ -1500,6 +1504,7 @@ describe("Paddock facts on the timeline", () => {
         fine,
         paddockVisibleTurnItems({
           sessionId: recordedClaudeSession.id,
+          harness: recordedClaudeSession.harness,
           nodes: fine,
           threads: new Map(),
           tasks: new Map(),
@@ -1578,6 +1583,7 @@ describe("Paddock facts on the timeline", () => {
     };
     const input: PaddockTimelineInput = {
       sessionId: recordedClaudeSession.id,
+      harness: recordedClaudeSession.harness,
       nodes: [{ kind: "item", item: spawn }],
       threads: new Map([[child.id, child]]),
       tasks: new Map(),
@@ -1637,6 +1643,7 @@ describe("Paddock facts on the timeline", () => {
     } as Thread;
     const input: PaddockTimelineInput = {
       sessionId: recordedClaudeSession.id,
+      harness: recordedClaudeSession.harness,
       nodes: [{ kind: "item", item: receipt }],
       threads: new Map([[child.id, child]]),
       tasks: new Map(),
@@ -1728,6 +1735,7 @@ describe("paddockVisibleTurnItems edge cases", () => {
   const rows = (nodes: PaddockTimelineNode[], extra: Partial<PaddockTimelineInput> = {}) =>
     paddockVisibleTurnItems({
       sessionId: recordedClaudeSession.id,
+      harness: recordedClaudeSession.harness,
       nodes,
       threads: new Map(),
       tasks: new Map(),
@@ -1780,6 +1788,7 @@ describe("paddockVisibleTurnItems edge cases", () => {
     const first = paddockVisibleTurnItems(
       {
         sessionId: recordedClaudeSession.id,
+        harness: recordedClaudeSession.harness,
         nodes: [turn("t1", [reply], { state: "running", endedAt: null })],
         threads: new Map(),
         tasks: new Map(),
@@ -1789,6 +1798,7 @@ describe("paddockVisibleTurnItems edge cases", () => {
     const settled = paddockVisibleTurnItems(
       {
         sessionId: recordedClaudeSession.id,
+        harness: recordedClaudeSession.harness,
         nodes: [turn("t1", [reply])],
         threads: new Map(),
         tasks: new Map(),

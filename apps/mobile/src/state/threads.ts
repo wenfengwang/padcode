@@ -68,9 +68,10 @@ export const threadTurnSubagentsAtom = Atom.family((key: string) => {
     if (!get(agentListAtom).entries.has(ref.environmentId)) {
       return get(environmentThreadDetails.turnSubagentsAtom(ref));
     }
-    const threads = get(paddockThreadFacts.factsAtom(key))?.threads ?? null;
+    const facts = get(paddockThreadFacts.factsAtom(key));
     const projection = get(environmentThreadDetails.quietThreadAtom(ref))?.projection ?? null;
-    if (threads === null || projection === null) return null;
+    if (facts === null || projection === null) return null;
+    const { threads } = facts;
     if (
       previous?.threads !== threads ||
       previous.projection.runs !== projection.runs ||
@@ -79,7 +80,12 @@ export const threadTurnSubagentsAtom = Atom.family((key: string) => {
       previous = {
         threads,
         projection,
-        value: paddockTurnSubagents(ref.threadId, threads.values(), projection),
+        value: paddockTurnSubagents(
+          ref.threadId,
+          facts.shell.providerInstanceId,
+          threads.values(),
+          projection,
+        ),
       };
     }
     return previous.value;

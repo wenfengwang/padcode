@@ -17,6 +17,7 @@ const snapshot = recorded as unknown as SessionSnapshot;
 
 const rows = paddockVisibleTurnItems({
   sessionId: snapshot.id,
+  harness: snapshot.harness,
   nodes: snapshot.turns.map(({ items, ...turn }): PaddockTimelineNode => ({
     kind: "turn",
     turn,

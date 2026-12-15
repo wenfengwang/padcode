@@ -19,7 +19,8 @@ import {
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
-import { PADDOCK_DRIVER, paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
+import { paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
 
 export { normalizeProviderAccentColor, shouldShowInstanceBadge };
 
