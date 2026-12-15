@@ -164,10 +164,6 @@ export function usePaddockTurnChanges(
   return next;
 }
 
-/**
- * Publishes the open session's timeline to the thread projection T3 views read for it, and to the
- * sheets above it.
- */
 export function usePublishPaddockThreadFacts(
   environmentId: EnvironmentId,
   shell: OrchestrationV2ThreadShell,

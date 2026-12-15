@@ -109,16 +109,27 @@ afterEach(() => {
   act(() => root.unmount());
 });
 
-const renderSheet = () =>
+const renderSheet = (threadId = "ses_1") =>
   act(() =>
     root.render(
       <ThreadBackgroundWorkSheet
         {...({
-          route: { params: { environmentId: "agt_1", threadId: "ses_1" } },
+          route: { params: { environmentId: "agt_1", threadId } },
         } as unknown as Parameters<typeof ThreadBackgroundWorkSheet>[0])}
       />,
     ),
   );
+
+it("lists only a subagent's own tasks on the subagent's sheet", () => {
+  harness.facts = {
+    threads: new Map([[agent.id, agent]]),
+    tasks: [task("task_sub"), task("task_main", { threadId: "main", command: "npm test" })],
+  };
+  renderSheet("ses_1~agent_1");
+  expect(container.textContent).toContain("sleep 240");
+  expect(container.textContent).not.toContain("npm test");
+  expect(container.textContent).not.toContain("BG sleeper");
+});
 
 it("lists the open thread's running subagent and the task it started, and opens the subagent", () => {
   renderSheet();

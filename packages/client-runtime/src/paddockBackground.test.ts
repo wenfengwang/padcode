@@ -108,6 +108,17 @@ describe("paddockPendingBackgroundWork", () => {
       { taskId: "task_mon", kind: "monitor", description: "watch logs" },
     ]);
   });
+
+  it("lists only a child thread's own running tasks on the child thread", () => {
+    const pending = paddockPendingBackgroundWork(
+      "ses_1~agent_1",
+      [thread({}), thread({ id: "agent_nested", parentThreadId: "agent_1" })],
+      [task({ id: "task_sub", threadId: "agent_1" }), task({ id: "task_main" })],
+    );
+    expect(pending).toEqual([
+      { taskId: "task_sub", kind: "command", description: "sleep 240", command: "sleep 240" },
+    ]);
+  });
 });
 
 describe("stopPaddockBackgroundWork", () => {

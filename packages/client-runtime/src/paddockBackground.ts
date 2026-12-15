@@ -9,7 +9,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
-import { paddockChildThreadId } from "./paddockChildThreadRef.ts";
+import { paddockChildThreadId, parsePaddockChildThreadId } from "./paddockChildThreadRef.ts";
 import { paddockMainChildThreads } from "./paddockChildThreads.ts";
 import {
   BACKGROUND_TASK_KIND,
@@ -137,21 +137,27 @@ export function derivePaddockThreadBackground(
 }
 
 /**
- * What a Paddock session's thread runs in the background, as the pending work its status line,
- * banner and Background work sheet list: the background subagents among the session's main child
- * threads given, and the running tasks given. A subagent's task id is its thread's id in the
- * session.
+ * A Paddock thread's pending background work: on the session's main thread, its background child
+ * threads and every running task; on a child thread (`threadId` a child thread id), its own tasks.
  */
 export function paddockPendingBackgroundWork(
-  sessionId: string,
+  threadId: string,
   threads: Iterable<Thread>,
   tasks: ReadonlyArray<Task>,
 ): ReadonlyArray<OrchestrationV2PendingBackgroundTask> {
-  const background = derivePaddockThreadBackground(
-    sessionId,
-    paddockMainChildThreads(threads).filter((thread) => thread.background !== false),
-    tasks,
-  );
+  const child = parsePaddockChildThreadId(threadId);
+  const background =
+    child === null
+      ? derivePaddockThreadBackground(
+          threadId,
+          paddockMainChildThreads(threads).filter((thread) => thread.background !== false),
+          tasks,
+        )
+      : derivePaddockThreadBackground(
+          child.sessionId,
+          [],
+          tasks.filter((task) => task.threadId === child.threadId),
+        );
   return [
     ...background.agents.map((row): OrchestrationV2PendingBackgroundTask => ({
       taskId: row.id,

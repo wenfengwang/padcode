@@ -381,6 +381,27 @@ it("counts the session's subagents and their tasks as background work, and stops
   expect(harness.binding!.onStopBackgroundWork).toBeUndefined();
 });
 
+it("lists only a subagent's own tasks as its background work", () => {
+  const task = (id: string, threadId: string) => ({
+    id,
+    threadId,
+    kind: "shell",
+    command: `run ${id}`,
+    description: null,
+    state: "running",
+    startedAt: stamp("2026-12-14T10:02:00.000Z"),
+    endedAt: null,
+    output: null,
+  });
+  harness.timelineThreads = new Map([[child.id, child]]);
+  harness.timelineTasks = [task("task_main", "main"), task("task_sub", child.id)];
+  renderRoute("ses_01m9~a8cb82871a275031c");
+  const thread = harness.binding!.selectedThread as { readonly pendingBackgroundTasks: unknown };
+  expect(thread.pendingBackgroundTasks).toEqual([
+    { taskId: "task_sub", kind: "command", description: "run task_sub", command: "run task_sub" },
+  ]);
+});
+
 it("names the session's child threads that wait for an answer on the main thread", () => {
   harness.session = {
     ...session,
