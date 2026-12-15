@@ -7,11 +7,13 @@ import {
 } from "@paddockai/react";
 import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockMessageView,
   paddockSendFailureMessage,
 } from "@t3tools/client-runtime/paddock-timeline";
+import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { msg } from "gt-react";
 import { useEffect, useRef, useState } from "react";
@@ -29,7 +31,9 @@ import {
   useComposerDraftStore,
 } from "../composerDraftStore";
 import { m } from "../i18n/messages";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import type { ChatMessage } from "../types";
+import { paddockThreadCommands } from "./paddockThreadCommands";
 import { reportSandboxWakeFailure } from "./sandboxActivity";
 
 const NO_IMAGES: ReadonlyArray<ComposerImageAttachment> = [];
@@ -116,12 +120,31 @@ export function sendPaddockText(composer: Composer, text: string): void {
   composer.send();
 }
 
+function linkCreatedSession(agentId: string, sessionId: string, url: string): void {
+  void runAtomCommand(appAtomRegistry, paddockThreadCommands.linkPullRequest, {
+    environmentId: EnvironmentId.make(agentId),
+    input: { threadId: ThreadId.make(sessionId), url },
+  }).then((result) => {
+    if (result._tag !== "Failure") return;
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: m(msg("Unable to update the thread pull request")),
+        description:
+          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
+      }),
+    );
+  });
+}
+
 export function usePaddockComposer(input: {
   readonly agentId: string;
   readonly draftId: DraftId | null;
   /** Null where the view takes no messages, which leaves the session's staged files alone. */
   readonly draftTarget: ComposerThreadTarget | null;
   readonly newSession: PaddockNewSession;
+  /** The pull request the new session links once it exists, linked at that time. */
+  readonly linkPullRequestUrl: string | null;
 }): Composer {
   const { agentId, draftId, draftTarget } = input;
   const targetKey = draftTarget === null ? null : composerTargetKey(draftTarget);
@@ -139,6 +162,9 @@ export function usePaddockComposer(input: {
               scopeThreadRef(EnvironmentId.make(agentId), ThreadId.make(sessionId)),
             );
             store.finalizePromotedDraftThread(draftId);
+            if (input.linkPullRequestUrl !== null) {
+              linkCreatedSession(agentId, sessionId, input.linkPullRequestUrl);
+            }
           },
         },
   );

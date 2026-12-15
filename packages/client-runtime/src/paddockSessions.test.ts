@@ -362,7 +362,10 @@ describe("worktree threads", () => {
         folder: "/home/user/workspace/app",
         worktreePath: "/home/user/workspace/.worktrees/app/t3-1234abcd-0011",
         branch: "t3/1234abcd",
-        pullRequestUrl: "https://github.com/acme/app/pull/7",
+        pullRequest: {
+          url: "https://github.com/acme/app/pull/7",
+          linkedAt: "2026-12-15T09:00:00Z",
+        },
       }),
     ).toEqual({
       cwd: ".worktrees/app/t3-1234abcd-0011",
@@ -370,7 +373,7 @@ describe("worktree threads", () => {
         branch: "t3/1234abcd",
         worktreeOf: "/home/user/workspace/app",
         prUrl: "https://github.com/acme/app/pull/7",
-        prLinkedAt: expect.any(String),
+        prLinkedAt: "2026-12-15T09:00:00Z",
       },
     });
     expect(
