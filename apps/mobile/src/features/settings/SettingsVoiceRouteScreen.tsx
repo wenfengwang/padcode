@@ -108,14 +108,10 @@ const KINDS: Record<
   },
 };
 
-const UNAVAILABLE_EXPLANATION =
+const PROVIDER_EXPLANATION =
   Platform.OS === "android"
-    ? msg(
-        "Dictation on this device needs Android 12 or later and Google speech services that support your language. Your keyboard’s voice typing is separate.",
-      )
-    : msg(
-        "Dictation on this device needs iOS 26 or later, a supported device, and a supported language. Your keyboard’s dictation is separate.",
-      );
+    ? msg`Dictation needs a voice provider and API key set up in your ${{ product: "Padcode" }} account. Your keyboard’s voice typing is separate.`
+    : msg`Dictation needs a voice provider and API key set up in your ${{ product: "Padcode" }} account. Your keyboard’s dictation is separate.`;
 
 function saveDestination(id: EnvironmentId | null) {
   try {
@@ -164,7 +160,7 @@ function EnvironmentChoice({
         if (!local) return onCloudOnly();
         Dialog.confirm({
           title: gt`Send microphone audio to ${{ environment: environment.label }}?`,
-          message: gt`Finished recordings will be sent to ${{ destination: environment.displayUrl ?? environment.label }} for transcription. You can switch back to This device at any time.`,
+          message: gt`Finished recordings will be sent to ${{ destination: environment.displayUrl ?? environment.label }} for transcription. You can switch back to ${{ product: "Padcode" }} at any time.`,
           confirmText: gt`Use environment`,
           onConfirm: () => saveDestination(environment.environmentId),
         });
@@ -291,8 +287,8 @@ export function SettingsVoiceRouteScreen() {
       >
         <SettingsSection title={gt`Transcribe on`}>
           <ListChoiceRow
-            label={gt`This device`}
-            description={gt`Audio stays on this device and is transcribed here.`}
+            label="Padcode"
+            description={gt`When you’re signed in, recordings are uploaded to ${{ product: "Padcode" }}, which sends them to your voice provider for transcription.`}
             selected={!grant && !sheetEnvironment}
             onPress={() => {
               setCloudSheet(null);
@@ -334,7 +330,7 @@ export function SettingsVoiceRouteScreen() {
           />
         ) : null}
         {!grant && transcriber === null ? (
-          <Text className="px-2 text-sm text-foreground-muted">{m(UNAVAILABLE_EXPLANATION)}</Text>
+          <Text className="px-2 text-sm text-foreground-muted">{m(PROVIDER_EXPLANATION)}</Text>
         ) : null}
         {permission === "ask" || permission === "denied" ? (
           <>

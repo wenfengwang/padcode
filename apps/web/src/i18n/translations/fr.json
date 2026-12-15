@@ -5270,10 +5270,12 @@
   "ff83229bc53b24fc": "Ce lien désigne une pull request que Padcode ne peut pas lire.",
   "7e2a2a42f64ae9aa": "Ce lien ne contient aucun prompt.",
   "46e5b30070bee38e": "Ce lien désigne un dépôt que Padcode ne peut pas lire.",
-  "f6dd82054d2c8b75": [
+  "545ced4449a7f092": [
     "Une fois l’enregistrement arrêté, ",
     ["environment"],
-    " l’envoie à OpenRouter. OpenRouter choisit qui exécute votre modèle. T3 demande une conservation nulle des données ; votre compte OpenRouter peut autoriser une conservation à des fins de sécurité."
+    " l’envoie à OpenRouter. OpenRouter choisit qui exécute votre modèle. ",
+    ["environment"],
+    " demande une conservation nulle des données ; votre compte OpenRouter peut autoriser une conservation à des fins de sécurité."
   ],
   "24a2f10f11884b83": [
     "Une fois l’enregistrement arrêté, ",
@@ -9540,9 +9542,9 @@
   "1c6364f171ad0ff0": "Ajoute cette discussion annexe au prochain message du fil principal.",
   "45c215da3febd92d": "Supprimer la discussion annexe",
   "62f78eb2a68beddf": "Fermer la discussion annexe",
+  "255a537ab23ddd2d": "Ce fil n’est plus disponible.",
   "a5e57fdfde50aade": "Ajouter à la discussion",
   "492a438bf9dbd45d": "Cette discussion annexe a été supprimée.",
-  "255a537ab23ddd2d": "Ce fil n’est plus disponible.",
   "40e1974e273b1144": ["Skill ", ["label"]],
   "0b63f56d3b1ca80b": "Aucune description n’est disponible pour ce skill.",
   "274e087f814611a7": "Voir les instructions",
@@ -9959,6 +9961,8 @@
   ],
   "31c8f30f37ec949b": "Délégué depuis un environnement associé. Connectez-vous-y pour ouvrir le fil parent.",
   "a11ac76703e592b9": ["Ouvrir l’agent parent sur ", ["label"]],
+  "010274c4de338057": ["Lignée · ", ["runningCount"], " en cours"],
+  "205aebd39280171b": "Lignée",
   "2f1833ad03b2c8e2": "Agents précédents",
   "a5e8accd9ab1ecdd": "Impossible de fusionner en retour",
   "23d9cb78e50a71b5": "Impossible de déconnecter la session de l’agent",
@@ -9968,8 +9972,6 @@
   "3e43ba38dc317506": ["Fusionner cette conversation dans ", ["parentTitle"]],
   "74a75caba8d196d3": "Fusionner cette conversation dans sa source",
   "70072b424c800470": ["Arrêter le sous-agent ", ["threadTitle"]],
-  "010274c4de338057": ["Lignée · ", ["runningCount"], " en cours"],
-  "205aebd39280171b": "Lignée",
   "e9cc11706d0f04d4": "Plus d’actions sur le fil",
   "e570baebc968676c": ["Discussions annexes · ", ["runningSideChats"], " en cours"],
   "f3867dc4375508d8": "Discussions annexes",

@@ -5135,10 +5135,12 @@
   "ff83229bc53b24fc": "This link names a pull request Padcode cannot read.",
   "7e2a2a42f64ae9aa": "This link has no prompt.",
   "46e5b30070bee38e": "This link names a repository Padcode cannot read.",
-  "f6dd82054d2c8b75": [
+  "545ced4449a7f092": [
     "After you stop, ",
     ["environment"],
-    " sends the recording to OpenRouter. OpenRouter chooses who runs your model. T3 requests zero data retention; your OpenRouter account may allow safety retention."
+    " sends the recording to OpenRouter. OpenRouter chooses who runs your model. ",
+    ["environment"],
+    " requests zero data retention; your OpenRouter account may allow safety retention."
   ],
   "24a2f10f11884b83": [
     "After you stop, ",
@@ -9318,9 +9320,9 @@
   "1c6364f171ad0ff0": "Adds this side chat to the main thread's next message.",
   "45c215da3febd92d": "Delete side chat",
   "62f78eb2a68beddf": "Close side chat",
+  "255a537ab23ddd2d": "This thread is no longer available.",
   "a5e57fdfde50aade": "Add to chat",
   "492a438bf9dbd45d": "This side chat was deleted.",
-  "255a537ab23ddd2d": "This thread is no longer available.",
   "40e1974e273b1144": ["Skill ", ["label"]],
   "0b63f56d3b1ca80b": "No description is available for this skill.",
   "274e087f814611a7": "View instructions",
@@ -9733,6 +9735,8 @@
   "d31763024acacb68": ["Delegated from ", ["label"], ". Connect to it to open the parent thread."],
   "31c8f30f37ec949b": "Delegated from a linked environment. Connect to it to open the parent thread.",
   "a11ac76703e592b9": ["Open parent agent on ", ["label"]],
+  "010274c4de338057": ["Lineage · ", ["runningCount"], " running"],
+  "205aebd39280171b": "Lineage",
   "2f1833ad03b2c8e2": "Previous agents",
   "a5e8accd9ab1ecdd": "Could not merge back",
   "23d9cb78e50a71b5": "Could not disconnect agent session",
@@ -9742,8 +9746,6 @@
   "3e43ba38dc317506": ["Merge this conversation back into ", ["parentTitle"]],
   "74a75caba8d196d3": "Merge this conversation back into its source",
   "70072b424c800470": ["Stop subagent ", ["threadTitle"]],
-  "010274c4de338057": ["Lineage · ", ["runningCount"], " running"],
-  "205aebd39280171b": "Lineage",
   "e9cc11706d0f04d4": "More thread actions",
   "e570baebc968676c": ["Side chats · ", ["runningSideChats"], " running"],
   "f3867dc4375508d8": "Side chats",
