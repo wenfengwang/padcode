@@ -5,12 +5,14 @@ import * as HttpRouter from "effect/http/HttpRouter";
 // @effect-diagnostics-next-line nodeBuiltinImport:off
 import * as NodeHttp from "node:http";
 
+import * as AgentFiles from "./agentFiles.ts";
 import * as AuthRoutes from "./authRoutes.ts";
 import * as ApiConfig from "./config.ts";
 import * as Credentials from "./credentials.ts";
 import * as Db from "./db.ts";
 import * as Events from "./events.ts";
 import * as GitHubApi from "./github/api.ts";
+import * as GitHubMedia from "./github/media.ts";
 import * as GitHubRoutes from "./github/routes.ts";
 import * as GitHubTracker from "./github/tracker.ts";
 import * as Http from "./http.ts";
@@ -35,11 +37,13 @@ const layerHttpServer = Layer.unwrap(
 export const layerRoutes = Layer.mergeAll(
   AuthRoutes.layer,
   PaddockRoutes.layer,
+  AgentFiles.layer,
   Voice.layer,
   SettingsRoutes.layer,
   ReadStateRoutes.layer,
   Events.layerRoutes,
   GitHubRoutes.layer,
+  GitHubMedia.layer,
   PushRoutes.layer,
   SearchRoutes.layer,
   Shares.layer,

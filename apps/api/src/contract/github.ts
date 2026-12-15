@@ -55,3 +55,14 @@ export const parsePullRequestUrl = (url: unknown): PullRequestRef | undefined =>
   if (owner === undefined || name === undefined || number === undefined) return undefined;
   return { owner, name, number: Number(number) };
 };
+
+/**
+ * Body of `POST /github/media/url`: GitHub-hosted media of a pull request or issue body. The
+ * answer is a `SignedUrl` that fetches it with the user's GitHub connection; `repository`
+ * (`owner/name`, where the body renders) lets an organization with SAML SSO hand it out.
+ */
+export const GitHubMediaUrlRequest = Schema.Struct({
+  url: Schema.String.check(Schema.isMaxLength(2048)),
+  repository: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[\w.-]+\/[\w.-]+$/))),
+});
+export type GitHubMediaUrlRequest = typeof GitHubMediaUrlRequest.Type;
