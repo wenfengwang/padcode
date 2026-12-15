@@ -4,12 +4,14 @@ import { act, render } from "../../../test/render";
 import "../../index.css";
 
 import { ensureClientSettingsHydrated, persistClientSettingsPatch } from "../../hooks/useSettings";
+import { __resetUserSettingsForTests } from "../../state/userSettings";
 import { MarkdownCodeBlock } from "./MarkdownCodeBlock";
 
 const setWordWrap = (wordWrap: boolean) =>
   act(() => persistClientSettingsPatch({ wordWrap }, async () => {}));
 
 it("follows a changed word wrap default while mounted", async () => {
+  __resetUserSettingsForTests();
   await ensureClientSettingsHydrated();
   await setWordWrap(false);
   await using screen = await render(

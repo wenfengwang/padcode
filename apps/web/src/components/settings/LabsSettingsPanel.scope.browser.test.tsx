@@ -10,6 +10,7 @@ import "../../index.css";
 import { ensureClientSettingsHydrated, persistClientSettingsPatch } from "../../hooks/useSettings";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
 import type { EnvironmentPresentation } from "../../state/environments";
+import { __resetUserSettingsForTests } from "../../state/userSettings";
 import type { Project } from "../../types";
 
 const environmentId = EnvironmentId.make("labs-settings");
@@ -117,6 +118,7 @@ const [group] = buildSidebarProjectSnapshots({
 });
 
 it("keeps the settings Padcode keeps for the user editable while a project is selected", async () => {
+  __resetUserSettingsForTests();
   await ensureClientSettingsHydrated();
   await persistClientSettingsPatch(
     { boringSidebarEnabled: true, boringSidebarMultilineRows: false },
