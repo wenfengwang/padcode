@@ -178,6 +178,48 @@ describe("UsagePrices", () => {
     }).pipe(Effect.provide(source.layer));
   });
 
+  it.effect("gives up on a list whose body never ends, and waits a minute after that", () => {
+    const source = layerSource(
+      () =>
+        new Response(new ReadableStream({ start: () => {} }), {
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    return Effect.gen(function* () {
+      const prices = yield* UsagePrices.UsagePrices;
+      const first = yield* prices.lookup(["claude-sonnet-4-5"]).pipe(Effect.forkChild);
+      const second = yield* prices.lookup(["gpt-5"]).pipe(Effect.forkChild);
+      yield* settle;
+      assert.strictEqual(source.urls.length, 1);
+      yield* TestClock.adjust("30 seconds");
+      yield* settle;
+      yield* TestClock.adjust("30 seconds");
+      assert.deepStrictEqual(yield* Fiber.join(first), { fetchedAt: null, models: {} });
+      assert.deepStrictEqual(yield* Fiber.join(second), { fetchedAt: null, models: {} });
+      assert.strictEqual(source.urls.length, 2);
+
+      yield* TestClock.adjust("59 seconds");
+      yield* prices.lookup([]);
+      assert.strictEqual(source.urls.length, 2);
+    }).pipe(Effect.provide(source.layer));
+  });
+
+  it.effect("finishes the first read for later lookups when its lookup goes away", () => {
+    const source = layerSource(() => null);
+    return Effect.gen(function* () {
+      const prices = yield* UsagePrices.UsagePrices;
+      const leaving = yield* prices.lookup([]).pipe(Effect.forkChild);
+      yield* settle;
+      yield* Fiber.interrupt(leaving);
+      const staying = yield* prices.lookup([]).pipe(Effect.forkChild);
+      yield* settle;
+      assert.strictEqual(source.urls.length, 1);
+      yield* TestClock.adjust("60 seconds");
+      yield* Fiber.join(staying);
+      assert.strictEqual(source.urls.length, 2);
+    }).pipe(Effect.provide(source.layer));
+  });
+
   it.effect("gives up on a list that never arrives", () => {
     const source = layerSource(() => null);
     return Effect.gen(function* () {

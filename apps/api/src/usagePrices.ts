@@ -3,6 +3,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Semaphore from "effect/Semaphore";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -280,8 +281,9 @@ export const make = Effect.gen(function* () {
 
   return UsagePrices.of({
     lookup: Effect.fn("UsagePrices.lookup")(function* (models) {
-      if (fetchedAtMs === null) yield* lock.withPermit(refresh);
-      else if (due(yield* Clock.currentTimeMillis)) {
+      if (fetchedAtMs === null) {
+        yield* Fiber.await(yield* lock.withPermit(refresh).pipe(Effect.forkIn(scope)));
+      } else if (due(yield* Clock.currentTimeMillis)) {
         yield* lock.withPermitsIfAvailable(1)(refresh).pipe(Effect.forkIn(scope));
       }
       const prices: Record<string, ModelRate> = {};
