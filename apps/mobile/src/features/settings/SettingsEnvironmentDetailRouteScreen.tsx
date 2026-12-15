@@ -241,7 +241,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
     });
   }
 
-  const refreshTemplate = useAtomRefresh(padcodeTemplateAtom);
+  const refreshTemplate = useAtomRefresh(agent === null ? noTemplateAtom : padcodeTemplateAtom);
 
   function failureText(cause: Cause.Cause<unknown>) {
     const squashed = Cause.squash(cause);

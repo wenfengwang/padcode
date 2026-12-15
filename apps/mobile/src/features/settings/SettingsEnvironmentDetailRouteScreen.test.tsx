@@ -16,6 +16,7 @@ const harness = vi.hoisted(() => ({
   removePress: vi.fn(),
   leave: vi.fn(),
   focused: true,
+  refreshed: [] as string[],
 }));
 
 vi.mock("react-native", () => ({
@@ -32,7 +33,10 @@ vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ b
 vi.mock("@effect/atom-react", () => ({
   useAtomValue: (value: { key: string }) => harness.values.get(value.key) ?? null,
   useAtom: () => [null, vi.fn()],
-  useAtomRefresh: () => harness.refreshTemplate,
+  useAtomRefresh: (value: { key: string }) => {
+    harness.refreshed.push(value.key);
+    return harness.refreshTemplate;
+  },
 }));
 vi.mock("../../components/ui/Dialog", () => ({
   alert: (...args: unknown[]) => harness.alerts.push(args),
@@ -153,6 +157,8 @@ const agentId = EnvironmentId.make("agt_detail");
 
 beforeEach(() => {
   vi.clearAllMocks();
+  harness.focused = true;
+  harness.refreshed = [];
   harness.alerts.length = 0;
   harness.values = new Map<string, unknown>([
     ["updateState", { status: "idle" }],
@@ -321,6 +327,7 @@ it("a T3 environment's detail page keeps T3's version and asks Paddock nothing",
   try {
     expect(detail.el.textContent).toContain("Version 1.2.3");
     expect(detail.el.textContent).not.toContain("Try later");
+    expect(harness.refreshed).not.toContain("template");
     expect(detail.el.textContent).not.toContain("Claude Code");
     expect(detail.el.textContent).not.toContain("Sleeping");
     expect(detail.button("Upgrade")).toBeUndefined();
