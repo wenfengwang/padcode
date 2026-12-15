@@ -7,6 +7,7 @@ import {
   PaddockError,
 } from "@paddockai/client";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -135,27 +136,31 @@ export function agentSessionProvider(
   return harnessProvider(catalog, session.harness, session, resolve);
 }
 
-/** The earliest a failed read may be tried again, in milliseconds; null when it must not be. */
-type RetryAfter<E> = (error: E) => number | null;
+type RetryAfter<E> = (error: E, now: number) => number | null;
 
 const paddockRetryAfter: RetryAfter<PaddockSessionError> = ({ cause }) =>
   !PaddockError.is(cause) ? 0 : cause.retryable ? (cause.retryAfterMs ?? 0) : null;
 
-const padcodeApiRetryAfter: RetryAfter<unknown> = (error) => {
-  const status =
-    typeof error === "object" && error !== null ? (error as { status?: unknown }).status : null;
-  return typeof status === "number" &&
+const padcodeApiRetryAfter: RetryAfter<unknown> = (error, now) => {
+  const { status, retryAt } =
+    typeof error === "object" && error !== null
+      ? (error as { readonly status?: unknown; readonly retryAt?: unknown })
+      : {};
+  if (
+    typeof status === "number" &&
     status >= 400 &&
     status < 500 &&
     status !== 408 &&
     status !== 429
-    ? null
-    : 0;
+  ) {
+    return null;
+  }
+  const at = typeof retryAt === "string" ? Date.parse(retryAt) : Number.NaN;
+  return Number.isNaN(at) ? 0 : Math.max(0, at - now);
 };
 
 interface Backoff {
   attempt: number;
-  retrying: boolean;
 }
 
 function readAgain<A, E>(
@@ -164,33 +169,34 @@ function readAgain<A, E>(
   read: Effect.Effect<A, E>,
   retryAfter: RetryAfter<E>,
 ): Effect.Effect<A, E, Scope.Scope> {
-  if (!backoff.retrying) backoff.attempt = 0;
-  backoff.retrying = false;
   return read.pipe(
-    Effect.tapError((error) => {
-      const earliest = retryAfter(error);
-      if (earliest === null) return Effect.void;
-      const pause = Math.min(RETRY_FIRST_MS * 2 ** backoff.attempt, RETRY_MAX_MS);
-      backoff.attempt += 1;
-      return Random.next.pipe(
-        Effect.flatMap((jitter) =>
-          Effect.sleep(Duration.millis(Math.max(earliest, pause * (1 + jitter / 2)))),
-        ),
-        Effect.andThen(
-          Effect.sync(() => {
-            backoff.retrying = true;
-            get.refreshSelf();
-          }),
-        ),
-        Effect.forkScoped,
-      );
-    }),
+    Effect.tap(() => Effect.sync(() => (backoff.attempt = 0))),
+    Effect.tapError((error) =>
+      Clock.currentTimeMillis.pipe(
+        Effect.flatMap((now) => {
+          const earliest = retryAfter(error, now);
+          if (earliest === null) return Effect.void;
+          const pause = Math.max(earliest, RETRY_FIRST_MS * 2 ** backoff.attempt);
+          backoff.attempt += 1;
+          return Random.next.pipe(
+            Effect.flatMap((jitter) =>
+              Effect.sleep(
+                Duration.millis(Math.min(pause * (1 + jitter / 2), Math.max(pause, RETRY_MAX_MS))),
+              ),
+            ),
+            Effect.andThen(Effect.sync(() => get.refreshSelf())),
+            Effect.forkScoped,
+          );
+        }),
+      ),
+    ),
   );
 }
 
 /**
  * The one model catalog of each agent: its harnesses (`agent.harnesses()`), each harness's models
  * (`agent.models({ harness })`) and the agent config's model. Reading it never wakes the sandbox.
+ * A failed read is read again after a growing pause, unless the error says retrying cannot help.
  */
 export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input: {
   readonly client: () => Pick<PaddockClient, "agent">;
@@ -201,9 +207,17 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
   readonly label: string;
 }) {
   const resolve = input.resolve ?? mFallback;
+  const backoffs = new Map<string, Backoff>();
+  const backoffFor = (key: string): Backoff => {
+    const known = backoffs.get(key);
+    if (known !== undefined) return known;
+    const backoff = { attempt: 0 };
+    backoffs.set(key, backoff);
+    return backoff;
+  };
 
   const agentConfigAtom = Atom.family((agentId: string) => {
-    const backoff: Backoff = { attempt: 0, retrying: false };
+    const backoff = backoffFor(`config:${agentId}`);
     return Atom.make((get) =>
       readAgain(
         get,
@@ -217,18 +231,17 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
     ).pipe(Atom.withLabel(`${input.label}:agent-config:${agentId}`));
   });
 
-  const modelProvidersBackoff: Backoff = { attempt: 0, retrying: false };
   const modelProvidersAtom = Atom.make((get) =>
     readAgain(
       get,
-      modelProvidersBackoff,
+      backoffFor("model-providers"),
       Effect.tryPromise({ try: input.fetchModelProviders, catch: input.toConfigError }),
       padcodeApiRetryAfter,
     ),
   ).pipe(Atom.withLabel(`${input.label}:model-providers`));
 
   const agentHarnessesAtom = Atom.family((agentId: EnvironmentId) => {
-    const backoff: Backoff = { attempt: 0, retrying: false };
+    const backoff = backoffFor(`harnesses:${agentId}`);
     return Atom.make((get) =>
       readAgain(
         get,
@@ -244,7 +257,7 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
 
   const harnessModelsFamily = Atom.family((key: string) => {
     const [agentId, harness] = JSON.parse(key) as [string, string];
-    const backoff: Backoff = { attempt: 0, retrying: false };
+    const backoff = backoffFor(`models:${key}`);
     return Atom.make((get) =>
       readAgain(
         get,
@@ -365,7 +378,11 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
   const reloadAgentModels = (registry: AtomRegistry.AtomRegistry, agentId: EnvironmentId) => {
     const known = Option.getOrNull(AsyncResult.value(registry.get(agentHarnessesAtom(agentId))));
     for (const harness of known ?? []) {
+      backoffFor(`models:${JSON.stringify([agentId, harness.harness])}`).attempt = 0;
       registry.refresh(harnessModelsAtom(agentId, harness.harness));
+    }
+    for (const key of [`harnesses:${agentId}`, `config:${agentId}`, "model-providers"]) {
+      backoffFor(key).attempt = 0;
     }
     registry.refresh(agentHarnessesAtom(agentId));
     registry.refresh(agentConfigAtom(agentId));
