@@ -37,7 +37,6 @@ const NO_SOURCES: ReadonlyArray<SecretRequestSource> = [];
 const configuredVoice = (config: AsyncResult.AsyncResult<VoiceConfig | null, unknown>) =>
   AsyncResult.isSuccess(config) && config.value?.configured ? config.value : null;
 
-/** The cloud method row for the user's Padcode voice config; opens the provider sheet. */
 export function CloudVoiceChoice({
   open,
   onOpenChange,
@@ -46,7 +45,8 @@ export function CloudVoiceChoice({
   onOpenChange: (open: boolean) => void;
 }) {
   const gt = useGT();
-  const active = configuredVoice(useAtomValue(voiceConfigAtom));
+  const config = useAtomValue(voiceConfigAtom);
+  const active = configuredVoice(config);
   const usable = useAtomValue(padcodeUserIdAtom) !== null;
   return (
     <>
@@ -55,9 +55,11 @@ export function CloudVoiceChoice({
         description={
           active
             ? `${CLOUD_SPEECH_LABELS[active.provider]}${active.provider === "openrouter" ? ` · ${active.model}` : ""}`
-            : usable
-              ? gt`Use your own API key`
-              : gt`Not connected`
+            : !usable
+              ? gt`Not connected`
+              : AsyncResult.isFailure(config)
+                ? gt`Could not load keys · Retry`
+                : gt`Use your own API key`
         }
         selected={active !== null}
         disabled={!usable}
@@ -77,7 +79,6 @@ function ModelPicker({
 }: {
   models: ReadonlyArray<CloudSpeechModel>;
   value: string;
-  /** The grant's model, flagged when the catalog no longer lists it. */
   current: string | undefined;
   disabled: boolean;
   onChange: (model: CloudSpeechModelId) => void;
@@ -432,7 +433,7 @@ function CloudChoices({ onClose }: { onClose: () => void }) {
                   onPress={() =>
                     Dialog.confirm({
                       title: gt`Remove the ${{ provider: label }} key from ${{ environment: PADCODE }}?`,
-                      message: gt`Everyone using it for dictation will lose access.`,
+                      message: gt`Dictation stops on every device until you add a key again.`,
                       confirmText: gt`Remove key`,
                       destructive: true,
                       onConfirm: () => void save(null),
