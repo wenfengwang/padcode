@@ -76,14 +76,13 @@ import {
   isModelSelectionUnavailable,
   resolveSelectableModelSelection,
 } from "../../lib/modelOptions";
-import { paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
 import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
 import {
   draftSessionConfig,
   draftSessionHarness,
 } from "@t3tools/client-runtime/paddock-session-config";
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
-import { discardNewTaskCheckout, prepareNewTaskCheckout } from "../../state/newTaskCheckout";
+import { prepareNewTaskCheckout } from "../../state/newTaskCheckout";
 import { readPaddockClient } from "../../state/paddockClient";
 import {
   paddockAttachmentProblem,
@@ -708,6 +707,15 @@ export function NewTaskDraftScreen(props: {
     const metadata = paddockMessageMetadata(sent.text, sent.context);
     const agents = appAtomRegistry.get(agentDirectoryAtom);
     flow.setSubmitting(true);
+    const attachments = await settlePromise(() => readDraftAttachmentInputs(sent.attachments));
+    if (AsyncResult.isFailure(attachments)) {
+      flow.setSubmitting(false);
+      Dialog.alert(
+        gt`Could not start the thread`,
+        errorDisplayMessage(squashAtomCommandFailure(attachments), m) ?? gt`Try again.`,
+      );
+      return null;
+    }
     const checkout = await prepareNewTaskCheckout(message.environmentId, {
       folder: selectedProject?.workspaceRoot ?? null,
       creation: message.creation ?? null,
@@ -728,21 +736,18 @@ export function NewTaskDraftScreen(props: {
           ...(AsyncResult.isSuccess(agents)
             ? draftSessionHarness(agents.value, message.environmentId)
             : {}),
-          ...checkout.value.session,
+          ...checkout.value,
           config: draftSessionConfig({
             modelSelection: message.modelSelection ?? null,
             runtimeMode: message.runtimeMode ?? null,
           }),
           message: {
             text: paddockMessageText(sent),
-            attachments: await readDraftAttachmentInputs(sent.attachments),
+            attachments: attachments.value,
             metadata,
           },
         }),
     );
-    if (AsyncResult.isFailure(created) && paddockSendRefused(squashAtomCommandFailure(created))) {
-      await discardNewTaskCheckout(message.environmentId, checkout.value);
-    }
     flow.setSubmitting(false);
     if (AsyncResult.isFailure(created)) {
       const error = squashAtomCommandFailure(created);

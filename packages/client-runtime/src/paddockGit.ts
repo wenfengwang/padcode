@@ -748,14 +748,6 @@ export async function removeGitWorktree(
   ]);
 }
 
-export async function discardGitWorktree(
-  exec: GitExec,
-  input: { readonly cwd: string; readonly path: string; readonly branch: string },
-): Promise<void> {
-  await removeGitWorktree(exec, { cwd: input.cwd, path: input.path, force: true });
-  await runGit(exec, "discardWorktree", input.cwd, ["branch", "-D", "--", input.branch]);
-}
-
 export async function initGitRepository(exec: GitExec, cwd: string): Promise<void> {
   await runGit(exec, "init", cwd, ["init", "--quiet"]);
 }
