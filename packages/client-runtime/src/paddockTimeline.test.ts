@@ -1484,6 +1484,37 @@ describe("Paddock facts on the timeline", () => {
     });
   });
 
+  it("shows a running command's live output until its result replaces it", () => {
+    const call: Extract<Item, { kind: "tool_call" }> = {
+      ...ref,
+      id: "sh_1",
+      kind: "tool_call",
+      tool: "shell",
+      rawName: "exec_command",
+      input: { command: "make test" },
+      state: "running",
+      result: null,
+      progress: "ok 1\nok 2\n",
+      spawnedThreadId: null,
+      continuedThreadId: null,
+    };
+    expect(rows([{ kind: "item", item: call }])[0]).toMatchObject({
+      type: "command_execution",
+      status: "running",
+      output: "ok 1\nok 2\n",
+    });
+    const done: Item = {
+      ...call,
+      state: "done",
+      progress: null,
+      result: { messageId: "msg_1", output: "ok 1\nok 2\nok 3\n", isError: false, at },
+    };
+    expect(rows([{ kind: "item", item: done }])[0]).toMatchObject({
+      status: "completed",
+      output: "ok 1\nok 2\nok 3\n",
+    });
+  });
+
   it("opens a subagent's thread, falls back to its call's output, and reads its facts", () => {
     const [call] = recordedTurn!.items.filter(
       (item) => item.kind === "tool_call" && item.tool === "subagent",

@@ -659,6 +659,10 @@
       "types": "./src/paddockChildThreads.ts",
       "default": "./src/paddockChildThreads.ts"
     },
+    "./paddock-background": {
+      "types": "./src/paddockBackground.ts",
+      "default": "./src/paddockBackground.ts"
+    },
     "./agents/directory": {
       "types": "./src/agents/directory.ts",
       "default": "./src/agents/directory.ts"

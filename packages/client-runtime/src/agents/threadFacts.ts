@@ -1,4 +1,4 @@
-import type { Thread } from "@paddockai/client";
+import type { Task, Thread } from "@paddockai/client";
 import {
   MessageId,
   NodeId,
@@ -22,12 +22,14 @@ import type { EnvironmentThreadState } from "../state/threadState.ts";
 
 /**
  * What the open session scope knows of a Paddock thread: its timeline as T3 rows, the child
- * threads its subagent rows name with their kind and models, and its history paging.
+ * threads its subagent rows name with their kind and models, the tasks of all the session's
+ * threads, and its history paging.
  */
 export interface PaddockThreadFacts {
   readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   readonly childThreads: ReadonlyMap<string, Thread>;
   readonly subagents: ReadonlyMap<string, PaddockSubagentFacts>;
+  readonly tasks: ReadonlyArray<Task>;
   readonly loading: boolean;
   readonly hasMore: boolean;
   readonly loadingMore: boolean;
@@ -254,7 +256,9 @@ function sameFacts(left: PaddockThreadFacts, right: PaddockThreadFacts): boolean
         other.model === fact.model &&
         other.requestedModel === fact.requestedModel
       );
-    })
+    }) &&
+    left.tasks.length === right.tasks.length &&
+    left.tasks.every((task, index) => task === right.tasks[index])
   );
 }
 

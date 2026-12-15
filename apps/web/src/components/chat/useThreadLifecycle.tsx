@@ -3,6 +3,7 @@ import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime
 import { m } from "~/i18n/messages";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { stopPaddockBackgroundWork } from "@t3tools/client-runtime/paddock-background";
 import type { Composer } from "@paddockai/react";
 import { sendPaddockText } from "../../state/paddockComposer";
 import type { PaddockThread } from "../../state/paddockThread";
@@ -380,8 +381,10 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       retryAt: null,
     };
     setBackgroundWorkStops((current) => ({ ...current, [request.threadKey]: request }));
-    const stopTask = paddockThread.stop;
-    const stopped = await Promise.all(request.taskIds.map((taskId) => stopTask({ taskId }))).then(
+    const stopped = await stopPaddockBackgroundWork(
+      paddockThread.stop,
+      pendingBackgroundTasks,
+    ).then(
       () => null,
       (error: unknown) => error,
     );

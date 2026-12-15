@@ -97,6 +97,7 @@ describe("threadStreamHaptics", () => {
       visibleTurnItems: items,
       childThreads: new Map(),
       subagents: new Map(),
+      tasks: [],
       loading: false,
       hasMore: false,
       loadingMore: false,

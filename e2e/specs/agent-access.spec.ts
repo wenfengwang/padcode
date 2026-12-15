@@ -246,7 +246,7 @@ test("an agent thread in a git folder offers its branches and a new branch", asy
   expectNoPageErrors(seen);
 });
 
-test("a background shell task of an agent thread can be stopped from its pane", async ({
+test("a background shell task of an agent thread shows its output and stops from its pane", async ({
   page,
   request,
 }) => {
@@ -260,7 +260,8 @@ test("a background shell task of an agent thread can be stopped from its pane", 
     {
       message: {
         text: [
-          "Use your Bash tool with run_in_background set to true to run the command `sleep 300`.",
+          "Use your Bash tool with run_in_background set to true to run the command",
+          "`for i in $(seq 1 600); do echo tick-$i; sleep 1; done`.",
           "Do not wait for it and do not check on it. Then reply with exactly the word BG-STARTED",
           "and nothing else.",
         ].join(" "),
@@ -279,11 +280,13 @@ test("a background shell task of an agent thread can be stopped from its pane", 
   await row.getByRole("button").first().click();
   const pane = page.getByTestId("background-task-pane");
   await expect(pane).toBeVisible({ timeout: 30_000 });
+  await expect(pane.getByText(/tick-\d+/).first()).toBeVisible({ timeout: 120_000 });
   const stop = pane.getByRole("button", { name: "Stop" });
   await expect(stop).toBeVisible({ timeout: 15_000 });
   await shot(page, "20-background-task");
   await stop.click();
   await expect(pane.getByRole("button", { name: "Stop" })).toHaveCount(0, { timeout: 60_000 });
+  await expect(pane.getByText(/Stopped/)).toBeVisible();
   await expect(page.getByText("Could not stop the task")).toHaveCount(0);
   await shot(page, "21-background-stopped");
   expectNoPageErrors(seen);

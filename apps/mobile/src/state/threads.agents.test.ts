@@ -104,6 +104,7 @@ it("lists an open agent thread's subagents of every turn, the running ones first
       ["late", child("late", "running", "0003")],
     ]),
     subagents: new Map(),
+    tasks: [],
     loading: false,
     hasMore: false,
     loadingMore: false,

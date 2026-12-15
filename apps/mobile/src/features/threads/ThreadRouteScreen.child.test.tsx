@@ -11,6 +11,8 @@ const harness = vi.hoisted(() => ({
   thread: undefined as unknown,
   threadError: null as unknown,
   timelineThreadIds: [] as Array<string | undefined>,
+  timelineThreads: new Map<string, unknown>(),
+  timelineTasks: [] as unknown[],
   stop: vi.fn(async (_target?: unknown) => {}),
   binding: null as null | Record<string, unknown>,
   dispatch: vi.fn(),
@@ -71,6 +73,8 @@ vi.mock("../../state/paddockThread", () => ({
     harness.timelineThreadIds.push(threadId);
     return {
       visibleTurnItems: [],
+      threads: harness.timelineThreads,
+      tasks: harness.timelineTasks,
       queue: [],
       sources: null,
       loading: false,
@@ -228,6 +232,8 @@ beforeEach(() => {
     thread: child,
     threadError: null,
     timelineThreadIds: [],
+    timelineThreads: new Map(),
+    timelineTasks: [],
     binding: null,
     watermarks: 0,
     unavailable: 0,
@@ -287,4 +293,35 @@ it("says a gone subagent is not found instead of turning into a new task", () =>
   expect(harness.binding).toBeNull();
   expect(harness.dispatch).not.toHaveBeenCalled();
   expect(harness.unavailable).toBeGreaterThan(0);
+});
+
+it("counts the session's subagents and their tasks as the thread's background work, and stops them", async () => {
+  harness.timelineThreads = new Map([[child.id, child]]);
+  harness.timelineTasks = [
+    {
+      id: "task_sub",
+      threadId: child.id,
+      kind: "shell",
+      command: "sleep 240",
+      description: null,
+      state: "running",
+      startedAt: stamp("2026-12-14T10:02:00.000Z"),
+      endedAt: null,
+      output: null,
+    },
+  ];
+  renderRoute("ses_01m9");
+  const binding = harness.binding!;
+  const thread = binding.selectedThread as { readonly pendingBackgroundTasks: unknown };
+  expect(thread.pendingBackgroundTasks).toEqual([
+    {
+      taskId: child.id,
+      kind: "subagent",
+      description: "BG sleeper",
+      childThreadId: "ses_01m9~a8cb82871a275031c",
+    },
+    { taskId: "task_sub", kind: "command", description: "sleep 240", command: "sleep 240" },
+  ]);
+  await act(async () => (binding.onStopBackgroundWork as () => Promise<void>)());
+  expect(harness.stop.mock.calls).toEqual([[{ threadId: child.id }], [{ taskId: "task_sub" }]]);
 });
