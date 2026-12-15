@@ -49,7 +49,6 @@ import {
   beginFollowUpEdit,
   getFollowUpQueue,
   queuedAttachmentImageSource,
-  queuedEditAttachmentIndex,
   queueFollowUp,
   readQueuedEditAttachments,
   removeFollowUp,
@@ -206,7 +205,13 @@ describe("follow-up queue commands", () => {
   it("reads an edit's kept attachments back by their index", async () => {
     api.fetchQueuedAttachment.mockResolvedValue(new Uint8Array([1, 2, 3]));
     const files = await readQueuedEditAttachments("ses_6", MESSAGE_A, [
-      { type: "image", id: "queued-1", name: "shot.png", mimeType: "image/png", sizeBytes: 3 },
+      {
+        type: "image",
+        id: `${MESSAGE_A}:1`,
+        name: "shot.png",
+        mimeType: "image/png",
+        sizeBytes: 3,
+      },
     ]);
     expect(api.fetchQueuedAttachment).toHaveBeenCalledWith("ses_6", MESSAGE_A, 1);
     expect(files).toEqual([
@@ -222,7 +227,6 @@ describe("queued attachment images", () => {
       cacheKey: `https://api.test/sessions/ses_1/queue/${MESSAGE_A}/attachments/2@2026-12-10T00:00:00.000Z`,
       headers: { authorization: "Bearer padcode-token" },
     });
-    expect(queuedEditAttachmentIndex("queued-2")).toBe(2);
   });
 });
 
@@ -246,7 +250,13 @@ describe("beginFollowUpEdit", () => {
       originalText: "fix it",
       updatedAt: "2026-12-10T00:00:00.000Z",
       existingAttachments: [
-        { type: "image", id: "queued-0", name: "shot.png", mimeType: "image/png", sizeBytes: 3 },
+        {
+          type: "image",
+          id: `${MESSAGE_A}:0`,
+          name: "shot.png",
+          mimeType: "image/png",
+          sizeBytes: 3,
+        },
       ],
     });
     expect(appAtomRegistry.get(runs)).toEqual([

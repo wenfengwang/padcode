@@ -59,8 +59,13 @@ vi.mock("../../padcodeApi", () => ({
 
 import { ComposerQueuedEditAttachments } from "./ComposerQueuedEdit";
 
-const attachment = (id: string, name: string, mimeType: string): ChatAttachment => ({
-  type: mimeType.startsWith("image/") ? "image" : "file",
+const attachment = (
+  id: string,
+  name: string,
+  mimeType: string,
+  type: "image" | "file" = mimeType.startsWith("image/") ? "image" : "file",
+): ChatAttachment => ({
+  type,
   id,
   name,
   mimeType,
@@ -76,7 +81,12 @@ beforeEach(() => {
   rendered.presses = new Map();
 });
 
-function renderChips() {
+function renderChips(
+  attachments: ReadonlyArray<ChatAttachment> = [
+    attachment("msg_1:0", "shot.png", "image/png"),
+    attachment("msg_1:1", "notes.pdf", "application/pdf"),
+  ],
+) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const root = createRoot(document.createElement("div"));
   const render = (updatedAt: string) =>
@@ -86,10 +96,7 @@ function renderChips() {
           sessionId="ses_1"
           messageId="msg_1"
           updatedAt={updatedAt}
-          attachments={[
-            attachment("queued-0", "shot.png", "image/png"),
-            attachment("queued-1", "notes.pdf", "application/pdf"),
-          ]}
+          attachments={attachments}
           disabled={false}
           onRemove={() => {}}
         />,
@@ -125,5 +132,13 @@ it("shows a retrying photo placeholder for an image that fails, and loads a new 
   rendered.images = [];
   chips.render("2026-12-15T11:00:00.000Z");
   expect(rendered.images.at(-1)?.cacheKey).toBe(`${imageUrl}@2026-12-15T11:00:00.000Z`);
+  chips.unmount();
+});
+
+it("shows a queued attachment the chat keeps as a file as a file, whatever its media type", () => {
+  const chips = renderChips([attachment("msg_1:0", "raw.dng", "image/x-adobe-dng", "file")]);
+  chips.render("2026-12-15T10:00:00.000Z");
+  expect(rendered.images).toEqual([]);
+  expect(rendered.symbols).toEqual(["doc", "xmark.circle.fill"]);
   chips.unmount();
 });

@@ -1,8 +1,9 @@
 import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
 import type { InputItem } from "@paddockai/client";
-import type {
-  FollowUpQueue,
-  QueuedFollowUpAttachment,
+import {
+  type FollowUpQueue,
+  queuedAttachmentId,
+  type QueuedFollowUpAttachment,
 } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -12,6 +13,7 @@ import {
   collectAssistantCitations,
 } from "@t3tools/shared/assistantCitations";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
+import { chatAttachmentKind } from "@t3tools/client-runtime/chat-attachment-kind";
 import {
   isAttachmentOnlyBootstrapPrompt,
   replaceComposerContextReferences,
@@ -111,7 +113,7 @@ export function QueuedRunsControl({
   const followUps = props.followUps.messages;
   const images = followUps.flatMap((message) =>
     message.attachments.flatMap((attachment, index) =>
-      attachment.mediaType.startsWith("image/")
+      chatAttachmentKind(attachment.mediaType) === "image"
         ? [{ ...attachment, messageId: message.messageId, index, updatedAt: message.updatedAt }]
         : [],
     ),
@@ -144,11 +146,11 @@ export function QueuedRunsControl({
       attachments: [] as ReadonlyArray<ContractChatAttachment>,
       queuedAttachments: message.attachments,
       thumbnails: message.attachments.flatMap((attachment, attachmentIndex) =>
-        attachment.mediaType.startsWith("image/")
+        chatAttachmentKind(attachment.mediaType) === "image"
           ? [
               {
                 type: "image" as const,
-                id: `${message.messageId}:${attachmentIndex}`,
+                id: queuedAttachmentId(message.messageId, attachmentIndex),
                 name: attachment.name,
                 mimeType: attachment.mediaType,
                 sizeBytes: attachment.size,

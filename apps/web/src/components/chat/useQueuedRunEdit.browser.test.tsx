@@ -44,7 +44,9 @@ const RUN = RunId.make(MESSAGE);
 
 type HookResult = ReturnType<typeof useQueuedRunEdit>;
 
-function queueWith(text: string | null): FollowUpQueue {
+const PNG = { name: "a.png", mediaType: "image/png", size: 3 };
+
+function queueWith(text: string | null, attachments = [PNG]): FollowUpQueue {
   return {
     sessionId: THREAD.threadId,
     revision: text === null ? 9 : 1,
@@ -57,7 +59,7 @@ function queueWith(text: string | null): FollowUpQueue {
               messageId: MESSAGE,
               text,
               metadata: {},
-              attachments: [{ name: "a.png", mediaType: "image/png", size: 3 }],
+              attachments,
               createdAt: "2026-12-10T00:00:00.000Z",
               updatedAt: "2026-12-10T00:00:00.000Z",
               sending: false,
@@ -97,11 +99,11 @@ const content = (prompt: string) => ({
   environmentContexts: [],
 });
 
-async function setup() {
+async function setup(attachments = [PNG]) {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.fetchFollowUpAttachment.mockResolvedValue(new File(["png"], "a.png"));
   useComposerDraftStore.setState({ draftsByThreadKey: {}, draftThreadsByThreadKey: {} });
-  applyFollowUpQueue(queueWith("original"));
+  applyFollowUpQueue(queueWith("original", attachments));
   const hook = { current: null as HookResult | null };
   const screen = await render(
     <AppAtomRegistryProvider>
@@ -117,7 +119,7 @@ async function setup() {
       runId: RUN,
       messageId: MessageId.make(MESSAGE),
       text: "original",
-      attachments: queueWith("original").messages[0]!.attachments,
+      attachments,
       updatedAt: "2026-12-10T00:00:00.000Z",
     }),
   );
@@ -134,6 +136,16 @@ describe("useQueuedRunEdit", () => {
     );
     expect(current().editingAttachments?.map(({ attachment }) => attachment.name)).toEqual([
       "a.png",
+    ]);
+  });
+
+  it("opens a queued raw photo as a file, as the chat shows it once sent", async () => {
+    const { screen, current } = await setup([
+      { name: "raw.dng", mediaType: "image/x-adobe-dng", size: 4 },
+    ]);
+    await using _ = screen;
+    expect(current().editingAttachments?.map(({ attachment }) => attachment.type)).toEqual([
+      "file",
     ]);
   });
 

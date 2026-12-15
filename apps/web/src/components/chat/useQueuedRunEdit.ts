@@ -3,7 +3,10 @@ import { withUniqueAttachmentNames } from "@t3tools/client-runtime/attachment-na
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
-import type { QueuedFollowUpAttachment } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import {
+  queuedAttachmentIndex,
+  queuedChatAttachments,
+} from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { makeQueuedRunEditStore } from "@t3tools/client-runtime/queued-run-edit";
 import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import {
@@ -89,27 +92,6 @@ interface QueuedRunEditContent {
   readonly replyTo?: ResponseContextRecord | null;
 }
 
-const attachmentId = (messageId: string, index: number) => `${messageId}:${index}`;
-
-const attachmentIndex = (attachment: ChatAttachment) =>
-  Number(attachment.id.slice(attachment.id.lastIndexOf(":") + 1));
-
-/** A queued message's stored attachments, as the composer's edit chips show them. */
-const queuedChatAttachments = (
-  messageId: string,
-  attachments: ReadonlyArray<QueuedFollowUpAttachment>,
-): ReadonlyArray<ChatAttachment> =>
-  attachments.map(
-    (attachment, index) =>
-      ({
-        type: attachment.mediaType.startsWith("image/") ? "image" : "file",
-        id: attachmentId(messageId, index),
-        name: attachment.name,
-        mimeType: attachment.mediaType,
-        sizeBytes: attachment.size,
-      }) as ChatAttachment,
-  );
-
 /** Edits preserve the thread draft; attachment removals stay local until save. */
 export function useQueuedRunEdit(input: {
   readonly environmentId: EnvironmentId;
@@ -141,7 +123,7 @@ export function useQueuedRunEdit(input: {
       ? [
           {
             messageId: editing.messageId,
-            index: attachmentIndex(attachment),
+            index: queuedAttachmentIndex(attachment.id),
             name: attachment.name,
             mediaType: attachment.mimeType,
             updatedAt: editing.updatedAt,
@@ -160,7 +142,7 @@ export function useQueuedRunEdit(input: {
               ? (editingImageUrls.get(
                   followUpImageKey(editing.threadId, {
                     messageId: editing.messageId,
-                    index: attachmentIndex(attachment),
+                    index: queuedAttachmentIndex(attachment.id),
                     name: attachment.name,
                     mediaType: attachment.mimeType,
                     updatedAt: editing.updatedAt,
@@ -203,7 +185,10 @@ export function useQueuedRunEdit(input: {
     store.clearComposerContent(target);
     store.clearDraftThread(target);
     store.setPrompt(target, text);
-    const attachments = queuedChatAttachments(request.messageId, request.attachments);
+    const attachments = queuedChatAttachments({
+      messageId: request.messageId,
+      attachments: request.attachments,
+    });
     queuedRunEdits.begin(
       editKey,
       {
@@ -330,7 +315,7 @@ export function useQueuedRunEdit(input: {
       const kept = await Promise.all(
         edit.existingAttachments.map((attachment) =>
           fetchFollowUpAttachment(edit.threadId, edit.messageId, {
-            index: attachmentIndex(attachment),
+            index: queuedAttachmentIndex(attachment.id),
             name: attachment.name,
             mediaType: attachment.mimeType,
           }),

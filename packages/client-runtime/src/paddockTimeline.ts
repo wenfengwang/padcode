@@ -22,7 +22,6 @@ import {
   ChatAttachmentId,
   deletedSandboxWorkspaceMessage,
   GuestMessageId,
-  isProviderSendTurnSupportedImageMimeType,
   MessageId,
   OrchestrationMessageContext,
   NodeId,
@@ -65,6 +64,7 @@ import * as Schema from "effect/Schema";
 
 import type { PendingUserInputDraftAnswer } from "./state/pendingUserInput.ts";
 import type { ThreadPendingUserInput, ThreadUserInputQuestion } from "./state/threadRequests.ts";
+import { chatAttachmentKind } from "./chatAttachmentKind.ts";
 
 /**
  * One entry of a Paddock thread timeline as the React SDK lists it: a turn with its items and
@@ -329,7 +329,7 @@ function attachmentOf(
     (candidate): candidate is ImageContextRecord | FileContextRecord =>
       "attachmentId" in candidate && candidate.attachmentId === ref.id,
   );
-  if (isProviderSendTurnSupportedImageMimeType(attachment.mediaType)) {
+  if (chatAttachmentKind(attachment.mediaType) === "image") {
     const source = record?.kind === "image" ? record.source : undefined;
     return {
       type: "image",

@@ -5,8 +5,9 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { queuedAttachmentImageSource, queuedEditAttachmentIndex } from "../../state/followUpQueue";
-import { QueuedAttachmentImage } from "./queuedAttachmentImages";
+import { queuedAttachmentIndex } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { queuedAttachmentImageSource } from "../../state/followUpQueue";
+import { QueuedAttachmentImage, useQueuedImageLoad } from "./queuedAttachmentImages";
 
 export function ComposerQueuedEditBanner(props: {
   readonly saving: boolean;
@@ -72,18 +73,34 @@ function QueuedEditAttachmentChip(props: {
 }) {
   const gt = useGT();
   const { attachment } = props;
+  const image =
+    attachment.type === "image"
+      ? queuedAttachmentImageSource(
+          props.sessionId,
+          props.messageId,
+          queuedAttachmentIndex(attachment.id),
+          props.updatedAt,
+        )
+      : null;
+  const load = useQueuedImageLoad(image?.cacheKey ?? null);
 
   return (
     <View className="max-w-[180px] flex-row items-center gap-2 rounded-xl border border-border bg-card py-1 pl-1 pr-2">
-      {attachment.mimeType.startsWith("image/") ? (
+      {image !== null && load.failed ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`Retry`}
+          hitSlop={6}
+          onPress={load.retry}
+        >
+          <QueuedAttachmentImage source={image} borderRadius={6} failed onError={load.onError} />
+        </Pressable>
+      ) : image !== null ? (
         <QueuedAttachmentImage
-          source={queuedAttachmentImageSource(
-            props.sessionId,
-            props.messageId,
-            queuedEditAttachmentIndex(attachment.id),
-            props.updatedAt,
-          )}
+          source={image}
           borderRadius={6}
+          failed={false}
+          onError={load.onError}
         />
       ) : (
         <View className="h-6 w-6 items-center justify-center rounded-md bg-subtle">

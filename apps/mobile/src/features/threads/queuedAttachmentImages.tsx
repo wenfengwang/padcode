@@ -1,3 +1,4 @@
+import { chatAttachmentKind } from "@t3tools/client-runtime/chat-attachment-kind";
 import type { QueuedFollowUpAttachment } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { Image } from "expo-image";
 import { useGT } from "gt-react-native";
@@ -14,25 +15,29 @@ import {
 
 const THUMBNAIL_LIMIT = 3;
 
-/** A queued message's image; one that fails to load shows the photo placeholder, which retries. */
+export function useQueuedImageLoad(cacheKey: string | null) {
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  return {
+    failed: cacheKey !== null && failedKey === cacheKey,
+    onError: () => setFailedKey(cacheKey),
+    retry: () => setFailedKey(null),
+  };
+}
+
 export function QueuedAttachmentImage(props: {
   readonly source: QueuedAttachmentImageSource;
   readonly borderRadius: number;
+  readonly failed: boolean;
+  readonly onError: () => void;
 }) {
-  const gt = useGT();
-  const [failedKey, setFailedKey] = useState<string | null>(null);
-  if (failedKey === props.source.cacheKey) {
+  if (props.failed) {
     return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={gt`Retry`}
-        hitSlop={6}
-        onPress={() => setFailedKey(null)}
+      <View
         className="h-6 w-6 items-center justify-center bg-subtle"
         style={{ borderRadius: props.borderRadius }}
       >
         <SymbolView name="photo" size={12} tintColorClassName="accent-icon-subtle" />
-      </Pressable>
+      </View>
     );
   }
   return (
@@ -42,7 +47,7 @@ export function QueuedAttachmentImage(props: {
       contentFit="cover"
       style={{ width: 24, height: 24, borderRadius: props.borderRadius }}
       accessibilityIgnoresInvertColors
-      onError={() => setFailedKey(props.source.cacheKey)}
+      onError={props.onError}
     />
   );
 }
@@ -55,7 +60,7 @@ export function QueueAttachmentThumbnails(props: {
   readonly onPressPreview: (source: FilePreviewSource) => void;
 }) {
   const images = props.attachments.flatMap((attachment, index) =>
-    attachment.mediaType.startsWith("image/")
+    chatAttachmentKind(attachment.mediaType) === "image"
       ? [
           {
             source: queuedAttachmentImageSource(
@@ -109,16 +114,22 @@ function QueueAttachmentThumbnail(props: {
   readonly onPress: () => void;
 }) {
   const gt = useGT();
+  const load = useQueuedImageLoad(props.source.cacheKey);
   return (
     // Its own press target, so tapping an image previews it instead of editing the message.
     <Pressable
-      accessibilityRole="imagebutton"
-      accessibilityLabel={gt`Open ${{ name: props.name }}`}
+      accessibilityRole={load.failed ? "button" : "imagebutton"}
+      accessibilityLabel={load.failed ? gt`Retry` : gt`Open ${{ name: props.name }}`}
       hitSlop={6}
-      onPress={props.onPress}
+      onPress={load.failed ? load.retry : props.onPress}
       className="active:opacity-70"
     >
-      <QueuedAttachmentImage source={props.source} borderRadius={4} />
+      <QueuedAttachmentImage
+        source={props.source}
+        borderRadius={4}
+        failed={load.failed}
+        onError={load.onError}
+      />
     </Pressable>
   );
 }

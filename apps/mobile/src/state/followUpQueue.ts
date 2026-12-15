@@ -3,7 +3,8 @@ import type { AttachmentInput } from "@paddockai/client";
 import {
   createPadcodeFollowUpQueues,
   type FollowUpQueue,
-  type QueuedFollowUp,
+  queuedAttachmentIndex,
+  queuedChatAttachments,
 } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
 import type { QueuedRunStatus } from "@t3tools/client-runtime/queued-run-edit";
@@ -125,23 +126,6 @@ export async function resumeFollowUpQueue(
   return applied(await resumeQueue(sessionId, options));
 }
 
-const QUEUED_ATTACHMENT_ID_PREFIX = "queued-";
-
-/** Where an edit's attachment sits in its queued message. */
-export const queuedEditAttachmentIndex = (attachmentId: string) =>
-  Number(attachmentId.slice(QUEUED_ATTACHMENT_ID_PREFIX.length));
-
-/** A queued message's attachments as an edit shows them; each id names its index on the server. */
-export function queuedEditAttachments(message: QueuedFollowUp): ReadonlyArray<ChatAttachment> {
-  return message.attachments.map((attachment, index) => ({
-    type: attachment.mediaType.startsWith("image/") ? "image" : "file",
-    id: `${QUEUED_ATTACHMENT_ID_PREFIX}${String(index)}`,
-    name: attachment.name,
-    mimeType: attachment.mediaType,
-    sizeBytes: attachment.size,
-  }));
-}
-
 /** The kept attachments of an edit, read back from the server so the save can send them again. */
 export function readQueuedEditAttachments(
   sessionId: string,
@@ -152,19 +136,11 @@ export function readQueuedEditAttachments(
     attachments.map(async (attachment) => ({
       name: attachment.name,
       mediaType: attachment.mimeType,
-      data: await fetchQueuedAttachment(
-        sessionId,
-        messageId,
-        queuedEditAttachmentIndex(attachment.id),
-      ),
+      data: await fetchQueuedAttachment(sessionId, messageId, queuedAttachmentIndex(attachment.id)),
     })),
   );
 }
 
-/**
- * A queued message's image as an image source: its copy on the Padcode API, cached per revision
- * of the message, since saving an edit renumbers the files.
- */
 export function queuedAttachmentImageSource(
   sessionId: string,
   messageId: string,
@@ -209,7 +185,7 @@ export function beginFollowUpEdit(
     messageId: MessageId.make(message.messageId),
     originalText: written.text,
     updatedAt: message.updatedAt,
-    existingAttachments: queuedEditAttachments(message),
+    existingAttachments: queuedChatAttachments(message),
     ...(written.context ? { context: written.context } : {}),
   };
   beginQueuedRunEdit(threadKey, edit, queuedRunsAtom(sessionId));
