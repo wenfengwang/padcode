@@ -62,17 +62,23 @@ const session = (input: SessionInput = {}) =>
 
 const RULES: AutoSettle.AutoSettleRules = { afterDays: 7, onMerge: true, keepPullRequests: false };
 
+const LONG_ON: AutoSettle.AutoSettleClocks = { idleSince: 0, mergeSince: 0 };
+
 const decide = (
   input: SessionInput,
   rules: Partial<AutoSettle.AutoSettleRules> = {},
   pullRequest: AutoSettle.LinkedPullRequest | null = null,
+  clocks: AutoSettle.AutoSettleClocks = LONG_ON,
 ) =>
   AutoSettle.autoSettleAt({
     session: session(input),
     rules: { ...RULES, ...rules },
+    clocks,
     pullRequest,
     nowMs: NOW,
   });
+
+const ms = (days: number) => NOW - days * DAY_MS;
 
 describe("autoSettleAt", () => {
   it("settles a thread idle for the configured days, at its last activity", () => {
@@ -80,6 +86,37 @@ describe("autoSettleAt", () => {
     assert.strictEqual(decide({ summary: { lastActivityAt: ago(6) } }), null);
     assert.strictEqual(decide({}, { afterDays: null }), null);
     assert.strictEqual(decide({}, { afterDays: 11 }), null);
+  });
+
+  it("settles nothing that was merely old when the rules start to apply", () => {
+    const justOn = { idleSince: NOW, mergeSince: NOW };
+    assert.strictEqual(decide({ summary: { lastActivityAt: ago(300) } }, {}, null, justOn), null);
+    assert.strictEqual(decide({}, {}, { state: "merged", closedAt: ago(200) }, justOn), null);
+    assert.strictEqual(decide({}, {}, { state: "closed", closedAt: ago(200) }, justOn), null);
+  });
+
+  it("counts inactivity from no earlier than the inactivity clock, then settles at the activity", () => {
+    const idle = { summary: { lastActivityAt: ago(30) } };
+    assert.strictEqual(decide(idle, {}, null, { idleSince: ms(6), mergeSince: null }), null);
+    assert.strictEqual(decide(idle, {}, null, { idleSince: ms(8), mergeSince: null }), ago(30));
+    assert.strictEqual(decide(idle, {}, null, { idleSince: null, mergeSince: ms(30) }), null);
+  });
+
+  it("settles for a pull request only once its rule's clock started before it finished", () => {
+    const merged = { state: "merged", closedAt: ago(2) } as const;
+    const closed = { state: "closed", closedAt: ago(2) } as const;
+    const recent = { summary: { lastActivityAt: ago(1) } };
+    assert.strictEqual(decide(recent, {}, merged, { idleSince: null, mergeSince: ms(3) }), ago(1));
+    assert.strictEqual(decide(recent, {}, merged, { idleSince: ms(30), mergeSince: ms(1) }), null);
+    assert.strictEqual(
+      decide(recent, { onMerge: false }, merged, { idleSince: ms(30), mergeSince: null }),
+      null,
+    );
+    assert.strictEqual(
+      decide(recent, { onMerge: false }, closed, { idleSince: ms(3), mergeSince: null }),
+      ago(1),
+    );
+    assert.strictEqual(decide(recent, {}, closed, { idleSince: ms(1), mergeSince: ms(1) }), null);
   });
 
   it("leaves threads the user keeps or that are busy", () => {
@@ -210,6 +247,7 @@ interface FakeSession {
   agentId: string;
   metadata: Record<string, unknown>;
   lastActivityAt: string;
+  createdBy: { kind: string; id: string | null };
 }
 
 const readBody = (req: NodeHttp.IncomingMessage) =>
@@ -262,6 +300,25 @@ const makeFakePaddock = Effect.gen(function* () {
               return send(res, 500, { error: { code: "internal", message: "down" } });
             }
             const fake = root === "sessions" && id !== undefined ? sessions.get(id) : undefined;
+            if (fake !== undefined && sub === "events") {
+              return send(res, 200, {
+                data: [
+                  {
+                    type: "session.lifecycle.created",
+                    agentId,
+                    sessionId: fake.id,
+                    threadId: null,
+                    turnId: null,
+                    actor: { ...fake.createdBy, name: null },
+                    cause: null,
+                    occurredAt: fake.lastActivityAt,
+                    recordedAt: fake.lastActivityAt,
+                    data: {},
+                  },
+                ],
+                nextCursor: null,
+              });
+            }
             if (fake !== undefined && method === "GET") return send(res, 200, view(fake));
             if (fake !== undefined && method === "PATCH") {
               const patch = JSON.parse(await readBody(req)) as {
@@ -288,9 +345,13 @@ const makeFakePaddock = Effect.gen(function* () {
       ),
   );
   const url = `http://127.0.0.1:${(server.address() as NodeNet.AddressInfo).port}`;
-  const add = (metadata: Record<string, unknown>, lastActivityAt: string) => {
+  const add = (
+    metadata: Record<string, unknown>,
+    lastActivityAt: string,
+    createdBy: FakeSession["createdBy"],
+  ) => {
     const id = `ses_${NodeCrypto.randomBytes(6).toString("hex")}`;
-    sessions.set(id, { id, agentId, metadata, lastActivityAt });
+    sessions.set(id, { id, agentId, metadata, lastActivityAt, createdBy });
     return id;
   };
   return { url, sessions, failing, add };
@@ -352,6 +413,30 @@ const signUp = (settings: Record<string, unknown>) =>
     return userId;
   });
 
+const rulesOnSince = (userId: string, days: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      UPDATE users SET
+        auto_settle_idle_since = now() - ${days} * interval '1 day',
+        auto_settle_merge_since = now() - ${days} * interval '1 day'
+      WHERE user_id = ${userId}
+    `;
+  });
+
+const clocksOf = (userId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ readonly idle: boolean | null; readonly merge: boolean | null }>`
+      SELECT auto_settle_idle_since > now() - interval '1 minute' AS idle,
+        auto_settle_merge_since > now() - interval '1 minute' AS merge
+      FROM users WHERE user_id = ${userId}
+    `;
+    return row;
+  });
+
+const mine = (userId: string) => ({ kind: "user", id: userId });
+
 describe("AutoSettle", () => {
   it.layer(layerTest, { excludeTestServices: true })((it) => {
     it.effect("settles the user's idle threads and leaves opted-out and un-settled ones", () =>
@@ -359,12 +444,13 @@ describe("AutoSettle", () => {
         const paddock = yield* FakePaddock;
         const autoSettle = yield* AutoSettle.AutoSettle;
         const userId = yield* signUp({ sidebarAutoSettleAfterDays: 1 });
+        yield* rulesOnSince(userId, 3);
         const now = yield* Clock.currentTimeMillis;
         const idleAt = iso(now - 2 * DAY_MS);
-        const idle = paddock.add({ snoozedUntil: idleAt }, idleAt);
-        const optedOut = paddock.add({ autoSettleDisabled: idleAt }, idleAt);
-        const unsettled = paddock.add({ unsettled: iso(now) }, idleAt);
-        const active = paddock.add({}, iso(now));
+        const idle = paddock.add({ snoozedUntil: idleAt }, idleAt, mine(userId));
+        const optedOut = paddock.add({ autoSettleDisabled: idleAt }, idleAt, mine(userId));
+        const unsettled = paddock.add({ unsettled: iso(now) }, idleAt, mine(userId));
+        const active = paddock.add({}, iso(now), mine(userId));
 
         assert.strictEqual(yield* autoSettle.sweepUser(userId), 1);
         assert.deepStrictEqual(paddock.sessions.get(idle)?.metadata, { settled: idleAt });
@@ -383,10 +469,11 @@ describe("AutoSettle", () => {
         const paddock = yield* FakePaddock;
         const autoSettle = yield* AutoSettle.AutoSettle;
         const userId = yield* signUp({ sidebarAutoSettleAfterDays: 1 });
+        yield* rulesOnSince(userId, 3);
         const now = yield* Clock.currentTimeMillis;
         const idleAt = iso(now - 2 * DAY_MS);
-        const broken = paddock.add({}, idleAt);
-        const idle = paddock.add({}, idleAt);
+        const broken = paddock.add({}, idleAt, mine(userId));
+        const idle = paddock.add({}, idleAt, mine(userId));
         paddock.failing.add(broken);
 
         assert.strictEqual(yield* autoSettle.sweepUser(userId), 1);
@@ -405,8 +492,80 @@ describe("AutoSettle", () => {
           sidebarAutoSettleOnMerge: false,
         });
         const now = yield* Clock.currentTimeMillis;
-        const idle = paddock.add({}, iso(now - 30 * DAY_MS));
+        const idle = paddock.add({}, iso(now - 30 * DAY_MS), mine(userId));
         assert.strictEqual(yield* autoSettle.sweepUser(userId), 0);
+        assert.deepStrictEqual(paddock.sessions.get(idle)?.metadata, {});
+        paddock.sessions.delete(idle);
+      }),
+    );
+
+    it.effect("settles only the user's own threads in a shared project", () =>
+      Effect.gen(function* () {
+        const paddock = yield* FakePaddock;
+        const autoSettle = yield* AutoSettle.AutoSettle;
+        const userId = yield* signUp({ sidebarAutoSettleAfterDays: 1 });
+        const otherId = yield* signUp({ sidebarAutoSettleAfterDays: 1 });
+        yield* rulesOnSince(userId, 3);
+        const now = yield* Clock.currentTimeMillis;
+        const idleAt = iso(now - 2 * DAY_MS);
+        const own = paddock.add({}, idleAt, mine(userId));
+        const theirs = paddock.add({}, idleAt, mine(otherId));
+        const byService = paddock.add({}, idleAt, { kind: "service", id: "deployment" });
+
+        assert.strictEqual(yield* autoSettle.sweepUser(userId), 1);
+        assert.deepStrictEqual(paddock.sessions.get(own)?.metadata, { settled: idleAt });
+        assert.deepStrictEqual(paddock.sessions.get(theirs)?.metadata, {});
+        assert.deepStrictEqual(paddock.sessions.get(byService)?.metadata, {});
+        for (const id of [own, theirs, byService]) paddock.sessions.delete(id);
+      }),
+    );
+
+    it.effect("starts each rule's clock at the first sweep, so nothing merely old settles", () =>
+      Effect.gen(function* () {
+        const paddock = yield* FakePaddock;
+        const autoSettle = yield* AutoSettle.AutoSettle;
+        const sql = yield* SqlClient.SqlClient;
+        const userId = yield* signUp({ sidebarAutoSettleAfterDays: 1 });
+        const now = yield* Clock.currentTimeMillis;
+        const oldIdleAt = iso(now - 300 * DAY_MS);
+        const old = paddock.add({}, oldIdleAt, mine(userId));
+
+        assert.strictEqual(yield* autoSettle.sweepUser(userId), 0);
+        assert.deepStrictEqual(yield* clocksOf(userId), { idle: true, merge: true });
+        assert.deepStrictEqual(paddock.sessions.get(old)?.metadata, {});
+
+        yield* sql`
+          UPDATE users SET auto_settle_idle_since = now() - interval '2 days'
+          WHERE user_id = ${userId}
+        `;
+        assert.strictEqual(yield* autoSettle.sweepUser(userId), 1);
+        assert.deepStrictEqual(paddock.sessions.get(old)?.metadata, { settled: oldIdleAt });
+        paddock.sessions.delete(old);
+      }),
+    );
+
+    it.effect("restarts a rule's clock when the user turns it off and on again", () =>
+      Effect.gen(function* () {
+        const paddock = yield* FakePaddock;
+        const autoSettle = yield* AutoSettle.AutoSettle;
+        const sql = yield* SqlClient.SqlClient;
+        const userId = yield* signUp({ sidebarAutoSettleAfterDays: 1 });
+        yield* rulesOnSince(userId, 30);
+        const setRules = (settings: Record<string, unknown>) =>
+          sql`
+            UPDATE user_settings SET settings = ${JSON.stringify(settings)}::jsonb
+            WHERE user_id = ${userId}
+          `;
+
+        yield* setRules({ sidebarAutoSettleAfterDays: null, sidebarAutoSettleOnMerge: false });
+        assert.strictEqual(yield* autoSettle.sweepUser(userId), 0);
+        assert.deepStrictEqual(yield* clocksOf(userId), { idle: null, merge: null });
+
+        const now = yield* Clock.currentTimeMillis;
+        const idle = paddock.add({}, iso(now - 10 * DAY_MS), mine(userId));
+        yield* setRules({ sidebarAutoSettleAfterDays: 1 });
+        assert.strictEqual(yield* autoSettle.sweepUser(userId), 0);
+        assert.deepStrictEqual(yield* clocksOf(userId), { idle: true, merge: true });
         assert.deepStrictEqual(paddock.sessions.get(idle)?.metadata, {});
         paddock.sessions.delete(idle);
       }),

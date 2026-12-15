@@ -30,10 +30,7 @@ import {
   type ServerProviderModel,
 } from "@t3tools/contracts";
 
-import {
-  providerIconDriverKind,
-  resolveProviderInstanceDisplayName,
-} from "@t3tools/client-runtime/state/provider-instance-display";
+import { providerIconDriverKind } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   type CustomModelDefinition,
   readCustomModelEntries,
@@ -888,10 +885,11 @@ export function ProviderInstanceCard({
     : versionAdvisory?.targetVersion
       ? onInstallRecommended
       : onRunUpdate;
-  const reportedName = liveProvider
-    ? resolveProviderInstanceDisplayName(liveProvider)
-    : (driverOption?.label ?? String(instance.driver));
-  const displayName = instance.displayName?.trim() || reportedName;
+  const displayName =
+    instance.displayName?.trim() ||
+    liveProvider?.displayName ||
+    driverOption?.label ||
+    String(instance.driver);
   const accentColor = normalizeProviderAccentColor(instance.accentColor);
   const managedPolicy = useManagedPolicy(environmentId);
   const instanceLocks = managedInstanceLocks(managedPolicy, instance.driver, m);
@@ -1384,7 +1382,7 @@ export function ProviderInstanceCard({
                 className="min-w-0 flex-1 @min-[32rem]/settings-row:w-56"
                 value={instance.displayName ?? ""}
                 onCommit={updateDisplayName}
-                placeholder={reportedName}
+                placeholder={driverOption?.label ?? gt`Instance label`}
                 spellCheck={false}
               />
             </div>
@@ -1478,13 +1476,10 @@ export function ProviderInstanceCard({
         <SettingsSection title={gt`Models`}>
           <div className="px-3 py-3 sm:px-4">
             <p className="mb-3 text-xs text-muted-foreground">
-              <T>Favorites, hidden models and order are saved to your account.</T>
-              {readOnly ? null : (
-                <>
-                  {" "}
-                  <T>Custom models are saved on the selected environment.</T>
-                </>
-              )}
+              <T>
+                Favorites, hidden models and order are saved to your account. Custom models are
+                saved on the selected environment.
+              </T>
             </p>
             <ProviderModelsSection
               canManageCustomModels={!readOnly}
