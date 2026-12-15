@@ -29,7 +29,7 @@ interface Harness {
   listeners: Set<() => void>;
   userActions: number;
   pendingRead: PromiseWithResolvers<void> | null;
-  signedFiles: Array<{ readonly agentId: string; readonly path: string; readonly root?: string }>;
+  signedFiles: Array<{ readonly agentId: string; readonly path: string }>;
   signedMedia: Array<{ readonly url: string; readonly repository?: string }>;
   expiresAt: number;
 }
@@ -487,7 +487,7 @@ describe("signed URLs", () => {
   it("signs an agent file once the sandbox is awake, holding the URL instead of bytes", async () => {
     h.awake = false;
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, page, "rev-1", { root: "/w/app" });
+    const atom = resources.view(agentId, page, "rev-1", {});
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(h.listeners.size).toBe(1));
     expect(h.signedFiles).toEqual([]);
@@ -500,7 +500,7 @@ describe("signed URLs", () => {
       url: "https://api.test/paddock/files/t1/w/app/report/index.html",
       expiresAt: h.expiresAt,
     });
-    expect(h.signedFiles).toEqual([{ agentId, path: "/w/app/report/index.html", root: "/w/app" }]);
+    expect(h.signedFiles).toEqual([{ agentId, path: "/w/app/report/index.html" }]);
     expect(h.reads).toEqual([]);
     expect(h.written).toEqual([]);
 
@@ -511,13 +511,12 @@ describe("signed URLs", () => {
     expect(h.freed).toEqual([]);
   });
 
-  it("keys a signed file by its path, root and revision, apart from its bytes", async () => {
+  it("keys a signed file by its path and revision, apart from its bytes", async () => {
     const { registry, resources } = setup();
     const atoms = [
-      resources.view(agentId, page, "rev-1", { root: "/w/app" }),
-      resources.view(agentId, page, "rev-1", { root: "/w/app" }),
       resources.view(agentId, page, "rev-1", {}),
-      resources.view(agentId, page, "rev-2", { root: "/w/app" }),
+      resources.view(agentId, page, "rev-1", {}),
+      resources.view(agentId, page, "rev-2", {}),
       resources.view(agentId, page, "rev-1"),
     ];
     const unmounts = atoms.map((atom) => registry.mount(atom));
@@ -525,9 +524,8 @@ describe("signed URLs", () => {
       expect(atoms.every((atom) => AsyncResult.isSuccess(registry.get(atom)))).toBe(true),
     );
     expect(h.signedFiles).toEqual([
-      { agentId, path: "/w/app/report/index.html", root: "/w/app" },
       { agentId, path: "/w/app/report/index.html" },
-      { agentId, path: "/w/app/report/index.html", root: "/w/app" },
+      { agentId, path: "/w/app/report/index.html" },
     ]);
     expect(h.reads).toHaveLength(1);
     for (const unmount of unmounts) unmount();
@@ -538,7 +536,7 @@ describe("signed URLs", () => {
     vi.setSystemTime(Date.UTC(2030, 0, 1, 0, 0));
     h.expiresAt = Date.UTC(2030, 0, 1, 1, 0);
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, page, null, { root: "/w/app" });
+    const atom = resources.view(agentId, page, null, {});
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
     expect(h.signedFiles).toHaveLength(1);
@@ -586,8 +584,8 @@ describe("signed URLs", () => {
   it("signs a fresh URL for each open, as the user's action", async () => {
     h.awake = false;
     const { resources } = setup();
-    const first = await resources.open(agentId, page, { signing: { root: "/w/app" } });
-    const second = await resources.open(agentId, page, { signing: { root: "/w/app" } });
+    const first = await resources.open(agentId, page, { signing: {} });
+    const second = await resources.open(agentId, page, { signing: {} });
     expect([first.url, second.url]).toEqual([
       "https://api.test/paddock/files/t1/w/app/report/index.html",
       "https://api.test/paddock/files/t2/w/app/report/index.html",
@@ -600,13 +598,13 @@ describe("signed URLs", () => {
 
   it("signs a held file again when the user evicts it", async () => {
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, page, "rev-1", { root: "/w/app" });
+    const atom = resources.view(agentId, page, "rev-1", {});
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
     await resources.retry(agentId, page, {
       revision: "rev-1",
       evict: true,
-      signing: { root: "/w/app" },
+      signing: {},
     });
     await vi.waitFor(() => expect(h.signedFiles).toHaveLength(2));
     await vi.waitFor(() =>
@@ -620,7 +618,7 @@ describe("signed URLs", () => {
   it("passes the signing through a component's opener", async () => {
     const { resources } = setup();
     const opener = createPaddockResourceOpener(resources);
-    await expect(opener.open(agentId, page, { root: "/w/app" })).resolves.toBe(
+    await expect(opener.open(agentId, page, {})).resolves.toBe(
       "https://api.test/paddock/files/t1/w/app/report/index.html",
     );
     opener.dispose();
@@ -628,7 +626,7 @@ describe("signed URLs", () => {
 
   it("without a signer reads a signed request's bytes, and GitHub media fails", async () => {
     const { registry, resources } = setup({ signer: null });
-    const fileAtom = resources.view(agentId, page, null, { root: "/w/app" });
+    const fileAtom = resources.view(agentId, page, null, {});
     const mediaAtom = resources.view(agentId, media);
     const unmountFile = registry.mount(fileAtom);
     const unmountMedia = registry.mount(mediaAtom);

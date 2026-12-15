@@ -25,9 +25,28 @@ const decodeGrant = Schema.decodeUnknownOption(FileGrant);
 const invalid = (message: string) =>
   new ApiError({ status: 400, code: "invalid_request", message });
 
+const forbidden = new ApiError({
+  status: 403,
+  code: "forbidden",
+  message: "This URL does not read dot-named files",
+});
+
 const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
+
+const isPage = (path: string) => Option.getOrUndefined(Mime.getType(path)) === "text/html";
+
+/** What a URL of `path` reads: an HTML page's folder (never the whole sandbox), else the file. */
+const scopeOf = (path: string) => (isPage(path) && parentOf(path) !== "/" ? parentOf(path) : path);
+
+/** A dot-named file or folder below a page's folder: `.env`, `.git/config`. */
+const hiddenBelow = (root: string, path: string) =>
+  path !== root &&
+  path
+    .slice(root.length + 1)
+    .split("/")
+    .some((segment) => segment.startsWith("."));
 
 /** The token and the sandbox path of `/paddock/files/<token>/<path>`, or undefined. */
 const fileRequest = (url: string) => {
@@ -68,24 +87,21 @@ const routes = Effect.gen(function* () {
 
   /**
    * `POST /paddock/agents/:agentId/files/url`: a signed URL of a file of one of the user's agents,
-   * ending in the file's path. The URL also reads the other files under `root`.
+   * ending in the file's path.
    */
   const mintUrl = Effect.gen(function* () {
     const params = yield* HttpRouter.params;
     const agentId = params.agentId;
     if (!agentId) return yield* notFound;
-    const { path, root = parentOf(path) } = yield* HttpServerRequest.schemaBodyJson(
-      AgentFileUrlRequest,
-      { onExcessProperty: "error" },
-    ).pipe(Effect.mapError(() => invalid("The body must be {path, root?}: absolute paths")));
-    if (path === "/" || !isUnderRoot(root, path)) {
-      return yield* invalid("path must be a file under root");
-    }
+    const { path } = yield* HttpServerRequest.schemaBodyJson(AgentFileUrlRequest, {
+      onExcessProperty: "error",
+    }).pipe(Effect.mapError(() => invalid("The body must be {path}: an absolute path")));
+    if (path === "/") return yield* invalid("path must be a file");
     const user = yield* userPaddock;
     yield* ownedAgent(user, agentId);
     const signed = yield* signer.sign(
       PURPOSE,
-      { u: user.userId, a: agentId, r: root },
+      { u: user.userId, a: agentId, r: scopeOf(path) },
       (token) => `${FILES_PATH}/${token}${encodePath(path)}`,
     );
     return HttpServerResponse.jsonUnsafe(signed, { headers: { "cache-control": "no-store" } });
@@ -101,6 +117,7 @@ const routes = Effect.gen(function* () {
     if (target === undefined) return yield* invalid("The URL does not name a file");
     const grant = yield* signer.open(PURPOSE, decodeGrant, target.token);
     if (!isUnderRoot(grant.r, target.path)) return yield* SignedUrls.expired;
+    if (hiddenBelow(grant.r, target.path)) return yield* forbidden;
     const user = yield* paddockFor(grant.u, null);
     yield* ownedAgent(user, grant.a);
     const files = user.paddock.agent(grant.a).files;

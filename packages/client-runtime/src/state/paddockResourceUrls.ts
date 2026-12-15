@@ -96,13 +96,13 @@ export interface SignedResourceUrl {
 }
 
 /**
- * The Padcode API's signing: a URL of an agent file that also reads the files under `root`, and
- * a URL that fetches GitHub media with the user's GitHub connection.
+ * The Padcode API's signing: a URL of an agent file (an HTML page's also reads its folder), and a
+ * URL that fetches GitHub media with the user's GitHub connection.
  */
 export interface PaddockResourceSigner {
   readonly file: (
     agentId: string,
-    request: { readonly path: string; readonly root?: string },
+    request: { readonly path: string },
   ) => Promise<SignedResourceUrl>;
   readonly gitHubMedia: (request: {
     readonly url: string;
@@ -112,11 +112,9 @@ export interface PaddockResourceSigner {
 
 /**
  * An element that loads an agent file by itself (a page with relative links, media that seeks,
- * long text read as it arrives) asks for a signed URL; `root` widens the folder links reach.
+ * long text read as it arrives) asks for a signed URL; the API decides what else it reads.
  */
-export interface PaddockSigning {
-  readonly root?: string | null;
-}
+export type PaddockSigning = Readonly<Record<string, never>>;
 
 /** A URL its holder must `release`; releasing twice is harmless. */
 export interface PaddockResourceLease {
@@ -180,7 +178,7 @@ type ByteRef =
     };
 
 type SignedRef =
-  | { readonly kind: "signed-file"; readonly path: string; readonly root: string | null }
+  | { readonly kind: "signed-file"; readonly path: string }
   | { readonly kind: "github-media"; readonly url: string; readonly repository: string | null };
 
 type ResourceRef = ByteRef | SignedRef;
@@ -300,7 +298,7 @@ export function createPaddockResourceUrls(options: {
       };
     const path = filePath(environmentId, resource);
     return signing !== undefined && options.signer !== undefined
-      ? { environmentId, ref: { kind: "signed-file", path, root: signing.root ?? null } }
+      ? { environmentId, ref: { kind: "signed-file", path } }
       : { environmentId, ref: { kind: "file", path } };
   };
   const specs = new Map<string, ReadSpec>();
@@ -400,10 +398,7 @@ export function createPaddockResourceUrls(options: {
       return signer.gitHubMedia(
         ref.repository === null ? { url: ref.url } : { url: ref.url, repository: ref.repository },
       );
-    return signer.file(
-      environmentId,
-      ref.root === null ? { path: ref.path } : { path: ref.path, root: ref.root },
-    );
+    return signer.file(environmentId, { path: ref.path });
   };
 
   const loadSigned = async (entry: Entry, ref: SignedRef) => {
