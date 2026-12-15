@@ -43,6 +43,7 @@ import { serverEnvironment } from "../../state/server";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 import { act, fakeTimers, render, stubGlobal } from "../../../test/render";
 import { MessagesTimeline } from "./MessagesTimeline";
+import { openGuestImage } from "../guest/guestMediaOpen";
 import { V2LifecycleRow } from "./V2LifecycleRow";
 import { createWorkspaceFocusController, workspaceAreaProps } from "../../lib/workspaceFocus";
 import { resolveTimelineIsAtEnd } from "./MessagesTimeline.logic";
@@ -1062,6 +1063,47 @@ describe("MessagesTimeline work rows", () => {
 });
 
 describe("MessagesTimeline messages", () => {
+  it("saves an SVG a guest opens instead of rendering it at the app's origin", async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>parent.owned = 1</script></svg>';
+    const src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const saved: Array<{ readonly name: string; readonly href: string }> = [];
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push({ name: this.download, href: this.href });
+    });
+    onTestFinished(() => {
+      opened.mockRestore();
+      anchorClick.mockRestore();
+      URL.revokeObjectURL(src);
+    });
+    await using screen = await renderTimeline(
+      [
+        message("", {
+          attachments: [
+            {
+              type: "image",
+              id: "cat",
+              name: "cat.svg",
+              mimeType: "image/svg+xml",
+              sizeBytes: svg.length,
+              previewUrl: src,
+            },
+          ],
+        }),
+      ],
+      { onImageExpand: openGuestImage },
+    );
+    await click(screen.button("Preview cat.svg"));
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(opened).not.toHaveBeenCalled();
+    expect(saved[0]!.name).toBe("cat.svg");
+    const download = await (await fetch(saved[0]!.href)).blob();
+    expect(download.type).toBe("application/octet-stream");
+    expect(await download.text()).toBe(svg);
+  });
+
   it("shows the empty-response fallback when a whitespace-only reply finishes streaming", async () => {
     const props = baseProps();
     const timeline = (streaming: boolean) => (
