@@ -7,7 +7,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
+  isAgent: true,
   canReadFiles: true,
+  asleep: false,
+  agentRead: "found" as "found" | "waiting" | "failed",
   agentReads: [] as unknown[],
   t3Reads: [] as unknown[],
 }));
@@ -59,10 +62,12 @@ vi.mock("./components/SettingsSection", () => ({
 }));
 vi.mock("../../state/agents", async () => {
   const { Atom } = await import("effect/reactivity");
-  return { isAgentAtom: () => Atom.make(true) };
+  return { isAgentAtom: () => Atom.make(mocks.isAgent) };
 });
+vi.mock("../../state/sandboxActivity", () => ({ useSandboxAsleep: () => mocks.asleep }));
 vi.mock("../../state/agentFiles", async () => {
   const { AsyncResult, Atom } = await import("effect/reactivity");
+  const Cause = await import("effect/Cause");
   const folders: WorkspaceListFoldersResult = {
     folders: [
       { name: "api", path: "/home/user/workspace/api", state: "git", discovered: true },
@@ -70,10 +75,16 @@ vi.mock("../../state/agentFiles", async () => {
     ],
   };
   return {
-    useAgentAccess: () => ({ canReadFiles: mocks.canReadFiles }),
+    useAgentAccess: () => ({ canReadFiles: mocks.canReadFiles, isPending: false }),
     listAgentRepositories: (target: unknown) => {
       mocks.agentReads.push(target);
-      return Atom.make(AsyncResult.success(folders));
+      return Atom.make(
+        mocks.agentRead === "found"
+          ? AsyncResult.success(folders)
+          : mocks.agentRead === "waiting"
+            ? AsyncResult.initial(true)
+            : AsyncResult.failure(Cause.fail(new Error("find exited with 2"))),
+      );
     },
   };
 });
@@ -97,6 +108,7 @@ vi.mock("../../state/session", () => ({ useEnvironmentScope: () => true }));
 vi.mock("../../state/projects", () => ({ projectEnvironment: { update: "update" } }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
 
+import { SANDBOX_OFFLINE_LABEL } from "@t3tools/client-runtime/state/paddock-sandbox";
 import { ProjectRepositoriesSection } from "./ProjectRepositoriesSection";
 
 const AGENT = EnvironmentId.make("agt_repositories");
@@ -116,7 +128,10 @@ let container: HTMLDivElement;
 beforeEach(() => {
   container = document.createElement("div");
   root = createRoot(container);
+  mocks.isAgent = true;
   mocks.canReadFiles = true;
+  mocks.asleep = false;
+  mocks.agentRead = "found";
   mocks.agentReads.length = 0;
   mocks.t3Reads.length = 0;
 });
@@ -147,11 +162,41 @@ it("lists the repositories found in an agent workspace's folder, with nothing to
   expect(container.querySelectorAll("button")).toHaveLength(0);
 });
 
-it("reads nothing without the agent's file access", async () => {
+const footer = () => container.querySelector("section p")?.textContent ?? null;
+
+it("says when the agent's files cannot be read", async () => {
   mocks.canReadFiles = false;
   await renderSection();
 
   expect(rows()).toEqual([]);
+  expect(footer()).toBe("You cannot read files on this agent.");
   expect(mocks.agentReads).toEqual([]);
   expect(mocks.t3Reads).toEqual([]);
+});
+
+it("says the sandbox is offline while it sleeps, not that the workspace has no repositories", async () => {
+  mocks.agentRead = "waiting";
+  mocks.asleep = true;
+  await renderSection();
+
+  expect(rows()).toEqual([]);
+  expect(footer()).toBe(SANDBOX_OFFLINE_LABEL);
+});
+
+it("shows why the repositories could not be read", async () => {
+  mocks.agentRead = "failed";
+  await renderSection();
+
+  expect(footer()).toBe("find exited with 2");
+});
+
+it("keeps reading a T3 workspace's tracked folders and its workspace file", async () => {
+  mocks.isAgent = false;
+  await renderSection();
+
+  expect(mocks.agentReads).toEqual([]);
+  expect(mocks.t3Reads).toEqual([
+    { environmentId: AGENT, input: { projectId: FOLDER } },
+    { environmentId: AGENT, input: { workspaceRoot: FOLDER } },
+  ]);
 });

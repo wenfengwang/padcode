@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { SANDBOX_OFFLINE_LABEL } from "@t3tools/client-runtime/state/paddock-sandbox";
 import {
   appendTrackedFolders,
   suggestedTrackedFolders,
@@ -28,6 +29,7 @@ import { isAgentAtom } from "../../state/agents";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { projectEnvironment } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
+import { useSandboxAsleep } from "../../state/sandboxActivity";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
@@ -55,6 +57,7 @@ export function ProjectRepositoriesSection(props: {
     useEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope) && !isAgent;
   const canReadT3Files = useEnvironmentScope(member.environmentId, AuthFilesystemReadScope);
   const agentAccess = useAgentAccess(isAgent ? member.environmentId : null);
+  const asleep = useSandboxAsleep(isAgent ? member.environmentId : null);
   const canReadFiles = isAgent ? agentAccess.canReadFiles : canReadT3Files;
   const target = { environmentId: member.environmentId, input: { projectId: member.id } };
   // Read from disk: the project's own copy of the list can be a moment behind a clone.
@@ -132,6 +135,24 @@ export function ProjectRepositoriesSection(props: {
     }
     void save({ track: folder });
   };
+
+  // An agent workspace has no tracked list to fall back on, so until its repositories are read it says why.
+  const agentStatus =
+    !isAgent || listQuery.data !== null
+      ? null
+      : !canReadFiles
+        ? agentAccess.isPending
+          ? gt`Loading repositories…`
+          : gt`You cannot read files on this agent.`
+        : (listQuery.error ?? (asleep ? SANDBOX_OFFLINE_LABEL : gt`Loading repositories…`));
+
+  if (agentStatus !== null) {
+    return (
+      <SettingsSection title={props.title} footer={agentStatus}>
+        {null}
+      </SettingsSection>
+    );
+  }
 
   if (folders.length === 0 && suggested.length === 0) {
     return (

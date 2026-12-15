@@ -1,34 +1,40 @@
 import type { ExecRequest } from "@paddockai/client";
 import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
+import { SANDBOX_OFFLINE_LABEL } from "@t3tools/client-runtime/state/paddock-sandbox";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
 import { render } from "../../../test/render";
 
-const paddock = vi.hoisted(() => ({
-  agent: {
-    id: "agt_repositories",
+const paddock = vi.hoisted(() => {
+  const agent = (id: string) => ({
+    id,
     projectId: "prj_repositories",
     template: null,
     templateStatus: null,
-    metadata: { name: "Repositories agent" },
+    metadata: { name: id },
     sandboxProvider: "local",
     sandboxOptions: {},
     createdAt: "2026-12-09T09:00:00.000Z",
-  },
-  grants: ["sessions:manage", "files:read"],
-  execs: [] as ExecRequest[],
-}));
+  });
+  return {
+    agents: [agent("agt_repositories"), agent("agt_repositories_asleep")],
+    grants: ["sessions:manage", "files:read"],
+    execs: [] as { agentId: string; request: ExecRequest }[],
+  };
+});
 
 vi.mock(import("~/padcodeApi"), async (original) => ({
   ...(await original()),
-  fetchAgents: async () => [{ ...paddock.agent, grants: paddock.grants } as unknown as ListedAgent],
+  fetchAgents: async () =>
+    paddock.agents.map((agent) => ({ ...agent, grants: paddock.grants }) as unknown as ListedAgent),
   fetchPaddockToken: async () =>
     ({ token: "token", expiresAt: "2099-01-01T00:00:00.000Z", grants: paddock.grants }) as never,
-  execInAgent: async (_agentId: string, request: ExecRequest) => {
-    paddock.execs.push(request);
+  execInAgent: async (agentId: string, request: ExecRequest) => {
+    paddock.execs.push({ agentId, request });
     return { exitCode: 0, stdout: "./web/.git\n./api/.git\n", stderr: "" } as never;
   },
 }));
@@ -39,51 +45,69 @@ import { fetchAgentToken } from "~/state/agents";
 import { sandboxActivity } from "~/state/sandboxActivity";
 import { ProjectRepositoriesSettings } from "./ProjectRepositoriesSettings";
 
-const AGENT = EnvironmentId.make(paddock.agent.id);
+const AWAKE = EnvironmentId.make("agt_repositories");
+const ASLEEP = EnvironmentId.make("agt_repositories_asleep");
 const FOLDER = "/home/user/workspace";
-const member = {
-  environmentId: AGENT,
-  id: ProjectId.make(FOLDER),
-  title: "workspace",
-  workspaceRoot: FOLDER,
-  repositoryIdentity: null,
-  defaultModelSelection: null,
-  scripts: [],
-  createdAt: "2026-12-09T09:00:00.000Z",
-  updatedAt: "2026-12-09T09:00:00.000Z",
-  physicalProjectKey: `${AGENT}:${FOLDER}`,
-  environmentLabel: "Repositories agent",
-} as unknown as SidebarProjectGroupMember;
+const member = (environmentId: EnvironmentId) =>
+  ({
+    environmentId,
+    id: ProjectId.make(FOLDER),
+    title: "workspace",
+    workspaceRoot: FOLDER,
+    repositoryIdentity: null,
+    defaultModelSelection: null,
+    scripts: [],
+    createdAt: "2026-12-09T09:00:00.000Z",
+    updatedAt: "2026-12-09T09:00:00.000Z",
+    physicalProjectKey: `${environmentId}:${FOLDER}`,
+    environmentLabel: environmentId,
+  }) as unknown as SidebarProjectGroupMember;
 
-async function renderRepositories() {
+async function renderRepositories(environmentId: EnvironmentId) {
   paddock.execs.length = 0;
-  await fetchAgentToken({ agentIds: [paddock.agent.id] } as never);
-  sandboxActivity.userAction(AGENT);
+  await fetchAgentToken({ agentIds: [environmentId] } as never);
   return render(
     <AppAtomRegistryProvider>
-      <ProjectRepositoriesSettings members={[member]} />
+      <ProjectRepositoriesSettings members={[member(environmentId)]} />
     </AppAtomRegistryProvider>,
   );
 }
 
 describe("repositories of an agent workspace", () => {
   it("lists the repositories found in the workspace folder, with nothing to add or remove", async () => {
-    await using screen = await renderRepositories();
+    sandboxActivity.userAction(AWAKE);
+    await using screen = await renderRepositories(AWAKE);
 
     await expect.element(screen.getByRole("heading", { name: "api Git repository" })).toBeVisible();
     await expect.element(screen.getByRole("heading", { name: "web Git repository" })).toBeVisible();
-    expect(paddock.execs).toEqual([expect.objectContaining({ cwd: FOLDER })]);
-    await expect.element(screen.getByRole("button", { name: "Add folder" })).toBeDisabled();
+    expect(paddock.execs).toEqual([
+      { agentId: AWAKE, request: expect.objectContaining({ cwd: FOLDER }) },
+    ]);
+    const add = screen.getByRole("button", { name: "Add folder" });
+    await expect.element(add).toBeDisabled();
     expect(screen.getByRole("button", { name: /^Remove / }).elements()).toEqual([]);
+    await userEvent.hover(page.elementLocator(add.element().parentElement!));
+    await expect
+      .element(screen.getByText("Agent workspaces find their repositories by themselves."))
+      .toBeInTheDocument();
   });
 
-  it("reads nothing without the agent's file access", async () => {
+  it("says the sandbox is offline instead of reading, or saying it has no repositories", async () => {
+    sandboxActivity.sawAsleep(ASLEEP);
+    await using screen = await renderRepositories(ASLEEP);
+
+    await expect.element(screen.getByRole("status")).toHaveTextContent(SANDBOX_OFFLINE_LABEL);
+    expect(paddock.execs).toEqual([]);
+    expect(screen.getByText(/as soon as they are there/).elements()).toEqual([]);
+  });
+
+  it("says when the agent's files cannot be read", async () => {
     paddock.grants = ["sessions:manage"];
     try {
-      await using screen = await renderRepositories();
+      await using screen = await renderRepositories(AWAKE);
       await expect
-        .element(screen.getByText(/Repositories inside this folder are part of the workspace/))
-        .toBeVisible();
+        .element(screen.getByRole("status"))
+        .toHaveTextContent("You cannot read files on this agent.");
       expect(paddock.execs).toEqual([]);
     } finally {
       paddock.grants = ["sessions:manage", "files:read"];
