@@ -22,7 +22,7 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import { commandForProjectScript, primaryProjectScript } from "~/projectScripts";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { serverEnvironment } from "~/state/server";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import { readWorkspaceActionsAccess, useWorkspaceActionsAccess } from "~/state/workspaceScripts";
 import {
   EMPTY_PROJECT_SCRIPT_INPUT,
   editorRequestForScript,
@@ -105,7 +105,7 @@ export default function ProjectScriptsControl({
   const gt = useGT();
   const messages = useMessages();
   const isPanel = displayMode === "panel";
-  const canEditScripts = useEnvironmentScope(environmentId, editScope);
+  const canEditScripts = useWorkspaceActionsAccess(environmentId, editScope).canEditActions;
   const ActionGroup = isPanel ? "div" : Group;
   const panelAnchorRef = React.useRef<HTMLDivElement | null>(null);
   const keybindings =
@@ -165,7 +165,9 @@ export default function ProjectScriptsControl({
       waitForSetup: fileScript.runOnWorktreeCreate === true && fileScript.async === false,
       runOnSettle: fileScript.runOnSettle ?? false,
       stopOnSettle: fileScript.stopOnSettle ?? false,
-      ...(readEnvironmentScope(environmentId, AuthSettingsWriteScope) ? { keybinding: null } : {}),
+      ...(readWorkspaceActionsAccess(environmentId, editScope).canChangeKeybinding
+        ? { keybinding: null }
+        : {}),
       previewUrl: fileScript.previewUrl ?? null,
       autoOpenPreview: fileScript.previewUrl ? (fileScript.autoOpenPreview ?? false) : false,
     };

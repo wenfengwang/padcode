@@ -19,6 +19,7 @@ import { clearProjectSettingsOverrides } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
+import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 
 import {
@@ -26,14 +27,16 @@ import {
   keybindingValueForCommand,
 } from "../../lib/projectScriptKeybindings";
 import {
-  buildProjectScript,
   commandForProjectScript,
   nextProjectScriptId,
-  releaseClaimedRoles,
+  nextWorkspaceScripts,
+  type WorkspaceScriptChange,
 } from "../../projectScripts";
+import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { useProjects } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useAgentWorkspaceScripts } from "../../state/workspaceScripts";
 import type { NewProjectScriptInput } from "../projectScriptEditor";
 import { m } from "../../i18n/messages";
 import { toastManager } from "../ui/toast";
@@ -53,15 +56,20 @@ function reportScriptFailure(result: AtomCommandResult<unknown, unknown>) {
   return mapAtomCommandResult(result, () => undefined);
 }
 
-export function useProjectScriptSettings(
-  targets: readonly {
-    environmentId: EnvironmentId;
-    settings: ServerSettings;
-    keybindings: ResolvedKeybindingsConfig;
-    project?: { id: ProjectId; scripts: readonly ProjectScript[] };
-  }[],
-) {
+interface ProjectScriptTarget {
+  environmentId: EnvironmentId;
+  settings: ServerSettings;
+  keybindings: ResolvedKeybindingsConfig;
+  project?: { id: ProjectId; scripts: readonly ProjectScript[] };
+}
+
+/** An agent workspace keeps its actions in its workspace record and their shortcuts in the user's keybindings. */
+export function useProjectScriptSettings(targets: readonly ProjectScriptTarget[]) {
   const projects = useProjects();
+  const agentIds = useAtomValue(agentEnvironmentIdsAtom);
+  const writeAgentScripts = useAgentWorkspaceScripts();
+  const agentWorkspace = ({ environmentId, project }: ProjectScriptTarget) =>
+    project && agentIds.has(environmentId) ? { environmentId, projectId: project.id } : null;
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, "project actions update");
@@ -80,6 +88,34 @@ export function useProjectScriptSettings(
     keybinding?: string | null,
     onSettingsSaved?: () => void,
   ): Promise<AtomCommandResult<void, unknown>> {
+    return save(() => writeTargets(targets, transform, scriptId, keybinding, onSettingsSaved));
+  }
+
+  async function apply(
+    change: WorkspaceScriptChange,
+    onSettingsSaved?: () => void,
+  ): Promise<AtomCommandResult<void, unknown>> {
+    return save(async () => {
+      for (const target of targets) {
+        const workspace = agentWorkspace(target);
+        const result = workspace
+          ? reportScriptFailure(await writeAgentScripts(workspace, change, onSettingsSaved))
+          : await writeTargets(
+              [target],
+              (current) => nextWorkspaceScripts(current, change) ?? current,
+              change.scriptId,
+              change.type === "delete" ? null : change.input.keybinding,
+              onSettingsSaved,
+            );
+        if (result._tag === "Failure") return result;
+      }
+      return AsyncResult.success(undefined);
+    });
+  }
+
+  async function save(
+    write: () => Promise<AtomCommandResult<void, unknown>>,
+  ): Promise<AtomCommandResult<void, unknown>> {
     if (savingRef.current || targets.length === 0) {
       const message = m(msg("No available machine, or another action change is saving."));
       toastManager.add({
@@ -91,7 +127,9 @@ export function useProjectScriptSettings(
     }
     if (
       targets.some(
-        ({ environmentId }) => !readEnvironmentScope(environmentId, AuthSettingsWriteScope),
+        (target) =>
+          agentWorkspace(target) === null &&
+          !readEnvironmentScope(target.environmentId, AuthSettingsWriteScope),
       )
     ) {
       return reportScriptFailure(
@@ -107,19 +145,20 @@ export function useProjectScriptSettings(
     }
     savingRef.current = true;
     setSaving(true);
-    return writeTargets(transform, scriptId, keybinding, onSettingsSaved).finally(() => {
+    return write().finally(() => {
       savingRef.current = false;
       setSaving(false);
     });
   }
 
   async function writeTargets(
+    writes: readonly ProjectScriptTarget[],
     transform: (current: readonly ProjectScript[]) => readonly ProjectScript[] | null,
     scriptId: string | undefined,
     keybinding: string | null | undefined,
     onSettingsSaved: (() => void) | undefined,
   ): Promise<AtomCommandResult<void, unknown>> {
-    for (const { environmentId, settings, keybindings, project } of targets) {
+    for (const { environmentId, settings, keybindings, project } of writes) {
       const current = project
         ? resolveProjectScripts(settings, project)
         : settings.defaultProjectScripts;
@@ -211,7 +250,6 @@ export function useProjectScriptSettings(
       ),
     ];
     const id = scriptId ?? nextProjectScriptId(input.name, existingIds);
-    const next = buildProjectScript(id, input);
     const creating = scriptId === null || retryingCreation;
     // Another window may have deleted the action since the editor opened.
     const missing =
@@ -229,21 +267,14 @@ export function useProjectScriptSettings(
         ),
       );
     }
-    return persist(
-      (current) => {
-        const updated = current.map((script) =>
-          script.id === id ? next : releaseClaimedRoles(script, input),
-        );
-        // A retried creation may have reached only some targets before failing.
-        return creating && !current.some((script) => script.id === id)
-          ? [...updated, next]
-          : updated;
-      },
-      id,
-      input.keybinding,
+    // A retried creation may have reached only some targets before failing.
+    return apply(
+      { type: "save", scriptId: id, input, creating },
       creating ? () => onActionCreated?.(id) : undefined,
     );
   }
 
-  return { saving, persist, submit };
+  const remove = (scriptId: string) => apply({ type: "delete", scriptId });
+
+  return { saving, persist, submit, remove };
 }

@@ -1094,6 +1094,7 @@ export function createServerEnvironmentAtoms<R, E>(
         return previous !== null &&
           previous.environment === agentConfig.environment &&
           previous.settings === agentConfig.settings &&
+          previous.keybindings === agentConfig.keybindings &&
           previous.providers === providers
           ? previous
           : { ...agentConfig, providers };

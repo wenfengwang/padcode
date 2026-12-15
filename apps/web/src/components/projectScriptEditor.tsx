@@ -29,7 +29,7 @@ import {
 } from "~/lib/projectScriptKeybindings";
 import { keybindingFromKeyboardEvent } from "~/components/settings/KeybindingsSettings.logic";
 import { commandForProjectScript, nextProjectScriptId } from "~/projectScripts";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import { readWorkspaceActionsAccess, useWorkspaceActionsAccess } from "~/state/workspaceScripts";
 import { useComposerMenuState } from "./chat/useComposerMenuState";
 import {
   AlertDialog,
@@ -167,7 +167,7 @@ export function ProjectScriptEditorDialog({
   onClose: () => void;
 }) {
   const gt = useGT();
-  const canEditActions = useEnvironmentScope(environmentId, editScope);
+  const { canEditActions } = useWorkspaceActionsAccess(environmentId, editScope);
   // Scope errors by request so late saves cannot overwrite a newer request's error.
   const [errorState, setErrorState] = useState<{
     readonly request: ProjectScriptEditorRequest;
@@ -247,7 +247,7 @@ export function ProjectScriptEditorDialog({
               disabled={!canEditActions}
               onClick={() => {
                 if (!request?.scriptId) return;
-                if (!readEnvironmentScope(environmentId, editScope)) {
+                if (!readWorkspaceActionsAccess(environmentId, editScope).canEditActions) {
                   setValidationError(gt`This connection cannot change workspace actions.`);
                   return;
                 }
@@ -288,8 +288,10 @@ function ProjectScriptEditorForm({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const canEditActions = useEnvironmentScope(environmentId, editScope);
-  const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const { canEditActions, canChangeKeybinding: canWriteSettings } = useWorkspaceActionsAccess(
+    environmentId,
+    editScope,
+  );
   const formId = React.useId();
   const [name, setName] = useState(request.initial.name);
   const [command, setCommand] = useState(request.initial.command);
@@ -327,8 +329,8 @@ function ProjectScriptEditorForm({
   };
 
   const captureKeybinding = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (!readEnvironmentScope(environmentId, editScope)) return;
-    if (!readEnvironmentScope(environmentId, AuthSettingsWriteScope)) return;
+    const access = readWorkspaceActionsAccess(environmentId, editScope);
+    if (!access.canEditActions || !access.canChangeKeybinding) return;
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Tab") return;
     const hasModifier = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey;
@@ -348,13 +350,14 @@ function ProjectScriptEditorForm({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (pendingSubmissionRef.current !== null) return;
-    if (!readEnvironmentScope(environmentId, editScope)) {
+    const access = readWorkspaceActionsAccess(environmentId, editScope);
+    if (!access.canEditActions) {
       setValidationError(gt`This connection cannot change workspace actions.`);
       return;
     }
     const changesKeybinding =
       (keybinding.trim() || null) !== (request.initial.keybinding?.trim() || null);
-    const canChangeKeybinding = readEnvironmentScope(environmentId, AuthSettingsWriteScope);
+    const canChangeKeybinding = access.canChangeKeybinding;
     if (changesKeybinding && !canChangeKeybinding) {
       setValidationError(gt`This connection cannot change keyboard shortcuts.`);
       return;

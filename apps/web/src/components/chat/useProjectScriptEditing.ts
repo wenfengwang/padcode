@@ -19,6 +19,7 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import * as Cause from "effect/Cause";
+import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { useRef } from "react";
 import { useStableCallback } from "../../hooks/useStableCallback";
@@ -35,14 +36,19 @@ import {
   releaseClaimedRoles,
 } from "../../projectScripts";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { isAgentAtom } from "../../state/agents";
 import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useProjects } from "../../state/entities";
+import { agentScriptIds, useAgentWorkspaceScripts } from "../../state/workspaceScripts";
 import { type NewProjectScriptInput } from "../ProjectScriptsControl";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
-/** Write script settings before reconciling shortcuts in environment keybindings. */
+/**
+ * Write script settings before reconciling shortcuts in environment keybindings. An agent
+ * workspace keeps its actions in its workspace record and their shortcuts in the user's keybindings.
+ */
 export function useProjectScriptEditing(input: {
   readonly environmentId: EnvironmentId;
   readonly project: EnvironmentProject | null;
@@ -50,6 +56,8 @@ export function useProjectScriptEditing(input: {
 }) {
   const { environmentId, project } = input;
   const allProjects = useProjects();
+  const isAgent = useAtomValue(isAgentAtom(environmentId));
+  const writeAgentScripts = useAgentWorkspaceScripts();
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const acknowledged = useRef<{
     environmentId: EnvironmentId;
@@ -229,6 +237,14 @@ export function useProjectScriptEditing(input: {
     if (!project) {
       return AsyncResult.success(undefined);
     }
+    if (isAgent) {
+      const scriptId = nextProjectScriptId(input.name, agentScriptIds());
+      return writeAgentScripts(
+        { environmentId, projectId: project.id },
+        { type: "save", scriptId, input, creating: true },
+        () => onActionCreated?.(scriptId),
+      );
+    }
     const settings = latestSettings();
     const scripts = resolveProjectScripts(settings, project);
     const nextId = nextProjectScriptId(input.name, [
@@ -263,6 +279,12 @@ export function useProjectScriptEditing(input: {
   ): Promise<AtomCommandResult<void, unknown>> => {
     if (!project) {
       return AsyncResult.success(undefined);
+    }
+    if (isAgent) {
+      return writeAgentScripts(
+        { environmentId, projectId: project.id },
+        { type: "save", scriptId, input, creating: retryingCreation },
+      );
     }
     const settings = latestSettings();
     const scripts = resolveProjectScripts(settings, project);
@@ -300,15 +322,20 @@ export function useProjectScriptEditing(input: {
 
     const deletedName = scripts.find((s) => s.id === scriptId)?.name;
 
-    const result = await persistProjectScripts({
-      settings,
-      projectId: project.id,
-      projectCwd: project.workspaceRoot,
-      previousScripts: scripts,
-      nextScripts,
-      keybinding: null,
-      keybindingCommand: commandForProjectScript(scriptId),
-    });
+    const result = isAgent
+      ? await writeAgentScripts(
+          { environmentId, projectId: project.id },
+          { type: "delete", scriptId },
+        )
+      : await persistProjectScripts({
+          settings,
+          projectId: project.id,
+          projectCwd: project.workspaceRoot,
+          previousScripts: scripts,
+          nextScripts,
+          keybinding: null,
+          keybindingCommand: commandForProjectScript(scriptId),
+        });
     if (result._tag === "Success") {
       toastManager.add({
         type: "success",
