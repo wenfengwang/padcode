@@ -10129,6 +10129,7 @@
   "7a107d22578ec4fd": ["Referens för ", ["label"], " i ", ["source"]],
   "22aa380db6f12f31": "Spara säkert",
   "11635de46626cc0f": "Avböj",
+  "41b758e9d36127cc": ["Begärd: ", ["model"]],
   "82da957e7e4f0b27": "Kunde inte stoppa arbetsflödet",
   "00dc6c25d399e444": "Kunde inte stoppa agenten",
   "6de8e51516a62beb": ["Stoppar arbetsflödet ", ["label"]],

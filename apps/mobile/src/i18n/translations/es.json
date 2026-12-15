@@ -10213,6 +10213,7 @@
   "7a107d22578ec4fd": ["Referencia de ", ["label"], " en ", ["source"]],
   "22aa380db6f12f31": "Guardar de forma segura",
   "11635de46626cc0f": "Rechazar",
+  "41b758e9d36127cc": ["Solicitado: ", ["model"]],
   "82da957e7e4f0b27": "No se pudo detener el flujo de trabajo",
   "00dc6c25d399e444": "No se pudo detener el agente",
   "6de8e51516a62beb": ["Deteniendo el flujo de trabajo ", ["label"]],

@@ -10,11 +10,9 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import {
   deriveWorkflowGroups,
   projectedSubagentsToRuntime,
-  promptTitle,
   type RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { Thread } from "@paddockai/client";
-import { paddockThreadStatus, stampTime } from "@t3tools/client-runtime/paddock-timeline";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import { deriveProviderSubagentStatus } from "@t3tools/client-runtime/state/thread-execution";
 import {
@@ -67,7 +65,12 @@ import type { MessageResolver } from "~/i18n/messages";
 
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
 import { usePaddockChildThreads } from "../../state/paddockChildThreads";
-import { paddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
+import {
+  paddockChildThreadId,
+  paddockChildThreadTitle,
+  paddockLineage,
+  paddockSubagentStatus,
+} from "@t3tools/client-runtime/paddock-child-threads";
 import { usePaddockThread } from "../../state/paddockThread";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
@@ -562,23 +565,16 @@ function PaddockThreadLineage({ threadRef }: { readonly threadRef: ScopedThreadR
         void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) }),
     });
   };
-  const rows = threads.map((thread) => {
-    const status = paddockThreadStatus(thread.state);
-    const stamp = (value: Thread["startedAt"]) =>
-      value === null ? null : DateTime.formatIso(stampTime(value));
-    return {
-      thread,
-      title:
-        thread.description?.trim() ||
-        thread.agentType ||
-        (thread.prompt ? promptTitle(thread.prompt) : thread.id),
-      agent: { status, startedAt: stamp(thread.startedAt), completedAt: stamp(thread.endedAt) },
-    };
+  const lineage = paddockLineage(threads);
+  const lineageRow = (thread: Thread) => ({
+    thread,
+    title: paddockChildThreadTitle(thread),
+    agent: paddockSubagentStatus(thread),
   });
-  const active = rows.filter((row) => isOrchestrationV2WorkActive(row.agent.status));
-  const previous = rows.filter((row) => !isOrchestrationV2WorkActive(row.agent.status));
-  if (rows.length === 0) return null;
-  const renderRow = (row: (typeof rows)[number]) => {
+  const active = lineage.running.map(lineageRow);
+  const previous = lineage.previous.map(lineageRow);
+  if (active.length + previous.length === 0) return null;
+  const renderRow = (row: ReturnType<typeof lineageRow>) => {
     const failed = row.agent.status === "failed";
     return (
       <li key={row.thread.id} className="group relative flex h-8 items-center rounded-lg">

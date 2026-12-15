@@ -11124,6 +11124,7 @@
   "7a107d22578ec4fd": ["odwołanie do ", ["label"], " w ", ["source"]],
   "22aa380db6f12f31": "Zapisz bezpiecznie",
   "11635de46626cc0f": "Odrzuć",
+  "41b758e9d36127cc": ["Żądany: ", ["model"]],
   "82da957e7e4f0b27": "Nie udało się zatrzymać workflow",
   "00dc6c25d399e444": "Nie udało się zatrzymać agenta",
   "6de8e51516a62beb": ["Zatrzymywanie workflow ", ["label"]],

@@ -10,8 +10,10 @@ import {
 } from "@paddockai/react";
 import {
   paddockQueuedInputs,
+  paddockSubagentFacts,
   PaddockTimelineSink,
   paddockVisibleTurnItems,
+  type PaddockSubagentFacts,
   type PaddockTimelineCache,
 } from "@t3tools/client-runtime/paddock-timeline";
 import {
@@ -81,9 +83,12 @@ function TurnSource({ sink, turnId }: { sink: PaddockTimelineSink; turnId: strin
   return <EntrySources sink={sink} entries={entries} />;
 }
 
+const NO_SUBAGENTS: ReadonlyMap<string, PaddockSubagentFacts> = new Map();
+
 export interface PaddockThreadTimeline {
   readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   readonly threads: ReadonlyMap<string, Thread>;
+  readonly subagents: ReadonlyMap<string, PaddockSubagentFacts>;
   readonly queue: ReadonlyArray<InputItem>;
   /** Mount inside the session scope: the SDK hooks that feed the timeline. */
   readonly sources: ReactNode;
@@ -118,24 +123,21 @@ export function usePaddockThreadTimeline(threadId?: string): PaddockThreadTimeli
   useLayoutEffect(() => sink.setOrder(timeline.entries), [sink, timeline.entries]);
   const nodes = useSyncExternalStore(sink.subscribe, sink.nodes);
   const threads = useSyncExternalStore(sink.subscribe, sink.threads);
-  const sessionId = session?.id ?? null;
-  const visibleTurnItems =
-    sessionId === null
-      ? []
-      : paddockVisibleTurnItems(
-          {
-            sessionId,
-            nodes,
-            threads,
-            tasks: new Map(tasks.map((task) => [task.id, task])),
-            ...(session ? { cwd: agentFolderPath(session.cwd) } : {}),
-            resolve,
-          },
-          cache,
-        );
+  const input =
+    session === null
+      ? null
+      : {
+          sessionId: session.id,
+          nodes,
+          threads,
+          tasks: new Map(tasks.map((task) => [task.id, task])),
+          cwd: agentFolderPath(session.cwd),
+          resolve,
+        };
   return {
-    visibleTurnItems,
+    visibleTurnItems: input === null ? [] : paddockVisibleTurnItems(input, cache),
     threads,
+    subagents: input === null ? NO_SUBAGENTS : paddockSubagentFacts(input),
     queue: paddockQueuedInputs(nodes),
     sources: <EntrySources sink={sink} entries={timeline.entries} />,
     loading: timeline.loading,
@@ -183,6 +185,7 @@ export function usePublishPaddockThreadFacts(
     paddockThreadFacts.publish(appAtomRegistry, key, {
       visibleTurnItems: timeline.visibleTurnItems,
       childThreads: timeline.threads,
+      subagents: timeline.subagents,
       loading: timeline.loading,
       hasMore: timeline.hasMore,
       loadingMore: timeline.loadingMore,

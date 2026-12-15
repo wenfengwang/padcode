@@ -84,6 +84,9 @@ const facts: PaddockThreadFacts = {
   childThreads: new Map([
     ["thr_child", { id: "thr_child", model: "haiku", agentType: "Explore" } as unknown as Thread],
   ]),
+  subagents: new Map([
+    ["thr_child", { agentType: "Explore", model: "haiku", requestedModel: "opus" }],
+  ]),
   loading: false,
   hasMore: true,
   loadingMore: false,
@@ -112,10 +115,21 @@ describe("paddock thread state", () => {
         runId: "run_2",
         childThreadId: "ses_1~thr_child",
         model: "haiku",
+        modelSelection: { instanceId: "paddock", model: "opus" },
         agentType: "Explore",
         status: "running",
       },
     ]);
+  });
+
+  it("carries no requested model when the subagent ran on the model it was asked for", () => {
+    const state = paddockThreadState(shell, {
+      ...facts,
+      subagents: new Map([
+        ["thr_child", { agentType: "Explore", model: "haiku", requestedModel: null }],
+      ]),
+    });
+    expect(Option.getOrThrow(state.data).subagents[0]?.modelSelection).toBeUndefined();
   });
 
   it("gives a listed thread its shell and no rows until it is opened", () => {
@@ -132,8 +146,21 @@ it("publishes only a change", () => {
   const registry = AtomRegistry.make();
   atoms.publish(registry, "key", facts);
   const first = registry.get(atoms.factsAtom("key"));
-  atoms.publish(registry, "key", { ...facts, visibleTurnItems: [...items] });
+  atoms.publish(registry, "key", {
+    ...facts,
+    visibleTurnItems: [...items],
+    subagents: new Map([
+      ["thr_child", { agentType: "Explore", model: "haiku", requestedModel: "opus" }],
+    ]),
+  });
   expect(registry.get(atoms.factsAtom("key"))).toBe(first);
+  atoms.publish(registry, "key", {
+    ...facts,
+    subagents: new Map([
+      ["thr_child", { agentType: "Explore", model: "sonnet", requestedModel: "opus" }],
+    ]),
+  });
+  expect(registry.get(atoms.factsAtom("key"))?.subagents.get("thr_child")?.model).toBe("sonnet");
   atoms.publish(registry, "key", { ...facts, loading: true });
   expect(registry.get(atoms.factsAtom("key"))?.loading).toBe(true);
   atoms.publish(registry, "key", null);

@@ -10229,6 +10229,7 @@
   "7a107d22578ec4fd": ["Referenz für ", ["label"], " in ", ["source"]],
   "22aa380db6f12f31": "Sicher speichern",
   "11635de46626cc0f": "Ablehnen",
+  "41b758e9d36127cc": ["Angefordert: ", ["model"]],
   "82da957e7e4f0b27": "Workflow konnte nicht gestoppt werden",
   "00dc6c25d399e444": "Agent konnte nicht gestoppt werden",
   "6de8e51516a62beb": ["Workflow ", ["label"], " wird gestoppt"],

@@ -16,16 +16,18 @@ import {
 import * as Option from "effect/Option";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
+import type { PaddockSubagentFacts } from "../paddockTimeline.ts";
 import { EMPTY_THREAD_HISTORY_META } from "../state/threadHistoryMerge.ts";
 import type { EnvironmentThreadState } from "../state/threadState.ts";
 
 /**
  * What the open session scope knows of a Paddock thread: its timeline as T3 rows, the child
- * threads its subagent rows name, and its history paging.
+ * threads its subagent rows name with their kind and models, and its history paging.
  */
 export interface PaddockThreadFacts {
   readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   readonly childThreads: ReadonlyMap<string, Thread>;
+  readonly subagents: ReadonlyMap<string, PaddockSubagentFacts>;
   readonly loading: boolean;
   readonly hasMore: boolean;
   readonly loadingMore: boolean;
@@ -142,10 +144,12 @@ function subagents(
   shell: OrchestrationV2ThreadShell,
   items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>,
   childThreads: ReadonlyMap<string, Thread>,
+  facts: ReadonlyMap<string, PaddockSubagentFacts>,
 ): ReadonlyArray<OrchestrationV2Subagent> {
   return items.flatMap(({ item }): ReadonlyArray<OrchestrationV2Subagent> => {
     if (item.type !== "subagent") return [];
     const thread = childThreads.get(item.subagentId);
+    const fact = facts.get(item.subagentId);
     return [
       {
         id: item.subagentId,
@@ -161,8 +165,16 @@ function subagents(
         nativeTaskRef: null,
         prompt: item.prompt,
         title: item.title,
-        ...(thread?.agentType ? { agentType: thread.agentType } : {}),
-        model: thread?.model ?? null,
+        ...(fact?.agentType ? { agentType: fact.agentType } : {}),
+        model: fact?.model ?? null,
+        ...(fact?.requestedModel
+          ? {
+              modelSelection: {
+                instanceId: item.providerInstanceId,
+                model: fact.requestedModel,
+              },
+            }
+          : {}),
         ...(thread?.totalTokens != null ? { totalTokens: thread.totalTokens } : {}),
         status: item.status,
         ...(item.progress ? { progress: item.progress } : {}),
@@ -190,7 +202,12 @@ export function paddockThreadState(
     runs: runs(shell, items),
     attempts: [],
     nodes: [],
-    subagents: subagents(shell, items, facts?.childThreads ?? new Map()),
+    subagents: subagents(
+      shell,
+      items,
+      facts?.childThreads ?? new Map(),
+      facts?.subagents ?? new Map(),
+    ),
     providerSessions: [],
     providerThreads: [],
     providerTurns: [],
@@ -227,7 +244,17 @@ function sameFacts(left: PaddockThreadFacts, right: PaddockThreadFacts): boolean
     left.visibleTurnItems.length === right.visibleTurnItems.length &&
     left.visibleTurnItems.every((item, index) => item === right.visibleTurnItems[index]) &&
     left.childThreads.size === right.childThreads.size &&
-    [...left.childThreads].every(([id, thread]) => right.childThreads.get(id) === thread)
+    [...left.childThreads].every(([id, thread]) => right.childThreads.get(id) === thread) &&
+    left.subagents.size === right.subagents.size &&
+    [...left.subagents].every(([id, fact]) => {
+      const other = right.subagents.get(id);
+      return (
+        other !== undefined &&
+        other.agentType === fact.agentType &&
+        other.model === fact.model &&
+        other.requestedModel === fact.requestedModel
+      );
+    })
   );
 }
 

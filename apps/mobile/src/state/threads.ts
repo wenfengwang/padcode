@@ -2,6 +2,7 @@ import {
   createPaddockThreadFactsAtoms,
   paddockThreadState,
 } from "@t3tools/client-runtime/agents/thread-facts";
+import { paddockTurnSubagents } from "@t3tools/client-runtime/paddock-child-threads";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomValue } from "@effect/atom-react";
@@ -68,6 +69,19 @@ export const environmentThreads = createEnvironmentThreadStateAtoms(connectionAt
 export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(
   environmentThreads.stateAtom,
 );
+/** The Agents pill's and sheet's subagents: an agent thread's child threads, a T3 thread's turn. */
+export const threadTurnSubagentsAtom = Atom.family((key: string) => {
+  const ref = parseThreadKey(key);
+  return Atom.make((get) => {
+    if (!get(agentListAtom).entries.has(ref.environmentId)) {
+      return get(environmentThreadDetails.turnSubagentsAtom(ref));
+    }
+    const facts = get(paddockThreadFacts.factsAtom(key));
+    if (facts === null) return null;
+    const thread = get(environmentThreadDetails.quietThreadAtom(ref));
+    return paddockTurnSubagents(facts.childThreads.values(), thread?.projection.subagents ?? []);
+  }).pipe(Atom.withLabel(`mobile-thread-turn-subagents:${key}`));
+});
 export const hiddenThreadTagsAtom = Atom.family((_environmentId: EnvironmentId) =>
   Atom.make((get) => get(userHiddenThreadTagsAtom)),
 );
