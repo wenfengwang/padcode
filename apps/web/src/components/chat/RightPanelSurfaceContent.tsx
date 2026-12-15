@@ -77,7 +77,7 @@ export function RightPanelSurfaceContent(props: {
   readonly onCloseSurface: (surface: RightPanelSurface) => void;
   readonly terminal: RightPanelTerminalProps;
   readonly pullRequest: RightPanelPullRequestProps;
-  readonly issuesSupported: boolean;
+  readonly issueSupport: "unknown" | "served" | "unavailable";
   readonly files: RightPanelFileProps;
   readonly sideChatParentPanel: SideChatParentPanel;
 }) {
@@ -179,7 +179,8 @@ export function RightPanelSurfaceContent(props: {
       );
     }
     case "issue":
-      if (!props.issuesSupported) {
+      if (props.issueSupport === "unknown") return <PullRequestDetailGhost />;
+      if (props.issueSupport === "unavailable") {
         return (
           <PullRequestsUnavailableState
             title={gt`Issues unavailable`}

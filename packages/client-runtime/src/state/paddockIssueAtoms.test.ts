@@ -75,6 +75,16 @@ const detailAnswer = {
   },
 };
 
+const newerDetailAnswer = {
+  data: {
+    ...detailAnswer.data,
+    repository: {
+      ...detailAnswer.data.repository,
+      issue: { ...detailAnswer.data.repository.issue, updatedAt: "2026-04-01T00:00:00Z" },
+    },
+  },
+};
+
 const searchAnswer = {
   data: {
     viewer: { login: "octo" },
@@ -120,10 +130,15 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
       { id: "agt_1", metadata: {} },
       { id: "agt_2", metadata: { name: " Second " } },
     ] as unknown as ReadonlyArray<Agent>,
+    failing: false,
   };
+  const held = new Map<EnvironmentId, Promise<void>>();
   const userAtom = Atom.make<string | null | undefined>("user-1");
   const agents = createAgentDirectory({
-    fetchAgents: async () => listed.agents,
+    fetchAgents: async () => {
+      if (listed.failing) throw new Error("Paddock is down");
+      return listed.agents;
+    },
     toError: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
     sandbox,
     userIdAtom: userAtom,
@@ -131,24 +146,29 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
   });
   const issues = createPaddockIssueAtoms({
     tracker,
-    agents,
+    directory: agents,
     exec:
       (environmentId) =>
       async (request: ExecRequest): Promise<ExecResult> => {
         execCalls.push(request.command);
         execsBy.push(environmentId);
         const query = request.stdin ? (JSON.parse(request.stdin) as { query?: string }).query : "";
+        if (query?.includes("IssueDetail")) await held.get(environmentId);
         return {
           exitCode: 0,
           signal: null,
           stdout:
             request.command[0] === "sh"
-              ? "https://github.com/acme/widgets.git\n"
+              ? environmentId === otherAgent
+                ? ""
+                : "https://github.com/acme/widgets.git\n"
               : JSON.stringify(
                   query?.includes("IssueSearch")
                     ? searchAnswer
                     : query?.includes("IssueDetail")
-                      ? detailAnswer
+                      ? environmentId === otherAgent
+                        ? newerDetailAnswer
+                        : detailAnswer
                       : {
                           data: {
                             repository: { issue: { id: "I_7", state: "OPEN", stateReason: null } },
@@ -174,7 +194,18 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
     yield* AtomRegistry.getResult(registry, agents.agentDirectoryAtom, { suspendOnWaiting: true });
     return registry;
   });
-  return { issues, agents, listed, userAtom, loaded, sandbox, execCalls, execsBy, trackerCalls };
+  return {
+    issues,
+    agents,
+    listed,
+    held,
+    userAtom,
+    loaded,
+    sandbox,
+    execCalls,
+    execsBy,
+    trackerCalls,
+  };
 }
 
 const listing = { state: "open", involvement: "all", limit: 50 } as const;
@@ -345,6 +376,71 @@ describe("issue routing", () => {
         expect(registry.get(issues.freshIssuesAtom).size).toBe(0);
         unmount();
       }),
+  );
+
+  it.effect("keeps a listed agent's read when an agent that has left answers later", () =>
+    Effect.gen(function* () {
+      const { issues, agents, listed, held, sandbox, execsBy, loaded } = setup();
+      const registry = yield* loaded;
+      const unmount = registry.mount(issues.freshIssuesAtom);
+      const detail = yield* settled(
+        registry,
+        issues.issueEnvironment.detail({ environmentId: agent, input: ref(github) }),
+      );
+      const key = freshIssueKey(detail);
+      const release = Promise.withResolvers<void>();
+      held.set(otherAgent, release.promise);
+      const kept = vi.spyOn(sandbox, "keepValue");
+      const unmountLate = registry.mount(
+        issues.issueEnvironment.detail({ environmentId: otherAgent, input: ref(github) }),
+      );
+      yield* Effect.promise(() => expect.poll(() => execsBy.includes(otherAgent)).toBe(true));
+      listed.agents = listed.agents.filter((entry) => entry.id !== otherAgent);
+      agents.refreshAgentDirectory(registry);
+      yield* AtomRegistry.getResult(registry, agents.agentDirectoryAtom, {
+        suspendOnWaiting: true,
+      });
+      release.resolve();
+      yield* Effect.promise(() =>
+        expect
+          .poll(() => kept.mock.calls.some(([read]) => read.includes(`detail:["${otherAgent}"`)))
+          .toBe(true),
+      );
+      expect(registry.get(issues.freshIssuesAtom).get(key)?.updatedAt).toBe("2026-03-01T00:00:00Z");
+      unmountLate();
+      unmount();
+    }),
+  );
+
+  it.effect("routes every environment once the agent list has failed to load", () =>
+    Effect.gen(function* () {
+      const { issues, agents, listed, trackerCalls } = setup();
+      listed.failing = true;
+      const registry = AtomRegistry.make();
+      registry.mount(agents.agentDirectoryAtom);
+      yield* Effect.flip(AtomRegistry.getResult(registry, agents.agentDirectoryAtom, {}));
+      const value = registry.get(
+        issues.issueEnvironment.detail({ environmentId: t3, input: ref(github) }),
+      );
+      expect(AsyncResult.getOrElse(value, () => null)).toBe("tracker:detail");
+      yield* issues.issueEnvironment.react.run(registry, {
+        environmentId: t3,
+        input: { ...ref(github), content: "heart", reacted: true },
+      });
+      expect(trackerCalls).toEqual(["react"]);
+    }),
+  );
+
+  it.effect("names the agent in the list when its workspace has no GitHub repository", () =>
+    Effect.gen(function* () {
+      const { issues, loaded } = setup();
+      const registry = yield* loaded;
+      const list = yield* settled(
+        registry,
+        issues.issueEnvironment.list({ environmentId: otherAgent, input: listing }),
+      );
+      expect(list.errors.map((error) => error.projectTitle)).toEqual(["Second"]);
+    }),
   );
 
   it.effect("knows which environments serve issues, and which trackers an agent's do", () =>
