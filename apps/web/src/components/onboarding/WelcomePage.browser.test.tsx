@@ -68,6 +68,9 @@ vi.mock(import("../../state/environments"), async (original) => ({
   useEnvironments: (() => ({
     environments: [{ environmentId: "primary", label: "primary" }],
   })) as never,
+  useConnectionEnvironments: (() => ({
+    environments: [{ environmentId: "primary", label: "primary" }],
+  })) as never,
   usePrimaryEnvironmentId: (() => "primary") as never,
 }));
 vi.mock(import("../../state/server"), async (original) => {

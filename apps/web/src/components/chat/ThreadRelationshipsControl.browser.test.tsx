@@ -75,6 +75,7 @@ vi.mock(import("../../state/entities"), () => ({
 vi.mock(import("../../state/environments"), () => ({
   // The click rule reads the client setting, whose module asks for these.
   useEnvironments: (() => []) as never,
+  useConnectionEnvironments: (() => []) as never,
   usePrimaryEnvironment: (() => null) as never,
   useEnvironment: ((id: EnvironmentId | null) =>
     id !== null && id === state.connectedEnvironment

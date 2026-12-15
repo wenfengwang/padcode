@@ -66,6 +66,20 @@ vi.mock(import("../state/environments"), async (original) => ({
       },
     ],
   })) as never,
+  useConnectionEnvironments: (() => ({
+    environments: [
+      { environmentId: EnvironmentId.make("environment-2") },
+      {
+        environmentId: EnvironmentId.make("environment-3"),
+        serverConfig: {
+          environment: {
+            platform: { machine: "linux" },
+            capabilities: { ignoredFileListing: true, ignoredFileSearch: true },
+          },
+        },
+      },
+    ],
+  })) as never,
 }));
 vi.mock(import("../state/projects"), async (original) => {
   const { AsyncResult, Atom } = await import("effect/reactivity");
