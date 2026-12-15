@@ -2301,7 +2301,10 @@ export function involvedFilterOptions(
     case "labels":
       return rankedLabels({ items: facets.labels, truncated }, input.query);
     case "authors":
-      return rankedAuthors({ items: facets.authors, truncated }, input.query);
+      return rankedAuthors(
+        { items: facets.authors.filter((author) => author.isBot !== true), truncated },
+        input.query,
+      );
     case "references":
       return { ...NO_OPTIONS, truncated: false };
   }
@@ -2427,7 +2430,12 @@ export async function readRepositoryFilterOptions(
     );
   // A missing number fails the whole query, which would drop the search's answers with it.
   const answer =
-    search.number === null ? await read(false) : await read(true).catch(() => read(false));
+    search.number === null
+      ? await read(false)
+      : await read(true).catch((error: unknown) => {
+          if (isPaddockGitHubError(error) && error.failure === "not_found") return read(false);
+          throw error;
+        });
   const exact = answer.repository?.issueOrPullRequest ?? null;
   const { items, truncated } = rankFilterOptions(
     {

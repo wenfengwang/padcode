@@ -856,6 +856,11 @@ describe("filter options", () => {
               },
               { __typename: "PullRequest", author: actor("al"), labels: { nodes: [label("bug")] } },
               { __typename: "PullRequest", author: actor("bob"), labels: { nodes: [] } },
+              {
+                __typename: "PullRequest",
+                author: { __typename: "Bot", login: "alerts", avatarUrl: null },
+                labels: { nodes: [] },
+              },
               { __typename: "Issue" },
             ],
           },
@@ -941,5 +946,22 @@ describe("filter options", () => {
         state: "merged",
       },
     ]);
+  });
+});
+
+describe("reference completion", () => {
+  it("searches alone only when the typed number does not exist", async () => {
+    const { exec, requests } = fakeExec(() =>
+      result("", 1, "HTTP 502: Bad Gateway (https://api.github.com/graphql)"),
+    );
+    await expect(
+      readRepositoryFilterOptions(exec, CWD, {
+        kind: "references",
+        repository: "acme/web",
+        sigil: "#",
+        query: "12",
+      }),
+    ).rejects.toBeDefined();
+    expect(requests).toHaveLength(1);
   });
 });

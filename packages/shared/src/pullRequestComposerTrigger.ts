@@ -32,12 +32,11 @@ export type PullRequestCompletionSupport = Pick<
 
 /** The filter options a trigger completes from: the pull request's own repository, by `query`. */
 export function pullRequestCompletionOptionsInput(
-  reference: Pick<PullRequestRef, "projectId" | "host" | "repository">,
+  reference: Pick<PullRequestRef, "host" | "repository">,
   trigger: PullRequestComposerTrigger,
   query: string | undefined,
 ): PullRequestFilterOptionsInput {
   const within = {
-    projectId: reference.projectId,
     ...(reference.host === undefined ? {} : { host: reference.host }),
     repository: reference.repository,
     ...(query ? { query } : {}),

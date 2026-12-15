@@ -1,4 +1,3 @@
-import { ProjectId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -87,13 +86,12 @@ describe("insertPullRequestCompletion", () => {
 });
 
 describe("pullRequestCompletionOptionsInput", () => {
-  const reference = { projectId: ProjectId.make("/repo"), repository: "acme/web" };
+  const reference = { repository: "acme/web" };
 
   it("completes within the pull request's own repository", () => {
     const mention = detectPullRequestComposerTrigger("cc @ju", 6, GITLAB)!;
     expect(pullRequestCompletionOptionsInput(reference, mention, "ju")).toEqual({
       kind: "authors",
-      projectId: "/repo",
       repository: "acme/web",
       query: "ju",
     });
@@ -102,7 +100,6 @@ describe("pullRequestCompletionOptionsInput", () => {
       pullRequestCompletionOptionsInput({ ...reference, host: "github.com" }, issue, undefined),
     ).toEqual({
       kind: "references",
-      projectId: "/repo",
       host: "github.com",
       repository: "acme/web",
       sigil: "#",
