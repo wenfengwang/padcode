@@ -1058,7 +1058,7 @@ describe("search results and attachment sources", () => {
     });
   });
 
-  it("takes an attachment's kind from its chip, whatever its type", () => {
+  it("keeps an attachment with a file chip a file, and no chip makes one an image", () => {
     const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
     const record = (kind: "image" | "file", name: string, mimeType: string) => ({
       version: 1,
@@ -1080,7 +1080,11 @@ describe("search results and attachment sources", () => {
     });
     const context = decodeMessageContext({
       version: 1,
-      records: [record("file", "scan.png", "image/png"), record("image", "photo.jpg", "image/jpg")],
+      records: [
+        record("file", "scan.png", "image/png"),
+        record("image", "photo.jpg", "image/jpg"),
+        record("image", "shot.webp", "image/webp"),
+      ],
     });
     const input = {
       ...(sent as Extract<Item, { kind: "input" }>),
@@ -1089,7 +1093,11 @@ describe("search results and attachment sources", () => {
         ...(sent as Extract<Item, { kind: "input" }>).message,
         metadata: paddockMessageMetadata("see these", context),
       },
-      attachments: [attachment("scan.png", "image/png"), attachment("photo.jpg", "image/jpg")],
+      attachments: [
+        attachment("scan.png", "image/png"),
+        attachment("photo.jpg", "image/jpg"),
+        attachment("shot.webp", "image/webp"),
+      ],
     } as Item;
     const [row] = paddockVisibleTurnItems({
       ...inputOf({ ...recordedClaudeSession, turns: [] }),
@@ -1098,7 +1106,8 @@ describe("search results and attachment sources", () => {
     expect(row!.item).toMatchObject({
       attachments: [
         { type: "file", id: "msg_k-0", name: "scan.png" },
-        { type: "image", id: "msg_k-1", name: "photo.jpg" },
+        { type: "file", id: "msg_k-1", name: "photo.jpg" },
+        { type: "image", id: "msg_k-2", name: "shot.webp" },
       ],
     });
   });

@@ -109,24 +109,30 @@ export function QueuedRunsControl({
   const steerInFlightRef = useRef(false);
   const sessionId = props.followUps.sessionId;
   const followUps = props.followUps.messages;
-  const attachmentsByMessage = new Map(
-    followUps.map((message) => [message.messageId, queuedChatAttachments(message)] as const),
-  );
-  const imageOf = (message: (typeof followUps)[number], index: number) => ({
-    messageId: message.messageId,
-    index,
-    name: message.attachments[index]!.name,
-    mediaType: message.attachments[index]!.mediaType,
-    updatedAt: message.updatedAt,
+  const queued = followUps.map((message) => {
+    const attachments = queuedChatAttachments(message);
+    const images = attachments.flatMap((attachment, index) =>
+      isImageAttachment(attachment)
+        ? [
+            {
+              attachment,
+              image: {
+                messageId: message.messageId,
+                index,
+                name: attachment.name,
+                mediaType: attachment.mimeType,
+                updatedAt: message.updatedAt,
+              },
+            },
+          ]
+        : [],
+    );
+    return { message, attachments, images };
   });
-  const images = followUps.flatMap((message) =>
-    attachmentsByMessage
-      .get(message.messageId)!
-      .flatMap((attachment, index) =>
-        attachment.type === "image" ? [imageOf(message, index)] : [],
-      ),
+  const imageUrls = useFollowUpImageUrls(
+    sessionId,
+    queued.flatMap(({ images }) => images.map(({ image }) => image)),
   );
-  const imageUrls = useFollowUpImageUrls(sessionId, images);
   const items = [
     ...props.queue.map((input) => ({
       key: input.id,
@@ -141,7 +147,7 @@ export function QueuedRunsControl({
       pending: false,
       updatedAt: "",
     })),
-    ...followUps.map((message, index) => ({
+    ...queued.map(({ message, attachments, images }, index) => ({
       key: message.messageId,
       message: undefined as QueuedRunMessage | undefined,
       runId: message.messageId as RunId,
@@ -150,21 +156,11 @@ export function QueuedRunsControl({
       text: paddockMessageView(message.text, message.metadata).text,
       editable: !message.sending,
       updatedAt: message.updatedAt,
-      attachments: attachmentsByMessage.get(message.messageId)!,
-      thumbnails: attachmentsByMessage
-        .get(message.messageId)!
-        .flatMap((attachment, attachmentIndex) =>
-          isImageAttachment(attachment)
-            ? [
-                {
-                  ...attachment,
-                  previewUrl:
-                    imageUrls.get(followUpImageKey(sessionId, imageOf(message, attachmentIndex))) ??
-                    "",
-                },
-              ]
-            : [],
-        ),
+      attachments,
+      thumbnails: images.map(({ attachment, image }): ChatImageAttachment => ({
+        ...attachment,
+        previewUrl: imageUrls.get(followUpImageKey(sessionId, image)) ?? "",
+      })),
       pending: message.sending,
     })),
   ];
@@ -205,15 +201,16 @@ export function QueuedRunsControl({
       return true;
     },
     editLatest(repeat) {
-      const latest = followUps.at(-1);
-      if (latest === undefined || latest.sending || props.editBlockedReason !== null) return false;
+      const latest = queued.at(-1);
+      if (latest === undefined || latest.message.sending || props.editBlockedReason !== null)
+        return false;
       if (!repeat) {
         props.onEditQueuedRun({
-          runId: latest.messageId as RunId,
-          messageId: latest.messageId as MessageId,
-          text: latest.text,
-          attachments: attachmentsByMessage.get(latest.messageId)!,
-          updatedAt: latest.updatedAt,
+          runId: latest.message.messageId as RunId,
+          messageId: latest.message.messageId as MessageId,
+          text: latest.message.text,
+          attachments: latest.attachments,
+          updatedAt: latest.message.updatedAt,
         });
       }
       return true;

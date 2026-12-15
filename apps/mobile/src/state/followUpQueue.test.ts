@@ -202,8 +202,11 @@ describe("follow-up queue commands", () => {
     expect(getFollowUpQueue("ses_5").messages).toHaveLength(1);
   });
 
-  it("reads an edit's kept attachments back by their index", async () => {
-    api.fetchQueuedAttachment.mockResolvedValue(new Uint8Array([1, 2, 3]));
+  it("reads an edit's kept attachments back by their index, as the types they were queued with", async () => {
+    api.fetchQueuedAttachment.mockResolvedValue({
+      data: new Uint8Array([1, 2, 3]),
+      mediaType: "application/octet-stream",
+    });
     const files = await readQueuedEditAttachments("ses_6", MESSAGE_A, [
       {
         type: "image",
@@ -215,7 +218,7 @@ describe("follow-up queue commands", () => {
     ]);
     expect(api.fetchQueuedAttachment).toHaveBeenCalledWith("ses_6", MESSAGE_A, 1);
     expect(files).toEqual([
-      { name: "shot.png", mediaType: "image/png", data: new Uint8Array([1, 2, 3]) },
+      { name: "shot.png", mediaType: "application/octet-stream", data: new Uint8Array([1, 2, 3]) },
     ]);
   });
 });

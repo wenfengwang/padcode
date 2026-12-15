@@ -16,8 +16,8 @@ interface SentAttachment {
 type AttachmentRecord = ImageContextRecord | FileContextRecord;
 
 /**
- * A sent attachment as a chat attachment, typed as its bytes are. It shows as the kind of the
- * chip it was sent with; without one, as an image only when a provider reads its type as one.
+ * A sent attachment as a chat attachment, typed as its bytes are. It is an image only when a
+ * provider reads its type as one; a file chip keeps it a file, and no chip makes it an image.
  */
 export function sentChatAttachment(
   id: string,
@@ -26,7 +26,9 @@ export function sentChatAttachment(
 ): ChatAttachment {
   const mimeType = effectiveMediaType(attachment.name, attachment.mediaType);
   const kind =
-    record?.kind ?? (isProviderSendTurnSupportedImageMimeType(mimeType) ? "image" : "file");
+    record?.kind !== "file" && isProviderSendTurnSupportedImageMimeType(mimeType)
+      ? "image"
+      : "file";
   if (kind === "image") {
     const source = record?.kind === "image" ? record.source : undefined;
     return {

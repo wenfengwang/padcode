@@ -355,10 +355,11 @@ export function resumeFollowUpQueue(
   });
 }
 
+/** A queued attachment as a file of the type it was queued with. */
 export async function fetchFollowUpAttachment(
   sessionId: string,
   messageId: string,
-  attachment: { readonly index: number; readonly name: string; readonly mediaType: string },
+  attachment: { readonly index: number; readonly name: string },
 ): Promise<File> {
   const path = queueMessagePath(sessionId, messageId, `/attachments/${attachment.index}`);
   const response = await padcodeRequestHeaders(undefined).then((headers) =>
@@ -371,7 +372,8 @@ export async function fetchFollowUpAttachment(
       message: `${path} failed with HTTP ${response.status}`,
     });
   }
-  return new File([await response.blob()], attachment.name, { type: attachment.mediaType });
+  const bytes = await response.blob();
+  return new File([bytes], attachment.name, { type: bytes.type });
 }
 
 export interface GitHubStatus {

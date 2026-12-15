@@ -39,18 +39,20 @@ export const titleFromMessage = (message: {
   const legacy = written === undefined ? legacyMessage(message.content.text) : undefined;
   const text = words(legacy?.text ?? readableText(written ?? ""));
   if (text !== "") return truncate(text);
+  const chippedImages = written === undefined ? 0 : imageChips(written);
+  const chippedFiles = written === undefined ? [] : fileChips(written);
   const attachments = [
     ...(message.content.attachments ?? []),
     ...(legacy?.files ?? []).map((path) => {
       const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
       return { name, mediaType: IMAGE_NAME.test(name) ? "image/*" : "" };
     }),
-    ...(written === undefined ? [] : fileChips(written)).map((name) => ({ name, mediaType: "" })),
+    ...chippedFiles.map((name) => ({ name, mediaType: "" })),
   ];
-  const images = Math.max(
-    written === undefined ? 0 : imageChips(written),
-    attachments.filter((attachment) => attachment.mediaType.startsWith("image/")).length,
-  );
+  const images =
+    chippedImages + chippedFiles.length > 0
+      ? chippedImages
+      : attachments.filter((attachment) => attachment.mediaType.startsWith("image/")).length;
   if (images > 0) return images === 1 ? "Attached image" : "Attached images";
   const name = oneLine(attachments[0]?.name ?? "");
   return name === "" ? undefined : truncate(`File: ${name}`);

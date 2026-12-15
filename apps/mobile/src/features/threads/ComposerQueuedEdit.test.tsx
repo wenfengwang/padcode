@@ -49,7 +49,7 @@ vi.mock("../../padcodeApi", () => ({
   deleteQueuedMessage: async () => null,
   sendQueuedMessageNow: async () => null,
   resumeQueue: async () => null,
-  fetchQueuedAttachment: async () => new Uint8Array(),
+  fetchQueuedAttachment: async () => ({ data: new Uint8Array(), mediaType: "" }),
   padcodeBearerToken: () => "padcode-token",
   authorizationHeaders: (token: string | null) =>
     token === null ? {} : { authorization: `Bearer ${token}` },

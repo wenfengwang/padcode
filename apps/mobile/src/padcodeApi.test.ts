@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import {
   deleteVoiceConfig,
+  fetchQueuedAttachment,
   fetchVoiceConfig,
   fetchVoiceModels,
   padcodeWebUrl,
@@ -30,6 +31,19 @@ const lastRequest = () => {
   const [url, init] = fetchMock.mock.lastCall!;
   return { url, method: init?.method ?? "GET", headers: init?.headers, body: init?.body };
 };
+
+it("reads a queued attachment with the type the server stored for it", async () => {
+  fetchMock.mockResolvedValueOnce(
+    new Response(new Uint8Array([1, 2]), {
+      headers: { "content-type": "application/octet-stream" },
+    }),
+  );
+
+  await expect(fetchQueuedAttachment("ses_1", "msg_1", 0)).resolves.toEqual({
+    data: new Uint8Array([1, 2]),
+    mediaType: "application/octet-stream",
+  });
+});
 
 it("reads the voice config from /voice/config", async () => {
   const config = {

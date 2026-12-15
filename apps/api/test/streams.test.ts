@@ -227,6 +227,12 @@ describe("agent session watch consumer", () => {
       );
       assert.strictEqual(title("prompt", { text: `${notes}: summarize it` }), "summarize it");
       assert.strictEqual(
+        title("prompt", { text: "[scan.png](t3-context://v1/file/f_scan)" }, [
+          { name: "scan.png", mediaType: "image/png" },
+        ]),
+        "File: scan.png",
+      );
+      assert.strictEqual(
         title("prompt", { text: `${notes} ![a.png](t3-context://v1/image/i_1)` }, [
           notesFile,
           { name: "a.png", mediaType: "image/png" },

@@ -71,7 +71,7 @@ function followUpImageUrl(sessionId: string, image: FollowUpImage): Promise<stri
   const known = imageUrls.get(key);
   if (known !== undefined) return known;
   const url = fetchFollowUpAttachment(sessionId, image.messageId, image)
-    .then((file) => URL.createObjectURL(file))
+    .then((file) => URL.createObjectURL(new Blob([file], { type: image.mediaType })))
     .catch(() => null);
   imageUrls.set(key, url);
   if (imageUrls.size > MAX_IMAGE_URLS) {

@@ -136,10 +136,14 @@ describe("resolveUserMessageFileCards", () => {
     ).toBeNull();
   });
 
+  it("shows a file attachment of an image type as a file card", () => {
+    const scan = { ...file, id: "scan", name: "scan.png", mimeType: "image/png" };
+    expect(resolveUserMessageFileCards({ text: "", attachments: [scan] })).toEqual([scan]);
+  });
+
   it("keeps media, unknown attachments, and empty messages out of the file cards", () => {
     const media = [
       { ...file, type: "image" as const, name: "photo.png", mimeType: "image/png" },
-      { ...file, name: "photo.png", mimeType: "application/octet-stream" },
       { ...file, name: "clip.mp4", mimeType: "video/mp4" },
       { ...file, name: "clip.mov", mimeType: "application/octet-stream" },
       { ...file, name: "voice.mp3", mimeType: "audio/mpeg" },
