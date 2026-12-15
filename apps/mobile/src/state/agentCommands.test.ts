@@ -85,6 +85,14 @@ it("deletes an agent only after a confirmation that names what is deleted", asyn
   await vi.waitFor(() => expect(harness.alerts).toEqual([["Could not delete agent", "Try again"]]));
   expect(harness.refreshAgents).toHaveBeenCalledTimes(2);
   expect(onDeleted).toHaveBeenCalledOnce();
+
+  harness.deleteAgent.mockRejectedValueOnce(
+    new PadcodeApiError({ status: 404, code: "not_found", message: "No such agent" }),
+  );
+  confirmDeleteAgent(agentId, "Agent one", onDeleted);
+  harness.confirms[2]!.onConfirm();
+  await vi.waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(2));
+  expect(harness.alerts).toHaveLength(1);
 });
 
 it("adds an agent with the name typed into the prompt", async () => {

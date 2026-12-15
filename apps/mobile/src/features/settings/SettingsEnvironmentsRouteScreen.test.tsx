@@ -10,7 +10,6 @@ const harness = vi.hoisted(() => ({
   promptNewAgent: vi.fn(),
   navigate: vi.fn(),
   signedIn: true,
-  agentsReady: true,
   connected: null as ReadonlyArray<ConnectedEnvironmentSummary> | null,
   listProps: [] as Array<{
     readonly environments: ReadonlyArray<ConnectedEnvironmentSummary>;
@@ -46,7 +45,6 @@ vi.mock("../../state/agentCommands", () => ({ promptNewAgent: harness.promptNewA
 vi.mock("../../state/padcodeAuthState", () => ({
   usePadcodeAuth: () => ({ status: harness.signedIn ? "signedIn" : "signedOut" }),
 }));
-vi.mock("../../state/workspace", () => ({ useConnectionsReady: () => harness.agentsReady }));
 vi.mock("../../state/use-remote-environment-registry", () => ({
   useRemoteConnections: () => ({
     connectedEnvironments: harness.connected ?? [
@@ -127,10 +125,9 @@ it("Servers lists each agent once, read-only for connection settings, and + adds
   }
 });
 
-it("Servers sends a signed-out user to sign-in from + and shows no empty list while agents load", () => {
+it("Servers sends a signed-out user to sign-in from +", () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   harness.signedIn = false;
-  harness.agentsReady = false;
   harness.connected = [];
   harness.promptNewAgent.mockClear();
   harness.listProps.length = 0;
@@ -138,7 +135,7 @@ it("Servers sends a signed-out user to sign-in from + and shows no empty list wh
   const root = createRoot(el);
   act(() => root.render(<SettingsEnvironmentsRouteScreen />));
   try {
-    expect(harness.listProps).toHaveLength(0);
+    expect(harness.listProps.at(-1)?.environments).toEqual([]);
     const add = [...el.querySelectorAll("button")].find(
       (button) => button.textContent === "Add server",
     )!;
@@ -148,7 +145,6 @@ it("Servers sends a signed-out user to sign-in from + and shows no empty list wh
   } finally {
     act(() => root.unmount());
     harness.signedIn = true;
-    harness.agentsReady = true;
     harness.connected = null;
   }
 });

@@ -20,7 +20,9 @@ const harness = vi.hoisted(() => ({
 vi.mock("react-native", () => ({
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@react-navigation/native", () => ({ useNavigation: () => ({ goBack: vi.fn() }) }));
+vi.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ goBack: vi.fn(), isFocused: () => true }),
+}));
 vi.mock("./settings-navigation", () => ({ leaveSettingsPage: harness.leave }));
 vi.mock("../layout/workspace/workspace-selection-store", () => ({
   workspaceHasColumns: () => false,
@@ -129,7 +131,6 @@ vi.mock("../../state/agents", () => ({
 vi.mock("../../state/agentFiles", () => ({
   useAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
 }));
-vi.mock("../../state/workspace", () => ({ useConnectionsReady: () => true }));
 vi.mock("../../state/agentDetail", () => ({
   padcodeTemplateAtom: harness.atom("template"),
   noTemplateAtom: harness.atom("noTemplate"),
@@ -307,11 +308,13 @@ it("a T3 environment's detail page keeps T3's version and asks Paddock nothing",
     environment: { serverVersion: "1.2.3", capabilities: {} },
     providers: [],
   });
+  harness.values.set("template", AsyncResult.success({ name: "padcode", version: 9 }));
   harness.values.set("noTemplate", AsyncResult.initial());
   harness.values.set("noHarnessRows", AsyncResult.success([]));
   const detail = mountDetail();
   try {
     expect(detail.el.textContent).toContain("Version 1.2.3");
+    expect(detail.el.textContent).not.toContain("is available");
     expect(detail.el.textContent).not.toContain("Claude Code");
     expect(detail.el.textContent).not.toContain("Sleeping");
     expect(detail.button("Upgrade")).toBeUndefined();
