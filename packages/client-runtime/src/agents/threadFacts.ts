@@ -1,3 +1,4 @@
+// @effect-diagnostics globalTimers:off - A page ends after the SDK flushes it, outside an Effect runtime.
 import type { Session, Thread, TurnHead } from "@paddockai/client";
 import {
   EnvironmentId,
@@ -5,14 +6,13 @@ import {
   NodeId,
   type OrchestrationV2AppThread,
   type OrchestrationV2PlanArtifact,
-  type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2Run,
+  type OrchestrationV2RunStatus,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
   PlanId,
-  type RunId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -24,8 +24,10 @@ import { paddockChildThreadShell } from "../paddockChildThreads.ts";
 import { paddockThreadShell, type PaddockPullRequestStatus } from "../paddockSessions.ts";
 import {
   paddockTurnRun,
+  paddockTurnRunStatus,
   type PaddockSubagentFacts,
   type PaddockTimelineNode,
+  type PaddockTimelineSegment,
   type PaddockTimelineSnapshot,
 } from "../paddockTimeline.ts";
 import { arrayElementsEqual, parseThreadKey, threadKey } from "../state/entities.ts";
@@ -88,9 +90,64 @@ function kept<T>(previous: ReadonlyArray<T> | undefined, next: ReadonlyArray<T>)
 }
 
 const appThreads = new WeakMap<OrchestrationV2ThreadShell, OrchestrationV2AppThread>();
-const runsByTurn = new WeakMap<TurnHead, Derived<OrchestrationV2Run>>();
 const plansByItem = new WeakMap<OrchestrationV2TurnItem, Derived<OrchestrationV2PlanArtifact>>();
 const subagentsByItem = new WeakMap<OrchestrationV2TurnItem, Derived<OrchestrationV2Subagent>>();
+
+type SubagentItem = Extract<OrchestrationV2TurnItem, { readonly type: "subagent" }>;
+type PlanItem = Extract<OrchestrationV2TurnItem, { readonly type: "todo_list" }>;
+
+/** What one segment of the timeline holds for the projection, read once per segment. */
+interface SegmentRows {
+  readonly userMessageId: MessageId | null;
+  readonly plans: ReadonlyArray<PlanItem>;
+  readonly subagents: ReadonlyArray<SubagentItem>;
+  readonly turnItems: ReadonlyArray<OrchestrationV2TurnItem>;
+}
+
+const segmentRows = new WeakMap<PaddockTimelineSegment, SegmentRows>();
+
+function rowsOf(segment: PaddockTimelineSegment): SegmentRows {
+  let read = segmentRows.get(segment);
+  if (read === undefined) {
+    let userMessageId: MessageId | null = null;
+    const plans: Array<PlanItem> = [];
+    const subagents: Array<SubagentItem> = [];
+    const turnItems: Array<OrchestrationV2TurnItem> = [];
+    for (const { item } of segment.rows) {
+      turnItems.push(item);
+      if (userMessageId === null && item.type === "user_message" && item.runId !== null) {
+        userMessageId = item.messageId;
+      }
+      if (item.type === "todo_list") plans.push(item);
+      if (item.type === "subagent") subagents.push(item);
+    }
+    read = {
+      userMessageId,
+      plans: plans.length === 0 ? NONE : plans,
+      subagents: subagents.length === 0 ? NONE : subagents,
+      turnItems,
+    };
+    segmentRows.set(segment, read);
+  }
+  return read;
+}
+
+/** Each flattened part with the per-segment arrays it was flattened from. */
+const flattenedFrom = new WeakMap<ReadonlyArray<unknown>, ReadonlyArray<ReadonlyArray<unknown>>>();
+
+/** `previous` itself while every segment's part is the one it was flattened from. */
+function flattened<T>(
+  previous: ReadonlyArray<T> | undefined,
+  parts: ReadonlyArray<ReadonlyArray<T>>,
+): ReadonlyArray<T> {
+  const from = previous === undefined ? undefined : flattenedFrom.get(previous);
+  if (previous !== undefined && from !== undefined && arrayElementsEqual(from, parts)) {
+    return previous;
+  }
+  const next = kept(previous, parts.flat());
+  flattenedFrom.set(next, parts);
+  return next;
+}
 
 function appThread(shell: OrchestrationV2ThreadShell): OrchestrationV2AppThread {
   let thread = appThreads.get(shell);
@@ -130,56 +187,91 @@ function oldestTurnId(nodes: ReadonlyArray<PaddockTimelineNode>): string | null 
   return first?.kind === "turn" ? first.turn.id : null;
 }
 
+interface RunEntry {
+  readonly status: OrchestrationV2RunStatus;
+  readonly userMessageId: MessageId;
+  readonly thread: Pick<OrchestrationV2AppThread, "id" | "providerInstanceId">;
+  readonly instanceId: string;
+  readonly model: string;
+  readonly run: OrchestrationV2Run;
+}
+
+const runsByTurn = new WeakMap<TurnHead, RunEntry>();
+
 function runs(
   thread: OrchestrationV2AppThread,
   facts: PaddockThreadFacts,
 ): ReadonlyArray<OrchestrationV2Run> {
-  const userMessageIds = new Map<RunId, MessageId>();
-  for (const { item } of facts.visibleTurnItems) {
-    if (item.type === "user_message" && item.runId !== null && !userMessageIds.has(item.runId)) {
-      userMessageIds.set(item.runId, item.messageId);
-    }
-  }
   const { instanceId, model } = thread.modelSelection;
-  return facts.nodes.flatMap((node): ReadonlyArray<OrchestrationV2Run> => {
-    if (node.kind !== "turn") return NONE;
-    const run = paddockTurnRun(node.turn, facts.openTurnId);
-    const userMessageId = userMessageIds.get(run.runId) ?? MessageId.make(`${run.runId}:user`);
-    return [
-      derived(
-        runsByTurn,
-        node.turn,
-        [run.status, userMessageId, thread.id, thread.providerInstanceId, instanceId, model],
-        () => ({
-          id: run.runId,
-          threadId: thread.id,
-          ordinal: node.turn.index,
-          providerInstanceId: thread.providerInstanceId,
-          modelSelection: thread.modelSelection,
-          providerThreadId: null,
-          userMessageId,
-          rootNodeId: null,
-          activeAttemptId: null,
-          status: run.status,
-          requestedAt: run.startedAt,
-          startedAt: run.startedAt,
-          completedAt: run.status === "running" ? null : run.completedAt,
-          checkpointId: null,
-          contextHandoffId: null,
-        }),
-      ),
-    ];
-  });
+  const out: Array<OrchestrationV2Run> = [];
+  for (const segment of facts.segments) {
+    const turn = segment.turn;
+    if (turn === null) continue;
+    const status = paddockTurnRunStatus(turn, facts.openTurnId);
+    const userMessageId = rowsOf(segment).userMessageId ?? MessageId.make(`${turn.id}:user`);
+    const hit = runsByTurn.get(turn);
+    if (
+      hit !== undefined &&
+      hit.status === status &&
+      hit.userMessageId === userMessageId &&
+      hit.thread.id === thread.id &&
+      hit.thread.providerInstanceId === thread.providerInstanceId &&
+      hit.instanceId === instanceId &&
+      hit.model === model
+    ) {
+      out.push(hit.run);
+      continue;
+    }
+    const run = paddockTurnRun(turn, facts.openTurnId);
+    const built: OrchestrationV2Run = {
+      id: run.runId,
+      threadId: thread.id,
+      ordinal: turn.index,
+      providerInstanceId: thread.providerInstanceId,
+      modelSelection: thread.modelSelection,
+      providerThreadId: null,
+      userMessageId,
+      rootNodeId: null,
+      activeAttemptId: null,
+      status,
+      requestedAt: run.startedAt,
+      startedAt: run.startedAt,
+      completedAt: status === "running" ? null : run.completedAt,
+      checkpointId: null,
+      contextHandoffId: null,
+    };
+    runsByTurn.set(turn, { status, userMessageId, thread, instanceId, model, run: built });
+    out.push(built);
+  }
+  return out;
 }
 
-function plans(
+/** A segment's parts are kept by its turn, which outlives the segment while the turn streams. */
+const partKey = (segment: PaddockTimelineSegment): object => segment.turn ?? segment;
+
+const plansBySegment = new WeakMap<
+  object,
+  {
+    readonly threadId: ThreadId;
+    readonly items: ReadonlyArray<PlanItem>;
+    readonly plans: ReadonlyArray<OrchestrationV2PlanArtifact>;
+  }
+>();
+
+function segmentPlans(
   thread: OrchestrationV2AppThread,
-  rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>,
+  segment: PaddockTimelineSegment,
 ): ReadonlyArray<OrchestrationV2PlanArtifact> {
-  return rows.flatMap(({ item }): ReadonlyArray<OrchestrationV2PlanArtifact> =>
-    item.type === "todo_list"
-      ? [
-          derived(plansByItem, item, [thread.id], () => ({
+  const items = rowsOf(segment).plans;
+  const hit = plansBySegment.get(partKey(segment));
+  if (hit !== undefined && hit.threadId === thread.id && arrayElementsEqual(hit.items, items)) {
+    return hit.plans;
+  }
+  const plans =
+    items.length === 0
+      ? NONE
+      : items.map((item) =>
+          derived(plansByItem, item, [thread.id], (): OrchestrationV2PlanArtifact => ({
             id: PlanId.make(item.planId),
             threadId: thread.id,
             runId: item.runId,
@@ -188,63 +280,96 @@ function plans(
             kind: "todo_list",
             steps: item.steps,
           })),
-        ]
-      : NONE,
-  );
+        );
+  plansBySegment.set(partKey(segment), { threadId: thread.id, items, plans });
+  return plans;
 }
 
-function subagents(
+interface SegmentSubagents {
+  readonly thread: Pick<OrchestrationV2AppThread, "id" | "createdBy">;
+  readonly items: ReadonlyArray<SubagentItem>;
+  readonly children: ReadonlyArray<Thread | undefined>;
+  readonly requested: ReadonlyArray<string | null>;
+  readonly subagents: ReadonlyArray<OrchestrationV2Subagent>;
+}
+
+const subagentsBySegment = new WeakMap<object, SegmentSubagents>();
+
+function segmentSubagents(
   thread: OrchestrationV2AppThread,
-  rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>,
+  segment: PaddockTimelineSegment,
   threads: ReadonlyMap<string, Thread>,
   known: ReadonlyMap<string, PaddockSubagentFacts>,
 ): ReadonlyArray<OrchestrationV2Subagent> {
-  return rows.flatMap(({ item }): ReadonlyArray<OrchestrationV2Subagent> => {
-    if (item.type !== "subagent") return NONE;
-    const child = threads.get(item.subagentId);
-    const requestedModel = known.get(item.subagentId)?.requestedModel ?? null;
-    return [
-      derived(
-        subagentsByItem,
-        item,
-        [thread.id, thread.createdBy, child, requestedModel],
-        (): OrchestrationV2Subagent => ({
-          id: item.subagentId,
-          threadId: thread.id,
-          runId: item.runId,
-          parentNodeId: NodeId.make(item.id),
-          origin: item.origin,
-          createdBy: thread.createdBy,
-          driver: item.driver,
-          providerInstanceId: item.providerInstanceId,
-          providerThreadId: null,
-          childThreadId: item.childThreadId,
-          nativeTaskRef: null,
-          prompt: item.prompt,
-          title: item.title,
-          ...(child?.agentType ? { agentType: child.agentType } : {}),
-          model: child?.model ?? null,
-          ...(requestedModel
-            ? { modelSelection: { instanceId: item.providerInstanceId, model: requestedModel } }
-            : {}),
-          ...(child?.totalTokens != null ? { totalTokens: child.totalTokens } : {}),
-          status: item.status,
-          ...(item.progress ? { progress: item.progress } : {}),
-          result: item.result ?? null,
-          startedAt: item.startedAt,
-          completedAt: item.completedAt,
-          updatedAt: item.updatedAt,
-        }),
-      ),
-    ];
+  const items = rowsOf(segment).subagents;
+  if (items.length === 0) return NONE;
+  const hit = subagentsBySegment.get(partKey(segment));
+  if (
+    hit !== undefined &&
+    hit.thread.id === thread.id &&
+    hit.thread.createdBy === thread.createdBy &&
+    arrayElementsEqual(hit.items, items) &&
+    items.every(
+      (item, index) =>
+        hit.children[index] === threads.get(item.subagentId) &&
+        hit.requested[index] === (known.get(item.subagentId)?.requestedModel ?? null),
+    )
+  ) {
+    return hit.subagents;
+  }
+  const children = items.map((item) => threads.get(item.subagentId));
+  const requested = items.map((item) => known.get(item.subagentId)?.requestedModel ?? null);
+  const subagents = items.map((item, index) => {
+    const child = children[index];
+    const requestedModel = requested[index] ?? null;
+    return derived(
+      subagentsByItem,
+      item,
+      [thread.id, thread.createdBy, child, requestedModel],
+      (): OrchestrationV2Subagent => ({
+        id: item.subagentId,
+        threadId: thread.id,
+        runId: item.runId,
+        parentNodeId: NodeId.make(item.id),
+        origin: item.origin,
+        createdBy: thread.createdBy,
+        driver: item.driver,
+        providerInstanceId: item.providerInstanceId,
+        providerThreadId: null,
+        childThreadId: item.childThreadId,
+        nativeTaskRef: null,
+        prompt: item.prompt,
+        title: item.title,
+        ...(child?.agentType ? { agentType: child.agentType } : {}),
+        model: child?.model ?? null,
+        ...(requestedModel
+          ? { modelSelection: { instanceId: item.providerInstanceId, model: requestedModel } }
+          : {}),
+        ...(child?.totalTokens != null ? { totalTokens: child.totalTokens } : {}),
+        status: item.status,
+        ...(item.progress ? { progress: item.progress } : {}),
+        result: item.result ?? null,
+        startedAt: item.startedAt,
+        completedAt: item.completedAt,
+        updatedAt: item.updatedAt,
+      }),
+    );
   });
+  subagentsBySegment.set(partKey(segment), { thread, items, children, requested, subagents });
+  return subagents;
+}
+
+function turnItems(
+  segments: ReadonlyArray<PaddockTimelineSegment>,
+): ReadonlyArray<OrchestrationV2TurnItem> {
+  const items = segments.flatMap((segment) => rowsOf(segment).turnItems);
+  return items.length === 0 ? NONE : items;
 }
 
 /**
- * An open Paddock thread as T3's thread projection: its session's shell and its timeline's rows,
- * turns as runs, todo lists and subagents. Each part is derived once per source object, so a part
- * whose sources did not change keeps its identity, and an unchanged thread is `previous` itself.
- * For an agent thread the history cursor is the id of the oldest loaded turn.
+ * An open Paddock thread as T3's thread projection: turns as runs, todo lists and subagents, each
+ * derived once per timeline segment, so a streamed delta costs its segment and an unchanged thread
+ * is `previous` itself. For an agent thread the history cursor is the oldest loaded turn's id.
  */
 export function paddockThreadState(
   facts: PaddockThreadFacts,
@@ -252,31 +377,37 @@ export function paddockThreadState(
 ): EnvironmentThreadState {
   const before = previous === null ? null : Option.getOrNull(previous.data);
   const thread = appThread(facts.shell);
-  const visibleTurnItems = kept(before?.visibleTurnItems, facts.visibleTurnItems);
+  const sameRows = before !== null && facts.visibleTurnItems === before.visibleTurnItems;
   const projection: OrchestrationV2ThreadProjection = {
     thread,
     runs: kept(before?.runs, runs(thread, facts)),
     attempts: NONE,
     nodes: NONE,
-    subagents: kept(
+    subagents: flattened(
       before?.subagents,
-      subagents(thread, visibleTurnItems, facts.threads, facts.subagents),
+      facts.segments.map((segment) =>
+        segmentSubagents(thread, segment, facts.threads, facts.subagents),
+      ),
     ),
     providerSessions: NONE,
     providerThreads: NONE,
     providerTurns: NONE,
     runtimeRequests: NONE,
     messages: NONE,
-    plans: kept(before?.plans, plans(thread, visibleTurnItems)),
-    turnItems:
-      before !== null && visibleTurnItems === before.visibleTurnItems
-        ? before.turnItems
-        : visibleTurnItems.map(({ item }) => item),
+    plans: flattened(
+      before?.plans,
+      facts.segments.map((segment) => segmentPlans(thread, segment)),
+    ),
+    turnItems: sameRows ? before.turnItems : turnItems(facts.segments),
     checkpointScopes: NONE,
     checkpoints: NONE,
     contextHandoffs: NONE,
     contextTransfers: NONE,
-    visibleTurnItems,
+    visibleTurnItems: sameRows
+      ? before.visibleTurnItems
+      : facts.visibleTurnItems.length === 0
+        ? NONE
+        : facts.visibleTurnItems,
     updatedAt: facts.shell.updatedAt,
   };
   const data =
@@ -385,6 +516,7 @@ export function createPaddockThreadFacts<E>(input: {
       readonly error: string | null;
       readonly oldest: string | null;
       loading: boolean;
+      fetched: boolean;
       readonly resolve: (result: ThreadHistoryLoadEarlierResult) => void;
       readonly done: Promise<ThreadHistoryLoadEarlierResult>;
     } | null = null;
@@ -416,17 +548,29 @@ export function createPaddockThreadFacts<E>(input: {
       const done = new Promise<ThreadHistoryLoadEarlierResult>((settled) => {
         resolve = settled;
       });
-      page = {
+      const current = {
         hasMore: facts.hasMore,
         error: facts.error,
         oldest: oldestTurnId(facts.nodes),
         loading: facts.loadingMore,
+        fetched: false,
         resolve,
         done,
       };
-      void facts.loadMore();
+      page = current;
+      const fetched = () => {
+        if (page !== current) return;
+        current.fetched = true;
+        setTimeout(() => {
+          if (page === current) settle(result(published?.facts.error ?? null));
+        }, 0);
+      };
+      void facts.loadMore().then(fetched, fetched);
       return done;
     };
+
+    const result = (error: string | null): ThreadHistoryLoadEarlierResult =>
+      error === null ? { _tag: "loaded" } : { _tag: "error", message: error };
 
     const observe = (facts: PaddockThreadFacts) => {
       if (page === null) return;
@@ -436,11 +580,12 @@ export function createPaddockThreadFacts<E>(input: {
       }
       if (
         page.loading ||
+        page.fetched ||
         facts.hasMore !== page.hasMore ||
         facts.error !== page.error ||
         oldestTurnId(facts.nodes) !== page.oldest
       ) {
-        settle(facts.error === null ? { _tag: "loaded" } : { _tag: "error", message: facts.error });
+        settle(result(facts.error));
       }
     };
 
@@ -513,7 +658,8 @@ export function createPaddockThreadFacts<E>(input: {
 
   /**
    * Pages the open agent thread one page further back, resolving once its published state holds
-   * the page; null for a thread that is not an agent's.
+   * the page; null for a thread that is not an agent's. A page that brings nothing changes nothing
+   * a view publishes, so a page also ends once its read is done and the SDK has flushed it.
    */
   const loadEarlier = (
     registry: AtomRegistry.AtomRegistry,

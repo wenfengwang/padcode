@@ -22,10 +22,8 @@ import {
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { paddockPendingBackgroundWork } from "@t3tools/client-runtime/paddock-background";
 import { paddockThreadShell, stopPaddockSession } from "@t3tools/client-runtime/paddock-sessions";
-import {
-  paddockTokenUsage,
-  type PaddockTimelineSink,
-} from "@t3tools/client-runtime/paddock-timeline";
+import { paddockTokenUsage } from "@t3tools/client-runtime/paddock-timeline";
+import { usePublishPaddockThreadFacts } from "@t3tools/client-runtime/paddock-timeline-sources";
 import type { PaddockThreadShellInputs } from "@t3tools/client-runtime/agents/thread-facts";
 import {
   paddockTurnChanges,
@@ -129,25 +127,7 @@ function useTurnChanges(timeline: PaddockThreadTimeline) {
   return next;
 }
 
-/** Publishes the open session's timeline snapshots to the thread projection T3 views read for it. */
-function usePublishPaddockThreadFacts(
-  sink: PaddockTimelineSink,
-  inputs: PaddockThreadShellInputs | null,
-) {
-  const [bound, setBound] = useState(() => ({
-    sink,
-    facts: paddockThreadFacts.owner(appAtomRegistry),
-  }));
-  if (bound.sink !== sink) setBound({ sink, facts: paddockThreadFacts.owner(appAtomRegistry) });
-  const { facts } = bound;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the sink's current snapshot, after this render's view reached it, to the thread projection T3 views read for the session
-  useLayoutEffect(() => {
-    if (inputs === null) facts.release();
-    else facts.publish(sink.snapshot(), inputs);
-  });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the thread has no projection once its view or its sink is gone, and a page it loads ends there
-  useLayoutEffect(() => facts.release, [facts]);
-}
+const newFactsOwner = () => paddockThreadFacts.owner(appAtomRegistry);
 
 function PaddockTimelineScope({
   environmentId,
@@ -178,7 +158,7 @@ function PaddockTimelineScope({
       publishPaddockChildFileChanges(`${environmentId}:${threadId}`, turnChanges.items);
     }
   }, [environmentId, threadId, turnChanges]);
-  usePublishPaddockThreadFacts(timeline.sink, shellInputs);
+  usePublishPaddockThreadFacts(timeline.sink, shellInputs, newFactsOwner);
   const turns = timeline.nodes.flatMap((node) => (node.kind === "turn" ? [node.turn] : []));
   const value =
     thread === null
@@ -363,7 +343,7 @@ function PaddockChildThreadGate({
         sessionId={child.sessionId}
         threadId={child.threadId}
         thread={value}
-        shellInputs={null}
+        shellInputs={thread === undefined ? null : { thread }}
       >
         <PaddockNoQuestions>{children}</PaddockNoQuestions>
       </PaddockTimelineScope>

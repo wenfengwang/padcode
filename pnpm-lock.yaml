@@ -1394,6 +1394,9 @@ importers:
       jszip:
         specifier: 3.10.1
         version: 3.10.1
+      react:
+        specifier: 'catalog:'
+        version: 19.3.0
       unbash:
         specifier: ^5.0.0
         version: 5.0.0
@@ -1407,6 +1410,9 @@ importers:
       '@types/mdast':
         specifier: ^4.0.4
         version: 4.0.4
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
       remark-gfm:
         specifier: 'catalog:'
         version: 4.0.1(supports-color@8.1.1)

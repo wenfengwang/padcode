@@ -9,7 +9,7 @@ import {
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { mFallback } from "gt-i18n";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { paddockThreadShell } from "../paddockSessions.ts";
 import recorded from "../paddockTimeline.test-fixture.json" with { type: "json" };
@@ -121,16 +121,14 @@ function row(fields: Record<string, unknown>): OrchestrationV2ProjectedTurnItem 
 
 const child = { ...recordedSession.threads[1]!, model: "haiku", agentType: "Explore" } as Thread;
 
-const paged: PaddockThreadFacts = {
-  session,
-  threadId: "main",
-  shell,
-  nodes: [
-    { kind: "turn", turn: turn("trn_7", 7, "completed"), entries: [] },
-    { kind: "turn", turn: turn("trn_8", 8, "stopped"), entries: [] },
-    { kind: "turn", turn: turn("trn_9", 9, "running"), entries: [] },
-  ],
-  visibleTurnItems: [
+const pagedTurns = [
+  turn("trn_7", 7, "completed"),
+  turn("trn_8", 8, "stopped"),
+  turn("trn_9", 9, "running"),
+] as const;
+
+const pagedRows = {
+  trn_7: [
     row({ id: "u7", type: "user_message", runId: "trn_7", messageId: "msg_7", text: "seven" }),
     row({
       id: "a7",
@@ -153,10 +151,32 @@ const paged: PaddockThreadFacts = {
       planId: "p7",
       steps: [{ id: "s1", text: "step", status: "completed" }],
     }),
+  ],
+  trn_8: [
     row({ id: "u8", type: "user_message", runId: "trn_8", messageId: "msg_8", text: "eight" }),
+  ],
+  trn_9: [
     row({ id: "u9", type: "user_message", runId: "trn_9", messageId: "msg_9", text: "nine" }),
+  ],
+  queued: [
     row({ id: "q", type: "user_message", runId: null, messageId: "msg_q", status: "pending" }),
   ],
+};
+
+const pagedSegments = [
+  { turn: pagedTurns[0], rows: pagedRows.trn_7 },
+  { turn: pagedTurns[1], rows: pagedRows.trn_8 },
+  { turn: pagedTurns[2], rows: pagedRows.trn_9 },
+  { turn: null, rows: pagedRows.queued },
+];
+
+const paged: PaddockThreadFacts = {
+  session,
+  threadId: "main",
+  shell,
+  nodes: pagedTurns.map((head) => ({ kind: "turn" as const, turn: head, entries: [] })),
+  visibleTurnItems: pagedSegments.flatMap((segment) => segment.rows),
+  segments: pagedSegments,
   threads: new Map([[child.id, child]]),
   subagents: new Map([
     [child.id, { agentType: "Explore", model: "haiku", requestedModel: "opus" }],
@@ -258,15 +278,13 @@ describe("paddockThreadState", () => {
     expect(paddockThreadState({ ...paged }, first)).toBe(first);
     const before = Option.getOrThrow(first.data);
     const [, , , u8, u9, queued] = paged.visibleTurnItems;
+    const segments = [
+      ...pagedSegments.slice(0, 3),
+      { turn: null, rows: [{ ...queued!, item: { ...queued!.item, status: "failed" } }] },
+    ] as PaddockThreadFacts["segments"];
     const next = Option.getOrThrow(
       paddockThreadState(
-        {
-          ...paged,
-          visibleTurnItems: [
-            ...paged.visibleTurnItems.slice(0, 5),
-            { ...queued!, item: { ...queued!.item, status: "failed" } },
-          ],
-        },
+        { ...paged, visibleTurnItems: segments.flatMap((segment) => segment.rows), segments },
         first,
       ).data,
     );
@@ -422,6 +440,32 @@ describe("createPaddockThreadFacts", () => {
       view.release();
     });
 
+    it("rebuilds only the segment of the turn a delta lands in, and keeps the rows for a flag", () => {
+      const { timeline, view } = setup();
+      const before = timeline.sink.snapshot();
+      expect(before.segments).toHaveLength(300);
+      const reply = timeline.turns[299]!.items.findLast((item) => item.kind === "text")!;
+      timeline.sink.setItem(reply.id, {
+        ...reply,
+        text: `${(reply as { text: string }).text}!`,
+      } as Item);
+      const after = timeline.sink.snapshot();
+      expect(after.nodes.slice(0, 299).every((node, index) => node === before.nodes[index])).toBe(
+        true,
+      );
+      expect(
+        after.segments.filter((segment, index) => segment !== before.segments[index]),
+      ).toHaveLength(1);
+      expect(after.segments[299]).not.toBe(before.segments[299]);
+      expect(after.visibleTurnItems).toEqual(after.segments.flatMap((segment) => segment.rows));
+      timeline.setView({ loadingMore: true });
+      const paging = timeline.sink.snapshot();
+      expect(paging).not.toBe(after);
+      expect(paging.visibleTurnItems).toBe(after.visibleTurnItems);
+      expect(paging.segments).toBe(after.segments);
+      view.release();
+    });
+
     it("publishes nothing for a live update that keeps the live model", () => {
       const { h, timeline, view } = setup();
       const factsAtom = h.facts.factsAtom(threadKey(ref));
@@ -484,6 +528,24 @@ describe("createPaddockThreadFacts", () => {
       p.publish({ hasMore: false });
       await expect(result).resolves.toEqual({ _tag: "loaded" });
       p.view.release();
+    });
+
+    it("ends a page that brings nothing once the read is done and the SDK has flushed it", async () => {
+      vi.useFakeTimers();
+      try {
+        const p = paging();
+        const result = p.load();
+        let settled = false;
+        void result.then(() => (settled = true));
+        await Promise.resolve();
+        expect(settled).toBe(false);
+        await vi.advanceTimersByTimeAsync(0);
+        await expect(result).resolves.toEqual({ _tag: "loaded" });
+        expect(p.pages()).toBe(1);
+        p.view.release();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("reports a failed page", async () => {

@@ -103,7 +103,7 @@ vi.mock("../../state/paddockThread", () => ({
     harness.publishedThreadIds.push(inputs.thread?.id ?? "main");
   },
 }));
-vi.mock("../../state/paddockAskingThreads", () => ({
+vi.mock("@t3tools/client-runtime/paddock-timeline-sources", () => ({
   usePaddockAskingThreads: () => ({ threads: harness.askingThreads, sources: null }),
 }));
 vi.mock("../../state/agents", async () => {

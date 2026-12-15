@@ -80,7 +80,7 @@ import { uuidv4 } from "../../lib/uuid";
 import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
 import { agentEntryAtom, useAgentSessionServerConfig } from "../../state/agents";
 import { pullRequestStatusesAtom } from "../../state/github";
-import { usePaddockAskingThreads } from "../../state/paddockAskingThreads";
+import { usePaddockAskingThreads } from "@t3tools/client-runtime/paddock-timeline-sources";
 import { usePaddockThreadTimeline, usePublishPaddockThreadFacts } from "../../state/paddockThread";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";

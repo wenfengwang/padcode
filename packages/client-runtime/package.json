@@ -643,6 +643,10 @@
       "types": "./src/paddockTimeline.ts",
       "default": "./src/paddockTimeline.ts"
     },
+    "./paddock-timeline-sources": {
+      "types": "./src/paddockTimelineSources.ts",
+      "default": "./src/paddockTimelineSources.ts"
+    },
     "./paddock-session-config": {
       "types": "./src/paddockSessionConfig.ts",
       "default": "./src/paddockSessionConfig.ts"
@@ -778,12 +782,14 @@
     "effect": "catalog:",
     "gt-i18n": "2.0.0-samsara.15",
     "jszip": "3.10.1",
+    "react": "catalog:",
     "unbash": "^5.0.0",
     "yaml": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/mdast": "^4.0.4",
+    "@types/react": "catalog:",
     "remark-gfm": "catalog:",
     "remark-parse": "catalog:",
     "unified": "catalog:",

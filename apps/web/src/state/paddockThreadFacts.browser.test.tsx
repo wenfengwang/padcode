@@ -313,6 +313,61 @@ it("never shows one child thread's rows under another when the view switches chi
   expect(seen.filter((line) => line.startsWith("kid_a:") && line.includes("trn_kb"))).toEqual([]);
 });
 
+it("publishes a child thread's view under that child thread", async () => {
+  const client = fakeClient({
+    ses_k: {
+      snapshot: sessionSnapshot("ses_k", [], null, [childThread("kid_k")]),
+      history: async ({ threadId }) => ({
+        turns: threadId === "kid_k" ? [turnOf("kid_k", "trn_kk", 1, "kid")] : [],
+        nextCursor: null,
+      }),
+    },
+  });
+  const child = recordFacts("ses_k~kid_k");
+  await using screen = await render(
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId="ses_k~kid_k" missing={null}>
+        <TimelineRows />
+      </PaddockThreadScope>
+    </PaddockProvider>,
+  );
+  await shows(screen, "trn_kk_text");
+  await expect.poll(() => child.published.at(-1)).toEqual(["trn_kk_input", "trn_kk_text"]);
+  const state = appAtomRegistry.get(
+    paddockThreadFacts.stateAtom(environmentId, ThreadId.make("ses_k~kid_k")),
+  );
+  expect(Option.getOrThrow(state!.data).runs.map((run) => run.id)).toEqual(["trn_kk"]);
+  child.stop();
+});
+
+it("ends a page that brings no turns", async () => {
+  let pages = 0;
+  const client = fakeClient({
+    ses_e: {
+      snapshot: sessionSnapshot("ses_e", [turnOf("main", "trn_e2", 2, "two")], "older"),
+      history: async () => {
+        pages += 1;
+        return { turns: [], nextCursor: "oldest" };
+      },
+    },
+  });
+  const ref = { environmentId, threadId: ThreadId.make("ses_e") };
+  await using screen = await render(
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId="ses_e" missing={null}>
+        <TimelineRows />
+      </PaddockThreadScope>
+    </PaddockProvider>,
+  );
+  await shows(screen, "trn_e2_text");
+  await expect
+    .poll(() => appAtomRegistry.get(paddockThreadFacts.stateAtom(environmentId, ref.threadId)))
+    .not.toBeNull();
+  const result = await paddockThreadFacts.loadEarlier(appAtomRegistry, environmentId, ref.threadId);
+  expect(result).toEqual({ _tag: "loaded" });
+  expect(pages).toBe(1);
+});
+
 it("gives up a page whose view leaves before it lands", async () => {
   const client = fakeClient({
     ses_u: {

@@ -83,6 +83,7 @@ const snapshot = (edit: Partial<PaddockTimelineSnapshot>): PaddockTimelineSnapsh
   session,
   loading: false,
   ...edit,
+  segments: [{ turn: null, rows: edit.visibleTurnItems ?? [] }],
 });
 
 const noShell = { liveModel: null, pullRequestStatus: null };

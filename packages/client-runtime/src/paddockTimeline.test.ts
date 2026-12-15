@@ -1960,6 +1960,37 @@ describe("paddockVisibleTurnItems edge cases", () => {
       expect(spawned.map((row) => row.item.id)).toEqual(["c_1"]);
     });
 
+    it("rebuilds a cached turn whose thread row a later turn's tool call comes to name", () => {
+      const cache = paddockTimelineCache();
+      const thread = { ...recordedClaudeSession.threads[1]!, id: "child" } as Thread;
+      const threadRef = {
+        ...ref,
+        id: "r_2",
+        kind: "thread",
+        spawnedThreadId: "child",
+      } as unknown as Item;
+      const spawn = {
+        ...ref,
+        id: "c_2",
+        kind: "tool_call",
+        tool: "subagent",
+        rawName: "Task",
+        state: "running",
+        input: {},
+        progress: null,
+        result: null,
+        spawnedThreadId: "child",
+      } as unknown as Item;
+      const threads = new Map([[thread.id, thread]]);
+      const first = turn("t1", [threadRef]);
+      const alone = build(cache, [first], { threads });
+      expect(alone.map((row) => row.item.id)).toContain("r_2");
+      expect(build(cache, [first], { threads })).toEqual(alone);
+      const named = build(cache, [first, turn("t2", [spawn])], { threads });
+      expect(named.map((row) => row.item.id)).not.toContain("r_2");
+      expect(named.map((row) => row.item.id)).toContain("c_2");
+    });
+
     it("keeps a turn's start and end notices apart and each of them while the turn is unchanged", () => {
       const cache = paddockTimelineCache();
       const stopped = turn("t1", [text("a")], {
