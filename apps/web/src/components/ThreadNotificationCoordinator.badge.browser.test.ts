@@ -311,11 +311,12 @@ it("presents completion notifications and sound as soon as the shell completes",
   state.shells.set(
     "one",
     shell({
+      title: "New thread",
       latestTurn: { turnId: "turn", state: "completed", completedAt: "2026-09-13T07:00:01.000Z" },
     }),
   );
   expect(TestNotification.sent.map((sent) => [sent.title, sent.options.body])).toEqual([
-    ["Test thread", "Finished"],
+    ["Padcode", "Finished"],
   ]);
   expect(state.sound).toHaveBeenCalledWith("completion", expect.any(Function));
 });
@@ -556,7 +557,8 @@ it("notifies when an agent's session finishes its queued follow-ups, asks a ques
     snapshot: Option.some(paddockShellSnapshot([paddockSession(summary)])),
   });
   const alerts = () => TestNotification.sent.map(({ title, options }) => [title, options.body]);
-  const followUps = (texts: ReadonlyArray<string>) =>
+  let revision = 0;
+  const followUps = (texts: ReadonlyArray<string>, held = false) =>
     registry.set(
       followUpQueuesAtom,
       new Map([
@@ -564,8 +566,8 @@ it("notifies when an agent's session finishes its queued follow-ups, asks a ques
           "ses_alerts",
           {
             sessionId: "ses_alerts",
-            revision: texts.length,
-            held: false,
+            revision: ++revision,
+            held,
             messages: texts.map((text) => ({
               messageId: `msg_${text}`,
               text,
@@ -601,6 +603,24 @@ it("notifies when an agent's session finishes its queued follow-ups, asks a ques
   );
   expect(alerts()).toEqual([["Agent thread", "Finished"]]);
 
+  followUps(["Refused"]);
+  state.shells.set(
+    "one",
+    agentShell({ running: true, lastTurn: paddockTurn("trn_h", "running", null) }),
+  );
+  state.shells.set(
+    "one",
+    agentShell({ lastTurn: paddockTurn("trn_h", "completed", "2026-12-15T10:02:40.000Z") }),
+  );
+  expect(alerts()).toHaveLength(1);
+  followUps(["Refused"], true);
+  followUps(["Refused"], true);
+  expect(alerts()).toEqual([
+    ["Agent thread", "Finished"],
+    ["Agent thread", "Finished"],
+  ]);
+  followUps([]);
+
   state.shells.set(
     "one",
     agentShell({
@@ -618,7 +638,7 @@ it("notifies when an agent's session finishes its queued follow-ups, asks a ques
     }),
   );
   expect(alerts().at(-1)).toEqual(["Agent thread", "Failed: Agent failed"]);
-  expect(alerts()).toHaveLength(3);
+  expect(alerts()).toHaveLength(4);
 });
 
 it("holds an agent's alerts until a recovered session list is read to its last page", async () => {

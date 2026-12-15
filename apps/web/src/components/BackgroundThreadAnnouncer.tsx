@@ -1,5 +1,5 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { followUpsPending } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { followUpAlertState } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { isListedThreadLineage } from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
@@ -58,7 +58,7 @@ export function startBackgroundThreadAnnouncements(
         runStatus: resolveBackgroundThreadRunStatus(thread),
         activeRunId: thread.runtime?.activeRunId ?? null,
         snoozed: effectiveSnoozed(thread, { now }),
-        followUpsPending: followUpsPending(followUpQueues.get(thread.id)),
+        followUps: followUpAlertState(followUpQueues.get(thread.id)),
       });
     }
     const next = nextBackgroundThreadAnnouncement(memory, snapshots, openThreadKey);

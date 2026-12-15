@@ -272,6 +272,21 @@ class FakePaddock extends Context.Service<FakePaddock, Effect.Success<typeof mak
 
 const layerFakePaddock = Layer.effect(FakePaddock)(makeFakePaddock);
 
+class Holds extends Context.Service<Holds, { readonly sessions: Array<string> }>()(
+  "@t3tools/padcode-api/test/queue.test/Holds",
+) {}
+
+const layerHolds = Layer.effect(Queue.QueueHolds)(
+  Effect.map(Holds, (holds) =>
+    Queue.QueueHolds.of({
+      held: (_paddock, _userId, sessionId) =>
+        Effect.sync(() => {
+          holds.sessions.push(sessionId);
+        }),
+    }),
+  ),
+).pipe(Layer.provideMerge(Layer.sync(Holds)(() => ({ sessions: [] }))));
+
 const layerApp = HttpRouter.serve(Server.layerRoutes).pipe(
   Layer.provideMerge(NodeHttpServer.layerTest),
   Layer.provideMerge(
@@ -307,6 +322,7 @@ const layerApp = HttpRouter.serve(Server.layerRoutes).pipe(
     ),
   ),
   Layer.provideMerge(layerFakePaddock),
+  Layer.provideMerge(layerHolds),
   Layer.provide(NodeServices.layer),
 );
 
@@ -782,6 +798,10 @@ describe("follow-up queue", () => {
         yield* turnEnded(userId, fake.endTurn(sessionId));
         const refused = yield* request(token, "GET", `/queue/${sessionId}`);
         assert.strictEqual(refused.body.held, true);
+        assert.deepStrictEqual(
+          (yield* Holds).sessions.filter((held) => held === sessionId),
+          [sessionId],
+        );
         assert.deepStrictEqual(texts(refused.body), ["wait"]);
         assert.strictEqual(refused.body.messages[0].sending, false);
 

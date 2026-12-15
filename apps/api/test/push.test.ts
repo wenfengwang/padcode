@@ -27,6 +27,7 @@ import * as Db from "../src/db.ts";
 import { makeApns } from "../src/push/apns.ts";
 import * as Push from "../src/push/handler.ts";
 import * as PushSenders from "../src/push/senders.ts";
+import * as Queue from "../src/queue/queue.ts";
 import * as Server from "../src/server.ts";
 import * as Store from "../src/store.ts";
 import type { StreamContext } from "../src/streams/handlers.ts";
@@ -113,7 +114,6 @@ const makeFakes = Effect.gen(function* () {
   const fcmAssertions: Array<string> = [];
   const fcmReplies = new Map<string, { readonly status: number; readonly body: unknown }>();
   const sessions = new Map<string, Record<string, unknown>>();
-  const turns = new Map<string, Record<string, unknown>>();
   const paddockRequests: Array<string> = [];
   const building = new Map<string, number>();
 
@@ -170,14 +170,6 @@ const makeFakes = Effect.gen(function* () {
       paddockRequests.push(req.url ?? "");
       const parts = (req.url ?? "").split("?")[0]?.split("/").filter(Boolean) ?? [];
       const session = sessions.get(parts[2] ?? "");
-      if (parts[3] === "turns") {
-        const turn = turns.get(parts[4] ?? "");
-        return turn === undefined
-          ? send(res, 404, {
-              error: { code: "not_found", message: "no such turn", reason: null, details: {} },
-            })
-          : send(res, 200, turn);
-      }
       if (session === undefined || parts[3] !== "view") {
         return send(res, 404, {
           error: { code: "not_found", message: "no such session", reason: null, details: {} },
@@ -209,7 +201,6 @@ const makeFakes = Effect.gen(function* () {
     fcmAssertions,
     fcmReplies,
     sessions,
-    turns,
     paddockRequests,
     building,
   };
@@ -375,7 +366,7 @@ const turnEnded = (
   session: { readonly sessionId: string; readonly turnId: string; readonly threadId: string },
   outcome: "completed" | "stopped" | "failed" | "interrupted",
   ageMs = 0,
-  error: string | null = null,
+  reason: string | null = null,
 ) =>
   Effect.map(
     occurredAt(ageMs),
@@ -392,7 +383,7 @@ const turnEnded = (
         cause: null,
         occurredAt: at,
         recordedAt: at,
-        data: { outcome, reason: null, error, summary: null },
+        data: { outcome, reason, error: "raw harness error", summary: null },
       }) as unknown as Event,
   );
 
@@ -643,10 +634,13 @@ describe("push", () => {
           1,
         );
 
-        yield* handle(
-          yield* turnEnded({ ...session, turnId: `${session.turnId}_next` }, "completed"),
-          userId,
-        );
+        const next = { ...session, turnId: `${session.turnId}_next` };
+        const snapshot = fakes.sessions.get(session.sessionId)! as Record<string, any>;
+        snapshot.summary = {
+          ...snapshot.summary,
+          lastTurn: { ...snapshot.summary.lastTurn, id: next.turnId },
+        };
+        yield* handle(yield* turnEnded(next, "completed"), userId);
         const second = fakes.apnsRequests.filter((r) => r.token === iosToken);
         assert.strictEqual(second.length, 2);
         assert.strictEqual(second[1]!.headers.authorization, apns.headers.authorization);
@@ -666,14 +660,16 @@ describe("push", () => {
             .filter((r) => r.token === token)
             .map((r) => [r.body.body.kind, r.body.aps.alert.title, r.body.aps.alert.body]);
 
-        yield* handle(yield* turnEnded(session, "failed", 0, "rate_limit"), userId);
+        yield* handle(yield* turnEnded(session, "failed", 0, "rate_limited"), userId);
+        yield* handle(yield* turnEnded(session, "failed", 0, "something_new"), userId);
         yield* handle(yield* turnEnded(session, "interrupted"), userId);
         yield* handle(yield* questionAsked(session), userId);
         yield* handle(yield* turnEnded(session, "completed"), userId);
         yield* handle(yield* turnEnded(session, "stopped"), userId);
         yield* handle(yield* turnEnded(session, "completed", 10 * 60_000), userId);
         assert.deepStrictEqual(bodies(), [
-          ["turn.failed", "Padcode", "Failed: rate_limit"],
+          ["turn.failed", "Padcode", "Failed: Usage limit reached"],
+          ["turn.failed", "Padcode", "Failed"],
           ["question", "Padcode", "Deploy to staging?"],
           ["turn.completed", "Padcode", "Finished"],
         ]);
@@ -772,7 +768,7 @@ describe("push", () => {
           ...failingSnapshot.threads,
           { id: "thr_bg", kind: "subagent", state: "running", description: null },
         ];
-        yield* handle(yield* turnEnded(failing, "failed", 0, "boom"), userId);
+        yield* handle(yield* turnEnded(failing, "failed", 0, "harness_failed"), userId);
 
         const idle = yield* startSession(null, "Reviewed");
         const idleSnapshot = fakes.sessions.get(idle.sessionId)! as Record<string, any>;
@@ -793,7 +789,7 @@ describe("push", () => {
 
         assert.deepStrictEqual(bodies(), [
           ["turn.completed", "Server up"],
-          ["turn.failed", "Failed: boom"],
+          ["turn.failed", "Failed: Agent failed"],
           ["turn.completed", "Reviewed"],
         ]);
       }),
@@ -929,18 +925,18 @@ describe("push", () => {
           settled: "2026-12-09T00:00:05.000Z",
         };
         yield* handle(yield* turnEnded(settled, "completed"), userId);
-        yield* handle(yield* turnEnded(settled, "failed", 0, "boom"), userId);
+        yield* handle(yield* turnEnded(settled, "failed", 0, "harness_failed"), userId);
         const snoozed = yield* startSession(null, "Done");
         (fakes.sessions.get(snoozed.sessionId)! as Record<string, any>).metadata = {
           snoozedUntil: "2999-01-01T00:00:00.000Z",
         };
         yield* handle(yield* turnEnded(snoozed, "completed"), userId);
-        yield* handle(yield* turnEnded(snoozed, "failed", 0, "boom"), userId);
+        yield* handle(yield* turnEnded(snoozed, "failed", 0, "harness_failed"), userId);
         assert.deepStrictEqual(
           fakes.apnsRequests
             .filter((r) => r.token === token)
             .map((r) => [r.body.body.kind, r.body.aps.alert.body]),
-          [["turn.failed", "Failed: boom"]],
+          [["turn.failed", "Failed: Agent failed"]],
         );
       }),
     );
@@ -967,8 +963,8 @@ describe("push", () => {
         `;
 
         yield* handle(yield* turnEnded(session, "completed"), userId);
-        yield* handle(yield* turnEnded(session, "failed", 0, "boom"), userId);
-        assert.deepStrictEqual(bodies(), [["turn.failed", "Failed: boom"]]);
+        yield* handle(yield* turnEnded(session, "failed", 0, "harness_failed"), userId);
+        assert.deepStrictEqual(bodies(), [["turn.failed", "Failed: Agent failed"]]);
 
         yield* sql`
           UPDATE queued_messages SET claimed_until = now() + interval '1 minute'
@@ -988,9 +984,54 @@ describe("push", () => {
         yield* sql`UPDATE queue_sessions SET held = true WHERE session_id = ${session.sessionId}`;
         yield* handle(yield* turnEnded(session, "completed"), userId);
         assert.deepStrictEqual(bodies(), [
-          ["turn.failed", "Failed: boom"],
+          ["turn.failed", "Failed: Agent failed"],
           ["turn.completed", "Last reply"],
         ]);
+      }),
+    );
+
+    it.effect("pushes a held-back finished turn once when its follow-up is refused and held", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const session = yield* startSession("Queued", "Last reply");
+        const { paddock } = yield* contextFor(userId);
+        const holds = yield* Queue.QueueHolds.pipe(Effect.provide(Push.layerQueueHolds));
+        const bodies = () =>
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.body.kind, r.body.aps.alert.body]);
+        const queued = (messageId: string, createdAt: string) => sql`
+          INSERT INTO queued_messages
+            (message_id, user_id, session_id, position, text, metadata, created_at)
+          VALUES (${messageId}, ${userId}, ${session.sessionId}, 1, 'next', '{}',
+            ${createdAt}::timestamptz)
+        `;
+        const hold = (held: boolean) => sql`
+          UPDATE queue_sessions SET held = ${held} WHERE session_id = ${session.sessionId}
+        `;
+        yield* sql`
+          INSERT INTO queue_sessions (user_id, session_id) VALUES (${userId}, ${session.sessionId})
+        `;
+
+        yield* queued(`late_${session.sessionId}`, "2026-12-09T00:00:02.000Z");
+        yield* hold(true);
+        yield* holds.held(paddock, userId, session.sessionId);
+        assert.deepStrictEqual(bodies(), []);
+
+        yield* sql`DELETE FROM queued_messages WHERE session_id = ${session.sessionId}`;
+        yield* hold(false);
+        yield* queued(`early_${session.sessionId}`, "2026-12-09T00:00:00.500Z");
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        assert.deepStrictEqual(bodies(), []);
+        yield* hold(true);
+        yield* holds.held(paddock, userId, session.sessionId);
+        yield* holds.held(paddock, userId, session.sessionId);
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        assert.deepStrictEqual(bodies(), [["turn.completed", "Last reply"]]);
       }),
     );
 
@@ -1019,7 +1060,7 @@ describe("push", () => {
       }),
     );
 
-    it.effect("skips subagent turns and deleted sessions; reads an older turn's result", () =>
+    it.effect("skips subagent turns, deleted sessions and turns that are not the latest", () =>
       Effect.gen(function* () {
         const fakes = yield* Fakes;
         const { userId, headers } = yield* signUp;
@@ -1039,12 +1080,11 @@ describe("push", () => {
         yield* handle(yield* turnEnded(session, "completed"), userId);
         assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 1);
 
-        fakes.turns.set("trn_older", { id: "trn_older", results: [{ id: "r", text: "Older" }] });
         yield* handle(yield* turnEnded({ ...session, turnId: "trn_older" }, "completed"), userId);
         const bodies = fakes.apnsRequests
           .filter((r) => r.token === token)
           .map((r) => r.body.aps.alert.body);
-        assert.deepStrictEqual(bodies, ["Done", "Older"]);
+        assert.deepStrictEqual(bodies, ["Done"]);
       }),
     );
 

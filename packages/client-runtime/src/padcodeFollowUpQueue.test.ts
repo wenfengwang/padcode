@@ -5,7 +5,7 @@ import {
   createPadcodeFollowUpQueues,
   type FollowUpQueue,
   type FollowUpQueueEventsListener,
-  followUpsPending,
+  followUpAlertState,
   queuedAttachmentIndex,
   queuedChatAttachments,
   resolveFollowUpDispatch,
@@ -127,12 +127,12 @@ describe("resolveFollowUpDispatch", () => {
   });
 });
 
-describe("followUpsPending", () => {
-  it("holds alerts only while the server still sends queued follow-ups by itself", () => {
-    expect(followUpsPending(queue("ses_1", ["next"]))).toBe(true);
-    expect(followUpsPending(queue("ses_1", ["next"], true))).toBe(false);
-    expect(followUpsPending(queue("ses_1", []))).toBe(false);
-    expect(followUpsPending(undefined)).toBe(false);
+describe("followUpAlertState", () => {
+  it("is pending while the server still sends queued follow-ups, held while they wait on the user", () => {
+    expect(followUpAlertState(queue("ses_1", ["next"]))).toBe("pending");
+    expect(followUpAlertState(queue("ses_1", ["next"], true))).toBe("held");
+    expect(followUpAlertState(queue("ses_1", [], true))).toBe("none");
+    expect(followUpAlertState(undefined)).toBe("none");
   });
 });
 

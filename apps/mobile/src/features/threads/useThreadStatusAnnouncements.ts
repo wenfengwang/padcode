@@ -24,6 +24,7 @@ export function useThreadStatusAnnouncements({
   shellRequestId,
   shellPendingUserInput,
   working,
+  followUps,
   run,
 }: ThreadActivityInput & {
   /** Null when nothing should be announced, such as a provider subagent's thread. */
@@ -60,6 +61,7 @@ export function useThreadStatusAnnouncements({
       shellRequestId,
       shellPendingUserInput,
       working,
+      followUps,
       run: runId === null || runStatus === null ? null : { runId, status: runStatus },
     });
     const next = nextThreadAnnouncement(previous?.announcement ?? null, activity.snapshot, m);
@@ -80,6 +82,7 @@ export function useThreadStatusAnnouncements({
     shellRequestId,
     shellPendingUserInput,
     working,
+    followUps,
     runId,
     runStatus,
   ]);

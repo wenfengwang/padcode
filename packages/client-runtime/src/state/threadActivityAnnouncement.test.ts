@@ -21,13 +21,14 @@ const secondRun = RunId.make("run-2");
 const idle = (
   runId: RunId | null,
   runStatus: ThreadActivitySnapshot["runStatus"],
-): ThreadActivitySnapshot => ({ status: "idle", requestId: null, runId, runStatus });
+  followUps: ThreadActivitySnapshot["followUps"] = "none",
+): ThreadActivitySnapshot => ({ status: "idle", requestId: null, runId, runStatus, followUps });
 const busy = (
   status: Exclude<ThreadActivitySnapshot["status"], "idle"> = "working",
   runId: RunId | null = secondRun,
   runStatus: ThreadActivitySnapshot["runStatus"] = "running",
   requestId: string | null = status === "working" ? null : "request-1",
-): ThreadActivitySnapshot => ({ status, requestId, runId, runStatus });
+): ThreadActivitySnapshot => ({ status, requestId, runId, runStatus, followUps: "none" });
 
 function speak(snapshots: ReadonlyArray<ThreadActivitySnapshot>) {
   let memory: ThreadAnnouncementMemory | null = null;
@@ -44,6 +45,28 @@ describe("nextThreadAnnouncement", () => {
   it("follows a turn from start to finish", () => {
     expect(
       speak([idle(firstRun, "completed"), busy(), busy(), idle(secondRun, "completed")]),
+    ).toEqual(["Working", "Done"]);
+  });
+
+  it("says Done once queued follow-ups are sent, even when the queue drains before the next run", () => {
+    const thirdRun = RunId.make("run-3");
+    expect(
+      speak([
+        idle(firstRun, "completed"),
+        busy(),
+        idle(secondRun, "completed", "pending"),
+        idle(secondRun, "completed"),
+        busy("working", thirdRun),
+        idle(thirdRun, "completed"),
+      ]),
+    ).toEqual(["Working", "Working", "Done"]);
+  });
+
+  it("says Done when queued follow-ups are held after the turn ends", () => {
+    const ended = [idle(firstRun, "completed"), busy(), idle(secondRun, "completed", "pending")];
+    expect(speak(ended)).toEqual(["Working"]);
+    expect(
+      speak([...ended, idle(secondRun, "completed", "held"), idle(secondRun, "completed", "held")]),
     ).toEqual(["Working", "Done"]);
   });
 

@@ -27,6 +27,7 @@ function frame(card: string | null, shell: string | null): ThreadActivityInput {
     shellRequestId: shell,
     shellPendingUserInput: shell !== null,
     working: true,
+    followUps: "none",
     run: { runId: run, status: "running" },
   };
 }
@@ -128,6 +129,7 @@ describe("an agent thread's announcements", () => {
       shellRequestId: shell.source.pendingRuntimeRequest?.id ?? null,
       shellPendingUserInput: shell.hasPendingUserInput === true,
       working: resolveThreadWorkingStartedAt({ runtime: shell.runtime }) !== null,
+      followUps: "none",
       run: shell.latestRun,
     };
   };

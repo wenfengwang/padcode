@@ -1,6 +1,10 @@
 import { msg } from "gt-react";
 import { m } from "../i18n/messages";
-import { followUpsPending } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import {
+  type FollowUpAlertState,
+  followUpAlertState,
+} from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { UNTITLED_THREAD_TITLE } from "@t3tools/client-runtime/paddock-sessions";
 import {
   type EnvironmentThreadShell,
   type PendingSubagentRequest,
@@ -12,7 +16,7 @@ import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entitie
 import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
 import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { ClientSettings } from "@t3tools/contracts/settings";
-import { threadAlertCopy } from "@t3tools/padcode-api/contract/threadAlerts";
+import { threadAlertCopy, turnFailureLabel } from "@t3tools/padcode-api/contract/threadAlerts";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import {
   CircleAlertIcon,
@@ -49,7 +53,7 @@ import { toastManager } from "./ui/toast";
 interface NotificationState extends ThreadNotificationObservation {
   readonly raw: OrchestrationV2ThreadShell;
   readonly subagentRequest: PendingSubagentRequest | null;
-  readonly followUpsPending: boolean;
+  readonly followUps: FollowUpAlertState;
   readonly thread: EnvironmentThreadShell;
   readonly status: SidebarThreadStatus;
 }
@@ -161,8 +165,8 @@ export function startThreadNotifications(
     const { title, body } = threadAlertCopy(
       {
         kind: kind === "completion" ? "completed" : failed ? "failed" : "question",
-        threadTitle: thread.title,
-        detail: failed ? (thread.runtime?.lastError ?? null) : null,
+        threadTitle: thread.title === UNTITLED_THREAD_TITLE ? null : thread.title,
+        detail: failed ? turnFailureLabel(thread.runtime?.lastErrorCode ?? null, m) : null,
       },
       m,
     );
@@ -268,12 +272,12 @@ export function startThreadNotifications(
       }
       const prior = previous.get(rawThread.id);
       const subagentRequest = subagentRequests.get(rawThread.id) ?? null;
-      const pending = followUpsPending(followUpQueues.get(rawThread.id));
+      const followUps = followUpAlertState(followUpQueues.get(rawThread.id));
       if (
         !entry.reconnecting &&
         prior?.raw === rawThread &&
         prior.subagentRequest === subagentRequest &&
-        prior.followUpsPending === pending
+        prior.followUps === followUps
       ) {
         next.set(rawThread.id, prior);
         continue;
@@ -302,7 +306,7 @@ export function startThreadNotifications(
       const state = {
         raw: rawThread,
         subagentRequest,
-        followUpsPending: pending,
+        followUps,
         thread,
         status,
         attention,
@@ -323,7 +327,7 @@ export function startThreadNotifications(
         archived: state.thread.archivedAt !== null,
         quiet: state.raw.latestRunStopRequested === true,
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
-        followUpsPending: state.followUpsPending,
+        followUps: state.followUps,
       });
     }
   };

@@ -18,7 +18,9 @@ import * as GitHubRoutes from "./github/routes.ts";
 import * as GitHubTracker from "./github/tracker.ts";
 import * as Http from "./http.ts";
 import * as PaddockRoutes from "./paddockRoutes.ts";
+import * as Push from "./push/handler.ts";
 import * as PushRoutes from "./push/routes.ts";
+import * as PushSenders from "./push/senders.ts";
 import * as QueueDispatch from "./queue/queue.ts";
 import * as QueueRoutes from "./queue/routes.ts";
 import * as ReadStateRoutes from "./readStateRoutes.ts";
@@ -60,8 +62,10 @@ export const layerRoutes = Layer.mergeAll(
 export const layer = HttpRouter.serve(layerRoutes).pipe(
   Layer.merge(GitHubTracker.layer.pipe(Layer.provide(GitHubApi.layer))),
   Layer.merge(Streams.layer),
-  Layer.merge(QueueDispatch.layerDispatcher),
+  Layer.merge(QueueDispatch.layerDispatcher.pipe(Layer.provide(Push.layerQueueHolds))),
   Layer.merge(AutoSettle.layerSweeper),
+  Layer.provide(PushSenders.layer),
+  Layer.provide(PushSenders.layerEndpoints),
   Layer.provide(layerHttpServer),
   Layer.provide(Credentials.layer),
   Layer.provide(Db.layer),

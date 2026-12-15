@@ -27,7 +27,7 @@ function thread(
     runStatus: "running",
     activeRunId: null,
     snoozed: false,
-    followUpsPending: false,
+    followUps: "none",
     ...state,
   };
 }
@@ -151,18 +151,27 @@ describe("nextBackgroundThreadAnnouncement", () => {
     ).toEqual([]);
   });
 
-  it("says Done once the queued follow-ups are sent, not after each of their runs", () => {
-    const queued = { followUpsPending: true };
+  it("says Done once queued follow-ups are sent or held, not after each of their runs", () => {
+    const pending = { followUps: "pending" } as const;
+    const held = { followUps: "held", runId: RunId.make("run-3"), runStatus: "completed" } as const;
     expect(
       speak([
-        { threads: [login(queued)] },
-        { threads: [login({ ...queued, runStatus: "completed" })] },
+        { threads: [login(pending)] },
+        { threads: [login({ ...pending, runStatus: "completed" })] },
         { threads: [login({ runStatus: "completed" })] },
         { threads: [login({ runId: secondRun })] },
         { threads: [login({ runId: secondRun, runStatus: "completed" })] },
-        { threads: [login({ ...queued, runId: RunId.make("run-3"), runStatus: "failed" })] },
+        { threads: [login({ ...pending, runId: RunId.make("run-3") })] },
+        { threads: [login({ ...held, followUps: "pending" })] },
+        { threads: [login(held)] },
+        { threads: [login(held)] },
+        { threads: [login({ ...pending, runId: RunId.make("run-4"), runStatus: "failed" })] },
       ]),
-    ).toEqual(["Done: Fix login redirect", "Failed: Fix login redirect"]);
+    ).toEqual([
+      "Done: Fix login redirect",
+      "Done: Fix login redirect",
+      "Failed: Fix login redirect",
+    ]);
   });
 
   it("speaks threads that change together in one announcement", () => {

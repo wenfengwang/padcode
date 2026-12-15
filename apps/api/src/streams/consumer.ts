@@ -21,7 +21,6 @@ import { ApiError } from "../http.ts";
 import { call, collect, isPadcodeAgent } from "../paddock.ts";
 import * as Push from "../push/handler.ts";
 import * as FollowUps from "../queue/handler.ts";
-import * as PushSenders from "../push/senders.ts";
 import * as Search from "../search/indexer.ts";
 import {
   type StreamContext,
@@ -753,7 +752,7 @@ export const layerHandlers = Layer.effect(StreamHandlers)(
   Effect.all([Titles.make, UserMessages.make, Push.make, Search.make, FollowUps.make]).pipe(
     Effect.map((handlers) => StreamHandlers.of(handlers)),
   ),
-).pipe(Layer.provide(PushSenders.layer), Layer.provide(PushSenders.layerEndpoints));
+);
 
 export const layerWith = (options: ConsumerOptions) =>
   Layer.effectDiscard(
