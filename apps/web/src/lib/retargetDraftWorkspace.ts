@@ -6,6 +6,8 @@ import {
 import { resolveNewThreadEnvMode, resolveProjectSettings } from "@t3tools/shared/projectSettings";
 
 import type { DraftSessionState } from "../composerDraftStore";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { isAgentAtom } from "../state/agents";
 import { readProject, readThreadShells } from "../state/entities";
 import { readEnvironment } from "../state/environments";
 import { readUnloadedThreadCount } from "../state/olderSettledShelf";
@@ -24,6 +26,7 @@ async function newThreadWorkspace(projectRef: ScopedProjectRef, signal: AbortSig
   const workspaceRoot = project?.workspaceRoot;
   if (
     workspaceRoot &&
+    !appAtomRegistry.get(isAgentAtom(projectRef.environmentId)) &&
     resolveProjectSettings(settings, projectRef.projectId, project).settings
       .defaultThreadEnvMode === null
   ) {

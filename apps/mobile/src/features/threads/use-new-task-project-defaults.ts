@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -7,6 +8,7 @@ import { resolveNewThreadEnvMode, resolveProjectSettings } from "@t3tools/shared
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 
 import { m } from "../../i18n/messages";
+import { isAgentAtom } from "../../state/agents";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { useProjectHasThreads } from "../../state/project-has-threads";
@@ -15,18 +17,19 @@ import { useEnvironmentQuery } from "../../state/query";
 import { environmentSession } from "../../state/session";
 
 /**
- * A project's new-task defaults: server settings merged with its t3.json. The
- * new-task flow and the home pending-drafts list both read the default
- * workspace mode here, so a draft that never picked one shows what it sends.
- * Every read is a shared per-environment or per-project atom.
+ * A project's new-task defaults: server settings merged with its own defaults, which an agent
+ * workspace keeps in the user's settings and any other project in its t3.json. The new-task flow
+ * and the home pending-drafts list both read the default workspace mode here, so a draft that
+ * never picked one shows what it sends. Every read is a shared per-environment or per-project atom.
  */
 export function useNewTaskProjectDefaults(project: EnvironmentProject | null) {
   const serverConfig = useEnvironmentServerConfig(project?.environmentId ?? null);
   const isScratch =
     project !== null && isScratchProject(project, serverConfig?.scratchWorkspaceRoot);
-  const hasWorkspace = project !== null && project.workspaceRoot !== "";
+  const isAgent = useAtomValue(isAgentAtom(project?.environmentId ?? null));
+  const readsProjectFile = project !== null && project.workspaceRoot !== "" && !isAgent;
   const fileAccessSession = useEnvironmentQuery(
-    hasWorkspace ? environmentSession.sessionStateAtom(project.environmentId) : null,
+    readsProjectFile ? environmentSession.sessionStateAtom(project.environmentId) : null,
   );
   const fileEnvironment = useEnvironmentPresentation(project?.environmentId ?? null);
   const fileAccess = resolveFilesystemReadAccess(
@@ -38,9 +41,9 @@ export function useNewTaskProjectDefaults(project: EnvironmentProject | null) {
     },
     m,
   );
-  const fileAccessPending = hasWorkspace && fileAccess.isPending;
+  const fileAccessPending = readsProjectFile && fileAccess.isPending;
   const t3ProjectFileQuery = useEnvironmentQuery(
-    fileAccess.canReadFiles && hasWorkspace
+    fileAccess.canReadFiles && readsProjectFile
       ? projectEnvironment.readFile({
           environmentId: project.environmentId,
           input: {

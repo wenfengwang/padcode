@@ -34,6 +34,7 @@ import {
   isUserLevelSetting,
   useClearProjectOverrides,
   useClearScopedSettings,
+  useWorkspaceLevelSetting,
 } from "./useScopedSettings";
 import {
   SettingInheritance,
@@ -369,7 +370,8 @@ export function SettingsRow({
           )?.organization;
   const clearOverrides = useClearScopedSettings();
   const clearProjectOverrides = useClearProjectOverrides();
-  const userLevel = isUserLevelSetting(settingKeys);
+  const workspaceLevel = useWorkspaceLevelSetting(settingKeys);
+  const userLevel = !workspaceLevel && isUserLevelSetting(settingKeys);
   const workspaceSelected =
     context !== null && (context.scope.kind === "project" || context.scope.kind === "checkout");
   const isProjectScope = !userLevel && workspaceSelected;
@@ -382,7 +384,7 @@ export function SettingsRow({
     (!userLevel && context !== null && scopedSettingsAreMixed(context.targets, serverKeys));
   const source =
     context && isProjectScope ? scopedSettingsSource(context.targets, scopedKeys) : null;
-  const unavailable = serverScoped && !userLevel;
+  const unavailable = serverScoped && !userLevel && !workspaceLevel;
   const inheritedFrom =
     source === "environment" && context?.scope.environmentIds.length === 1
       ? (context.environments.find(
@@ -463,17 +465,19 @@ export function SettingsRow({
       ? { state: "overridden", summary: gt`Overridden for this workspace` }
       : source === "t3.json"
         ? { state: "inherited", summary: gt`Inherited from the repository's t3.json` }
-        : source === "environment" && scopedKeys.length > 0
-          ? {
-              state: "inherited",
-              summary:
-                inheritedFrom === null
-                  ? gt`Inherited from environment`
-                  : gt`Inherited from ${{ environment: inheritedFrom }}`,
-            }
-          : customized
-            ? { state: "environment", summary: gt`Set on the environment` }
-            : { state: "default", summary: gt`Built-in default` };
+        : source === "environment" && workspaceLevel
+          ? { state: "inherited", summary: gt`Inherited from your settings` }
+          : source === "environment" && scopedKeys.length > 0
+            ? {
+                state: "inherited",
+                summary:
+                  inheritedFrom === null
+                    ? gt`Inherited from environment`
+                    : gt`Inherited from ${{ environment: inheritedFrom }}`,
+              }
+            : customized
+              ? { state: "environment", summary: gt`Set on the environment` }
+              : { state: "default", summary: gt`Built-in default` };
   const renderedInheritance =
     context && serverScoped && serverKeys.length > 0 && !userLevel ? (
       <SettingInheritance
