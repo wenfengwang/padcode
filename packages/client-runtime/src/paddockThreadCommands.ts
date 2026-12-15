@@ -72,6 +72,13 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
       "reorder-active",
       ({ orderKey }) => sessionMetadataPatch.reorderActive(orderKey),
     ),
+    setAutoSettleOptOut: metadataCommand<{ readonly optedOut: boolean }>(
+      "set-auto-settle-opt-out",
+      ({ optedOut }, now) =>
+        optedOut
+          ? sessionMetadataPatch.disableAutoSettle(now)
+          : sessionMetadataPatch.enableAutoSettle(),
+    ),
     delete: {
       label: "paddock:thread:delete",
       run: (_registry, { input: command }) =>

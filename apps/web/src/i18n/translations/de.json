@@ -8444,11 +8444,6 @@
   "b3036052b23a9f21": "Der Link konnte nicht geöffnet werden",
   "967eb96bfc72256f": ["Verbinde ", ["label"], " neu, um die Anbieter einzurichten."],
   "e005ab50ede7a5e6": "Verbinde eine Umgebung, um ihre Anbieter einzurichten.",
-  "a960069362011d15": [["title"], " braucht eine passende Umgebung. Wähle eine, um fortzufahren."],
-  "395a9cf785f4556b": [
-    ["title"],
-    " braucht eine passende Umgebung. Verbinde oder aktualisiere eine Umgebung, um fortzufahren."
-  ],
   "2adef13c472c02c9": [
     ["title"],
     " ist für das ausgewählte Ziel nicht verfügbar. Wähle den zugehörigen Bereich, um fortzufahren."

@@ -30,9 +30,9 @@ import { BACKGROUND_TASK_KIND, paddockFailureClass, stampTime } from "./paddockT
 
 /**
  * Thread attributes in session metadata, as strings (a removed key is unset): title; archived as
- * the archive's ISO time (legacy "true" has none); pinned and settled as ISO times; pinOrder and
- * activeOrder keys; snoozedUntil as an ISO time; tags as a JSON array; prUrl as the linked PR's web
- * URL (the Padcode API tracks it); clearedFrom as the id of the session whose `/clear` started it.
+ * the archive's ISO time (legacy "true" has none); pinned, settled, snoozedUntil and
+ * autoSettleDisabled as ISO times; pinOrder and activeOrder keys; tags as a JSON array; prUrl as
+ * the linked PR's web URL (the API tracks it); clearedFrom as the session whose `/clear` began it.
  */
 export type SessionMetadataPatch = Readonly<Record<string, string | null>>;
 
@@ -54,6 +54,8 @@ export const sessionMetadataPatch = {
   reorderPin: (orderKey: string): SessionMetadataPatch => ({ pinOrder: orderKey }),
   reorderActive: (orderKey: string): SessionMetadataPatch => ({ activeOrder: orderKey }),
   linkPullRequest: (url: string): SessionMetadataPatch => ({ prUrl: url }),
+  disableAutoSettle: (now: string): SessionMetadataPatch => ({ autoSettleDisabled: now }),
+  enableAutoSettle: (): SessionMetadataPatch => ({ autoSettleDisabled: null }),
 };
 
 /**
@@ -312,6 +314,7 @@ export function paddockThreadShell(
     settledAt,
     snoozedUntil: metadataTime(session, "snoozedUntil"),
     pinnedAt: metadataTime(session, "pinned"),
+    autoSettleDisabledAt: metadataTime(session, "autoSettleDisabled"),
     pinOrderKey: metadataText(session, "pinOrder"),
     activeOrderKey: metadataText(session, "activeOrder"),
     tags: metadataTags(session),

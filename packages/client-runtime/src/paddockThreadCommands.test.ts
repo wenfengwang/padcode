@@ -4,7 +4,13 @@ import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { vi } from "vite-plus/test";
 
-import { createPaddockTitleRegeneration, PaddockSessionError } from "./paddockThreadCommands.ts";
+import type { PaddockClient } from "@paddockai/client";
+
+import {
+  createPaddockThreadCommands,
+  createPaddockTitleRegeneration,
+  PaddockSessionError,
+} from "./paddockThreadCommands.ts";
 
 const target = (currentTitle: string) => ({
   environmentId: EnvironmentId.make("agt_1"),
@@ -48,6 +54,39 @@ describe("createPaddockTitleRegeneration", () => {
 
       expect(error).toBeInstanceOf(PaddockSessionError);
       expect(error.message).toBe("The thread has no message to title yet");
+    }),
+  );
+});
+
+describe("createPaddockThreadCommands setAutoSettleOptOut", () => {
+  const run = (optedOut: boolean) => {
+    const update = vi.fn((_patch: unknown, _options: unknown) => Promise.resolve({}));
+    const session = vi.fn((_id: string) => ({ update }));
+    const commands = createPaddockThreadCommands({
+      client: () => ({ session }) as unknown as PaddockClient,
+    });
+    return commands.setAutoSettleOptOut
+      .run(AtomRegistry.make(), {
+        environmentId: EnvironmentId.make("agt_1"),
+        input: { threadId: ThreadId.make("ses_1"), optedOut },
+      })
+      .pipe(Effect.as({ session, update }));
+  };
+
+  it.effect("stores the opt-out time in the session metadata", () =>
+    Effect.gen(function* () {
+      const { session, update } = yield* run(true);
+      expect(session).toHaveBeenCalledWith("ses_1");
+      const patch = update.mock.calls[0]?.[0] as { metadata: Record<string, string | null> };
+      expect(Object.keys(patch.metadata)).toEqual(["autoSettleDisabled"]);
+      expect(Number.isNaN(Date.parse(patch.metadata.autoSettleDisabled ?? ""))).toBe(false);
+    }),
+  );
+
+  it.effect("removes the opt-out to turn auto-settle back on", () =>
+    Effect.gen(function* () {
+      const { update } = yield* run(false);
+      expect(update.mock.calls[0]?.[0]).toEqual({ metadata: { autoSettleDisabled: null } });
     }),
   );
 });

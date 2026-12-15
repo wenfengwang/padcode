@@ -8433,14 +8433,6 @@
   "b3036052b23a9f21": "Impossible d’ouvrir le lien",
   "967eb96bfc72256f": ["Reconnectez ", ["label"], " pour configurer ses fournisseurs."],
   "e005ab50ede7a5e6": "Connectez un environnement pour configurer ses fournisseurs.",
-  "a960069362011d15": [
-    ["title"],
-    " nécessite un environnement compatible. Choisissez-en un pour continuer."
-  ],
-  "395a9cf785f4556b": [
-    ["title"],
-    " nécessite un environnement compatible. Connectez ou mettez à jour un environnement pour continuer."
-  ],
   "2adef13c472c02c9": [
     ["title"],
     " n’est pas disponible pour la cible sélectionnée. Choisissez sa portée d’origine pour continuer."

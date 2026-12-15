@@ -30,6 +30,7 @@ export interface AgentCapabilities {
   readonly threadSettlement: boolean;
   readonly threadSnooze: boolean;
   readonly threadPinning: boolean;
+  readonly threadAutoSettleOptOut: boolean;
   readonly threadTitleRegeneration: boolean;
   readonly fileAttachments: boolean;
   readonly questionAttachments: boolean;
@@ -46,6 +47,7 @@ export const AGENT_CAPABILITIES: AgentCapabilities = {
   threadSettlement: true,
   threadSnooze: true,
   threadPinning: true,
+  threadAutoSettleOptOut: true,
   threadTitleRegeneration: true,
   fileAttachments: true,
   questionAttachments: true,
@@ -65,6 +67,7 @@ function environmentCapabilities(
     threadSnooze: capabilities.threadSnooze,
     threadPinning: capabilities.threadPinning,
     threadPinReorder: capabilities.threadPinning,
+    threadAutoSettleOptOut: capabilities.threadAutoSettleOptOut,
     threadTitleRegeneration: capabilities.threadTitleRegeneration,
     threadPullRequestLinking: false,
     questionAttachments: capabilities.questionAttachments,

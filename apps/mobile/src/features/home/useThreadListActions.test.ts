@@ -96,6 +96,7 @@ vi.mock("../../state/atom-registry", async () => {
                           threadPinning: true,
                           threadPinReorder: true,
                           threadTitleRegeneration: true,
+                          threadAutoSettleOptOut: true,
                         },
                       },
                     },
@@ -143,7 +144,12 @@ const commandMocks = vi.hoisted(
         action,
         async (request: {
           environmentId: string;
-          input: { threadId: string; orderKey?: string; currentTitle?: string };
+          input: {
+            threadId: string;
+            orderKey?: string;
+            currentTitle?: string;
+            optedOut?: boolean;
+          };
         }) => {
           state.requests.push({ action, ...request });
           await state.heldActions.get(action);
@@ -179,6 +185,7 @@ vi.mock("../../state/paddockThreadCommands", () => ({
       "reorderPin",
       "reorderActive",
       "rename",
+      "setAutoSettleOptOut",
     ],
     false,
   ),
@@ -187,10 +194,6 @@ vi.mock("../../state/paddockThreadCommands", () => ({
 vi.mock("../../state/threads", () => ({
   environmentThreadShells: { threadShellsAtom: "thread-shells" },
   steadyNavigationThreadShellsAtom: "thread-shells",
-  threadEnvironment: {
-    pendingSyncAtom: () => "pending-sync",
-    ...commandMocks(["setAutoSettle"], true),
-  },
 }));
 
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -277,6 +280,23 @@ it("deletes after confirmation and clears the thread draft", async () => {
 
   expect(state.requests).toEqual([expect.objectContaining({ action: "delete" })]);
   expect(Object.keys(appAtomRegistry.get(composerDraftsAtom))).toEqual(["primary:other"]);
+});
+
+it("turns auto-settle off and on for a thread in its Paddock session", async () => {
+  const actions = useThreadListActions();
+  const thread = makeThread();
+  expect(await actions.setThreadAutoSettle(thread, false)).toBe(true);
+  expect(await actions.setThreadAutoSettle(thread, true)).toBe(true);
+  expect(state.requests).toEqual([
+    expect.objectContaining({
+      action: "setAutoSettleOptOut",
+      input: { threadId: thread.id, optedOut: true },
+    }),
+    expect.objectContaining({
+      action: "setAutoSettleOptOut",
+      input: { threadId: thread.id, optedOut: false },
+    }),
+  ]);
 });
 
 describe("pinned thread moves", () => {

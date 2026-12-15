@@ -40,6 +40,7 @@ describe("agent capabilities", () => {
     expect(capabilities.sideChats).toBe(false);
     expect(capabilities.freshContext).toBe(true);
     expect(capabilities.attachmentUploads).toBe(false);
+    expect(capabilities.threadAutoSettleOptOut).toBe(true);
     expect(capabilities.fileAttachments?.maxUploadBytes).toBe(AGENT_MAX_ATTACHMENT_BYTES);
     expect(threadPullRequestLinkMode(capabilities)).toBe("unsupported");
     expect(config.keybindings.length).toBeGreaterThan(0);

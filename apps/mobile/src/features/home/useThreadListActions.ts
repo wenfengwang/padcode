@@ -20,11 +20,7 @@ import { environmentServerConfigsAtom } from "../../state/server";
 import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { paddockThreadCommands, paddockTitleRegeneration } from "../../state/paddockThreadCommands";
 import { clearComposerDraft } from "../../state/use-composer-drafts";
-import {
-  environmentThreadShells,
-  steadyNavigationThreadShellsAtom,
-  threadEnvironment,
-} from "../../state/threads";
+import { environmentThreadShells, steadyNavigationThreadShellsAtom } from "../../state/threads";
 import { queuedThreadKeysAtom } from "../../state/use-thread-outbox";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
@@ -217,7 +213,7 @@ export function useThreadListActions(): {
   });
   const pinMutation = useAtomCommand(paddockThreadCommands.pin, { reportFailure: false });
   const unpinMutation = useAtomCommand(paddockThreadCommands.unpin, { reportFailure: false });
-  const setAutoSettleMutation = useAtomCommand(threadEnvironment.setAutoSettle, {
+  const setAutoSettleOptOutMutation = useAtomCommand(paddockThreadCommands.setAutoSettleOptOut, {
     reportFailure: false,
   });
   const renameMutation = useAtomCommand(paddockThreadCommands.rename, {
@@ -469,9 +465,9 @@ export function useThreadListActions(): {
       return false;
     }
     selectionHaptic();
-    const result = await setAutoSettleMutation({
+    const result = await setAutoSettleOptOutMutation({
       environmentId: thread.environmentId,
-      input: { threadId: thread.id, enabled },
+      input: { threadId: thread.id, optedOut: !enabled },
     });
     if (result._tag === "Failure") {
       const error = Cause.squash(result.cause);

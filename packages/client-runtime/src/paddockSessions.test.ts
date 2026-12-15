@@ -434,6 +434,16 @@ describe("sessionMetadataPatch", () => {
     expect(paddockThreadShell(session({ metadata: { archived: "2026" } })).archivedAt).toBeNull();
     expect(sessionMetadataPatch.unarchive()).toEqual({ archived: null });
   });
+
+  it("turns auto-settle off with the time it was turned off, and on again by removing it", () => {
+    const at = "2026-12-15T08:00:00.000Z";
+    const off = paddockThreadShell(
+      session({ metadata: sessionMetadataPatch.disableAutoSettle(at) }),
+    );
+    expect(iso(off.autoSettleDisabledAt)).toBe(at);
+    expect(sessionMetadataPatch.enableAutoSettle()).toEqual({ autoSettleDisabled: null });
+    expect(paddockThreadShell(session()).autoSettleDisabledAt).toBeNull();
+  });
 });
 
 describe("clearedSessionRequest", () => {
