@@ -1,5 +1,6 @@
 import type {
   EnvironmentId,
+  IssueListCursors,
   IssueListEntry,
   IssueListResult,
   IssueTrackerKind,
@@ -214,8 +215,14 @@ describe("createIssuePageRereader", () => {
     };
     let answerB: (value: IssueListResult) => void = () => {};
     const slow = new Promise<IssueListResult>((resolve) => (answerB = resolve));
-    reread(holdIssuePages([[environmentId, b]], pages), () => slow, commit);
-    reread(holdIssuePages([[environmentId, c]], pages), () => slow, commit);
+    const signals: AbortSignal[] = [];
+    const load = (_id: EnvironmentId, _cursors: IssueListCursors, signal: AbortSignal) => {
+      signals.push(signal);
+      return slow;
+    };
+    reread.reread(holdIssuePages([[environmentId, b]], pages), load, commit);
+    reread.reread(holdIssuePages([[environmentId, c]], pages), load, commit);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true]);
     await Promise.resolve();
     answerB(answer({ entries: [entry({ key: "1" })] }));
     await slow;
@@ -223,6 +230,29 @@ describe("createIssuePageRereader", () => {
     const held = holdIssuePages([[environmentId, c]], pages).get(environmentId)!;
     expect(held.rereading).toBeNull();
     expect(held.entries.map((issue) => issue.key)).toEqual(["2", "1"]);
+  });
+
+  it("stops a reread still waiting when the list goes away", () => {
+    const cursors = { "github.com acme/api": "page-2" };
+    const continued = continueIssuePage(
+      hold(answer({ entries: [entry({ key: "2" })], nextCursors: cursors })),
+      answer({ entries: [entry({ key: "1" })] }),
+      cursors,
+    );
+    const refreshed = answer({ entries: [entry({ key: "2" })], nextCursors: cursors });
+    const signals: AbortSignal[] = [];
+    const reread = createIssuePageRereader();
+    reread.reread(
+      holdIssuePages([[environmentId, refreshed]], new Map([[environmentId, continued]])),
+      (_id, _cursors, signal) => {
+        signals.push(signal);
+        return new Promise(() => {});
+      },
+      () => {},
+    );
+    expect(signals.map((signal) => signal.aborted)).toEqual([false]);
+    reread.dispose();
+    expect(signals.map((signal) => signal.aborted)).toEqual([true]);
   });
 });
 

@@ -3,7 +3,7 @@ import type {
   IssueTrackerConnectionList,
   ScopedThreadRef,
 } from "@t3tools/contracts";
-import { resolveIssueLinkTarget } from "@t3tools/client-runtime/issue-links";
+import { resolveServedIssueLink } from "@t3tools/client-runtime/issue-links";
 import { useNavigate } from "@tanstack/react-router";
 import type { MouseEvent } from "react";
 
@@ -41,13 +41,14 @@ export function useOpenIssueLink(
     // A list page's panel ref is a placeholder, not an environment; the link names its own.
     const environmentId = threadRef?.environmentId ?? targetEnvironmentId;
     if (resolvedPanelRef === undefined || environmentId === undefined) return false;
-    if (!servesIssues(environmentId)) return false;
-    const target = resolveIssueLinkTarget({
+    const target = resolveServedIssueLink({
       url: targetUrl,
+      environmentId,
       projects: allProjects.filter((project) => project.environmentId === environmentId),
       trackers,
+      servesIssues,
     });
-    if (target === null || !servesIssues(environmentId, target.ref.tracker)) return false;
+    if (target === null) return false;
     event.preventDefault();
     event.stopPropagation();
     const surface = {

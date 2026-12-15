@@ -179,7 +179,6 @@ export function RightPanelSurfaceContent(props: {
       );
     }
     case "issue":
-      if (!props.pullRequest.capabilityKnown) return <PullRequestDetailGhost />;
       if (!props.issuesSupported) {
         return (
           <PullRequestsUnavailableState

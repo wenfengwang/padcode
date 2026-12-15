@@ -9,7 +9,13 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
-import { agentAccessAtom, agentDirectoryAtom } from "./agents";
+import {
+  agentAccessAtom,
+  agentDirectoryAtom,
+  agentEntryAtom,
+  agentEnvironmentIdsAtom,
+  agentListAtom,
+} from "./agents";
 import { appAtomRegistry } from "./atom-registry";
 import { environmentPresentations } from "./presentation";
 import { formatEnvironmentQueryError } from "./query";
@@ -18,7 +24,7 @@ import { agentGitExec } from "./vcs";
 
 const issues = createPaddockIssueAtoms({
   tracker: createIssueEnvironmentAtoms(connectionAtomRuntime),
-  agentsAtom: agentDirectoryAtom,
+  agents: { agentDirectoryAtom, agentEntryAtom, agentListAtom, agentEnvironmentIdsAtom },
   exec: agentGitExec,
   sandbox: sandboxActivity,
   canWrite: (environmentId) =>

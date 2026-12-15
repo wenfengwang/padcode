@@ -13,7 +13,13 @@ import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { agentAccessAtom, agentDirectoryAtom } from "./agents";
+import {
+  agentAccessAtom,
+  agentDirectoryAtom,
+  agentEntryAtom,
+  agentEnvironmentIdsAtom,
+  agentListAtom,
+} from "./agents";
 import { environmentPresentations } from "./presentation";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query";
 import { agentGitExec } from "./vcs";
@@ -23,7 +29,7 @@ export type { IssueListTarget };
 
 const issues = createPaddockIssueAtoms({
   tracker: createIssueEnvironmentAtoms(connectionAtomRuntime),
-  agentsAtom: agentDirectoryAtom,
+  agents: { agentDirectoryAtom, agentEntryAtom, agentListAtom, agentEnvironmentIdsAtom },
   exec: agentGitExec,
   sandbox: sandboxActivity,
   canWrite: (environmentId) =>
@@ -38,7 +44,6 @@ export function useServesIssues() {
   return useAtomValue(issues.servesIssuesAtom);
 }
 
-/** Whether `environmentId` serves issues, of `tracker` when one is named. */
 export function useEnvironmentServesIssues(
   environmentId: EnvironmentId | null | undefined,
   tracker?: string,

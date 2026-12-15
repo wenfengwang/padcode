@@ -112,11 +112,40 @@ vi.mock(import("../state/agentFiles"), async (original) => {
         : actual.useAgentFilesAccess(environmentId)) as never,
   };
 });
+const issueLinks = vi.hoisted(() => ({
+  servesIssues: (() => false) as (environmentId: string, tracker?: string) => boolean,
+  projects: null as ReadonlyArray<unknown> | null,
+  bindingReads: 0,
+}));
+vi.mock(import("../state/issues"), async (original) => ({
+  ...(await original()),
+  useServesIssues: (() => issueLinks.servesIssues) as never,
+}));
+vi.mock(import("../state/issueTrackers"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    issueTrackerEnvironment: {
+      ...actual.issueTrackerEnvironment,
+      connections: ((target: Parameters<typeof actual.issueTrackerEnvironment.connections>[0]) => {
+        issueLinks.bindingReads += 1;
+        return actual.issueTrackerEnvironment.connections(target);
+      }) as never,
+    },
+  };
+});
+vi.mock(import("./issue/IssueLinkPreview"), () => ({
+  IssueLinkPreview: (({ link }: { link: ReactElement }) => (
+    <span data-issue-preview="">{link}</span>
+  )) as never,
+  IssueLinkPreviewFallback: (() => null) as never,
+}));
 const threadWorktrees = vi.hoisted(() => new Map<string, string>());
 vi.mock(import("../state/entities"), async (original) => {
   const actual = await original();
   return {
     ...actual,
+    useProjects: (() => issueLinks.projects ?? actual.useProjects()) as never,
     readThreadShell: ((ref: { threadId: string }) => {
       const worktreePath = threadWorktrees.get(ref.threadId);
       return worktreePath === undefined ? actual.readThreadShell(ref as never) : { worktreePath };
@@ -201,6 +230,9 @@ function setup() {
   nativeFileDrag.enabled = false;
   renderDiagram.mockReset();
   threadWorktrees.clear();
+  issueLinks.servesIssues = () => false;
+  issueLinks.projects = null;
+  issueLinks.bindingReads = 0;
   workspaceSearch.mockReset().mockResolvedValue(AsyncResult.success({ entries: [] }));
   filesystemMetadata.mockReset().mockResolvedValue(AsyncResult.success({ entries: [null] }));
 }
@@ -493,6 +525,39 @@ describe("ChatMarkdown link tooltips", () => {
     await userEvent.hover(screen.getByRole("link", { name: /Second/ }));
     await expect.element(page.getByText("https://example.org/b")).toBeVisible();
     expect(document.querySelectorAll('[data-slot="tooltip-popup"]')).toHaveLength(1);
+  });
+});
+
+describe("ChatMarkdown issue links", () => {
+  it("previews an agent's GitHub issue in the app, and leaves a Linear one to the browser", async () => {
+    setup();
+    const agent = EnvironmentId.make("agt_1");
+    issueLinks.servesIssues = (environmentId, tracker) =>
+      environmentId === agent && (tracker === undefined || tracker === "github");
+    issueLinks.projects = [
+      {
+        id: "/home/user/workspace/api",
+        environmentId: agent,
+        repositoryIdentity: {
+          canonicalKey: "github.com/acme/api",
+          provider: "github",
+          displayName: "acme/api",
+          owner: "acme",
+          name: "api",
+        },
+      },
+    ];
+    await using screen = await renderText(
+      "[#7](https://github.com/acme/api/issues/7) and [API-4](https://linear.app/acme/issue/API-4)",
+      { environmentId: agent },
+    );
+    await expect.element(screen.getByRole("link", { name: /API-4/ })).toBeVisible();
+    expect(
+      [...screen.container.querySelectorAll("[data-issue-preview] a")].map((link) =>
+        link.getAttribute("href"),
+      ),
+    ).toEqual(["https://github.com/acme/api/issues/7"]);
+    expect(issueLinks.bindingReads).toBe(0);
   });
 });
 

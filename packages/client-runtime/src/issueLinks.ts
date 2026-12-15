@@ -1,4 +1,5 @@
 import {
+  type EnvironmentId,
   IssueTrackerKind,
   issueTrackerBindingScopes,
   type IssueRef,
@@ -70,19 +71,20 @@ function parseStandaloneIssueLink(url: string) {
   }
 }
 
-/** The standalone tracker whose issue `url` links to, which only bindings can resolve. */
-export function standaloneIssueLinkTracker(url: string): IssueTrackerKind | null {
-  return parseStandaloneIssueLink(url)?.tracker ?? null;
-}
-
 const LINEAR_LINK_HINT_PATTERN = new RegExp(
   `${LINEAR_HOST.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?::\\d*)?/`,
   "i",
 );
 
-/** A cheap pre-check, so text without such a link never asks for the bindings: its tracker. */
-export function standaloneIssueTrackerIn(text: string): IssueTrackerKind | null {
-  return LINEAR_LINK_HINT_PATTERN.test(text) ? LINEAR_KIND : null;
+export type ServesIssues = (environmentId: EnvironmentId, tracker?: string) => boolean;
+
+/** A cheap pre-check, so text without such a link never asks for the bindings. */
+export function readsIssueTrackerBindings(
+  text: string,
+  environmentId: EnvironmentId,
+  servesIssues: ServesIssues,
+): boolean {
+  return LINEAR_LINK_HINT_PATTERN.test(text) && servesIssues(environmentId, LINEAR_KIND);
 }
 
 /**
@@ -191,4 +193,19 @@ export function resolveIssueLinkTarget<Project extends LinkProject>(input: {
       key: link.key,
     },
   };
+}
+
+/** The issue a link names, when the environment it is read in opens that tracker's issues. */
+export function resolveServedIssueLink<Project extends LinkProject>(input: {
+  readonly url: string;
+  readonly environmentId: EnvironmentId;
+  readonly projects: ReadonlyArray<Project>;
+  readonly preferredProjectId?: string | undefined;
+  readonly trackers?: IssueTrackerConnectionList | undefined;
+  readonly servesIssues: ServesIssues;
+}): { readonly project: Project; readonly ref: IssueRef } | null {
+  const target = resolveIssueLinkTarget(input);
+  return target !== null && input.servesIssues(input.environmentId, target.ref.tracker)
+    ? target
+    : null;
 }

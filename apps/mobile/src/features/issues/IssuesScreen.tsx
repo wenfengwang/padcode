@@ -183,7 +183,7 @@ export function IssuesScreen(
   const readPage = async (
     environmentId: EnvironmentId,
     cursors: IssueListCursors,
-    load = loadPage,
+    load: typeof loadPage = loadPage,
   ) => {
     const result = await load({ environmentId, input: { ...listInput, cursors } });
     if (!AsyncResult.isFailure(result)) return result.value;
@@ -192,15 +192,18 @@ export function IssuesScreen(
       failure: failure instanceof Error ? failure.message : m(msg("The next page failed.")),
     };
   };
-  const [rereadPages] = useState(createIssuePageRereader);
+  const [rereader] = useState(createIssuePageRereader);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A refreshed first page reads the pages "Load more" had reached again from the server, so they show what changed.
   useEffect(() => {
-    rereadPages(
+    rereader.reread(
       held,
-      (environmentId, cursors) => readPage(environmentId, cursors, rereadPage),
+      (environmentId, cursors, signal) =>
+        readPage(environmentId, cursors, (value) => rereadPage(value, { signal })),
       (environmentId, next) => setPages((current) => new Map(current).set(environmentId, next)),
     );
   });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a reread still waiting for a sleeping sandbox is stopped with the list it reads for
+  useEffect(() => () => rereader.dispose(), [rereader]);
   const [loadingMore, setLoadingMore] = useState(false);
   const loading = useRef(false);
   const continuable = [...held].filter(

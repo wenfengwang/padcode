@@ -8,9 +8,10 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  readsIssueTrackerBindings,
   resolveIssueLinkTarget,
-  standaloneIssueLinkTracker,
-  standaloneIssueTrackerIn,
+  resolveServedIssueLink,
+  type ServesIssues,
 } from "./issueLinks.ts";
 
 const project = (id: string, repository: string, origin?: string) =>
@@ -172,22 +173,53 @@ describe("resolveIssueLinkTarget", () => {
   });
 });
 
-describe("standaloneIssueTrackerIn", () => {
-  it.each([
-    ["[issue](https://linear.app/acme/issue/WEB-17)", "linear"],
-    ["[issue](https://LINEAR.APP/acme/issue/WEB-17)", "linear"],
-    ["[issue](https://linear.app:443/acme/issue/WEB-17)", "linear"],
-    ["[issue](https://github.com/acme/web/issues/7)", null],
-  ])("finds in %s the tracker %s", (text, expected) => {
-    expect(standaloneIssueTrackerIn(text)).toBe(expected);
+const environmentId = EnvironmentId.make("env");
+const servedByAgent: ServesIssues = (_environmentId, tracker) =>
+  tracker === undefined || tracker === "github";
+const servedByServer: ServesIssues = () => true;
+
+describe("resolveServedIssueLink", () => {
+  const projects = [project("p1", "acme/api")];
+  const trackers = {
+    trackers: [
+      {
+        tracker: IssueTrackerKind.make("linear"),
+        displayName: "Linear",
+        host: "linear.app",
+        scopeNoun: "team",
+        credential: { label: "Personal API key", helpUrl: null },
+        connected: true,
+        account: "julius",
+        detail: null,
+        workspace: "acme",
+        scopes: [],
+      },
+    ],
+    bindings: {
+      [ProjectId.make("p1")]: { tracker: IssueTrackerKind.make("linear"), scope: "API" },
+    },
+  };
+  const tracker = (url: string, servesIssues: ServesIssues) =>
+    resolveServedIssueLink({ url, environmentId, projects, trackers, servesIssues })?.ref.tracker ??
+    null;
+
+  it("opens an agent's GitHub issue links, and Linear ones only where Linear is served", () => {
+    expect(tracker("https://github.com/acme/api/issues/7", servedByAgent)).toBe("github");
+    expect(tracker("https://linear.app/acme/issue/API-4", servedByAgent)).toBeNull();
+    expect(tracker("https://linear.app/acme/issue/API-4", servedByServer)).toBe("linear");
+    expect(tracker("https://github.com/acme/api/issues/7", () => false)).toBeNull();
   });
 });
 
-describe("standaloneIssueLinkTracker", () => {
+describe("readsIssueTrackerBindings", () => {
+  const served = { server: servedByServer, agent: servedByAgent };
   it.each([
-    ["https://linear.app/acme/issue/WEB-17/crash", "linear"],
-    ["https://github.com/acme/web/issues/7", null],
-  ])("names the tracker of %s as %s", (url, expected) => {
-    expect(standaloneIssueLinkTracker(url)).toBe(expected);
+    ["[issue](https://linear.app/acme/issue/WEB-17)", "server", true],
+    ["[issue](https://LINEAR.APP/acme/issue/WEB-17)", "server", true],
+    ["[issue](https://linear.app:443/acme/issue/WEB-17)", "server", true],
+    ["[issue](https://linear.app/acme/issue/WEB-17)", "agent", false],
+    ["[issue](https://github.com/acme/web/issues/7)", "server", false],
+  ] as const)("asks for the bindings behind %s in a %s: %s", (text, by, expected) => {
+    expect(readsIssueTrackerBindings(text, environmentId, served[by])).toBe(expected);
   });
 });

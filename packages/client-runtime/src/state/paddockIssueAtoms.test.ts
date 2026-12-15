@@ -1,4 +1,4 @@
-import type { ExecRequest, ExecResult, PaddockClient } from "@paddockai/client";
+import type { Agent, ExecRequest, ExecResult, PaddockClient } from "@paddockai/client";
 import {
   EnvironmentId,
   IssueTrackerKind,
@@ -17,6 +17,7 @@ import {
   dedupeAgentGitHubScopes,
   type IssueTrackerAtoms,
 } from "./paddockIssueAtoms.ts";
+import { createAgentDirectory } from "../agents/directory.ts";
 import { createPaddockSandboxActivity } from "./paddockSandbox.ts";
 import { freshIssueKey } from "../issueList.ts";
 
@@ -114,26 +115,23 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
   } as unknown as IssueTrackerAtoms;
   const client = { agent: () => ({ get: sandboxState }) } as unknown as PaddockClient;
   const sandbox = createPaddockSandboxActivity(() => client);
-  const agentsAtom = Atom.make<
-    AsyncResult.AsyncResult<
-      ReadonlyArray<{
-        readonly environmentId: EnvironmentId;
-        readonly agent: { readonly id: string; readonly metadata: Record<string, unknown> };
-      }>,
-      Error
-    >
-  >(
-    AsyncResult.success([
-      { environmentId: agent, agent: { id: "agt_1", metadata: {} } },
-      {
-        environmentId: otherAgent,
-        agent: { id: "agt_2", metadata: { name: " Second " } },
-      },
-    ]),
-  );
+  const listed = {
+    agents: [
+      { id: "agt_1", metadata: {} },
+      { id: "agt_2", metadata: { name: " Second " } },
+    ] as unknown as ReadonlyArray<Agent>,
+  };
+  const userAtom = Atom.make<string | null | undefined>("user-1");
+  const agents = createAgentDirectory({
+    fetchAgents: async () => listed.agents,
+    toError: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
+    sandbox,
+    userIdAtom: userAtom,
+    label: "test-agents",
+  });
   const issues = createPaddockIssueAtoms({
     tracker,
-    agentsAtom: agentsAtom as never,
+    agents,
     exec:
       (environmentId) =>
       async (request: ExecRequest): Promise<ExecResult> => {
@@ -170,7 +168,13 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
     ),
     formatError: () => "failed",
   });
-  return { issues, agentsAtom, sandbox, execCalls, execsBy, trackerCalls };
+  const loaded = Effect.gen(function* () {
+    const registry = AtomRegistry.make();
+    registry.mount(agents.agentDirectoryAtom);
+    yield* AtomRegistry.getResult(registry, agents.agentDirectoryAtom, { suspendOnWaiting: true });
+    return registry;
+  });
+  return { issues, agents, listed, userAtom, loaded, sandbox, execCalls, execsBy, trackerCalls };
 }
 
 const listing = { state: "open", involvement: "all", limit: 50 } as const;
@@ -187,19 +191,21 @@ const settled = <A, E>(
   );
 
 describe("issue routing", () => {
-  it("sends a GitHub issue in a tracker environment to the tracker", () => {
-    const { issues } = setup();
-    const registry = AtomRegistry.make();
-    const value = registry.get(
-      issues.issueEnvironment.detail({ environmentId: t3, input: ref(github) }),
-    );
-    expect(AsyncResult.getOrElse(value, () => null)).toBe("tracker:detail");
-  });
+  it.effect("sends a GitHub issue in a tracker environment to the tracker", () =>
+    Effect.gen(function* () {
+      const { issues, loaded } = setup();
+      const registry = yield* loaded;
+      const value = registry.get(
+        issues.issueEnvironment.detail({ environmentId: t3, input: ref(github) }),
+      );
+      expect(AsyncResult.getOrElse(value, () => null)).toBe("tracker:detail");
+    }),
+  );
 
   it.effect("sends a Jira issue in an agent environment to the tracker", () =>
     Effect.gen(function* () {
-      const { issues, trackerCalls } = setup();
-      const registry = AtomRegistry.make();
+      const { issues, loaded, trackerCalls } = setup();
+      const registry = yield* loaded;
       const value = registry.get(
         issues.issueEnvironment.detail({ environmentId: agent, input: ref(jira) }),
       );
@@ -214,8 +220,8 @@ describe("issue routing", () => {
 
   it.effect("sends a GitHub issue in an agent environment to gh", () =>
     Effect.gen(function* () {
-      const { issues, execCalls, trackerCalls } = setup();
-      const registry = AtomRegistry.make();
+      const { issues, loaded, execCalls, trackerCalls } = setup();
+      const registry = yield* loaded;
       const linked = registry.get(
         issues.issueEnvironment.linkedThreads({
           environmentId: agent,
@@ -229,7 +235,6 @@ describe("issue routing", () => {
       });
       expect(trackerCalls).toEqual([]);
       expect(execCalls[0]?.slice(0, 2)).toEqual(["gh", "api"]);
-      expect(registry.get(issues.agentEnvironmentIdsAtom)?.has(agent)).toBe(true);
     }),
   );
 
@@ -246,10 +251,6 @@ describe("issue routing", () => {
       ]);
       expect(execCalls.map((command) => command[0])).toEqual(["sh", "gh"]);
       expect(trackerCalls).toEqual([]);
-      expect(registry.get(issues.agentIssueEnvironmentsAtom)).toEqual([
-        { environmentId: agent, label: "agt_1" },
-        { environmentId: "agt_2", label: "Second" },
-      ]);
     }),
   );
 
@@ -316,13 +317,14 @@ describe("issue routing", () => {
     "keeps what a newer read of an issue says for the list rows while its agent is listed",
     () =>
       Effect.gen(function* () {
-        const { issues, agentsAtom } = setup();
-        const registry = AtomRegistry.make();
-        const detail = yield* settled(
-          registry,
-          issues.issueEnvironment.detail({ environmentId: agent, input: ref(github) }),
-        );
-        expect(registry.get(issues.freshIssuesAtom).get(freshIssueKey(detail))).toEqual({
+        const { issues, agents, listed, userAtom, loaded } = setup();
+        const registry = yield* loaded;
+        const unmount = registry.mount(issues.freshIssuesAtom);
+        const read = (environmentId: EnvironmentId) =>
+          settled(registry, issues.issueEnvironment.detail({ environmentId, input: ref(github) }));
+        const detail = yield* read(agent);
+        const key = freshIssueKey(detail);
+        expect(registry.get(issues.freshIssuesAtom).get(key)).toEqual({
           title: "Issue 7",
           state: { category: "open", name: "Open" },
           closedAt: null,
@@ -331,29 +333,41 @@ describe("issue routing", () => {
           labels: [],
           commentCount: 1,
         });
-        registry.set(agentsAtom, AsyncResult.success([]));
+        listed.agents = listed.agents.filter((entry) => entry.id !== agent);
+        agents.refreshAgentDirectory(registry);
+        yield* AtomRegistry.getResult(registry, agents.agentDirectoryAtom, {
+          suspendOnWaiting: true,
+        });
         expect(registry.get(issues.freshIssuesAtom).size).toBe(0);
+        yield* read(otherAgent);
+        expect(registry.get(issues.freshIssuesAtom).get(key)?.commentCount).toBe(1);
+        registry.set(userAtom, null);
+        expect(registry.get(issues.freshIssuesAtom).size).toBe(0);
+        unmount();
       }),
   );
 
-  it("knows which environments serve issues, and which trackers an agent's do", () => {
-    const { issues, agentsAtom } = setup();
-    const registry = AtomRegistry.make();
-    const unmount = registry.mount(issues.servesIssuesAtom);
-    const servesIssues = registry.get(issues.servesIssuesAtom);
-    expect(servesIssues(t3)).toBe(true);
-    expect(servesIssues(t3, jira)).toBe(true);
-    expect(servesIssues(agent)).toBe(true);
-    expect(servesIssues(agent, github)).toBe(true);
-    expect(servesIssues(agent, jira)).toBe(false);
-    expect(servesIssues(EnvironmentId.make("env-old"))).toBe(false);
-    expect(registry.get(issues.issuesAvailableAtom)).toBe(true);
-    registry.update(agentsAtom, (agents) =>
-      AsyncResult.map(agents, (entries) => entries.map((entry) => ({ ...entry }))),
-    );
-    expect(registry.get(issues.servesIssuesAtom)).toBe(servesIssues);
-    unmount();
-  });
+  it.effect("knows which environments serve issues, and which trackers an agent's do", () =>
+    Effect.gen(function* () {
+      const { issues, agents, loaded } = setup();
+      const registry = yield* loaded;
+      const unmount = registry.mount(issues.servesIssuesAtom);
+      const servesIssues = registry.get(issues.servesIssuesAtom);
+      expect(servesIssues(t3)).toBe(true);
+      expect(servesIssues(t3, jira)).toBe(true);
+      expect(servesIssues(agent)).toBe(true);
+      expect(servesIssues(agent, github)).toBe(true);
+      expect(servesIssues(agent, jira)).toBe(false);
+      expect(servesIssues(EnvironmentId.make("env-old"))).toBe(false);
+      expect(registry.get(issues.issuesAvailableAtom)).toBe(true);
+      agents.refreshAgentDirectory(registry);
+      yield* AtomRegistry.getResult(registry, agents.agentDirectoryAtom, {
+        suspendOnWaiting: true,
+      });
+      expect(registry.get(issues.servesIssuesAtom)).toBe(servesIssues);
+      unmount();
+    }),
+  );
 
   it("lets the device change an agent's issues when it may write to the agent", () => {
     const { issues } = setup();
