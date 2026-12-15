@@ -6,7 +6,7 @@ import { msg } from "gt-react-native";
 
 import { m } from "../i18n/messages";
 import { execInAgent, isPadcodeApiError } from "../padcodeApi";
-import { agentEnvironmentsAtom } from "./agents";
+import { agentDirectoryAtom } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
 import { readPaddockClient } from "./paddockClient";
 import { sandboxActivity } from "./sandboxActivity";
@@ -50,7 +50,7 @@ export interface AgentAccess {
 
 export const agentAccessAtom = Atom.family((environmentId: EnvironmentId | null) =>
   Atom.make((get): AgentAccess => {
-    const agents = get(agentEnvironmentsAtom);
+    const agents = get(agentDirectoryAtom);
     const denied = (error: string | null, isPending = false): AgentAccess => ({
       canRead: false,
       canOperate: false,

@@ -35,7 +35,7 @@ import {
   refreshAgentHarnesses,
 } from "../../state/agentDetail";
 import { useAgentAccess } from "../../state/agentFiles";
-import { agentEnvironmentsAtom, refreshAgents } from "../../state/agents";
+import { agentDirectoryAtom, refreshAgents } from "../../state/agents";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
@@ -81,7 +81,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
     (entry) => entry.environmentId === environmentId,
   );
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
-  const agents = useAtomValue(agentEnvironmentsAtom);
+  const agents = useAtomValue(agentDirectoryAtom);
   const agent = AsyncResult.isSuccess(agents)
     ? (agents.value.find((entry) => entry.environmentId === environmentId)?.agent ?? null)
     : null;

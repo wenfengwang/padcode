@@ -22,6 +22,7 @@ import {
 
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { isWindowsPlatform } from "../lib/utils";
+import { agentEnvironmentIdsAtom } from "../state/agents";
 import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
@@ -364,7 +365,10 @@ export function startThreadNotifications(
     const { notificationMode, inAppNotificationsEnabled } = getClientSettings();
     const enabled = notificationMode !== "off" || inAppNotificationsEnabled;
     if (!enabled) closeToasts(() => true);
-    const environmentIds = enabled ? registry.get(environmentSummaries.environmentIdsAtom) : [];
+    const agentIds = registry.get(agentEnvironmentIdsAtom);
+    const environmentIds = enabled
+      ? registry.get(environmentSummaries.environmentIdsAtom).filter((id) => !agentIds.has(id))
+      : [];
     const activeIds = new Set(environmentIds);
     for (const [environmentId, entry] of watched) {
       if (activeIds.has(environmentId)) continue;

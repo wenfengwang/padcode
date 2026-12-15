@@ -22,7 +22,7 @@ const state = vi.hoisted(() => ({
   alert: vi.fn(),
   navigationState: undefined as NavigationState | undefined,
   environments: [{ environmentId: "environment", environmentLabel: "Environment" }],
-  agentEnvironmentsAtom: {},
+  agentDirectoryAtom: {},
 }));
 
 const WORKSPACE = "/home/user/workspace";
@@ -43,17 +43,17 @@ vi.mock("@effect/atom-react", async (original) => {
   return {
     ...actual,
     useAtomValue: (atom: Parameters<typeof actual.useAtomValue>[0]) =>
-      atom === state.agentEnvironmentsAtom
+      atom === state.agentDirectoryAtom
         ? AsyncResult.success(
             state.environments.map(({ environmentId, environmentLabel }) => ({
               environmentId,
-              label: environmentLabel,
+              displayName: environmentLabel,
             })),
           )
         : actual.useAtomValue(atom),
   };
 });
-vi.mock("../../state/agents", () => ({ agentEnvironmentsAtom: state.agentEnvironmentsAtom }));
+vi.mock("../../state/agents", () => ({ agentDirectoryAtom: state.agentDirectoryAtom }));
 vi.mock("../../state/sandboxActivity", () => ({ sandboxActivity: { userAction: vi.fn() } }));
 vi.mock("../layout/workspace/useSelectWorkspaceDetail", async () => {
   const { selectWorkspaceDetail } = await import("../layout/workspace/workspace-detail-selection");

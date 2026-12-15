@@ -19,11 +19,8 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { environmentShell } from "./shell";
-import {
-  agentConnectionPhaseAtom,
-  agentEnvironmentListAtom,
-  agentShellSnapshotAtom,
-} from "./paddockSessions";
+import { agentConnectionPhaseAtom, agentListAtom } from "./agents";
+import { agentShellSnapshotAtom } from "./paddockSessions";
 import { userHiddenThreadTagsAtom } from "./userSettings";
 
 export const threadFamilies = createThreadFamilyAtoms(
@@ -49,7 +46,7 @@ export const hiddenThreadTagsAtom = Atom.family((_environmentId: EnvironmentId) 
   Atom.make((get) => get(userHiddenThreadTagsAtom)),
 );
 export const environmentThreadShells = createEnvironmentThreadShellAtoms({
-  catalogValueAtom: agentEnvironmentListAtom,
+  catalogValueAtom: agentListAtom,
   connectionPhaseAtom: agentConnectionPhaseAtom,
   snapshotAtom: agentShellSnapshotAtom,
   hiddenThreadTagsAtom,

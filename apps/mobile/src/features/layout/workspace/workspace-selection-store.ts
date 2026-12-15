@@ -3,7 +3,6 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Linking from "expo-linking";
 import { AppState, Dimensions, Platform } from "react-native";
 
-import { environmentCatalog } from "../../../connection/catalog";
 import { deriveLayout } from "../../../lib/layout";
 import {
   NATIVE_METRICS_TIMEOUT_MS,
@@ -18,6 +17,7 @@ import { rootStackState, type RootStackNavigation } from "../../../lib/root-stac
 import { workspaceRoutesOf } from "../workspace-overlay-routes";
 import type { WorkspaceSelections } from "../../../persistence/mobile-preferences";
 import { appAtomRegistry } from "../../../state/atom-registry";
+import { agentListAtom } from "../../../state/agents";
 import { environmentPresentations } from "../../../state/presentation";
 import {
   environmentThreadShells,
@@ -100,9 +100,8 @@ export function recordWorkspaceSelections(state: NavigationState | undefined) {
 }
 
 function environmentRemoved(environmentId: string) {
-  const catalog = appAtomRegistry.get(environmentCatalog.catalogValueAtom);
   return (
-    catalog.isReady &&
+    appAtomRegistry.get(agentListAtom).isReady &&
     !appAtomRegistry
       .get(environmentPresentations.presentationsAtom)
       .has(environmentId as EnvironmentId)

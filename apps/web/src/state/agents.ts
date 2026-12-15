@@ -1,8 +1,10 @@
-import { useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type { Agent } from "@paddockai/client";
-import { EnvironmentId } from "@t3tools/contracts";
+import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
+import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { Atom } from "effect/reactivity";
+import { useContext } from "react";
 
 import {
   fetchAgentConfig,
@@ -12,41 +14,37 @@ import {
   fetchPadcodeTemplate,
   toPadcodeApiError,
 } from "../padcodeApi";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { sandboxActivity } from "./sandboxActivity";
 
-export interface AgentEnvironment {
-  readonly environmentId: EnvironmentId;
-  readonly agent: Agent;
+export const {
+  agentDirectoryAtom,
+  agentEntryAtom,
+  agentListAtom,
+  agentEnvironmentIdsAtom,
+  agentConnectionPhaseAtom,
+  refreshAgentDirectory,
+} = createAgentDirectory({
+  fetchAgents,
+  toError: toPadcodeApiError,
+  sandbox: sandboxActivity,
+  label: "web-agent-directory",
+});
+
+export function refreshAgents(): void {
+  refreshAgentDirectory(appAtomRegistry);
 }
 
-export function agentDisplayName(agent: Agent): string {
-  const name = agent.metadata.name;
-  return typeof name === "string" && name.trim() !== "" ? name.trim() : agent.id;
+/** Reads the agents again through the registry the calling view renders from. */
+export function useRefreshAgents(): () => void {
+  const registry = useContext(RegistryContext);
+  return () => refreshAgentDirectory(registry);
 }
-
-export function agentMachineLabel(agent: Agent): string {
-  const machineName = agent.metadata.machineName;
-  return typeof machineName === "string" && machineName.trim() !== ""
-    ? machineName.trim()
-    : agentDisplayName(agent);
-}
-
-export const agentEnvironmentsAtom = Atom.make(
-  Effect.tryPromise({ try: fetchAgents, catch: toPadcodeApiError }).pipe(
-    Effect.map((agents) =>
-      agents.map((agent): AgentEnvironment => ({
-        environmentId: EnvironmentId.make(agent.id),
-        agent,
-      })),
-    ),
-  ),
-).pipe(Atom.withLabel("web-agent-environments"));
 
 export function useIsAgentEnvironment(environmentId: EnvironmentId | null): boolean {
-  const agents = useAtomValue(agentEnvironmentsAtom);
-  return (
-    environmentId !== null &&
-    AsyncResult.isSuccess(agents) &&
-    agents.value.some((entry) => entry.environmentId === environmentId)
+  return useAtomValue(
+    agentEnvironmentIdsAtom,
+    (ids) => environmentId !== null && ids.has(environmentId),
   );
 }
 

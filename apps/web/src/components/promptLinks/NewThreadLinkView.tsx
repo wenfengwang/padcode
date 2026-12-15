@@ -38,7 +38,7 @@ import { useProjects, useThreadShells, waitForProject } from "~/state/entities";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { environmentPresentations } from "~/state/presentation";
-import { allReachableShellsLiveAtom, environmentShell } from "~/state/shell";
+import { allEnvironmentShellsBootstrappedAtom, environmentShell } from "~/state/shell";
 import { sourceControlEnvironment } from "~/state/sourceControl";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -108,7 +108,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   const locationKey = useLocation({ select: (location) => location.state.__TSR_key ?? "" });
   const gt = useGT();
   const navigate = useNavigate();
-  const ready = useAtomValue(allReachableShellsLiveAtom);
+  const ready = useAtomValue(allEnvironmentShellsBootstrappedAtom);
   const projects = useProjects();
   const threads = useThreadShells();
   const { environments } = useEnvironments();

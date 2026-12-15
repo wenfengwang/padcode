@@ -5,14 +5,15 @@ import { useState } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { createAgent, deleteAgent, renameAgent, toPadcodeApiError } from "../../padcodeApi";
-import { type AgentEnvironment, agentEnvironmentsAtom, refreshAgents } from "../../state/agents";
+import type { AgentEntry } from "@t3tools/client-runtime/agents/directory";
+import { agentDirectoryAtom, refreshAgents } from "../../state/agents";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
 
 export function AgentSettingsSection() {
   const gt = useGT();
-  const agentsResult = useAtomValue(agentEnvironmentsAtom);
-  const agents = AsyncResult.getOrElse(agentsResult, (): ReadonlyArray<AgentEnvironment> => []);
+  const agentsResult = useAtomValue(agentDirectoryAtom);
+  const agents = AsyncResult.getOrElse(agentsResult, (): ReadonlyArray<AgentEntry> => []);
   const [busyAgentId, setBusyAgentId] = useState<string | null>(null);
 
   const run = (agentId: string, failure: string, action: () => Promise<unknown>) => {
@@ -42,23 +43,23 @@ export function AgentSettingsSection() {
       },
     });
 
-  const rename = (entry: AgentEnvironment) =>
+  const rename = (entry: AgentEntry) =>
     Dialog.prompt({
       title: gt`Rename agent`,
-      initialValue: entry.label,
+      initialValue: entry.displayName,
       confirmText: gt`Save`,
       onConfirm: (value) => {
         const name = value.trim();
-        if (name === "" || name === entry.label) return;
+        if (name === "" || name === entry.displayName) return;
         void run(entry.agent.id, gt`Could not rename agent`, () =>
           renameAgent(entry.agent.id, name),
         );
       },
     });
 
-  const remove = (entry: AgentEnvironment) =>
+  const remove = (entry: AgentEntry) =>
     Dialog.confirm({
-      title: gt`Delete ${{ label: entry.label }}?`,
+      title: gt`Delete ${{ label: entry.displayName }}?`,
       message: gt`The agent and its sandbox are deleted.`,
       confirmText: gt`Delete`,
       destructive: true,
@@ -80,10 +81,10 @@ export function AgentSettingsSection() {
           <SettingsRow
             key={entry.agent.id}
             icon="desktopcomputer"
-            label={entry.label}
+            label={entry.displayName}
             disabled={busyAgentId !== null}
             onPress={() =>
-              Dialog.alert(entry.label, undefined, [
+              Dialog.alert(entry.displayName, undefined, [
                 { text: gt`Rename`, onPress: () => rename(entry) },
                 { text: gt`Delete`, style: "destructive", onPress: () => remove(entry) },
                 { text: gt`Cancel`, style: "cancel" },

@@ -15,7 +15,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import type { EnvironmentUsageStatus } from "../components/usage/usageStatus";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { agentDisplayName, agentEnvironmentsAtom } from "./agents";
+import { agentDirectoryAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
 import { agentSessionsAtom } from "./paddockSessions";
 
@@ -127,7 +127,7 @@ function errorMessage(error: unknown): string {
 
 export const paddockUsageStatusesAtom = Atom.family((windowKey: string) =>
   Atom.make((get): PaddockUsageStatuses => {
-    const agents = get(agentEnvironmentsAtom);
+    const agents = get(agentDirectoryAtom);
     if (!AsyncResult.isSuccess(agents)) {
       return {
         environments: [],
@@ -137,37 +137,45 @@ export const paddockUsageStatusesAtom = Atom.family((windowKey: string) =>
           : null,
       };
     }
-    const environments = agents.value.map(({ environmentId, agent }): EnvironmentUsageStatus => {
-      const base = {
-        environmentId,
-        label: agentDisplayName(agent),
-        accessRequests: [],
-        isConnected: true,
-      };
-      if (windowKey === AGENT_LIST_ONLY) {
-        return { ...base, isPending: false, canReadDiagnostics: true, error: null, summary: null };
-      }
-      const result = get(agentUsageAtom(JSON.stringify([agent.id, windowKey])));
-      return {
-        ...base,
-        isPending: result.waiting || AsyncResult.isInitial(result),
-        canReadDiagnostics: !AsyncResult.isFailure(result),
-        error: AsyncResult.isFailure(result) ? errorMessage(Cause.squash(result.cause)) : null,
-        summary: AsyncResult.isSuccess(result)
-          ? paddockUsageWithSessions(
-              result.value,
-              get(agentSessionsAtom(environmentId)) ?? [],
-              JSON.parse(windowKey) as UsageSummaryInput,
-            )
-          : null,
-      };
-    });
+    const environments = agents.value.map(
+      ({ environmentId, agent, displayName }): EnvironmentUsageStatus => {
+        const base = {
+          environmentId,
+          label: displayName,
+          accessRequests: [],
+          isConnected: true,
+        };
+        if (windowKey === AGENT_LIST_ONLY) {
+          return {
+            ...base,
+            isPending: false,
+            canReadDiagnostics: true,
+            error: null,
+            summary: null,
+          };
+        }
+        const result = get(agentUsageAtom(JSON.stringify([agent.id, windowKey])));
+        return {
+          ...base,
+          isPending: result.waiting || AsyncResult.isInitial(result),
+          canReadDiagnostics: !AsyncResult.isFailure(result),
+          error: AsyncResult.isFailure(result) ? errorMessage(Cause.squash(result.cause)) : null,
+          summary: AsyncResult.isSuccess(result)
+            ? paddockUsageWithSessions(
+                result.value,
+                get(agentSessionsAtom(environmentId)) ?? [],
+                JSON.parse(windowKey) as UsageSummaryInput,
+              )
+            : null,
+        };
+      },
+    );
     return { environments, agentsLoading: false, agentsError: null };
   }).pipe(Atom.withLabel(`paddock-usage-statuses:${windowKey}`)),
 );
 
 export function refreshPaddockUsage(windowKey: string): void {
-  const agents = appAtomRegistry.get(agentEnvironmentsAtom);
+  const agents = appAtomRegistry.get(agentDirectoryAtom);
   if (!AsyncResult.isSuccess(agents)) return;
   for (const { agent } of agents.value) {
     appAtomRegistry.refresh(agentUsageAtom(JSON.stringify([agent.id, windowKey])));

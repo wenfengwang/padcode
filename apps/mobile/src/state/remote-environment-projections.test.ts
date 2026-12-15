@@ -65,6 +65,7 @@ function makeHarness() {
     presentationAtom: presentationAtoms,
     preparedConnectionAtom: preparedConnectionAtoms,
     serverConfigAtom: serverConfigAtoms,
+    isAgentAtom: () => Atom.make(false),
   });
 
   return {

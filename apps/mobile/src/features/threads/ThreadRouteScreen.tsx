@@ -33,7 +33,6 @@ import {
 } from "@react-navigation/native";
 import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import { AsyncResult } from "effect/reactivity";
 import { DEFAULT_SERVER_SETTINGS, EnvironmentId, type ProjectScript } from "@t3tools/contracts";
 import {
   projectScriptCwd,
@@ -59,7 +58,7 @@ import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-
 import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { uuidv4 } from "../../lib/uuid";
 import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
-import { agentEnvironmentsAtom } from "../../state/agents";
+import { agentEntryAtom } from "../../state/agents";
 import { usePaddockThreadTimeline } from "../../state/paddockThread";
 import { usePaddockServerConfig } from "../../state/paddockProviders";
 import { useThreadSelection } from "../../state/use-thread-selection";
@@ -425,11 +424,8 @@ function PaddockChildThreadRoute(
   }, [reconnect]);
   const { thread, canStop, entries, error: threadError } = useThread(props.child.threadId);
   const latestTurn = useTurn(entries.findLast((entry) => entry.kind === "turn")?.id ?? "").turn;
-  const agents = useAtomValue(agentEnvironmentsAtom);
   const environmentLabel =
-    (AsyncResult.isSuccess(agents)
-      ? agents.value.find((agent) => agent.environmentId === props.environmentId)?.label
-      : undefined) ?? props.environmentId;
+    useAtomValue(agentEntryAtom(props.environmentId))?.machineLabel ?? props.environmentId;
   const withInspectorHeader = (content: ReactNode) =>
     props.inspectorPresentation ? (
       <InspectorHeaderShownContext value>
@@ -684,11 +680,8 @@ function PaddockThreadRoute(
     return () => subscription.remove();
   }, [reconnect]);
   const { selectedThread: listedThread, selectedEnvironmentConnection } = useThreadSelection();
-  const agents = useAtomValue(agentEnvironmentsAtom);
   const environmentLabel =
-    (AsyncResult.isSuccess(agents)
-      ? agents.value.find((agent) => agent.environmentId === props.environmentId)?.label
-      : undefined) ?? props.environmentId;
+    useAtomValue(agentEntryAtom(props.environmentId))?.machineLabel ?? props.environmentId;
   const [shownSessionId, setShownSessionId] = useState<string | null>(null);
   if (session !== null && shownSessionId !== session.id) setShownSessionId(session.id);
   const withInspectorHeader = (content: ReactNode) =>

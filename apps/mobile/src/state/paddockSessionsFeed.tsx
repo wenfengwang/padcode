@@ -6,7 +6,7 @@ import { AsyncResult } from "effect/reactivity";
 import { useEffect, useMemo, useRef } from "react";
 import { AppState } from "react-native";
 
-import { agentEnvironmentsAtom } from "./agents";
+import { agentDirectoryAtom } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
 import {
   agentSessionsAtom,
@@ -90,7 +90,7 @@ function clearAgentSessions(agentId: EnvironmentId): void {
  * watch per agent (Paddock's client has no cross-agent list); the thread lists merge the agents.
  */
 export function PaddockSessionsFeed() {
-  const agents = useAtomValue(agentEnvironmentsAtom);
+  const agents = useAtomValue(agentDirectoryAtom);
   const agentIds = useMemo(
     () =>
       AsyncResult.isSuccess(agents) ? agents.value.map(({ environmentId }) => environmentId) : [],

@@ -11,6 +11,7 @@ import { useState } from "react";
 
 import { environmentCatalog } from "../connection/catalog";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { agentEnvironmentIdsAtom, agentListAtom } from "./agents";
 import {
   environmentPresentations,
   environmentSummaries,
@@ -41,7 +42,7 @@ function projectEnvironmentPresentation(
 }
 
 export function useEnvironments() {
-  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  const agents = useAtomValue(agentListAtom);
   const networkStatus = useAtomValue(environmentCatalog.networkStatusValueAtom);
   const presentationById = useAtomValue(environmentPresentations.presentationsAtom);
 
@@ -50,10 +51,20 @@ export function useEnvironments() {
   );
 
   return {
-    isReady: catalog.isReady,
+    isReady: agents.isReady,
     networkStatus,
     environments,
     presentationById,
+  };
+}
+
+/** The environments reached over a T3 connection, which the connection settings manage: not the agents. */
+export function useConnectionEnvironments() {
+  const all = useEnvironments();
+  const agentIds = useAtomValue(agentEnvironmentIdsAtom);
+  return {
+    ...all,
+    environments: all.environments.filter(({ environmentId }) => !agentIds.has(environmentId)),
   };
 }
 

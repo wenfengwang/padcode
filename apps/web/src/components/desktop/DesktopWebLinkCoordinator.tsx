@@ -24,7 +24,7 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { resolveThreadRouteTarget } from "../../threadRoutes";
 import { readProject, readThreadShell } from "../../state/entities";
 import { usePrimaryEnvironment } from "../../state/environments";
-import { allReachableShellsLiveAtom } from "../../state/shell";
+import { allEnvironmentShellsBootstrappedAtom } from "../../state/shell";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
@@ -39,7 +39,7 @@ const externalClick = {
 /** Resolves once every reachable environment has reported its projects or settled offline. */
 const projectsSettled = (): Promise<void> =>
   Effect.runPromise(
-    AtomRegistry.toStream(appAtomRegistry, allReachableShellsLiveAtom).pipe(
+    AtomRegistry.toStream(appAtomRegistry, allEnvironmentShellsBootstrappedAtom).pipe(
       Stream.filter((settled) => settled),
       Stream.runHead,
       Effect.asVoid,

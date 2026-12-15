@@ -49,9 +49,9 @@ vi.mock("../../../native/NativeWorkspaceColumns", () => ({
   nativeWorkspaceColumnsSupportedFor: () => true,
 }));
 vi.mock("../../../lib/layout", () => ({ deriveLayout: () => ({ usesSplitView: true }) }));
-// The environment catalog and the chat's snapshot have not loaded yet, as on a cold start.
-vi.mock("../../../connection/catalog", () => ({
-  environmentCatalog: { catalogValueAtom: { isReady: false } },
+// The agent list and the chat's snapshot have not loaded yet, as on a cold start.
+vi.mock("../../../state/agents", () => ({
+  agentListAtom: { isReady: false },
 }));
 vi.mock("../../../state/presentation", () => ({ environmentPresentations: {} }));
 vi.mock("../../../state/atom-registry", () => ({

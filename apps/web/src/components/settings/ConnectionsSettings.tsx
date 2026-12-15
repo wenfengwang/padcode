@@ -111,7 +111,7 @@ import { useDesktopUpdateState } from "~/state/desktopUpdate";
 import {
   type EnvironmentPresentation,
   useEnvironment,
-  useEnvironments,
+  useConnectionEnvironments,
   usePrimaryEnvironment,
 } from "~/state/environments";
 import { requestConfirmDialog } from "~/confirmDialog";
@@ -279,7 +279,7 @@ function ConnectionsSettingsContent({
   const gt = useGT();
   const m = useMessages();
   const desktopBridge = window.desktopBridge;
-  const { environments } = useEnvironments();
+  const { environments } = useConnectionEnvironments();
   const primaryEnvironment = usePrimaryEnvironment();
   const removeEnvironment = useAtomCommand(environmentCatalog.remove, { reportFailure: false });
   const setEnvironmentEnabled = useAtomCommand(environmentCatalog.setEnabled, {

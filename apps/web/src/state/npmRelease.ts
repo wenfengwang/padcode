@@ -7,6 +7,7 @@ import { Atom } from "effect/reactivity";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../i18n/messages";
+import { agentEnvironmentIdsAtom } from "./agents";
 
 import { environmentSummaries } from "./presentation";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
@@ -46,7 +47,11 @@ export const npmReleaseAtom = Atom.family((spec: string) =>
     const primary = get(primaryEnvironmentIdAtom);
     // With the desktop's local server turned off there is no primary, so a connected server answers.
     const candidates =
-      primary === null ? get(environmentSummaries.connectedEnvironmentIdsAtom) : [primary];
+      primary === null
+        ? get(environmentSummaries.connectedEnvironmentIdsAtom).filter(
+            (id) => !get(agentEnvironmentIdsAtom).has(id),
+          )
+        : [primary];
     const environmentId =
       candidates.find(
         (id) => unsupportedLookup(get(serverEnvironment.configValueAtom(id))) === null,

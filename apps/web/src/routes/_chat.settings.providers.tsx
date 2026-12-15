@@ -10,7 +10,7 @@ import { ModelProvidersSettings } from "../components/settings/ModelProvidersSet
 import { ProviderSettingsPanel } from "../components/settings/ProviderSettingsPanel";
 import { useSettingsScope } from "../components/settings/SettingsScopeContext";
 import { SettingsPageContainer } from "../components/settings/settingsLayout";
-import { agentEnvironmentsAtom } from "../state/agents";
+import { agentDirectoryAtom } from "../state/agents";
 
 const decodeEnvironmentId = Schema.decodeUnknownOption(EnvironmentId);
 const decodeProviderInstanceId = Schema.decodeUnknownOption(ProviderInstanceId);
@@ -19,7 +19,7 @@ function SettingsProvidersRoute() {
   const target = Route.useSearch();
   const { environment, scope } = useSettingsScope();
   const gt = useGT();
-  const agents = useAtomValue(agentEnvironmentsAtom);
+  const agents = useAtomValue(agentDirectoryAtom);
   if (!environment) {
     return (
       <SettingsPageContainer>

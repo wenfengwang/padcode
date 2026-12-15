@@ -6,6 +6,7 @@ import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { useRef, useState } from "react";
 
 import { cn } from "../../lib/utils";
+import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { environmentSession } from "../../state/session";
@@ -42,37 +43,39 @@ import {
 } from "./usagePriceTargets";
 
 const priceTargetsAtom = Atom.make((get): readonly UsagePriceTarget[] =>
-  [...get(environmentPresentations.presentationsAtom)].map(([environmentId, environment]) => {
-    const settings = get(serverEnvironment.settingsValueAtom(environmentId));
-    const session = get(environmentSession.sessionStateAtom(environmentId));
-    const sessionData = AsyncResult.getOrElse(session, () => null);
-    const access =
-      session._tag === "Failure"
-        ? "denied"
-        : sessionData === null
-          ? session.waiting
-            ? "pending"
-            : "denied"
-          : sessionGrantsScope(sessionData, AuthSettingsWriteScope)
-            ? "granted"
-            : "denied";
-    return {
-      environmentId,
-      label: environment.entry.target.label,
-      prices: null,
-      aliases: null,
-      unavailable:
-        environment.connection.phase !== "connected"
-          ? msg("Offline")
-          : settings === null
-            ? msg("Prices not loaded")
-            : access === "pending"
-              ? msg("Checking permissions…")
-              : access === "denied"
-                ? msg("Read-only access")
-                : null,
-    };
-  }),
+  [...get(environmentPresentations.presentationsAtom)]
+    .filter(([environmentId]) => !get(agentEnvironmentIdsAtom).has(environmentId))
+    .map(([environmentId, environment]) => {
+      const settings = get(serverEnvironment.settingsValueAtom(environmentId));
+      const session = get(environmentSession.sessionStateAtom(environmentId));
+      const sessionData = AsyncResult.getOrElse(session, () => null);
+      const access =
+        session._tag === "Failure"
+          ? "denied"
+          : sessionData === null
+            ? session.waiting
+              ? "pending"
+              : "denied"
+            : sessionGrantsScope(sessionData, AuthSettingsWriteScope)
+              ? "granted"
+              : "denied";
+      return {
+        environmentId,
+        label: environment.entry.target.label,
+        prices: null,
+        aliases: null,
+        unavailable:
+          environment.connection.phase !== "connected"
+            ? msg("Offline")
+            : settings === null
+              ? msg("Prices not loaded")
+              : access === "pending"
+                ? msg("Checking permissions…")
+                : access === "denied"
+                  ? msg("Read-only access")
+                  : null,
+      };
+    }),
 );
 
 type SaveAttempt = {

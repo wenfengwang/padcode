@@ -9,10 +9,10 @@ import { useState } from "react";
 import { createAgent, deleteAgent, renameAgent, upgradeAgent } from "../../padcodeApi";
 import {
   agentConfigAtom,
-  agentDisplayName,
-  agentEnvironmentsAtom,
+  agentDirectoryAtom,
   agentSecretsAtom,
   padcodeTemplateAtom,
+  useRefreshAgents,
 } from "../../state/agents";
 import {
   AlertDialog,
@@ -49,7 +49,7 @@ export function AddAgentDialog({
   readonly variant?: ButtonVariant;
 }) {
   const gt = useGT();
-  const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
+  const refreshAgents = useRefreshAgents();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -123,7 +123,7 @@ export function AddAgentDialog({
 
 function DeleteAgentButton({ agent, label }: { readonly agent: Agent; readonly label: string }) {
   const gt = useGT();
-  const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
+  const refreshAgents = useRefreshAgents();
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const confirm = async () => {
@@ -187,7 +187,7 @@ function RenameAgentDialog({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
-  const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
+  const refreshAgents = useRefreshAgents();
   const [name, setName] = useState(label);
   const [saving, setSaving] = useState(false);
   const canSave = !saving && name.trim() !== "";
@@ -252,17 +252,18 @@ function RenameAgentDialog({
 
 function AgentSettingsRow({
   agent,
+  label,
   upgradable,
 }: {
   readonly agent: Agent;
+  readonly label: string;
   readonly upgradable: boolean;
 }) {
   const gt = useGT();
-  const label = agentDisplayName(agent);
+  const refreshAgents = useRefreshAgents();
   const [renaming, setRenaming] = useState(false);
   const [configuring, setConfiguring] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
-  const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
   const refreshConfig = useAtomRefresh(agentConfigAtom(agent.id));
   const refreshSecrets = useAtomRefresh(agentSecretsAtom(agent.id));
 
@@ -337,7 +338,7 @@ function AgentSettingsRow({
 
 export function AgentEnvironmentRows() {
   const gt = useGT();
-  const agentsResult = useAtomValue(agentEnvironmentsAtom);
+  const agentsResult = useAtomValue(agentDirectoryAtom);
   const template = AsyncResult.getOrElse(useAtomValue(padcodeTemplateAtom), () => null);
   const error = apiFailureMessage(agentsResult);
   if (error !== null) {
@@ -354,7 +355,12 @@ export function AgentEnvironmentRows() {
       />
     );
   }
-  return agentsResult.value.map(({ agent }) => (
-    <AgentSettingsRow key={agent.id} agent={agent} upgradable={canUpgradeAgent(agent, template)} />
+  return agentsResult.value.map(({ agent, displayName }) => (
+    <AgentSettingsRow
+      key={agent.id}
+      agent={agent}
+      label={displayName}
+      upgradable={canUpgradeAgent(agent, template)}
+    />
   ));
 }

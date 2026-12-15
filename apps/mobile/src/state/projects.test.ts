@@ -32,6 +32,8 @@ vi.mock("./sandboxActivity", () => ({
     keepValue: () => undefined,
     reportFailure: () => false,
     wakeFailure: () => null,
+    isAsleep: () => false,
+    subscribe: () => () => undefined,
   },
 }));
 vi.mock("./vcs", () => ({ agentGitExec: () => vi.fn() }));

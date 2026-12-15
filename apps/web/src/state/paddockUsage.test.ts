@@ -15,11 +15,10 @@ vi.mock("./agents", async () => {
   const agent = (id: string, name: string) => ({
     environmentId: id,
     agent: { id, metadata: { name } },
+    displayName: name,
   });
   return {
-    agentDisplayName: (agent: { readonly metadata: { readonly name: string } }) =>
-      agent.metadata.name,
-    agentEnvironmentsAtom: reactivity.Atom.make(
+    agentDirectoryAtom: reactivity.Atom.make(
       reactivity.AsyncResult.success([agent("agt_a", "Alpha"), agent("agt_b", "Beta")]),
     ),
   };

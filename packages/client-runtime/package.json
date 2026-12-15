@@ -651,6 +651,10 @@
       "types": "./src/paddockChildThreads.ts",
       "default": "./src/paddockChildThreads.ts"
     },
+    "./agents/directory": {
+      "types": "./src/agents/directory.ts",
+      "default": "./src/agents/directory.ts"
+    },
     "./paddock-thread-commands": {
       "types": "./src/paddockThreadCommands.ts",
       "default": "./src/paddockThreadCommands.ts"

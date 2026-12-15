@@ -7,6 +7,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 
 import { environmentCatalog } from "../connection/catalog";
+import { agentListAtom } from "./agents";
 import { environmentPresentations } from "./presentation";
 
 export interface EnvironmentPresentation extends BaseEnvironmentPresentation {
@@ -30,7 +31,7 @@ export function projectEnvironmentPresentation(
 }
 
 export function useEnvironments() {
-  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  const agents = useAtomValue(agentListAtom);
   const networkStatus = useAtomValue(environmentCatalog.networkStatusValueAtom);
   const presentationById = useAtomValue(environmentPresentations.presentationsAtom);
 
@@ -39,7 +40,7 @@ export function useEnvironments() {
   );
 
   return {
-    isReady: catalog.isReady,
+    isReady: agents.isReady,
     networkStatus,
     environments,
     presentationById,

@@ -8,7 +8,8 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
-import { agentEnvironmentIdsAtom, agentHarnessesAtom } from "./paddockSessions";
+import { agentEntryAtom, agentEnvironmentIdsAtom, agentListAtom } from "./agents";
+import { agentHarnessesAtom } from "./paddockSessions";
 import { serverEnvironment } from "./server";
 import { createThreadListEnvironmentsAtom } from "./thread-list-environments";
 import { userSnoozePresetsAtom } from "./userSettings";
@@ -17,10 +18,12 @@ export const environmentPresentations = createEnvironmentPresentationAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   stateAtom: environmentCatalog.stateAtom,
   serverConfigValueAtom: serverEnvironment.configValueAtom,
+  agents: { agentListAtom, agentEntryAtom },
 });
 
 export const { connectedEnvironmentIdsAtom } = createEnvironmentSummaryAtoms({
-  catalogValueAtom: environmentCatalog.catalogValueAtom,
+  environmentIdsAtom: environmentPresentations.environmentIdsAtom,
+  isAgentAtom: environmentPresentations.isAgentAtom,
   presentationAtom: environmentPresentations.presentationAtom,
 });
 
@@ -35,14 +38,14 @@ const EMPTY_ENVIRONMENT_PRESENTATION_ATOM = Atom.make<EnvironmentPresentation | 
 );
 
 export function useEnvironmentPresentation(environmentId: EnvironmentId | null) {
-  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  const agents = useAtomValue(agentListAtom);
   const presentation = useAtomValue(
     environmentId === null
       ? EMPTY_ENVIRONMENT_PRESENTATION_ATOM
       : environmentPresentations.presentationAtom(environmentId),
   );
   return {
-    isReady: catalog.isReady,
+    isReady: agents.isReady,
     presentation,
   };
 }

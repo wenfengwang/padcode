@@ -6,7 +6,7 @@ import * as Order from "effect/Order";
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useMemo, useState } from "react";
 
-import { agentEnvironmentsAtom } from "../../state/agents";
+import { agentDirectoryAtom } from "../../state/agents";
 import { useAgentProjects } from "../../state/projects";
 import { useArchivedThreadListActions } from "../home/useThreadListActions";
 import {
@@ -20,7 +20,7 @@ import {
 } from "./useArchivedThreadSnapshots";
 
 export function ArchivedThreadsRouteScreen() {
-  const agents = useAtomValue(agentEnvironmentsAtom);
+  const agents = useAtomValue(agentDirectoryAtom);
   const projects = useAgentProjects();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<EnvironmentId | null>(null);
@@ -28,10 +28,12 @@ export function ArchivedThreadsRouteScreen() {
   const environments = useMemo<ReadonlyArray<ArchivedThreadsHeaderEnvironment>>(
     () =>
       Arr.sort(
-        (AsyncResult.isSuccess(agents) ? agents.value : []).map(({ environmentId, label }) => ({
-          environmentId,
-          label,
-        })),
+        (AsyncResult.isSuccess(agents) ? agents.value : []).map(
+          ({ environmentId, displayName: label }) => ({
+            environmentId,
+            label,
+          }),
+        ),
         Order.mapInput(Order.String, (environment: ArchivedThreadsHeaderEnvironment) =>
           environment.label.toLocaleLowerCase(),
         ),

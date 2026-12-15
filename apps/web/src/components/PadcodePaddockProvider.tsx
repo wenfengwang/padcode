@@ -3,7 +3,7 @@ import { PaddockProvider } from "@paddockai/react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import type { Me } from "../padcodeApi";
-import { agentEnvironmentsAtom } from "../state/agents";
+import { agentDirectoryAtom } from "../state/agents";
 import { paddockClientFor } from "../state/paddockClient";
 import { PaddockRecentSessions } from "../state/paddockRecentSessions";
 import { PaddockSessionsFeed } from "../state/paddockSessions";
@@ -20,7 +20,7 @@ export function PadcodePaddockProvider({
   readonly children: ReactNode;
 }) {
   const [client] = useState(() => paddockClientFor(me));
-  useAtomMount(agentEnvironmentsAtom);
+  useAtomMount(agentDirectoryAtom);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the signed-in user's settings in step with the API and /events while the shell is mounted
   useEffect(() => {
     const stopSettings = startUserSettingsSync(me.userId);

@@ -119,6 +119,7 @@ import { useAssetUrl } from "../../state/assets";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useEnvironmentServerConfig, useThreadShell } from "../../state/entities";
+import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { environmentPresentations } from "../../state/presentation";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
@@ -943,8 +944,12 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   );
   const targetConnected = targetConnectionPhase === "connected";
   const readShell = useThreadShell(readRef);
+  const agentRead = useAtomValue(
+    agentEnvironmentIdsAtom,
+    (ids) => readRef !== null && ids.has(readRef.environmentId),
+  );
   const readTitleLookup = useEnvironmentQuery(
-    readRef && readShell === null && (!remoteRead || targetConnected)
+    readRef && readShell === null && !agentRead && (!remoteRead || targetConnected)
       ? orchestrationEnvironment.threadTitles({
           environmentId: readRef.environmentId,
           input: { threadIds: [readRef.threadId] },

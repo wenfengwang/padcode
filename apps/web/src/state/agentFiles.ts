@@ -7,7 +7,7 @@ import { msg } from "gt-react";
 import { m } from "../i18n/messages";
 import { execInAgent, isPadcodeApiError } from "../padcodeApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { agentEnvironmentsAtom } from "./agents";
+import { agentDirectoryAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
 import { sandboxActivity } from "./sandboxActivity";
 
@@ -56,7 +56,7 @@ export interface AgentFilesAccess {
 
 export const agentFilesAccessAtom = Atom.family((environmentId: EnvironmentId | null) =>
   Atom.make((get): AgentFilesAccess => {
-    const agents = get(agentEnvironmentsAtom);
+    const agents = get(agentDirectoryAtom);
     const denied = (error: string | null, isPending = false): AgentFilesAccess => ({
       canReadFiles: false,
       canWriteFiles: false,

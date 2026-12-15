@@ -5,7 +5,7 @@ import { AppState } from "react-native";
 
 import type { Me } from "./padcodeApi";
 import { reconnectPadcodeEvents } from "./padcodeEvents";
-import { agentEnvironmentsAtom, refreshAgents } from "./state/agents";
+import { agentDirectoryAtom, refreshAgents } from "./state/agents";
 import { startFollowUpQueueSync } from "./state/followUpQueue";
 import { usePadcodeAuth } from "./state/padcodeAuthState";
 import { paddockClientFor } from "./state/paddockClient";
@@ -37,7 +37,7 @@ function SignedInPaddockProvider({
   readonly children: ReactNode;
 }) {
   const client = paddockClientFor(me);
-  useAtomMount(agentEnvironmentsAtom);
+  useAtomMount(agentDirectoryAtom);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the signed-in user's settings in step with the API and /events while the shell is mounted
   useEffect(() => startUserSettingsSync(), []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's read state (unread markers) in step with the API and /events while the shell is mounted

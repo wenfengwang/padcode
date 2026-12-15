@@ -83,7 +83,7 @@ vi.mock("./sidebar/SidebarThreadRow", { spy: true });
 vi.mock("../state/session", { spy: true });
 vi.mock("../state/use-orchestration-command", { spy: true });
 vi.mock("../state/use-atom-command", { spy: true });
-vi.mock(import("../state/paddockSessions"), async (original) => {
+vi.mock(import("../state/agents"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   const contracts = await import("@t3tools/contracts");
   const agents = ["dev1", "linked", "local", "remote"].map((id) =>

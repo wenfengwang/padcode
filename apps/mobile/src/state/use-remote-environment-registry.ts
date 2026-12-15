@@ -67,6 +67,7 @@ const remoteEnvironmentProjections = createRemoteEnvironmentProjectionAtoms({
   presentationAtom: environmentPresentations.presentationAtom,
   preparedConnectionAtom: environmentSession.preparedConnectionValueAtom,
   serverConfigAtom: serverEnvironment.configValueAtom,
+  isAgentAtom: environmentPresentations.isAgentAtom,
 });
 
 export const environmentConnectedAtom = Atom.family((environmentId: EnvironmentId) =>

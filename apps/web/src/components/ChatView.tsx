@@ -296,7 +296,7 @@ import {
 } from "@t3tools/client-runtime/agent-files";
 import { usePaddockComposerProviders } from "../state/paddockProviders";
 import { downloadPaddockResource } from "../state/paddockResourceUrls";
-import { agentEnvironmentsAtom } from "../state/agents";
+import { agentDirectoryAtom, useIsAgentEnvironment } from "../state/agents";
 import { reportSandboxWakeFailure } from "../state/sandboxActivity";
 import {
   draftSessionConfig,
@@ -723,7 +723,7 @@ export default function ChatView(props: ChatViewProps) {
   const draftSessionCwd = draftThread?.projectId.startsWith("/")
     ? agentSessionCwd(draftThread.projectId)
     : undefined;
-  const agents = useAtomValue(agentEnvironmentsAtom);
+  const agents = useAtomValue(agentDirectoryAtom);
   const paddockComposer = usePaddockComposer({
     agentId: environmentId,
     draftId,
@@ -1302,17 +1302,23 @@ export default function ChatView(props: ChatViewProps) {
 
   const activeEnvironment =
     activeThread == null ? null : (environmentById.get(activeThread.environmentId) ?? null);
+  const activeAgentThread = useIsAgentEnvironment(activeThread?.environmentId ?? null);
+  const activeConnectionEnvironment = activeAgentThread ? null : activeEnvironment;
   const activeEnvironmentUnavailable = paddockThread?.connection === "error";
-  const activeEnvironmentUnavailableLabel = activeEnvironment?.label ?? null;
+  const activeEnvironmentUnavailableLabel = activeConnectionEnvironment?.label ?? null;
   const activeEnvironmentUnavailableState = (() => {
-    if (!activeEnvironmentUnavailable || !activeEnvironmentUnavailableLabel || !activeEnvironment) {
+    if (
+      !activeEnvironmentUnavailable ||
+      !activeEnvironmentUnavailableLabel ||
+      !activeConnectionEnvironment
+    ) {
       return null;
     }
 
     return {
-      environmentId: activeEnvironment.environmentId,
+      environmentId: activeConnectionEnvironment.environmentId,
       label: activeEnvironmentUnavailableLabel,
-      connection: activeEnvironment.connection,
+      connection: activeConnectionEnvironment.connection,
     };
   })() as EnvironmentUnavailableState | null;
   const activeProjectIsScratch =
@@ -1428,7 +1434,7 @@ export default function ChatView(props: ChatViewProps) {
       })
     : EMPTY_AUTO_UPDATE_ENVIRONMENTS;
   const systemComposerBannerItems = useSystemComposerBanners({
-    activeEnvironment,
+    activeEnvironment: activeConnectionEnvironment,
     activeEnvironmentUnavailable,
     activeEnvironmentUnavailableState,
     activeThreadEnvironmentId: activeThread?.environmentId ?? null,

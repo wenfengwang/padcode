@@ -121,7 +121,7 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { readLocalApi } from "../localApi";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment } from "../state/filesystem";
-import { agentDisplayName, agentEnvironmentsAtom } from "../state/agents";
+import { agentDirectoryAtom } from "../state/agents";
 import { agentProjectCommands, projectEnvironment } from "../state/projects";
 import { sandboxActivity } from "../state/sandboxActivity";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
@@ -719,13 +719,13 @@ function OpenCommandPaletteDialog(props: {
       : null;
   };
 
-  const agentEnvironments = useAtomValue(agentEnvironmentsAtom);
+  const agentEnvironments = useAtomValue(agentDirectoryAtom);
   const addProjectEnvironmentOptions = (
     AsyncResult.isSuccess(agentEnvironments) ? agentEnvironments.value : []
   )
-    .map(({ environmentId, agent }): AddProjectEnvironmentOption => ({
+    .map(({ environmentId, displayName }): AddProjectEnvironmentOption => ({
       environmentId,
-      label: agentDisplayName(agent),
+      label: displayName,
       isPrimary: false,
       machine: "server",
       isConnected: true,

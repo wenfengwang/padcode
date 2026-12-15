@@ -21,7 +21,7 @@ vi.mock("../padcodeApi", async (importOriginal) => ({
 vi.mock("./agents", async () => {
   const reactivity = await import("effect/reactivity");
   return {
-    agentEnvironmentsAtom: reactivity.Atom.make(
+    agentDirectoryAtom: reactivity.Atom.make(
       reactivity.AsyncResult.initial<ReadonlyArray<{ readonly environmentId: string }>, Error>(),
     ),
   };
@@ -32,7 +32,7 @@ vi.mock("../rpc/atomRegistry", async () => {
 });
 
 import { PadcodeApiError } from "../padcodeApi";
-import { agentEnvironmentsAtom } from "./agents";
+import { agentDirectoryAtom } from "./agents";
 import {
   agentFilesAccessAtom,
   readAgentFile,
@@ -165,7 +165,7 @@ describe("agentFilesAccessAtom", () => {
   it("follows the user's agent list", () => {
     const registry = AtomRegistry.make();
     const access = () => registry.get(agentFilesAccessAtom(environmentId));
-    const agents = agentEnvironmentsAtom as unknown as Atom.Writable<
+    const agents = agentDirectoryAtom as unknown as Atom.Writable<
       AsyncResult.AsyncResult<ReadonlyArray<{ readonly environmentId: string }>, Error>
     >;
     expect(access()).toMatchObject({ canReadFiles: false, isPending: true });

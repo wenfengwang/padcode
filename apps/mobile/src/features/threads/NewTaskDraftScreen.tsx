@@ -63,7 +63,7 @@ import {
   updateComposerDraftSettings,
   scheduleUnusedComposerAttachmentCleanup,
 } from "../../state/use-composer-drafts";
-import { agentEnvironmentsAtom, refreshAgents } from "../../state/agents";
+import { agentDirectoryAtom, refreshAgents } from "../../state/agents";
 import { useAgentProjects } from "../../state/projects";
 import { useProjectClone } from "../../state/projectClones";
 import { projectEnvironment } from "../../state/projects";
@@ -707,7 +707,7 @@ export function NewTaskDraftScreen(props: {
     const sent = uniquelyNamedDraft(message);
     const metadata = paddockMessageMetadata(sent.text, sent.context);
     const sessionCwd = selectedProject ? agentSessionCwd(selectedProject.workspaceRoot) : undefined;
-    const agents = appAtomRegistry.get(agentEnvironmentsAtom);
+    const agents = appAtomRegistry.get(agentDirectoryAtom);
     flow.setSubmitting(true);
     const created = await settlePromise(async () =>
       readPaddockClient()

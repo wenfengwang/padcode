@@ -6,12 +6,19 @@ import { describe, expect, it, vi } from "vite-plus/test";
 vi.mock("./agents", async () => {
   const { AsyncResult, Atom } = await import("effect/reactivity");
   return {
-    agentEnvironmentsAtom: Atom.make(
+    agentDirectoryAtom: Atom.make(
       AsyncResult.success([
-        { environmentId: "agt_a", label: "A" },
-        { environmentId: "agt_b", label: "B" },
+        { environmentId: "agt_a", machineLabel: "A" },
+        { environmentId: "agt_b", machineLabel: "B" },
       ]),
     ),
+    agentListAtom: Atom.make({
+      isReady: true,
+      entries: new Map([
+        ["agt_a", { enabled: true }],
+        ["agt_b", { enabled: true }],
+      ]),
+    }),
   };
 });
 vi.mock("./paddockClient", () => ({ readPaddockClient: vi.fn() }));

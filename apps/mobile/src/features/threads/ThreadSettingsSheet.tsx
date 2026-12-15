@@ -91,7 +91,7 @@ import {
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../../state/queued-run-edit";
 import { selectThreadModel } from "../../state/thread-model-selection";
-import { agentEnvironmentsAtom } from "../../state/agents";
+import { agentEntryAtom } from "../../state/agents";
 import { sessionHarnessAtom, sessionModelAtom } from "../../state/paddockSessions";
 import { usePaddockServerConfig } from "../../state/paddockProviders";
 import { PADCODE_HARNESS } from "@t3tools/client-runtime/paddock-session-config";
@@ -1573,7 +1573,7 @@ export function ExistingThreadSettingsRouteScreen({
   const draftSettings = useComposerDraftSettings(draftKey);
   const threadDraftSettings = useComposerDraftSettings(threadKey);
   const prompt = useComposerDraft(draftKey).text;
-  const agents = useAtomValue(agentEnvironmentsAtom);
+  const agent = useAtomValue(agentEntryAtom(route.params.environmentId));
   const harness = useAtomValue(
     sessionHarnessAtom(route.params.environmentId, route.params.threadId),
   );
@@ -1582,10 +1582,7 @@ export function ExistingThreadSettingsRouteScreen({
   );
   const paddockConfig = usePaddockServerConfig({
     environmentId: route.params.environmentId,
-    label:
-      (AsyncResult.isSuccess(agents)
-        ? agents.value.find((agent) => agent.environmentId === route.params.environmentId)?.label
-        : undefined) ?? route.params.environmentId,
+    label: agent?.displayName ?? route.params.environmentId,
     harness: harness ?? PADCODE_HARNESS,
     sessionId: route.params.threadId,
     sessionModel,

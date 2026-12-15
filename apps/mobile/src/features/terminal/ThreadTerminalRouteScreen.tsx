@@ -36,6 +36,7 @@ import { LoadingScreen } from "../../components/LoadingScreen";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { Button } from "../../components/ui/Button";
 import { IconButton } from "../../components/ui/IconButton";
+import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { terminalEnvironment } from "../../state/terminal";
 import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
@@ -428,6 +429,10 @@ function ThreadTerminal(props: {
   const routeThreadIdRaw = firstRouteParam(params.threadId);
   const routeThreadId = routeThreadIdRaw ? ThreadId.make(routeThreadIdRaw) : null;
   const environment = useEnvironmentPresentation(routeEnvironmentId);
+  const isAgentEnvironment = useAtomValue(
+    agentEnvironmentIdsAtom,
+    (ids) => routeEnvironmentId !== null && ids.has(routeEnvironmentId),
+  );
   const { selectedThreadCwd: workspaceRoot } = useSelectedThreadWorktree();
   const isEnvironmentReady = !accessPending;
   const sessionsListed = useAtomValue(agentSessionsAtom(selectedThread.environmentId)) !== null;
@@ -894,6 +899,7 @@ function ThreadTerminal(props: {
           }}
         >
           {environment.presentation !== null &&
+          !isAgentEnvironment &&
           environment.presentation.connection.phase !== "connected" ? (
             <EnvironmentConnectionNotice
               environmentLabel={

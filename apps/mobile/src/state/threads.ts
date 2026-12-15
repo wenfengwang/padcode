@@ -20,11 +20,8 @@ import {
   pendingThreadCreationOutcomesAtom,
   selectThreadCreationDetail,
 } from "./pending-thread-creation";
-import {
-  agentConnectionPhaseAtom,
-  agentEnvironmentListAtom,
-  agentShellSnapshotAtom,
-} from "./paddockSessions";
+import { agentConnectionPhaseAtom, agentListAtom } from "./agents";
+import { agentShellSnapshotAtom } from "./paddockSessions";
 import { environmentShell } from "./shell";
 import { threadOutboxManager } from "./thread-outbox";
 import { userHiddenThreadTagsAtom } from "./userSettings";
@@ -51,7 +48,7 @@ export const hiddenThreadTagsAtom = Atom.family((_environmentId: EnvironmentId) 
   Atom.make((get) => get(userHiddenThreadTagsAtom)),
 );
 export const environmentThreadShells = createEnvironmentThreadShellAtoms({
-  catalogValueAtom: agentEnvironmentListAtom,
+  catalogValueAtom: agentListAtom,
   connectionPhaseAtom: agentConnectionPhaseAtom,
   snapshotAtom: agentShellSnapshotAtom,
   hiddenThreadTagsAtom,

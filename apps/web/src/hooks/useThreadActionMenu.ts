@@ -27,7 +27,7 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { openThreadWorkspaceDialog, readCanMoveThreadWorkspace } from "../state/threadWorkspace";
 import { paddockTitleRegeneration } from "../state/paddockThreadCommands";
 import { useAtomCommand } from "../state/use-atom-command";
-import { agentEnvironmentIdsAtom } from "../state/paddockSessions";
+import { agentEnvironmentIdsAtom } from "../state/agents";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   readEnvironmentSupportsAutoSettleOptOut,

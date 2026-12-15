@@ -4,7 +4,7 @@ import type { NavigationState } from "@react-navigation/native";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
-import { environmentCatalog } from "../../connection/catalog";
+import { agentListAtom } from "../../state/agents";
 import {
   loadRecentThreadShortcuts,
   saveRecentThreadShortcuts,
@@ -169,9 +169,9 @@ export function installAppShortcuts(navigate: (href: string) => void): () => voi
     { immediate: true },
   );
   const unsubscribeCatalog = appAtomRegistry.subscribe(
-    environmentCatalog.catalogValueAtom,
-    (catalog) => {
-      if (catalog.isReady) recents.retainEnvironments(new Set(catalog.entries.keys()));
+    agentListAtom,
+    (agents) => {
+      if (agents.isReady) recents.retainEnvironments(new Set(agents.entries.keys()));
     },
     { immediate: true },
   );
