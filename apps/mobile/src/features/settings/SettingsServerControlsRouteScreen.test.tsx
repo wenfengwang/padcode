@@ -22,6 +22,8 @@ const { Children, mocks } = vi.hoisted(() => ({
     agents: new Set<EnvironmentId>(),
     readOnly: new Set<string>(),
     projectSelected: false,
+    workspaceModes: new Map<string, "local" | "worktree">(),
+    updateWorkspace: vi.fn(),
   },
 }));
 
@@ -82,13 +84,21 @@ vi.mock("../../state/session", () => ({
     new Set(
       mocks.targets
         .map((target) => target.environmentId)
-        .filter((environmentId) => !mocks.readOnly.has(environmentId)),
+        .filter(
+          (environmentId) =>
+            !mocks.readOnly.has(environmentId) &&
+            !mocks.agents.has(EnvironmentId.make(environmentId)),
+        ),
     ),
 }));
 vi.mock("../../state/server", () => ({ serverEnvironment: { updateSettings: {} } }));
 vi.mock("../../state/environments", () => ({ useEnvironments: () => ({ environments: [] }) }));
+vi.mock("../../state/projects", () => ({
+  agentProjectCommands: { updateWorkspace: "update-workspace" },
+}));
 vi.mock("../../state/use-atom-command", () => ({
-  useAtomCommand: () => mocks.updateSettings,
+  useAtomCommand: (command: unknown) =>
+    command === "update-workspace" ? mocks.updateWorkspace : mocks.updateSettings,
 }));
 vi.mock("../threads/thread-settings-options", () => ({
   compatibleRuntimeModeForChoices: (mode: unknown) => mode,
@@ -121,18 +131,27 @@ vi.mock("./components/SettingsEnvironmentFilterHeader", () => ({
   }),
 }));
 vi.mock("./components/DatabaseStorageNotice", () => ({ DatabaseStorageNotice: () => null }));
-vi.mock("./components/SettingsSection", () => ({ SettingsSection: Children }));
+vi.mock("./components/SettingsSection", () => ({
+  SettingsSection: ({ trailing, children }: { trailing?: ReactNode; children?: ReactNode }) => (
+    <>
+      {trailing}
+      {children}
+    </>
+  ),
+}));
 vi.mock("../../components/ui/ListChoiceRow", () => ({
   ListChoiceRow: ({
     label,
+    selected,
     disabled,
     onPress,
   }: {
     label: string;
+    selected?: boolean;
     disabled?: boolean;
     onPress: () => void;
   }) => (
-    <button disabled={disabled} onClick={onPress}>
+    <button aria-pressed={selected === true} disabled={disabled} onClick={onPress}>
       {label}
     </button>
   ),
@@ -179,7 +198,11 @@ vi.mock("./settings-environment-filter", async () => {
             key: "project",
             label: "Project",
             members: mocks.targets.map((target) => ({
-              project: { environmentId: target.environmentId, id: "project" },
+              project: {
+                environmentId: target.environmentId,
+                id: "project",
+                defaultThreadEnvMode: mocks.workspaceModes.get(target.environmentId) ?? null,
+              },
             })),
           },
         ],
@@ -223,7 +246,10 @@ beforeEach(() => {
   mocks.targets = [environment("local", "Local")];
   mocks.agents = new Set();
   mocks.projectSelected = false;
+  mocks.workspaceModes = new Map();
   mocks.readOnly = new Set();
+  mocks.updateWorkspace.mockReset();
+  mocks.updateWorkspace.mockResolvedValue(AsyncResult.success(undefined));
   mocks.alert.mockReset();
   mocks.updateSettings.mockReset();
   mocks.updateSettings.mockResolvedValue(AsyncResult.success(undefined));
@@ -347,5 +373,61 @@ describe("SettingsServerControlsRouteScreen", () => {
     expect(container.textContent).toContain("Agents don't use these settings.");
     expect(button("As it arrives").disabled).toBe(true);
     expect(toggle("Auto-settle merged threads").disabled).toBe(false);
+  });
+
+  it("shows no value and no Mixed on rows agents don't use when only agents are selected", () => {
+    const agent = environment("agent", "Agent");
+    agent.serverConfig.settings = { ...agent.serverConfig.settings, responseStreamingMode: "live" };
+    mocks.targets = [agent, environment("agent_2", "Agent 2")];
+    mocks.agents = new Set([EnvironmentId.make("agent"), EnvironmentId.make("agent_2")]);
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(container.textContent).not.toContain("Mixed");
+    for (const label of ["As it arrives", "Current checkout", "New worktree"]) {
+      expect(button(label).getAttribute("aria-pressed")).toBe("false");
+      expect(button(label).disabled).toBe(true);
+    }
+    expect(toggle("Resume after usage limits").getAttribute("aria-checked")).toBe("mixed");
+    expect(toggle("Resume after usage limits").disabled).toBe(true);
+  });
+
+  it("compares and saves the usage-limit rows on the T3 environments only", () => {
+    const agent = environment("agent", "Agent");
+    agent.serverConfig.settings = {
+      ...agent.serverConfig.settings,
+      autoResumeLimitedThreads: !DEFAULT_SERVER_SETTINGS.autoResumeLimitedThreads,
+      sidebarAutoSettleOnMerge: true,
+    };
+    mocks.targets = [environment("local", "Local"), agent];
+    mocks.agents = new Set([EnvironmentId.make("agent")]);
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(container.textContent).not.toContain("Auto-settle defaults differ");
+    const resume = toggle("Resume after usage limits");
+    expect(resume.getAttribute("aria-checked")).toBe(
+      String(DEFAULT_SERVER_SETTINGS.autoResumeLimitedThreads),
+    );
+    act(() => resume.click());
+    expect(mocks.updateSettings).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "local",
+      input: {
+        patch: { autoResumeLimitedThreads: !DEFAULT_SERVER_SETTINGS.autoResumeLimitedThreads },
+      },
+    });
+  });
+
+  it("shows and saves an agent workspace's own new-thread workspace, as web does", () => {
+    mocks.targets = [environment("agent", "Agent")];
+    mocks.agents = new Set([EnvironmentId.make("agent")]);
+    mocks.projectSelected = true;
+    mocks.workspaceModes = new Map([["agent", "worktree"]]);
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(button("New worktree").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Current checkout").disabled).toBe(false);
+    act(() => button("Current checkout").click());
+    expect(mocks.updateWorkspace).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "agent",
+      input: { projectId: "project", defaultThreadEnvMode: "local" },
+    });
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
+    expect(button("As it arrives").disabled).toBe(true);
   });
 });

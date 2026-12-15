@@ -16,15 +16,17 @@ import {
   type ProviderInstanceEntry,
 } from "../../providerInstances";
 import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
-import { useSettingsScope } from "./SettingsScopeContext";
+import { useComparedSettingsTargets } from "./useScopedSettings";
 
+/** Why a model can't be the value of the model setting `keys` across the targets that setting compares. */
 export function useScopedModelDisabledReason(
+  keys: readonly string[],
   settings: UnifiedSettings,
   entries: readonly ProviderInstanceEntry[],
   textGeneration = false,
 ) {
   const gt = useGT();
-  const { targets } = useSettingsScope();
+  const { targets } = useComparedSettingsTargets(keys);
   const { environments } = useEnvironments();
   const providersByEnvironment = useEnvironmentProviders();
   return (instanceId: ProviderInstanceId, model: string): string | null => {

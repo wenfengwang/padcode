@@ -127,7 +127,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => {
   };
 });
 
-import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
+import { ProjectDefaultsSettings, WorktreeSubmodulesRow } from "./ProjectDefaultsSettings";
 import { SettingsScopeProvider } from "./SettingsScopeContext";
 import { useComparedSettingsTargets } from "./useScopedSettings";
 
@@ -212,4 +212,23 @@ it("compares user-level settings and an agent workspace's own default across its
     .element(workspace.getByTestId("sidebarAutoSettleOnMerge"))
     .toHaveTextContent(environmentId);
   expect(workspace.getByTestId("defaultThreadEnvMode").element().textContent).toBe("");
+});
+
+it("shows T3-only defaults as unavailable, not mixed, when only agents are selected", async () => {
+  await ensureClientSettingsHydrated();
+  await using screen = await render(
+    <SettingsScopeProvider search={{}} onChange={() => {}}>
+      <ProjectDefaultsSettings category="general" />
+      <WorktreeSubmodulesRow />
+    </SettingsScopeProvider>,
+    { router: "/settings/general" },
+  );
+
+  await expect
+    .element(screen.getByRole("combobox", { name: "Default workspace" }))
+    .toHaveTextContent("Unavailable");
+  await expect
+    .element(screen.getByRole("combobox", { name: "Worktree submodules" }))
+    .toHaveTextContent("Unavailable");
+  expect(screen.container.textContent).not.toContain("Mixed");
 });

@@ -7,7 +7,7 @@ import { useSettingsScope } from "./SettingsScopeContext";
 import { useSearchableSetting } from "./settingsSearch";
 import {
   useScopedSettings,
-  useScopedSettingsMixed,
+  useComparedSettingsTargets,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 
@@ -19,7 +19,7 @@ export function ThreadTitleInstructionsSettings() {
   const scopeKey = targets.map((target) => `${target.environmentId}:${target.projectId}`).join(",");
   const edited = useRef(false);
   const updateSettings = useUpdateScopedSettings();
-  const mixed = useScopedSettingsMixed(["threadTitleInstructions"]);
+  const mixed = useComparedSettingsTargets(["threadTitleInstructions"]).mixed;
 
   return (
     <SettingsRow
