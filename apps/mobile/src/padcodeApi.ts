@@ -51,6 +51,7 @@ export class PadcodeApiError extends Schema.TaggedError<PadcodeApiError>()("Padc
   code: Schema.String,
   message: Schema.String,
   retryAt: Schema.optionalKey(Schema.String),
+  retryAfterMs: Schema.optionalKey(Schema.Number),
 }) {}
 
 export const isPadcodeApiError = Schema.is(PadcodeApiError);
@@ -117,6 +118,7 @@ async function respond(path: string, init?: RequestInit): Promise<Response> {
         readonly code?: string;
         readonly message?: string;
         readonly retryAt?: string;
+        readonly retryAfterMs?: number;
       };
     } | null;
     throw new PadcodeApiError({
@@ -124,6 +126,9 @@ async function respond(path: string, init?: RequestInit): Promise<Response> {
       code: body?.error?.code ?? "http_error",
       message: body?.error?.message ?? `${path} failed with HTTP ${response.status}`,
       ...(typeof body?.error?.retryAt === "string" ? { retryAt: body.error.retryAt } : {}),
+      ...(typeof body?.error?.retryAfterMs === "number"
+        ? { retryAfterMs: body.error.retryAfterMs }
+        : {}),
     });
   }
   return response;

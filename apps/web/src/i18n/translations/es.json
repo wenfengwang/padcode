@@ -15534,7 +15534,6 @@
   "6b841ed86e53896b": "Controlador",
   "2ae162803828606a": "Estado",
   "c2beebce85252a36": "Nombre visible",
-  "502e1de56ce98af5": "Etiqueta de la instancia",
   "9cd256a649ccf009": "Acceso al uso",
   "8b47a54db7cec7b7": ["Acceso al uso de ", ["provider"]],
   "35ec87449559ba42": "Configuración",
@@ -15563,6 +15562,7 @@
     },
     ", que no está disponible en esta compilación. Se conserva su configuración."
   ],
+  "cabc978c9c77acee": "Los favoritos, los modelos ocultos y el orden se guardan en tu cuenta.",
   "8e2b9ed46b08e39d": "Los favoritos, los modelos ocultos y el orden se guardan en tu cuenta. Los modelos personalizados se guardan en el entorno seleccionado.",
   "7a011c17a2c1423b": "Modo rápido",
   "5d6fbee1bb17357c": "Sin razonamiento",

@@ -15376,7 +15376,6 @@
   "6b841ed86e53896b": "Driver",
   "2ae162803828606a": "Status",
   "c2beebce85252a36": "Display name",
-  "502e1de56ce98af5": "Instance label",
   "9cd256a649ccf009": "Usage access",
   "8b47a54db7cec7b7": ["Usage access for ", ["provider"]],
   "35ec87449559ba42": "Setup",
@@ -15405,6 +15404,7 @@
     },
     ", which is not available in this build. Its configuration is preserved."
   ],
+  "cabc978c9c77acee": "Favorites, hidden models and order are saved to your account.",
   "8e2b9ed46b08e39d": "Favorites, hidden models and order are saved to your account. Custom models are saved on the selected environment.",
   "7a011c17a2c1423b": "Fast mode",
   "5d6fbee1bb17357c": "No reasoning",
