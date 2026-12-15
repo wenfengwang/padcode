@@ -1,7 +1,8 @@
 import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
-import { fetchAgents, toPadcodeApiError } from "../padcodeApi";
+import { fetchAgents, fetchPaddockToken, toPadcodeApiError } from "../padcodeApi";
 import { appAtomRegistry } from "./atom-registry";
 import { padcodeAuthAtom, padcodeUserIdAtom } from "./padcodeAuthState";
 import { sandboxActivity } from "./sandboxActivity";
@@ -27,12 +28,17 @@ export const {
 
 export const isAgentEnvironmentAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): boolean | null => {
-    const agents = get(agentEnvironmentsAtom);
-    return AsyncResult.isSuccess(agents)
-      ? agents.value.some((agent) => agent.environmentId === environmentId)
-      : null;
+    const agents = get(agentListAtom);
+    return agents.isReady ? agents.entries.has(environmentId) : null;
   }).pipe(Atom.withLabel(`mobile-agent-environment:${environmentId}`)),
 );
+
+/** The Paddock client's token callback: an agent token refused as not found reads the agents again. */
+export const fetchAgentToken: typeof fetchPaddockToken = (scope) =>
+  fetchPaddockToken(scope).catch((cause: unknown) => {
+    if ("agentIds" in scope && toPadcodeApiError(cause).status === 404) refreshAgents();
+    throw cause;
+  });
 
 /** Reads the signed-in user's agents again (an agent added on another device shows up). */
 export function refreshAgents(): void {

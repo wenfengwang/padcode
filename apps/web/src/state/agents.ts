@@ -10,6 +10,7 @@ import {
   fetchAgentConfig,
   fetchAgents,
   fetchAgentSecrets,
+  fetchPaddockToken,
   fetchModelProviders,
   fetchPadcodeTemplate,
   toPadcodeApiError,
@@ -30,6 +31,13 @@ export const {
   sandbox: sandboxActivity,
   label: "web-agent-directory",
 });
+
+/** The Paddock client's token callback: an agent token refused as not found reads the agents again. */
+export const fetchAgentToken: typeof fetchPaddockToken = (scope) =>
+  fetchPaddockToken(scope).catch((cause: unknown) => {
+    if ("agentIds" in scope && toPadcodeApiError(cause).status === 404) refreshAgents();
+    throw cause;
+  });
 
 export function refreshAgents(): void {
   refreshAgentDirectory(appAtomRegistry);
