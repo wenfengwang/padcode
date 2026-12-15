@@ -398,7 +398,7 @@ describe("createPaddockUsage", () => {
   function setup(read: typeof usageOf = usageOf) {
     const usage = vi.fn(read);
     const fetchPrices = vi.fn(async (models: ReadonlyArray<string>) => ({
-      fetchedAt: "2026-01-03T00:00:00.000Z",
+      fetchedAt: "2026-01-03T00:00:00.000Z" as string | null,
       models: Object.fromEntries(
         models
           .filter((model) => model === "claude-sonnet-4-5")
@@ -526,6 +526,62 @@ describe("createPaddockUsage", () => {
     expect(alpha?.summary?.buckets.map((bucket) => bucket.day)).toEqual(["2026-02-10"]);
     expect(usage.mock.calls.filter(([agentId]) => agentId === "agt_a")).toHaveLength(12);
     release();
+  });
+
+  it("keeps an agent's last usage when a read fails, and reads a failed agent again by itself", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let offline = false;
+      const { usage, registry, usageStatusesAtom, refreshUsage, settled } = setup(
+        async (agentId, period, options) => {
+          if (offline) throw new Error("offline");
+          return usageOf(agentId, period, options);
+        },
+      );
+      const key = JSON.stringify({ ...window, sinceDay: "2099-01-01", untilDay: "2099-01-02" });
+      const release = registry.mount(usageStatusesAtom(key));
+      const [, beta] = (await settled(key)).environments;
+      expect(beta).toMatchObject({ error: "403 forbidden", canReadDiagnostics: false });
+
+      offline = true;
+      refreshUsage(registry, key);
+      const [alpha] = (await settled(key)).environments;
+      expect(alpha).toMatchObject({ error: "offline", canReadDiagnostics: true });
+      expect(alpha?.summary?.buckets).toHaveLength(2);
+
+      offline = false;
+      const reads = usage.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.waitFor(() => {
+        expect(registry.get(usageStatusesAtom(key)).environments[0]?.error).toBeNull();
+      });
+      expect(usage.mock.calls.length).toBeGreaterThan(reads);
+      release();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks for prices again a minute after the price list could not be read", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { fetchPrices, registry, usageStatusesAtom, settled } = setup();
+      fetchPrices.mockImplementationOnce(async () => ({ fetchedAt: null, models: {} }));
+      const key = JSON.stringify(window);
+      const release = registry.mount(usageStatusesAtom(key));
+      const [alpha] = (await settled(key)).environments;
+      expect(alpha?.summary?.buckets[0]).toMatchObject({ costSource: "unpriced" });
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.waitFor(() => {
+        const [priced] = registry.get(usageStatusesAtom(key)).environments;
+        expect(priced?.summary?.buckets[0]).toMatchObject({ costSource: "modelPriced" });
+      });
+      expect(fetchPrices).toHaveBeenCalledTimes(2);
+      release();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("lists agents without reading usage for the limits view", () => {
