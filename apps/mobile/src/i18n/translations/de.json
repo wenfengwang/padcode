@@ -11638,12 +11638,14 @@
   "d1d712929b8d6716": "GitHub konnte nicht verbunden werden. Versuche es erneut.",
   "b7dba7405298738a": "Die Anmeldung konnte nicht gestartet werden",
   "1938bd55c89b26c4": "Abmelden fehlgeschlagen",
-  "b71597c81d9ac959": [
+  "9999d26dba5bed5a": [
     "Angemeldet. Deine Agenten nutzen git und gh auf ",
     ["host"],
-    " als du, in Repositorys, in denen die App installiert ist."
+    " als du, in den Repositorys, auf die dein Konto zugreifen kann. Eine Organisation, die OAuth-Apps einschränkt, muss ",
+    ["app"],
+    " zuerst Zugriff gewähren."
   ],
-  "052f42fe57914893": "In einer Organisation installieren",
+  "5f143e4c39644cdd": "Organisationszugriff gewähren",
   "e3a01750ea5d09a5": [["code"], " eingeben"],
   "efe494823426a7f9": "Erneut anmelden",
   "7ff599ce2f4147af": "Branches & Worktrees",

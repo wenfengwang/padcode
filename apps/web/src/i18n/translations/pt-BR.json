@@ -17047,8 +17047,15 @@
       "v": "v"
     }
   ],
-  "795283fe03fcfac4": "Acessa repositórios das contas e organizações que instalaram o app.",
-  "834dced9a4651f60": "Instalar em uma organização",
+  "1fc8d0ebba0f9e13": [
+    "Alcança os repositórios que sua conta do GitHub pode acessar. Uma organização que restringe apps OAuth precisa conceder acesso ao ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " primeiro."
+  ],
+  "840fd9a2728f41cd": "Conceder acesso à organização",
   "d15cc7522e8d9637": "Gerenciar no GitHub",
   "ba513bd51a61d626": "Autenticado",
   "70a1cf200c5e035f": "Não autenticado",

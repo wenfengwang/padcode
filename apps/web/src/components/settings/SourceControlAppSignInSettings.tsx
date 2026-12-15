@@ -238,10 +238,13 @@ export function SourceControlAppSignInSettings({
       {signedIn ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           <span className="min-w-0 flex-1">
-            <T>Reaches repositories in accounts and organizations that installed the app.</T>
+            <T>
+              Reaches the repositories your GitHub account can access. An organization that
+              restricts OAuth apps must grant <Var>{appSignIn.appName}</Var> access first.
+            </T>
           </span>
           <ExternalLink href={appSignIn.installUrl}>
-            <T>Install on an organization</T>
+            <T>Grant organization access</T>
           </ExternalLink>
           <ExternalLink href={appSignIn.revokeUrl}>
             <T>Manage on GitHub</T>

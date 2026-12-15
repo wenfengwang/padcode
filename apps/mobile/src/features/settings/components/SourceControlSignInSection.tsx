@@ -76,9 +76,9 @@ export function AppSignInRow(props: {
     if (signedIn) {
       Dialog.alert(
         appSignIn.appName,
-        gt`Signed in. Your agents use git and gh on ${{ host: "GitHub" }} as you, in repositories where the app is installed.`,
+        gt`Signed in. Your agents use git and gh on ${{ host: "GitHub" }} as you, in the repositories your account can reach. An organization that restricts OAuth apps must grant ${{ app: appSignIn.appName }} access first.`,
         [
-          { text: gt`Install on an organization`, onPress: () => openUrl(appSignIn.installUrl) },
+          { text: gt`Grant organization access`, onPress: () => openUrl(appSignIn.installUrl) },
           { text: gt`Sign out`, style: "destructive", onPress: () => void signOut() },
           { text: gt`Cancel`, style: "cancel" },
         ],

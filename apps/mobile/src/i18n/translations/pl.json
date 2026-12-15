@@ -12569,12 +12569,14 @@
   "d1d712929b8d6716": "Nie udało się połączyć z GitHub. Spróbuj ponownie.",
   "b7dba7405298738a": "Nie udało się rozpocząć logowania",
   "1938bd55c89b26c4": "Nie udało się wylogować",
-  "b71597c81d9ac959": [
+  "9999d26dba5bed5a": [
     "Zalogowano. Twoi agenci używają git i gh w ",
     ["host"],
-    " jako Ty, w repozytoriach z zainstalowaną aplikacją."
+    " jako Ty, w repozytoriach, do których ma dostęp Twoje konto. Organizacja, która ogranicza aplikacje OAuth, musi najpierw przyznać dostęp ",
+    ["app"],
+    "."
   ],
-  "052f42fe57914893": "Zainstaluj w organizacji",
+  "5f143e4c39644cdd": "Przyznaj dostęp organizacji",
   "e3a01750ea5d09a5": ["Wpisz ", ["code"]],
   "efe494823426a7f9": "Zaloguj ponownie",
   "7ff599ce2f4147af": "Gałęzie i worktree",

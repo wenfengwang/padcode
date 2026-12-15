@@ -288,7 +288,7 @@ function SignedInSettingsNotificationsRouteScreen() {
     } else {
       Dialog.alert(
         gt`Couldn't finish enabling activity updates`,
-        gt`This device could not be registered with ${{ product: "T3 Connect" }}, so activity updates won't appear yet. They'll start once registration succeeds.`,
+        gt`This device could not be registered with ${{ product: "Padcode" }}, so activity updates won't appear yet. They'll start once registration succeeds.`,
       );
     }
   };

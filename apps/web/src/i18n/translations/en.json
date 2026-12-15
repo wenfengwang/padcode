@@ -16832,8 +16832,15 @@
       "v": "v"
     }
   ],
-  "795283fe03fcfac4": "Reaches repositories in accounts and organizations that installed the app.",
-  "834dced9a4651f60": "Install on an organization",
+  "1fc8d0ebba0f9e13": [
+    "Reaches the repositories your GitHub account can access. An organization that restricts OAuth apps must grant ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " access first."
+  ],
+  "840fd9a2728f41cd": "Grant organization access",
   "d15cc7522e8d9637": "Manage on GitHub",
   "ba513bd51a61d626": "Authenticated",
   "70a1cf200c5e035f": "Not authenticated",

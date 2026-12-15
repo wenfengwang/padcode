@@ -11483,12 +11483,14 @@
   "d1d712929b8d6716": "Det gick inte att ansluta GitHub. Försök igen.",
   "b7dba7405298738a": "Kunde inte starta inloggningen",
   "1938bd55c89b26c4": "Det gick inte att logga ut",
-  "b71597c81d9ac959": [
+  "9999d26dba5bed5a": [
     "Inloggad. Dina agenter använder git och gh på ",
     ["host"],
-    " som du, i repon där appen är installerad."
+    " som du, i de repon ditt konto når. En organisation som begränsar OAuth-appar måste först ge ",
+    ["app"],
+    " åtkomst."
   ],
-  "052f42fe57914893": "Installera i en organisation",
+  "5f143e4c39644cdd": "Ge organisationsåtkomst",
   "e3a01750ea5d09a5": ["Ange ", ["code"]],
   "efe494823426a7f9": "Logga in igen",
   "7ff599ce2f4147af": "Grenar och worktrees",
