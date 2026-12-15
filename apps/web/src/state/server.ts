@@ -144,8 +144,6 @@ export const themeServerEnvironmentThemesAtom = Atom.make(
   },
 ).pipe(Atom.withLabel("web-theme-server-environment-themes"));
 
-export const themeServerSettingsAtom = userServerSettingsAtom;
-
 export const providersIgnoringCheckedAtAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): ReadonlyArray<ServerProvider> =>
     reuseProvidersIgnoringCheckedAt(

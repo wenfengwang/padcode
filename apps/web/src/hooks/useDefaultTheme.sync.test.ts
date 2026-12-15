@@ -33,7 +33,12 @@ import {
   subscribeUserSettings,
 } from "../state/userSettings";
 import { THEME_APPEARANCE_MODE_STORAGE_KEY } from "../themePalette";
-import { chooseAppearanceMode, chooseTheme, startDefaultThemeAdoption } from "./useDefaultTheme";
+import {
+  chooseAppearanceMode,
+  chooseTheme,
+  expectOwnThemeDefaults,
+  startDefaultThemeAdoption,
+} from "./useDefaultTheme";
 import { pickSavedSettings, updateSettings } from "./useSettings";
 import { getThemeSnapshot, refreshTheme, setAppearanceMode, setTheme } from "./useTheme";
 
@@ -77,11 +82,28 @@ async function device(initial: Partial<Settings>) {
   api.patch = (patch) =>
     new Promise<SettingsAt>((resolve, reject) => {
       sends += 1;
+      if ("defaultThemeSetAt" in patch || "defaultAppearanceSetAt" in patch) {
+        reject(new Error("The API sets defaultThemeSetAt and defaultAppearanceSetAt."));
+        return;
+      }
       const save = { patch, resolve, reject };
       const take = waiting.shift();
       if (take) take(save);
       else sent.push(save);
     });
+
+  const apply = (patch: SettingsPatch): SettingsAt => {
+    setTimes += 1;
+    const setAt = `2021-01-01T00:00:${String(setTimes).padStart(2, "0")}.000Z`;
+    settings = decode({
+      ...settings,
+      ...patch,
+      ...("defaultTheme" in patch ? { defaultThemeSetAt: setAt } : {}),
+      ...("defaultAppearance" in patch ? { defaultAppearanceSetAt: setAt } : {}),
+    });
+    cursor += 1;
+    return { settings, cursor };
+  };
 
   const stopSync = startUserSettingsSync("user_1");
   api.listener?.onLoad?.();
@@ -103,18 +125,8 @@ async function device(initial: Partial<Settings>) {
     sends: () => sends,
     themeWrites,
     shown,
-    commit: (save: Save): SettingsAt => {
-      setTimes += 1;
-      const setAt = `2021-01-01T00:00:${String(setTimes).padStart(2, "0")}.000Z`;
-      settings = decode({
-        ...settings,
-        ...save.patch,
-        ...("defaultTheme" in save.patch ? { defaultThemeSetAt: setAt } : {}),
-        ...("defaultAppearance" in save.patch ? { defaultAppearanceSetAt: setAt } : {}),
-      });
-      cursor += 1;
-      return { settings, cursor };
-    },
+    commit: (save: Save) => apply(save.patch),
+    elsewhere: apply,
     settled: () => __userSettingsSavedForTests(),
     deliver: (at: SettingsAt) =>
       api.listener?.onEvent?.({ type: "settings.changed", settings: at.settings }, at.cursor),
@@ -191,6 +203,7 @@ describe("theme defaults over a real settings store", () => {
     chooseTheme("ocean");
     setTheme("system");
     setAppearanceMode("system");
+    expectOwnThemeDefaults({ defaultTheme: "", defaultAppearance: "system" });
     updateSettings(
       pickSavedSettings({
         chatWidth: "comfortable",
@@ -214,5 +227,22 @@ describe("theme defaults over a real settings store", () => {
     expect(synced.themeWrites.slice(restored)).toEqual([]);
     expect(synced.shown.slice(shownBefore).filter((shown) => shown !== "/system")).toEqual([]);
     expect(look()).toEqual({ theme: "system", appearanceMode: "system" });
+  });
+
+  it("takes another device's later pick that lands before this device's own answer", async () => {
+    using synced = await device({
+      defaultTheme: "ocean",
+      defaultThemeSetAt: "2020-01-01T00:00:00.000Z",
+    });
+
+    chooseTheme("grove");
+    const pickSave = await synced.next();
+    const afterPick = synced.commit(pickSave);
+    synced.deliver(synced.elsewhere({ defaultTheme: "ember" }));
+    expect(look().theme).toBe("grove");
+    pickSave.resolve(afterPick);
+    await synced.settled();
+
+    expect(look().theme).toBe("ember");
   });
 });

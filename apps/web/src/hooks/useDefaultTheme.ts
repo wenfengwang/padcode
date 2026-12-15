@@ -1,5 +1,7 @@
+import type { Settings } from "@t3tools/padcode-api/contract/settings";
+
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { themeServerSettingsAtom } from "../state/server";
+import { userConfirmedSettingsAtom, userPendingSettingKeysAtom } from "../state/userSettings";
 import {
   getThemeDefinition,
   singleAppearanceOf,
@@ -11,6 +13,9 @@ import { getThemeSnapshot, setAppearanceMode, setTheme } from "./useTheme";
 
 const THEME_CHOSEN_AT_STORAGE_KEY = "t3code:default-theme-applied:v3";
 const APPEARANCE_CHOSEN_AT_STORAGE_KEY = "t3code:default-appearance-applied:v2";
+
+let ownTheme: string | null = null;
+let ownAppearance: string | null = null;
 
 /**
  * Whether a default the API set at `setAt` (empty when never set) is newer than the newest default
@@ -48,35 +53,27 @@ function writeChosenAt(storageKey: string, setAt: string): boolean {
   }
 }
 
-function adoptDefaultTheme(): void {
-  if (typeof window === "undefined") return;
-  const settings = appAtomRegistry.get(themeServerSettingsAtom);
+function adoptDefaultTheme(settings: Settings): void {
   const { defaultTheme, defaultThemeSetAt } = settings;
+  const own = ownTheme;
+  ownTheme = null;
   if (!isNewerDefault(defaultThemeSetAt, readChosenAt(THEME_CHOSEN_AT_STORAGE_KEY))) return;
-  const definition = getThemeDefinition(defaultTheme);
-  // The setting and the palette it names arrive independently, so an id that does not resolve
-  // yet is not a failure -- adoption re-checks when the published set changes.
-  if (definition === null && defaultTheme !== "") return;
-  // The stock theme keeps the client's own light, dark, or system mode.
-  const theme = definition === null ? getThemeSnapshot().appearanceMode : defaultTheme;
-  if (getThemeSnapshot().theme === theme) {
+  if (own === defaultTheme) {
     writeChosenAt(THEME_CHOSEN_AT_STORAGE_KEY, defaultThemeSetAt);
     return;
   }
-
-  // A single-appearance theme needs both preference and appearance writes to take effect.
-  if (!setTheme(theme)) return;
+  const definition = getThemeDefinition(defaultTheme);
+  if (definition === null && defaultTheme !== "") return;
+  if (!setTheme(definition === null ? getThemeSnapshot().appearanceMode : defaultTheme)) return;
   const half = definition === null ? null : singleAppearanceOf(definition);
-  // Only record adoption after both writes succeed, so an appearance failure remains retryable.
   if (half !== null && themeSetsOwnMode(settings) && !setAppearanceMode(half)) return;
   writeChosenAt(THEME_CHOSEN_AT_STORAGE_KEY, defaultThemeSetAt);
 }
 
-/** Like the theme, the user's mode applies when it is newer than this device's own choice. */
-function adoptDefaultAppearance(): boolean {
-  if (typeof window === "undefined") return true;
-  const { defaultAppearance, defaultAppearanceSetAt } =
-    appAtomRegistry.get(themeServerSettingsAtom);
+function adoptDefaultAppearance(settings: Settings): boolean {
+  const { defaultAppearance, defaultAppearanceSetAt } = settings;
+  const own = ownAppearance;
+  ownAppearance = null;
   if (
     defaultAppearance === "" ||
     !isNewerDefault(defaultAppearanceSetAt, readChosenAt(APPEARANCE_CHOSEN_AT_STORAGE_KEY))
@@ -84,49 +81,67 @@ function adoptDefaultAppearance(): boolean {
     return true;
   }
   return (
-    (getThemeSnapshot().appearanceMode === defaultAppearance ||
-      setAppearanceMode(defaultAppearance)) &&
+    (own === defaultAppearance || setAppearanceMode(defaultAppearance)) &&
     writeChosenAt(APPEARANCE_CHOSEN_AT_STORAGE_KEY, defaultAppearanceSetAt)
   );
 }
 
 function adoptDefaults(): void {
-  // Mode first, so a newer single-appearance theme can still set its own mode
-  // and the stock theme keeps the adopted mode rather than the one before it.
-  if (!adoptDefaultAppearance()) return;
-  adoptDefaultTheme();
+  if (typeof window === "undefined") return;
+  const saving = appAtomRegistry.get(userPendingSettingKeysAtom);
+  if (saving.includes("defaultTheme") || saving.includes("defaultAppearance")) return;
+  const settings = appAtomRegistry.get(userConfirmedSettingsAtom);
+  if (!adoptDefaultAppearance(settings)) return;
+  adoptDefaultTheme(settings);
 }
 
 /** Keeps this device's theme, such as a theme mix, over the defaults it already knows of. */
 export function keepLocalTheme(): void {
   if (typeof window === "undefined") return;
-  const { defaultThemeSetAt } = appAtomRegistry.get(themeServerSettingsAtom);
+  const { defaultThemeSetAt } = appAtomRegistry.get(userConfirmedSettingsAtom);
   writeChosenAt(THEME_CHOSEN_AT_STORAGE_KEY, defaultThemeSetAt);
+}
+
+/**
+ * Notes theme defaults this device applied and is about to save, so their saved values are only
+ * recorded here; a newer value from another device still applies.
+ */
+export function expectOwnThemeDefaults(defaults: {
+  readonly defaultTheme?: string;
+  readonly defaultAppearance?: ThemePreferenceMode;
+}): void {
+  if (defaults.defaultTheme !== undefined) ownTheme = defaults.defaultTheme;
+  if (defaults.defaultAppearance !== undefined) ownAppearance = defaults.defaultAppearance;
 }
 
 /** Applies the user's theme pick here and saves it as the default their other devices adopt. */
 export function chooseTheme(theme: string): boolean {
   if (!setTheme(theme)) return false;
-  updateSettings({ defaultTheme: getThemeDefinition(theme)?.id ?? "" });
+  const defaults = { defaultTheme: getThemeDefinition(theme)?.id ?? "" };
+  expectOwnThemeDefaults(defaults);
+  updateSettings(defaults);
   return true;
 }
 
 /** Applies the user's mode pick here and saves it as the default their other devices adopt. */
 export function chooseAppearanceMode(mode: ThemePreferenceMode): boolean {
   if (!setAppearanceMode(mode)) return false;
-  updateSettings({ defaultAppearance: mode });
+  const defaults = { defaultAppearance: mode };
+  expectOwnThemeDefaults(defaults);
+  updateSettings(defaults);
   return true;
 }
 
 /**
- * Applies the user's default theme and mode whenever the API set them after the newest default
- * this device adopted or kept its own theme over. A default the device already shows is only
- * recorded. It re-checks when published or custom palettes change, so a theme that resolves late
- * still applies.
+ * Applies the user's confirmed default theme and mode whenever the API set them after the newest
+ * default this device adopted or kept its own theme over, once this device has no save of them in
+ * flight. Each newer set applies in full. It re-checks when published or custom palettes change,
+ * so a theme that resolves late still applies.
  */
 export function startDefaultThemeAdoption(): () => void {
   const unsubscribes = [
-    appAtomRegistry.subscribe(themeServerSettingsAtom, adoptDefaults),
+    appAtomRegistry.subscribe(userConfirmedSettingsAtom, adoptDefaults),
+    appAtomRegistry.subscribe(userPendingSettingKeysAtom, adoptDefaults),
     subscribeToCustomThemes(adoptDefaults),
   ];
   adoptDefaults();
