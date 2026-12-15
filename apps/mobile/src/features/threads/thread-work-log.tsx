@@ -1349,6 +1349,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                   sourceIdentifier={`tool-output:${row.projectedItem.item.id}:${image.index}`}
                   unavailable={false}
                   alt={null}
+                  actionsSource={{ uri: image.url, name: image.fileName, mimeType: image.mimeType }}
                   onPressPreview={props.onPressPreview}
                 />
               </View>

@@ -45,6 +45,7 @@ import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { useTurnItemDetail } from "~/state/queries";
 import { observeResize } from "~/lib/observeResize";
+import { saveBlob } from "~/lib/saveFile";
 import { attachMcpAppDocumentLink } from "./mcpAppDocumentLink";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 
@@ -86,16 +87,6 @@ if (typeof window !== "undefined") {
   for (const type of ["pointerdown", "pointerup", "touchend", "keydown"] as const) {
     window.addEventListener(type, note, true);
   }
-}
-
-function saveBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // Browsers may start downloading after the click's task; defer revocation.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export function McpAppFrame(props: {

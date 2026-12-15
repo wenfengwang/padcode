@@ -46,12 +46,15 @@ export interface MediaActionSource {
   readonly onOpenFile?: () => void;
 }
 
-function mediaFileName(source: MediaActionSource): string {
+export function mediaFileName(
+  source: Pick<MediaActionSource, "name" | "fileName" | "reference"> &
+    Partial<Pick<MediaActionSource, "kind">>,
+): string {
   return (
     source.fileName ||
     (source.reference && mediaReferenceFileName(source.reference)) ||
     source.name ||
-    source.kind
+    (source.kind ?? "image")
   );
 }
 

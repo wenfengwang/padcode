@@ -23,7 +23,7 @@ import {
   resolveOwnedComposerAttachmentFileUri,
 } from "./composerAttachmentFiles";
 import { imageMimeType } from "@t3tools/shared/image";
-import { extensionForMimeType } from "@t3tools/shared/mediaPreview";
+import { extensionForMimeType } from "@t3tools/shared/filePreview";
 import { videoMimeType } from "@t3tools/shared/video";
 import { fitComposerImage, renderPhoto } from "./composerImageFit";
 import { beginForegroundHandoff } from "./foreground-handoff";

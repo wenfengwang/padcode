@@ -5,7 +5,11 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
-const rendered = vi.hoisted(() => ({ images: [] as string[], fetched: [] as unknown[] }));
+const rendered = vi.hoisted(() => ({
+  images: [] as string[],
+  actionsSources: [] as unknown[],
+  fetched: [] as unknown[],
+}));
 const { passthrough } = vi.hoisted(() => ({
   passthrough: (props: { children?: ReactNode }) => props.children ?? null,
 }));
@@ -54,8 +58,9 @@ vi.mock("../../components/ui/AppText", () => ({
 }));
 vi.mock("../../components/ui/FilePreviewGallery", () => ({ FilePreviewGallery: passthrough }));
 vi.mock("./ThreadMarkdownImage", () => ({
-  ThreadMarkdownImageView: (props: { uri: string }) => {
+  ThreadMarkdownImageView: (props: { uri: string; actionsSource?: unknown }) => {
     rendered.images.push(props.uri);
+    rendered.actionsSources.push(props.actionsSource);
     return null;
   },
 }));
@@ -185,6 +190,7 @@ function paddockToolRow(input: unknown = {}) {
 function renderOpened(row: ReturnType<typeof paddockToolRow>) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   rendered.images.length = 0;
+  rendered.actionsSources.length = 0;
   rendered.fetched.length = 0;
   const container = document.createElement("div");
   const root = createRoot(container);
@@ -219,6 +225,13 @@ it("shows a Paddock tool row's own output text and image when it is opened", () 
   using view = renderOpened(row);
   expect(view.container.textContent).toContain("Took a screenshot");
   expect(rendered.images).toEqual([`data:image/png;base64,${png}`]);
+  expect(rendered.actionsSources).toEqual([
+    {
+      uri: `data:image/png;base64,${png}`,
+      name: "mcp__playwright__browser_take_screenshot-itm_shot.png",
+      mimeType: "image/png",
+    },
+  ]);
   expect(rendered.fetched).toEqual([]);
 });
 
