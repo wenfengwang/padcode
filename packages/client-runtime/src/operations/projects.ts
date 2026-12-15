@@ -12,12 +12,7 @@ import {
   isScpLikeCloneUrl,
   withoutScpQuery,
 } from "@t3tools/shared/cloneUrl";
-import {
-  isAbsolutePath,
-  isExplicitRelativePath,
-  isHostPath,
-  newProjectFolderName,
-} from "@t3tools/shared/path";
+import { isAbsolutePath, isExplicitRelativePath, isHostPath } from "@t3tools/shared/path";
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 
@@ -258,10 +253,6 @@ export function getCloneDestinationPath(
   }
   const base = ensureBrowseDirectoryPath(directoryPath);
   return `${base}${base.endsWith("\\") ? name.replaceAll("/", "\\") : name}`;
-}
-
-export function getNewProjectPathPreview(newProjectsRoot: string, name: string): string {
-  return getCloneDestinationPath(newProjectsRoot, newProjectFolderName(name));
 }
 
 export interface NewProjectPublishTarget {

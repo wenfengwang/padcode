@@ -61,7 +61,7 @@ taken && existing
 mkdir -p -- "$parent" || exit 1
 find "$parent" -maxdepth 1 -name ".$name.clone.*" -mmin +15 -exec rm -rf -- {} + 2>/dev/null
 tmp=$(mktemp -d "$parent/.$name.clone.XXXXXX") || exit 1
-timeout ${GIT_CLONE_TIMEOUT_SECONDS} git clone --quiet -- "$url" "$tmp"
+timeout --foreground -k 10 ${GIT_CLONE_TIMEOUT_SECONDS} git clone --quiet -- "$url" "$tmp"
 code=$?
 if [ "$code" -ne 0 ]; then
   rm -rf -- "$tmp"
@@ -170,28 +170,47 @@ export function agentRemoteSourceReadiness(
         };
 }
 
-const NEW_REPOSITORY_SCRIPT = `dest=$1 name=$2 email=$3
-if [ -e "$dest" ] && [ -n "$(ls -A -- "$dest" 2>/dev/null)" ]; then exit ${FOLDER_TAKEN_EXIT}; fi
-mkdir -p -- "$dest" && cd -- "$dest" && git init --quiet --initial-branch=main || exit 1
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+const NEW_REPOSITORY_SCRIPT = `base=$1 name=$2 email=$3
+unfinished() {
+  [ "$(ls -A -- "$1")" = .git ] && [ -z "$(git -C "$1" remote)" ] || return 1
+  git -C "$1" rev-parse --verify --quiet HEAD >/dev/null || return 0
+  [ "$(git -C "$1" rev-list --count HEAD)" = 1 ] && [ "$(git -C "$1" rev-parse "HEAD^{tree}")" = ${EMPTY_TREE} ]
+}
+dest=$base n=1
+while [ -e "$dest" ] && [ -n "$(ls -A -- "$dest" 2>/dev/null)" ] && ! unfinished "$dest"; do
+  n=$((n + 1)) dest="$base-$n"
+done
+mkdir -p -- "$dest" && cd -- "$dest" || exit 1
+[ -e .git ] || git init --quiet --initial-branch=main || exit 1
+printf '%s\\n' "$dest"
+git rev-parse --verify --quiet HEAD >/dev/null && exit 0
 if [ -n "$email" ] && ! git config user.email >/dev/null; then
   git -c "user.name=$name" -c "user.email=$email" commit --quiet --allow-empty -m "Initial commit" || exit ${NO_COMMIT_EXIT}
 else
   git commit --quiet --allow-empty -m "Initial commit" || exit ${NO_COMMIT_EXIT}
 fi`;
 
-/** The folder a new workspace named `name` gets in the agent's workspace. */
-export function agentNewRepositoryFolder(name: string): string {
-  return `${AGENT_WORKSPACE_PATH}/${newProjectFolderName(name)}`;
+/** The folder a new workspace named `name` gets: its slug, or the first `<slug>-<n>` not in `taken`. */
+export function agentNewRepositoryFolder(
+  name: string,
+  taken: ReadonlySet<string> = new Set(),
+): string {
+  const slug = newProjectFolderName(name);
+  let folder = slug;
+  for (let n = 2; taken.has(folder); n += 1) folder = `${slug}-${n}`;
+  return `${AGENT_WORKSPACE_PATH}/${folder}`;
 }
 
-/** Creates a Git repository with an empty first commit; `commitError` says why it has none. */
+/** Creates a repository with an empty first commit in `folder` or the first free `<folder>-<n>`, reusing an unfinished one. */
 export async function createRepositoryInAgent(
   exec: GitExec,
   input: {
     readonly folder: string;
     readonly identity?: { readonly name: string; readonly email: string } | undefined;
   },
-): Promise<{ readonly commitError: string | null }> {
+): Promise<{ readonly folder: string; readonly commitError: string | null }> {
   const result = await exec({
     command: [
       "sh",
@@ -206,15 +225,17 @@ export async function createRepositoryInAgent(
     env: GIT_ENV,
     timeoutSeconds: 60,
   });
-  if (result.exitCode === 0) return { commitError: null };
-  if (result.exitCode === NO_COMMIT_EXIT) return { commitError: failureDetail(result) };
+  const folder = result.stdout.split("\n")[0]?.trim() ?? "";
+  if (folder !== "" && (result.exitCode === 0 || result.exitCode === NO_COMMIT_EXIT)) {
+    return {
+      folder,
+      commitError: result.exitCode === 0 ? null : failureDetail(result),
+    };
+  }
   throw new AgentWorkspaceError({
     operation: "create-repository",
     folder: input.folder,
-    detail:
-      result.exitCode === FOLDER_TAKEN_EXIT
-        ? `${input.folder} already exists and is not empty.`
-        : failureDetail(result),
+    detail: failureDetail(result),
   });
 }
 
@@ -318,10 +339,10 @@ export function createAgentWorkspaceCommands(options: {
             identity: options.commitIdentity(),
           }),
         ).pipe(
-          Effect.flatMap(({ commitError }) =>
+          Effect.flatMap(({ folder: created, commitError }) =>
             options.addFolder
-              .run(registry, { environmentId: input.environmentId, folder })
-              .pipe(Effect.map((projectId) => ({ projectId, folder, commitError }))),
+              .run(registry, { environmentId: input.environmentId, folder: created })
+              .pipe(Effect.map((projectId) => ({ projectId, folder: created, commitError }))),
           ),
         );
       },
