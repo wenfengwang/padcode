@@ -5230,10 +5230,12 @@
   "ff83229bc53b24fc": "Este link aponta para um pull request que o Padcode não consegue ler.",
   "7e2a2a42f64ae9aa": "Este link não tem prompt.",
   "46e5b30070bee38e": "Este link aponta para um repositório que o Padcode não consegue ler.",
-  "f6dd82054d2c8b75": [
+  "545ced4449a7f092": [
     "Depois que você parar, ",
     ["environment"],
-    " envia a gravação para o OpenRouter. O OpenRouter escolhe quem executa seu modelo. O T3 solicita retenção zero de dados; sua conta do OpenRouter pode permitir retenção por segurança."
+    " envia a gravação para o OpenRouter. O OpenRouter escolhe quem executa seu modelo. ",
+    ["environment"],
+    " solicita retenção zero de dados; sua conta do OpenRouter pode permitir retenção por segurança."
   ],
   "24a2f10f11884b83": [
     "Depois que você parar, ",
@@ -9357,22 +9359,36 @@
   "de1ad9640b872c27": "Microfone integrado",
   "877199a67b8c0997": "O microfone deste dispositivo",
   "cdae9f90f1045877": "O microfone do carro",
-  "8555dc2bbbcff497": "O ditado neste dispositivo exige Android 12 ou posterior e serviços de fala do Google que suportem seu idioma. A digitação por voz do seu teclado é separada.",
-  "f643b88554b29310": "O ditado neste dispositivo exige iOS 26 ou posterior, um dispositivo compatível e um idioma compatível. O ditado do seu teclado é separado.",
+  "202b3b9ebfc8bd6e": [
+    "O ditado precisa de um provedor de voz e uma chave de API configurados na sua conta do ",
+    ["product"],
+    ". A digitação por voz do seu teclado é separada."
+  ],
+  "e06a8d7b383c4b52": [
+    "O ditado precisa de um provedor de voz e uma chave de API configurados na sua conta do ",
+    ["product"],
+    ". O ditado do seu teclado é separado."
+  ],
   "ab84e06c3d6e6343": "Não foi possível salvar a escolha de transcrição",
   "f4b94267b8a4b59d": "O ditado em um ambiente está desativado nesta sessão. Salve novamente antes de fechar o app, ou sua escolha anterior pode voltar quando ele reiniciar.",
   "165f1cc0e76420b5": "Transcrição indisponível",
   "5f6a1e43c1257d01": "Envia as gravações concluídas a este ambiente.",
   "5a1f61c9b646f88c": ["Enviar o áudio do microfone para ", ["environment"], "?"],
-  "bc2aada34c7782ff": [
+  "8b4ce29855712121": [
     "As gravações concluídas serão enviadas para ",
     ["destination"],
-    " para transcrição. Você pode voltar para Este dispositivo a qualquer momento."
+    " para transcrição. Você pode voltar para ",
+    ["product"],
+    " a qualquer momento."
   ],
   "1409add0e5c69e07": "Usar ambiente",
   "4c038f36c3acf7ca": ["Método em ", ["environment"]],
   "f524249a7d244eac": "Transcrever em",
-  "b9ae8ebd3b9b0fa2": "O áudio fica neste dispositivo e é transcrito aqui.",
+  "9153208a1f90d889": [
+    "Quando você está conectado, as gravações são enviadas ao ",
+    ["product"],
+    ", que as encaminha ao seu provedor de voz para transcrição."
+  ],
   "c632156df451dfc8": "Ambiente selecionado anteriormente",
   "cf7b299d62d7e728": "Não está mais pareado",
   "52b49895273b823e": "Acesso ao microfone",

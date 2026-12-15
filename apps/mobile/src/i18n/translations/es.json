@@ -5226,10 +5226,12 @@
   "ff83229bc53b24fc": "Este enlace apunta a una pull request que Padcode no puede leer.",
   "7e2a2a42f64ae9aa": "Este enlace no tiene prompt.",
   "46e5b30070bee38e": "Este enlace apunta a un repositorio que Padcode no puede leer.",
-  "f6dd82054d2c8b75": [
+  "545ced4449a7f092": [
     "Cuando te detengas, ",
     ["environment"],
-    " envía la grabación a OpenRouter. OpenRouter elige quién ejecuta tu modelo. T3 solicita retención de datos cero; tu cuenta de OpenRouter puede permitir la retención por seguridad."
+    " envía la grabación a OpenRouter. OpenRouter elige quién ejecuta tu modelo. ",
+    ["environment"],
+    " solicita retención de datos cero; tu cuenta de OpenRouter puede permitir la retención por seguridad."
   ],
   "24a2f10f11884b83": [
     "Cuando te detengas, ",
@@ -9364,22 +9366,36 @@
   "de1ad9640b872c27": "Micrófono integrado",
   "877199a67b8c0997": "El micrófono de este dispositivo",
   "cdae9f90f1045877": "El micrófono del coche",
-  "8555dc2bbbcff497": "El dictado en este dispositivo requiere Android 12 o posterior y servicios de voz de Google compatibles con tu idioma. El dictado por voz de tu teclado es independiente.",
-  "f643b88554b29310": "El dictado en este dispositivo requiere iOS 26 o posterior, un dispositivo compatible y un idioma compatible. El dictado de tu teclado es independiente.",
+  "202b3b9ebfc8bd6e": [
+    "El dictado necesita un proveedor de voz y una clave de API configurados en tu cuenta de ",
+    ["product"],
+    ". El dictado por voz de tu teclado es independiente."
+  ],
+  "e06a8d7b383c4b52": [
+    "El dictado necesita un proveedor de voz y una clave de API configurados en tu cuenta de ",
+    ["product"],
+    ". El dictado de tu teclado es independiente."
+  ],
   "ab84e06c3d6e6343": "No se pudo guardar la elección de transcripción",
   "f4b94267b8a4b59d": "El dictado en un entorno está desactivado en esta sesión. Vuelve a guardar antes de cerrar la app o puede que vuelva tu elección anterior al reiniciarla.",
   "165f1cc0e76420b5": "Transcripción no disponible",
   "5f6a1e43c1257d01": "Envía las grabaciones terminadas a este entorno.",
   "5a1f61c9b646f88c": ["¿Enviar el audio del micrófono a ", ["environment"], "?"],
-  "bc2aada34c7782ff": [
+  "8b4ce29855712121": [
     "Las grabaciones terminadas se enviarán a ",
     ["destination"],
-    " para su transcripción. Puedes volver a Este dispositivo en cualquier momento."
+    " para su transcripción. Puedes volver a ",
+    ["product"],
+    " en cualquier momento."
   ],
   "1409add0e5c69e07": "Usar entorno",
   "4c038f36c3acf7ca": ["Método en ", ["environment"]],
   "f524249a7d244eac": "Transcribir en",
-  "b9ae8ebd3b9b0fa2": "El audio se queda en este dispositivo y se transcribe aquí.",
+  "9153208a1f90d889": [
+    "Cuando inicias sesión, las grabaciones se suben a ",
+    ["product"],
+    ", que las envía a tu proveedor de voz para transcribirlas."
+  ],
   "c632156df451dfc8": "Entorno seleccionado anteriormente",
   "cf7b299d62d7e728": "Ya no está emparejado",
   "52b49895273b823e": "Acceso al micrófono",

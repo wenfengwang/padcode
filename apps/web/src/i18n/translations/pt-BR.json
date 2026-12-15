@@ -5230,10 +5230,12 @@
   "ff83229bc53b24fc": "Este link aponta para um pull request que o Padcode não consegue ler.",
   "7e2a2a42f64ae9aa": "Este link não tem prompt.",
   "46e5b30070bee38e": "Este link aponta para um repositório que o Padcode não consegue ler.",
-  "f6dd82054d2c8b75": [
+  "545ced4449a7f092": [
     "Depois que você parar, ",
     ["environment"],
-    " envia a gravação para o OpenRouter. O OpenRouter escolhe quem executa seu modelo. O T3 solicita retenção zero de dados; sua conta do OpenRouter pode permitir retenção por segurança."
+    " envia a gravação para o OpenRouter. O OpenRouter escolhe quem executa seu modelo. ",
+    ["environment"],
+    " solicita retenção zero de dados; sua conta do OpenRouter pode permitir retenção por segurança."
   ],
   "24a2f10f11884b83": [
     "Depois que você parar, ",
@@ -9500,9 +9502,9 @@
   "1c6364f171ad0ff0": "Adiciona este chat paralelo à próxima mensagem da thread principal.",
   "45c215da3febd92d": "Excluir chat paralelo",
   "62f78eb2a68beddf": "Fechar chat paralelo",
+  "255a537ab23ddd2d": "Esta thread não está mais disponível.",
   "a5e57fdfde50aade": "Adicionar ao chat",
   "492a438bf9dbd45d": "Este chat paralelo foi excluído.",
-  "255a537ab23ddd2d": "Esta thread não está mais disponível.",
   "40e1974e273b1144": ["Skill ", ["label"]],
   "0b63f56d3b1ca80b": "Não há descrição disponível para esta skill.",
   "274e087f814611a7": "Ver instruções",
@@ -9918,6 +9920,8 @@
   ],
   "31c8f30f37ec949b": "Delegada de um ambiente vinculado. Conecte-se a ele para abrir a thread principal.",
   "a11ac76703e592b9": ["Abrir o agente principal em ", ["label"]],
+  "010274c4de338057": ["Linhagem · ", ["runningCount"], " em execução"],
+  "205aebd39280171b": "Linhagem",
   "2f1833ad03b2c8e2": "Agentes anteriores",
   "a5e8accd9ab1ecdd": "Não foi possível mesclar de volta",
   "23d9cb78e50a71b5": "Não foi possível desconectar a sessão do agente",
@@ -9927,8 +9931,6 @@
   "3e43ba38dc317506": ["Mesclar esta conversa de volta em ", ["parentTitle"]],
   "74a75caba8d196d3": "Mesclar esta conversa de volta na origem",
   "70072b424c800470": ["Parar o subagente ", ["threadTitle"]],
-  "010274c4de338057": ["Linhagem · ", ["runningCount"], " em execução"],
-  "205aebd39280171b": "Linhagem",
   "e9cc11706d0f04d4": "Mais ações da thread",
   "e570baebc968676c": ["Chats paralelos · ", ["runningSideChats"], " em execução"],
   "f3867dc4375508d8": "Chats paralelos",

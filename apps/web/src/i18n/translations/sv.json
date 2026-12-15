@@ -5198,10 +5198,12 @@
   "ff83229bc53b24fc": "Den här länken pekar på en pull request som Padcode inte kan läsa.",
   "7e2a2a42f64ae9aa": "Den här länken har ingen prompt.",
   "46e5b30070bee38e": "Den här länken pekar på ett repo som Padcode inte kan läsa.",
-  "f6dd82054d2c8b75": [
+  "545ced4449a7f092": [
     "När du stoppar skickar ",
     ["environment"],
-    " inspelningen till OpenRouter. OpenRouter väljer vem som kör din modell. T3 begär att ingen data sparas; ditt OpenRouter-konto kan tillåta lagring av säkerhetsskäl."
+    " inspelningen till OpenRouter. OpenRouter väljer vem som kör din modell. ",
+    ["environment"],
+    " begär att ingen data sparas; ditt OpenRouter-konto kan tillåta lagring av säkerhetsskäl."
   ],
   "24a2f10f11884b83": [
     "När du stoppar skickar ",
@@ -9422,9 +9424,9 @@
   "1c6364f171ad0ff0": "Lägger till den här sidochatten i huvudtrådens nästa meddelande.",
   "45c215da3febd92d": "Ta bort sidochatt",
   "62f78eb2a68beddf": "Stäng sidochatt",
+  "255a537ab23ddd2d": "Den här tråden är inte längre tillgänglig.",
   "a5e57fdfde50aade": "Lägg till i chatten",
   "492a438bf9dbd45d": "Den här sidochatten togs bort.",
-  "255a537ab23ddd2d": "Den här tråden är inte längre tillgänglig.",
   "40e1974e273b1144": ["Färdighet ", ["label"]],
   "0b63f56d3b1ca80b": "Ingen beskrivning finns för den här färdigheten.",
   "274e087f814611a7": "Visa instruktioner",
@@ -9841,6 +9843,8 @@
   ],
   "31c8f30f37ec949b": "Delegerad från en länkad miljö. Anslut till den för att öppna den överordnade tråden.",
   "a11ac76703e592b9": ["Öppna den överordnade agenten på ", ["label"]],
+  "010274c4de338057": ["Härkomst · ", ["runningCount"], " körs"],
+  "205aebd39280171b": "Härkomst",
   "2f1833ad03b2c8e2": "Tidigare agenter",
   "a5e8accd9ab1ecdd": "Kunde inte merga tillbaka",
   "23d9cb78e50a71b5": "Kunde inte koppla från agentsessionen",
@@ -9850,8 +9854,6 @@
   "3e43ba38dc317506": ["Merga tillbaka den här konversationen till ", ["parentTitle"]],
   "74a75caba8d196d3": "Merga tillbaka den här konversationen till källan",
   "70072b424c800470": ["Stoppa subagenten ", ["threadTitle"]],
-  "010274c4de338057": ["Härkomst · ", ["runningCount"], " körs"],
-  "205aebd39280171b": "Härkomst",
   "e9cc11706d0f04d4": "Fler trådåtgärder",
   "e570baebc968676c": ["Sidochattar · ", ["runningSideChats"], " körs"],
   "f3867dc4375508d8": "Sidochattar",

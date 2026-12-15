@@ -5226,10 +5226,12 @@
   "ff83229bc53b24fc": "Este enlace apunta a una pull request que Padcode no puede leer.",
   "7e2a2a42f64ae9aa": "Este enlace no tiene prompt.",
   "46e5b30070bee38e": "Este enlace apunta a un repositorio que Padcode no puede leer.",
-  "f6dd82054d2c8b75": [
+  "545ced4449a7f092": [
     "Cuando te detengas, ",
     ["environment"],
-    " envía la grabación a OpenRouter. OpenRouter elige quién ejecuta tu modelo. T3 solicita retención de datos cero; tu cuenta de OpenRouter puede permitir la retención por seguridad."
+    " envía la grabación a OpenRouter. OpenRouter elige quién ejecuta tu modelo. ",
+    ["environment"],
+    " solicita retención de datos cero; tu cuenta de OpenRouter puede permitir la retención por seguridad."
   ],
   "24a2f10f11884b83": [
     "Cuando te detengas, ",
@@ -9461,9 +9463,9 @@
   "1c6364f171ad0ff0": "Añade este chat lateral al próximo mensaje del hilo principal.",
   "45c215da3febd92d": "Eliminar chat lateral",
   "62f78eb2a68beddf": "Cerrar chat lateral",
+  "255a537ab23ddd2d": "Este hilo ya no está disponible.",
   "a5e57fdfde50aade": "Añadir al chat",
   "492a438bf9dbd45d": "Este chat lateral se eliminó.",
-  "255a537ab23ddd2d": "Este hilo ya no está disponible.",
   "40e1974e273b1144": ["Skill ", ["label"]],
   "0b63f56d3b1ca80b": "No hay descripción disponible para esta skill.",
   "274e087f814611a7": "Ver instrucciones",
@@ -9876,6 +9878,8 @@
   "d31763024acacb68": ["Delegado desde ", ["label"], ". Conéctate para abrir el hilo principal."],
   "31c8f30f37ec949b": "Delegado desde un entorno vinculado. Conéctate a él para abrir el hilo principal.",
   "a11ac76703e592b9": ["Abrir el agente principal en ", ["label"]],
+  "010274c4de338057": ["Linaje · ", ["runningCount"], " en ejecución"],
+  "205aebd39280171b": "Linaje",
   "2f1833ad03b2c8e2": "Agentes anteriores",
   "a5e8accd9ab1ecdd": "No se pudo fusionar de vuelta",
   "23d9cb78e50a71b5": "No se pudo desconectar la sesión del agente",
@@ -9885,8 +9889,6 @@
   "3e43ba38dc317506": ["Fusionar esta conversación de vuelta en ", ["parentTitle"]],
   "74a75caba8d196d3": "Fusionar esta conversación de vuelta en su original",
   "70072b424c800470": ["Detener el subagente ", ["threadTitle"]],
-  "010274c4de338057": ["Linaje · ", ["runningCount"], " en ejecución"],
-  "205aebd39280171b": "Linaje",
   "e9cc11706d0f04d4": "Más acciones del hilo",
   "e570baebc968676c": ["Chats laterales · ", ["runningSideChats"], " en curso"],
   "f3867dc4375508d8": "Chats laterales",

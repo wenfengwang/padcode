@@ -5270,10 +5270,12 @@
   "ff83229bc53b24fc": "Ce lien désigne une pull request que Padcode ne peut pas lire.",
   "7e2a2a42f64ae9aa": "Ce lien ne contient aucun prompt.",
   "46e5b30070bee38e": "Ce lien désigne un dépôt que Padcode ne peut pas lire.",
-  "f6dd82054d2c8b75": [
+  "545ced4449a7f092": [
     "Une fois l’enregistrement arrêté, ",
     ["environment"],
-    " l’envoie à OpenRouter. OpenRouter choisit qui exécute votre modèle. T3 demande une conservation nulle des données ; votre compte OpenRouter peut autoriser une conservation à des fins de sécurité."
+    " l’envoie à OpenRouter. OpenRouter choisit qui exécute votre modèle. ",
+    ["environment"],
+    " demande une conservation nulle des données ; votre compte OpenRouter peut autoriser une conservation à des fins de sécurité."
   ],
   "24a2f10f11884b83": [
     "Une fois l’enregistrement arrêté, ",
@@ -9419,22 +9421,36 @@
   "de1ad9640b872c27": "Microphone intégré",
   "877199a67b8c0997": "Le microphone de cet appareil",
   "cdae9f90f1045877": "Le microphone de la voiture",
-  "8555dc2bbbcff497": "La dictée sur cet appareil nécessite Android 12 ou une version ultérieure et des services vocaux Google compatibles avec votre langue. La saisie vocale de votre clavier est distincte.",
-  "f643b88554b29310": "La dictée sur cet appareil nécessite iOS 26 ou une version ultérieure, un appareil compatible et une langue prise en charge. La dictée de votre clavier est distincte.",
+  "202b3b9ebfc8bd6e": [
+    "La dictée nécessite un fournisseur vocal et une clé d’API configurés dans votre compte ",
+    ["product"],
+    ". La saisie vocale de votre clavier est distincte."
+  ],
+  "e06a8d7b383c4b52": [
+    "La dictée nécessite un fournisseur vocal et une clé d’API configurés dans votre compte ",
+    ["product"],
+    ". La dictée de votre clavier est distincte."
+  ],
   "ab84e06c3d6e6343": "Impossible d’enregistrer le choix de transcription",
   "f4b94267b8a4b59d": "La dictée dans un environnement est désactivée pour cette session. Enregistrez à nouveau avant de fermer l’app, sinon votre choix précédent pourrait revenir au redémarrage.",
   "165f1cc0e76420b5": "Transcription indisponible",
   "5f6a1e43c1257d01": "Envoie les enregistrements terminés à cet environnement.",
   "5a1f61c9b646f88c": ["Envoyer l’audio du microphone à ", ["environment"], " ?"],
-  "bc2aada34c7782ff": [
+  "8b4ce29855712121": [
     "Les enregistrements terminés seront envoyés à ",
     ["destination"],
-    " pour transcription. Vous pouvez revenir à Cet appareil à tout moment."
+    " pour transcription. Vous pouvez revenir à ",
+    ["product"],
+    " à tout moment."
   ],
   "1409add0e5c69e07": "Utiliser l’environnement",
   "4c038f36c3acf7ca": ["Méthode sur ", ["environment"]],
   "f524249a7d244eac": "Transcrire sur",
-  "b9ae8ebd3b9b0fa2": "L’audio reste sur cet appareil et y est transcrit.",
+  "9153208a1f90d889": [
+    "Lorsque vous êtes connecté, les enregistrements sont envoyés à ",
+    ["product"],
+    ", qui les transmet à votre fournisseur vocal pour transcription."
+  ],
   "c632156df451dfc8": "Environnement sélectionné précédemment",
   "cf7b299d62d7e728": "Plus appairé",
   "52b49895273b823e": "Accès au microphone",
