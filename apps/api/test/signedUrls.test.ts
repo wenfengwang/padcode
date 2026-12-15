@@ -17,6 +17,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import * as ApiConfig from "../src/config.ts";
 import * as Credentials from "../src/credentials.ts";
@@ -25,6 +26,7 @@ import * as Db from "../src/db.ts";
 import * as GitHubAccounts from "../src/github/accounts.ts";
 import * as GitHubMedia from "../src/github/media.ts";
 import * as Server from "../src/server.ts";
+import * as SignedUrls from "../src/signedUrls.ts";
 import * as Store from "../src/store.ts";
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
@@ -38,6 +40,7 @@ const VOICE_SECRET = "11".repeat(32);
 const GITHUB_TOKEN = "gho_user_token";
 const ROOT = "/home/user/workspace/report";
 const PAGE = `${ROOT}/index.html`;
+const ODD_PAGE = `${ROOT}/a b#%é.html`;
 const STYLE = `${ROOT}/css/style.css`;
 const OUTSIDE = "/home/user/workspace/secret.env";
 const LOG = `${ROOT}/run.log`;
@@ -46,6 +49,7 @@ const LOG_TEXT = Array.from({ length: 20_000 }, (_, line) => `line ${line}\n`).j
 
 const FILES: Record<string, string> = {
   [PAGE]: '<link rel="stylesheet" href="css/style.css"><h1>Report</h1>',
+  [ODD_PAGE]: "<h1>Odd</h1>",
   [STYLE]: "h1 { color: red; }",
   [OUTSIDE]: "TOKEN=1",
   [LOG]: LOG_TEXT,
@@ -290,6 +294,13 @@ const read = (url: string, range?: string) =>
     };
   });
 
+/** An answer to a signed URL runs sandboxed, unsniffed and without a referrer. */
+const assertSigned = (headers: Readonly<Record<string, string | undefined>>, label?: string) => {
+  assert.match(headers["content-security-policy"] ?? "", /^sandbox /, label);
+  assert.strictEqual(headers["x-content-type-options"], "nosniff", label);
+  assert.strictEqual(headers["referrer-policy"], "no-referrer", label);
+};
+
 /** A request whose path is sent exactly as written, the way a hand-made client could. */
 const rawStatus = (path: string) =>
   Effect.gen(function* () {
@@ -332,9 +343,31 @@ describe("signed agent file URLs", () => {
         assert.strictEqual(page.body, FILES[PAGE]);
         assert.strictEqual(page.headers["content-type"], "text/html; charset=utf-8");
         assert.strictEqual(page.headers["accept-ranges"], "bytes");
-        assert.match(page.headers["content-security-policy"] ?? "", /^sandbox /);
-        assert.strictEqual(page.headers["x-content-type-options"], "nosniff");
-        assert.strictEqual(page.headers["referrer-policy"], "no-referrer");
+        assertSigned(page.headers);
+      }),
+    );
+
+    it.effect("reads a file whose name needs encoding", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { token } = yield* signIn("odd");
+        const agentId = fake.addAgent();
+        const minted = yield* mintFile(token, agentId, { path: ODD_PAGE });
+        assert.strictEqual(minted.status, 200);
+        const page = yield* read(minted.body.url as string);
+        assert.strictEqual(page.status, 200);
+        assert.strictEqual(page.body, FILES[ODD_PAGE]);
+      }),
+    );
+
+    it.effect("answers a failure inside a signed URL with 500 and the signed headers", () =>
+      Effect.gen(function* () {
+        const response = yield* SignedUrls.serve(Effect.die(new Error("database gone")));
+        assert.strictEqual(response.status, 500);
+        assertSigned(response.headers);
+        const fine = yield* SignedUrls.serve(Effect.succeed(HttpServerResponse.text("ok")));
+        assert.strictEqual(fine.status, 200);
+        assertSigned(fine.headers);
       }),
     );
 
@@ -348,9 +381,7 @@ describe("signed agent file URLs", () => {
             const reply = yield* read(url);
             assert.strictEqual(reply.status, 403, url);
             assert.strictEqual(JSON.parse(reply.body).error.code, "forbidden");
-            assert.match(reply.headers["content-security-policy"] ?? "", /^sandbox /);
-            assert.strictEqual(reply.headers["x-content-type-options"], "nosniff");
-            assert.strictEqual(reply.headers["referrer-policy"], "no-referrer");
+            assertSigned(reply.headers, url);
           });
         const page = (yield* mintFile(token, agentId, { path: PAGE })).body.url as string;
         yield* refused(new URL("css/style.css", page).toString());
@@ -452,7 +483,7 @@ describe("signed agent file URLs", () => {
       }),
     );
 
-    it.effect("reads nothing outside the signed folder", () =>
+    it.effect("refuses any path other than the signed file", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { token } = yield* signIn("escape");
@@ -486,11 +517,12 @@ describe("signed agent file URLs", () => {
         const forged = yield* read(url.replace(signature, `${signature.slice(0, -2)}AA`));
         assert.strictEqual(forged.status, 403);
 
-        const grant = { u: userId, a: agentId, r: ROOT };
+        const grant = { u: userId, a: agentId, p: PAGE };
         const stale = sealJson(signedKey, grant, PAST, "agent-file");
         const expired = yield* read(`/paddock/files/${stale}${PAGE}`);
         assert.strictEqual(expired.status, 403);
         assert.strictEqual(JSON.parse(expired.body).error.code, "url_expired");
+        assertSigned(expired.headers);
 
         const media = sealJson(signedKey, grant, FUTURE, "github-media");
         const otherPurpose = yield* read(`/paddock/files/${media}${PAGE}`);
@@ -499,14 +531,18 @@ describe("signed agent file URLs", () => {
         const otherProject = fake.addAgent("prj_other");
         const foreign = sealJson(
           signedKey,
-          { u: userId, a: otherProject, r: PAGE },
+          { u: userId, a: otherProject, p: PAGE },
           FUTURE,
           "agent-file",
         );
-        assert.strictEqual((yield* read(`/paddock/files/${foreign}${PAGE}`)).status, 404);
+        const elsewhere = yield* read(`/paddock/files/${foreign}${PAGE}`);
+        assert.strictEqual(elsewhere.status, 404);
+        assertSigned(elsewhere.headers);
 
         fake.agents.delete(agentId);
-        assert.strictEqual((yield* read(url)).status, 404);
+        const gone = yield* read(url);
+        assert.strictEqual(gone.status, 404);
+        assertSigned(gone.headers);
       }),
     );
 
@@ -616,7 +652,9 @@ describe("signed GitHub media URLs", () => {
           url: "https://raw.githubusercontent.com/acme/app/main/page.html",
         });
         assert.strictEqual(page.status, 200);
-        assert.strictEqual((yield* read(page.body.url)).status, 404);
+        const notMedia = yield* read(page.body.url);
+        assert.strictEqual(notMedia.status, 404);
+        assertSigned(notMedia.headers);
 
         const fileGrant = sealJson(
           signedKey,
@@ -624,7 +662,9 @@ describe("signed GitHub media URLs", () => {
           FUTURE,
           "agent-file",
         );
-        assert.strictEqual((yield* read(`/github/media/${fileGrant}`)).status, 403);
+        const otherPurpose = yield* read(`/github/media/${fileGrant}`);
+        assert.strictEqual(otherPurpose.status, 403);
+        assertSigned(otherPurpose.headers);
       }),
     );
   });

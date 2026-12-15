@@ -92,6 +92,9 @@ test("previews an agent's HTML file with a URL that reads nothing beside it", as
       .getAttribute("src")) ?? "";
   const stylesheet = await request.get(new URL("css/style.css", src).toString());
   expect(stylesheet.status()).toBe(403);
+  await expect
+    .poll(() => title.evaluate((node) => node.ownerDocument.readyState), { timeout: 30_000 })
+    .toBe("complete");
   expect(await title.evaluate((node) => getComputedStyle(node).color)).not.toBe("rgb(255, 0, 0)");
 
   await request.delete(`${stack.paddockUrl}/v1/agents/${agentId}/files/${marker}?recursive=true`, {

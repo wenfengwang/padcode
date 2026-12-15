@@ -17,7 +17,7 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { PaddockCredentials, paddockClient } from "../credentials.ts";
-import { ApiError } from "../http.ts";
+import { ApiError, isApiError } from "../http.ts";
 import { call, collect, isPadcodeAgent } from "../paddock.ts";
 import * as Push from "../push/handler.ts";
 import * as FollowUps from "../queue/handler.ts";
@@ -93,7 +93,6 @@ const millis = (duration: Duration.Duration) => Duration.toMillis(duration);
 const describe = (error: unknown) =>
   error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 
-const isApiError = Schema.is(ApiError);
 const isLeaseLost = Schema.is(LeaseLost);
 const isCredentialRejected = Schema.is(CredentialRejected);
 

@@ -11,7 +11,7 @@ import * as Mime from "effect/http/Mime";
 
 import * as Auth from "./auth.ts";
 import { AgentFileUrlRequest } from "./contract/files.ts";
-import { ApiError, errorResponse, isApiError } from "./http.ts";
+import { ApiError } from "./http.ts";
 import { call, notFound, ownedAgent, paddockFor, userPaddock } from "./paddock.ts";
 import * as SignedUrls from "./signedUrls.ts";
 
@@ -19,7 +19,7 @@ const PURPOSE = "agent-file";
 const HEAD_BYTES = 64 * 1024;
 const FILES_PATH = "/paddock/files";
 
-const FileGrant = Schema.Struct({ u: Schema.String, a: Schema.String, r: Schema.String });
+const FileGrant = Schema.Struct({ u: Schema.String, a: Schema.String, p: Schema.String });
 const decodeGrant = Schema.decodeUnknownOption(FileGrant);
 
 const invalid = (message: string) =>
@@ -86,7 +86,7 @@ const routes = Effect.gen(function* () {
     yield* ownedAgent(user, agentId);
     const signed = yield* signer.sign(
       PURPOSE,
-      { u: user.userId, a: agentId, r: path },
+      { u: user.userId, a: agentId, p: path },
       (token) => `${FILES_PATH}/${token}${encodePath(path)}`,
     );
     return HttpServerResponse.jsonUnsafe(signed, { headers: { "cache-control": "no-store" } });
@@ -101,15 +101,11 @@ const routes = Effect.gen(function* () {
     const target = fileRequest(request.url);
     if (target === undefined) return yield* invalid("The URL does not name a file");
     const grant = yield* signer.open(PURPOSE, decodeGrant, target.token);
-    if (target.path !== grant.r) return yield* forbidden;
+    if (target.path !== grant.p) return yield* forbidden;
     const user = yield* paddockFor(grant.u, null);
     yield* ownedAgent(user, grant.a);
     const files = user.paddock.agent(grant.a).files;
-    const headers = {
-      ...SignedUrls.signedHeaders,
-      "accept-ranges": "bytes",
-      "cache-control": "private, no-cache",
-    };
+    const headers = { "accept-ranges": "bytes", "cache-control": "private, no-cache" };
     const contentType = contentTypeOf(target.path);
     const range = SignedUrls.requestedRange(request.headers.range);
     if (range === undefined) {
@@ -170,18 +166,7 @@ const routes = Effect.gen(function* () {
     HttpRouter.add("POST", "/paddock/agents/:agentId/files/url", mintUrl).pipe(
       Layer.provide(Auth.layerMiddleware),
     ),
-    HttpRouter.add(
-      "GET",
-      `${FILES_PATH}/*`,
-      readFile.pipe(
-        Effect.catchIf(isApiError, (error) =>
-          Effect.succeed(
-            HttpServerResponse.setHeaders(errorResponse(error), SignedUrls.signedHeaders),
-          ),
-        ),
-      ),
-      { redactedParams: ["*"] },
-    ),
+    HttpRouter.add("GET", `${FILES_PATH}/*`, SignedUrls.serve(readFile), { redactedParams: ["*"] }),
   );
 });
 

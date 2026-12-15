@@ -1,13 +1,15 @@
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { ApiConfig } from "./config.ts";
 import type { SignedUrl } from "./contract/files.ts";
 import { deriveKey, openJson, sealJson } from "./crypto.ts";
-import { ApiError } from "./http.ts";
+import { ApiError, respondWithError } from "./http.ts";
 
 const TTL_MS = 60 * 60_000;
 
@@ -15,11 +17,18 @@ const TTL_MS = 60 * 60_000;
  * A signed URL's answer runs in an opaque origin (an agent's page must not act as the user on this
  * origin), never sniffs its type, and does not leak its URL to the pages it links to.
  */
-export const signedHeaders = {
+const signedHeaders = {
   "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
 } as const;
+
+/** Answers a signed URL's request with the signed headers, refusals and failures included. */
+export const serve = <E, R>(answer: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
+  answer.pipe(
+    Effect.catchCauseIf((cause) => !Cause.hasInterruptsOnly(cause), respondWithError),
+    Effect.map((response) => HttpServerResponse.setHeaders(response, signedHeaders)),
+  );
 
 export const expired = new ApiError({
   status: 403,
