@@ -21,8 +21,8 @@ const decodeSettings = Schema.decodeUnknownSync(Settings);
 const store = createUserSettingsStore({
   registry: appAtomRegistry,
   source: {
-    fetch: fetchSettings,
-    patch: patchSettings,
+    fetch: () => fetchSettings(),
+    patch: (patch) => patchSettings(patch),
     subscribe: ({ onChanged, onLoad }) =>
       subscribePadcodeEvents({
         onEvent: (event, cursor) => {
