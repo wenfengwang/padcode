@@ -33,6 +33,7 @@ vi.mock("react-native", () => {
     ScrollView: Slot,
     ActivityIndicator: () => null,
     Platform: { OS: "ios" },
+    AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) },
     Keyboard: { dismiss: vi.fn() },
     Pressable: (props: {
       readonly children?: ReactNode;

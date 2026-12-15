@@ -3062,6 +3062,12 @@
   "01737b5137f5c599": "Nie udało się wczytać agentów.",
   "45ade9a88f3ae8a9": "Ten agent jest niedostępny.",
   "3046074d41e3e84c": ["Klucz dostawcy modeli ", ["provider"], " nie zadziałał: ", ["error"]],
+  "00f15881481a736f": "Awake",
+  "841b636f251131b3": "Sleeping",
+  "94a286d343a84460": "Sandbox lost",
+  "4a9aafccd5a90045": "Status nieznany",
+  "0b2fa5101f3a84e9": "Rozwidlanie",
+  "5e7b5e0a1d021209": "Wybudzenie nie powiodło się",
   "b153ba11b13829e6": [
     "Zatwierdź to urządzenie na ",
     ["host"],
@@ -3691,7 +3697,6 @@
   "45c4a85894790974": "Tego pliku już nie ma.",
   "6c6e3132536d3cb2": "Nie masz dostępu do tego pliku.",
   "17152036324b3d69": "Nie udało się wczytać pliku. Spróbuj ponownie.",
-  "0b2fa5101f3a84e9": "Rozwidlanie",
   "811911c91d058ad2": "Folder dla wątków bez obszaru roboczego nie dotarł jeszcze na to urządzenie. Spróbuj ponownie.",
   "85f68548b868602a": "Brak obszaru roboczego",
   "c4b7304c1507325a": [
@@ -15529,9 +15534,6 @@
   "eda5c57d63187d34": ["Could not upgrade ", ["label"]],
   "d77ee610e8e7a7e7": "No template",
   "6ca45a722b293618": ["Template v", ["version"]],
-  "00f15881481a736f": "Awake",
-  "841b636f251131b3": "Sleeping",
-  "94a286d343a84460": "Sandbox lost",
   "69570a4ae766fd41": ["Upgrade ", ["label"]],
   "3a0c16593c1a52e9": "Upgrading…",
   "be6dea34e50efaf5": "Upgrade",
@@ -18350,7 +18352,6 @@
   "d15cc7522e8d9637": "Zarządzaj na GitHubie",
   "ba513bd51a61d626": "Uwierzytelniono",
   "70a1cf200c5e035f": "Brak uwierzytelnienia",
-  "4a9aafccd5a90045": "Status nieznany",
   "00d2c8feec6306fc": ["Przełącz szczegóły ", ["label"]],
   "d50f619328020096": [
     "Proponuj ",

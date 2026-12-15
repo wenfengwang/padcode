@@ -38,8 +38,9 @@ vi.mock("./sandboxActivity", () => ({
     lastValue: () => ({ _tag: "None" }),
     keepValue: () => undefined,
     reportFailure: () => false,
-    wakeFailure: () => null,
-    isAsleep: () => false,
+    observe: () => undefined,
+    status: () => ({ state: "awake" }),
+    watchStatus: () => () => undefined,
     subscribe: () => () => undefined,
   },
 }));
@@ -58,7 +59,12 @@ import { agentSessionsAtom } from "./paddockSessions";
 import { environmentProjects } from "./projects";
 
 const agent = (id: string, name: string) =>
-  ({ id, metadata: { name }, createdAt: "2026-12-01T00:00:00.000Z" }) as unknown as Agent;
+  ({
+    id,
+    metadata: { name },
+    createdAt: "2026-12-01T00:00:00.000Z",
+    sandbox: { state: "awake" },
+  }) as unknown as Agent;
 
 const session = (cwd: string | null, createdAt: string, deleted = false) =>
   ({ cwd, metadata: {}, createdAt, deleted }) as unknown as Session;

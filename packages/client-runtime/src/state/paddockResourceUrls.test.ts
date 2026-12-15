@@ -91,7 +91,7 @@ const gate: PaddockResourceGate = {
     h.awake = false;
     return true;
   },
-  wakeFailure: () => null,
+  status: () => ({ state: h.awake ? "awake" : "asleep" }),
 };
 
 let minted = 0;

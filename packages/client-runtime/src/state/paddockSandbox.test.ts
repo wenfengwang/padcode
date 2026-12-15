@@ -9,9 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   backgroundRead,
   createPaddockSandboxActivity,
-  sandboxConnectionPhase,
   sandboxWakeFailure,
-  sandboxWakeFailureText,
 } from "./paddockSandbox.ts";
 import { toGitError } from "./paddockVcs.ts";
 
@@ -66,9 +64,9 @@ function wakeFailed(message = "the sandbox did not wake") {
 describe("sandboxWakeFailure", () => {
   it("reads Paddock's wake_failed answer, the Padcode API's pass-through and wrapped causes", () => {
     const expected = {
+      reason: "wake_failed",
       message: "the sandbox did not wake",
       retryAt: Date.parse(RETRY_AT),
-      forking: false,
     };
     expect(sandboxWakeFailure(wakeFailed())).toEqual(expected);
     expect(
@@ -82,9 +80,7 @@ describe("sandboxWakeFailure", () => {
     expect(sandboxWakeFailure({ detail: "read failed", cause: wakeFailed() })).toEqual(expected);
   });
 
-  it("reads Paddock's 503 forking answer, which carries no retry time, as retryable at once", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(Date.parse("2026-12-14T06:00:00.000Z"));
+  it("reads Paddock's 503 forking answer, which carries no retry time", () => {
     expect(
       sandboxWakeFailure({
         status: 503,
@@ -93,22 +89,10 @@ describe("sandboxWakeFailure", () => {
         message: "agent is forking",
         retryAfterMs: null,
       }),
-    ).toEqual({
-      message: "agent is forking",
-      retryAt: Date.parse("2026-12-14T06:00:00.000Z"),
-      forking: true,
-    });
+    ).toEqual({ reason: "forking", message: "agent is forking", retryAt: null });
     expect(
-      sandboxWakeFailure({ status: 503, code: "forking", message: "agent is forking" })?.forking,
-    ).toBe(true);
-    vi.useRealTimers();
-  });
-
-  it("shows the retry time only while it is ahead", () => {
-    const failure = { message: "quota", retryAt: Date.parse(RETRY_AT), forking: false };
-    expect(sandboxWakeFailureText(failure, false)).toMatch(/^启动失败 · quota · .+/);
-    expect(sandboxWakeFailureText(failure, true)).toBe("启动失败 · quota");
-    expect(sandboxWakeFailureText({ ...failure, forking: true }, true)).toBe("Forking · quota");
+      sandboxWakeFailure({ status: 503, code: "forking", message: "agent is forking" })?.reason,
+    ).toBe("forking");
   });
 
   it("ignores other failures", () => {
@@ -153,25 +137,124 @@ describe("createPaddockSandboxActivity", () => {
     sandbox.userAction(agentId);
     expect(woken).toHaveBeenCalledTimes(1);
     stop();
-    vi.advanceTimersByTime(60_000);
-    expect(state.gets).toBe(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(state.gets).toBe(1);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(state.gets).toBe(1);
   });
 });
 
-describe("sandboxConnectionPhase", () => {
-  it("is connected until the sandbox is seen asleep, offline then, and an error after a failed wake", async () => {
-    vi.useFakeTimers();
-    const { state, sandbox } = fakeAgents("awake");
-    expect(sandboxConnectionPhase(sandbox, agentId)).toBe("connected");
+describe("status", () => {
+  it("is unknown until Paddock reports the state, then follows its reports", () => {
+    const { state, sandbox } = fakeAgents();
+    expect(sandbox.status(agentId)).toEqual({ state: "unknown" });
+    sandbox.observe(agentId, "awake");
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+    sandbox.observe(agentId, "sleeping");
+    expect(sandbox.status(agentId)).toEqual({ state: "asleep" });
+    sandbox.observe(agentId, "lost");
+    expect(sandbox.status(agentId)).toEqual({ state: "lost" });
     expect(state.gets).toBe(0);
-    state.value = "sleeping";
-    await sandbox.isAwake(agentId);
-    expect(sandboxConnectionPhase(sandbox, agentId)).toBe("offline");
+  });
+
+  it("ignores a report older than the last one", () => {
+    const { sandbox } = fakeAgents();
+    sandbox.observe(agentId, "awake", 2_000);
+    sandbox.observe(agentId, "sleeping", 1_000);
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+  });
+
+  it("is the same object until it changes", () => {
+    const { sandbox } = fakeAgents();
     sandbox.reportFailure(agentId, wakeFailed());
-    expect(sandboxConnectionPhase(sandbox, agentId)).toBe("error");
+    const first = sandbox.status(agentId);
+    expect(sandbox.status(agentId)).toBe(first);
     sandbox.userAction(agentId);
-    expect(sandboxConnectionPhase(sandbox, agentId)).toBe("connected");
+    expect(sandbox.status(agentId)).not.toBe(first);
+  });
+
+  it("is unknown again when asking for the state fails", async () => {
+    const client = {
+      agent: () => ({
+        get: async () => {
+          throw new Error("network");
+        },
+      }),
+    } as unknown as PaddockClient;
+    const sandbox = createPaddockSandboxActivity(() => client);
+    sandbox.observe(agentId, "awake", 0);
+    await expect(sandbox.isAwake(agentId)).rejects.toThrow("network");
+    expect(sandbox.status(agentId)).toEqual({ state: "unknown" });
+  });
+
+  it("is awake for the user's minute, then emits a change and asks again without waking", async () => {
+    vi.useFakeTimers();
+    const { state, sandbox } = fakeAgents();
+    sandbox.observe(agentId, "sleeping");
+    const changes = vi.fn();
+    sandbox.subscribe(changes);
+    sandbox.userAction(agentId);
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+    changes.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(changes).toHaveBeenCalled();
     expect(state.gets).toBe(1);
+    expect(sandbox.status(agentId)).toEqual({ state: "asleep" });
+    state.value = "awake";
+    sandbox.userAction(agentId);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(state.gets).toBe(2);
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+  });
+
+  it("asks again while watched once the last report is a minute old, only while active", async () => {
+    vi.useFakeTimers();
+    const active = { value: true };
+    const state = { value: "sleeping", gets: 0 };
+    const client = {
+      agent: () => ({
+        get: async () => {
+          state.gets += 1;
+          return { sandbox: { state: state.value } };
+        },
+      }),
+    } as unknown as PaddockClient;
+    const sandbox = createPaddockSandboxActivity(
+      () => client,
+      () => active.value,
+    );
+    sandbox.observe(agentId, "awake");
+    const stop = sandbox.watchStatus(agentId);
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(state.gets).toBe(0);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(state.gets).toBe(1);
+    expect(sandbox.status(agentId)).toEqual({ state: "asleep" });
+    active.value = false;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(state.gets).toBe(1);
+    active.value = true;
+    stop();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(state.gets).toBe(1);
+  });
+
+  it("shows a failed wake with its reason, drops the retry time once it passes, and clears on a wake", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse(RETRY_AT) - 30_000);
+    const { sandbox } = fakeAgents();
+    sandbox.reportFailure(agentId, wakeFailed("no capacity"));
+    expect(sandbox.status(agentId)).toEqual({
+      state: "wakeFailed",
+      failure: { reason: "wake_failed", message: "no capacity", retryAt: Date.parse(RETRY_AT) },
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sandbox.status(agentId)).toEqual({
+      state: "wakeFailed",
+      failure: { reason: "wake_failed", message: "no capacity", retryAt: null },
+    });
+    sandbox.observe(agentId, "awake");
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
   });
 });
 
@@ -189,10 +272,13 @@ describe("wake failures", () => {
 
     expect(sandbox.reportFailure(agentId, new Error("boom"))).toBe(false);
     expect(sandbox.reportFailure(agentId, wakeFailed())).toBe(true);
-    expect(sandbox.wakeFailure(agentId)).toEqual({
-      message: "the sandbox did not wake",
-      retryAt: Date.parse(RETRY_AT),
-      forking: false,
+    expect(sandbox.status(agentId)).toEqual({
+      state: "wakeFailed",
+      failure: {
+        reason: "wake_failed",
+        message: "the sandbox did not wake",
+        retryAt: Date.parse(RETRY_AT),
+      },
     });
     expect(changes).toHaveBeenCalled();
     expect(await sandbox.isAwake(agentId)).toBe(false);
@@ -200,7 +286,7 @@ describe("wake failures", () => {
 
     vi.advanceTimersByTime(30_000);
     expect(woken).toHaveBeenCalledTimes(1);
-    expect(sandbox.wakeFailure(agentId)).not.toBeNull();
+    expect(sandbox.status(agentId).state).toBe("wakeFailed");
     expect(await sandbox.isAwake(agentId)).toBe(false);
   });
 
@@ -209,13 +295,13 @@ describe("wake failures", () => {
     const { state, sandbox } = fakeAgents();
     sandbox.reportFailure(agentId, wakeFailed());
     sandbox.userAction(agentId);
-    expect(sandbox.wakeFailure(agentId)).toBeNull();
+    expect(sandbox.status(agentId).state).not.toBe("wakeFailed");
 
     sandbox.reportFailure(agentId, wakeFailed());
     state.value = "awake";
     vi.advanceTimersByTime(5_000);
     expect(await sandbox.isAwake(agentId)).toBe(true);
-    expect(sandbox.wakeFailure(agentId)).toBeNull();
+    expect(sandbox.status(agentId).state).not.toBe("wakeFailed");
   });
 });
 
@@ -247,7 +333,7 @@ describe("backgroundRead", () => {
     await expect.poll(() => AsyncResult.isFailure(registry.get(atom))).toBe(true);
     const result = registry.get(atom);
     expect(AsyncResult.isFailure(result) ? Cause.squash(result.cause) : null).toBe("not a repo");
-    expect(sandbox.wakeFailure(agentId)).toBeNull();
+    expect(sandbox.status(agentId).state).not.toBe("wakeFailed");
     unmount();
   });
 
@@ -273,7 +359,7 @@ describe("backgroundRead", () => {
     const registry = AtomRegistry.make();
     const unmount = registry.mount(atom);
     await expect.poll(() => AsyncResult.isFailure(registry.get(atom))).toBe(true);
-    expect(sandbox.wakeFailure(agentId)).not.toBeNull();
+    expect(sandbox.status(agentId).state).toBe("wakeFailed");
     unmount();
   });
 
@@ -291,7 +377,7 @@ describe("backgroundRead", () => {
     await expect.poll(() => reads.count).toBe(2);
     await expect.poll(() => AsyncResult.isWaiting(registry.get(atom))).toBe(false);
     expect(AsyncResult.getOrElse(registry.get(atom), () => 0)).toBe(1);
-    expect(sandbox.wakeFailure(agentId)).not.toBeNull();
+    expect(sandbox.status(agentId).state).toBe("wakeFailed");
     unmount();
   });
 
@@ -324,12 +410,12 @@ describe("backgroundRead", () => {
     await expect.poll(() => state.gets).toBe(1);
     expect(reads.count).toBe(0);
     expect(AsyncResult.isInitial(registry.get(atom))).toBe(true);
-    expect(sandbox.isAsleep(agentId)).toBe(true);
+    expect(sandbox.status(agentId)).toEqual({ state: "asleep" });
 
     const changes = vi.fn();
     sandbox.subscribe(changes);
     sandbox.userAction(agentId);
-    expect(sandbox.isAsleep(agentId)).toBe(false);
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
     expect(changes).toHaveBeenCalled();
     await expect.poll(() => reads.count).toBe(1);
     unmount();

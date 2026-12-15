@@ -2457,6 +2457,12 @@
     " misslyckades: ",
     ["error"]
   ],
+  "00f15881481a736f": "Awake",
+  "841b636f251131b3": "Sleeping",
+  "94a286d343a84460": "Sandbox lost",
+  "4a9aafccd5a90045": "Status okänd",
+  "0b2fa5101f3a84e9": "Förgrenas",
+  "5e7b5e0a1d021209": "Väckning misslyckades",
   "b153ba11b13829e6": [
     "Godkänn den här enheten på ",
     ["host"],
@@ -3050,7 +3056,6 @@
   "45c4a85894790974": "Den här filen finns inte längre.",
   "6c6e3132536d3cb2": "Du har inte åtkomst till den här filen.",
   "17152036324b3d69": "Filen kunde inte läsas in. Försök igen.",
-  "0b2fa5101f3a84e9": "Förgrenas",
   "811911c91d058ad2": "Mappen för trådar utan arbetsyta har inte nått den här enheten än. Försök igen.",
   "85f68548b868602a": "Ingen arbetsyta",
   "c4b7304c1507325a": [
@@ -14199,9 +14204,6 @@
   "eda5c57d63187d34": ["Could not upgrade ", ["label"]],
   "d77ee610e8e7a7e7": "No template",
   "6ca45a722b293618": ["Template v", ["version"]],
-  "00f15881481a736f": "Awake",
-  "841b636f251131b3": "Sleeping",
-  "94a286d343a84460": "Sandbox lost",
   "69570a4ae766fd41": ["Upgrade ", ["label"]],
   "3a0c16593c1a52e9": "Upgrading…",
   "be6dea34e50efaf5": "Upgrade",
@@ -16955,7 +16957,6 @@
   "d15cc7522e8d9637": "Hantera på GitHub",
   "ba513bd51a61d626": "Autentiserad",
   "70a1cf200c5e035f": "Inte autentiserad",
-  "4a9aafccd5a90045": "Status okänd",
   "00d2c8feec6306fc": ["Växla detaljer för ", ["label"]],
   "d50f619328020096": ["Erbjud ", ["label"], " när en arbetsyta läggs till eller publiceras"],
   "bf07f3070ea72578": ["Tillgänglighet för ", ["label"]],

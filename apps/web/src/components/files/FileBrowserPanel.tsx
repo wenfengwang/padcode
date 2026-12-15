@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { m } from "~/i18n/messages";
@@ -51,9 +52,9 @@ import { useProjectPathSearch } from "~/state/queries";
 import { isMacPlatform } from "~/lib/utils";
 import { type PreviewAction, subscribePreviewAction } from "../preview/previewActionBus";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
-import { sandboxActivity, useSandboxWakeFailure } from "~/state/sandboxActivity";
-import { useDeadlinePassed } from "~/hooks/useDeadline";
-import { sandboxWakeFailureText } from "@t3tools/client-runtime/state/paddock-sandbox";
+import { sandboxActivity } from "~/state/sandboxActivity";
+import { agentSandboxStatusAtom } from "~/state/agents";
+import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
 
 interface FileBrowserPanelProps {
   environmentId: EnvironmentId;
@@ -192,8 +193,11 @@ export default function FileBrowserPanel({
   const { resolvedTheme } = useTheme();
   const composerRef = useComposerHandleContext();
   const downloadFile = useFileDownload(environmentId);
-  const wakeFailure = useSandboxWakeFailure(environmentId);
-  const wakeRetryPassed = useDeadlinePassed(wakeFailure?.retryAt ?? null);
+  const sandboxStatus = useAtomValue(agentSandboxStatusAtom(environmentId));
+  const sandboxLabel =
+    sandboxStatus?.state === "wakeFailed" || sandboxStatus?.state === "lost"
+      ? agentSandboxLabel(sandboxStatus, m)
+      : null;
   const {
     entries: directoryEntries,
     load,
@@ -696,13 +700,13 @@ export default function FileBrowserPanel({
           </SharedTooltipTrigger>
         ) : null}
       </div>
-      {wakeFailure !== null ? (
+      {sandboxLabel !== null ? (
         <button
           type="button"
           onClick={handleRefresh}
           className="p-4 text-left text-xs leading-relaxed text-destructive"
         >
-          {sandboxWakeFailureText(wakeFailure, wakeRetryPassed, m)}
+          {sandboxLabel.text}
         </button>
       ) : error || pathSearch.error ? (
         <button

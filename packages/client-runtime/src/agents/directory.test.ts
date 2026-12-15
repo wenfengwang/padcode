@@ -1,3 +1,4 @@
+import type { PaddockClient } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -8,45 +9,43 @@ import {
   createAgentDirectory,
   type ListedAgent,
 } from "./directory.ts";
+import { createPaddockSandboxActivity } from "../state/paddockSandbox.ts";
 
-function agent(id: string, metadata: Record<string, unknown> = {}): ListedAgent {
-  return { id, metadata, grants: [] } as unknown as ListedAgent;
+function agent(
+  id: string,
+  metadata: Record<string, unknown> = {},
+  state: "awake" | "sleeping" | "lost" = "awake",
+): ListedAgent {
+  return { id, metadata, grants: [], sandbox: { state } } as unknown as ListedAgent;
 }
 
 function fakeSandbox() {
-  const asleep = new Set<string>();
-  const watchers = new Set<() => void>();
-  return {
-    asleep,
-    sleep(id: string) {
-      asleep.add(id);
-      for (const watcher of Array.from(watchers)) watcher();
-    },
-    sandbox: {
-      isAsleep: (id: EnvironmentId) => asleep.has(id),
-      wakeFailure: () => null,
-      subscribe: (listener: () => void) => {
-        watchers.add(listener);
-        return () => watchers.delete(listener);
+  const gets: Array<string> = [];
+  const client = {
+    agent: (id: string) => ({
+      get: async () => {
+        gets.push(id);
+        return { sandbox: { state: "sleeping" } };
       },
-    },
-  };
+    }),
+  } as unknown as PaddockClient;
+  return { gets, sandbox: createPaddockSandboxActivity(() => client) };
 }
 
 function harness(
   fetchAgents: () => Promise<ReadonlyArray<ListedAgent>>,
   userIdAtom?: Atom.Atom<string | null | undefined>,
 ) {
-  const sandbox = fakeSandbox();
+  const { gets, sandbox } = fakeSandbox();
   const directory = createAgentDirectory({
     fetchAgents,
     toError: (cause) => String(cause),
-    sandbox: sandbox.sandbox,
+    sandbox,
     label: "test",
     ...(userIdAtom === undefined ? {} : { userIdAtom }),
   });
   const registry = AtomRegistry.make();
-  return { directory, registry, sandbox };
+  return { directory, registry, sandbox, gets };
 }
 
 afterEach(() => {
@@ -80,27 +79,43 @@ describe("agent directory", () => {
       environmentId: id,
       displayName: "One",
       machineLabel: "box",
-      connection: "connected",
     });
     expect(h.registry.get(h.directory.agentEnvironmentIdsAtom)).toEqual(new Set([id]));
     expect(h.registry.get(h.directory.agentEntryAtom(EnvironmentId.make("agt_2")))).toBeNull();
     stop();
   });
 
-  it("takes an agent's connection from its sandbox and keeps unchanged entries", async () => {
-    const h = harness(async () => [agent("agt_1"), agent("agt_2")]);
+  it("seeds each agent's sandbox status from the list, and keeps the entries when it changes", async () => {
+    const h = harness(async () => [
+      agent("agt_1"),
+      agent("agt_2", {}, "sleeping"),
+      agent("agt_3", {}, "lost"),
+    ]);
     const stop = h.registry.mount(h.directory.agentDirectoryAtom);
     await vi.waitFor(() =>
       expect(AsyncResult.isSuccess(h.registry.get(h.directory.agentDirectoryAtom))).toBe(true),
     );
+    const status = (id: string) =>
+      h.registry.get(h.directory.agentSandboxStatusAtom(EnvironmentId.make(id)));
+    expect(status("agt_1")).toEqual({ state: "awake" });
+    expect(status("agt_2")).toEqual({ state: "asleep" });
+    expect(status("agt_3")).toEqual({ state: "lost" });
+    expect(status("agt_4")).toBeNull();
+    expect(h.registry.get(h.directory.agentSandboxStatusAtom(null))).toBeNull();
+    expect(h.gets).toEqual([]);
+
     const before = AsyncResult.getOrThrow(h.registry.get(h.directory.agentDirectoryAtom));
-    h.sandbox.sleep("agt_2");
-    const after = AsyncResult.getOrThrow(h.registry.get(h.directory.agentDirectoryAtom));
-    expect(after[0]).toBe(before[0]);
-    expect(after[1]?.connection).toBe("offline");
-    expect(h.registry.get(h.directory.agentConnectionPhaseAtom(EnvironmentId.make("agt_2")))).toBe(
-      "offline",
-    );
+    const phase = h.directory.agentConnectionPhaseAtom(EnvironmentId.make("agt_2"));
+    expect(h.registry.get(phase)).toBe("connected");
+    h.sandbox.reportFailure(EnvironmentId.make("agt_2"), {
+      status: 503,
+      reason: "wake_failed",
+      message: "no capacity",
+      details: { retryAt: "2099-01-01T00:00:00.000Z" },
+    });
+    expect(status("agt_2")).toMatchObject({ state: "wakeFailed" });
+    expect(h.registry.get(phase)).toBe("error");
+    expect(AsyncResult.getOrThrow(h.registry.get(h.directory.agentDirectoryAtom))).toBe(before);
     stop();
   });
 
@@ -170,8 +185,11 @@ describe("agent directory", () => {
     await vi.advanceTimersByTimeAsync(0);
     const failed = h.registry.get(h.directory.agentDirectoryAtom);
     expect(AsyncResult.isFailure(failed)).toBe(true);
-    h.sandbox.sleep("agt_1");
+    h.sandbox.observe(EnvironmentId.make("agt_1"), "sleeping");
     expect(h.registry.get(h.directory.agentDirectoryAtom)).toBe(failed);
+    expect(
+      h.registry.get(h.directory.agentSandboxStatusAtom(EnvironmentId.make("agt_1"))),
+    ).toBeNull();
     stop();
   });
 

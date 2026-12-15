@@ -1,4 +1,4 @@
-import { SANDBOX_OFFLINE_LABEL } from "@t3tools/client-runtime/state/paddock-sandbox";
+import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
 import {
   filterFilesystemBrowseEntries,
   getFilesystemBrowsePath,
@@ -24,12 +24,11 @@ import { useId, useState } from "react";
 import { checkProjectAccess, reportProjectFailure } from "../../hooks/useProjectGroupUpdate";
 import type { SidebarProjectGroupMember } from "../../sidebarProjectGrouping";
 import { listAgentRepositories, useAgentFilesAccess } from "../../state/agentFiles";
-import { isAgentAtom } from "../../state/agents";
+import { agentSandboxStatusAtom, isAgentAtom } from "../../state/agents";
 import { useEnvironments } from "../../state/environments";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../../state/filesystem";
 import { projectEnvironment } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
-import { useSandboxAsleep } from "../../state/sandboxActivity";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
@@ -123,7 +122,11 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
   const disabled = !canEdit || !isConnected || isSaving || listQuery.isPending;
   const gt = useGT();
   const m = useMessages();
-  const asleep = useSandboxAsleep(isAgent ? environmentId : null);
+  const sandbox = useAtomValue(agentSandboxStatusAtom(isAgent ? environmentId : null));
+  const sandboxText =
+    sandbox === null || sandbox.state === "awake" || sandbox.state === "unknown"
+      ? null
+      : agentSandboxLabel(sandbox, m).text;
   const agentStatus =
     !isAgent || listQuery.data !== null
       ? null
@@ -131,7 +134,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
         ? agentFiles.isPending
           ? gt`Loading repositories...`
           : (agentFiles.error ?? gt`You cannot read files on this agent.`)
-        : (listQuery.error ?? (asleep ? SANDBOX_OFFLINE_LABEL : gt`Loading repositories...`));
+        : (listQuery.error ?? sandboxText ?? gt`Loading repositories...`);
   const addFolderButton = (
     <Button
       size="xs"

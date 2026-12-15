@@ -22,8 +22,9 @@ vi.mock("./shell", () => ({ environmentShell: {} }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
 vi.mock("./sandboxActivity", () => ({
   sandboxActivity: {
-    isAsleep: () => false,
-    wakeFailure: () => null,
+    observe: () => undefined,
+    status: () => ({ state: "awake" }),
+    watchStatus: () => () => undefined,
     subscribe: () => () => undefined,
   },
 }));

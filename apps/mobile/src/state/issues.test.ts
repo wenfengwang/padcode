@@ -26,6 +26,7 @@ vi.mock("../padcodeApi", async (original) => ({
       id: "agt_mobile",
       metadata: { name: "Phone agent" },
       grants: ["sessions:manage", "files:read", "files:write"],
+      sandbox: { state: "awake" },
     },
   ],
   execInAgent: async (environmentId: string, request: ExecRequest): Promise<ExecResult> => {

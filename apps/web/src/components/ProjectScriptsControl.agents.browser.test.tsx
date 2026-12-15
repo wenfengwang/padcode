@@ -26,6 +26,7 @@ const paddock = vi.hoisted(() => ({
     sandboxProvider: "local",
     sandboxOptions: {},
     createdAt: "2026-12-09T09:00:00.000Z",
+    sandbox: { state: "awake" },
   },
   grants: ["sessions:manage", "terminal"],
   saves: [] as Array<{ settings: SettingsPatch } | { workspaces: WorkspacesPatch }>,

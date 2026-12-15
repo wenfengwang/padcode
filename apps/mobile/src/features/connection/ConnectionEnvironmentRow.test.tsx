@@ -32,7 +32,11 @@ vi.mock("./ConnectionDiagnosisDetails", () => ({
   useConnectionDiagnosis: () => ({ diagnosis: null, state: { attempt: 0 } }),
 }));
 vi.mock("./ConnectionTraceId", () => ({ ConnectionTraceId: () => null }));
-vi.mock("./ConnectionStatusDot", () => ({ ConnectionStatusDot: () => null }));
+vi.mock("./ConnectionStatusDot", () => ({
+  ConnectionStatusDot: () => null,
+  sandboxToneDotState: () => null,
+}));
+vi.mock("../../state/agents", () => ({ agentSandboxStatusAtom: () => null }));
 vi.mock("../../components/EnvironmentMachineSymbol", () => ({
   EnvironmentMachineSymbol: () => null,
 }));

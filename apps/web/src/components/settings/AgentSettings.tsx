@@ -1,8 +1,10 @@
 import { RegistryContext, useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { Agent } from "@paddockai/client";
 import { canUpgradeAgent } from "@t3tools/client-runtime/agent-template";
+import type { AgentEntry } from "@t3tools/client-runtime/agents/directory";
+import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
 import { AsyncResult } from "effect/reactivity";
-import { T, useGT, Var } from "gt-react";
+import { EnvironmentId } from "@t3tools/contracts";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { useContext, useState } from "react";
 
@@ -10,6 +12,7 @@ import { createAgent, deleteAgent, renameAgent, upgradeAgent } from "../../padco
 import {
   agentConfigAtom,
   agentDirectoryAtom,
+  agentSandboxStatusAtom,
   agentSecretsAtom,
   padcodeTemplateAtom,
   refreshAgentDirectory,
@@ -121,7 +124,13 @@ export function AddAgentDialog({
   );
 }
 
-function DeleteAgentButton({ agent, label }: { readonly agent: Agent; readonly label: string }) {
+function DeleteAgentButton({
+  agent,
+  label,
+}: {
+  readonly agent: AgentEntry["agent"];
+  readonly label: string;
+}) {
   const gt = useGT();
   const registry = useContext(RegistryContext);
   const [open, setOpen] = useState(false);
@@ -255,12 +264,14 @@ function AgentSettingsRow({
   label,
   upgradable,
 }: {
-  readonly agent: Agent;
+  readonly agent: AgentEntry["agent"];
   readonly label: string;
   readonly upgradable: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const registry = useContext(RegistryContext);
+  const sandbox = useAtomValue(agentSandboxStatusAtom(EnvironmentId.make(agent.id)));
   const [renaming, setRenaming] = useState(false);
   const [configuring, setConfiguring] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
@@ -288,12 +299,7 @@ function AgentSettingsRow({
       subtitle={
         <span data-testid="agent-row-subtitle">
           {version === null ? gt`No template` : gt`Template v${{ version }}`}
-          {" · "}
-          {agent.sandbox.state === "awake"
-            ? gt`Awake`
-            : agent.sandbox.state === "sleeping"
-              ? gt`Sleeping`
-              : gt`Sandbox lost`}
+          {sandbox === null ? null : ` · ${agentSandboxLabel(sandbox, m).text}`}
         </span>
       }
     >

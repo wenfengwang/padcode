@@ -6,6 +6,7 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { agentServerConfig } from "../agents/capabilities.ts";
 import type { AgentEntry } from "../agents/directory.ts";
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
+import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import { AVAILABLE_CONNECTION_STATE, PrimaryConnectionTarget } from "../connection/model.ts";
 import {
   createEnvironmentPresentationAtoms,
@@ -52,6 +53,14 @@ function harness() {
   const agentEntryAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => get(agents).find((agent) => agent.environmentId === environmentId) ?? null),
   );
+  const phases = Atom.make<ReadonlyMap<EnvironmentId, EnvironmentConnectionPhase>>(new Map());
+  const agentConnectionPhaseAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) =>
+      get(agentEntryAtom(environmentId)) === null
+        ? undefined
+        : (get(phases).get(environmentId) ?? "connected"),
+    ),
+  );
   const serverConfigValueAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
       const agent = get(agentEntryAtom(environmentId));
@@ -68,7 +77,7 @@ function harness() {
       return state;
     },
     serverConfigValueAtom,
-    agents: { agentListAtom, agentEntryAtom },
+    agents: { agentListAtom, agentEntryAtom, agentConnectionPhaseAtom },
   });
   const summaries = createEnvironmentSummaryAtoms({
     environmentIdsAtom: full.environmentIdsAtom,
@@ -79,6 +88,7 @@ function harness() {
     configs,
     state,
     agents,
+    phases,
     stateAtoms,
     full,
     ...summaries,
@@ -212,13 +222,12 @@ describe("connection presentation", () => {
 });
 
 describe("agent presentations", () => {
-  const agent = (connection: AgentEntry["connection"] = "connected"): AgentEntry =>
+  const agent = (): AgentEntry =>
     ({
       environmentId: AGENT,
       agent: { id: AGENT, metadata: {} },
       displayName: "Main",
       machineLabel: "box",
-      connection,
     }) as unknown as AgentEntry;
 
   it("lists each agent after the catalog, labelled by its machine, without T3 streams", () => {
@@ -259,9 +268,9 @@ describe("agent presentations", () => {
       const first = h.registry.get(h.full.presentationAtom(AGENT));
       expect(first?.connection.phase).toBe("connected");
       expect(first?.entry.enabled).toBe(true);
-      h.registry.set(h.agents, [agent("offline")]);
+      h.registry.set(h.phases, new Map([[AGENT, "error"]]));
       const second = h.registry.get(h.full.presentationAtom(AGENT));
-      expect(second?.connection.phase).toBe("offline");
+      expect(second?.connection.phase).toBe("error");
       expect(second?.entry).toBe(first?.entry);
       h.registry.set(h.agents, []);
       expect(h.registry.get(h.full.presentationAtom(AGENT))).toBeNull();

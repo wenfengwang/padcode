@@ -11,7 +11,7 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg, type M } from "gt-i18n";
 
-import type { AgentDirectory, ListedAgent } from "./directory.ts";
+import type { AgentDirectory, AgentEntry } from "./directory.ts";
 
 /**
  * What the signed-in user may do on an agent: the grants the agent directory lists for it, as the
@@ -75,7 +75,7 @@ const denied = (error: string | null, isPending = false): AgentAccess => ({
 
 /** The last agent token fetch for a listed agent: its grants, or null when it failed. */
 interface TokenOutcome {
-  readonly agent: ListedAgent;
+  readonly agent: AgentEntry["agent"];
   readonly grants: ReadonlyArray<Grant> | null;
 }
 

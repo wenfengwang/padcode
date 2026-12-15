@@ -63,7 +63,8 @@ import {
   updateComposerDraftSettings,
   scheduleUnusedComposerAttachmentCleanup,
 } from "../../state/use-composer-drafts";
-import { agentDirectoryAtom, refreshAgents } from "../../state/agents";
+import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
+import { agentDirectoryAtom, agentSandboxStatusAtom, refreshAgents } from "../../state/agents";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useAgentProjects } from "../../state/projects";
 import { useProjectClone } from "../../state/projectClones";
@@ -209,6 +210,14 @@ export function NewTaskDraftScreen(props: {
     (environment) => environment.environmentId === selectedProject?.environmentId,
   );
   const connectionState = agentEnvironment?.connectionState ?? "offline";
+  const environmentSandbox = useAtomValue(
+    agentSandboxStatusAtom(selectedProject?.environmentId ?? null),
+  );
+  const environmentSandboxLabel =
+    environmentSandbox === null ? null : agentSandboxLabel(environmentSandbox, m);
+  const environmentStatus = environmentSandboxLabel?.text ?? gt`Offline`;
+  const environmentAlert =
+    connectionState !== "connected" || environmentSandboxLabel?.tone === "danger";
   const selectedEnvironmentServerConfig = useEnvironmentServerConfig(
     selectedProject?.environmentId ?? null,
   );
@@ -820,7 +829,8 @@ export function NewTaskDraftScreen(props: {
   const choosesEnvironment = environments.length > 1;
   const environmentControl = choosesEnvironment ? (
     <DraftEnvironmentControl
-      connectionState={connectionState}
+      status={environmentStatus}
+      alert={environmentAlert}
       label={selectedEnvironmentLabel}
       machineKind={resolveEnvironmentMachineKind(selectedEnvironmentServerConfig)}
       disabled={isComposerInteractionLocked}
@@ -951,11 +961,7 @@ export function NewTaskDraftScreen(props: {
       {choosesEnvironment ? (
         <View className="min-w-0 shrink">
           <ComposerInlineControl
-            accessibilityLabel={
-              connectionState === "connected"
-                ? gt`Choose environment, ${{ label: selectedEnvironmentLabel }}, Connected`
-                : gt`Choose environment, ${{ label: selectedEnvironmentLabel }}, Offline`
-            }
+            accessibilityLabel={gt`Choose environment, ${{ label: selectedEnvironmentLabel }}, ${{ status: environmentStatus }}`}
             chevronDirection="right"
             disabled={isComposerInteractionLocked}
             renderIcon={(size) => (
@@ -969,9 +975,7 @@ export function NewTaskDraftScreen(props: {
             maxWidth="100%"
             onPress={() => openContextPicker("NewTaskEnvironment")}
             suffix={
-              connectionState === "connected" ? null : (
-                <ConnectionStatusDot state="error" pulse={false} size={6} />
-              )
+              environmentAlert ? <ConnectionStatusDot state="error" pulse={false} size={6} /> : null
             }
           />
         </View>

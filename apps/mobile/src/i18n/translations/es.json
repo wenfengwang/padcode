@@ -2449,6 +2449,12 @@
     " ha fallado: ",
     ["error"]
   ],
+  "00f15881481a736f": "Activo",
+  "841b636f251131b3": "En reposo",
+  "94a286d343a84460": "Sandbox perdido",
+  "4a9aafccd5a90045": "Estado desconocido",
+  "0b2fa5101f3a84e9": "Bifurcando",
+  "5e7b5e0a1d021209": "No se pudo activar",
   "b153ba11b13829e6": [
     "Aprueba este dispositivo en ",
     ["host"],
@@ -3062,7 +3068,6 @@
   "45c4a85894790974": "Este archivo ya no existe.",
   "6c6e3132536d3cb2": "No tienes acceso a este archivo.",
   "17152036324b3d69": "No se pudo cargar el archivo. Vuelve a intentarlo.",
-  "0b2fa5101f3a84e9": "Bifurcando",
   "811911c91d058ad2": "La carpeta de hilos sin espacio de trabajo aún no ha llegado a este dispositivo. Inténtalo de nuevo.",
   "85f68548b868602a": "Sin espacio de trabajo",
   "c4b7304c1507325a": [
@@ -8874,9 +8879,6 @@
   "4b600395ccdec9fc": "Conexión",
   "a37c665c8a22d423": "Esta conexión no tiene permiso para gestionar este servidor.",
   "d77ee610e8e7a7e7": "Sin plantilla",
-  "00f15881481a736f": "Activo",
-  "841b636f251131b3": "En reposo",
-  "94a286d343a84460": "Sandbox perdido",
   "a15257510a1a91f5": "Está todo actualizado.",
   "cc6d88f9820517a8": "Actualiza la app de escritorio en esta máquina.",
   "41b67c1c5549c994": ["Actualiza y reinicia ", ["product"], " en esta máquina."],
@@ -9883,8 +9885,7 @@
   "66f7a4348b77956c": "Cantidad de tiempo",
   "409315b93a11c682": "Unidad de tiempo",
   "5b5b588ee3da3387": "Cancelar posposición personalizada",
-  "0ced932c4cb4e668": ["Elegir entorno, ", ["label"], ", sin conexión"],
-  "bfb9a8421ee70d25": ["Elegir entorno, ", ["label"], ", conectado"],
+  "6dfa794898f2f89c": ["Elegir entorno, ", ["label"], ", ", ["status"]],
   "df5fdc7a4d8c2be3": [
     "en ",
     {

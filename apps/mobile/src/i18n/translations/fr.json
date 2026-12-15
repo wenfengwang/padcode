@@ -2459,6 +2459,12 @@
     " a échoué : ",
     ["error"]
   ],
+  "00f15881481a736f": "Actif",
+  "841b636f251131b3": "En veille",
+  "94a286d343a84460": "Sandbox perdue",
+  "4a9aafccd5a90045": "Statut inconnu",
+  "0b2fa5101f3a84e9": "Duplication en cours",
+  "5e7b5e0a1d021209": "Échec du réveil",
   "b153ba11b13829e6": [
     "Approuvez cet appareil sur ",
     ["host"],
@@ -3106,7 +3112,6 @@
   "45c4a85894790974": "Ce fichier n’existe plus.",
   "6c6e3132536d3cb2": "Vous n’avez pas accès à ce fichier.",
   "17152036324b3d69": "Impossible de charger le fichier. Réessayez.",
-  "0b2fa5101f3a84e9": "Duplication en cours",
   "811911c91d058ad2": "Le dossier des fils sans espace de travail n’est pas encore arrivé sur cet appareil. Réessayez.",
   "85f68548b868602a": "Aucun espace de travail",
   "c4b7304c1507325a": [
@@ -8925,9 +8930,6 @@
   "4b600395ccdec9fc": "Connexion",
   "a37c665c8a22d423": "Cette connexion n'a pas l'autorisation de gérer ce serveur.",
   "d77ee610e8e7a7e7": "Aucun gabarit",
-  "00f15881481a736f": "Actif",
-  "841b636f251131b3": "En veille",
-  "94a286d343a84460": "Sandbox perdue",
   "a15257510a1a91f5": "Vous êtes à jour.",
   "cc6d88f9820517a8": "Mettez à jour l’app de bureau sur cette machine.",
   "41b67c1c5549c994": ["Mettez à jour et redémarrez ", ["product"], " sur cette machine."],
@@ -9938,8 +9940,7 @@
   "66f7a4348b77956c": "Durée",
   "409315b93a11c682": "Unité de durée",
   "5b5b588ee3da3387": "Annuler le report personnalisé",
-  "0ced932c4cb4e668": ["Choisir l’environnement, ", ["label"], ", hors ligne"],
-  "bfb9a8421ee70d25": ["Choisir l’environnement, ", ["label"], ", connecté"],
+  "6dfa794898f2f89c": ["Choisir l’environnement, ", ["label"], ", ", ["status"]],
   "df5fdc7a4d8c2be3": [
     "sur ",
     {

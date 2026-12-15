@@ -30,35 +30,26 @@ import {
 } from "../terminal/terminalMenu";
 import { projectScriptMenuLabel } from "@t3tools/shared/projectScriptsCopy";
 import { compactMenuBranchLabel } from "./ThreadGitControls.logic";
-import {
-  SANDBOX_OFFLINE_LABEL,
-  type SandboxWakeFailure,
-  sandboxWakeFailureText,
-} from "@t3tools/client-runtime/state/paddock-sandbox";
-import { useDeadlinePassed } from "../../lib/clock";
-import { useSandboxAsleep, useSandboxWakeFailure } from "../../state/sandboxActivity";
+import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
+import type { AgentSandboxStatus } from "@t3tools/client-runtime/state/paddock-sandbox";
+import { useAtomValue } from "@effect/atom-react";
+import { agentSandboxStatusAtom } from "../../state/agents";
 
 function compactMenuStatus(
   gitStatus: VcsStatusResult | null,
   resolve: MessageResolver,
-  offline: boolean,
-  wakeFailure: SandboxWakeFailure | null,
-  retryPassed: boolean,
+  sandbox: AgentSandboxStatus | null,
 ): string {
-  const status = gitStatusText(gitStatus, resolve, offline);
-  return wakeFailure === null
-    ? status
-    : `${status} · ${sandboxWakeFailureText(wakeFailure, retryPassed, resolve)}`;
+  const sandboxText =
+    sandbox === null || sandbox.state === "awake" || sandbox.state === "unknown"
+      ? null
+      : agentSandboxLabel(sandbox, resolve).text;
+  if (!gitStatus) return sandboxText ?? resolve(msg("Checking status"));
+  const status = gitStatusText(gitStatus, resolve);
+  return sandbox?.state === "wakeFailed" ? `${status} · ${sandboxText}` : status;
 }
 
-function gitStatusText(
-  gitStatus: VcsStatusResult | null,
-  resolve: MessageResolver,
-  offline: boolean,
-): string {
-  if (!gitStatus) {
-    return offline ? SANDBOX_OFFLINE_LABEL : resolve(msg("Checking status"));
-  }
+function gitStatusText(gitStatus: VcsStatusResult, resolve: MessageResolver): string {
   if (!gitStatus.isRepo) {
     return resolve(msg("Not a repo"));
   }
@@ -391,9 +382,7 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
   const sandboxEnvironmentId = props.environmentId
     ? EnvironmentId.make(String(props.environmentId))
     : null;
-  const sandboxOffline = useSandboxAsleep(sandboxEnvironmentId);
-  const sandboxWakeFailure = useSandboxWakeFailure(sandboxEnvironmentId);
-  const sandboxRetryPassed = useDeadlinePassed(sandboxWakeFailure?.retryAt ?? null);
+  const sandbox = useAtomValue(agentSandboxStatusAtom(sandboxEnvironmentId));
   const model = useThreadGitControlModel(props);
   const gt = useGT();
   const messages = useMessages();
@@ -424,13 +413,7 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
               title: compactMenuBranchLabel(model.currentBranchLabel),
               icon: "point.topleft.down.curvedto.point.bottomright.up",
               disabled: true,
-              subtitle: compactMenuStatus(
-                props.gitStatus,
-                messages,
-                sandboxOffline,
-                sandboxWakeFailure,
-                sandboxRetryPassed,
-              ),
+              subtitle: compactMenuStatus(props.gitStatus, messages, sandbox),
               onPress: () => {},
             },
             {

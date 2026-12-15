@@ -20,7 +20,8 @@ import {
 } from "../agentFiles.ts";
 import { paddockSessionIdOf } from "../paddockChildThreadRef.ts";
 import { paddockAttachmentMessageId } from "../paddockTimeline.ts";
-import { type PaddockSandboxActivity, sandboxWakeFailureText } from "./paddockSandbox.ts";
+import { agentSandboxLabel } from "../agents/sandboxStatus.ts";
+import type { PaddockSandboxActivity } from "./paddockSandbox.ts";
 
 const UNHELD_GRACE_MS = 60_000;
 const RENEW_BEFORE_EXPIRY_MS = 5 * 60_000;
@@ -167,7 +168,7 @@ export interface PaddockResourceStore {
 /** When reads may run in an agent's sandbox. */
 export type PaddockResourceGate = Pick<
   PaddockSandboxActivity,
-  "isAwake" | "onAwake" | "userAction" | "reportFailure" | "wakeFailure"
+  "isAwake" | "onAwake" | "userAction" | "reportFailure" | "status"
 >;
 
 /** A gate for a viewer who opened the page to see it, such as a guest: reads run at once. */
@@ -176,7 +177,7 @@ export const OPEN_RESOURCE_GATE: PaddockResourceGate = {
   onAwake: () => () => {},
   userAction: () => {},
   reportFailure: () => false,
-  wakeFailure: () => null,
+  status: () => ({ state: "awake" }),
 };
 
 const isTooLarge = Schema.is(AgentFileTooLargeError);
@@ -323,9 +324,7 @@ export function createPaddockResourceUrls(options: {
 
   const describe = (environmentId: EnvironmentId, cause: unknown): string => {
     if (gate.reportFailure(environmentId, cause)) {
-      const failure = gate.wakeFailure(environmentId);
-      if (failure !== null)
-        return sandboxWakeFailureText(failure, failure.retryAt <= Date.now(), options.m);
+      return agentSandboxLabel(gate.status(environmentId), options.m).text;
     }
     if (isTooLarge(cause)) return options.m(msg("This file is too large to open."));
     if (PaddockError.is(cause) && cause.status === 404)

@@ -10,6 +10,7 @@ import { Atom } from "effect/reactivity";
 import { environmentCatalog } from "../connection/catalog";
 import {
   agentCapabilitiesAtom,
+  agentConnectionPhaseAtom,
   agentEntryAtom,
   agentEnvironmentIdsAtom,
   agentListAtom,
@@ -23,7 +24,7 @@ export const environmentPresentations = createEnvironmentPresentationAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   stateAtom: environmentCatalog.stateAtom,
   serverConfigValueAtom: serverEnvironment.configValueAtom,
-  agents: { agentListAtom, agentEntryAtom },
+  agents: { agentListAtom, agentEntryAtom, agentConnectionPhaseAtom },
 });
 
 export const { connectedEnvironmentIdsAtom } = createEnvironmentSummaryAtoms({

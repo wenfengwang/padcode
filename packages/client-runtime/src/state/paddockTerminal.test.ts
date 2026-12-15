@@ -252,7 +252,7 @@ describe("createPaddockTerminalAtoms", () => {
     ]);
     if (result._tag !== "Failure") throw new Error("the open succeeded");
     const message = (squashAtomCommandFailure(result) as Error).message;
-    expect(message).toContain("启动失败");
+    expect(message).toContain("Wake failed");
     expect(message).toContain("sandbox did not start");
     expect(reported).toEqual([wake]);
   });
@@ -321,7 +321,7 @@ describe("createPaddockTerminalAtoms", () => {
     const asleep: unknown[] = [];
     const sandbox = {
       isAwake: async () => true,
-      sawAsleep: (environmentId: unknown) => asleep.push(environmentId),
+      observe: (environmentId: unknown, state: unknown) => asleep.push([environmentId, state]),
       onAwake: (_environmentId: unknown, listener: () => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -333,7 +333,7 @@ describe("createPaddockTerminalAtoms", () => {
       const registry = AtomRegistry.make();
       const unmount = registry.mount(atoms.metadata({ environmentId: agentId, input: null }));
       await vi.advanceTimersByTimeAsync(10);
-      expect(asleep).toEqual([agentId]);
+      expect(asleep).toEqual([[agentId, "sleeping"]]);
       await vi.advanceTimersByTimeAsync(120_000);
       expect(listed).toBe(1);
       expect(listeners.size).toBe(1);

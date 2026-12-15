@@ -2457,6 +2457,12 @@
     " misslyckades: ",
     ["error"]
   ],
+  "00f15881481a736f": "Vaken",
+  "841b636f251131b3": "Sover",
+  "94a286d343a84460": "Sandlådan har förlorats",
+  "4a9aafccd5a90045": "Status okänd",
+  "0b2fa5101f3a84e9": "Förgrenas",
+  "5e7b5e0a1d021209": "Väckning misslyckades",
   "b153ba11b13829e6": [
     "Godkänn den här enheten på ",
     ["host"],
@@ -3050,7 +3056,6 @@
   "45c4a85894790974": "Den här filen finns inte längre.",
   "6c6e3132536d3cb2": "Du har inte åtkomst till den här filen.",
   "17152036324b3d69": "Filen kunde inte läsas in. Försök igen.",
-  "0b2fa5101f3a84e9": "Förgrenas",
   "811911c91d058ad2": "Mappen för trådar utan arbetsyta har inte nått den här enheten än. Försök igen.",
   "85f68548b868602a": "Ingen arbetsyta",
   "c4b7304c1507325a": [
@@ -8797,9 +8802,6 @@
   "4b600395ccdec9fc": "Anslutning",
   "a37c665c8a22d423": "Den här anslutningen har inte behörighet att hantera den här servern.",
   "d77ee610e8e7a7e7": "Ingen mall",
-  "00f15881481a736f": "Vaken",
-  "841b636f251131b3": "Sover",
-  "94a286d343a84460": "Sandlådan har förlorats",
   "a15257510a1a91f5": "Du har den senaste versionen.",
   "cc6d88f9820517a8": "Uppdatera skrivbordsappen på den här datorn.",
   "41b67c1c5549c994": ["Uppdatera och starta om ", ["product"], " på den här datorn."],
@@ -9798,8 +9800,7 @@
   "66f7a4348b77956c": "Varaktighet",
   "409315b93a11c682": "Tidsenhet",
   "5b5b588ee3da3387": "Avbryt anpassad snooze",
-  "0ced932c4cb4e668": ["Välj miljö, ", ["label"], ", offline"],
-  "bfb9a8421ee70d25": ["Välj miljö, ", ["label"], ", ansluten"],
+  "6dfa794898f2f89c": ["Välj miljö, ", ["label"], ", ", ["status"]],
   "df5fdc7a4d8c2be3": [
     "på ",
     {

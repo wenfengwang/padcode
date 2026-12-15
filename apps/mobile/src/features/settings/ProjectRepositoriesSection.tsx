@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { SANDBOX_OFFLINE_LABEL } from "@t3tools/client-runtime/state/paddock-sandbox";
+import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
 import {
   appendTrackedFolders,
   suggestedTrackedFolders,
@@ -25,11 +25,10 @@ import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { listAgentRepositories, useAgentAccess } from "../../state/agentFiles";
-import { isAgentAtom } from "../../state/agents";
+import { agentSandboxStatusAtom, isAgentAtom } from "../../state/agents";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { projectEnvironment } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
-import { useSandboxAsleep } from "../../state/sandboxActivity";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
@@ -57,7 +56,11 @@ export function ProjectRepositoriesSection(props: {
     useEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope) && !isAgent;
   const canReadT3Files = useEnvironmentScope(member.environmentId, AuthFilesystemReadScope);
   const agentAccess = useAgentAccess(isAgent ? member.environmentId : null);
-  const asleep = useSandboxAsleep(isAgent ? member.environmentId : null);
+  const sandbox = useAtomValue(agentSandboxStatusAtom(isAgent ? member.environmentId : null));
+  const sandboxText =
+    sandbox === null || sandbox.state === "awake" || sandbox.state === "unknown"
+      ? null
+      : agentSandboxLabel(sandbox, m).text;
   const canReadFiles = isAgent ? agentAccess.canReadFiles : canReadT3Files;
   const target = { environmentId: member.environmentId, input: { projectId: member.id } };
   // Read from disk: the project's own copy of the list can be a moment behind a clone.
@@ -143,7 +146,7 @@ export function ProjectRepositoriesSection(props: {
         ? agentAccess.isPending
           ? gt`Loading repositories…`
           : (agentAccess.error ?? gt`You cannot read files on this agent.`)
-        : (listQuery.error ?? (asleep ? SANDBOX_OFFLINE_LABEL : gt`Loading repositories…`));
+        : (listQuery.error ?? sandboxText ?? gt`Loading repositories…`);
 
   if (agentStatus !== null) {
     return (

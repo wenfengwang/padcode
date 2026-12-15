@@ -2418,6 +2418,12 @@
   "01737b5137f5c599": "The agents could not be loaded.",
   "45ade9a88f3ae8a9": "This agent is not available.",
   "3046074d41e3e84c": ["The ", ["provider"], " model provider's key failed: ", ["error"]],
+  "00f15881481a736f": "Awake",
+  "841b636f251131b3": "Sleeping",
+  "94a286d343a84460": "Sandbox lost",
+  "4a9aafccd5a90045": "Status unknown",
+  "0b2fa5101f3a84e9": "Forking",
+  "5e7b5e0a1d021209": "Wake failed",
   "b153ba11b13829e6": [
     "Approve this device on ",
     ["host"],
@@ -2996,7 +3002,6 @@
   "45c4a85894790974": "This file is no longer there.",
   "6c6e3132536d3cb2": "You don't have access to this file.",
   "17152036324b3d69": "The file could not be loaded. Try again.",
-  "0b2fa5101f3a84e9": "Forking",
   "811911c91d058ad2": "The folder for threads without a workspace has not reached this device yet. Try again.",
   "85f68548b868602a": "No workspace",
   "c4b7304c1507325a": [
@@ -8741,9 +8746,6 @@
   "4b600395ccdec9fc": "Connection",
   "a37c665c8a22d423": "This connection does not have permission to manage this server.",
   "d77ee610e8e7a7e7": "No template",
-  "00f15881481a736f": "Awake",
-  "841b636f251131b3": "Sleeping",
-  "94a286d343a84460": "Sandbox lost",
   "a15257510a1a91f5": "You are up to date.",
   "cc6d88f9820517a8": "Update the desktop app on this machine.",
   "41b67c1c5549c994": ["Update and restart ", ["product"], " on this machine."],
@@ -9718,8 +9720,7 @@
   "66f7a4348b77956c": "Duration amount",
   "409315b93a11c682": "Duration unit",
   "5b5b588ee3da3387": "Cancel custom snooze",
-  "0ced932c4cb4e668": ["Choose environment, ", ["label"], ", Offline"],
-  "bfb9a8421ee70d25": ["Choose environment, ", ["label"], ", Connected"],
+  "6dfa794898f2f89c": ["Choose environment, ", ["label"], ", ", ["status"]],
   "df5fdc7a4d8c2be3": [
     "on ",
     {

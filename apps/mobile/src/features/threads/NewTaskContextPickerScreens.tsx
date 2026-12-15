@@ -31,7 +31,8 @@ import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
 import { useAtomValue } from "@effect/atom-react";
 import { useAgentAccess } from "../../state/agentFiles";
-import { agentEntryAtom } from "../../state/agents";
+import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
+import { agentSandboxStatusAtom } from "../../state/agents";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsEnvironment } from "../../state/vcs";
 import { useRefreshBranchesOnFocus } from "./use-refresh-branches-on-focus";
@@ -45,7 +46,7 @@ import { setPendingConnectionError } from "../../state/use-remote-environment-re
 
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
-import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
+import { ConnectionStatusDot, sandboxToneDotState } from "../connection/ConnectionStatusDot";
 import {
   ConnectionDiagnosisDetails,
   useConnectionDiagnosis,
@@ -66,28 +67,21 @@ function EnvironmentPickerRow(props: {
   const messages = useMessages();
   const [expanded, setExpanded] = useState(false);
   const { presentation } = useEnvironmentPresentation(props.environmentId);
-  const agent = useAtomValue(agentEntryAtom(props.environmentId));
+  const sandbox = useAtomValue(agentSandboxStatusAtom(props.environmentId));
+  const sandboxLabel = sandbox === null ? null : agentSandboxLabel(sandbox, messages);
   const connectionDiagnosis = useConnectionDiagnosis(props.environmentId, presentation);
   const { state } = connectionDiagnosis;
-  const diagnosis = agent === null ? connectionDiagnosis.diagnosis : null;
+  const diagnosis = sandboxLabel === null ? connectionDiagnosis.diagnosis : null;
   const { onReconnectEnvironment } = useRemoteConnections();
   const connection = presentation?.connection;
   const status =
-    agent === null
-      ? (diagnosis?.headline ??
-        (connection
-          ? environmentStatusText({ ...connection, error: null }, messages)
-          : gt`Offline`))
-      : agent.agent.sandbox.state === "lost"
-        ? gt`Sandbox lost`
-        : agent.connection === "connected"
-          ? gt`Awake`
-          : agent.connection === "offline"
-            ? gt`Sleeping`
-            : environmentStatusText(
-                { phase: agent.connection, error: null, traceId: null },
-                messages,
-              );
+    sandboxLabel?.text ??
+    diagnosis?.headline ??
+    (connection ? environmentStatusText({ ...connection, error: null }, messages) : gt`Offline`);
+  const dotState =
+    sandboxLabel === null
+      ? (connection?.phase ?? "offline")
+      : sandboxToneDotState(sandboxLabel.tone);
   return (
     <View className={cn("bg-grouped-card", !props.isLast && "border-b border-border-subtle")}>
       <View className="flex-row items-center">
@@ -109,13 +103,9 @@ function EnvironmentPickerRow(props: {
               {props.title}
             </Text>
             <View className="flex-row items-center gap-1.5">
-              <ConnectionStatusDot
-                state={
-                  agent?.agent.sandbox.state === "lost" ? "error" : (connection?.phase ?? "offline")
-                }
-                pulse={false}
-                size={6}
-              />
+              {dotState === null ? null : (
+                <ConnectionStatusDot state={dotState} pulse={false} size={6} />
+              )}
               <Text className="shrink text-xs text-foreground-muted" numberOfLines={2}>
                 {status}
               </Text>

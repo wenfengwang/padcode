@@ -1,5 +1,6 @@
 import type { Agent, Grant } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -8,23 +9,25 @@ import * as Schedule from "effect/Schedule";
 
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import type { EnvironmentListState } from "../state/connections.ts";
-import { type PaddockSandboxActivity, sandboxConnectionPhase } from "../state/paddockSandbox.ts";
+import type { AgentSandboxStatus, PaddockSandboxActivity } from "../state/paddockSandbox.ts";
+import { agentConnectionPhase } from "./sandboxStatus.ts";
 
 /** An agent as `GET /paddock/agents` lists it: the Paddock agent and the grants of its agent token. */
 export interface ListedAgent extends Agent {
   readonly grants: ReadonlyArray<Grant>;
 }
 
-/** A Paddock agent in the slot of a T3 environment: `environmentId` is the agent id. */
+/**
+ * A Paddock agent in the slot of a T3 environment: `environmentId` is the agent id. Its sandbox
+ * state is not here: `agentSandboxStatusAtom` is the one status.
+ */
 export interface AgentEntry {
   readonly environmentId: EnvironmentId;
-  readonly agent: ListedAgent;
+  readonly agent: Omit<ListedAgent, "sandbox">;
   /** metadata.name, else the id. */
   readonly displayName: string;
   /** metadata.machineName, else the display name. */
   readonly machineLabel: string;
-  /** From the sandbox state as background reads know it; asking never wakes it. */
-  readonly connection: EnvironmentConnectionPhase;
 }
 
 const RETRY = Duration.seconds(5);
@@ -45,27 +48,40 @@ function sameEntry(left: AgentEntry, right: AgentEntry): boolean {
   return (
     left.agent === right.agent &&
     left.displayName === right.displayName &&
-    left.machineLabel === right.machineLabel &&
-    left.connection === right.connection
+    left.machineLabel === right.machineLabel
   );
 }
 
 /**
  * The one directory of the signed-in user's agents (`GET /paddock/agents`), read per user. A first
  * read that fails is a failure, not an empty list, and is read again after a pause; once read, the
- * list stays while a refresh retries until it answers. `refresh` reads it again at once.
+ * list stays while a refresh retries until it answers. `refresh` reads it again at once. Each read
+ * reports every agent's sandbox state to the sandbox tracker.
  */
 export function createAgentDirectory<E>(input: {
   readonly fetchAgents: () => Promise<ReadonlyArray<ListedAgent>>;
   readonly toError: (cause: unknown) => E;
-  readonly sandbox: Pick<PaddockSandboxActivity, "isAsleep" | "wakeFailure" | "subscribe">;
+  readonly sandbox: Pick<
+    PaddockSandboxActivity,
+    "observe" | "status" | "watchStatus" | "subscribe"
+  >;
   /** The signed-in user: undefined while sign-in is unknown, null when signed out. Absent: signed in. */
   readonly userIdAtom?: Atom.Atom<string | null | undefined>;
   readonly label: string;
 }) {
   const agentsAtom = Atom.family((userId: string) =>
     Atom.make((get) => {
-      const read = Effect.tryPromise({ try: input.fetchAgents, catch: input.toError });
+      const read = Effect.flatMap(Clock.currentTimeMillis, (at) =>
+        Effect.tryPromise({ try: input.fetchAgents, catch: input.toError }).pipe(
+          Effect.tap((agents) =>
+            Effect.sync(() => {
+              for (const agent of agents) {
+                input.sandbox.observe(EnvironmentId.make(agent.id), agent.sandbox.state, at);
+              }
+            }),
+          ),
+        ),
+      );
       if (
         Option.exists(
           get.self<AsyncResult.AsyncResult<ReadonlyArray<ListedAgent>, E>>(),
@@ -92,9 +108,6 @@ export function createAgentDirectory<E>(input: {
       const userId = input.userIdAtom === undefined ? "" : get(input.userIdAtom);
       const agents =
         userId === undefined ? unknownUser : userId === null ? signedOut : get(agentsAtom(userId));
-      if (AsyncResult.isSuccess(agents)) {
-        get.addFinalizer(input.sandbox.subscribe(() => get.refreshSelf()));
-      }
       const previous = Option.getOrNull(
         get.self<AsyncResult.AsyncResult<ReadonlyArray<AgentEntry>, E>>(),
       );
@@ -112,7 +125,6 @@ export function createAgentDirectory<E>(input: {
             agent,
             displayName: agentDisplayName(agent),
             machineLabel: agentMachineLabel(agent),
-            connection: sandboxConnectionPhase(input.sandbox, environmentId),
           };
           const prior = known.get(environmentId);
           return prior !== undefined && sameEntry(prior, entry) ? prior : entry;
@@ -180,11 +192,33 @@ export function createAgentDirectory<E>(input: {
     ).pipe(Atom.withLabel(`${input.label}:is-agent:${environmentId}`)),
   );
 
+  const sandboxChangesAtom = Atom.make((get) => {
+    let changes = 0;
+    get.addFinalizer(input.sandbox.subscribe(() => get.setSelf((changes += 1))));
+    return changes;
+  }).pipe(Atom.withLabel(`${input.label}:sandbox-changes`));
+
+  const sandboxWatchAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get): void => {
+      get.addFinalizer(input.sandbox.watchStatus(environmentId));
+    }).pipe(Atom.withLabel(`${input.label}:sandbox-watch:${environmentId}`)),
+  );
+
+  /** A listed agent's sandbox status, kept fresh while it is shown; null for anything else. */
+  const agentSandboxStatusAtom = Atom.family((environmentId: EnvironmentId | null) =>
+    Atom.make((get): AgentSandboxStatus | null => {
+      if (environmentId === null || !get(agentListAtom).entries.has(environmentId)) return null;
+      get(sandboxChangesAtom);
+      get(sandboxWatchAtom(environmentId));
+      return input.sandbox.status(environmentId);
+    }).pipe(Atom.withLabel(`${input.label}:sandbox-status:${environmentId}`)),
+  );
+
   const agentConnectionPhaseAtom = Atom.family((environmentId: EnvironmentId) =>
-    Atom.make(
-      (get): EnvironmentConnectionPhase | undefined =>
-        get(agentEntryAtom(environmentId))?.connection,
-    ).pipe(Atom.withLabel(`${input.label}:connection:${environmentId}`)),
+    Atom.make((get): EnvironmentConnectionPhase | undefined => {
+      const status = get(agentSandboxStatusAtom(environmentId));
+      return status === null ? undefined : agentConnectionPhase(status);
+    }).pipe(Atom.withLabel(`${input.label}:connection:${environmentId}`)),
   );
 
   const refreshAgentDirectory = (registry: AtomRegistry.AtomRegistry): void => {
@@ -198,6 +232,7 @@ export function createAgentDirectory<E>(input: {
     agentListAtom,
     agentEnvironmentIdsAtom,
     isAgentAtom,
+    agentSandboxStatusAtom,
     agentConnectionPhaseAtom,
     refreshAgentDirectory,
   };
