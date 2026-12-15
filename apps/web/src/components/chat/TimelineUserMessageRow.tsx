@@ -50,12 +50,11 @@ import {
 import { Button, InlineButton } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { FreshSessionRow, ModelSwitchRow } from "./V2LifecycleRow";
-import { useAssetUrlRefresh, useAssetUrls, useAssetUrlState } from "../../assets/assetUrls";
+import { useAssetUrls, useAssetUrlState } from "../../assets/assetUrls";
 import {
   isPaddockResource,
   type PaddockResource,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
-import { usePaddockResources } from "../../state/paddockResourceUrls";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
 import {
@@ -217,8 +216,10 @@ function UserVideoAttachment({
       ? null
       : buildAttachmentVideoAsset(environmentId, { id, mimeType, name }, ctx.attachmentThreadId);
   const resource = asset?.resource ?? null;
-  const assetUrl = useAssetUrlState(ctx.activeThreadEnvironmentId, resource);
-  const refreshAssetUrl = useAssetUrlRefresh(ctx.activeThreadEnvironmentId, resource);
+  const { state: assetUrl, retry: retryAssetUrl } = useAssetUrlState(
+    ctx.activeThreadEnvironmentId,
+    resource,
+  );
   const src = assetUrl._tag === "Success" ? assetUrl.url : (file.previewUrl ?? null);
 
   if (asset === null && src === null) {
@@ -261,7 +262,7 @@ function UserVideoAttachment({
         "aspect-auto min-h-full bg-black text-white",
         !standalone && "rounded-lg border border-border/80",
       )}
-      onRetry={asset ? refreshAssetUrl : undefined}
+      onRetry={asset ? async () => retryAssetUrl() : undefined}
       actionsSource={asset ? { kind: "video", name: file.name, src, asset } : undefined}
     />
   );
@@ -515,7 +516,6 @@ function UserMessageProjectedStatus({ row }: { row: Extract<TimelineRow, { kind:
   );
 }
 
-/** A sent image not shown yet: tapping loads it when it waits for a sleeping agent or failed. */
 function MessageImagePlaceholder(props: {
   readonly name: string;
   readonly resource: PaddockResource | null;
@@ -523,8 +523,7 @@ function MessageImagePlaceholder(props: {
 }) {
   const gt = useGT();
   const { activeThreadEnvironmentId } = use(TimelineRowCtx);
-  const resources = usePaddockResources();
-  const state = useAssetUrlState(activeThreadEnvironmentId, props.resource);
+  const { state, retry } = useAssetUrlState(activeThreadEnvironmentId, props.resource);
   const { resource } = props;
   if (
     resource === null ||
@@ -537,7 +536,7 @@ function MessageImagePlaceholder(props: {
       type="button"
       className={cn(props.className, "w-full")}
       aria-label={gt`Load ${{ label: props.name }}`}
-      onClick={() => void resources.retry(activeThreadEnvironmentId, resource)}
+      onClick={retry}
     >
       {props.name}
     </button>

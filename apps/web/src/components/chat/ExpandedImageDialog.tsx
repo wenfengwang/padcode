@@ -13,7 +13,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import type { ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
 import { resolveExternalWebLinkHost } from "./externalLinkContextMenu";
-import { STREAMED, useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
+import { useAssetUrlState } from "../../assets/assetUrls";
 import { OpenMediaLink } from "../media/OpenMediaLink";
 import { MediaActions, type MediaActionSource } from "../media/MediaActions";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
@@ -37,7 +37,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { expandedImageKey } from "./ExpandedImagePreview";
 import { registerThreadOverlay } from "./threadOverlayRetention";
 import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
-import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { isPaddockResource, STREAMED } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { usePaddockResourceRead } from "~/state/paddockResourceUrls";
 import { mediaMimeType, mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -72,11 +72,7 @@ function ExpandedVideo({ item }: { readonly item: ExpandedImageItem }) {
   const asset = item.actionsSource?.asset;
   const paddockResource = asset && isPaddockResource(asset.resource) ? asset.resource : null;
   const serverAsset = paddockResource === null ? asset : undefined;
-  const assetUrl = useAssetUrlState(
-    serverAsset?.environmentId ?? null,
-    serverAsset?.resource ?? null,
-  );
-  const refreshAssetUrl = useAssetUrlRefresh(
+  const { state: assetUrl, retry: retryAssetUrl } = useAssetUrlState(
     serverAsset?.environmentId ?? null,
     serverAsset?.resource ?? null,
   );
@@ -91,7 +87,7 @@ function ExpandedVideo({ item }: { readonly item: ExpandedImageItem }) {
   const sourceFailed = paddockResource !== null ? paddockRead.failed : assetUrl._tag === "Failure";
   const retry = async () => {
     if (paddockResource !== null) paddockRead.retry();
-    else await refreshAssetUrl();
+    else retryAssetUrl();
   };
   return (
     <MediaVideoPlayer
@@ -153,10 +149,23 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
       : null;
   const paddockResource =
     previewAsset && isPaddockResource(previewAsset.resource) ? previewAsset.resource : null;
-  const paddockImage = usePaddockResourceRead(
-    paddockResource === null ? null : (previewAsset?.environmentId ?? null),
-    paddockResource,
+  const thumbnailRevision = paddockResource === null ? undefined : previewAsset?.revision;
+  const viewedImage = useAssetUrlState(
+    thumbnailRevision === undefined ? null : (previewAsset?.environmentId ?? null),
+    thumbnailRevision === undefined ? null : paddockResource,
+    thumbnailRevision,
+  ).state;
+  const readImage = usePaddockResourceRead(
+    thumbnailRevision === undefined ? (previewAsset?.environmentId ?? null) : null,
+    thumbnailRevision === undefined ? paddockResource : null,
   );
+  const paddockImage =
+    thumbnailRevision === undefined
+      ? readImage
+      : {
+          url: viewedImage._tag === "Success" ? viewedImage.url : null,
+          failed: viewedImage._tag === "Failure",
+        };
   const paddockImageLoading =
     paddockResource !== null && paddockImage.url === null && !paddockImage.failed;
   const shownItem =

@@ -1,7 +1,8 @@
 import { useGT } from "gt-react-native";
 import { createContext, useContext } from "react";
 import { MediaVideoPlayer } from "../../components/MediaVideoPlayer";
-import { STREAMED, useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
+import { STREAMED } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { useAssetUrlOpener, useAssetUrlState } from "../../state/assets";
 import {
   mediaVideoPreviewUri,
   mediaVideoThumbnailKey,
@@ -30,11 +31,10 @@ export function ThreadMarkdownVideo(props: {
     "resource" in source ? source.resource : null,
     undefined,
     STREAMED,
-  );
-  const refreshAssetUrl = useRefreshAssetUrl(
+  ).state;
+  const openUrl = useAssetUrlOpener(
     "environmentId" in source ? source.environmentId : null,
     "resource" in source ? source.resource : null,
-    undefined,
     STREAMED,
   );
   const uri = mediaVideoPreviewUri(source, asset._tag === "Success" ? asset.url : null);
@@ -43,9 +43,7 @@ export function ThreadMarkdownVideo(props: {
       key={thumbnailKey}
       uri={uri}
       resolvePlaybackUri={
-        "resource" in source
-          ? async () => mediaVideoPreviewUri(source, await refreshAssetUrl())
-          : undefined
+        "resource" in source ? async () => mediaVideoPreviewUri(source, await openUrl()) : undefined
       }
       name={source.name}
       thumbnailKey={thumbnailKey}

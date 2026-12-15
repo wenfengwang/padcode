@@ -370,19 +370,13 @@ export async function keepAttachmentFile(input: {
   try {
     await partial.write(new Uint8Array());
     for await (const chunk of input.chunks) await partial.write(chunk, { append: true });
-    if (directory.exists) directory.delete();
-    directory.create();
-    await partial.move(kept);
+    directory.create({ idempotent: true });
+    await partial.move(kept, { overwrite: true });
     return kept.uri;
   } catch (cause) {
     if (partial.exists) partial.delete();
     throw cause;
   }
-}
-
-export async function forgetKeptAttachmentFile(key: string): Promise<void> {
-  const { directory } = await keptAttachmentPaths(key);
-  removeDownloadDirectory(directory);
 }
 
 export async function clearKeptAttachmentFiles(): Promise<void> {

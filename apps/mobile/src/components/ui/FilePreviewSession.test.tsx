@@ -35,7 +35,7 @@ vi.mock("../../state/assets", () => ({
     const url = await harness.assetUrl(environmentId, resource);
     return url === null ? null : { url, release: () => harness.released.push(url) };
   },
-  useRefreshAssetUrl: (environmentId: string, resource: { url: string }) => () =>
+  useAssetUrlOpener: (environmentId: string, resource: { url: string }) => () =>
     harness.assetUrl(environmentId, resource),
 }));
 vi.mock("../../lib/localAttachmentPreview", () => ({ loadLocalAttachmentPreview: vi.fn() }));

@@ -11,6 +11,7 @@ import {
   isGitHubMediaResource,
   isPaddockResource,
   type PaddockResourceGate,
+  STREAMED,
   type PaddockResourceSigner,
 } from "./paddockResourceUrls.ts";
 
@@ -32,6 +33,8 @@ interface Harness {
   signedFiles: Array<{ readonly agentId: string; readonly path: string }>;
   signedMedia: Array<{ readonly url: string; readonly repository?: string }>;
   expiresAt: number;
+  signFailures: number;
+  expiry: string | null;
 }
 
 let h: Harness;
@@ -70,6 +73,8 @@ const client = {
   }),
 } as unknown as PaddockClient;
 
+const WAKE_FAILED = new Error("the sandbox did not wake");
+
 const gate: PaddockResourceGate = {
   isAwake: async () => h.awake,
   onAwake: (_environmentId, listener) => {
@@ -81,7 +86,11 @@ const gate: PaddockResourceGate = {
     h.awake = true;
     for (const listener of Array.from(h.listeners)) listener();
   },
-  reportFailure: () => false,
+  reportFailure: (_environmentId, cause) => {
+    if (cause !== WAKE_FAILED) return false;
+    h.awake = false;
+    return true;
+  },
   wakeFailure: () => null,
 };
 
@@ -95,9 +104,13 @@ async function collect(chunks: AsyncIterable<Uint8Array>) {
 const signer: PaddockResourceSigner = {
   file: async (agentId, request) => {
     h.signedFiles.push({ agentId, ...request });
+    if (h.signFailures > 0) {
+      h.signFailures -= 1;
+      throw new Error("the API is down");
+    }
     return {
       url: `https://api.test/paddock/files/t${h.signedFiles.length}${request.path}`,
-      expiresAt: DateTime.formatIso(DateTime.makeUnsafe(h.expiresAt)),
+      expiresAt: h.expiry ?? DateTime.formatIso(DateTime.makeUnsafe(h.expiresAt)),
     };
   },
   gitHubMedia: async (request) => {
@@ -133,9 +146,6 @@ function setup(options: { readonly signer?: PaddockResourceSigner | null } = {})
         h.kept.set(key, { url });
         return { url, free: () => {} };
       },
-      forget: async (key) => {
-        h.kept.delete(key);
-      },
     },
     maxBytes: 8,
     m: mFallback,
@@ -149,6 +159,7 @@ const image = {
   attachmentId: "itm-7-0",
   threadId: thread,
   fileName: "shot.png",
+  mimeType: "image/png",
 };
 
 beforeEach(() => {
@@ -168,6 +179,8 @@ beforeEach(() => {
     signedFiles: [],
     signedMedia: [],
     expiresAt: Date.UTC(2030, 0, 1),
+    signFailures: 0,
+    expiry: null,
   };
 });
 
@@ -180,6 +193,9 @@ describe("isPaddockResource", () => {
     expect(isPaddockResource(file)).toBe(true);
     expect(isPaddockResource({ _tag: "attachment", attachmentId: "itm-1-0" })).toBe(false);
     expect(isPaddockResource(image)).toBe(true);
+    expect(
+      isPaddockResource({ _tag: "attachment", attachmentId: "itm-1-0", threadId: thread }),
+    ).toBe(false);
     expect(isPaddockResource({ _tag: "project-favicon", cwd: "/w" })).toBe(false);
   });
 });
@@ -296,6 +312,25 @@ describe("view", () => {
     unmount();
   });
 
+  it("opens a kept attachment while asleep without acting for the user or starting other views", async () => {
+    const first = setup();
+    (await first.resources.open(agentId, image)).release();
+    expect(h.kept.size).toBe(1);
+    h.awake = false;
+    h.userActions = 0;
+    h.attachmentReads = [];
+    const { registry, resources } = setup();
+    const waiting = registry.mount(resources.view(agentId, file));
+    await vi.waitFor(() => expect(h.listeners.size).toBe(1));
+    const lease = await resources.open(agentId, image);
+    expect(lease.url).toMatch(/^kept:\/\//);
+    expect(h.userActions).toBe(0);
+    expect(h.attachmentReads).toEqual([]);
+    expect(h.reads).toEqual([]);
+    lease.release();
+    waiting();
+  });
+
   it("re-reads without waking the sandbox when asked not to", async () => {
     h.failure = new Error("offline");
     const { registry, resources } = setup();
@@ -304,7 +339,7 @@ describe("view", () => {
     await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(atom))).toBe(true));
     h.failure = null;
     h.awake = false;
-    await resources.retry(agentId, file, { wake: false });
+    resources.retry(agentId, file, { wake: false });
     await vi.waitFor(() => expect(h.listeners.size).toBe(1));
     expect(h.userActions).toBe(0);
     h.awake = true;
@@ -314,24 +349,80 @@ describe("view", () => {
     unmount();
   });
 
-  it("keeps an evicted URL for the holders that still use it", async () => {
+  it("reads a shown file again on retry, freeing the old one once its last lease lets go", async () => {
     const { registry, resources } = setup();
     const atom = resources.view(agentId, file);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
     const lease = await resources.open(agentId, file, { wake: false });
     expect(lease.url).toBe("mem://1");
-    await resources.retry(agentId, file, { evict: true });
+    resources.retry(agentId, file);
     await vi.waitFor(() =>
       expect(registry.get(atom)).toMatchObject({ _tag: "Success", value: { url: "mem://2" } }),
     );
+    expect(h.reads).toHaveLength(2);
     expect(h.freed).toEqual([]);
-    vi.useFakeTimers();
     lease.release();
+    expect(h.freed).toEqual(["mem://1"]);
+    vi.useFakeTimers();
     unmount();
     registry.dispose();
     vi.advanceTimersByTime(60_000);
-    expect(h.freed.toSorted()).toEqual(["mem://1", "mem://2"]);
+    expect(h.freed).toEqual(["mem://1", "mem://2"]);
+  });
+
+  it("forgets a request's wake once it settles: after a failed wake a quiet re-read waits", async () => {
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, file);
+    const unmount = registry.mount(atom);
+    h.pendingRead = Promise.withResolvers();
+    await vi.waitFor(() => expect(h.reads).toHaveLength(1));
+    resources.retry(agentId, file);
+    h.failure = WAKE_FAILED;
+    h.pendingRead.resolve();
+    h.pendingRead = null;
+    await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(atom))).toBe(true));
+    h.failure = null;
+    resources.retry(agentId, file, { wake: false });
+    await vi.waitFor(() => expect(h.listeners.size).toBe(1));
+    expect(h.userActions).toBe(0);
+    expect(h.reads).toHaveLength(1);
+    gate.userAction(agentId);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    unmount();
+  });
+
+  it("shares one kept read between callers of one attachment whatever type they pass", async () => {
+    const { registry, resources } = setup();
+    const typed = { ...image, fileName: "shot" };
+    const bare = { ...typed, mimeType: "application/octet-stream" };
+    const atoms = [resources.view(agentId, typed)];
+    const unmounts = [registry.mount(atoms[0]!)];
+    atoms.push(resources.view(agentId, bare));
+    unmounts.push(registry.mount(atoms[1]!));
+    await vi.waitFor(() =>
+      expect(atoms.every((atom) => AsyncResult.isSuccess(registry.get(atom)))).toBe(true),
+    );
+    expect(h.attachmentReads).toHaveLength(1);
+    expect(h.kept.size).toBe(1);
+    expect(h.written).toEqual([{ name: "shot", mimeType: "image/png", bytes: [1, 2, 3] }]);
+    for (const unmount of unmounts) unmount();
+  });
+
+  it("keeps only the images the timeline shows as images, not an SVG it shows as a file", async () => {
+    const { registry, resources } = setup();
+    const svg = {
+      ...image,
+      attachmentId: "itm-9-0",
+      fileName: "chart.svg",
+      mimeType: "image/svg+xml",
+    };
+    const atom = resources.view(agentId, svg);
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    expect(h.kept.size).toBe(0);
+    expect(h.written).toEqual([{ name: "chart.svg", mimeType: "image/svg+xml", bytes: [1, 2, 3] }]);
+    unmount();
   });
 
   it("keeps an image attachment by its type when its name has no image extension", async () => {
@@ -350,7 +441,7 @@ describe("view", () => {
     const atom = resources.view(agentId, file);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(h.listeners.size).toBe(1));
-    await resources.retry(agentId, file);
+    resources.retry(agentId, file);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
     expect(h.userActions).toBe(1);
     unmount();
@@ -487,7 +578,7 @@ describe("signed URLs", () => {
   it("signs an agent file once the sandbox is awake, holding the URL instead of bytes", async () => {
     h.awake = false;
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, page, "rev-1", {});
+    const atom = resources.view(agentId, page, "rev-1", STREAMED);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(h.listeners.size).toBe(1));
     expect(h.signedFiles).toEqual([]);
@@ -514,9 +605,9 @@ describe("signed URLs", () => {
   it("keys a signed file by its path and revision, apart from its bytes", async () => {
     const { registry, resources } = setup();
     const atoms = [
-      resources.view(agentId, page, "rev-1", {}),
-      resources.view(agentId, page, "rev-1", {}),
-      resources.view(agentId, page, "rev-2", {}),
+      resources.view(agentId, page, "rev-1", STREAMED),
+      resources.view(agentId, page, "rev-1", STREAMED),
+      resources.view(agentId, page, "rev-2", STREAMED),
       resources.view(agentId, page, "rev-1"),
     ];
     const unmounts = atoms.map((atom) => registry.mount(atom));
@@ -536,7 +627,7 @@ describe("signed URLs", () => {
     vi.setSystemTime(Date.UTC(2030, 0, 1, 0, 0));
     h.expiresAt = Date.UTC(2030, 0, 1, 1, 0);
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, page, null, {});
+    const atom = resources.view(agentId, page, null, STREAMED);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
     expect(h.signedFiles).toHaveLength(1);
@@ -557,7 +648,69 @@ describe("signed URLs", () => {
     expect(h.signedFiles).toHaveLength(2);
   });
 
-  it("signs GitHub media at once while the sandbox sleeps, and again when evicted", async () => {
+  it("renews a shown URL only once the sandbox is awake, never waking it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(Date.UTC(2030, 0, 1, 0, 0));
+    h.expiresAt = Date.UTC(2030, 0, 1, 1, 0);
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, page, null, STREAMED);
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    h.awake = false;
+    await vi.advanceTimersByTimeAsync(56 * 60_000);
+    expect(h.signedFiles).toHaveLength(1);
+    expect(h.userActions).toBe(0);
+    expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({
+      url: "https://api.test/paddock/files/t1/w/app/report/index.html",
+    });
+    h.awake = true;
+    for (const listener of Array.from(h.listeners)) listener();
+    await vi.waitFor(() => expect(h.signedFiles).toHaveLength(2));
+    expect(h.userActions).toBe(0);
+    unmount();
+  });
+
+  it("keeps a shown URL through a failed renewal and tries again before it expires", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(Date.UTC(2030, 0, 1, 0, 0));
+    h.expiresAt = Date.UTC(2030, 0, 1, 1, 0);
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, page, null, STREAMED);
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    h.signFailures = 1;
+    await vi.advanceTimersByTimeAsync(55 * 60_000);
+    expect(h.signedFiles).toHaveLength(2);
+    expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({
+      url: "https://api.test/paddock/files/t1/w/app/report/index.html",
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({
+      url: "https://api.test/paddock/files/t3/w/app/report/index.html",
+    });
+    unmount();
+  });
+
+  it("renews no lease, and fails a signed URL that names no expiry", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(Date.UTC(2030, 0, 1, 0, 0));
+    h.expiresAt = Date.UTC(2030, 0, 1, 1, 0);
+    const { registry, resources } = setup();
+    const lease = await resources.open(agentId, page, { signing: STREAMED });
+    await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+    expect(h.signedFiles).toHaveLength(1);
+    lease.release();
+
+    h.expiry = "not a time";
+    const atom = resources.view(agentId, page, "rev-9", STREAMED);
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(atom))).toBe(true));
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(h.signedFiles).toHaveLength(2);
+    unmount();
+  });
+
+  it("signs GitHub media at once while the sandbox sleeps, and again on retry without waking it", async () => {
     h.awake = false;
     expect(isGitHubMediaResource(media)).toBe(true);
     expect(isPaddockResource(media)).toBe(false);
@@ -571,7 +724,7 @@ describe("signed URLs", () => {
     expect(h.listeners.size).toBe(0);
     expect(h.userActions).toBe(0);
 
-    await resources.retry(agentId, media, { evict: true });
+    resources.retry(agentId, media);
     await vi.waitFor(() =>
       expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({
         url: "https://api.test/github/media/t2",
@@ -584,8 +737,8 @@ describe("signed URLs", () => {
   it("signs a fresh URL for each open, as the user's action", async () => {
     h.awake = false;
     const { resources } = setup();
-    const first = await resources.open(agentId, page, { signing: {} });
-    const second = await resources.open(agentId, page, { signing: {} });
+    const first = await resources.open(agentId, page, { signing: STREAMED });
+    const second = await resources.open(agentId, page, { signing: STREAMED });
     expect([first.url, second.url]).toEqual([
       "https://api.test/paddock/files/t1/w/app/report/index.html",
       "https://api.test/paddock/files/t2/w/app/report/index.html",
@@ -596,16 +749,12 @@ describe("signed URLs", () => {
     second.release();
   });
 
-  it("signs a held file again when the user evicts it", async () => {
+  it("signs a shown file again when the user retries it", async () => {
     const { registry, resources } = setup();
-    const atom = resources.view(agentId, page, "rev-1", {});
+    const atom = resources.view(agentId, page, "rev-1", STREAMED);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
-    await resources.retry(agentId, page, {
-      revision: "rev-1",
-      evict: true,
-      signing: {},
-    });
+    resources.retry(agentId, page, { revision: "rev-1", signing: STREAMED });
     await vi.waitFor(() => expect(h.signedFiles).toHaveLength(2));
     await vi.waitFor(() =>
       expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({
@@ -618,7 +767,7 @@ describe("signed URLs", () => {
   it("passes the signing through a component's opener", async () => {
     const { resources } = setup();
     const opener = createPaddockResourceOpener(resources);
-    await expect(opener.open(agentId, page, {})).resolves.toBe(
+    await expect(opener.open(agentId, page, STREAMED)).resolves.toBe(
       "https://api.test/paddock/files/t1/w/app/report/index.html",
     );
     opener.dispose();
@@ -626,7 +775,7 @@ describe("signed URLs", () => {
 
   it("without a signer reads a signed request's bytes, and GitHub media fails", async () => {
     const { registry, resources } = setup({ signer: null });
-    const fileAtom = resources.view(agentId, page, null, {});
+    const fileAtom = resources.view(agentId, page, null, STREAMED);
     const mediaAtom = resources.view(agentId, media);
     const unmountFile = registry.mount(fileAtom);
     const unmountMedia = registry.mount(mediaAtom);

@@ -10,7 +10,7 @@ vi.mock(import("~/assets/assetUrls"), async (original) => ({
   ...(await original()),
   useAssetUrlState: (_environmentId, resource) => {
     requested.push(resource);
-    return { _tag: "Loading" };
+    return { state: { _tag: "Loading" }, retry: () => {} };
   },
 }));
 

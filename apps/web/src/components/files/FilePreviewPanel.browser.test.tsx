@@ -110,14 +110,17 @@ vi.mock(import("~/hooks/useWorkspaceMutationRefresh"), () => ({
 }));
 vi.mock(import("~/assets/assetUrls"), async (original) => ({
   ...(await original()),
-  useAssetUrlRefresh: () => state.mintUrl,
+  useAssetUrlOpener: () => state.mintUrl,
   useAssetUrlState: (
     _environmentId: unknown,
     resource: import("@t3tools/contracts").AssetResource | null,
     revision?: string | null,
   ) => {
     if (resource) state.assetResources.push(resource);
-    return state.assetUrlForRevision ? state.assetUrlForRevision(revision) : state.assetUrl;
+    return {
+      state: state.assetUrlForRevision ? state.assetUrlForRevision(revision) : state.assetUrl,
+      retry: () => {},
+    };
   },
 }));
 vi.mock(import("~/previewStateStore"), async (original) => ({

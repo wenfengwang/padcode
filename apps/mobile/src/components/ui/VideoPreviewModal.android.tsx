@@ -16,7 +16,8 @@ import {
   type MediaVideoPreviewSource,
   type VideoPreviewSource,
 } from "../../lib/videoPreviewSource";
-import { STREAMED, useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
+import { STREAMED } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { useAssetUrlOpener, useAssetUrlState } from "../../state/assets";
 import { usePreparedConnection } from "../../state/session";
 import { AppText } from "./AppText";
 import { MediaPreviewHeader } from "../MediaPreviewHeader";
@@ -37,14 +38,14 @@ function useMediaPlayback(source: MediaVideoPreviewSource): PlaybackState {
   const environmentId = "environmentId" in source ? source.environmentId : null;
   const resource = "resource" in source ? source.resource : null;
   const connection = usePreparedConnection(environmentId);
-  const asset = useAssetUrlState(environmentId, resource, undefined, STREAMED);
+  const asset = useAssetUrlState(environmentId, resource, undefined, STREAMED).state;
   const gt = useGT();
-  const refreshAssetUrl = useRefreshAssetUrl(environmentId, resource, undefined, STREAMED);
+  const openUrl = useAssetUrlOpener(environmentId, resource, STREAMED);
   const uri = mediaVideoPreviewUri(source, asset._tag === "Success" ? asset.url : null);
   return {
     uri,
     ...(resource !== null
-      ? { resolvePlaybackUri: async () => mediaVideoPreviewUri(source, await refreshAssetUrl()) }
+      ? { resolvePlaybackUri: async () => mediaVideoPreviewUri(source, await openUrl()) }
       : {}),
     unavailable:
       uri === null &&

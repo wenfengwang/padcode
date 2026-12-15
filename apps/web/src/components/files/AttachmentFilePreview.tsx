@@ -29,7 +29,7 @@ import { createPortal } from "react-dom";
 import { m, type MessageResolver } from "~/i18n/messages";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 
-import { useAssetUrlRefresh } from "~/assets/assetUrls";
+import { useAssetUrlOpener } from "~/assets/assetUrls";
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
 import { ScrollArea } from "~/components/ui/scroll-area";
@@ -149,7 +149,7 @@ export function AttachmentFilePreview(props: {
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     target: namedClipboardTarget(props.name),
   });
-  // useAssetUrlRefresh keys its callback on these objects, so they must stay cached. Parents
+  // useAssetUrlOpener keys its callback on these objects, so they must stay cached. Parents
   // rebuild `asset` on every render, so the attachment resource derives only from its fields.
   const assetResource = props.asset && "resource" in props.asset ? props.asset.resource : null;
   const attachmentResource = attachmentId
@@ -168,11 +168,11 @@ export function AttachmentFilePreview(props: {
       ? resource
       : { ...resource, disposition: "attachment" as const }
     : null;
-  const refresh = useAssetUrlRefresh(
+  const refresh = useAssetUrlOpener(
     props.file ? null : (props.asset?.environmentId ?? null),
     props.file ? null : resource,
   );
-  const prepareDownload = useAssetUrlRefresh(props.asset?.environmentId ?? null, downloadResource);
+  const prepareDownload = useAssetUrlOpener(props.asset?.environmentId ?? null, downloadResource);
   const [saving, setSaving] = useState(false);
   const [localUrl, setLocalUrl] = useState<string | null>(null);
   const [remoteUrl, setRemoteUrl] = useState<string | null>(null);

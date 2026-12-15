@@ -170,7 +170,7 @@ export function ThreadMcpApp(props: {
     disposition: "inline" as const,
     renderIntent: "mcp-app" as const,
   };
-  const asset = useAssetUrlState(props.environmentId, resource);
+  const asset = useAssetUrlState(props.environmentId, resource).state;
   if (uri === null && asset._tag === "Success") setUri(asset.url);
   const [generation, setGeneration] = useState(0);
   const [crashed, setCrashed] = useState(false);

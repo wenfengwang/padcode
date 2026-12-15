@@ -16,7 +16,7 @@ vi.mock(import("~/assets/longLivedAssetUrls"), () => ({
 }));
 vi.mock(import("~/assets/assetUrls"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useAssetUrlRefresh: () => async () => "about:blank",
+  useAssetUrlOpener: () => async () => "about:blank",
 }));
 
 import { HtmlRenderFrame } from "./HtmlRenderFrame";

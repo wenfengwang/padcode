@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 
 import { m } from "../i18n/messages";
 import {
-  forgetKeptAttachmentFile,
   keepAttachmentFile,
   keptAttachmentFile,
   writeAttachmentFileChunks,
@@ -44,7 +43,6 @@ export const paddockResourceUrls = createPaddockResourceUrls({
       url: await keepAttachmentFile({ key, name: file.name, chunks }),
       free: KEEP,
     }),
-    forget: (key) => forgetKeptAttachmentFile(key),
   },
   maxBytes: MAX_BYTES,
   m,

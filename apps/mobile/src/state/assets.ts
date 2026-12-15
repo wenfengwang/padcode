@@ -13,6 +13,7 @@ import {
   canReadPaddockResource,
   isGitHubMediaResource,
   isPaddockResource,
+  isResolvableResource,
   type PaddockResource,
   type PaddockResourceError,
   type PaddockResourceUrl,
@@ -58,9 +59,6 @@ const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createU
 
 const NEVER_EXPIRES = Number.MAX_SAFE_INTEGER;
 
-/** An agent file a player loads by itself, read in ranges from a signed URL. */
-export const STREAMED: PaddockSigning = {};
-
 function resourceUrlState(
   result: AsyncResult.AsyncResult<PaddockResourceUrl, PaddockResourceError>,
 ): AssetUrlState {
@@ -89,6 +87,12 @@ function paddockAssetUrlState(
   return resourceUrlState(result);
 }
 
+export interface AssetUrlView {
+  readonly state: AssetUrlState;
+  /** Reads this view's resource again, at its revision, as the user's action. */
+  readonly retry: () => void;
+}
+
 /**
  * Pass `revision` for a host file whose bytes can change under the same path; each new
  * revision re-mints the URL so the image reloads.
@@ -98,6 +102,28 @@ export function useAssetUrlState(
   resource: AssetResource | null,
   revision?: string | null,
   signing?: PaddockSigning,
+): AssetUrlView {
+  const mintServerUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
+    refresh: true,
+    reportFailure: false,
+  });
+  const retry = () => {
+    if (environmentId === null || resource === null) return;
+    if (isResolvableResource(resource))
+      paddockResourceUrls.retry(environmentId, resource, {
+        revision: revision ?? null,
+        ...(signing === undefined ? {} : { signing }),
+      });
+    else void mintServerUrl({ environmentId, input: { resource } });
+  };
+  return { state: useAssetUrlStateOf(environmentId, resource, revision, signing), retry };
+}
+
+function useAssetUrlStateOf(
+  environmentId: EnvironmentId | null,
+  resource: AssetResource | null,
+  revision: string | null | undefined,
+  signing: PaddockSigning | undefined,
 ): AssetUrlState {
   const gitHubMedia = resource !== null && isGitHubMediaResource(resource) ? resource : null;
   const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
@@ -155,20 +181,22 @@ export function useAssetUrl(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
 ): string | null {
-  const state = useAssetUrlState(environmentId, resource);
+  const { state } = useAssetUrlState(environmentId, resource);
   return state._tag === "Success" ? state.url : null;
 }
 
-/** Explicit playback and sharing read the file again; the URL stays held until the next call or unmount. */
-export function useRefreshAssetUrl(
+/**
+ * A URL for the user's action on `resource` (play, share, save): a Paddock resource's lease, held
+ * until this opens again or the component unmounts, or a server URL minted afresh.
+ */
+export function useAssetUrlOpener(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
-  revision?: string | null,
   signing?: PaddockSigning,
 ): () => Promise<string | null> {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
-  const createUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
+  const mintServerUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
     refresh: true,
     reportFailure: false,
   });
@@ -177,24 +205,14 @@ export function useRefreshAssetUrl(
   const opener = usePaddockResourceOpener();
   return async () => {
     if (environmentId === null || resource === null) return null;
-    if (isGitHubMediaResource(resource)) {
-      void paddockResourceUrls.retry(environmentId, resource, { evict: true });
-      return opener.open(environmentId, resource);
-    }
+    if (isGitHubMediaResource(resource)) return opener.open(environmentId, resource);
     if (paddockResource !== null) {
       if (!canReadPaddockResource(paddockResource, canReadAgent)) return null;
-      void paddockResourceUrls.retry(
-        environmentId,
-        paddockResource,
-        signing === undefined
-          ? { revision: revision ?? null }
-          : { revision: revision ?? null, evict: true, signing },
-      );
       return opener.open(environmentId, paddockResource, signing);
     }
     if (httpBaseUrl === null) return null;
     const state = assetUrlStateFromResult(
-      await createUrl({ environmentId, input: { resource } }),
+      await mintServerUrl({ environmentId, input: { resource } }),
       httpBaseUrl,
     );
     return state._tag === "Success" ? state.url : null;
@@ -203,7 +221,7 @@ export function useRefreshAssetUrl(
 
 /** The user asks for a resource again; a server URL is minted afresh on its next read anyway. */
 export function retryAssetUrl(environmentId: EnvironmentId, resource: AssetResource): void {
-  if (isPaddockResource(resource)) void paddockResourceUrls.retry(environmentId, resource);
+  if (isPaddockResource(resource)) paddockResourceUrls.retry(environmentId, resource);
 }
 
 /** A URL its holder must `release` once done with it; a server URL holds nothing. */
@@ -237,7 +255,7 @@ async function serverAssetUrl(
 }
 
 /**
- * {@link useRefreshAssetUrl} for tasks outside a component. Resolves null without a connection
+ * {@link useAssetUrlOpener} for tasks outside a component. Resolves null without a connection
  * and rejects with the server's error when it refuses the URL.
  */
 export async function openAssetUrl(

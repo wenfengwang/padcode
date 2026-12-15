@@ -5,13 +5,15 @@ import {
   OPEN_RESOURCE_GATE,
   type PaddockResource,
   type PaddockResourceStore,
+  type PaddockStoredFile,
   type PaddockResourceUrls,
   type PaddockSigning,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { createContext, use, useEffect, useState } from "react";
 
-import { saveUrl } from "../lib/saveFile";
+import { displayableBytesUrl } from "../lib/displayableBytesUrl";
+import { saveBlob } from "../lib/saveFile";
 import { m } from "../i18n/messages";
 import { signAgentFileUrl, signGitHubMediaUrl } from "../padcodeApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -22,49 +24,61 @@ import { sandboxActivity } from "./sandboxActivity";
 const MAX_BYTES = 256 * 1024 * 1024;
 const KEPT_MAX_BYTES = 64 * 1024 * 1024;
 
-async function blobOf(type: string, chunks: AsyncIterable<Uint8Array>): Promise<Blob> {
-  const parts: Uint8Array<ArrayBuffer>[] = [];
-  for await (const chunk of chunks) parts.push(chunk as Uint8Array<ArrayBuffer>);
-  return new Blob(parts, { type });
+async function bytesOf(chunks: AsyncIterable<Uint8Array>): Promise<Uint8Array<ArrayBuffer>> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of chunks) {
+    parts.push(chunk);
+    size += chunk.length;
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.length;
+  }
+  return bytes;
 }
 
-function servedBlob(blob: Blob) {
-  const url = URL.createObjectURL(blob);
+function served(bytes: Uint8Array<ArrayBuffer>, mimeType: string): PaddockStoredFile {
+  const url = displayableBytesUrl(bytes, mimeType);
   return { url, free: () => URL.revokeObjectURL(url) };
 }
 
-/** Blob URLs; kept attachments stay in this tab's memory, oldest dropped past a byte budget. */
+/** Kept attachments stay in this tab's memory, oldest dropped past a byte budget. */
 function createBlobStore(): PaddockResourceStore {
-  const kept = new Map<string, Blob>();
+  const kept = new Map<
+    string,
+    { readonly bytes: Uint8Array<ArrayBuffer>; readonly type: string }
+  >();
   let keptBytes = 0;
-  const forget = (key: string) => {
-    const blob = kept.get(key);
-    if (blob === undefined) return;
+  const drop = (key: string) => {
+    const file = kept.get(key);
+    if (file === undefined) return;
     kept.delete(key);
-    keptBytes -= blob.size;
+    keptBytes -= file.bytes.length;
   };
   return {
-    write: async (file, chunks) => servedBlob(await blobOf(file.mimeType, chunks)),
+    write: async (file, chunks) => served(await bytesOf(chunks), file.mimeType),
     kept: async (key) => {
-      const blob = kept.get(key);
-      if (blob === undefined) return null;
+      const file = kept.get(key);
+      if (file === undefined) return null;
       kept.delete(key);
-      kept.set(key, blob);
-      return servedBlob(blob);
+      kept.set(key, file);
+      return served(file.bytes, file.type);
     },
     keep: async (key, file, chunks) => {
-      const blob = await blobOf(file.mimeType, chunks);
-      forget(key);
-      if (blob.size > KEPT_MAX_BYTES) return servedBlob(blob);
-      kept.set(key, blob);
-      keptBytes += blob.size;
+      const bytes = await bytesOf(chunks);
+      drop(key);
+      if (bytes.length > KEPT_MAX_BYTES) return served(bytes, file.mimeType);
+      kept.set(key, { bytes, type: file.mimeType });
+      keptBytes += bytes.length;
       for (const oldest of kept.keys()) {
         if (keptBytes <= KEPT_MAX_BYTES || oldest === key) break;
-        forget(oldest);
+        drop(oldest);
       }
-      return servedBlob(blob);
+      return served(bytes, file.mimeType);
     },
-    forget: async (key) => forget(key),
   };
 }
 
@@ -114,10 +128,6 @@ export interface PaddockResourceRead {
   readonly retry: () => void;
 }
 
-/**
- * A viewer's own read of `resource`, as the user opened it: read afresh, held while it is shown,
- * and let go when the viewer closes or shows another.
- */
 export function usePaddockResourceRead(
   environmentId: EnvironmentId | null,
   resource: PaddockResource | null,
@@ -136,7 +146,10 @@ export function usePaddockResourceRead(
   } | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the viewer's lease for the resource it shows and lets go when it changes
   useEffect(() => {
-    if (target === null || environmentId === null || resource === null) return;
+    if (target === null || environmentId === null || resource === null) {
+      opener.dispose();
+      return;
+    }
     let shown = true;
     opener.open(environmentId, resource, signing).then(
       (url) => {
@@ -176,10 +189,5 @@ export async function downloadPaddockResource(
   resource: PaddockResource,
   name: string,
 ): Promise<void> {
-  const lease = await paddockResourceUrls.open(environmentId, resource);
-  try {
-    await saveUrl(lease.url, name);
-  } finally {
-    lease.release();
-  }
+  saveBlob(await readPaddockResourceBlob(environmentId, resource), name);
 }

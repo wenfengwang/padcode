@@ -281,7 +281,7 @@ import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
 import { agentCapabilitiesAtom } from "../../state/agents";
-import { openAssetUrl, useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
+import { openAssetUrl, useAssetUrlState } from "../../state/assets";
 import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { paddockResourceUrls } from "../../state/paddockResourceUrls";
 import { readAgentAccess, readAgentFileMetadata, searchAgentEntries } from "../../state/agentFiles";
@@ -642,15 +642,13 @@ function MessageAttachmentImage(props: {
   );
   const { resource } = previewSource;
   const sourceIdentifier = filePreviewSourceIdentifier(previewSource);
-  const asset = useAssetUrlState(props.environmentId, resource);
+  const { state: asset, retry: retryAsset } = useAssetUrlState(props.environmentId, resource);
   const uri = asset._tag === "Success" ? asset.url : null;
   const headers = useEnvironmentRequestHeaders(props.environmentId, uri);
-  const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource);
   const reload = (afterLoadError: boolean) => {
-    if (!isPaddockResource(resource)) void refreshAssetUrl();
-    else if (afterLoadError)
-      void paddockResourceUrls.retry(props.environmentId, resource, { evict: true, wake: false });
-    else void paddockResourceUrls.retry(props.environmentId, resource);
+    if (afterLoadError && isPaddockResource(resource))
+      paddockResourceUrls.retry(props.environmentId, resource, { wake: false });
+    else retryAsset();
   };
   const retriedImage = useRef(false);
   const { handoff } = props;

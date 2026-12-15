@@ -15,7 +15,7 @@ import { videoMimeType } from "@t3tools/shared/video";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
 import { AppText } from "../../components/ui/AppText";
-import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
+import { useAssetUrlOpener, useAssetUrlState } from "../../state/assets";
 import { assetImageCacheKey } from "../../lib/assetImageSource";
 import { useEnvironmentRequestHeaders } from "../../lib/environmentRequestHeaders";
 import { tryOpenWebLink } from "../../lib/openExternalUrl";
@@ -39,8 +39,8 @@ export function usePullRequestMediaUrl(url: string) {
   const context = useContext(PullRequestMediaContext);
   const source = pullRequestMediaSource(url, context);
   const resource = "resource" in source ? (source.resource ?? null) : null;
-  const asset = useAssetUrlState(context?.environmentId ?? null, resource);
-  const refresh = useRefreshAssetUrl(context?.environmentId ?? null, resource);
+  const asset = useAssetUrlState(context?.environmentId ?? null, resource).state;
+  const openUrl = useAssetUrlOpener(context?.environmentId ?? null, resource);
   const { uri, proxied, unavailable } = pullRequestMediaUri(url, resource !== null, asset);
   const headers = useEnvironmentRequestHeaders(context?.environmentId ?? null, uri);
   return {
@@ -53,7 +53,7 @@ export function usePullRequestMediaUrl(url: string) {
     unavailable,
     // Media the server will not proxy plays and previews from its own URL, as it shows inline.
     source: proxied ? source : { uri: url },
-    resolvePlaybackUri: resource && proxied ? async () => (await refresh()) ?? null : undefined,
+    resolvePlaybackUri: resource && proxied ? async () => (await openUrl()) ?? null : undefined,
   };
 }
 

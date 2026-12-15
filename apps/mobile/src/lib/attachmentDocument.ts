@@ -20,7 +20,7 @@ import type { FileBackedComposerAttachment } from "./composerImages";
 import { localAttachmentPreviewAtom, localAttachmentPreviewState } from "./localAttachmentPreview";
 import { isLocalAttachmentUri, shareAttachmentUrl } from "./attachmentDownload";
 import { environmentRequestHeaders } from "./environmentRequestHeaders";
-import { openAssetUrl, retryAssetUrl, useFreshAssetUrl, useRefreshAssetUrl } from "../state/assets";
+import { openAssetUrl, retryAssetUrl, useAssetUrlOpener, useFreshAssetUrl } from "../state/assets";
 import { attachmentDocumentPresentation } from "./attachmentDocumentPresentation";
 
 /** Signed asset URLs live for an hour; treat anything older than this as worth re-minting. */
@@ -121,7 +121,7 @@ export function useAttachmentDocument(input: {
     disposition: "inline" as const,
   };
   const environmentId = input.attachment ? null : input.environmentId;
-  const refresh = useRefreshAssetUrl(environmentId, resource);
+  const openUrl = useAssetUrlOpener(environmentId, resource);
   const [rendered, setRendered] = useState(true);
   const [revision, setRevision] = useState(0);
   const [sharing, setSharing] = useState(false);
@@ -177,7 +177,7 @@ export function useAttachmentDocument(input: {
       signal: controller.signal,
     };
     const result = await settlePromise(async () => {
-      const url = isLocalAttachmentUri(uri) ? uri : ((await refresh()) ?? uri);
+      const url = isLocalAttachmentUri(uri) ? uri : ((await openUrl()) ?? uri);
       await shareAttachmentUrl({
         ...request,
         url,

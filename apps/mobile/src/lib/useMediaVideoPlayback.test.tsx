@@ -100,9 +100,11 @@ vi.mock("../state/mediaActions", () => ({
   useMediaActions: () => ({ actions: [], sharing: false }),
 }));
 vi.mock("../state/assets", () => ({
-  STREAMED: {},
-  useAssetUrlState: () => ({ _tag: "Success", url: "https://media.example/clip.mp4" }),
-  useRefreshAssetUrl: () => mocks.refresh,
+  useAssetUrlState: () => ({
+    state: { _tag: "Success", url: "https://media.example/clip.mp4" },
+    retry: () => {},
+  }),
+  useAssetUrlOpener: () => mocks.refresh,
 }));
 vi.mock("./localAttachmentPreview", () => ({ loadLocalAttachmentPreview: vi.fn() }));
 vi.mock("./videoThumbnails", () => ({

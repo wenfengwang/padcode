@@ -22,7 +22,7 @@ import {
   environmentRequestHeaders,
   useEnvironmentRequestHeaders,
 } from "../lib/environmentRequestHeaders";
-import { useAssetUrlState, useRefreshAssetUrl } from "../state/assets";
+import { useAssetUrlOpener, useAssetUrlState } from "../state/assets";
 import { AppText as Text } from "./ui/AppText";
 import { FilePreviewModal } from "./ui/FilePreviewModal";
 import { PresentationSource } from "./ui/NativePresentation";
@@ -41,14 +41,15 @@ export function ComposerContextAttachment(props: {
     attachmentId: record.attachmentId,
     ...(props.threadId === undefined ? {} : { threadId: props.threadId }),
     fileName: record.name,
+    mimeType: record.mimeType,
   };
   const local = attachment?.fileUri
     ? (attachment as DraftComposerAttachment & { fileUri: string })
     : undefined;
   const inlineUri = composerAttachmentInlineUri(attachment);
   const remoteEnvironmentId = local || inlineUri ? null : (props.environmentId ?? null);
-  const asset = useAssetUrlState(remoteEnvironmentId, resource);
-  const refresh = useRefreshAssetUrl(remoteEnvironmentId, resource);
+  const asset = useAssetUrlState(remoteEnvironmentId, resource).state;
+  const openUrl = useAssetUrlOpener(remoteEnvironmentId, resource);
   const localPreview = useLocalAttachmentPreview(local ?? null);
   const error = localPreview.error ? gt`The local file is unavailable. Attach it again.` : null;
   const [sharing, setSharing] = useState(false);
@@ -76,7 +77,7 @@ export function ComposerContextAttachment(props: {
         if (AsyncResult.isFailure(shared)) throw squashAtomCommandFailure(shared);
         return;
       }
-      const url = await refresh();
+      const url = await openUrl();
       if (!url || remoteEnvironmentId === null) throw new Error(gt`Reconnect and try again.`);
       await shareAttachmentUrl({
         url,

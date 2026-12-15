@@ -13,7 +13,8 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
-import { STREAMED, useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
+import { STREAMED } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { useAssetUrlState } from "../../assets/assetUrls";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
@@ -365,6 +366,7 @@ export function assetMediaActionsSource(input: {
   readonly kind: "image" | "video";
   readonly name: string;
   readonly src: string | null;
+  readonly revision?: string | null;
   readonly workspaceRoot?: string | undefined;
   readonly originalUrl?: string | undefined;
   readonly downloadable?: boolean | undefined;
@@ -390,7 +392,13 @@ export function assetMediaActionsSource(input: {
     src: input.src,
     ...(input.downloadable === false || input.pending
       ? {}
-      : { asset: { environmentId, resource } }),
+      : {
+          asset: {
+            environmentId,
+            resource,
+            ...(input.revision === undefined ? {} : { revision: input.revision }),
+          },
+        }),
     ...(reference ? { reference } : {}),
     ...(relativePath &&
     !input.pending &&
@@ -463,15 +471,9 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
       ? workspaceMutationId
       : undefined;
   const streamed = props.kind === "video" ? STREAMED : undefined;
-  const assetUrl = useAssetUrlState(
+  const { state: assetUrl, retry: retryAssetUrl } = useAssetUrlState(
     props.environmentId,
     props.pending ? null : resource,
-    assetRevision,
-    streamed,
-  );
-  const refreshAssetUrl = useAssetUrlRefresh(
-    props.environmentId,
-    resource,
     assetRevision,
     streamed,
   );
@@ -507,6 +509,7 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
     kind: props.kind ?? "image",
     name: props.alt || (props.kind ?? "image"),
     src,
+    revision: assetRevision ?? null,
     workspaceRoot: props.workspaceRoot,
     originalUrl: props.originalUrl,
     downloadable: fallbackSrc === undefined,
@@ -525,7 +528,7 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
         style={props.style}
         mediaIdentity={JSON.stringify([props.environmentId, props.resource, props.srcFragment])}
         // Re-signing cannot grant the file access this connection lacks.
-        onRetry={missingFileAccess ? undefined : refreshAssetUrl}
+        onRetry={missingFileAccess ? undefined : async () => retryAssetUrl()}
         actionsSource={actionsSource}
       />
     );

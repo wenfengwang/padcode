@@ -6,11 +6,12 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 // Prepare the real worker before tests; Vite's worker transform adds a large inline source map.
-const { refresh, assetUrlState, pdfOpens, pdfWorkerUrl } = await vi.hoisted(async () => {
+const { refresh, assetUrlState, retryView, pdfOpens, pdfWorkerUrl } = await vi.hoisted(async () => {
   const { default: source } = await import("pdfjs-dist/build/pdf.worker.min.mjs?raw");
   return {
     refresh: vi.fn<() => Promise<string | null>>(),
-    assetUrlState: vi.fn<() => import("~/assets/assetUrls").AssetUrlState>(),
+    assetUrlState: vi.fn<(...args: unknown[]) => import("~/assets/assetUrls").AssetUrlState>(),
+    retryView: vi.fn<() => void>(),
     pdfOpens: [] as Array<(task: import("pdfjs-dist").PDFDocumentLoadingTask) => void>,
     pdfWorkerUrl: URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
   };
@@ -24,13 +25,13 @@ vi.mock(import("pdfjs-dist/build/pdf.worker.min.mjs?url"), () => ({
 const refreshers = new WeakMap<object, () => Promise<string | null>>();
 vi.mock(import("~/assets/assetUrls"), async (original) => ({
   ...(await original()),
-  useAssetUrlRefresh: (_environmentId, resource) => {
+  useAssetUrlOpener: (_environmentId, resource) => {
     if (!resource) return refresh;
     let callback = refreshers.get(resource);
     if (!callback) refreshers.set(resource, (callback = () => refresh()));
     return callback;
   },
-  useAssetUrlState: assetUrlState,
+  useAssetUrlState: (...args) => ({ state: assetUrlState(...args), retry: retryView }),
 }));
 // Hands each document pdf.js opens to the PDF test, which awaits its load instead of a poll window.
 vi.mock(import("./pdfDocument"), async (original) => {
@@ -945,12 +946,12 @@ describe("large text preview recovery", () => {
       await screen.rerender(preview("legacy-edit", 1));
       expect(screen.container.textContent).toContain("Unable to load file preview.");
       refresh.mockClear();
-      refresh.mockImplementation(async () => {
+      retryView.mockReset().mockImplementation(() => {
         state(`${changed}#retried`);
-        return changed;
       });
       await screen.getByRole("button", { name: "Try again" }).click();
-      expect(refresh).toHaveBeenCalledOnce();
+      expect(retryView).toHaveBeenCalledOnce();
+      expect(refresh).not.toHaveBeenCalled();
       await screen.rerender(preview("legacy-edit", 1));
       await vi.waitFor(() => expect(screen.container.textContent).toContain("changed"));
       expect(screen.container.querySelector('[role="alert"]')).toBeNull();
@@ -2297,12 +2298,9 @@ it("loads an edited HTML file outside the workspace from a renewed URL", async (
     waiting: true,
   });
   await screen.rerender(preview("second"));
-  expect(assetUrlState).toHaveBeenLastCalledWith(
-    expect.anything(),
-    expect.anything(),
-    "second",
-    {},
-  );
+  expect(assetUrlState).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "second", {
+    signed: true,
+  });
   expect(screen.container.querySelector("iframe")).toBe(opened);
 
   assetUrlState.mockReturnValue({ _tag: "Success", url: "data:text/html,edited", expiresAt: 0 });
@@ -2312,7 +2310,7 @@ it("loads an edited HTML file outside the workspace from a renewed URL", async (
   );
 });
 
-it("keeps an unchanged workspace HTML page loaded across commands and renews its grant", async () => {
+it("moves a workspace HTML page to the URL its read table renews, asking for none", async () => {
   const { WorkspaceBrowserPreview } = await import("./FilePreviewPanel");
   const preview = (mutation: string) => (
     <WorkspaceBrowserPreview
@@ -2325,44 +2323,33 @@ it("keeps an unchanged workspace HTML page loaded across commands and renews its
       workspaceMutationId={mutation}
     />
   );
-  const minted = (url: string, fileRevision: string, expiresAt: number) =>
-    assetUrlState.mockReturnValue({ _tag: "Success", url, expiresAt, fileRevision });
+  const shown = (url: string, expiresAt: number) =>
+    assetUrlState.mockReturnValue({ _tag: "Success", url, expiresAt });
   const shownSrc = (screen: Screen) =>
     screen.container.querySelector("iframe")?.getAttribute("src");
   refresh.mockReset();
+  retryView.mockReset();
   using _timers = fakeTimers();
   vi.setSystemTime(0);
-  const expiresAt = 60 * 60_000;
-  minted("data:text/html,original", "one", expiresAt);
+  shown("data:text/html,original", 60 * 60_000);
   await using screen = await render(preview("first"));
-  const opened = screen.container.querySelector("iframe");
   expect(shownSrc(screen)).toMatch(/^data:text\/html,original/);
   // The page's URL reads only its own folder, never the whole workspace.
-  expect(assetUrlState).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "first", {});
+  expect(assetUrlState).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "first", {
+    signed: true,
+  });
 
-  // Agent commands re-mint the URL; the page and everything it loaded are unchanged.
-  minted("data:text/html,renewed", "one", expiresAt + 30 * 60_000);
-  await screen.rerender(preview("second"));
-  await screen.rerender(preview("third"));
-  expect(screen.container.querySelector("iframe")).toBe(opened);
-  expect(shownSrc(screen)).toMatch(/^data:text\/html,original/);
+  // Nothing but the table renews the URL: the page never asks for one, even past its expiry.
+  await act(() => vi.advanceTimersByTime(2 * 60 * 60_000));
+  expect(retryView).not.toHaveBeenCalled();
   expect(refresh).not.toHaveBeenCalled();
 
-  // Its grant is about to expire, so the page moves to the URL minted since.
-  await act(() => vi.advanceTimersByTime(59 * 60_000));
+  shown("data:text/html,renewed", 2 * 60 * 60_000);
+  await screen.rerender(preview("first"));
   expect(shownSrc(screen)).toMatch(/^data:text\/html,renewed/);
-  expect(refresh).not.toHaveBeenCalled();
 
-  // With no command since, the page asks for a fresh URL itself and moves to it.
-  refresh.mockResolvedValue(null);
-  await act(() => vi.advanceTimersByTime(30 * 60_000));
-  expect(refresh).toHaveBeenCalledTimes(1);
-  minted("data:text/html,renewed-again", "one", expiresAt + 90 * 60_000);
-  await screen.rerender(preview("third"));
-  expect(shownSrc(screen)).toMatch(/^data:text\/html,renewed-again/);
-
-  minted("data:text/html,edited", "two", expiresAt + 90 * 60_000);
-  await screen.rerender(preview("fourth"));
+  shown("data:text/html,edited", 2 * 60 * 60_000);
+  await screen.rerender(preview("second"));
   expect(shownSrc(screen)).toMatch(/^data:text\/html,edited/);
 });
 

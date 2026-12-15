@@ -192,9 +192,8 @@ export function createPaddockProjectFavicons(options: {
     const lookup = lookupFamily(keyOf(target));
     const found = options.registry.get(lookup);
     if (AsyncResult.isSuccess(found) && found.value !== null) {
-      void resourceUrls.retry(target.environmentId, fileResource(target, found.value), {
+      resourceUrls.retry(target.environmentId, fileResource(target, found.value), {
         revision: found.value.revision,
-        evict: true,
         wake: false,
       });
     }
