@@ -35,13 +35,13 @@ export interface AgentCapabilities {
   readonly threadSettlement: boolean;
   readonly threadSnooze: boolean;
   readonly threadPinning: boolean;
+  readonly threadActiveReorder: boolean;
   readonly threadAutoSettleOptOut: boolean;
   readonly threadTitleRegeneration: boolean;
   readonly fileAttachments: boolean;
   readonly questionAttachments: boolean;
   readonly workspaceOrganization: boolean;
   readonly issueThreadLinking: boolean;
-  readonly workspaceRepositories: boolean;
   /** A read-only guest link to a session, through the Padcode API's `/shares`. */
   readonly guestSharing: boolean;
 }
@@ -57,14 +57,39 @@ export const AGENT_CAPABILITIES: AgentCapabilities = {
   threadSettlement: true,
   threadSnooze: true,
   threadPinning: true,
+  threadActiveReorder: true,
   threadAutoSettleOptOut: true,
   threadTitleRegeneration: true,
   fileAttachments: true,
   questionAttachments: true,
   workspaceOrganization: true,
   issueThreadLinking: false,
-  workspaceRepositories: false,
   guestSharing: true,
+};
+
+/**
+ * What an environment of the T3 catalog answers: true leaves the feature to its own T3 gates,
+ * false is a feature only an agent can have.
+ */
+const T3_ENVIRONMENT_CAPABILITIES: AgentCapabilities = {
+  pullRequests: true,
+  issues: true,
+  freshContext: true,
+  sideChats: true,
+  fork: false,
+  rollback: true,
+  sessionRestart: false,
+  threadSettlement: true,
+  threadSnooze: true,
+  threadPinning: true,
+  threadActiveReorder: true,
+  threadAutoSettleOptOut: true,
+  threadTitleRegeneration: true,
+  fileAttachments: true,
+  questionAttachments: true,
+  workspaceOrganization: true,
+  issueThreadLinking: true,
+  guestSharing: false,
 };
 
 function environmentCapabilities(
@@ -81,6 +106,7 @@ function environmentCapabilities(
     threadSnooze: capabilities.threadSnooze,
     threadPinning: capabilities.threadPinning,
     threadPinReorder: capabilities.threadPinning,
+    threadActiveReorder: capabilities.threadActiveReorder,
     threadAutoSettleOptOut: capabilities.threadAutoSettleOptOut,
     threadTitleRegeneration: capabilities.threadTitleRegeneration,
     threadPullRequestLinking: capabilities.pullRequests,
@@ -179,4 +205,30 @@ export function createAgentCapabilities<E>(input: {
     }).pipe(Atom.withLabel(`${input.label}:server-config:${environmentId}`)),
   );
   return { agentCapabilitiesAtom, agentServerConfigAtom };
+}
+
+/**
+ * Whether a feature is on for an environment: a listed agent's capability, what an environment of
+ * the T3 catalog leaves to its own gates, and off for an id that is neither yet.
+ */
+export function createEnvironmentCapabilities(input: {
+  readonly agentCapabilitiesAtom: (
+    environmentId: EnvironmentId,
+  ) => Atom.Atom<AgentCapabilities | null>;
+  readonly t3CatalogAtom: Atom.Atom<{ readonly entries: ReadonlyMap<EnvironmentId, unknown> }>;
+  readonly label: string;
+}) {
+  const capabilityFamily = Atom.family((key: string) => {
+    const [environmentId, capability] = key.split("\n") as [EnvironmentId, keyof AgentCapabilities];
+    return Atom.make((get): boolean => {
+      const capabilities = get(input.agentCapabilitiesAtom(environmentId));
+      if (capabilities !== null) return capabilities[capability];
+      return (
+        get(input.t3CatalogAtom).entries.has(environmentId) &&
+        T3_ENVIRONMENT_CAPABILITIES[capability]
+      );
+    }).pipe(Atom.withLabel(`${input.label}:${environmentId}:${capability}`));
+  });
+  return (environmentId: EnvironmentId, capability: keyof AgentCapabilities) =>
+    capabilityFamily(`${environmentId}\n${capability}`);
 }

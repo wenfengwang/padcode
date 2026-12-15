@@ -183,6 +183,20 @@ vi.mock(import("../hooks/useTheme"), async (original) => {
   };
 });
 
+const agentEnvironmentId = vi.hoisted(() => "agt_markdown");
+vi.mock(import("../state/agents"), async (original) => {
+  const actual = await original();
+  const { Atom } = await import("effect/reactivity");
+  const agent = Atom.make(true);
+  return {
+    ...actual,
+    isAgentAtom: ((environmentId: string | null) =>
+      environmentId === agentEnvironmentId
+        ? agent
+        : actual.isAgentAtom(environmentId as never)) as never,
+  };
+});
+
 const settingsOverrides = vi.hoisted(() => ({ mathRenderingEnabled: false }));
 vi.mock(import("../hooks/useSettings"), async (original) => {
   const actual = await original();
@@ -819,6 +833,34 @@ describe("ChatMarkdown workspace file opens", () => {
         relativePath: "/elsewhere/other.md",
       });
     }
+  });
+});
+
+describe("ChatMarkdown agent file links", () => {
+  it("opens a bare file name an agent wrote from its thread's folder, with no T3 metadata", async () => {
+    setup();
+    const threadRef = {
+      environmentId: EnvironmentId.make(agentEnvironmentId),
+      threadId: ThreadId.make("agent-thread"),
+    };
+    workspaceSearch.mockResolvedValue(
+      AsyncResult.success({
+        entries: [{ path: "marker/needle.txt", kind: "file" }],
+        truncated: false,
+      }),
+    );
+    using openFile = vi.spyOn(useRightPanelStore.getState(), "openFile");
+    await using screen = await renderText("[Needle](needle.txt)", {
+      cwd: "/home/user/workspace",
+      threadRef,
+    });
+    await act(async () => screen.container.querySelector("a")!.click());
+
+    await vi.waitFor(() =>
+      expect(openFile).toHaveBeenCalledExactlyOnceWith(threadRef, "marker/needle.txt", undefined),
+    );
+    expect(workspaceSearch).toHaveBeenCalledOnce();
+    expect(filesystemMetadata).not.toHaveBeenCalled();
   });
 });
 

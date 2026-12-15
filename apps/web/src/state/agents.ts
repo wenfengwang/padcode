@@ -1,9 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { createAgentAccess } from "@t3tools/client-runtime/agents/access";
-import {
-  type AgentCapabilities,
-  createAgentCapabilities,
-} from "@t3tools/client-runtime/agents/capabilities";
+import { agentTokenRefusal, createAgentAccess } from "@t3tools/client-runtime/agents/access";
+import { createAgentCapabilities } from "@t3tools/client-runtime/agents/capabilities";
 import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
 import {
   agentSessionProvider,
@@ -71,8 +68,6 @@ const agentAccess = createAgentAccess({
 });
 export const { agentAccessAtom, agentSessionStateAtom } = agentAccess;
 
-const NO_CAPABILITIES = Atom.make<AgentCapabilities | null>(null);
-
 export const { agentCapabilitiesAtom, agentServerConfigAtom } = createAgentCapabilities({
   directory: agentDirectory,
   version: APP_VERSION,
@@ -84,7 +79,7 @@ export const { agentCapabilitiesAtom, agentServerConfigAtom } = createAgentCapab
 export const fetchAgentToken = agentAccess.tokenCallback({
   registry: appAtomRegistry,
   fetchToken: fetchPaddockToken,
-  isNotFound: (cause) => toPadcodeApiError(cause).status === 404,
+  refusal: (cause) => agentTokenRefusal(toPadcodeApiError(cause).status),
 });
 
 /**
@@ -104,16 +99,6 @@ export function useAgentSessionProviders(
   return AsyncResult.isSuccess(catalog)
     ? { providers: [agentSessionProvider(catalog.value, session, m)], known: true }
     : { providers: [], known: false };
-}
-
-export function useAgentCapability(
-  environmentId: EnvironmentId | null,
-  capability: keyof AgentCapabilities,
-): boolean {
-  return useAtomValue(
-    environmentId === null ? NO_CAPABILITIES : agentCapabilitiesAtom(environmentId),
-    (capabilities) => capabilities === null || capabilities[capability],
-  );
 }
 
 export const padcodeTemplateAtom = Atom.make(

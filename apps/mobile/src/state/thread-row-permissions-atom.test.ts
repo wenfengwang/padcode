@@ -12,8 +12,17 @@ vi.mock(import("./agents"), async () => {
   const { Atom: Atoms } = await import("effect/reactivity");
   return {
     agentEnvironmentIdsAtom: Atoms.make(() => new Set(agents.capabilities.keys())) as never,
-    agentCapabilitiesAtom: ((environmentId: string) =>
-      Atoms.make(agents.capabilities.get(environmentId) ?? null)) as never,
+  };
+});
+
+vi.mock(import("./environmentCapabilities"), async () => {
+  const { Atom: Atoms } = await import("effect/reactivity");
+  return {
+    environmentCapabilityAtom: ((environmentId: string, capability: keyof AgentCapabilities) =>
+      Atoms.make(
+        (agents.capabilities.get(environmentId) as AgentCapabilities | undefined)?.[capability] ??
+          false,
+      )) as never,
   };
 });
 

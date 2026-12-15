@@ -1,7 +1,8 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
-import { agentCapabilitiesAtom, agentEnvironmentIdsAtom } from "./agents";
+import { agentEnvironmentIdsAtom } from "./agents";
+import { environmentCapabilityAtom } from "./environmentCapabilities";
 import type { ThreadRowPermissions } from "./thread-row-permissions";
 
 /** The signed-in user operates every session of their own agents. */
@@ -13,7 +14,7 @@ export const threadRowPermissionsAtom = Atom.make(
         {
           canOperateThread: true,
           triageOnly: false,
-          canShareWithGuest: get(agentCapabilitiesAtom(environmentId))?.guestSharing === true,
+          canShareWithGuest: get(environmentCapabilityAtom(environmentId, "guestSharing")),
         },
       ]),
     ),

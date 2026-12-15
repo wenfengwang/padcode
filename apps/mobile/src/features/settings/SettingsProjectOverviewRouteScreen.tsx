@@ -36,7 +36,6 @@ import {
   useEnvironmentsWithScope,
 } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useEnvironmentsWithAgentCapability } from "../../state/agents";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
@@ -159,10 +158,6 @@ function ProjectOverviewContent(props: {
   const threads = useThreadShells();
   const allMembers = props.group.members.map((member) => member.project);
   const removableEnvironments = useEnvironmentsWithScope(allMembers, AuthOrchestrationOperateScope);
-  const repositoryEnvironments = useEnvironmentsWithAgentCapability(
-    allMembers,
-    "workspaceRepositories",
-  );
   const canRemoveGroup = props.members.every((member) =>
     removableEnvironments.has(member.environmentId),
   );
@@ -446,8 +441,7 @@ function ProjectOverviewContent(props: {
           );
         })}
       </SettingsSection>
-      {props.members.flatMap((member) => {
-        if (!repositoryEnvironments.has(member.environmentId)) return [];
+      {props.members.map((member) => {
         const environment = props.environments.find(
           (entry) => entry.environmentId === member.environmentId,
         )?.label;

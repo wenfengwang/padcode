@@ -23,28 +23,35 @@ const paddock = vi.hoisted(() => {
   return {
     agents: [agent("agt_repositories"), agent("agt_repositories_asleep")],
     grants: ["sessions:manage", "files:read"],
-    tokenFails: false,
+    tokenRefused: false,
     execs: [] as { agentId: string; request: ExecRequest }[],
   };
 });
 
-vi.mock(import("~/padcodeApi"), async (original) => ({
-  ...(await original()),
-  fetchAgents: async () =>
-    paddock.agents.map((agent) => ({ ...agent, grants: paddock.grants }) as unknown as ListedAgent),
-  fetchPaddockToken: async () => {
-    if (paddock.tokenFails) throw new Error("Padcode API unavailable");
-    return {
-      token: "token",
-      expiresAt: "2099-01-01T00:00:00.000Z",
-      grants: paddock.grants,
-    } as never;
-  },
-  execInAgent: async (agentId: string, request: ExecRequest) => {
-    paddock.execs.push({ agentId, request });
-    return { exitCode: 0, stdout: "./web/.git\n./api/.git\n", stderr: "" } as never;
-  },
-}));
+vi.mock(import("~/padcodeApi"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    fetchAgents: async () =>
+      paddock.agents.map(
+        (agent) => ({ ...agent, grants: paddock.grants }) as unknown as ListedAgent,
+      ),
+    fetchPaddockToken: async () => {
+      if (paddock.tokenRefused) {
+        throw new actual.PadcodeApiError({ status: 403, code: "forbidden", message: "Forbidden" });
+      }
+      return {
+        token: "token",
+        expiresAt: "2099-01-01T00:00:00.000Z",
+        grants: paddock.grants,
+      } as never;
+    },
+    execInAgent: async (agentId: string, request: ExecRequest) => {
+      paddock.execs.push({ agentId, request });
+      return { exitCode: 0, stdout: "./web/.git\n./api/.git\n", stderr: "" } as never;
+    },
+  };
+});
 
 import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
 import type { SidebarProjectGroupMember } from "~/sidebarProjectGrouping";
@@ -121,8 +128,8 @@ describe("repositories of an agent workspace", () => {
     }
   });
 
-  it("says why the agent's access could not be read, not that its files are off limits", async () => {
-    paddock.tokenFails = true;
+  it("says the agent is not available when its token is refused, not that its files are off limits", async () => {
+    paddock.tokenRefused = true;
     try {
       await using screen = await renderRepositories(AWAKE);
       await expect
@@ -130,7 +137,7 @@ describe("repositories of an agent workspace", () => {
         .toHaveTextContent("This agent is not available.");
       expect(paddock.execs).toEqual([]);
     } finally {
-      paddock.tokenFails = false;
+      paddock.tokenRefused = false;
       await fetchAgentToken({ agentIds: [AWAKE] } as never);
     }
   });

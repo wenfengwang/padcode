@@ -1,4 +1,5 @@
-import type { Agent, Grant } from "@paddockai/client";
+import type { Agent } from "@paddockai/client";
+import type { ListedAgentGrants } from "@t3tools/padcode-api/contract/agents";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -12,10 +13,8 @@ import type { EnvironmentListState } from "../state/connections.ts";
 import type { AgentSandboxStatus, PaddockSandboxActivity } from "../state/paddockSandbox.ts";
 import { agentConnectionPhase } from "./sandboxStatus.ts";
 
-/** An agent as `GET /paddock/agents` lists it: the Paddock agent and the grants of its agent token. */
-export interface ListedAgent extends Agent {
-  readonly grants: ReadonlyArray<Grant>;
-}
+/** An agent as `GET /paddock/agents` lists it: the Paddock agent with its token's grants. */
+export type ListedAgent = Agent & ListedAgentGrants;
 
 /**
  * A Paddock agent in the slot of a T3 environment: `environmentId` is the agent id. Its sandbox

@@ -6289,7 +6289,7 @@
   "5396e0cd4387b9b7": "Vuelve a enviar para reintentar. Si ya llegó, no se enviará dos veces.",
   "4ed77e52e0fef492": "Este hilo se eliminó.",
   "cc2a03e9e0a468db": "Could not compact the thread",
-  "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
+  "4744106a2102bcb9": "Los hilos de agentes aún no tienen chats laterales.",
   "dda9fdfd76d93cca": ["En ejecución desde hace ", ["elapsed"], " s"],
   "222febaf80bd2401": "Desactualizado",
   "8f29268b15b0a3c9": "Con errores",

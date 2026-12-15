@@ -5849,7 +5849,7 @@
   "5396e0cd4387b9b7": "もう一度送信して再試行してください。すでに届いている場合でも、二重には送信されません。",
   "4ed77e52e0fef492": "このスレッドは削除されました。",
   "cc2a03e9e0a468db": "Could not compact the thread",
-  "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
+  "4744106a2102bcb9": "エージェントのスレッドにはまだサイドチャットがありません。",
   "dda9fdfd76d93cca": [["elapsed"], " 秒間実行中"],
   "222febaf80bd2401": "古い情報",
   "8f29268b15b0a3c9": "失敗",

@@ -133,6 +133,26 @@ describe("environment summary subscriptions", () => {
       h.registry.dispose();
     }
   });
+
+  it("supports pull requests only where a loaded config says so", () => {
+    const h = harness();
+    const stop = h.registry.subscribe(h.pullRequestsSupportedAtom, () => {});
+    try {
+      const withoutPullRequests = (): ServerConfig =>
+        ({
+          ...config(),
+          environment: { ...config().environment, capabilities: {} },
+        }) as ServerConfig;
+      h.registry.set(h.configs(FIRST), withoutPullRequests());
+      h.registry.set(h.configs(SECOND), withoutPullRequests());
+      expect(h.registry.get(h.pullRequestsSupportedAtom)).toBe(false);
+      h.registry.set(h.configs(SECOND), config());
+      expect(h.registry.get(h.pullRequestsSupportedAtom)).toBe(true);
+    } finally {
+      stop();
+      h.registry.dispose();
+    }
+  });
 });
 
 describe("presentations with providers", () => {

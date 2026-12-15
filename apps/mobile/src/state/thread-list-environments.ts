@@ -30,12 +30,19 @@ function harnessThreadListProviders(harnesses: string): ReadonlyArray<ThreadList
 export function createThreadListEnvironmentsAtom(
   agentIdsAtom: Atom.Atom<ReadonlySet<EnvironmentId>>,
   agentHarnessesAtom: (environmentId: EnvironmentId) => Atom.Atom<string>,
-  agentCapabilitiesAtom: (environmentId: EnvironmentId) => Atom.Atom<AgentCapabilities | null>,
+  capabilityAtom: (
+    environmentId: EnvironmentId,
+    capability: keyof AgentCapabilities,
+  ) => Atom.Atom<boolean>,
   snoozePresetsAtom: Atom.Atom<SnoozePresets>,
 ) {
   return Atom.make((get) => {
     const agentIds = get(agentIdsAtom);
     const snoozePresets = get(snoozePresetsAtom);
+    const offering = (capability: keyof AgentCapabilities): ReadonlySet<EnvironmentId> =>
+      new Set(
+        [...agentIds].filter((environmentId) => get(capabilityAtom(environmentId, capability))),
+      );
     return {
       providersByEnvironmentId: new Map(
         [...agentIds].map(
@@ -49,17 +56,13 @@ export function createThreadListEnvironmentsAtom(
       machineByEnvironmentId: new Map<EnvironmentId, EnvironmentMachineKind>(
         [...agentIds].map((environmentId) => [environmentId, "cloud"]),
       ),
-      settlementEnvironmentIds: agentIds,
-      snoozeEnvironmentIds: agentIds,
-      pinningEnvironmentIds: agentIds,
-      autoSettleOptOutEnvironmentIds: new Set(
-        [...agentIds].filter(
-          (environmentId) => get(agentCapabilitiesAtom(environmentId))?.threadAutoSettleOptOut,
-        ),
-      ),
-      pinReorderEnvironmentIds: agentIds,
-      activeReorderEnvironmentIds: agentIds,
-      titleRegenerationEnvironmentIds: agentIds,
+      settlementEnvironmentIds: offering("threadSettlement"),
+      snoozeEnvironmentIds: offering("threadSnooze"),
+      pinningEnvironmentIds: offering("threadPinning"),
+      autoSettleOptOutEnvironmentIds: offering("threadAutoSettleOptOut"),
+      pinReorderEnvironmentIds: offering("threadPinning"),
+      activeReorderEnvironmentIds: offering("threadActiveReorder"),
+      titleRegenerationEnvironmentIds: offering("threadTitleRegeneration"),
       snoozePresetsByEnvironmentId: new Map(
         [...agentIds].map((environmentId) => [environmentId, snoozePresets]),
       ),

@@ -67,6 +67,7 @@ import {
   uniquelyNamedDraft,
 } from "./paddockSend";
 import { beginFreshSessionSend, endFreshSessionSend } from "./freshSessionSends";
+import { useEnvironmentCapability } from "./environmentCapabilities";
 import type { PaddockThreadTimeline } from "./paddockThread";
 import { mobilePreferencesAtom } from "./preferences";
 import {
@@ -230,6 +231,7 @@ export function useThreadComposerState(input: {
   const navigation = useNavigation();
   const route = useRoute();
   const threadKey = scopedThreadKey(thread.environmentId, thread.id);
+  const sideChats = useEnvironmentCapability(thread.environmentId, "sideChats");
   const queuedRunEdit = useQueuedRunEdit(threadKey);
   const isSavingQueuedEdit = useQueuedRunEditSaving(threadKey);
   const draftKey =
@@ -611,6 +613,8 @@ export function useThreadComposerState(input: {
     onResumeQueue: followUpQueue.held ? () => resumeHeldQueue() : null,
     onSendMessage,
     onSendCommand,
-    sideChatUnavailableReason: m(msg("Side chats are not available on Padcode.")),
+    sideChatUnavailableReason: sideChats
+      ? null
+      : m(msg("Agent threads do not have side chats yet.")),
   };
 }

@@ -1,8 +1,5 @@
-import { createAgentAccess } from "@t3tools/client-runtime/agents/access";
-import {
-  type AgentCapabilities,
-  createAgentCapabilities,
-} from "@t3tools/client-runtime/agents/capabilities";
+import { agentTokenRefusal, createAgentAccess } from "@t3tools/client-runtime/agents/access";
+import { createAgentCapabilities } from "@t3tools/client-runtime/agents/capabilities";
 import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
 import {
   agentSessionProvider,
@@ -15,7 +12,6 @@ import { useLive } from "@paddockai/react";
 import type { EnvironmentId, ServerConfig } from "@t3tools/contracts";
 import Constants from "expo-constants";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { useMemo } from "react";
 
 import { m } from "../i18n/messages";
 import {
@@ -123,29 +119,9 @@ export function useAgentSessionServerConfig(input: {
 export const fetchAgentToken = agentAccess.tokenCallback({
   registry: appAtomRegistry,
   fetchToken: fetchPaddockToken,
-  isNotFound: (cause) => toPadcodeApiError(cause).status === 404,
+  refusal: (cause) => agentTokenRefusal(toPadcodeApiError(cause).status),
 });
 
 export function refreshAgents(): void {
   refreshAgentDirectory(appAtomRegistry);
-}
-
-export function useEnvironmentsWithAgentCapability(
-  environments: ReadonlyArray<{ readonly environmentId: EnvironmentId }>,
-  capability: keyof AgentCapabilities,
-): ReadonlySet<EnvironmentId> {
-  const capable = useMemo(
-    () =>
-      Atom.make((get) => {
-        const ids = new Set<EnvironmentId>();
-        for (const { environmentId } of environments) {
-          if (get(agentCapabilitiesAtom(environmentId))?.[capability] !== false) {
-            ids.add(environmentId);
-          }
-        }
-        return ids;
-      }),
-    [environments, capability],
-  );
-  return useAtomValue(capable);
 }

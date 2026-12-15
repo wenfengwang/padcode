@@ -34,7 +34,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { useAgentCapability } from "../../state/agents";
+import { useEnvironmentCapability } from "../../state/environmentCapabilities";
 
 /**
  * The threads an issue is linked to, and the control that links it to one more: the thread it is
@@ -54,7 +54,7 @@ export function IssueThreadLinks({
   const gt = useGT();
   const thread = useThreadShell(threadRef?.environmentId === environmentId ? threadRef : null);
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const linksThreads = useAgentCapability(environmentId, "issueThreadLinking");
+  const linksThreads = useEnvironmentCapability(environmentId, "issueThreadLinking");
   const listsThreads =
     useServerConfigs().get(environmentId)?.environment.capabilities.issueLinkedThreads === true;
   const link = useAtomCommand(threadEnvironment.linkIssue, { reportFailure: false });

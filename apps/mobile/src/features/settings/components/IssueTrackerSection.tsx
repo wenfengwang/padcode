@@ -14,7 +14,6 @@ import type {
   IssueTrackerConnectionList,
   ProjectId,
 } from "@t3tools/contracts";
-import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
@@ -29,8 +28,8 @@ import { AppText as Text } from "../../../components/ui/AppText";
 import { Button } from "../../../components/ui/Button";
 import { Menu } from "../../../components/ui/Menu";
 import { SecretTextInput } from "../../../components/ui/SecretTextInput";
-import { agentEnvironmentIdsAtom } from "../../../state/agents";
 import { useProjects } from "../../../state/entities";
+import { useServedIssueTrackers } from "../../../state/issues";
 import { issueTrackerEnvironment } from "../../../state/issueTrackers";
 import { useEnvironmentQuery } from "../../../state/query";
 import { useAtomCommand } from "../../../state/use-atom-command";
@@ -62,12 +61,11 @@ const TRACKER_MARKS: Partial<Record<string, { readonly box: number; readonly pat
  */
 export function IssueTrackerSection(props: { readonly environments: readonly SettingsTarget[] }) {
   const gt = useGT();
-  const agentIds = useAtomValue(agentEnvironmentIdsAtom);
+  const servedTrackers = useServedIssueTrackers();
   return (
     <>
       {props.environments.map((environment) =>
-        environment.serverConfig.environment.capabilities.issues === true &&
-        !agentIds.has(environment.environmentId) ? (
+        servedTrackers.get(environment.environmentId) === "every" ? (
           <EnvironmentTrackers
             key={environment.environmentId}
             environment={environment}

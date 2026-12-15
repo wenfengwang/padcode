@@ -738,7 +738,6 @@ function useChatMarkdownState(
       !workspaceRelativePath ||
       !cwd ||
       environmentId === null ||
-      agentEnvironment ||
       !readEnvironmentScope(environmentId, AuthFilesystemReadScope)
     ) {
       return null;
@@ -746,6 +745,7 @@ function useChatMarkdownState(
     const query = workspaceLinkLookupQuery(workspaceRelativePath, cwd);
     if (query === null) return null;
     const basenameLookup = needsWorkspaceBasenameLookup(workspaceRelativePath);
+    if (agentEnvironment && !basenameLookup) return null;
     // Search can be truncated or still scanning, so it cannot rule out the literal
     // path. A path with a folder opens as written whenever it exists.
     if (!basenameLookup) {
@@ -771,7 +771,7 @@ function useChatMarkdownState(
     };
     const own = await searchRoot(cwd);
     const ownMatch = pickWorkspaceLinkMatch(workspaceRelativePath, cwd, own.entries);
-    if (ownMatch !== null) return ownMatch;
+    if (ownMatch !== null || agentEnvironment) return ownMatch;
     const threadProjectId = threadRef ? readThreadShell(threadRef)?.projectId : undefined;
     const otherRoots = projects.flatMap((project) =>
       project.environmentId === environmentId &&
