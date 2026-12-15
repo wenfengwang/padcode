@@ -10,6 +10,8 @@ interface StoredStashFile {
   readonly bytes: ArrayBuffer;
 }
 
+type StashFiles = ReadonlyArray<{ readonly id: string; readonly file: File }>;
+
 interface StashFilesRecord {
   readonly savedAt: number;
   readonly files: ReadonlyArray<StoredStashFile>;
@@ -25,6 +27,7 @@ function completed(transaction: IDBTransaction) {
 
 export function createStashFileStore(databaseName: string) {
   let database: Promise<IDBDatabase> | undefined;
+  const held = new Map<string, StashFiles>();
 
   const openDatabase = () =>
     (database ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -72,10 +75,8 @@ export function createStashFileStore(databaseName: string) {
   };
 
   return {
-    save: async (
-      entryId: string,
-      files: ReadonlyArray<{ readonly id: string; readonly file: File }>,
-    ): Promise<void> => {
+    save: async (entryId: string, files: StashFiles): Promise<void> => {
+      held.set(entryId, files);
       const record: StashFilesRecord = {
         savedAt: Date.now(),
         files: await Promise.all(
@@ -88,10 +89,14 @@ export function createStashFileStore(databaseName: string) {
           })),
         ),
       };
+      if (held.get(entryId) !== files) return;
       await withStore("readwrite", (store) => store.put(record, entryId));
+      if (held.get(entryId) === files) held.delete(entryId);
     },
 
     read: async (entryId: string): Promise<ReadonlyMap<string, File>> => {
+      const pending = held.get(entryId);
+      if (pending) return new Map(pending.map(({ id, file }) => [id, file]));
       const record = (await withStore("readonly", (store) => store.get(entryId))) as
         | StashFilesRecord
         | undefined;
@@ -104,6 +109,7 @@ export function createStashFileStore(databaseName: string) {
     },
 
     discard: (entryId: string): void => {
+      held.delete(entryId);
       withStore("readwrite", (store) => store.delete(entryId)).catch(() => {});
     },
 

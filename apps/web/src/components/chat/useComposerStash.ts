@@ -42,7 +42,6 @@ import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isContextMenuOpen } from "../../contextMenuFallback";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { countPreparingComposerImages } from "./preparingComposerImages";
-import { composerDraftContentChanged } from "./composerSend.logic";
 import {
   isResponseContextRecord,
   previewAnnotationContextRecord,
@@ -533,8 +532,6 @@ export function useComposerStash(input: {
       collectComposerPromptInlineTokens(promptRef.current).at(-1)?.end ===
       promptRef.current.trimEnd().length;
     const prompt = endsWithChip ? `${trimmedPrompt} ` : trimmedPrompt;
-    const draftAtStash = getComposerDraft(composerDraftTarget);
-    const promptAtStash = promptRef.current;
     const attachmentDraft = readAttachmentDraft();
     const images = [...attachmentDraft.images];
     const files = [...attachmentDraft.files];
@@ -604,36 +601,7 @@ export function useComposerStash(input: {
     const stashTarget = composerDraftTarget;
     const movedQueuedMessage = editingQueuedMessage ?? null;
     const entryId = randomUUID();
-    const rejectedWrite = () =>
-      toastManager.add({
-        type: "error",
-        title: m(msg("Could not stash this prompt")),
-        description: m(
-          msg(
-            "Browser storage rejected the write, so the composer was left as-is. Free up site data and try again.",
-          ),
-        ),
-        data: { hideCopyButton: true },
-      });
-    const stashAndEncode = async (): Promise<"draft-changed" | void> => {
-      if (fileBytes.length > 0) {
-        try {
-          await stashFiles.save(entryId, fileBytes);
-        } catch {
-          rejectedWrite();
-          return;
-        }
-        if (
-          (isComposerDraftTargetOpen(composerTargetKey(stashTarget)) &&
-            promptRef.current !== promptAtStash) ||
-          composerDraftContentChanged(draftAtStash, getComposerDraft(stashTarget)) ||
-          countPreparingComposerImages(attachmentTargetKey) > 0 ||
-          pendingDraftWork.has(attachmentTargetKey)
-        ) {
-          stashFiles.discard(entryId);
-          return "draft-changed";
-        }
-      }
+    const stashAndEncode = async () => {
       // Ordering matters in both directions: writing before clearing means a
       // crash or closed tab mid-encode still leaves the prompt recoverable,
       // while clearing before the async image work means edits typed during
@@ -651,7 +619,6 @@ export function useComposerStash(input: {
       });
 
       // A full or rejected write kept nothing, so leave the composer untouched.
-      if ((full || !written) && fileBytes.length > 0) stashFiles.discard(entryId);
       if (full) {
         toastManager.add({
           type: "warning",
@@ -664,7 +631,16 @@ export function useComposerStash(input: {
         return;
       }
       if (!written) {
-        rejectedWrite();
+        toastManager.add({
+          type: "error",
+          title: m(msg("Could not stash this prompt")),
+          description: m(
+            msg(
+              "Browser storage rejected the write, so the composer was left as-is. Free up site data and try again.",
+            ),
+          ),
+          data: { hideCopyButton: true },
+        });
         return;
       }
       if (!durable) {
@@ -677,6 +653,21 @@ export function useComposerStash(input: {
             ),
           ),
           data: { hideCopyButton: true },
+        });
+      }
+
+      if (fileBytes.length > 0) {
+        stashFiles.save(entryId, fileBytes).catch(() => {
+          toastManager.add({
+            type: "warning",
+            title: m(msg("Stashed files were not saved")),
+            description: m(
+              msg(
+                "The prompt was stashed, but browser storage rejected its files. Restore it before you reload to keep them.",
+              ),
+            ),
+            data: { hideCopyButton: true },
+          });
         });
       }
 
@@ -782,16 +773,9 @@ export function useComposerStash(input: {
         });
       }
     };
-    return stashAndEncode().finally(() => stashInFlightRef.current.delete(snapshotKey));
+    await stashAndEncode().finally(() => stashInFlightRef.current.delete(snapshotKey));
   };
   const stashCurrentPromptStable = useStableCallback(stashCurrentPrompt);
-  const stashLatestPrompt = async () => {
-    const targetKey = composerTargetKey(composerDraftTarget);
-    let outcome = await stashCurrentPromptStable();
-    while (outcome === "draft-changed" && isComposerDraftTargetOpen(targetKey)) {
-      outcome = await stashCurrentPromptStable();
-    }
-  };
 
   const toggleStashMenu = () => {
     if (isComposerCollapsedMobile) {
@@ -839,7 +823,7 @@ export function useComposerStash(input: {
     }
     if (projectSelectionRequired || activePendingProgress !== null) return;
     if (editingQueuedMessage && !editingQueuedMessage.canMoveToStash) return;
-    void stashLatestPrompt();
+    void stashCurrentPromptStable();
   });
   // Capture phase while the composer is mounted, so Mod+S never reaches the browser's save
   // dialog even when a focused widget (the model picker search) stops the key.
