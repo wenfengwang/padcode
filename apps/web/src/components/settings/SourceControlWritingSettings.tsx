@@ -15,6 +15,7 @@ import {
 import { msg, T, useGT, useMessages } from "gt-react";
 
 import {
+  useComparedSettingsTargets,
   useScopedSettings,
   useScopedSettingsMixed,
   useUpdateScopedSettings,
@@ -84,11 +85,12 @@ export function SourceControlWritingSettingsSection() {
     (environment?.serverConfig
       ? providersByEnvironment.get(environment.environmentId)
       : undefined) ?? EMPTY_SERVER_PROVIDERS;
+  const styleTargets = useComparedSettingsTargets(["sourceControlWritingStyle"]).targets;
   const styleFieldMixed = (field: keyof ServerSettings["sourceControlWritingStyle"]) => {
-    const first = targets[0];
+    const first = styleTargets[0];
     return (
       first !== undefined &&
-      targets.some(
+      styleTargets.some(
         (candidate) =>
           candidate.settings.sourceControlWritingStyle[field] !==
           first.settings.sourceControlWritingStyle[field],

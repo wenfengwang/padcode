@@ -129,6 +129,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => {
 
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { SettingsScopeProvider } from "./SettingsScopeContext";
+import { useComparedSettingsTargets } from "./useScopedSettings";
 
 const [group] = buildSidebarProjectSnapshots({
   projects,
@@ -168,4 +169,47 @@ it("shows and saves an agent workspace's own new-thread workspace", async () => 
       environmentId,
       input: { projectId, defaultThreadEnvMode: null },
     });
+});
+
+function ComparedTargets(props: { readonly keys: readonly string[] }) {
+  const { targets } = useComparedSettingsTargets(props.keys);
+  return (
+    <p data-testid={props.keys.join(",")}>
+      {targets.map((target) => target.environmentId).join(",")}
+    </p>
+  );
+}
+
+it("compares user-level settings and an agent workspace's own default across its agents", async () => {
+  await ensureClientSettingsHydrated();
+  const probes = (
+    <>
+      <ComparedTargets keys={["sidebarAutoSettleOnMerge"]} />
+      <ComparedTargets keys={["defaultThreadEnvMode"]} />
+      <ComparedTargets keys={["keepAwakeWhileAgentsWork"]} />
+    </>
+  );
+  await using workspace = await render(
+    <SettingsScopeProvider search={{ project: group!.projectKey }} onChange={() => {}}>
+      {probes}
+    </SettingsScopeProvider>,
+    { router: "/settings/threads" },
+  );
+  await expect
+    .element(workspace.getByTestId("sidebarAutoSettleOnMerge"))
+    .toHaveTextContent(environmentId);
+  await expect
+    .element(workspace.getByTestId("defaultThreadEnvMode"))
+    .toHaveTextContent(environmentId);
+  expect(workspace.getByTestId("keepAwakeWhileAgentsWork").element().textContent).toBe("");
+
+  await workspace.rerender(
+    <SettingsScopeProvider search={{}} onChange={() => {}}>
+      {probes}
+    </SettingsScopeProvider>,
+  );
+  await expect
+    .element(workspace.getByTestId("sidebarAutoSettleOnMerge"))
+    .toHaveTextContent(environmentId);
+  expect(workspace.getByTestId("defaultThreadEnvMode").element().textContent).toBe("");
 });

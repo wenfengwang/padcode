@@ -122,7 +122,21 @@ vi.mock("./components/SettingsEnvironmentFilterHeader", () => ({
 }));
 vi.mock("./components/DatabaseStorageNotice", () => ({ DatabaseStorageNotice: () => null }));
 vi.mock("./components/SettingsSection", () => ({ SettingsSection: Children }));
-vi.mock("../../components/ui/ListChoiceRow", () => ({ ListChoiceRow: () => null }));
+vi.mock("../../components/ui/ListChoiceRow", () => ({
+  ListChoiceRow: ({
+    label,
+    disabled,
+    onPress,
+  }: {
+    label: string;
+    disabled?: boolean;
+    onPress: () => void;
+  }) => (
+    <button disabled={disabled} onClick={onPress}>
+      {label}
+    </button>
+  ),
+}));
 vi.mock("./components/SettingsSwitchRow", () => ({
   SettingsSwitchRow: ({
     label,
@@ -274,14 +288,17 @@ describe("SettingsServerControlsRouteScreen", () => {
     expect(mocks.alert).toHaveBeenCalledWith("Setting not saved", "An error occurred.");
   });
 
-  it("leaves an agent out of Worktrees and keeps it a target on Threads", () => {
+  const button = (label: string) =>
+    [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+      (element) => element.textContent === label,
+    )!;
+
+  it("keeps Worktrees rows inert with a notice when only an agent is selected", () => {
     mocks.targets = [environment("agent", "Agent")];
     mocks.agents = new Set([EnvironmentId.make("agent")]);
     act(() => root.render(<SettingsWorktreesRouteScreen />));
     expect(container.textContent).toContain("Agents don't use these settings.");
-
-    act(() => root.render(<SettingsThreadsRouteScreen />));
-    expect(container.textContent).not.toContain("Use the filter above");
+    expect(toggle("Start from remote").disabled).toBe(true);
   });
 
   it("saves source control rows to the T3 environments only", () => {
@@ -295,13 +312,40 @@ describe("SettingsServerControlsRouteScreen", () => {
     });
   });
 
-  it("offers no source control rows when only an agent is selected", () => {
+  it("keeps source control rows inert with a notice when only an agent is selected", () => {
     mocks.targets = [environment("agent", "Agent")];
     mocks.agents = new Set([EnvironmentId.make("agent")]);
     act(() => root.render(<SettingsEnvironmentSourceControlRouteScreen />));
-    expect(
-      [...container.querySelectorAll('[role="switch"]')].map((element) => element.textContent),
-    ).toEqual([]);
     expect(container.textContent).toContain("Agents don't use these settings.");
+    for (const label of [
+      "Remove agent credits when merging",
+      "Automatically pull",
+      "Clone into host folders",
+    ]) {
+      expect(toggle(label).disabled).toBe(true);
+    }
+  });
+
+  it("compares and saves Threads rows on the T3 environments only", () => {
+    const agent = environment("agent", "Agent");
+    agent.serverConfig.settings = { ...agent.serverConfig.settings, responseStreamingMode: "live" };
+    mocks.targets = [environment("local", "Local"), agent];
+    mocks.agents = new Set([EnvironmentId.make("agent")]);
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(container.textContent).not.toContain("Mixed");
+    act(() => button("As it arrives").click());
+    expect(mocks.updateSettings).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "local",
+      input: { patch: { responseStreamingMode: "live" } },
+    });
+  });
+
+  it("keeps Threads rows inert for an agent, but its auto-settle rules editable", () => {
+    mocks.targets = [environment("agent", "Agent")];
+    mocks.agents = new Set([EnvironmentId.make("agent")]);
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(container.textContent).toContain("Agents don't use these settings.");
+    expect(button("As it arrives").disabled).toBe(true);
+    expect(toggle("Auto-settle merged threads").disabled).toBe(false);
   });
 });

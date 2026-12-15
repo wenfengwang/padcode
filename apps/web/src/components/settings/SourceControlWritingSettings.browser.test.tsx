@@ -26,6 +26,12 @@ vi.mock(import("./useScopedSettings"), async (original) => ({
   useScopedSettingsMixed: (keys) =>
     !keys.includes("reviewGuidesEnabled") &&
     JSON.stringify(state.styles[0]) !== JSON.stringify(state.styles[1]),
+  useComparedSettingsTargets: (() => ({
+    targets: state.styles.map((style) => ({
+      settings: { ...DEFAULT_UNIFIED_SETTINGS, sourceControlWritingStyle: style },
+    })),
+    target: null,
+  })) as never,
   useUpdateScopedSettings: () => state.updateSettings,
 }));
 vi.mock(import("./SettingsScopeContext"), async (original) => ({

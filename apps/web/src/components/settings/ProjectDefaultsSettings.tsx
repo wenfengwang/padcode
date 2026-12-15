@@ -44,6 +44,7 @@ import {
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import {
   isUserLevelSetting,
+  useComparedSettingsTargets,
   useScopedSettings,
   useScopedSettingsMixed,
   useScopedSettingSource,
@@ -60,7 +61,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();
-  const { scope, target, targets, connectedEnvironments } = useSettingsScope();
+  const { scope, target, connectedEnvironments } = useSettingsScope();
   const settings = useScopedSettings();
   const clientSettings = useClientSettings();
   const updateSettings = useUpdateScopedSettings();
@@ -92,17 +93,18 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     selection?.model,
   );
   const activeEntry = entries.find((entry) => entry.instanceId === selection?.instanceId);
+  const modelTargets = useComparedSettingsTargets(["defaultModelSelection"]).targets;
   const mixedModel = defaultModelSelectionsAreMixed(
     clientSettings,
-    targets.map((candidate) => ({
+    modelTargets.map((candidate) => ({
       projectId: candidate.projectId,
       settings: candidate.settings,
       providers: providersByEnvironment.get(candidate.environmentId) ?? EMPTY_SERVER_PROVIDERS,
     })),
   );
   const automaticModel =
-    targets.length > 0 &&
-    targets.every((candidate) => candidate.settings.defaultModelSelection === null);
+    modelTargets.length > 0 &&
+    modelTargets.every((candidate) => candidate.settings.defaultModelSelection === null);
   const mixedFallback = useScopedSettingsMixed(["fallbackModelSelection"]);
   const fallbackSelection = settings.fallbackModelSelection ?? selection;
   const fallbackEntry = entries.find((entry) => entry.instanceId === fallbackSelection?.instanceId);
@@ -125,8 +127,9 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   const modelSource = useScopedSettingSource(["defaultModelSelection"]);
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
   const unavailable = connectedEnvironments.length === 0;
-  const effective = target
-    ? resolveProjectSettings(target.settings, null, null, null).settings
+  const workspaceTarget = useComparedSettingsTargets(["defaultThreadEnvMode"]).target;
+  const effective = workspaceTarget
+    ? resolveProjectSettings(workspaceTarget.settings, null, null, null).settings
     : null;
 
   const modelDisabledReason = useScopedModelDisabledReason(settings, entries);
@@ -567,7 +570,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
 
 export function WorktreeSubmodulesRow() {
   const searchableSetting = useSearchableSetting();
-  const { scope, target, connectedEnvironments } = useSettingsScope();
+  const { scope, connectedEnvironments } = useSettingsScope();
   const gt = useGT();
   const m = useMessages();
   const settings = useScopedSettings();
@@ -575,6 +578,7 @@ export function WorktreeSubmodulesRow() {
   const mixedSubmodules = useScopedSettingsMixed(["worktreeSubmodules"]);
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
   const unavailable = connectedEnvironments.length === 0;
+  const target = useComparedSettingsTargets(["worktreeSubmodules"]).target;
   const effective = target
     ? resolveProjectSettings(target.settings, null, null, null).settings
     : null;

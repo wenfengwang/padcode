@@ -1,7 +1,8 @@
 import { agentServerConfig } from "@t3tools/client-runtime/agents/capabilities";
 import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ServerConfig } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -15,6 +16,36 @@ const agentConfig = agentServerConfig({
   agent: { environmentId: agentId, machineLabel: "Agent" },
   providers: [],
   version: "0.2.0",
+});
+
+const laptopConfig = Schema.decodeSync(ServerConfig)({
+  environment: {
+    environmentId: laptopId,
+    label: "Laptop",
+    platform: { os: "linux", arch: "x64" },
+    serverVersion: "1.0.0",
+    orchestrationProtocolVersion: 2,
+    capabilities: {},
+  },
+  auth: {
+    policy: "loopback-browser",
+    bootstrapMethods: ["one-time-token"],
+    sessionMethods: ["browser-session-cookie"],
+    sessionCookieName: "t3_session",
+  },
+  cwd: "/workspace",
+  keybindingsConfigPath: "/workspace/keybindings.json",
+  keybindings: [],
+  issues: [],
+  providers: [],
+  availableEditors: [],
+  observability: {
+    logsDirectoryPath: "/workspace/logs",
+    localTracingEnabled: false,
+    otlpTracesEnabled: false,
+    otlpMetricsEnabled: false,
+  },
+  settings: {},
 });
 
 function presentation(
@@ -116,4 +147,19 @@ it("does not ask to connect before the agent list is ready", async () => {
 
   await expect.element(screen.getByText("Repositories")).toBeVisible();
   expect(screen.container.textContent).not.toMatch(CONNECT_PROMPT);
+});
+
+it("keeps a connected T3 environment's source control while the agent list is not ready", async () => {
+  environmentsReady = false;
+  environments = [presentation(laptopId, "Laptop", "connected", laptopConfig)];
+  await using screen = await render(
+    <SettingsScopeProvider search={{}} onChange={() => {}}>
+      <SourceControlSettingsPanel />
+    </SettingsScopeProvider>,
+    { router: "/settings/source-control" },
+  );
+
+  await expect
+    .element(screen.getByRole("button", { name: "Rescan server environment" }).first())
+    .toBeVisible();
 });
