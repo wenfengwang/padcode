@@ -1,28 +1,30 @@
-import type { Task, Thread } from "@paddockai/client";
+import type { Session, Thread, TurnHead } from "@paddockai/client";
 import {
-  type EnvironmentId,
+  EnvironmentId,
   MessageId,
   NodeId,
-  OrchestrationV2AppThread,
-  OrchestrationV2PlanArtifact,
-  OrchestrationV2ProjectedTurnItem,
-  OrchestrationV2Run,
-  OrchestrationV2Subagent,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2PlanArtifact,
+  type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2Run,
+  type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
-  OrchestrationV2ThreadShell,
+  type OrchestrationV2ThreadShell,
+  type OrchestrationV2TurnItem,
   PlanId,
   type RunId,
-  type ThreadId,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
+import { paddockThreadShell, type PaddockPullRequestStatus } from "../paddockSessions.ts";
 import {
   paddockTurnRun,
   type PaddockSubagentFacts,
   type PaddockTimelineNode,
+  type PaddockTimelineSnapshot,
 } from "../paddockTimeline.ts";
 import { arrayElementsEqual, parseThreadKey, threadKey } from "../state/entities.ts";
 import type { ThreadHistoryLoadEarlierResult } from "../state/threadHistoryController.ts";
@@ -33,82 +35,83 @@ import {
 } from "../state/threadState.ts";
 import type { AgentDirectory } from "./directory.ts";
 
-/**
- * What the open timeline of a Paddock thread (a session's main thread or one of its child threads)
- * knows, as its view reads it: the child threads its subagent rows name with their kind and models,
- * and the tasks of all the session's threads.
- */
-export interface PaddockThreadTimelineFacts {
-  readonly nodes: ReadonlyArray<PaddockTimelineNode>;
-  readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
-  readonly threads: ReadonlyMap<string, Thread>;
-  readonly subagents: ReadonlyMap<string, PaddockSubagentFacts>;
-  readonly tasks: ReadonlyArray<Task>;
-  readonly openTurnId: string | null;
-  readonly loading: boolean;
-  readonly hasMore: boolean;
-  readonly loadingMore: boolean;
-  readonly error: string | null;
-  readonly loadMore: () => Promise<void>;
+/** An open Paddock thread: one snapshot of its timeline and the shell built from it. */
+export interface PaddockThreadFacts extends PaddockTimelineSnapshot {
+  readonly shell: OrchestrationV2ThreadShell;
 }
 
-/** An open Paddock thread: its shell (the session's, or a child thread's) and its timeline. */
-export interface PaddockThreadFacts extends PaddockThreadTimelineFacts {
-  readonly shell: OrchestrationV2ThreadShell;
+/** What the shell of an open thread reads beside its session. */
+export interface PaddockThreadShellInputs {
+  readonly liveModel: string | null;
+  readonly pullRequestStatus: PaddockPullRequestStatus | null;
 }
 
 const NONE: ReadonlyArray<never> = Object.freeze([]);
 
-const sameRow = Schema.toEquivalence(OrchestrationV2ProjectedTurnItem);
-const sameRun = Schema.toEquivalence(OrchestrationV2Run);
-const samePlan = Schema.toEquivalence(OrchestrationV2PlanArtifact);
-const sameSubagent = Schema.toEquivalence(OrchestrationV2Subagent);
-const sameThread = Schema.toEquivalence(OrchestrationV2AppThread);
-const sameShell = Schema.toEquivalence(OrchestrationV2ThreadShell);
-
-function reuse<T>(
-  previous: ReadonlyArray<T> | undefined,
-  next: ReadonlyArray<T>,
-  same: (left: T, right: T) => boolean,
-): ReadonlyArray<T> {
-  if (next.length === 0) return NONE;
-  if (previous === undefined) return next;
-  let changed = previous.length !== next.length;
-  const kept = next.map((value, index) => {
-    const before = previous[index];
-    if (before !== undefined && (before === value || same(before, value))) return before;
-    changed = true;
-    return value;
-  });
-  return changed ? kept : previous;
+interface Derived<T> {
+  readonly value: T;
+  readonly deps: ReadonlyArray<unknown>;
 }
 
+function derived<K extends object, T>(
+  cache: WeakMap<K, Derived<T>>,
+  key: K,
+  deps: ReadonlyArray<unknown>,
+  build: () => T,
+): T {
+  const hit = cache.get(key);
+  if (hit !== undefined && arrayElementsEqual(hit.deps, deps)) return hit.value;
+  const value = build();
+  cache.set(key, { value, deps });
+  return value;
+}
+
+function kept<T>(previous: ReadonlyArray<T> | undefined, next: ReadonlyArray<T>) {
+  if (next.length === 0) return NONE;
+  return previous !== undefined && arrayElementsEqual(previous, next) ? previous : next;
+}
+
+const appThreads = new WeakMap<OrchestrationV2ThreadShell, OrchestrationV2AppThread>();
+const runsByTurn = new WeakMap<TurnHead, Derived<OrchestrationV2Run>>();
+const plansByItem = new WeakMap<OrchestrationV2TurnItem, Derived<OrchestrationV2PlanArtifact>>();
+const subagentsByItem = new WeakMap<OrchestrationV2TurnItem, Derived<OrchestrationV2Subagent>>();
+
 function appThread(shell: OrchestrationV2ThreadShell): OrchestrationV2AppThread {
-  return {
-    createdBy: shell.createdBy,
-    creationSource: shell.creationSource,
-    id: shell.id,
-    projectId: shell.projectId,
-    title: shell.title,
-    providerInstanceId: shell.providerInstanceId,
-    modelSelection: shell.modelSelection,
-    runtimeMode: shell.runtimeMode,
-    interactionMode: shell.interactionMode,
-    branch: shell.branch,
-    worktreePath: shell.worktreePath,
-    activeProviderThreadId: shell.activeProviderThreadId,
-    lineage: shell.lineage,
-    forkedFrom: shell.forkedFrom,
-    createdAt: shell.createdAt,
-    updatedAt: shell.updatedAt,
-    archivedAt: shell.archivedAt,
-    settledOverride: shell.settledOverride,
-    settledAt: shell.settledAt,
-    snoozedUntil: shell.snoozedUntil ?? null,
-    pinnedAt: shell.pinnedAt ?? null,
-    lastVisitedAt: shell.lastVisitedAt ?? null,
-    deletedAt: shell.deletedAt,
-  };
+  let thread = appThreads.get(shell);
+  if (thread === undefined) {
+    thread = {
+      createdBy: shell.createdBy,
+      creationSource: shell.creationSource,
+      id: shell.id,
+      projectId: shell.projectId,
+      title: shell.title,
+      providerInstanceId: shell.providerInstanceId,
+      modelSelection: shell.modelSelection,
+      runtimeMode: shell.runtimeMode,
+      interactionMode: shell.interactionMode,
+      branch: shell.branch,
+      worktreePath: shell.worktreePath,
+      activeProviderThreadId: shell.activeProviderThreadId,
+      lineage: shell.lineage,
+      forkedFrom: shell.forkedFrom,
+      createdAt: shell.createdAt,
+      updatedAt: shell.updatedAt,
+      archivedAt: shell.archivedAt,
+      settledOverride: shell.settledOverride,
+      settledAt: shell.settledAt,
+      snoozedUntil: shell.snoozedUntil ?? null,
+      pinnedAt: shell.pinnedAt ?? null,
+      lastVisitedAt: shell.lastVisitedAt ?? null,
+      deletedAt: shell.deletedAt,
+    };
+    appThreads.set(shell, thread);
+  }
+  return thread;
+}
+
+function oldestTurnId(nodes: ReadonlyArray<PaddockTimelineNode>): string | null {
+  const first = nodes.find((node) => node.kind === "turn");
+  return first?.kind === "turn" ? first.turn.id : null;
 }
 
 function runs(
@@ -121,27 +124,34 @@ function runs(
       userMessageIds.set(item.runId, item.messageId);
     }
   }
+  const { instanceId, model } = thread.modelSelection;
   return facts.nodes.flatMap((node): ReadonlyArray<OrchestrationV2Run> => {
     if (node.kind !== "turn") return NONE;
     const run = paddockTurnRun(node.turn, facts.openTurnId);
+    const userMessageId = userMessageIds.get(run.runId) ?? MessageId.make(`${run.runId}:user`);
     return [
-      {
-        id: run.runId,
-        threadId: thread.id,
-        ordinal: node.turn.index,
-        providerInstanceId: thread.providerInstanceId,
-        modelSelection: thread.modelSelection,
-        providerThreadId: null,
-        userMessageId: userMessageIds.get(run.runId) ?? MessageId.make(`${run.runId}:user`),
-        rootNodeId: null,
-        activeAttemptId: null,
-        status: run.status,
-        requestedAt: run.startedAt,
-        startedAt: run.startedAt,
-        completedAt: run.status === "running" ? null : run.completedAt,
-        checkpointId: null,
-        contextHandoffId: null,
-      },
+      derived(
+        runsByTurn,
+        node.turn,
+        [run.status, userMessageId, thread.id, thread.providerInstanceId, instanceId, model],
+        () => ({
+          id: run.runId,
+          threadId: thread.id,
+          ordinal: node.turn.index,
+          providerInstanceId: thread.providerInstanceId,
+          modelSelection: thread.modelSelection,
+          providerThreadId: null,
+          userMessageId,
+          rootNodeId: null,
+          activeAttemptId: null,
+          status: run.status,
+          requestedAt: run.startedAt,
+          startedAt: run.startedAt,
+          completedAt: run.status === "running" ? null : run.completedAt,
+          checkpointId: null,
+          contextHandoffId: null,
+        }),
+      ),
     ];
   });
 }
@@ -153,7 +163,7 @@ function plans(
   return rows.flatMap(({ item }): ReadonlyArray<OrchestrationV2PlanArtifact> =>
     item.type === "todo_list"
       ? [
-          {
+          derived(plansByItem, item, [thread.id], () => ({
             id: PlanId.make(item.planId),
             threadId: thread.id,
             runId: item.runId,
@@ -161,7 +171,7 @@ function plans(
             status: "active",
             kind: "todo_list",
             steps: item.steps,
-          },
+          })),
         ]
       : NONE,
   );
@@ -176,73 +186,72 @@ function subagents(
   return rows.flatMap(({ item }): ReadonlyArray<OrchestrationV2Subagent> => {
     if (item.type !== "subagent") return NONE;
     const child = threads.get(item.subagentId);
-    const facts = known.get(item.subagentId);
+    const requestedModel = known.get(item.subagentId)?.requestedModel ?? null;
     return [
-      {
-        id: item.subagentId,
-        threadId: thread.id,
-        runId: item.runId,
-        parentNodeId: NodeId.make(item.id),
-        origin: item.origin,
-        createdBy: thread.createdBy,
-        driver: item.driver,
-        providerInstanceId: item.providerInstanceId,
-        providerThreadId: null,
-        childThreadId: item.childThreadId,
-        nativeTaskRef: null,
-        prompt: item.prompt,
-        title: item.title,
-        ...(child?.agentType ? { agentType: child.agentType } : {}),
-        model: child?.model ?? null,
-        ...(facts?.requestedModel
-          ? {
-              modelSelection: {
-                instanceId: item.providerInstanceId,
-                model: facts.requestedModel,
-              },
-            }
-          : {}),
-        ...(child?.totalTokens != null ? { totalTokens: child.totalTokens } : {}),
-        status: item.status,
-        ...(item.progress ? { progress: item.progress } : {}),
-        result: item.result ?? null,
-        startedAt: item.startedAt,
-        completedAt: item.completedAt,
-        updatedAt: item.updatedAt,
-      },
+      derived(
+        subagentsByItem,
+        item,
+        [thread.id, thread.createdBy, child, requestedModel],
+        (): OrchestrationV2Subagent => ({
+          id: item.subagentId,
+          threadId: thread.id,
+          runId: item.runId,
+          parentNodeId: NodeId.make(item.id),
+          origin: item.origin,
+          createdBy: thread.createdBy,
+          driver: item.driver,
+          providerInstanceId: item.providerInstanceId,
+          providerThreadId: null,
+          childThreadId: item.childThreadId,
+          nativeTaskRef: null,
+          prompt: item.prompt,
+          title: item.title,
+          ...(child?.agentType ? { agentType: child.agentType } : {}),
+          model: child?.model ?? null,
+          ...(requestedModel
+            ? { modelSelection: { instanceId: item.providerInstanceId, model: requestedModel } }
+            : {}),
+          ...(child?.totalTokens != null ? { totalTokens: child.totalTokens } : {}),
+          status: item.status,
+          ...(item.progress ? { progress: item.progress } : {}),
+          result: item.result ?? null,
+          startedAt: item.startedAt,
+          completedAt: item.completedAt,
+          updatedAt: item.updatedAt,
+        }),
+      ),
     ];
   });
 }
 
 /**
  * An open Paddock thread as T3's thread projection: its session's shell and its timeline's rows,
- * turns as runs, todo lists and subagents. Each part equal to `previous`'s keeps its identity, and
- * an unchanged thread is `previous` itself.
+ * turns as runs, todo lists and subagents. Each part is derived once per source object, so a part
+ * whose sources did not change keeps its identity, and an unchanged thread is `previous` itself.
+ * For an agent thread the history cursor is the id of the oldest loaded turn.
  */
 export function paddockThreadState(
   facts: PaddockThreadFacts,
   previous: EnvironmentThreadState | null,
 ): EnvironmentThreadState {
   const before = previous === null ? null : Option.getOrNull(previous.data);
-  const next = appThread(facts.shell);
-  const thread = before !== null && sameThread(before.thread, next) ? before.thread : next;
-  const visibleTurnItems = reuse(before?.visibleTurnItems, facts.visibleTurnItems, sameRow);
+  const thread = appThread(facts.shell);
+  const visibleTurnItems = kept(before?.visibleTurnItems, facts.visibleTurnItems);
   const projection: OrchestrationV2ThreadProjection = {
     thread,
-    runs: reuse(before?.runs, runs(thread, facts), sameRun),
+    runs: kept(before?.runs, runs(thread, facts)),
     attempts: NONE,
     nodes: NONE,
-    subagents: reuse(
+    subagents: kept(
       before?.subagents,
       subagents(thread, visibleTurnItems, facts.threads, facts.subagents),
-      sameSubagent,
     ),
     providerSessions: NONE,
     providerThreads: NONE,
     providerTurns: NONE,
     runtimeRequests: NONE,
     messages: NONE,
-    plans: reuse(before?.plans, plans(thread, visibleTurnItems), samePlan),
+    plans: kept(before?.plans, plans(thread, visibleTurnItems)),
     turnItems:
       before !== null && visibleTurnItems === before.visibleTurnItems
         ? before.turnItems
@@ -264,12 +273,19 @@ export function paddockThreadState(
     DateTime.Equivalence(projection.updatedAt, before.updatedAt)
       ? before
       : projection;
+  const historyCursor = facts.hasMore ? oldestTurnId(facts.nodes) : null;
   const history =
     previous !== null &&
     previous.history.hasMoreHistory === facts.hasMore &&
-    previous.history.loading === facts.loadingMore
+    previous.history.loading === facts.loadingMore &&
+    previous.history.historyCursor === historyCursor
       ? previous.history
-      : { ...EMPTY_THREAD_HISTORY_META, hasMoreHistory: facts.hasMore, loading: facts.loadingMore };
+      : {
+          ...EMPTY_THREAD_HISTORY_META,
+          historyCursor,
+          hasMoreHistory: facts.hasMore,
+          loading: facts.loadingMore,
+        };
   const error =
     previous !== null && Option.getOrNull(previous.error) === facts.error
       ? previous.error
@@ -292,52 +308,22 @@ export function paddockThreadState(
   };
 }
 
-function sameElements<T>(
-  left: ReadonlyArray<T>,
-  right: ReadonlyArray<T>,
-  same: (left: T, right: T) => boolean,
-): boolean {
-  return (
-    left === right ||
-    (left.length === right.length &&
-      left.every((value, index) => value === right[index] || same(value, right[index]!)))
-  );
-}
-
-function sameFacts(left: PaddockThreadFacts, right: PaddockThreadFacts): boolean {
-  return (
-    left.loading === right.loading &&
-    left.hasMore === right.hasMore &&
-    left.loadingMore === right.loadingMore &&
-    left.error === right.error &&
-    left.openTurnId === right.openTurnId &&
-    left.loadMore === right.loadMore &&
-    left.threads === right.threads &&
-    left.nodes === right.nodes &&
-    arrayElementsEqual(left.tasks, right.tasks) &&
-    sameElements(left.visibleTurnItems, right.visibleTurnItems, sameRow) &&
-    left.subagents.size === right.subagents.size &&
-    [...left.subagents].every(
-      ([id, facts]) => right.subagents.get(id)?.requestedModel === facts.requestedModel,
-    ) &&
-    (left.shell === right.shell || sameShell(left.shell, right.shell))
-  );
-}
-
 interface OwnedFacts {
   readonly owner: object;
   readonly facts: PaddockThreadFacts;
+  readonly loadEarlier: () => Promise<ThreadHistoryLoadEarlierResult>;
 }
 
 const NO_OWNERS: ReadonlyArray<OwnedFacts> = Object.freeze([]);
+const NOOP: ThreadHistoryLoadEarlierResult = { _tag: "noop" };
 
-/** One open view of a Paddock thread: what it publishes stays until it publishes again or releases. */
+/**
+ * One open view of a Paddock thread, bound to the timeline sink of that view. What it publishes
+ * stays until it publishes again or releases; a page it loads resolves once a published snapshot
+ * holds it.
+ */
 export interface PaddockThreadFactsOwner {
-  readonly publish: (
-    environmentId: EnvironmentId,
-    shell: OrchestrationV2ThreadShell,
-    timeline: PaddockThreadTimelineFacts,
-  ) => void;
+  readonly publish: (snapshot: PaddockTimelineSnapshot, inputs: PaddockThreadShellInputs) => void;
   readonly release: () => void;
 }
 
@@ -365,7 +351,7 @@ export function createPaddockThreadFacts<E>(input: {
     return Atom.make((get): EnvironmentThreadState | null => {
       if (!get(input.directory.agentListAtom).entries.has(environmentId)) return null;
       const facts = get(factsFamily(key));
-      if (facts === null || facts.loading) return EMPTY_ENVIRONMENT_THREAD_STATE;
+      if (facts === null) return EMPTY_ENVIRONMENT_THREAD_STATE;
       return paddockThreadState(facts, Option.getOrNull(get.self<EnvironmentThreadState | null>()));
     }).pipe(Atom.withLabel(`${input.label}:state:${key}`));
   });
@@ -373,7 +359,29 @@ export function createPaddockThreadFacts<E>(input: {
   const owner = (registry: AtomRegistry.AtomRegistry): PaddockThreadFactsOwner => {
     const self = {};
     let held: { readonly key: string; readonly unmount: () => void } | null = null;
+    let published: {
+      readonly snapshot: PaddockTimelineSnapshot;
+      readonly inputs: PaddockThreadShellInputs;
+      readonly facts: PaddockThreadFacts;
+    } | null = null;
+    let page: {
+      readonly hasMore: boolean;
+      readonly error: string | null;
+      readonly oldest: string | null;
+      loading: boolean;
+      readonly resolve: (result: ThreadHistoryLoadEarlierResult) => void;
+      readonly done: Promise<ThreadHistoryLoadEarlierResult>;
+    } | null = null;
+
+    const settle = (result: ThreadHistoryLoadEarlierResult) => {
+      const waiting = page;
+      page = null;
+      waiting?.resolve(result);
+    };
+
     const release = () => {
+      settle(NOOP);
+      published = null;
       if (held === null) return;
       const atom = ownersFamily(held.key);
       registry.set(
@@ -383,57 +391,115 @@ export function createPaddockThreadFacts<E>(input: {
       held.unmount();
       held = null;
     };
-    const publish: PaddockThreadFactsOwner["publish"] = (environmentId, shell, timeline) => {
-      const key = threadKey({ environmentId, threadId: shell.id });
+
+    const loadEarlier = (): Promise<ThreadHistoryLoadEarlierResult> => {
+      if (page !== null) return page.done;
+      const facts = published?.facts;
+      if (facts === undefined || !facts.hasMore) return Promise.resolve(NOOP);
+      let resolve!: (result: ThreadHistoryLoadEarlierResult) => void;
+      const done = new Promise<ThreadHistoryLoadEarlierResult>((settled) => {
+        resolve = settled;
+      });
+      page = {
+        hasMore: facts.hasMore,
+        error: facts.error,
+        oldest: oldestTurnId(facts.nodes),
+        loading: facts.loadingMore,
+        resolve,
+        done,
+      };
+      void facts.loadMore();
+      return done;
+    };
+
+    const observe = (facts: PaddockThreadFacts) => {
+      if (page === null) return;
+      if (facts.loadingMore) {
+        page.loading = true;
+        return;
+      }
+      if (
+        page.loading ||
+        facts.hasMore !== page.hasMore ||
+        facts.error !== page.error ||
+        oldestTurnId(facts.nodes) !== page.oldest
+      ) {
+        settle(facts.error === null ? { _tag: "loaded" } : { _tag: "error", message: facts.error });
+      }
+    };
+
+    const shellOf = (
+      session: Session,
+      snapshot: PaddockTimelineSnapshot,
+      inputs: PaddockThreadShellInputs,
+    ) => {
+      const previous = published;
+      return previous !== null &&
+        previous.snapshot.session === session &&
+        previous.snapshot.locale === snapshot.locale &&
+        previous.inputs.liveModel === inputs.liveModel &&
+        previous.inputs.pullRequestStatus === inputs.pullRequestStatus
+        ? previous.facts.shell
+        : paddockThreadShell(
+            session,
+            undefined,
+            inputs.liveModel === null ? null : { model: inputs.liveModel },
+            snapshot.resolve,
+            inputs.pullRequestStatus,
+          );
+    };
+
+    const publish: PaddockThreadFactsOwner["publish"] = (snapshot, inputs) => {
+      const session = snapshot.session;
+      if (session === null || snapshot.loading || snapshot.threadId !== "main") {
+        release();
+        return;
+      }
+      if (
+        published !== null &&
+        published.snapshot === snapshot &&
+        published.inputs.liveModel === inputs.liveModel &&
+        published.inputs.pullRequestStatus === inputs.pullRequestStatus
+      ) {
+        return;
+      }
+      const key = threadKey({
+        environmentId: EnvironmentId.make(session.agentId),
+        threadId: ThreadId.make(session.id),
+      });
       if (held?.key !== key) {
         release();
         held = { key, unmount: registry.mount(ownersFamily(key)) };
       }
-      const facts: PaddockThreadFacts = {
-        shell,
-        nodes: timeline.nodes,
-        visibleTurnItems: timeline.visibleTurnItems,
-        threads: timeline.threads,
-        subagents: timeline.subagents,
-        tasks: timeline.tasks,
-        openTurnId: timeline.openTurnId,
-        loading: timeline.loading,
-        hasMore: timeline.hasMore,
-        loadingMore: timeline.loadingMore,
-        error: timeline.error,
-        loadMore: timeline.loadMore,
-      };
+      const facts: PaddockThreadFacts = { ...snapshot, shell: shellOf(session, snapshot, inputs) };
+      published = { snapshot, inputs, facts };
       const atom = ownersFamily(key);
       const owners = registry.get(atom);
-      const current = owners.find((entry) => entry.owner === self);
-      if (current !== undefined && sameFacts(current.facts, facts)) return;
-      const owned = { owner: self, facts };
+      const owned: OwnedFacts = { owner: self, facts, loadEarlier };
       registry.set(
         atom,
         owners.some((entry) => entry.owner === self)
           ? owners.map((entry) => (entry.owner === self ? owned : entry))
           : [...owners, owned],
       );
+      observe(facts);
     };
+
     return { publish, release };
   };
 
-  /** Pages the open agent thread one page further back; null for a thread that is not an agent's. */
+  /**
+   * Pages the open agent thread one page further back, resolving once its published state holds
+   * the page; null for a thread that is not an agent's.
+   */
   const loadEarlier = (
     registry: AtomRegistry.AtomRegistry,
     environmentId: EnvironmentId,
     threadId: ThreadId,
   ): Promise<ThreadHistoryLoadEarlierResult> | null => {
     if (!registry.get(input.directory.agentListAtom).entries.has(environmentId)) return null;
-    const facts = registry.get(factsFamily(threadKey({ environmentId, threadId })));
-    if (facts === null || !facts.hasMore) return Promise.resolve({ _tag: "noop" });
-    return facts.loadMore().then(
-      () => ({ _tag: "loaded" }),
-      (cause: unknown) => ({
-        _tag: "error",
-        message: cause instanceof Error ? cause.message : String(cause),
-      }),
-    );
+    const owned = registry.get(ownersFamily(threadKey({ environmentId, threadId }))).at(-1);
+    return owned === undefined ? Promise.resolve(NOOP) : owned.loadEarlier();
   };
 
   return {

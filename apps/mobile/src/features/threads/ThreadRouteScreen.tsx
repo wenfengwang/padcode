@@ -1,10 +1,14 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
-import { SessionScope, usePaddock, useSession, useThread, useTurn } from "@paddockai/react";
+import { SessionScope, useLive, usePaddock, useSession, useThread, useTurn } from "@paddockai/react";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { PADCODE_HARNESS } from "@t3tools/client-runtime/paddock-session-config";
-import { paddockThreadShell, stopPaddockSession } from "@t3tools/client-runtime/paddock-sessions";
+import {
+  paddockThreadShell,
+  type PaddockPullRequestStatus,
+  stopPaddockSession,
+} from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockPendingBackgroundWork,
   stopPaddockBackgroundWork,
@@ -37,12 +41,7 @@ import {
 } from "@react-navigation/native";
 import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import {
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
-  type OrchestrationV2ThreadShell,
-  type ProjectScript,
-} from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, EnvironmentId, type ProjectScript } from "@t3tools/contracts";
 import {
   projectScriptCwd,
   projectScriptRuntimeEnv,
@@ -778,8 +777,10 @@ function PaddockThreadRoute(
       ),
     );
   }
-  const sessionShell = paddockThreadShell(session, undefined, null, undefined, pullRequestStatus);
-  const shell = presentThreadShell(EnvironmentId.make(session.agentId), sessionShell);
+  const shell = presentThreadShell(
+    EnvironmentId.make(session.agentId),
+    paddockThreadShell(session, undefined, null, undefined, pullRequestStatus),
+  );
   const thread: EnvironmentThreadShell =
     listedThread?.id === session.id
       ? { ...shell, lastVisitedAt: listedThread.lastVisitedAt }
@@ -789,7 +790,7 @@ function PaddockThreadRoute(
       <ThreadRouteContent
         {...props}
         thread={thread}
-        shell={sessionShell}
+        pullRequestStatus={pullRequestStatus}
         connectionPhase={paddockConnectionPhase(connection)}
         environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? environmentLabel}
       />
@@ -800,7 +801,7 @@ function PaddockThreadRoute(
 function ThreadRouteContent(
   props: ThreadRouteScreenProps & {
     readonly thread: EnvironmentThreadShell;
-    readonly shell: OrchestrationV2ThreadShell;
+    readonly pullRequestStatus: PaddockPullRequestStatus | null;
     readonly connectionPhase: EnvironmentConnectionPhase;
     readonly environmentLabel: string;
   },
@@ -821,7 +822,11 @@ function ThreadRouteContent(
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const missingWorkspace = useMissingWorkspace(selectedThread);
   const timeline = usePaddockThreadTimeline();
-  usePublishPaddockThreadFacts(selectedThread.environmentId, props.shell, timeline);
+  const liveModel = useLive(selectedThread.id)?.facts.model ?? null;
+  usePublishPaddockThreadFacts(timeline, {
+    liveModel,
+    pullRequestStatus: props.pullRequestStatus,
+  });
   const serverConfig = useAgentSessionServerConfig({
     environmentId: selectedThread.environmentId,
     harness: session?.harness ?? PADCODE_HARNESS,

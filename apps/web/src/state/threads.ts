@@ -3,6 +3,7 @@ import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/th
 import { useAtomValue } from "@effect/atom-react";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   createEnvironmentThreadDetailAtoms,
   createEnvironmentThreadShellAtoms,
@@ -12,10 +13,16 @@ import {
   createOlderSettledThreadAtoms,
   createThreadEnvironmentAtoms,
   createThreadFamilyAtoms,
+  type ThreadHistoryLoadEarlierResult,
 } from "@t3tools/client-runtime/state/threads";
-import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  OrchestrationV2ThreadShell,
+  ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
@@ -42,6 +49,35 @@ export const paddockThreadFacts = createPaddockThreadFacts({
   directory: { agentListAtom },
   label: "web-paddock-thread-facts",
 });
+
+const HISTORY_LOAD_ERROR = "Could not load history.";
+
+/**
+ * Pages a thread's history further back: an agent's thread through the timeline of the view that
+ * has it open, any other thread through its T3 server.
+ */
+export function loadEarlierThreadHistory(
+  registry: AtomRegistry.AtomRegistry,
+  ref: ScopedThreadRef,
+  input: {
+    readonly throughEntryId?: string;
+    readonly detach?: boolean;
+    readonly gapSeamItemId?: string;
+  },
+  label?: string,
+): Promise<ThreadHistoryLoadEarlierResult> {
+  return (
+    paddockThreadFacts.loadEarlier(registry, ref.environmentId, ref.threadId) ??
+    runAtomCommand(
+      registry,
+      threadEnvironment.loadEarlierHistory,
+      { environmentId: ref.environmentId, input: { threadId: ref.threadId, ...input } },
+      { ...(label === undefined ? {} : { label }), reportFailure: false },
+    ).then((result) =>
+      result._tag === "Success" ? result.value : { _tag: "error", message: HISTORY_LOAD_ERROR },
+    )
+  );
+}
 
 const environmentThreads = createEnvironmentThreadStateAtoms(connectionAtomRuntime, {
   agentThreadStateAtom: paddockThreadFacts.stateAtom,

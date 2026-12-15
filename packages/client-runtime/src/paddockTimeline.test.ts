@@ -6,6 +6,7 @@ import type {
   LiveContext,
   Marker,
   QuestionItem,
+  Session,
   SessionSnapshot,
   Task,
   Thread,
@@ -18,6 +19,8 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import type { Entry } from "@paddockai/react";
+import { mFallback } from "gt-i18n";
 import {
   expandAssistantCitationsForProvider,
   serializeAssistantCitation,
@@ -39,11 +42,13 @@ import {
   paddockAttachmentMessageId,
   paddockAttachmentRefs,
   paddockTokenUsage,
+  paddockTimelineCache,
   paddockVisibleTurnItems,
   type PaddockTimelineCache,
   type PaddockTimelineEntry,
   type PaddockTimelineInput,
   type PaddockTimelineNode,
+  type PaddockTimelineView,
   paddockMessageMetadata,
   paddockMessageView,
   subagentReport,
@@ -515,18 +520,13 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
 
 describe("paddockVisibleTurnItems with a cache", () => {
   it("returns the same row objects for unchanged items and rebuilds changed ones", () => {
-    const cache: PaddockTimelineCache = new WeakMap();
+    const cache = paddockTimelineCache();
     const first = paddockVisibleTurnItems(inputOf(recordedClaudeSession), cache);
     const streamed = withTurn(recordedClaudeSession, (items) =>
       items.map((item) => (item.kind === "text" ? { ...item, text: `${item.text}!` } : item)),
     );
     const second = paddockVisibleTurnItems(inputOf(streamed), cache);
-    expect(
-      second
-        .slice(0, -1)
-        .filter((row, index) => row !== first[index])
-        .map((row) => row.item.type),
-    ).toEqual(["subagent", "command_execution"]);
+    expect(second.slice(0, -1).filter((row, index) => row !== first[index])).toEqual([]);
     expect(second.at(-1)).not.toBe(first.at(-1));
   });
 });
@@ -1678,6 +1678,20 @@ describe("Paddock facts on the timeline", () => {
   });
 
   it("publishes markers through the sink and lists every input's attachments", async () => {
+    const view = (entries: Entry[]): PaddockTimelineView => ({
+      session: null,
+      threadId: "main",
+      entries,
+      tasks: [],
+      openTurnId: null,
+      loading: false,
+      hasMore: false,
+      loadingMore: false,
+      error: null,
+      loadMore: async () => {},
+      resolve: mFallback,
+      locale: "en",
+    });
     const sink = new PaddockTimelineSink();
     const marker = {
       id: "evt_1",
@@ -1688,10 +1702,10 @@ describe("Paddock facts on the timeline", () => {
       kind: "daemon_upgraded",
       data: { from: "a", to: "b" },
     } as Marker;
-    sink.setOrder([{ kind: "marker", id: "evt_1" }]);
-    expect(sink.nodes()).toEqual([]);
+    sink.setView(view([{ kind: "marker", id: "evt_1" }]));
+    expect(sink.snapshot().nodes).toEqual([]);
     sink.setMarker("evt_1", marker);
-    expect(sink.nodes()).toEqual([{ kind: "marker", marker }]);
+    expect(sink.snapshot().nodes).toEqual([{ kind: "marker", marker }]);
     const nodes = inputOf(recordedClaudeSession).nodes;
     expect(paddockTimelineAttachmentRefs([...nodes, { kind: "marker", marker }])).toEqual([]);
   });
@@ -1790,7 +1804,7 @@ describe("paddockVisibleTurnItems edge cases", () => {
   });
 
   it("rebuilds a cached reply when its turn settles and its phase changes", () => {
-    const cache: PaddockTimelineCache = new WeakMap();
+    const cache = paddockTimelineCache();
     const reply = text("answer");
     const running = rows([turn("t1", [reply], { state: "running", endedAt: null })], {});
     const first = paddockVisibleTurnItems(
@@ -1835,5 +1849,213 @@ describe("paddockVisibleTurnItems edge cases", () => {
       { type: "notification", outcome: "failed", source: { kind: "background_task" } },
       { type: "assistant_message" },
     ]);
+  });
+
+  describe("with a cache", () => {
+    const build = (
+      cache: PaddockTimelineCache,
+      nodes: PaddockTimelineNode[],
+      extra: Partial<PaddockTimelineInput> = {},
+    ) =>
+      paddockVisibleTurnItems(
+        {
+          sessionId: recordedClaudeSession.id,
+          harness: recordedClaudeSession.harness,
+          nodes,
+          threads: new Map(),
+          tasks: new Map(),
+          ...extra,
+        },
+        cache,
+      );
+
+    it("rewrites a retry row as its retries settle and keeps it while they do not", () => {
+      const cache = paddockTimelineCache();
+      const [e1, e2, reply] = [error("e1", true), error("e2", true), text("answer")];
+      const head = { ...recordedTurn!, items: undefined, state: "running", endedAt: null };
+      const running = { ...head, id: "t1" } as unknown as TurnHead;
+      const node = (items: Item[], state: TurnHead = running): PaddockTimelineNode => ({
+        kind: "turn",
+        turn: state,
+        entries: items.map((item) => ({ kind: "item", item })),
+      });
+      const retrying = build(cache, [node([e1, e2])]);
+      expect(retrying[0]!.item).toMatchObject({ status: "running", retry: { attempt: 2 } });
+      expect(build(cache, [node([e1, e2])])[0]).toBe(retrying[0]);
+      const recovered = build(cache, [node([e1, e2, reply])]);
+      expect(recovered[0]).not.toBe(retrying[0]);
+      expect(recovered[0]!.item).toMatchObject({ status: "completed" });
+      expect(build(cache, [node([e1, e2, reply])])[0]).toBe(recovered[0]);
+      const stopped = { ...running, state: "stopped", endedAt: running.startedAt } as TurnHead;
+      expect(build(cache, [node([e1, e2], stopped)])[0]!.item).toMatchObject({
+        status: "interrupted",
+      });
+    });
+
+    it("rebuilds a harness turn's notice when a thread or task it names changes", () => {
+      const cache = paddockTimelineCache();
+      const thread = { ...recordedClaudeSession.threads[1]!, description: "Scan" } as Thread;
+      const task = recordedClaudeSession.tasks[0]!;
+      const woke = turn("t1", [text("woke")], {
+        origin: "harness",
+        triggers: [
+          { kind: "thread", id: thread.id, outcome: "completed" },
+          { kind: "task", id: task.id, outcome: "completed" },
+        ],
+      });
+      const threads = new Map([[thread.id, thread]]);
+      const tasks = new Map([[task.id, task]]);
+      const [notice] = build(cache, [woke], { threads, tasks });
+      expect(notice!.item).toMatchObject({ type: "notification" });
+      expect(build(cache, [woke], { threads, tasks })[0]).toBe(notice);
+      const renamed = new Map([[thread.id, { ...thread, description: "Search" } as Thread]]);
+      expect(build(cache, [woke], { threads: renamed, tasks })[0]).not.toBe(notice);
+      const ended = new Map([[task.id, { ...task, exitCode: 1 } as Task]]);
+      expect(build(cache, [woke], { threads: renamed, tasks: ended })[0]).not.toBe(
+        build(cache, [woke], { threads: renamed, tasks })[0],
+      );
+    });
+
+    it("drops a thread row once a tool call names its thread, though it was cached", () => {
+      const cache = paddockTimelineCache();
+      const thread = { ...recordedClaudeSession.threads[1]!, id: "child" } as Thread;
+      const threadRef = {
+        ...ref,
+        id: "r_1",
+        kind: "thread",
+        spawnedThreadId: "child",
+      } as unknown as Item;
+      const spawn = {
+        ...ref,
+        id: "c_1",
+        kind: "tool_call",
+        tool: "subagent",
+        rawName: "Task",
+        state: "running",
+        input: {},
+        progress: null,
+        result: null,
+        spawnedThreadId: "child",
+      } as unknown as Item;
+      const threads = new Map([[thread.id, thread]]);
+      const alone = build(cache, [{ kind: "item", item: threadRef }], { threads });
+      expect(alone.map((row) => row.item.id)).toEqual(["r_1"]);
+      const spawned = build(
+        cache,
+        [
+          { kind: "item", item: spawn },
+          { kind: "item", item: threadRef },
+        ],
+        { threads },
+      );
+      expect(spawned.map((row) => row.item.id)).toEqual(["c_1"]);
+    });
+
+    it("keeps a turn's start and end notices apart and each of them while the turn is unchanged", () => {
+      const cache = paddockTimelineCache();
+      const stopped = turn("t1", [text("a")], {
+        origin: "system",
+        state: "stopped",
+        stoppedBy: { kind: "user", id: "user_1", name: "Wen" },
+      });
+      const first = build(cache, [stopped]);
+      expect(first.map((row) => row.item.type)).toEqual([
+        "system_notice",
+        "assistant_message",
+        "system_notice",
+      ]);
+      const again = build(cache, [stopped]);
+      expect(again).toHaveLength(3);
+      again.forEach((row, index) => expect(row).toBe(first[index]));
+      expect(first[0]!.item.id).not.toBe(first[2]!.item.id);
+    });
+
+    it("starts over for another session", () => {
+      const cache = paddockTimelineCache();
+      const nodes = [turn("t1", [text("a")], { origin: "system" })];
+      const [notice] = build(cache, nodes);
+      expect(build(cache, nodes)[0]).toBe(notice);
+      expect(build(cache, nodes, { sessionId: "ses_other" })[0]).not.toBe(notice);
+    });
+  });
+});
+
+describe("PaddockTimelineSink", () => {
+  const [recordedTurn] = recordedClaudeSession.turns;
+  const { items, ...head } = recordedTurn!;
+  const session = recordedClaudeSession as unknown as Session;
+  const turnEntry = { kind: "turn", id: head.id } as Entry;
+  const itemEntries = [...items]
+    .sort((a, b) => a.position.localeCompare(b.position))
+    .map((item) => ({ kind: "item", id: item.id }) as Entry);
+  const loadMore = async () => {};
+  const entries = [turnEntry];
+  const view = (edit: Partial<PaddockTimelineView> = {}): PaddockTimelineView => ({
+    session,
+    threadId: "main",
+    entries,
+    tasks: recordedClaudeSession.tasks,
+    openTurnId: null,
+    loading: false,
+    hasMore: false,
+    loadingMore: false,
+    error: null,
+    loadMore,
+    resolve: mFallback,
+    locale: "en",
+    ...edit,
+  });
+  const report = (sink: PaddockTimelineSink) => {
+    for (const item of items) sink.setItem(item.id, item);
+    sink.setTurn(head.id, head, itemEntries);
+  };
+
+  it("shows a view's flags with the rows its sources reported, never before them", () => {
+    const sink = new PaddockTimelineSink();
+    expect(sink.snapshot()).toMatchObject({ session: null, loading: true, visibleTurnItems: [] });
+    report(sink);
+    expect(sink.snapshot().loading).toBe(true);
+    sink.setView(view({ hasMore: true }));
+    const snapshot = sink.snapshot();
+    expect(snapshot).toMatchObject({ session, loading: false, hasMore: true });
+    expect(snapshot.visibleTurnItems.length).toBeGreaterThan(0);
+    expect(snapshot.nodes).toHaveLength(1);
+  });
+
+  it("builds no new snapshot for a view of the same values", () => {
+    const sink = new PaddockTimelineSink();
+    report(sink);
+    sink.setView(view());
+    const snapshot = sink.snapshot();
+    sink.setView(view());
+    expect(sink.snapshot()).toBe(snapshot);
+    sink.setView(view({ loadingMore: true }));
+    expect(sink.snapshot()).not.toBe(snapshot);
+    expect(sink.snapshot().visibleTurnItems).toEqual(snapshot.visibleTurnItems);
+    sink.setView(view({ loadingMore: true }));
+    expect(
+      sink.snapshot().visibleTurnItems.every((row, i) => row === snapshot.visibleTurnItems[i]),
+    ).toBe(true);
+  });
+
+  it("keeps its rows for new messages of the same language, and rebuilds them for another", () => {
+    const sink = new PaddockTimelineSink();
+    report(sink);
+    sink.setView(view());
+    const snapshot = sink.snapshot();
+    sink.setView(view({ resolve: (message) => mFallback(message) }));
+    expect(sink.snapshot()).toBe(snapshot);
+    sink.setView(view({ locale: "fr" }));
+    expect(sink.snapshot().visibleTurnItems[0]).not.toBe(snapshot.visibleTurnItems[0]);
+  });
+
+  it("tells its listeners of a batch once", async () => {
+    const sink = new PaddockTimelineSink();
+    let heard = 0;
+    sink.subscribe(() => (heard += 1));
+    report(sink);
+    sink.setView(view());
+    await Promise.resolve();
+    expect(heard).toBe(1);
   });
 });

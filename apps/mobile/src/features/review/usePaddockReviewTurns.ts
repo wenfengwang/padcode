@@ -26,7 +26,7 @@ export function usePaddockReviewTurns(childThreadId: string | undefined): {
   const resolve = useMessages();
   const { session, connection, error, reconnect } = useSession();
   const timeline = usePaddockThreadTimeline(childThreadId);
-  const changes = usePaddockTurnChanges(timeline, childThreadId);
+  const changes = usePaddockTurnChanges(timeline);
   const deleted = paddockSessionDeleted({
     connection,
     session,

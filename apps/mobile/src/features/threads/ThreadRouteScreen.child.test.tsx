@@ -49,6 +49,7 @@ vi.mock("@paddockai/react", () => ({
       return { stop: harness.stop };
     },
   }),
+  useLive: () => null,
   useThread: () => ({
     thread: harness.thread,
     canStop: true,

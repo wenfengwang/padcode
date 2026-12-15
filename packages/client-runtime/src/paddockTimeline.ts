@@ -11,6 +11,7 @@ import type {
   QuestionAnswer,
   QuestionItem,
   ReasoningItem,
+  Session,
   Task,
   TextItem,
   Thread,
@@ -52,7 +53,7 @@ import {
   backgroundWorkNotification,
   type BackgroundWorkReport,
 } from "@t3tools/provider-core/server/notification";
-import { AGENT_WORKSPACE_PATH } from "./agentFiles.ts";
+import { AGENT_WORKSPACE_PATH, agentFolderPath } from "./agentFiles.ts";
 import { PADDOCK_DRIVER } from "./providerClients.ts";
 import { paddockChildThreadId } from "./paddockChildThreadRef.ts";
 import { paddockFileSearchResults, paddockWebSearchResults } from "./paddockSearchResults.ts";
@@ -1311,20 +1312,83 @@ function markerItem(marker: Marker, ctx: Context, cwd: string): OrchestrationV2T
       };
 }
 
-/**
- * Rows already built, by the Paddock item or marker they came from: the React SDK keeps an
- * unchanged item's object, so a timeline update rebuilds only the rows whose items changed and
- * the renderers see the same row objects for the rest.
- */
-export type PaddockTimelineCache = WeakMap<Item | Marker, OrchestrationV2ProjectedTurnItem>;
+interface CachedRow {
+  readonly row: OrchestrationV2ProjectedTurnItem | null;
+  readonly deps: ReadonlyArray<unknown>;
+}
 
-function cacheable(source: Item | Marker): boolean {
+/**
+ * Rows already built, by the Paddock object they came from and everything else they read: the
+ * React SDK keeps an unchanged item's, turn's, thread's and task's object, so a timeline update
+ * rebuilds only the rows whose sources changed and the renderers see the same row objects for
+ * the rest. A change of session, harness or folder starts it over.
+ */
+export interface PaddockTimelineCache {
+  scope: ReadonlyArray<unknown> | null;
+  rows: WeakMap<Item | Marker, CachedRow>;
+  starts: WeakMap<TurnHead, CachedRow>;
+  ends: WeakMap<TurnHead, CachedRow>;
+  retries: WeakMap<ErrorItem, CachedRow>;
+}
+
+export function paddockTimelineCache(): PaddockTimelineCache {
+  return {
+    scope: null,
+    rows: new WeakMap(),
+    starts: new WeakMap(),
+    ends: new WeakMap(),
+    retries: new WeakMap(),
+  };
+}
+
+function sameDeps(left: ReadonlyArray<unknown>, right: ReadonlyArray<unknown>): boolean {
   return (
-    source.kind !== "task" &&
-    source.kind !== "thread" &&
-    !(source.kind === "error" && (source as ErrorItem).retrying) &&
-    !(source.kind === "tool_call" && (source as ToolCallItem).tool === "subagent")
+    left.length === right.length && left.every((value, index) => Object.is(value, right[index]))
   );
+}
+
+function cachedRow<K extends object>(
+  cache: WeakMap<K, CachedRow> | undefined,
+  key: K,
+  deps: ReadonlyArray<unknown>,
+  build: () => OrchestrationV2ProjectedTurnItem | null,
+): OrchestrationV2ProjectedTurnItem | null {
+  const hit = cache?.get(key);
+  if (hit !== undefined && sameDeps(hit.deps, deps)) return hit.row;
+  const row = build();
+  cache?.set(key, { row, deps });
+  return row;
+}
+
+const NO_DEPS: ReadonlyArray<unknown> = Object.freeze([]);
+
+function sourceDeps(
+  entry: PaddockTimelineEntry,
+  ctx: Context,
+  spawnedByToolCall: ReadonlySet<string>,
+): ReadonlyArray<unknown> {
+  if (entry.kind === "marker") return NO_DEPS;
+  const item = entry.item;
+  switch (item.kind) {
+    case "task":
+      return [ctx.tasks.get(item.taskId)];
+    case "thread":
+      return [spawnedByToolCall.has(item.spawnedThreadId), ctx.threads.get(item.spawnedThreadId)];
+    case "tool_call":
+      return item.tool === "subagent" && item.spawnedThreadId
+        ? [ctx.threads.get(item.spawnedThreadId)]
+        : NO_DEPS;
+    default:
+      return NO_DEPS;
+  }
+}
+
+function turnStartDeps(turn: TurnHead, ctx: Context): ReadonlyArray<unknown> {
+  return turn.origin === "harness"
+    ? (turn.triggers ?? []).map((trigger) =>
+        trigger.kind === "thread" ? ctx.threads.get(trigger.id) : ctx.tasks.get(trigger.id),
+      )
+    : NO_DEPS;
 }
 
 const NO_PHASES: ReadonlyMap<string, AssistantPhase> = new Map();
@@ -1340,6 +1404,12 @@ export function paddockVisibleTurnItems(
 ): OrchestrationV2ProjectedTurnItem[] {
   const sessionId = ThreadId.make(input.sessionId);
   const cwd = input.cwd ?? AGENT_WORKSPACE_PATH;
+  if (cache !== undefined) {
+    const scope = [input.sessionId, input.harness, cwd];
+    if (cache.scope === null || !sameDeps(cache.scope, scope)) {
+      Object.assign(cache, paddockTimelineCache(), { scope });
+    }
+  }
   const spawnedByToolCall: ReadonlySet<string> = new Set(spawnCalls(input.nodes).keys());
   const out: OrchestrationV2ProjectedTurnItem[] = [];
   let retries: {
@@ -1347,6 +1417,8 @@ export function paddockVisibleTurnItems(
     readonly first: ErrorItem;
     latest: ErrorItem;
     count: number;
+    outcome: RetryOutcome;
+    at: DateTime.Utc | null;
     readonly ctx: Context;
   } | null = null;
   const provider = ProviderInstanceId.make(input.harness);
@@ -1370,17 +1442,32 @@ export function paddockVisibleTurnItems(
     sourceItemId: item.id,
     item,
   });
+  const placeRetries = (group: NonNullable<typeof retries>) => {
+    const { index, first, latest, count, outcome, at, ctx } = group;
+    out[index] = cachedRow(
+      cache?.retries,
+      first,
+      [index, ctx.runId, latest, count, outcome, at === null ? null : DateTime.toEpochMillis(at)],
+      () => row(retryRunItem(first, latest, count, outcome, at, ctx), index),
+    )!;
+  };
   const settleRetries = (outcome: RetryOutcome, at: DateTime.Utc | null, error?: ErrorItem) => {
     if (retries === null) return;
-    const { index, first, latest, count, ctx } = retries;
-    out[index] = row(retryRunItem(first, error ?? latest, count, outcome, at, ctx), index);
-    if (outcome !== "retrying") retries = null;
+    if (error !== undefined) retries.latest = error;
+    retries.outcome = outcome;
+    retries.at = at;
+    if (outcome === "retrying") return;
+    placeRetries(retries);
+    retries = null;
+  };
+  const placeOpenRetries = () => {
+    if (retries !== null) placeRetries(retries);
   };
   const stopRetries = (runId: RunId, at: DateTime.Utc) => {
     if (retries?.ctx.runId === runId) settleRetries("stopped", at);
   };
-  const place = (item: OrchestrationV2TurnItem | null) => {
-    if (item !== null) out.push(row(item, out.length));
+  const place = (projected: OrchestrationV2ProjectedTurnItem | null) => {
+    if (projected !== null) out.push(projected);
   };
   const push = (
     entry: PaddockTimelineEntry,
@@ -1401,21 +1488,20 @@ export function paddockVisibleTurnItems(
       return;
     }
     const ctx = context(runId, phases);
-    const cached = cache?.get(source);
-    const item =
-      cached !== undefined &&
-      cached.position === out.length &&
-      cached.item.runId === runId &&
-      (cached.item.type !== "assistant_message" || cached.item.phase === phases.get(source.id))
-        ? cached
-        : null;
-    const built =
-      item !== null
-        ? item.item
-        : entry.kind === "marker"
-          ? markerItem(entry.marker, ctx, cwd)
-          : itemOf(entry.item, ctx, spawnedByToolCall);
-    if (built === null) return;
+    const position = out.length;
+    const projected = cachedRow(
+      cache?.rows,
+      source,
+      [position, runId, phases.get(source.id), ...sourceDeps(entry, ctx, spawnedByToolCall)],
+      () => {
+        const built =
+          entry.kind === "marker"
+            ? markerItem(entry.marker, ctx, cwd)
+            : itemOf(entry.item, ctx, spawnedByToolCall);
+        return built === null ? null : row(built, position);
+      },
+    );
+    if (projected === null) return;
     if (open !== null && entry.kind === "item" && entry.item.kind !== "input") {
       settleRetries("recovered", stampTime(entry.item.at));
     }
@@ -1426,14 +1512,16 @@ export function paddockVisibleTurnItems(
     ) {
       settleRetries("stopped", stampTime(entry.item.at));
       const error = entry.item as ErrorItem;
-      retries = { index: out.length, first: error, latest: error, count: 1, ctx };
+      retries = {
+        index: out.length,
+        first: error,
+        latest: error,
+        count: 1,
+        outcome: "retrying",
+        at: null,
+        ctx,
+      };
     }
-    if (item !== null) {
-      out.push(item);
-      return;
-    }
-    const projected = row(built, out.length);
-    if (cache !== undefined && cacheable(source)) cache.set(source, projected);
     out.push(projected);
   };
   for (const node of input.nodes) {
@@ -1444,7 +1532,13 @@ export function paddockVisibleTurnItems(
     const { turn } = node;
     const runId = RunId.make(turn.id);
     const phases = paddockTextPhases(turn, node.entries);
-    place(turnStartItem(turn, context(runId, phases)));
+    const startCtx = context(runId, phases);
+    place(
+      cachedRow(cache?.starts, turn, [out.length, ...turnStartDeps(turn, startCtx)], () => {
+        const start = turnStartItem(turn, startCtx);
+        return start === null ? null : row(start, startCtx.ordinal);
+      }),
+    );
     for (const entry of node.entries) push(entry, runId, phases);
     const turnError = turn.error;
     if (
@@ -1462,8 +1556,15 @@ export function paddockVisibleTurnItems(
           entry.item.kind === "error" &&
           !(entry.item as ErrorItem).retrying,
       );
-    place(turnEndItem(turn, errored, context(runId, phases)));
+    const endCtx = context(runId, phases);
+    place(
+      cachedRow(cache?.ends, turn, [out.length, errored], () => {
+        const end = turnEndItem(turn, errored, endCtx);
+        return end === null ? null : row(end, endCtx.ordinal);
+      }),
+    );
   }
+  placeOpenRetries();
   return out;
 }
 
@@ -1609,18 +1710,75 @@ export const BACKGROUND_TASK_KIND = {
 } as const satisfies Record<Task["kind"], OrchestrationV2PendingBackgroundTask["kind"]>;
 
 /**
- * The timeline the SDK hooks publish piece by piece (entry order, turns, items, threads), read as
- * one list of nodes for the flat renderers; listeners hear about a batch of changes once.
+ * What the scope's SDK hooks read of its session and one of its threads in one render: the
+ * thread's entry order with its paging, the session's tasks and the thread's open turn.
+ */
+export interface PaddockTimelineView {
+  readonly session: Session | null;
+  /** "main", or the harness's id of the child thread the scope shows. */
+  readonly threadId: string;
+  readonly entries: readonly Entry[];
+  readonly tasks: ReadonlyArray<Task>;
+  readonly openTurnId: string | null;
+  readonly loading: boolean;
+  readonly hasMore: boolean;
+  readonly loadingMore: boolean;
+  readonly error: string | null;
+  readonly loadMore: () => Promise<void>;
+  /** The messages of `locale`; a new language rebuilds every row. */
+  readonly resolve: M;
+  readonly locale: string;
+}
+
+/**
+ * One reading of an open thread's timeline: its rows and everything they were built from, all of
+ * one render of the SDK hooks, so no part of it is newer than another.
+ */
+export interface PaddockTimelineSnapshot {
+  readonly session: Session | null;
+  readonly threadId: string;
+  readonly nodes: ReadonlyArray<PaddockTimelineNode>;
+  readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
+  readonly threads: ReadonlyMap<string, Thread>;
+  readonly subagents: ReadonlyMap<string, PaddockSubagentFacts>;
+  readonly tasks: ReadonlyArray<Task>;
+  readonly openTurnId: string | null;
+  readonly loading: boolean;
+  readonly hasMore: boolean;
+  readonly loadingMore: boolean;
+  readonly error: string | null;
+  readonly loadMore: () => Promise<void>;
+  readonly resolve: M;
+  readonly locale: string;
+}
+
+const NO_ROWS: ReadonlyArray<OrchestrationV2ProjectedTurnItem> = Object.freeze([]);
+const NO_TASKS: ReadonlyArray<Task> = Object.freeze([]);
+const NO_SUBAGENT_FACTS: ReadonlyMap<string, PaddockSubagentFacts> = new Map();
+const noPage = async () => {};
+
+function sameView(left: PaddockTimelineView, right: PaddockTimelineView): boolean {
+  return (Object.keys(right) as Array<keyof PaddockTimelineView>).every(
+    (key) => key === "resolve" || Object.is(left[key], right[key]),
+  );
+}
+
+/**
+ * The open thread's timeline, the one source its views and its thread projection read: sources
+ * report turns, items, markers and threads, then the view comes from the component rendering them.
+ * A snapshot is built once per batch of changes; `itemText` alone reads an item as it streams.
  */
 export class PaddockTimelineSink {
   #listeners = new Set<() => void>();
-  #order: readonly Entry[] = [];
+  #view: PaddockTimelineView | null = null;
   #turns = new Map<string, { turn: TurnHead | undefined; entries: readonly Entry[] }>();
   #items = new Map<string, Item>();
   #markers = new Map<string, Marker>();
   #threads = new Map<string, Thread>();
+  #cache = paddockTimelineCache();
   #nodes: ReadonlyArray<PaddockTimelineNode> | null = null;
   #threadMap: ReadonlyMap<string, Thread> | null = null;
+  #snapshot: PaddockTimelineSnapshot | null = null;
   #scheduled = false;
 
   readonly subscribe = (listener: () => void) => {
@@ -1630,9 +1788,9 @@ export class PaddockTimelineSink {
     };
   };
 
-  readonly nodes = (): ReadonlyArray<PaddockTimelineNode> => {
-    this.#nodes ??= this.#build();
-    return this.#nodes;
+  readonly snapshot = (): PaddockTimelineSnapshot => {
+    this.#snapshot ??= this.#build();
+    return this.#snapshot;
   };
 
   itemText(id: string): string | null {
@@ -1640,43 +1798,42 @@ export class PaddockTimelineSink {
     return item?.kind === "text" || item?.kind === "reasoning" ? item.text : null;
   }
 
-  readonly threads = (): ReadonlyMap<string, Thread> => {
-    this.#threadMap ??= new Map(this.#threads);
-    return this.#threadMap;
-  };
-
-  setOrder(order: readonly Entry[]) {
-    this.#order = order;
+  setView(view: PaddockTimelineView) {
+    if (this.#view !== null && sameView(this.#view, view)) return;
+    if (this.#view?.entries !== view.entries) this.#nodes = null;
+    if (this.#view !== null && this.#view.locale !== view.locale)
+      this.#cache = paddockTimelineCache();
+    this.#view = view;
     this.#changed();
   }
 
   setTurn(id: string, turn: TurnHead | undefined, entries: readonly Entry[]) {
     this.#turns.set(id, { turn, entries });
-    this.#changed();
+    this.#sourceChanged();
   }
 
   setItem(id: string, item: Item | undefined) {
     if (item === undefined) this.#items.delete(id);
     else this.#items.set(id, item);
-    this.#changed();
+    this.#sourceChanged();
   }
 
   setMarker(id: string, marker: Marker | undefined) {
     if (marker === undefined) this.#markers.delete(id);
     else this.#markers.set(id, marker);
-    this.#changed();
+    this.#sourceChanged();
   }
 
   setThread(id: string, thread: Thread | undefined) {
     if (thread === undefined) this.#threads.delete(id);
     else this.#threads.set(id, thread);
     this.#threadMap = null;
-    this.#changed();
+    this.#sourceChanged();
   }
 
   dropTurn(id: string) {
     this.#turns.delete(id);
-    this.#changed();
+    this.#sourceChanged();
   }
 
   #entry(entry: Entry): PaddockTimelineEntry | null {
@@ -1691,9 +1848,9 @@ export class PaddockTimelineSink {
     return null;
   }
 
-  #build(): ReadonlyArray<PaddockTimelineNode> {
+  #buildNodes(): ReadonlyArray<PaddockTimelineNode> {
     const nodes: PaddockTimelineNode[] = [];
-    for (const entry of this.#order) {
+    for (const entry of this.#view?.entries ?? []) {
       if (entry.kind !== "turn") {
         const node = this.#entry(entry);
         if (node !== null) nodes.push(node);
@@ -1713,8 +1870,60 @@ export class PaddockTimelineSink {
     return nodes;
   }
 
-  #changed() {
+  #build(): PaddockTimelineSnapshot {
+    this.#nodes ??= this.#buildNodes();
+    this.#threadMap ??= new Map(this.#threads);
+    const nodes = this.#nodes;
+    const threads = this.#threadMap;
+    const view = this.#view;
+    const session = view?.session ?? null;
+    const shared = {
+      threadId: view?.threadId ?? "main",
+      nodes,
+      threads,
+      tasks: view?.tasks ?? NO_TASKS,
+      openTurnId: view?.openTurnId ?? null,
+      hasMore: view?.hasMore ?? false,
+      loadingMore: view?.loadingMore ?? false,
+      error: view?.error ?? null,
+      loadMore: view?.loadMore ?? noPage,
+      resolve: view?.resolve ?? mFallback,
+      locale: view?.locale ?? "",
+    };
+    if (view === null || session === null) {
+      return {
+        ...shared,
+        session: null,
+        visibleTurnItems: NO_ROWS,
+        subagents: NO_SUBAGENT_FACTS,
+        loading: true,
+      };
+    }
+    const input: PaddockTimelineInput = {
+      sessionId: session.id,
+      nodes,
+      threads,
+      tasks: new Map(view.tasks.map((task) => [task.id, task])),
+      cwd: agentFolderPath(session.cwd),
+      harness: session.harness,
+      resolve: view.resolve,
+    };
+    return {
+      ...shared,
+      session,
+      visibleTurnItems: paddockVisibleTurnItems(input, this.#cache),
+      subagents: paddockSubagentFacts(input),
+      loading: view.loading,
+    };
+  }
+
+  #sourceChanged() {
     this.#nodes = null;
+    this.#changed();
+  }
+
+  #changed() {
+    this.#snapshot = null;
     if (this.#scheduled) return;
     this.#scheduled = true;
     queueMicrotask(() => {

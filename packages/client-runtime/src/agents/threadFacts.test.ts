@@ -1,22 +1,19 @@
-import type { SessionSnapshot, Task, Thread, TurnHead } from "@paddockai/client";
+import type { Item, Session, SessionSnapshot, Task, Thread, TurnHead } from "@paddockai/client";
+import type { Entry } from "@paddockai/react";
 import {
   EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
   type ScopedThreadRef,
-  type ThreadId,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { mFallback } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 
 import { paddockThreadShell } from "../paddockSessions.ts";
 import recorded from "../paddockTimeline.test-fixture.json" with { type: "json" };
-import {
-  paddockSubagentFacts,
-  type PaddockTimelineCache,
-  type PaddockTimelineNode,
-  paddockVisibleTurnItems,
-} from "../paddockTimeline.ts";
+import { PaddockTimelineSink, type PaddockTimelineView } from "../paddockTimeline.ts";
 import type { EnvironmentListState } from "../state/connections.ts";
 import { threadKey } from "../state/entities.ts";
 import { createEnvironmentThreadDetailAtoms } from "../state/threadDetail.ts";
@@ -24,58 +21,78 @@ import { EMPTY_ENVIRONMENT_THREAD_STATE } from "../state/threadState.ts";
 import {
   createPaddockThreadFacts,
   type PaddockThreadFacts,
-  type PaddockThreadTimelineFacts,
   paddockThreadState,
 } from "./threadFacts.ts";
 
 /** A claude-code session recorded from a local Paddock: a todo list, tools, a subagent, a background task. */
-const session = recorded as unknown as SessionSnapshot;
-const [recordedTurn] = session.turns;
+const recordedSession = recorded as unknown as SessionSnapshot;
+const session = recordedSession as unknown as Session;
+const [recordedTurn] = recordedSession.turns;
+const { items: recordedItems, ...recordedHead } = recordedTurn!;
 const AGENT = EnvironmentId.make(session.agentId);
+const THREAD = ThreadId.make(session.id);
+const ref: ScopedThreadRef = { environmentId: AGENT, threadId: THREAD };
 const shell = paddockThreadShell(session);
-const ref: ScopedThreadRef = { environmentId: AGENT, threadId: shell.id };
-
+const noShell = { liveModel: null, pullRequestStatus: null } as const;
 const noMore = async () => {};
 
-function recordedTimeline(cache: PaddockTimelineCache): PaddockThreadTimelineFacts {
-  const nodes: PaddockTimelineNode[] = session.turns.map(({ items, ...turn }) => ({
-    kind: "turn",
-    turn,
-    entries: [...items]
+/** The recorded turn repeated `count` times, as the SDK hooks publish it to the sink. */
+function recordedTimeline(count: number) {
+  const sink = new PaddockTimelineSink();
+  const turns = Array.from({ length: count }, (_, index) => {
+    const id = `${recordedHead.id}_${index}`;
+    const items = [...recordedItems]
       .sort((a, b) => a.position.localeCompare(b.position))
-      .map((item) => ({ kind: "item", item })),
-  }));
-  const input = {
-    sessionId: session.id,
-    harness: session.harness,
-    nodes,
-    threads: new Map(session.threads.map((thread) => [thread.id, thread])),
-    tasks: new Map(session.tasks.map((task) => [task.id, task])),
-  };
-  return {
-    nodes,
-    visibleTurnItems: paddockVisibleTurnItems(input, cache),
-    threads: input.threads,
-    subagents: paddockSubagentFacts(input),
-    tasks: session.tasks,
+      .map((item) => ({ ...item, id: `${item.id}_${index}`, turnId: id }) as Item);
+    return { head: { ...recordedHead, id, index: index + 1 } as TurnHead, items };
+  });
+  for (const thread of recordedSession.threads) sink.setThread(thread.id, thread);
+  for (const { head, items } of turns) {
+    for (const item of items) sink.setItem(item.id, item);
+    sink.setTurn(
+      head.id,
+      head,
+      items.map((item): Entry => ({ kind: "item", id: item.id })),
+    );
+  }
+  const entries = turns.map(({ head }): Entry => ({ kind: "turn", id: head.id }));
+  let loadMore: () => Promise<void> = noMore;
+  const view = (edit: Partial<PaddockTimelineView> = {}): PaddockTimelineView => ({
+    session,
+    threadId: "main",
+    entries,
+    tasks: recordedSession.tasks,
     openTurnId: null,
     loading: false,
     hasMore: false,
     loadingMore: false,
     error: null,
-    loadMore: noMore,
+    loadMore,
+    resolve: mFallback,
+    locale: "en",
+    ...edit,
+  });
+  sink.setView(view());
+  return {
+    sink,
+    turns,
+    setView: (edit: Partial<PaddockTimelineView> = {}) => sink.setView(view(edit)),
+    onLoadMore: (load: () => Promise<void>) => {
+      loadMore = load;
+      sink.setView(view());
+    },
   };
 }
 
 function turn(id: string, index: number, state: "completed" | "stopped" | "running"): TurnHead {
   return {
-    ...recordedTurn!,
+    ...recordedHead,
     id,
     index,
     state,
     reason: null,
-    endedAt: state === "running" ? null : recordedTurn!.endedAt,
-  };
+    endedAt: state === "running" ? null : recordedHead.endedAt,
+  } as TurnHead;
 }
 
 function row(fields: Record<string, unknown>): OrchestrationV2ProjectedTurnItem {
@@ -102,9 +119,11 @@ function row(fields: Record<string, unknown>): OrchestrationV2ProjectedTurnItem 
   } as unknown as OrchestrationV2ProjectedTurnItem;
 }
 
-const child = { ...session.threads[1]!, model: "haiku", agentType: "Explore" } as Thread;
+const child = { ...recordedSession.threads[1]!, model: "haiku", agentType: "Explore" } as Thread;
 
 const paged: PaddockThreadFacts = {
+  session,
+  threadId: "main",
   shell,
   nodes: [
     { kind: "turn", turn: turn("trn_7", 7, "completed"), entries: [] },
@@ -149,18 +168,18 @@ const paged: PaddockThreadFacts = {
   loadingMore: false,
   error: null,
   loadMore: noMore,
+  resolve: mFallback,
+  locale: "en",
 };
-
-function agents(...ids: ReadonlyArray<EnvironmentId>) {
-  return Atom.make<EnvironmentListState>({
-    isReady: true,
-    entries: new Map(ids.map((id) => [id, { enabled: true }])),
-  });
-}
 
 function harness() {
   const facts = createPaddockThreadFacts({
-    directory: { agentListAtom: agents(AGENT) },
+    directory: {
+      agentListAtom: Atom.make<EnvironmentListState>({
+        isReady: true,
+        entries: new Map([[AGENT, { enabled: true }]]),
+      }),
+    },
     label: "test",
   });
   const routed = Atom.family((key: string) => {
@@ -174,7 +193,15 @@ function harness() {
   const details = createEnvironmentThreadDetailAtoms((environmentId, threadId) =>
     routed(`${environmentId}|${threadId}`),
   );
-  return { facts, details, registry: AtomRegistry.make() };
+  const registry = AtomRegistry.make();
+  const state = facts.stateAtom(AGENT, THREAD);
+  return {
+    facts,
+    details,
+    registry,
+    state,
+    projection: () => Option.getOrThrow(registry.get(state)!.data),
+  };
 }
 
 describe("paddockThreadState", () => {
@@ -182,7 +209,7 @@ describe("paddockThreadState", () => {
     const state = paddockThreadState(paged, null);
     const projection = Option.getOrThrow(state.data);
     expect(state.status).toBe("live");
-    expect(state.history.hasMoreHistory).toBe(true);
+    expect(state.history).toMatchObject({ hasMoreHistory: true, historyCursor: "trn_7" });
     expect(projection.thread.title).toBe(shell.title);
     expect(projection.visibleTurnItems).toHaveLength(6);
     expect(
@@ -226,25 +253,9 @@ describe("paddockThreadState", () => {
     expect(Option.getOrThrow(state.data).subagents[0]?.modelSelection).toBeUndefined();
   });
 
-  it("keeps an unchanged thread's state through rebuilt rows of the recorded session", () => {
-    const cache: PaddockTimelineCache = new WeakMap();
-    const first = paddockThreadState({ shell, ...recordedTimeline(cache) }, null);
-    const again = recordedTimeline(cache);
-    const rebuilt = again.visibleTurnItems.filter(
-      (next, index) => next !== Option.getOrThrow(first.data).visibleTurnItems[index],
-    );
-    expect(rebuilt.map(({ item }) => item.type)).toEqual(
-      expect.arrayContaining(["subagent", "command_execution"]),
-    );
-    expect(paddockThreadState({ shell, ...again }, first)).toBe(first);
-
-    const changed = paddockThreadState({ shell, ...again, hasMore: true }, first);
-    expect(changed).not.toBe(first);
-    expect(changed.data).toBe(first.data);
-  });
-
-  it("keeps each unchanged part when one row changes", () => {
+  it("keeps an unchanged thread's state, and every part one changed row does not touch", () => {
     const first = paddockThreadState(paged, null);
+    expect(paddockThreadState({ ...paged }, first)).toBe(first);
     const before = Option.getOrThrow(first.data);
     const [, , , u8, u9, queued] = paged.visibleTurnItems;
     const next = Option.getOrThrow(
@@ -270,110 +281,212 @@ describe("paddockThreadState", () => {
 });
 
 describe("createPaddockThreadFacts", () => {
-  it("answers an agent's thread only while a view has it open and loaded", () => {
+  it("answers an agent's thread only while a view has its main thread open and loaded", () => {
     const h = harness();
-    const state = h.facts.stateAtom(AGENT, shell.id);
-    expect(h.registry.get(h.facts.stateAtom(EnvironmentId.make("t3"), shell.id))).toBeNull();
-    expect(h.registry.get(state)).toBe(EMPTY_ENVIRONMENT_THREAD_STATE);
+    const timeline = recordedTimeline(1);
+    expect(h.registry.get(h.facts.stateAtom(EnvironmentId.make("t3"), THREAD))).toBeNull();
+    expect(h.registry.get(h.state)).toBe(EMPTY_ENVIRONMENT_THREAD_STATE);
     const view = h.facts.owner(h.registry);
-    view.publish(AGENT, shell, { ...paged, loading: true });
-    expect(h.registry.get(state)).toBe(EMPTY_ENVIRONMENT_THREAD_STATE);
-    view.publish(AGENT, shell, paged);
-    expect(Option.getOrThrow(h.registry.get(state)!.data).runs).toHaveLength(3);
+    timeline.setView({ loading: true });
+    view.publish(timeline.sink.snapshot(), noShell);
+    expect(h.registry.get(h.state)).toBe(EMPTY_ENVIRONMENT_THREAD_STATE);
+    timeline.setView();
+    view.publish(timeline.sink.snapshot(), noShell);
+    expect(h.projection().runs).toHaveLength(1);
+    timeline.setView({ threadId: "a1593bb7e12ef3d3a" });
+    view.publish(timeline.sink.snapshot(), noShell);
+    expect(h.registry.get(h.state)).toBe(EMPTY_ENVIRONMENT_THREAD_STATE);
+    timeline.setView({ session: null });
+    view.publish(timeline.sink.snapshot(), noShell);
+    expect(h.registry.get(h.state)).toBe(EMPTY_ENVIRONMENT_THREAD_STATE);
+    timeline.setView();
+    view.publish(timeline.sink.snapshot(), noShell);
     view.release();
-    expect(h.registry.get(state)).toBe(EMPTY_ENVIRONMENT_THREAD_STATE);
+    expect(h.registry.get(h.state)).toBe(EMPTY_ENVIRONMENT_THREAD_STATE);
   });
 
   it("keeps a thread open in two views until both leave, reading the one opened last", () => {
     const h = harness();
-    const state = h.facts.stateAtom(AGENT, shell.id);
-    const unmount = h.registry.mount(state);
-    const lower = h.facts.owner(h.registry);
-    const upper = h.facts.owner(h.registry);
-    lower.publish(AGENT, shell, paged);
-    upper.publish(AGENT, shell, { ...paged, hasMore: false });
-    expect(h.registry.get(state)!.history.hasMoreHistory).toBe(false);
-    lower.publish(AGENT, shell, { ...paged, error: "lower" });
-    expect(Option.getOrNull(h.registry.get(state)!.error)).toBeNull();
-    upper.release();
-    expect(Option.getOrNull(h.registry.get(state)!.error)).toBe("lower");
-    lower.release();
-    expect(h.registry.get(state)).toBe(EMPTY_ENVIRONMENT_THREAD_STATE);
+    const unmount = h.registry.mount(h.state);
+    const [lower, upper] = [recordedTimeline(1), recordedTimeline(1)];
+    const [lowerView, upperView] = [h.facts.owner(h.registry), h.facts.owner(h.registry)];
+    lowerView.publish(lower.sink.snapshot(), noShell);
+    upper.setView({ hasMore: true });
+    upperView.publish(upper.sink.snapshot(), noShell);
+    expect(h.registry.get(h.state)!.history.hasMoreHistory).toBe(true);
+    lower.setView({ error: "lower" });
+    lowerView.publish(lower.sink.snapshot(), noShell);
+    expect(Option.getOrNull(h.registry.get(h.state)!.error)).toBeNull();
+    upperView.release();
+    expect(Option.getOrNull(h.registry.get(h.state)!.error)).toBe("lower");
+    lowerView.release();
+    expect(h.registry.get(h.state)).toBe(EMPTY_ENVIRONMENT_THREAD_STATE);
     unmount();
   });
 
-  it("publishes a view's facts only when they change", () => {
+  it("builds the shell once per session, live model and pull request, with the title trimmed", () => {
     const h = harness();
+    const timeline = recordedTimeline(1);
+    const view = h.facts.owner(h.registry);
     const factsAtom = h.facts.factsAtom(threadKey(ref));
-    const view = h.facts.owner(h.registry);
-    const timeline = recordedTimeline(new WeakMap());
-    view.publish(AGENT, shell, timeline);
+    view.publish(timeline.sink.snapshot(), { liveModel: "opus", pullRequestStatus: null });
     const first = h.registry.get(factsAtom);
-    view.publish(AGENT, paddockThreadShell(session), {
-      ...timeline,
-      visibleTurnItems: timeline.visibleTurnItems.map((row) => ({ ...row, item: { ...row.item } })),
-      subagents: new Map(timeline.subagents),
-      tasks: [...timeline.tasks],
-    });
+    view.publish(timeline.sink.snapshot(), { liveModel: "opus", pullRequestStatus: null });
     expect(h.registry.get(factsAtom)).toBe(first);
-    const [subagent] = timeline.subagents.keys();
-    view.publish(AGENT, shell, {
-      ...timeline,
-      subagents: new Map([
-        [subagent!, { agentType: "Explore", model: "haiku", requestedModel: "sonnet" }],
-      ]),
+    expect(first?.shell.modelSelection.model).toBe("opus");
+    const thread = h.projection().thread;
+    timeline.setView({
+      session: { ...session, metadata: { ...session.metadata, title: "  Renamed  " } },
     });
-    expect(h.registry.get(factsAtom)?.subagents.get(subagent!)?.requestedModel).toBe("sonnet");
-    const ended = { ...timeline.tasks[0]!, state: "completed" } as Task;
-    view.publish(AGENT, shell, { ...timeline, tasks: [ended] });
-    expect(h.registry.get(factsAtom)?.tasks).toEqual([ended]);
-    view.release();
-    expect(h.registry.get(factsAtom)).toBeNull();
-  });
-
-  it("does not notify structure readers when a view publishes the same timeline again", () => {
-    const h = harness();
-    const cache: PaddockTimelineCache = new WeakMap();
-    const view = h.facts.owner(h.registry);
-    const heard = { quiet: 0, visible: 0, subagents: 0, history: 0 };
-    const unsubscribe = [
-      h.registry.subscribe(h.details.quietThreadAtom(ref), () => (heard.quiet += 1)),
-      h.registry.subscribe(h.details.quietVisibleTurnItemsAtom(ref), () => (heard.visible += 1)),
-      h.registry.subscribe(h.details.turnSubagentsAtom(ref), () => (heard.subagents += 1)),
-      h.registry.subscribe(h.details.historyAtom(ref), () => (heard.history += 1)),
-    ];
-    view.publish(AGENT, shell, recordedTimeline(cache));
-    expect(h.registry.get(h.details.turnSubagentsAtom(ref))?.subagents).toHaveLength(1);
-    const first = { ...heard };
-    view.publish(AGENT, shell, recordedTimeline(cache));
-    view.publish(AGENT, paddockThreadShell(session), recordedTimeline(cache));
-    expect(heard).toEqual(first);
-    unsubscribe.forEach((stop) => stop());
+    view.publish(timeline.sink.snapshot(), { liveModel: "opus", pullRequestStatus: null });
+    expect(h.projection().thread).not.toBe(thread);
+    expect(h.projection().thread.title).toBe("Renamed");
     view.release();
   });
 
-  it("pages an open agent thread through its timeline", async () => {
+  it("moves a run to running and back with the thread's open turn, and leaves the others", () => {
     const h = harness();
-    let loaded = 0;
+    const timeline = recordedTimeline(3);
     const view = h.facts.owner(h.registry);
-    expect(h.facts.loadEarlier(h.registry, EnvironmentId.make("t3"), shell.id)).toBeNull();
-    await expect(h.facts.loadEarlier(h.registry, AGENT, shell.id)).resolves.toEqual({
-      _tag: "noop",
-    });
-    view.publish(AGENT, shell, {
-      ...paged,
-      loadMore: async () => {
-        loaded += 1;
-      },
-    });
-    await expect(h.facts.loadEarlier(h.registry, AGENT, shell.id)).resolves.toEqual({
-      _tag: "loaded",
-    });
-    expect(loaded).toBe(1);
-    view.publish(AGENT, shell, { ...paged, hasMore: false });
-    await expect(h.facts.loadEarlier(h.registry, AGENT, shell.id)).resolves.toEqual({
-      _tag: "noop",
-    });
+    view.publish(timeline.sink.snapshot(), noShell);
+    const [first, second, third] = h.projection().runs;
+    expect(third?.status).toBe("completed");
+    timeline.setView({ openTurnId: timeline.turns[2]!.head.id });
+    view.publish(timeline.sink.snapshot(), noShell);
+    const open = h.projection().runs;
+    expect(open[2]).toMatchObject({ status: "running", completedAt: null });
+    expect(open[0]).toBe(first);
+    expect(open[1]).toBe(second);
+    timeline.setView();
+    view.publish(timeline.sink.snapshot(), noShell);
+    expect(h.projection().runs[2]?.status).toBe("completed");
     view.release();
+  });
+
+  describe("at 300 turns", () => {
+    const setup = () => {
+      const h = harness();
+      const timeline = recordedTimeline(300);
+      const view = h.facts.owner(h.registry);
+      view.publish(timeline.sink.snapshot(), { liveModel: "m", pullRequestStatus: null });
+      return { h, timeline, view };
+    };
+
+    it("keeps every other row, the runs, plans, subagents and thread through a text delta", () => {
+      const { h, timeline, view } = setup();
+      const heard = { quiet: 0, visible: 0, subagents: 0, history: 0 };
+      const unsubscribe = [
+        h.registry.subscribe(h.details.quietThreadAtom(ref), () => (heard.quiet += 1)),
+        h.registry.subscribe(h.details.quietVisibleTurnItemsAtom(ref), () => (heard.visible += 1)),
+        h.registry.subscribe(h.details.turnSubagentsAtom(ref), () => (heard.subagents += 1)),
+        h.registry.subscribe(h.details.historyAtom(ref), () => (heard.history += 1)),
+      ];
+      const before = h.projection();
+      expect(before.runs).toHaveLength(300);
+      const reply = timeline.turns[299]!.items.findLast((item) => item.kind === "text")!;
+      timeline.sink.setItem(reply.id, {
+        ...reply,
+        text: `${(reply as { text: string }).text}!`,
+      } as Item);
+      view.publish(timeline.sink.snapshot(), { liveModel: "m", pullRequestStatus: null });
+      const after = h.projection();
+      expect(after).not.toBe(before);
+      const changed = after.visibleTurnItems.filter(
+        (row, index) => row !== before.visibleTurnItems[index],
+      );
+      expect(changed.map(({ item }) => item.id)).toEqual([reply.id]);
+      expect(after.runs).toBe(before.runs);
+      expect(after.plans).toBe(before.plans);
+      expect(after.subagents).toBe(before.subagents);
+      expect(after.thread).toBe(before.thread);
+      expect(heard).toEqual({ quiet: 0, visible: 0, subagents: 0, history: 0 });
+      unsubscribe.forEach((stop) => stop());
+      view.release();
+    });
+
+    it("publishes nothing for a live update that keeps the live model", () => {
+      const { h, timeline, view } = setup();
+      const factsAtom = h.facts.factsAtom(threadKey(ref));
+      const facts = h.registry.get(factsAtom);
+      const state = h.registry.get(h.state);
+      view.publish(timeline.sink.snapshot(), { liveModel: "m", pullRequestStatus: null });
+      expect(h.registry.get(factsAtom)).toBe(facts);
+      expect(h.registry.get(h.state)).toBe(state);
+      view.release();
+    });
+  });
+
+  describe("loadEarlier", () => {
+    const paging = () => {
+      const h = harness();
+      const timeline = recordedTimeline(2);
+      const view = h.facts.owner(h.registry);
+      let pages = 0;
+      timeline.onLoadMore(async () => {
+        pages += 1;
+      });
+      timeline.setView({ hasMore: true });
+      view.publish(timeline.sink.snapshot(), noShell);
+      return {
+        h,
+        timeline,
+        view,
+        pages: () => pages,
+        load: () => h.facts.loadEarlier(h.registry, AGENT, THREAD) ?? Promise.reject(),
+        publish: (edit: Partial<PaddockTimelineView>) => {
+          timeline.setView(edit);
+          view.publish(timeline.sink.snapshot(), noShell);
+        },
+      };
+    };
+
+    it("resolves once a published state holds the page", async () => {
+      const p = paging();
+      expect(p.h.facts.loadEarlier(p.h.registry, EnvironmentId.make("t3"), THREAD)).toBeNull();
+      const result = p.load();
+      expect(p.pages()).toBe(1);
+      let settled = false;
+      void result.then(() => (settled = true));
+      p.publish({ hasMore: true, loadingMore: true });
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      p.publish({ hasMore: false });
+      expect(p.h.registry.get(p.h.state)!.history).toMatchObject({
+        hasMoreHistory: false,
+        loading: false,
+      });
+      await expect(result).resolves.toEqual({ _tag: "loaded" });
+      expect(await p.load()).toEqual({ _tag: "noop" });
+      p.view.release();
+    });
+
+    it("resolves when the page changes the thread though no loading state was published", async () => {
+      const p = paging();
+      const result = p.load();
+      p.publish({ hasMore: false });
+      await expect(result).resolves.toEqual({ _tag: "loaded" });
+      p.view.release();
+    });
+
+    it("reports a failed page", async () => {
+      const p = paging();
+      const result = p.load();
+      p.publish({ hasMore: true, loadingMore: true });
+      p.publish({ hasMore: true, error: "offline" });
+      await expect(result).resolves.toEqual({ _tag: "error", message: "offline" });
+      p.view.release();
+    });
+
+    it("gives up a page when its view leaves or its thread is not the one published", async () => {
+      const p = paging();
+      const released = p.load();
+      p.view.release();
+      await expect(released).resolves.toEqual({ _tag: "noop" });
+      const q = paging();
+      const moved = q.load();
+      q.publish({ hasMore: true, session: { ...session, id: "ses_other" } });
+      await expect(moved).resolves.toEqual({ _tag: "noop" });
+      q.view.release();
+    });
   });
 });

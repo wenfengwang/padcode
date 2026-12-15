@@ -1,4 +1,5 @@
 import { paddockThreadState } from "@t3tools/client-runtime/agents/thread-facts";
+import { PaddockTimelineSink } from "@t3tools/client-runtime/paddock-timeline";
 import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
 import {
   EnvironmentId,
@@ -94,20 +95,7 @@ describe("threadStreamHaptics", () => {
     }) as unknown as OrchestrationV2ProjectedTurnItem;
   const agentThread = (items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>) => {
     const state = paddockThreadState(
-      {
-        shell,
-        nodes: [],
-        visibleTurnItems: items,
-        threads: new Map(),
-        subagents: new Map(),
-        tasks: [],
-        openTurnId: null,
-        loading: false,
-        hasMore: false,
-        loadingMore: false,
-        error: null,
-        loadMore: async () => {},
-      },
+      { ...new PaddockTimelineSink().snapshot(), loading: false, visibleTurnItems: items, shell },
       null,
     );
     return { environmentId, projection: Option.getOrThrow(state.data) } satisfies EnvironmentThread;

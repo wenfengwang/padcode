@@ -30,27 +30,31 @@ function scriptedHistory(snapshots: ReadonlyArray<CitedThreadSnapshot | null>) {
   };
 }
 
-const notLoaded = { message: null, hasMoreHistory: true } satisfies CitedThreadSnapshot;
+const notLoaded = (loaded: number) =>
+  ({ message: null, hasMoreHistory: true, loaded }) satisfies CitedThreadSnapshot;
 
 describe("loadCitedHistory", () => {
   it("finds a cited response that is already loaded without paging", async () => {
-    const history = scriptedHistory([{ message: "assistant", hasMoreHistory: true }]);
+    const history = scriptedHistory([{ message: "assistant", hasMoreHistory: true, loaded: 3 }]);
     await expect(history.run()).resolves.toEqual({ _tag: "found" });
     expect(history.loads).toBe(0);
   });
 
   it("pages history toward a response outside the loaded window", async () => {
     const history = scriptedHistory([
-      notLoaded,
-      notLoaded,
-      { message: "assistant", hasMoreHistory: true },
+      notLoaded(3),
+      notLoaded(6),
+      { message: "assistant", hasMoreHistory: true, loaded: 9 },
     ]);
     await expect(history.run()).resolves.toEqual({ _tag: "found" });
     expect(history.loads).toBe(2);
   });
 
   it("reports an unavailable response once the thread has no more history", async () => {
-    const history = scriptedHistory([notLoaded, { message: null, hasMoreHistory: false }]);
+    const history = scriptedHistory([
+      notLoaded(3),
+      { message: null, hasMoreHistory: false, loaded: 6 },
+    ]);
     await expect(history.run()).resolves.toMatchObject({
       _tag: "failed",
       title: "The cited response is unavailable",
@@ -58,7 +62,7 @@ describe("loadCitedHistory", () => {
   });
 
   it("rejects a citation that names a user message", async () => {
-    const history = scriptedHistory([{ message: "other", hasMoreHistory: false }]);
+    const history = scriptedHistory([{ message: "other", hasMoreHistory: false, loaded: 3 }]);
     await expect(history.run()).resolves.toMatchObject({
       _tag: "failed",
       title: "The citation does not refer to an assistant response",
@@ -66,7 +70,7 @@ describe("loadCitedHistory", () => {
   });
 
   it("stops on a failed page", async () => {
-    const history = scriptedHistory([notLoaded]);
+    const history = scriptedHistory([notLoaded(3)]);
     await expect(history.run(["error"])).resolves.toMatchObject({
       _tag: "failed",
       title: "Could not load the cited response",
@@ -75,7 +79,7 @@ describe("loadCitedHistory", () => {
   });
 
   it("reports an unavailable response when the store has nothing older to page", async () => {
-    const history = scriptedHistory([notLoaded]);
+    const history = scriptedHistory([notLoaded(3)]);
     await expect(history.run(["noop"])).resolves.toMatchObject({
       _tag: "failed",
       title: "The cited response is unavailable",
@@ -83,17 +87,24 @@ describe("loadCitedHistory", () => {
     expect(history.loads).toBe(1);
   });
 
-  it("gives up after a bounded number of pages that never reach the response", async () => {
-    const history = scriptedHistory([notLoaded]);
-    await expect(history.run()).resolves.toMatchObject({
+  it("pages as long as each page brings rows, and gives up on one that brings none", async () => {
+    const pages = Array.from({ length: 30 }, (_, index) => notLoaded(index * 3));
+    const far = scriptedHistory([
+      ...pages,
+      { message: "assistant", hasMoreHistory: true, loaded: 90 },
+    ]);
+    await expect(far.run()).resolves.toEqual({ _tag: "found" });
+    expect(far.loads).toBe(30);
+    const stuck = scriptedHistory([notLoaded(3), notLoaded(6), notLoaded(6)]);
+    await expect(stuck.run()).resolves.toMatchObject({
       _tag: "failed",
       title: "Could not load the cited response",
     });
-    expect(history.loads).toBe(20);
+    expect(stuck.loads).toBe(2);
   });
 
   it("ends quietly when the citation is left mid-load", async () => {
-    const history = scriptedHistory([notLoaded]);
+    const history = scriptedHistory([notLoaded(3)]);
     const outcome = history.run();
     history.controller.abort();
     await expect(outcome).resolves.toEqual({ _tag: "aborted" });

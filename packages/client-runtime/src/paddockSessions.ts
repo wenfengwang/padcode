@@ -506,7 +506,7 @@ export function paddockThreadShell(
     creationSource: "web",
     id,
     projectId,
-    title: metadataText(session, "title") || UNTITLED_THREAD_TITLE,
+    title: metadataText(session, "title")?.trim() ?? UNTITLED_THREAD_TITLE,
     providerInstanceId: instanceId,
     modelSelection: sessionModelSelection(session, live?.model ?? null),
     runtimeMode: paddockRuntimeMode(session.config.permissionMode),
