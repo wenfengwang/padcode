@@ -11,8 +11,8 @@ import * as DateTime from "effect/DateTime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vite-plus/test";
 
-import { buildReviewParsedDiff } from "./reviewModel";
-import { useReviewSections } from "./useReviewSections";
+import { applyReviewDiffMetadata, buildReviewParsedDiff } from "./reviewModel";
+import { type PaddockReviewTurns, useReviewSections } from "./useReviewSections";
 
 const checkpointDiff = vi.hoisted(() => ({
   targets: [] as Array<{ readonly environmentId: string | null; readonly threadId: string | null }>,
@@ -41,7 +41,7 @@ vi.mock("../../state/review", async () => {
 vi.mock("../../state/vcs", () => ({ vcsEnvironment: { status: () => null } }));
 vi.mock("../../state/use-thread-detail", () => ({ useSelectedThreadProjection: () => null }));
 vi.mock("../../state/use-selected-thread-worktree", () => ({
-  useSelectedThreadWorktree: () => ({ selectedThreadCwd: "/w" }),
+  useSelectedThreadWorktree: () => ({ selectedThreadCwd: null }),
 }));
 vi.mock("../../state/use-thread-selection", () => ({
   useThreadSelection: () => ({ selectedThreadProject: null }),
@@ -84,10 +84,23 @@ function fileChange(
   };
 }
 
-function renderSections(turns: ReturnType<typeof paddockTurnChanges>) {
-  let sections: ReturnType<typeof useReviewSections>["reviewSections"] = [];
+function agentTurns(
+  rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>,
+  state: Partial<Omit<PaddockReviewTurns, "changes">> = {},
+): PaddockReviewTurns {
+  return {
+    changes: paddockTurnChanges(rows, null),
+    workspaceRoot: "/w",
+    isLoading: false,
+    error: null,
+    ...state,
+  };
+}
+
+function renderSections(turns: PaddockReviewTurns) {
+  let result: ReturnType<typeof useReviewSections> | undefined;
   function Consumer() {
-    sections = useReviewSections({
+    result = useReviewSections({
       environmentId: EnvironmentId.make("agent"),
       threadId: ThreadId.make("session"),
       reviewCache: {
@@ -98,37 +111,34 @@ function renderSections(turns: ReturnType<typeof paddockTurnChanges>) {
         viewedFileIdsBySection: {},
       },
       paddockTurns: turns,
-    }).reviewSections;
+    });
     return null;
   }
   renderToStaticMarkup(<Consumer />);
-  return sections;
+  return result!;
 }
 
-it("shows one section per agent turn, with the files that turn's tool calls changed", () => {
-  const turns = paddockTurnChanges(
-    [
-      fileChange("turn-1", "write-a", {
-        fileName: "/w/src/a.ts",
-        newStr: "one\n",
-        changes: [{ operation: "add", path: "/w/src/a.ts" }],
-      }),
-      fileChange("turn-2", "edit-a", {
-        fileName: "/w/src/a.ts",
-        oldStr: "one\n",
-        newStr: "two\n",
-        changes: [{ operation: "update", path: "/w/src/a.ts" }],
-      }),
-      fileChange("turn-2", "write-readme", {
-        fileName: "/w/README.md",
-        newStr: "# Notes\n",
-        changes: [{ operation: "add", path: "/w/README.md" }],
-      }),
-    ],
-    null,
-  );
+it("shows one section per agent turn, with its files named from the session's folder", () => {
+  const turns = agentTurns([
+    fileChange("turn-1", "write-a", {
+      fileName: "/w/src/a.ts",
+      newStr: "one\n",
+      changes: [{ operation: "add", path: "/w/src/a.ts" }],
+    }),
+    fileChange("turn-2", "edit-a", {
+      fileName: "/w/src/a.ts",
+      oldStr: "one\n",
+      newStr: "two\n",
+      changes: [{ operation: "update", path: "/w/src/a.ts" }],
+    }),
+    fileChange("turn-2", "write-readme", {
+      fileName: "/w/README.md",
+      newStr: "# Notes\n",
+      changes: [{ operation: "add", path: "/w/README.md" }],
+    }),
+  ]);
 
-  const sections = renderSections(turns);
+  const sections = renderSections(turns).reviewSections;
 
   expect(
     sections.map((section) => {
@@ -150,4 +160,40 @@ it("shows one section per agent turn, with the files that turn's tool calls chan
     { id: "turn:1", title: "Turn 1", subtitle: "1 file changed", files: ["src/a.ts"] },
   ]);
   expect(checkpointDiff.targets.every((target) => target.environmentId === null)).toBe(true);
+});
+
+it("shows the size-limit notice for a turn whose only edit was cut for transport", () => {
+  const { selectedSection } = renderSections(
+    agentTurns([
+      fileChange("turn-1", "edit-a", {
+        fileName: "/w/src/a.ts",
+        oldStr: "one\n",
+        newStr: "two\n… output truncated for transport",
+        changes: [{ operation: "update", path: "/w/src/a.ts" }],
+      }),
+    ]),
+  );
+
+  expect(selectedSection).toMatchObject({ id: "turn:1", truncated: true });
+  expect(
+    applyReviewDiffMetadata(
+      buildReviewParsedDiff(selectedSection!.diff, selectedSection!.id),
+      selectedSection,
+    ),
+  ).toEqual({
+    kind: "empty",
+    notice: "This preview exceeds the size limit. Changes shown are incomplete.",
+  });
+});
+
+it("reports the session's turns loading, then the session's error, while it has none", () => {
+  const loading = renderSections(agentTurns([], { isLoading: true }));
+  expect(loading).toMatchObject({ selectedSection: null, isLoadingTurns: true, error: null });
+
+  const failed = renderSections(agentTurns([], { error: "Connection lost" }));
+  expect(failed).toMatchObject({
+    selectedSection: null,
+    isLoadingTurns: false,
+    error: "Connection lost",
+  });
 });

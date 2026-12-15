@@ -115,6 +115,7 @@ export type ReviewFilePreviewState =
 export type ReviewParsedDiff =
   | {
       readonly kind: "empty";
+      readonly notice?: string;
     }
   | {
       readonly kind: "raw";
@@ -760,8 +761,7 @@ export function applyReviewDiffMetadata(
   selectedSection: Pick<ReviewSectionItem, "files" | "truncated"> | null,
   resolve: MessageResolver = m,
 ): ReviewParsedDiff {
-  if (previewDiff.kind === "empty") return previewDiff;
-  const notice = selectedSection?.truncated
+  const truncationNotice = selectedSection?.truncated
     ? selectedSection.files
       ? resolve(
           msg(
@@ -769,7 +769,11 @@ export function applyReviewDiffMetadata(
           ),
         )
       : resolve(msg("This preview exceeds the size limit. Changes shown are incomplete."))
-    : previewDiff.notice;
+    : null;
+  if (previewDiff.kind === "empty") {
+    return truncationNotice === null ? previewDiff : { kind: "empty", notice: truncationNotice };
+  }
+  const notice = truncationNotice ?? previewDiff.notice;
   if (previewDiff.kind !== "files" || !selectedSection?.files) return { ...previewDiff, notice };
   const totals = selectedSection.files.reduce(
     (total, file) => ({
