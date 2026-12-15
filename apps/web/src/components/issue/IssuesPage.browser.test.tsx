@@ -49,13 +49,7 @@ vi.mock(import("~/state/server"), async (original) => {
 vi.mock(import("~/state/environments"), async (original) => ({
   ...(await original()),
   useEnvironments: (() => ({
-    environments: [
-      {
-        environmentId: "env-1",
-        label: "Local",
-        serverConfig: { environment: { capabilities: { issues: true } } },
-      },
-    ],
+    environments: [{ environmentId: "env-1", label: "Local" }],
   })) as never,
   useIssuesSupported: () => true,
 }));
@@ -74,8 +68,10 @@ vi.mock(import("~/state/issues"), async (original) => {
         return actual.issueEnvironment.detail(target);
       }) as never,
     },
+    useServesIssues: () => (id: EnvironmentId) => id === environmentId,
     useIssueList: () => ({
       answers: useAtomValue(answers),
+      fresh: new Map(),
       readAnswers: () => state.registry.get(answers),
       isPending: false,
       error: null,

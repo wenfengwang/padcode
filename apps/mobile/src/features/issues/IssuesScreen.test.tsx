@@ -7,10 +7,9 @@ import {
 } from "@t3tools/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 
 const agent = EnvironmentId.make("agt_1");
-const harness = vi.hoisted(() => ({ userActions: [] as string[] }));
 const github = IssueTrackerKind.make("github");
 
 const answer: IssueListResult = {
@@ -89,26 +88,19 @@ vi.mock("../../native/native-layout-metrics", () => ({
 }));
 vi.mock("../../state/entities", () => ({ useProjects: () => [] }));
 vi.mock("../../state/queries", () => ({ useDebouncedValue: (value: string) => value }));
-vi.mock("../../state/presentation", async () => {
-  const { Atom } = await import("effect/reactivity");
-  return { environmentPresentations: { serverConfigsAtom: Atom.make(new Map()) } };
-});
 vi.mock("../../state/issues", () => ({
   issueEnvironment: { listPage: { label: "listPage" } },
-  useAgentIssueEnvironmentIds: () => new Set([agent]),
+  useServesIssues: () => (environmentId: string) => environmentId === agent,
   useIssueList: (targets: ReadonlyArray<IssueListTarget>) => ({
     answers: targets.map((target) => [target.environmentId, answer] as const),
+    fresh: new Map(),
     error: null,
     isPending: false,
     readAnswers: () => [],
     refresh: () => {},
   }),
 }));
-vi.mock("../../state/sandboxActivity", () => ({
-  useSandboxUserAction: (environmentIds: ReadonlyArray<string>) => {
-    harness.userActions.push(environmentIds.join(" "));
-  },
-}));
+vi.mock("../../state/paddockClient", () => ({ readPaddockClient: vi.fn() }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => async () => null }));
 vi.mock("../../state/workspace", () => ({
   useWorkspaceState: () => ({
@@ -140,7 +132,13 @@ vi.mock("./IssueListRow", () => ({
 }));
 
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
+import { sandboxActivity } from "../../state/sandboxActivity";
 import { IssuesScreen } from "./IssuesScreen";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 it("lists the GitHub issues of an agent's repositories", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -163,10 +161,13 @@ it("acts on the agents' sandboxes only while its pane is the shown one", () => {
         </NativeWorkspaceTabActivityContext>,
       ),
     );
-  harness.userActions.length = 0;
+  const acted = vi.spyOn(sandboxActivity, "userAction");
   render(false);
-  expect(harness.userActions.at(-1)).toBe("");
+  expect(acted).not.toHaveBeenCalled();
   render(true);
-  expect(harness.userActions.at(-1)).toBe(agent);
+  expect(acted.mock.calls).toEqual([[agent]]);
+  render(false);
+  render(true);
+  expect(acted.mock.calls).toEqual([[agent], [agent]]);
   act(() => root.unmount());
 });

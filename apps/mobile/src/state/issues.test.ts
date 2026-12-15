@@ -14,6 +14,10 @@ vi.mock("react-native", () => ({
   AccessibilityInfo: { addEventListener: () => ({ remove: () => {} }) },
 }));
 vi.mock("../connection/runtime", () => ({ connectionAtomRuntime: {} }));
+vi.mock("./presentation", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return { environmentPresentations: { serverConfigsAtom: Atom.make(new Map()) } };
+});
 vi.mock("../padcodeApi", async (original) => ({
   ...(await original<typeof import("../padcodeApi")>()),
   fetchAgents: async () => [{ id: "agt_mobile", metadata: { name: "Phone agent" } }],

@@ -11,6 +11,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   continueIssuePage,
   createIssuePageRereader,
+  freshIssueKey,
+  freshIssueOf,
   groupIssues,
   holdIssuePages,
   issueCursorsForHost,
@@ -387,6 +389,53 @@ describe("groupIssues", () => {
       "api (me/api): Repository not found.",
       "api (acme/api): Repository not found.",
     ]);
+  });
+
+  it("shows what a newer read of an issue says, and the listing once it is as new", () => {
+    const github = {
+      tracker: "github",
+      host: "github.com",
+      projectCount: 1,
+      capabilities: { labels: true, assignees: true },
+      configured: true,
+      detail: null,
+    } as IssueTrackerSummary;
+    const listed = entry({ key: "7", title: "Crash" });
+    const read = entry({
+      key: "7",
+      title: "Crash on launch",
+      state: { category: "closed", name: "Completed", closeReason: "completed" },
+      commentCount: 3,
+      labels: [{ name: "bug", color: "d73a4a" }],
+      updatedAt: "2026-10-02T00:00:00.000Z",
+    });
+    const fresh = new Map([[freshIssueKey(environmentId, read), freshIssueOf(read)]]);
+    const rows = (row: IssueListEntry) =>
+      groupIssues(
+        holdIssuePages(
+          [[environmentId, answer({ trackers: [github], entries: [row] })]],
+          new Map(),
+        ),
+        "",
+        [],
+        "updated",
+        fresh,
+      )[0]!.rows;
+    expect(rows(listed)).toEqual([{ ...read, environmentId }]);
+    const caughtUp = { ...read, title: "Crashes on launch" };
+    expect(rows(caughtUp)).toEqual([{ ...caughtUp, environmentId }]);
+    expect(
+      groupIssues(
+        holdIssuePages(
+          [["env-2" as EnvironmentId, answer({ trackers: [github], entries: [listed] })]],
+          new Map(),
+        ),
+        "",
+        [],
+        "updated",
+        fresh,
+      )[0]!.rows[0]!.title,
+    ).toBe("Crash");
   });
 
   it("keeps same-keyed issues from two Linear workspaces apart", () => {
