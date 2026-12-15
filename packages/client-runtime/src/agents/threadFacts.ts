@@ -47,12 +47,12 @@ export interface PaddockThreadFacts extends PaddockTimelineSnapshot {
 /** What the shell of an open thread reads beside its session. */
 /**
  * What the shell of an open thread reads beside its session: for the main thread, its live model
- * and pull request; for one of the session's child threads, the child thread itself.
+ * and pull requests; for one of the session's child threads, the child thread itself.
  */
 export type PaddockThreadShellInputs =
   | {
       readonly liveModel: string | null;
-      readonly pullRequestStatus: PaddockPullRequestStatus | null;
+      readonly pullRequestStatuses: ReadonlyArray<PaddockPullRequestStatus>;
     }
   | { readonly thread: Thread };
 
@@ -61,7 +61,7 @@ function sameInputs(left: PaddockThreadShellInputs, right: PaddockThreadShellInp
     ? "thread" in right && left.thread === right.thread
     : !("thread" in right) &&
         left.liveModel === right.liveModel &&
-        left.pullRequestStatus === right.pullRequestStatus;
+        left.pullRequestStatuses === right.pullRequestStatuses;
 }
 
 const NONE: ReadonlyArray<never> = Object.freeze([]);
@@ -610,7 +610,7 @@ export function createPaddockThreadFacts<E>(input: {
             undefined,
             inputs.liveModel === null ? null : { model: inputs.liveModel },
             snapshot.resolve,
-            inputs.pullRequestStatus,
+            inputs.pullRequestStatuses,
           );
     };
 

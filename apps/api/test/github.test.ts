@@ -19,7 +19,12 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ApiConfig from "../src/config.ts";
-import { parsePullRequestUrl, type PullRequestStatus } from "../src/contract/github.ts";
+import {
+  linkedPullRequests,
+  parsePullRequestUrl,
+  type PullRequestStatus,
+  pullRequestMetadataKey,
+} from "../src/contract/github.ts";
 import * as Credentials from "../src/credentials.ts";
 import * as Db from "../src/db.ts";
 import * as Accounts from "../src/github/accounts.ts";
@@ -28,6 +33,10 @@ import * as Cadence from "../src/github/cadence.ts";
 import * as Tracker from "../src/github/tracker.ts";
 import * as Server from "../src/server.ts";
 import * as Store from "../src/store.ts";
+
+const prLink = (url: string) => ({
+  [pullRequestMetadataKey(url)!]: { url, source: "manual", linkedAt: "2026-12-10T00:00:00.000Z" },
+});
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -623,123 +632,153 @@ describe("GitHub", () => {
       }),
     );
 
-    it.effect("tracks linked pull requests and pushes their status under the linked URL", () =>
-      Effect.gen(function* () {
-        const { paddock, github } = yield* Fakes;
-        const user = yield* signUp;
-        const agentId = paddock.addAgent();
-        const owner = `acme${run}`;
-        const linked = paddock.addSession(agentId, {
-          prUrl: `https://github.com/${owner}/app/pull/7/files`,
-          prLinkedAt: "2026-12-10T00:00:00.000Z",
-        });
-        paddock.addSession(agentId, {});
-        paddock.addSession(agentId, {
-          prUrl: "https://gitlab.com/acme/app/pull/7",
-          prLinkedAt: "2026-12-10T00:00:00.000Z",
-        });
-        paddock.addSession(agentId, { prUrl: `https://github.com/${owner}/app/pull/8` });
-        const gone = paddock.addSession(agentId, {
-          prUrl: `https://github.com/${owner}/app/pull/404`,
-          prLinkedAt: "2026-12-10T00:00:00.000Z",
-        });
-        const forbidden = paddock.addSession(agentId, {
-          prUrl: `https://github.com/${owner}/app/pull/403`,
-          prLinkedAt: "2026-12-10T00:00:00.000Z",
-        });
-        github.pulls.set(`${owner}/app#7`, {
-          state: "OPEN",
-          rollup: "PENDING",
-          reviewDecision: "REVIEW_REQUIRED",
-          mergeable: "MERGEABLE",
-          updatedAt: RECENT,
-        });
-        yield* connectWeb(user, `tracker${run}`);
+    it.effect(
+      "tracks each pull request a thread links and pushes its status under the linked URL",
+      () =>
+        Effect.gen(function* () {
+          const { paddock, github } = yield* Fakes;
+          const user = yield* signUp;
+          const agentId = paddock.addAgent();
+          const owner = `acme${run}`;
+          const first = `https://github.com/${owner}/app/pull/7/files`;
+          const second = `https://github.com/${owner}/app/pull/9`;
+          const linked = paddock.addSession(agentId, { ...prLink(first), ...prLink(second) });
+          paddock.addSession(agentId, {});
+          paddock.addSession(agentId, prLink("https://gitlab.com/acme/app/-/merge_requests/7"));
+          paddock.addSession(agentId, {
+            [pullRequestMetadataKey(`https://github.com/${owner}/app/pull/8`)!]: {
+              url: `https://github.com/${owner}/app/pull/8`,
+            },
+          });
+          const gone = paddock.addSession(
+            agentId,
+            prLink(`https://github.com/${owner}/app/pull/404`),
+          );
+          const forbidden = paddock.addSession(
+            agentId,
+            prLink(`https://github.com/${owner}/app/pull/403`),
+          );
+          github.pulls.set(`${owner}/app#7`, {
+            state: "OPEN",
+            rollup: "PENDING",
+            reviewDecision: "REVIEW_REQUIRED",
+            mergeable: "MERGEABLE",
+            updatedAt: RECENT,
+          });
+          github.pulls.set(`${owner}/app#9`, {
+            state: "OPEN",
+            rollup: "SUCCESS",
+            reviewDecision: "APPROVED",
+            mergeable: "MERGEABLE",
+            updatedAt: RECENT,
+          });
+          yield* connectWeb(user, `tracker${run}`);
 
-        yield* dueNow(user.userId);
-        yield* sweep;
-        const statuses = yield* call("GET", "/github/pr-status", user.bearer);
-        assert.strictEqual(statuses.status, 200);
-        assert.strictEqual(statuses.body.data.length, 1);
-        const status = statuses.body.data[0] as PullRequestStatus;
-        assert.deepInclude(status, {
-          sessionId: linked,
-          agentId,
-          url: `https://github.com/${owner}/app/pull/7/files`,
-          repository: `${owner}/app`,
-          number: 7,
-          state: "open",
-          checks: "pending",
-          review: "review_required",
-          mergeable: "mergeable",
-          headBranch: "feature",
-          baseBranch: "main",
-        });
-        const sql = yield* SqlClient.SqlClient;
-        const missing = yield* sql<{ readonly missing: boolean }>`
+          yield* dueNow(user.userId);
+          yield* sweep;
+          const statuses = yield* call("GET", "/github/pr-status", user.bearer);
+          assert.strictEqual(statuses.status, 200);
+          const listed = statuses.body.data as ReadonlyArray<PullRequestStatus>;
+          assert.deepStrictEqual(listed.map((entry) => [entry.sessionId, entry.number]).sort(), [
+            [linked, 7],
+            [linked, 9],
+          ]);
+          const status = listed.find((entry) => entry.number === 7);
+          assert.deepInclude(status, {
+            sessionId: linked,
+            agentId,
+            url: `https://github.com/${owner}/app/pull/7/files`,
+            repository: `${owner}/app`,
+            number: 7,
+            state: "open",
+            checks: "pending",
+            review: "review_required",
+            mergeable: "mergeable",
+            headBranch: "feature",
+            baseBranch: "main",
+          });
+          const sql = yield* SqlClient.SqlClient;
+          const missing = yield* sql<{ readonly missing: boolean }>`
           SELECT missing FROM github_pull_requests
           WHERE user_id = ${user.userId} AND session_id IN (${gone}, ${forbidden})
         `;
-        assert.deepStrictEqual(
-          missing.map((row) => row.missing),
-          [true, true],
-        );
-
-        const prEvents = () =>
-          eventsOf(user.userId).pipe(
-            Effect.map((events) => events.filter((event) => event.type === "github.pr.status")),
+          assert.deepStrictEqual(
+            missing.map((row) => row.missing),
+            [true, true],
           );
-        assert.strictEqual((yield* prEvents()).length, 1);
 
-        yield* dueNow(user.userId);
-        yield* sweep;
-        assert.strictEqual((yield* prEvents()).length, 1);
+          const prEvents = () =>
+            eventsOf(user.userId).pipe(
+              Effect.map((events) => events.filter((event) => event.type === "github.pr.status")),
+            );
+          assert.strictEqual((yield* prEvents()).length, 2);
 
-        github.pulls.set(`${owner}/app#7`, {
-          state: "OPEN",
-          rollup: "FAILURE",
-          reviewDecision: "APPROVED",
-          mergeable: "CONFLICTING",
-          updatedAt: RECENT,
-        });
-        yield* dueNow(user.userId);
-        yield* sweep;
-        const changed = yield* prEvents();
-        assert.strictEqual(changed.length, 2);
-        assert.deepInclude(changed[1]?.pullRequest, {
-          checks: "failing",
-          review: "approved",
-          mergeable: "conflicting",
-        });
+          yield* dueNow(user.userId);
+          yield* sweep;
+          assert.strictEqual((yield* prEvents()).length, 2);
 
-        github.pulls.set(`${owner}/app#7`, {
-          state: "MERGED",
-          rollup: "SUCCESS",
-          reviewDecision: "APPROVED",
-          mergeable: "UNKNOWN",
-          updatedAt: RECENT,
-        });
-        yield* dueNow(user.userId);
-        yield* sweep;
-        const reads = github.reads.filter((key) => key === `${owner}/app#7`).length;
-        yield* dueNow(user.userId);
-        yield* sweep;
-        assert.strictEqual(github.reads.filter((key) => key === `${owner}/app#7`).length, reads);
-        assert.strictEqual((yield* prEvents()).at(-1)?.pullRequest.state, "merged");
+          github.pulls.set(`${owner}/app#7`, {
+            state: "OPEN",
+            rollup: "FAILURE",
+            reviewDecision: "APPROVED",
+            mergeable: "CONFLICTING",
+            updatedAt: RECENT,
+          });
+          yield* dueNow(user.userId);
+          yield* sweep;
+          const changed = yield* prEvents();
+          assert.strictEqual(changed.length, 3);
+          assert.deepInclude(changed[2]?.pullRequest, {
+            checks: "failing",
+            review: "approved",
+            mergeable: "conflicting",
+          });
 
-        const session = paddock.sessions.find((candidate) => candidate.id === linked);
-        if (session) session.metadata = {};
-        yield* dueNow(user.userId);
-        yield* sweep;
-        assert.deepStrictEqual(
-          (yield* call("GET", "/github/pr-status", user.bearer)).body.data,
-          [],
-        );
-        assert.deepStrictEqual((yield* eventsOf(user.userId)).at(-1), {
-          type: "github.pr.removed",
-          sessionId: linked,
-        });
-      }),
+          github.pulls.set(`${owner}/app#7`, {
+            state: "MERGED",
+            rollup: "SUCCESS",
+            reviewDecision: "APPROVED",
+            mergeable: "UNKNOWN",
+            updatedAt: RECENT,
+          });
+          yield* dueNow(user.userId);
+          yield* sweep;
+          const reads = github.reads.filter((key) => key === `${owner}/app#7`).length;
+          yield* dueNow(user.userId);
+          yield* sweep;
+          assert.strictEqual(github.reads.filter((key) => key === `${owner}/app#7`).length, reads);
+          assert.strictEqual((yield* prEvents()).at(-1)?.pullRequest.state, "merged");
+
+          const session = paddock.sessions.find((candidate) => candidate.id === linked);
+          if (session) session.metadata = prLink(first);
+          yield* dueNow(user.userId);
+          yield* sweep;
+          assert.deepStrictEqual(
+            (
+              (yield* call("GET", "/github/pr-status", user.bearer)).body
+                .data as ReadonlyArray<PullRequestStatus>
+            ).map((entry) => entry.number),
+            [7],
+          );
+          assert.deepStrictEqual((yield* eventsOf(user.userId)).at(-1), {
+            type: "github.pr.removed",
+            sessionId: linked,
+            url: second,
+          });
+
+          if (session) session.metadata = {};
+          yield* dueNow(user.userId);
+          yield* sweep;
+          assert.deepStrictEqual(
+            (yield* call("GET", "/github/pr-status", user.bearer)).body.data,
+            [],
+          );
+          assert.deepStrictEqual((yield* eventsOf(user.userId)).at(-1), {
+            type: "github.pr.removed",
+            sessionId: linked,
+            url: first,
+          });
+        }),
     );
 
     it.effect("asks to reconnect when GitHub refuses the token", () =>
@@ -748,10 +787,7 @@ describe("GitHub", () => {
         const user = yield* signUp;
         const login = `revoked${run}`;
         const agentId = paddock.addAgent();
-        paddock.addSession(agentId, {
-          prUrl: `https://github.com/r${run}/app/pull/1`,
-          prLinkedAt: "2026-12-10T00:00:00.000Z",
-        });
+        paddock.addSession(agentId, prLink(`https://github.com/r${run}/app/pull/1`));
         yield* connectWeb(user, login);
         github.refused.add(`gho_${login}`);
         yield* dueNow(user.userId);
@@ -963,5 +999,59 @@ describe("pull request cadence", () => {
     ]) {
       assert.isUndefined(parsePullRequestUrl(url));
     }
+  });
+});
+
+describe("pull request links in session metadata", () => {
+  it("gives a pull request one key whatever form of its URL, on every forge", () => {
+    const key = pullRequestMetadataKey("https://github.com/acme/app/pull/7");
+    assert.match(key ?? "", /^pr:[0-9a-f]{16}$/);
+    for (const url of [
+      "https://github.com/Acme/App/pull/7/files",
+      "https://www.github.com/acme/app/pull/7#issuecomment-1",
+      "http://github.com/acme/app/pull/7?w=1",
+      " https://github.com/acme/app/pull/7 ",
+    ]) {
+      assert.strictEqual(pullRequestMetadataKey(url), key, url);
+    }
+    const others = [
+      "https://github.com/acme/app/pull/8",
+      "https://github.com/acme/other/pull/7",
+      "https://ghe.acme.dev/acme/app/pull/7",
+      "https://gitlab.com/acme/app/-/merge_requests/7",
+      "https://bitbucket.org/acme/app/pull-requests/7",
+      "https://dev.azure.com/acme/web/_git/app/pullrequest/7",
+      "https://codeberg.org/acme/app/pulls/7",
+    ].map(pullRequestMetadataKey);
+    assert.isTrue(others.every((other) => other !== null && other !== key));
+    assert.strictEqual(new Set(others).size, others.length);
+    for (const url of [
+      "https://github.com/acme/app",
+      "https://github.com/acme/app/issues/7",
+      "nope",
+    ]) {
+      assert.isNull(pullRequestMetadataKey(url), url);
+    }
+  });
+
+  it("reads the links in the order they were made, leaving out what is not a link", () => {
+    const link = (url: string, linkedAt: string, source = "manual") => ({
+      [pullRequestMetadataKey(url)!]: { url, source, linkedAt },
+    });
+    const metadata = {
+      title: "Work",
+      ...link("https://github.com/acme/app/pull/9", "2026-12-12T00:00:00.000Z", "created"),
+      ...link("https://github.com/acme/app/pull/8", "2026-12-11T00:00:00.000Z"),
+      [pullRequestMetadataKey("https://github.com/acme/app/pull/1")!]: null,
+      ...link("https://github.com/acme/app/pull/2", "later"),
+      ...link("https://github.com/acme/app/pull/3", "2026-12-11T00:00:00.000Z", "agent"),
+    };
+    assert.deepStrictEqual(
+      linkedPullRequests(metadata).map((entry) => [entry.url, entry.source]),
+      [
+        ["https://github.com/acme/app/pull/8", "manual"],
+        ["https://github.com/acme/app/pull/9", "created"],
+      ],
+    );
   });
 });

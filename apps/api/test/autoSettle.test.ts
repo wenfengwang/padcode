@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as AutoSettle from "../src/autoSettle.ts";
+import { pullRequestMetadataKey } from "../src/contract/github.ts";
 import { Settings } from "../src/contract/settings.ts";
 import * as ApiConfig from "../src/config.ts";
 import * as Credentials from "../src/credentials.ts";
@@ -66,19 +67,45 @@ const RULES: AutoSettle.AutoSettleRules = { afterDays: 7, onMerge: true, keepPul
 
 const LONG_ON: AutoSettle.AutoSettleClocks = { idleSince: 0, mergeSince: 0 };
 
-const decide = (
+const PR_URL = "https://github.com/o/r/pull/1";
+
+const linked = (url: string, linkedAt = ago(100)) => ({
+  [pullRequestMetadataKey(url)!]: { url, source: "manual", linkedAt },
+});
+
+const tracked = (
+  entries: ReadonlyArray<readonly [string, AutoSettle.TrackedPullRequest | null]>,
+): ReadonlyMap<string, AutoSettle.TrackedPullRequest | null> =>
+  new Map(entries.map(([url, status]) => [pullRequestMetadataKey(url)!, status]));
+
+const decideTracked = (
   input: SessionInput,
-  rules: Partial<AutoSettle.AutoSettleRules> = {},
-  pullRequest: AutoSettle.LinkedPullRequest | null = null,
+  rules: Partial<AutoSettle.AutoSettleRules>,
+  pullRequests: ReadonlyMap<string, AutoSettle.TrackedPullRequest | null>,
   clocks: AutoSettle.AutoSettleClocks = LONG_ON,
 ) =>
   AutoSettle.autoSettleAt({
     session: session(input),
     rules: { ...RULES, ...rules },
     clocks,
-    pullRequest,
+    pullRequests,
     nowMs: NOW,
   });
+
+const decide = (
+  input: SessionInput,
+  rules: Partial<AutoSettle.AutoSettleRules> = {},
+  pullRequest: AutoSettle.TrackedPullRequest | null = null,
+  clocks: AutoSettle.AutoSettleClocks = LONG_ON,
+) =>
+  pullRequest === null
+    ? decideTracked(input, rules, new Map(), clocks)
+    : decideTracked(
+        { ...input, metadata: { ...linked(PR_URL), ...input.metadata } },
+        rules,
+        tracked([[PR_URL, pullRequest]]),
+        clocks,
+      );
 
 const ms = (days: number) => NOW - days * DAY_MS;
 
@@ -227,40 +254,82 @@ describe("autoSettleAt", () => {
 
   it("keeps idle threads with a pull request when the user asks to", () => {
     const keep = { keepPullRequests: true };
+    assert.strictEqual(decide({ metadata: linked(PR_URL) }, keep), null);
     assert.strictEqual(
-      decide(
-        {
-          metadata: {
-            prUrl: "https://github.com/o/r/pull/1",
-            prLinkedAt: "2026-12-10T00:00:00.000Z",
-          },
-        },
-        keep,
-      ),
-      null,
-    );
-    assert.strictEqual(
-      decide(
-        {
-          metadata: {
-            prUrl: "https://gitlab.com/o/r/-/merge_requests/1",
-            prLinkedAt: "2026-12-10T00:00:00.000Z",
-          },
-        },
-        keep,
-      ),
+      decide({ metadata: linked("https://gitlab.com/o/r/-/merge_requests/1") }, keep),
       null,
     );
     assert.notStrictEqual(
-      decide({ metadata: { prUrl: "https://github.com/o/r/pull/1" } }, keep),
-      null,
-    );
-    assert.notStrictEqual(
-      decide({ metadata: { prUrl: null, prLinkedAt: "2026-12-10T00:00:00.000Z" } }, keep),
+      decide({ metadata: { [pullRequestMetadataKey(PR_URL)!]: { url: PR_URL } } }, keep),
       null,
     );
     assert.strictEqual(decide({}, keep, { state: "open", closedAt: null }), null);
     assert.strictEqual(decide({}, keep), ago(10));
+  });
+
+  it("settles for pull requests only once none is open, by the last one to finish", () => {
+    const second = "https://github.com/o/r/pull/2";
+    const recent = {
+      summary: { lastActivityAt: ago(1) },
+      metadata: { ...linked(PR_URL), ...linked(second) },
+    };
+    const merged = { state: "merged", closedAt: ago(1) } as const;
+    assert.strictEqual(
+      decideTracked(
+        recent,
+        {},
+        tracked([
+          [PR_URL, merged],
+          [second, { state: "open", closedAt: null }],
+        ]),
+      ),
+      null,
+    );
+    assert.strictEqual(
+      decideTracked(
+        recent,
+        { onMerge: false },
+        tracked([
+          [PR_URL, merged],
+          [second, { state: "closed", closedAt: ago(3) }],
+        ]),
+      ),
+      null,
+    );
+    assert.strictEqual(
+      decideTracked(
+        recent,
+        { onMerge: false },
+        tracked([
+          [PR_URL, { state: "merged", closedAt: ago(3) }],
+          [second, { state: "closed", closedAt: ago(1) }],
+        ]),
+      ),
+      ago(1),
+    );
+  });
+
+  it("leaves out a pull request that had finished when the thread linked it", () => {
+    const recent = { summary: { lastActivityAt: ago(1) } };
+    const merged = tracked([[PR_URL, { state: "merged", closedAt: ago(2) }]]);
+    assert.strictEqual(
+      decideTracked({ ...recent, metadata: linked(PR_URL, ago(3)) }, {}, merged),
+      ago(1),
+    );
+    assert.strictEqual(
+      decideTracked({ ...recent, metadata: linked(PR_URL, ago(2)) }, {}, merged),
+      null,
+    );
+    assert.strictEqual(
+      decideTracked({ ...recent, metadata: linked(PR_URL, ago(1)) }, {}, merged),
+      null,
+    );
+  });
+
+  it("waits while a tracked pull request is unread; an untracked one does not hold the thread", () => {
+    const idle = { metadata: linked(PR_URL) };
+    assert.strictEqual(decideTracked(idle, {}, tracked([[PR_URL, null]])), null);
+    assert.strictEqual(decideTracked(idle, {}, new Map()), ago(10));
   });
 });
 
@@ -646,8 +715,9 @@ describe("AutoSettle", () => {
         yield* rulesOnSince(userId, 3);
         const now = yield* Clock.currentTimeMillis;
         const activeAt = iso(now - 2 * DAY_MS);
-        const merged = paddock.add({}, activeAt, mine(userId));
-        const mergedBefore = paddock.add({}, activeAt, mine(userId));
+        const link = linked(PR_URL, iso(now - 10 * DAY_MS));
+        const merged = paddock.add({ ...link }, activeAt, mine(userId));
+        const mergedBefore = paddock.add({ ...link }, activeAt, mine(userId));
         yield* sql`
           INSERT INTO github_accounts (user_id, github_id, login, scopes, token_ciphertext)
           VALUES (${userId}, 1, 'octocat', 'repo', ${new Uint8Array([1])})
@@ -675,14 +745,18 @@ describe("AutoSettle", () => {
             syncedAt: iso(now),
           };
           yield* sql`
-            INSERT INTO github_pull_requests (user_id, session_id, agent_id, url, status)
-            VALUES (${userId}, ${sessionId}, 'agt', ${status.url}, ${JSON.stringify(status)}::jsonb)
+            INSERT INTO github_pull_requests (user_id, session_id, pr_key, agent_id, url, status)
+            VALUES (${userId}, ${sessionId}, ${pullRequestMetadataKey(status.url)}, 'agt',
+              ${status.url}, ${JSON.stringify(status)}::jsonb)
           `;
         }
 
         assert.strictEqual(yield* autoSettle.sweepUser(userId), 1);
-        assert.deepStrictEqual(paddock.sessions.get(merged)?.metadata, { settled: activeAt });
-        assert.deepStrictEqual(paddock.sessions.get(mergedBefore)?.metadata, {});
+        assert.deepStrictEqual(paddock.sessions.get(merged)?.metadata, {
+          ...link,
+          settled: activeAt,
+        });
+        assert.deepStrictEqual(paddock.sessions.get(mergedBefore)?.metadata, link);
         for (const id of [merged, mergedBefore]) paddock.sessions.delete(id);
       }),
     );

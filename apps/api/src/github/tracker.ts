@@ -14,7 +14,12 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { CurrentUser } from "../auth.ts";
 import type { GitHubConfig } from "../config.ts";
-import { linkedPullRequest, PullRequestStatus, parsePullRequestUrl } from "../contract/github.ts";
+import {
+  linkedPullRequests,
+  PullRequestStatus,
+  parsePullRequestUrl,
+  pullRequestMetadataKey,
+} from "../contract/github.ts";
 import { decrypt } from "../crypto.ts";
 import * as Events from "../events.ts";
 import { collect, listPadcodeAgents, userPaddock } from "../paddock.ts";
@@ -51,11 +56,13 @@ const encodeStatus = Schema.encodeEffect(Schema.fromJsonString(PullRequestStatus
 interface Link {
   readonly sessionId: string;
   readonly agentId: string;
+  readonly key: string;
   readonly url: string;
 }
 
 interface Row {
   readonly session_id: string;
+  readonly pr_key: string;
   readonly agent_id: string;
   readonly url: string;
   readonly status: unknown;
@@ -68,7 +75,7 @@ interface Row {
 
 const shown = (row: Pick<Row, "status" | "missing">) => row.status !== null && !row.missing;
 
-/** The user's threads linked to a github.com pull request (`linkedPullRequest`). */
+/** The github.com pull requests the user's threads link, one per thread and pull request. */
 const linkedSessions = Effect.gen(function* () {
   const user = yield* userPaddock;
   const agents = (yield* listPadcodeAgents(user)).map((agent) => agent.id);
@@ -83,10 +90,12 @@ const linkedSessions = Effect.gen(function* () {
   );
   const links: Array<Link> = [];
   for (const session of pages.flat() as ReadonlyArray<Session>) {
-    const linked = linkedPullRequest(session.metadata);
-    if (session.deleted || linked === undefined || parsePullRequestUrl(linked.url) === undefined)
-      continue;
-    links.push({ sessionId: session.id, agentId: session.agentId, url: linked.url });
+    if (session.deleted) continue;
+    for (const { url } of linkedPullRequests(session.metadata)) {
+      const key = pullRequestMetadataKey(url);
+      if (key === null || parsePullRequestUrl(url) === undefined) continue;
+      links.push({ sessionId: session.id, agentId: session.agentId, key, url });
+    }
   }
   return links;
 });
@@ -98,26 +107,27 @@ const storeLinks = Effect.fn("GitHubTracker.storeLinks")(function* (
   const sql = yield* SqlClient.SqlClient;
   yield* sql.withTransaction(
     Effect.gen(function* () {
-      const current = yield* sql<Pick<Row, "session_id" | "url" | "status" | "missing">>`
-        SELECT session_id, url, status, missing FROM github_pull_requests
+      const current = yield* sql<Pick<Row, "session_id" | "pr_key" | "url" | "status" | "missing">>`
+        SELECT session_id, pr_key, url, status, missing FROM github_pull_requests
         WHERE user_id = ${userId} FOR UPDATE
       `;
-      const linked = new Map(links.map((link) => [link.sessionId, link.url]));
-      const dropped = current.filter((row) => linked.get(row.session_id) !== row.url);
-      const gone = dropped
-        .filter((row) => !linked.has(row.session_id))
-        .map((row) => row.session_id);
-      if (gone.length > 0) {
+      const rowKey = (sessionId: string, key: string) => `${sessionId}\0${key}`;
+      const linked = new Map(links.map((link) => [rowKey(link.sessionId, link.key), link.url]));
+      const dropped = current.filter(
+        (row) => linked.get(rowKey(row.session_id, row.pr_key)) !== row.url,
+      );
+      for (const row of dropped) {
+        if (linked.has(rowKey(row.session_id, row.pr_key))) continue;
         yield* sql`
           DELETE FROM github_pull_requests
-          WHERE user_id = ${userId} AND session_id = ANY(${gone}::text[])
+          WHERE user_id = ${userId} AND session_id = ${row.session_id} AND pr_key = ${row.pr_key}
         `;
       }
       for (const link of links) {
         yield* sql`
-          INSERT INTO github_pull_requests (user_id, session_id, agent_id, url)
-          VALUES (${userId}, ${link.sessionId}, ${link.agentId}, ${link.url})
-          ON CONFLICT (user_id, session_id) DO UPDATE
+          INSERT INTO github_pull_requests (user_id, session_id, pr_key, agent_id, url)
+          VALUES (${userId}, ${link.sessionId}, ${link.key}, ${link.agentId}, ${link.url})
+          ON CONFLICT (user_id, session_id, pr_key) DO UPDATE
             SET agent_id = EXCLUDED.agent_id, url = EXCLUDED.url, status = NULL, missing = false,
               read_at = NULL, changed_at = NULL, failures = 0, retry_at = NULL
             WHERE github_pull_requests.url IS DISTINCT FROM EXCLUDED.url
@@ -125,7 +135,11 @@ const storeLinks = Effect.fn("GitHubTracker.storeLinks")(function* (
       }
       yield* sql`UPDATE github_accounts SET links_at = now() WHERE user_id = ${userId}`;
       for (const row of dropped.filter(shown)) {
-        yield* Events.publish(userId, { type: "github.pr.removed", sessionId: row.session_id });
+        yield* Events.publish(userId, {
+          type: "github.pr.removed",
+          sessionId: row.session_id,
+          url: row.url,
+        });
       }
     }),
   );
@@ -153,10 +167,15 @@ const readPullRequest = Effect.fn("GitHubTracker.readPullRequest")(function* (
           yield* sql`
             UPDATE github_pull_requests
             SET missing = true, read_at = now(), failures = 0, retry_at = NULL
-            WHERE user_id = ${userId} AND session_id = ${row.session_id} AND url = ${row.url}
+            WHERE user_id = ${userId} AND session_id = ${row.session_id}
+              AND pr_key = ${row.pr_key} AND url = ${row.url}
           `;
           if (shown(row)) {
-            yield* Events.publish(userId, { type: "github.pr.removed", sessionId: row.session_id });
+            yield* Events.publish(userId, {
+              type: "github.pr.removed",
+              sessionId: row.session_id,
+              url: row.url,
+            });
           }
         }),
       );
@@ -167,7 +186,8 @@ const readPullRequest = Effect.fn("GitHubTracker.readPullRequest")(function* (
       UPDATE github_pull_requests
       SET failures = ${failures},
         retry_at = now() + ${retryDelay(failures)} * interval '1 millisecond'
-      WHERE user_id = ${userId} AND session_id = ${row.session_id} AND url = ${row.url}
+      WHERE user_id = ${userId} AND session_id = ${row.session_id}
+          AND pr_key = ${row.pr_key} AND url = ${row.url}
     `;
     if (error.reason === "rate_limited") return "rate_limited" as ReadOutcome;
     yield* Effect.logWarning("could not read a linked pull request", {
@@ -194,7 +214,8 @@ const readPullRequest = Effect.fn("GitHubTracker.readPullRequest")(function* (
         SET status = ${encoded}::jsonb, missing = false, read_at = now(),
           changed_at = CASE WHEN ${changed} THEN now() ELSE changed_at END,
           failures = 0, retry_at = NULL
-        WHERE user_id = ${userId} AND session_id = ${row.session_id} AND url = ${row.url}
+        WHERE user_id = ${userId} AND session_id = ${row.session_id}
+          AND pr_key = ${row.pr_key} AND url = ${row.url}
         RETURNING session_id
       `;
       if (updated.length > 0 && changed) {
@@ -248,7 +269,8 @@ export const sweepUser = Effect.fn("GitHubTracker.sweepUser")(function* (
   }
 
   const rows = yield* sql<Row>`
-    SELECT session_id, agent_id, url, status, missing, read_at, changed_at, failures, retry_at
+    SELECT session_id, pr_key, agent_id, url, status, missing, read_at, changed_at, failures,
+      retry_at
     FROM github_pull_requests WHERE user_id = ${userId}
   `;
   const due = rows.filter((row) =>

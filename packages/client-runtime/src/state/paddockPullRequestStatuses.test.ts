@@ -7,10 +7,10 @@ import {
   type PullRequestStatusListener,
 } from "./paddockPullRequestStatuses.ts";
 
-function status(sessionId: string, title: string): PaddockPullRequestStatus {
+function status(sessionId: string, title: string, number = 1): PaddockPullRequestStatus {
   return {
     sessionId,
-    url: `https://github.com/acme/widgets/pull/${sessionId.length}`,
+    url: `https://github.com/acme/widgets/pull/${number}`,
     title,
     state: "open",
     draft: false,
@@ -53,28 +53,36 @@ function setup() {
   return {
     reads,
     listener: () => listener!,
-    titles: () => new Map([...registry.get(atom)].map(([id, value]) => [id, value.title])),
+    titles: () =>
+      new Map(
+        [...registry.get(atom)].map(([id, value]) => [id, value.map((entry) => entry.title)]),
+      ),
     unmount,
   };
 }
 
 describe("createPaddockPullRequestStatuses", () => {
-  it("reads the statuses on each load and keeps them current from the pushes", async () => {
+  it("reads the statuses on each load and keeps each pull request current from the pushes", async () => {
     const statuses = setup();
     expect(statuses.titles()).toEqual(new Map());
     statuses.listener().onLoad();
-    statuses.reads[0]!.resolve([status("ses_1", "First"), status("ses_2", "Second")]);
+    statuses.reads[0]!.resolve([
+      status("ses_1", "First"),
+      status("ses_1", "Its other", 2),
+      status("ses_2", "Second"),
+    ]);
     await statuses.reads[0]!.promise;
     expect(statuses.titles()).toEqual(
       new Map([
-        ["ses_1", "First"],
-        ["ses_2", "Second"],
+        ["ses_1", ["First", "Its other"]],
+        ["ses_2", ["Second"]],
       ]),
     );
     statuses.listener().onStatus(status("ses_1", "Renamed"));
-    statuses.listener().onRemoved("ses_2");
-    statuses.listener().onRemoved("ses_unknown");
-    expect(statuses.titles()).toEqual(new Map([["ses_1", "Renamed"]]));
+    statuses.listener().onRemoved("ses_1", "https://github.com/acme/widgets/pull/2/files");
+    statuses.listener().onRemoved("ses_2", "https://github.com/acme/widgets/pull/1");
+    statuses.listener().onRemoved("ses_unknown", "https://github.com/acme/widgets/pull/1");
+    expect(statuses.titles()).toEqual(new Map([["ses_1", ["Renamed"]]]));
     statuses.unmount();
   });
 
@@ -86,7 +94,7 @@ describe("createPaddockPullRequestStatuses", () => {
     await statuses.reads[1]!.promise;
     statuses.reads[0]!.resolve([status("ses_1", "Stale")]);
     await statuses.reads[0]!.promise;
-    expect(statuses.titles()).toEqual(new Map([["ses_1", "Latest"]]));
+    expect(statuses.titles()).toEqual(new Map([["ses_1", ["Latest"]]]));
     statuses.unmount();
   });
 });

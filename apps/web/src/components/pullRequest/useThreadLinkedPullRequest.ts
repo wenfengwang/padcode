@@ -23,7 +23,10 @@ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { useLinkedThreadPullRequest } from "../ThreadStatusIndicators";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
-/** Relink replaced closed/merged requests to the newer open request on the same branch, moving its panel. */
+/**
+ * Once the thread's current request merged or closed, links the newer open one on its branch,
+ * moving its panel; the earlier one stays linked.
+ */
 export function useThreadLinkedPullRequest(input: {
   readonly serverThreadRef: ScopedThreadRef | null;
   readonly environmentId: EnvironmentId | null;

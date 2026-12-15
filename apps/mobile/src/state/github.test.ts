@@ -67,13 +67,17 @@ it("loads the tracked pull requests and follows their status events", async () =
 
   events.listener?.onLoad?.();
   await vi.waitFor(() =>
-    expect(registry.get(pullRequestStatusesAtom).get("ses_1")?.number).toBe(1),
+    expect(registry.get(pullRequestStatusesAtom).get("ses_1")?.[0]?.number).toBe(1),
   );
 
   events.listener?.onEvent?.({ type: "github.pr.status", pullRequest: status("ses_2", 2) });
   expect([...registry.get(pullRequestStatusesAtom).keys()]).toEqual(["ses_1", "ses_2"]);
 
-  events.listener?.onEvent?.({ type: "github.pr.removed", sessionId: "ses_1" });
+  events.listener?.onEvent?.({
+    type: "github.pr.removed",
+    sessionId: "ses_1",
+    url: "https://github.com/acme/app/pull/1",
+  });
   expect([...registry.get(pullRequestStatusesAtom).keys()]).toEqual(["ses_2"]);
 
   registry.get(gitHubStatusAtom);

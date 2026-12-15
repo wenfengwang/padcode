@@ -38,7 +38,7 @@ class PaddockCallFailed extends Schema.TaggedError<PaddockCallFailed>()("Paddock
   error: Schema.Unknown,
 }) {}
 
-const PASSED_THROUGH = new Set([400, 403, 404, 409, 422, 429, 503]);
+const PASSED_THROUGH = new Set([400, 403, 404, 409, 413, 422, 429, 503]);
 
 const retryAtOf = (error: PaddockError) => ({
   ...(typeof error.details.retryAt === "string" ? { retryAt: error.details.retryAt } : {}),

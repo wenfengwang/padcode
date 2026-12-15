@@ -1,11 +1,7 @@
 import type { Event } from "@paddockai/server";
 import * as Effect from "effect/Effect";
 
-import {
-  linkedPullRequest,
-  PR_LINKED_AT_METADATA_KEY,
-  PR_URL_METADATA_KEY,
-} from "../contract/github.ts";
+import { type PullRequestLink, pullRequestMetadataKey } from "../contract/github.ts";
 import { pullRequestsCreatedBy } from "../github/createdPullRequests.ts";
 import { call } from "../paddock.ts";
 import { handler } from "./handlers.ts";
@@ -37,10 +33,9 @@ const shellResult = (message: CreatedMessage) =>
   message.kind === "assistant.tool_result" && message.content.tool === "shell" ? message : null;
 
 /**
- * Links a thread to the pull request its own shell command opened with `gh pr create`, as T3 Code
- * did: the URL `gh` printed becomes `prUrl`, linked at the time the command's result was recorded,
- * unless the session's log changed the link after that result other than by this handler linking
- * an earlier result (whose `prLinkedAt` is that result's recorded time).
+ * Links a thread to each pull request its own shell command opened with `gh pr create`, as T3 Code
+ * did, linked at the time the command's result was recorded; one the session already links, or
+ * whose link changed in the session's log after that result, is left as it is.
  */
 export const make = Effect.sync(() =>
   handler({
@@ -72,8 +67,11 @@ export const make = Effect.sync(() =>
       )[0];
       const command = commandText(shellCall);
       if (command === null) return;
-      const url = pullRequestsCreatedBy(command, output).at(-1);
-      if (url === undefined) return;
+      const created = pullRequestsCreatedBy(command, output).flatMap((url) => {
+        const key = pullRequestMetadataKey(url);
+        return key === null ? [] : [{ key, url }];
+      });
+      if (created.length === 0) return;
       const current = yield* call((signal) => session.get({ signal })).pipe(
         Effect.catchIf(
           (error) => error.status === 404,
@@ -81,7 +79,6 @@ export const make = Effect.sync(() =>
         ),
       );
       if (current === undefined || current.deleted) return;
-      if (linkedPullRequest(current.metadata)?.url === url) return;
       const later = yield* call(
         async (signal) =>
           await session.events.list(
@@ -89,29 +86,24 @@ export const make = Effect.sync(() =>
             { signal },
           ),
       );
-      const earlierResults = new Set(
-        recent.data.flatMap((candidate) =>
-          candidate.type === "message.created" && shellResult(candidate.data.message) !== null
-            ? [candidate.recordedAt]
-            : [],
+      const changed = new Set(
+        later.data.flatMap((update) =>
+          update.type === "session.metadata.updated" ? Object.keys(update.data.changes) : [],
         ),
       );
-      const changedSince = later.data.some(
-        (update) =>
-          update.type === "session.metadata.updated" &&
-          PR_URL_METADATA_KEY in update.data.changes &&
-          !earlierResults.has(String(update.data.changes[PR_LINKED_AT_METADATA_KEY]?.to)),
-      );
-      if (changedSince) return;
-      yield* call((signal) =>
-        session.update(
-          {
-            metadata: {
-              [PR_URL_METADATA_KEY]: url,
-              [PR_LINKED_AT_METADATA_KEY]: event.recordedAt,
-            },
-          },
-          { signal },
+      const links: Record<string, PullRequestLink> = {};
+      for (const { key, url } of created) {
+        if (current.metadata[key] != null || changed.has(key)) continue;
+        links[key] = { url, source: "created", linkedAt: event.recordedAt };
+      }
+      if (Object.keys(links).length === 0) return;
+      yield* call((signal) => session.update({ metadata: links }, { signal })).pipe(
+        Effect.catchIf(
+          (error) => error.status === 413,
+          () =>
+            Effect.logWarning("the session's metadata has no room for another pull request", {
+              sessionId,
+            }),
         ),
       );
     }),

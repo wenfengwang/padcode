@@ -25,6 +25,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveSubagentPillSegment } from "./state/threadSubagents.ts";
 import { sideThreadComposer, sideThreadKindOf } from "./sideThread.ts";
+import { pullRequestMetadataKey } from "@t3tools/padcode-api/contract/github";
 
 const stamp = (iso: string) => ({ occurredAt: iso, recordedAt: iso });
 
@@ -289,8 +290,11 @@ describe("paddockChildThreadShell", () => {
         ...session,
         metadata: {
           ...session.metadata,
-          prUrl: "https://github.com/acme/app/pull/7",
-          prLinkedAt: "2026-12-10T09:00:00.000Z",
+          [pullRequestMetadataKey("https://github.com/acme/app/pull/7")!]: {
+            url: "https://github.com/acme/app/pull/7",
+            source: "manual",
+            linkedAt: "2026-12-10T09:00:00.000Z",
+          },
           branch: "feature/app",
         },
       },
