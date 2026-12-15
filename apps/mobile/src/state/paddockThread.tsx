@@ -30,6 +30,7 @@ import {
 import { useLocale, useMessages } from "gt-react-native";
 import { type ReactNode, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
+import { paddockThreadNotFound } from "../features/threads/threadContentPresentation";
 import { appAtomRegistry } from "./atom-registry";
 import { paddockThreadFacts } from "./threads";
 
@@ -90,6 +91,7 @@ export interface PaddockThreadTimeline {
   readonly hasMore: boolean;
   readonly loadingMore: boolean;
   readonly error: string | null;
+  readonly notFound: boolean;
   readonly loadMore: () => Promise<void>;
 }
 
@@ -140,6 +142,7 @@ export function usePaddockThreadTimeline(threadId?: string): PaddockThreadTimeli
     hasMore: timeline.hasMore,
     loadingMore: timeline.loadingMore,
     error: timeline.error?.message ?? null,
+    notFound: threadId !== undefined && paddockThreadNotFound(child.thread, child.error),
     loadMore: timeline.loadMore,
   };
 }

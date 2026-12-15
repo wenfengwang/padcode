@@ -10,7 +10,12 @@ const harness = vi.hoisted(() => ({
   connection: "live" as string,
   error: null as Error | null,
   reconnect: () => {},
-  timeline: { loading: false, error: null as string | null },
+  timeline: {
+    loading: true,
+    error: null as string | null,
+    notFound: false,
+    loadMore: async () => {},
+  },
   timelineThreadIds: [] as Array<string | undefined>,
 }));
 const changes = paddockTurnChanges([], null);
@@ -41,22 +46,27 @@ function renderReview(childThreadId?: string) {
   return result!;
 }
 
+function loadSession(cwd: string) {
+  harness.session = { cwd };
+  harness.timeline = { ...harness.timeline, loading: false };
+}
+
 beforeEach(() => {
   harness.session = null;
   harness.connection = "live";
   harness.error = null;
   harness.reconnect = () => {};
-  harness.timeline = { loading: false, error: null };
+  harness.timeline = { loading: true, error: null, notFound: false, loadMore: async () => {} };
   harness.timelineThreadIds = [];
 });
 
 it("reviews a child thread in its session's folder", () => {
-  harness.session = { cwd: "/home/user/workspace/project" };
+  loadSession("/home/user/workspace/project");
 
   const { cwd, turns } = renderReview("thread-2");
 
   expect(cwd).toBe("/home/user/workspace/project");
-  expect(turns).toEqual({ changes, isLoading: false, error: null, reconnect: null });
+  expect(turns).toEqual({ changes, isLoading: false, error: null, retry: null });
   expect(harness.timelineThreadIds).toEqual(["thread-2"]);
 });
 
@@ -66,14 +76,13 @@ it("loads until the session and its timeline arrive", () => {
 
   harness.session = { cwd: "project" };
   harness.connection = "live";
-  harness.timeline = { loading: true, error: null };
   expect(renderReview()).toMatchObject({
     cwd: "/home/user/workspace/project",
     turns: { isLoading: true },
   });
 });
 
-it("reports a deleted session, a lost connection and a timeline error as the thread page does", () => {
+it("reports a deleted session, a lost connection and a timeline error", () => {
   harness.error = new PaddockError({ status: 404, code: "not_found", message: "gone" });
   expect(renderReview().turns).toMatchObject({
     isLoading: false,
@@ -86,32 +95,52 @@ it("reports a deleted session, a lost connection and a timeline error as the thr
   expect(renderReview().turns).toMatchObject({
     isLoading: false,
     error: "Reconnect to load the conversation.",
-    reconnect: harness.reconnect,
+    retry: harness.reconnect,
   });
 
   harness.session = { cwd: "project" };
   harness.connection = "live";
-  harness.timeline = { loading: true, error: "thread not found" };
+  harness.timeline = { ...harness.timeline, error: "service unavailable" };
   expect(renderReview("thread-2").turns).toMatchObject({
     isLoading: false,
-    error: "thread not found",
+    error: "service unavailable",
   });
 });
 
-it("leaves a failed history page to the thread page once the timeline has loaded", () => {
+it("reports a child thread its session no longer has as deleted, as its thread page does", () => {
   harness.session = { cwd: "project" };
-  harness.timeline = { loading: false, error: "could not load older messages" };
+  harness.timeline = { ...harness.timeline, error: "thread not found", notFound: true };
 
-  expect(renderReview().turns).toMatchObject({ isLoading: false, error: null });
+  expect(renderReview("thread-2").turns).toMatchObject({
+    isLoading: false,
+    error: "This thread was deleted or is no longer available.",
+  });
+});
+
+it("retries a child thread's failed first load on a live connection", () => {
+  const loadMore = vi.fn(async () => {});
+  harness.session = { cwd: "project" };
+  harness.timeline = { ...harness.timeline, error: "service unavailable", loadMore };
+
+  renderReview("thread-2").turns.retry?.();
+
+  expect(loadMore).toHaveBeenCalledOnce();
+});
+
+it("leaves a failed history page to the thread page once the timeline has loaded", () => {
+  loadSession("project");
+  harness.timeline = { ...harness.timeline, error: "could not load older messages" };
+
+  expect(renderReview().turns).toMatchObject({ isLoading: false, error: null, retry: null });
 });
 
 it("reports a session deleted while its review is open, with its turns still loaded", () => {
-  harness.session = { cwd: "project" };
+  loadSession("project");
   harness.connection = "deleted";
 
   expect(renderReview().turns).toMatchObject({
     isLoading: false,
     error: "This thread was deleted or is no longer available.",
-    reconnect: null,
+    retry: null,
   });
 });

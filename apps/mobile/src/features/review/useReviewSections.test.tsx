@@ -22,6 +22,7 @@ const checkpointDiff = vi.hoisted(() => ({
 const git = vi.hoisted(() => ({
   previewCwds: [] as string[],
   sources: [] as Array<{ readonly kind: string }>,
+  errors: {} as Record<string, string>,
 }));
 
 vi.mock("../../state/agentFiles", () => ({
@@ -44,18 +45,21 @@ vi.mock("../../state/queries", () => ({
 vi.mock("../../state/query", () => ({
   useEnvironmentQuery: (
     target: { readonly input: { readonly sourceKind?: string } } | null | undefined,
-  ) => ({
-    data:
-      target === null || target === undefined
-        ? null
-        : {
-            incomplete: false,
-            sources: git.sources.filter((source) => source.kind === target.input.sourceKind),
-          },
-    error: null,
-    isPending: false,
-    refresh: () => {},
-  }),
+  ) => {
+    const error = target ? (git.errors[target.input.sourceKind ?? ""] ?? null) : null;
+    return {
+      data:
+        target === null || target === undefined || error !== null
+          ? null
+          : {
+              incomplete: false,
+              sources: git.sources.filter((source) => source.kind === target.input.sourceKind),
+            },
+      error,
+      isPending: false,
+      refresh: () => {},
+    };
+  },
 }));
 vi.mock("@t3tools/client-runtime/state/revisionedQuery", () => ({
   revisionedQuery: (query: unknown) => query,
@@ -125,7 +129,7 @@ function agentTurns(
     changes: paddockTurnChanges(rows, null),
     isLoading: false,
     error: null,
-    reconnect: null,
+    retry: null,
     ...state,
   };
 }
@@ -134,6 +138,7 @@ beforeEach(() => {
   checkpointDiff.targets = [];
   git.previewCwds = [];
   git.sources = [];
+  git.errors = {};
 });
 
 function renderSections(turns: PaddockReviewTurns) {
@@ -256,15 +261,15 @@ it("reads the working tree from the folder the route gives it", () => {
   ]);
 });
 
-it("reconnects the session when the page is pulled after its connection was lost", async () => {
-  const reconnect = vi.fn();
+it("retries the session when the page is pulled after its connection was lost", async () => {
+  const retry = vi.fn();
   const { refreshSelectedSection } = renderSections(
-    agentTurns([], { error: "Reconnect to load the conversation.", reconnect }),
+    agentTurns([], { error: "Reconnect to load the conversation.", retry }),
   );
 
   await refreshSelectedSection();
 
-  expect(reconnect).toHaveBeenCalledOnce();
+  expect(retry).toHaveBeenCalledOnce();
 });
 
 it("shows the session's error above its turns, as when it was deleted while open", () => {
@@ -308,6 +313,34 @@ it("shows the session's error on the default Changes section of a git workspace"
       ],
       { error: "This thread was deleted or is no longer available." },
     ),
+  );
+
+  expect(selectedSection?.id).toBe("git:branch-range");
+  expect(error).toBe("This thread was deleted or is no longer available.");
+});
+
+const oneTurn = () => [
+  fileChange("turn-1", "write-a", {
+    fileName: "/w/src/a.ts",
+    newStr: "one\n",
+    changes: [{ operation: "add", path: "/w/src/a.ts" }],
+  }),
+];
+
+it("shows the Changes section's own error while the session has none", () => {
+  git.errors = { "branch-range": "fatal: not a git repository" };
+
+  const { selectedSection, error } = renderSections(agentTurns(oneTurn()));
+
+  expect(selectedSection?.id).toBe("git:branch-range");
+  expect(error).toBe("fatal: not a git repository");
+});
+
+it("shows the session's error before the Changes section's own error", () => {
+  git.errors = { "branch-range": "fatal: not a git repository" };
+
+  const { selectedSection, error } = renderSections(
+    agentTurns(oneTurn(), { error: "This thread was deleted or is no longer available." }),
   );
 
   expect(selectedSection?.id).toBe("git:branch-range");
