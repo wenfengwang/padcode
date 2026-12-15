@@ -1,52 +1,12 @@
-import type {
-  EnvironmentId,
-  UserInputAttachmentAnswerPayload,
-  UserInputAttachments,
-} from "@t3tools/contracts";
-import { Image } from "expo-image";
-import { Pressable, View } from "react-native";
-import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import type { UserInputAttachmentAnswerPayload } from "@t3tools/contracts";
+import { View } from "react-native";
 import {
   getQuestionAnswerText,
   type userInputRequestQuestions,
 } from "@t3tools/client-runtime/work-log/user-input";
 import { AppText as Text } from "../../components/ui/AppText";
-import { assetImageSource } from "../../lib/assetImageSource";
-import { useEnvironmentRequestHeaders } from "../../lib/environmentRequestHeaders";
-import { useAssetUrl } from "../../state/assets";
-
-function AnswerFile(props: {
-  environmentId: EnvironmentId;
-  attachment: UserInputAttachments[string][number];
-}) {
-  const resource = { _tag: "attachment", attachmentId: props.attachment.id } as const;
-  const url = useAssetUrl(props.environmentId, resource);
-  const headers = useEnvironmentRequestHeaders(props.environmentId, url);
-  return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={props.attachment.name}
-      disabled={!url}
-      onPress={() => {
-        if (url) void tryOpenExternalUrl(url);
-      }}
-      className="gap-1"
-    >
-      {props.attachment.type === "image" && url ? (
-        <Image
-          source={assetImageSource(props.environmentId, resource, url, { headers })}
-          cachePolicy="memory-disk"
-          style={{ width: 160, height: 96 }}
-          contentFit="contain"
-        />
-      ) : null}
-      <Text className="text-sm text-foreground underline">{props.attachment.name}</Text>
-    </Pressable>
-  );
-}
 
 export function QuestionAnswerHistory(props: {
-  environmentId: EnvironmentId;
   answer: UserInputAttachmentAnswerPayload;
   questions: ReturnType<typeof userInputRequestQuestions>;
 }) {
@@ -74,11 +34,9 @@ export function QuestionAnswerHistory(props: {
               <Text className="ml-3 text-sm text-foreground-muted">{answerText}</Text>
             ) : null}
             {(props.answer.attachmentsByQuestionId[questionId] ?? []).map((attachment) => (
-              <AnswerFile
-                key={attachment.id}
-                environmentId={props.environmentId}
-                attachment={attachment}
-              />
+              <Text key={attachment.id} className="ml-3 text-sm text-foreground">
+                {attachment.name}
+              </Text>
             ))}
           </View>
         );

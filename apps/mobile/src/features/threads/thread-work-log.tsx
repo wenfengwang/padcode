@@ -1316,7 +1316,6 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         >
           {row.workEntry.questionAnswer ? (
             <QuestionAnswerHistory
-              environmentId={props.environmentId}
               answer={row.workEntry.questionAnswer}
               questions={userInputRequestQuestions(row.projectedItem.item)}
             />

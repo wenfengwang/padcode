@@ -4,8 +4,9 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
 const rendered = vi.hoisted(() => ({
-  images: [] as Array<{ uri: string; headers: Record<string, string> }>,
+  images: [] as Array<{ uri: string; cacheKey: string; headers: Record<string, string> }>,
   symbols: [] as string[],
+  failImage: null as null | (() => void),
 }));
 
 vi.mock("react-native", () => ({
@@ -14,8 +15,12 @@ vi.mock("react-native", () => ({
   Pressable: (props: { children?: ReactNode }) => props.children ?? null,
 }));
 vi.mock("expo-image", () => ({
-  Image: (props: { source: { uri: string; headers: Record<string, string> } }) => {
+  Image: (props: {
+    source: { uri: string; cacheKey: string; headers: Record<string, string> };
+    onError: () => void;
+  }) => {
     rendered.images.push(props.source);
+    rendered.failImage = props.onError;
     return null;
   },
 }));
@@ -62,6 +67,7 @@ it("shows a queued message's images from the Padcode API queue while it is edite
       <ComposerQueuedEditAttachments
         sessionId="ses_1"
         messageId="msg_1"
+        updatedAt="2026-12-15T10:00:00.000Z"
         attachments={[
           attachment("queued-0", "shot.png", "image/png"),
           attachment("queued-1", "notes.pdf", "application/pdf"),
@@ -74,9 +80,15 @@ it("shows a queued message's images from the Padcode API queue while it is edite
   expect(rendered.images).toEqual([
     {
       uri: "https://api.test/sessions/ses_1/queue/msg_1/attachments/0",
+      cacheKey:
+        "https://api.test/sessions/ses_1/queue/msg_1/attachments/0@2026-12-15T10:00:00.000Z",
       headers: { authorization: "Bearer padcode-token" },
     },
   ]);
   expect(rendered.symbols).toContain("doc");
+  expect(rendered.symbols).not.toContain("photo");
+
+  act(() => rendered.failImage?.());
+  expect(rendered.symbols).toContain("photo");
   act(() => root.unmount());
 });

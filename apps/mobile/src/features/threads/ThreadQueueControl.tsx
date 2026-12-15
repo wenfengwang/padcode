@@ -285,6 +285,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                     <QueueAttachmentThumbnails
                       sessionId={target.threadId}
                       messageId={messageId}
+                      updatedAt={queued.updatedAt}
                       attachments={attachments}
                       onPressPreview={setPreviewFile}
                     />
@@ -408,6 +409,7 @@ function QueueRowSwipeable(props: {
 function QueueAttachmentThumbnails(props: {
   readonly sessionId: string;
   readonly messageId: string;
+  readonly updatedAt: string;
   readonly attachments: ReadonlyArray<QueuedFollowUpAttachment>;
   readonly onPressPreview: (source: FilePreviewSource) => void;
 }) {
@@ -425,6 +427,7 @@ function QueueAttachmentThumbnails(props: {
         <QueueAttachmentThumbnail
           key={image.uri}
           image={image}
+          cacheKey={`${image.uri}@${props.updatedAt}`}
           onPress={() => props.onPressPreview({ ...image, gallery: images })}
         />
       ))}
@@ -455,6 +458,7 @@ function queueImagePreview(
 
 function QueueAttachmentThumbnail(props: {
   readonly image: ReturnType<typeof queueImagePreview>;
+  readonly cacheKey: string;
   readonly onPress: () => void;
 }) {
   const gt = useGT();
@@ -468,7 +472,11 @@ function QueueAttachmentThumbnail(props: {
       className="active:opacity-70"
     >
       <Image
-        source={{ uri: props.image.uri, headers: authorizationHeaders(padcodeBearerToken()) }}
+        source={{
+          uri: props.image.uri,
+          cacheKey: props.cacheKey,
+          headers: authorizationHeaders(padcodeBearerToken()),
+        }}
         cachePolicy="memory-disk"
         contentFit="cover"
         style={{ width: 24, height: 24, borderRadius: 4 }}
