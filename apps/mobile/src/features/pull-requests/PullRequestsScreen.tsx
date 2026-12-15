@@ -419,7 +419,9 @@ export function PullRequestsScreen(
                         ? query
                           ? gt`No results`
                           : gt`No matching pull requests`
-                        : gt`Connect an environment`
+                        : environments.length === 0
+                          ? gt`No agents yet`
+                          : gt`Connect an environment`
                 }
                 detail={
                   result.error ??
@@ -427,7 +429,9 @@ export function PullRequestsScreen(
                     ? gt`Reconnect to load pull requests that aren't saved on this device.`
                     : targets.length
                       ? gt`Pull requests from your workspaces appear here.`
-                      : gt`Add an environment in Settings to browse its pull requests.`)
+                      : environments.length === 0
+                        ? gt`Add an agent in Settings to browse its pull requests.`
+                        : gt`Add an environment in Settings to browse its pull requests.`)
                 }
                 variant="plain"
               />

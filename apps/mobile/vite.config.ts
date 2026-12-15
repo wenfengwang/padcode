@@ -84,6 +84,7 @@ const reactTests = [
   "src/features/connection/useRetryEnvironment.test.tsx",
   "src/features/connection/ConnectionsNewRouteScreen.test.tsx",
   "src/features/connection/ConnectionEnvironmentRow.test.tsx",
+  "src/features/connection/LocalEnvironmentList.test.tsx",
   "src/features/settings/SettingsEnvironmentsRouteScreen.test.tsx",
   "src/features/settings/SettingsEnvironmentDetailRouteScreen.test.tsx",
   "src/features/settings/SettingsProjectOverviewRouteScreen.test.tsx",

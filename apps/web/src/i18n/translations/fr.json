@@ -8451,7 +8451,7 @@
   "76facd176251dfb6": "L’espace de travail est toujours disponible. Essayez de rouvrir le brouillon.",
   "b3036052b23a9f21": "Impossible d’ouvrir le lien",
   "967eb96bfc72256f": ["Reconnectez ", ["label"], " pour configurer ses fournisseurs."],
-  "e005ab50ede7a5e6": "Connectez un environnement pour configurer ses fournisseurs.",
+  "88bc6bf65e9a22ee": "Ajoutez un agent pour configurer ses fournisseurs.",
   "2adef13c472c02c9": [
     ["title"],
     " n’est pas disponible pour la cible sélectionnée. Choisissez sa portée d’origine pour continuer."
@@ -14930,8 +14930,7 @@
   "1669b1e51692bd59": "Changer de distribution",
   "1164eadb66b5d232": "Point de terminaison MagicDNS en attente",
   "4a28b56ab348075e": "Activer",
-  "20c4328b8a2ecc7e": "Aucun environnement sélectionné",
-  "732f68fd72e6c3ad": "Connectez un environnement pour voir ses paramètres et ses accès.",
+  "1eba4c330f417300": "Ajoutez un agent pour voir ses paramètres et ses accès.",
   "fc4d22d805be5987": "Compte",
   "b3c78802f8e80d86": "Connecté avec Paddock",
   "7b3584a30ab512e3": "Se déconnecter de Padcode sur cet appareil.",
@@ -16210,6 +16209,7 @@
     },
     " pour gérer ses fournisseurs de secrets."
   ],
+  "01eefce23660acc4": "Ajoutez un agent pour gérer ses secrets.",
   "13d4f258e93f1dc1": "Connectez un environnement pour gérer les fournisseurs de secrets lus par ses variables de fournisseur.",
   "88466f5a03be2419": "Paramètre propre à l’environnement. Sélectionnez un environnement pour le modifier.",
   "086f5a6d6476d383": [
@@ -17201,6 +17201,7 @@
   "03de6915d6392cf4": "Analyser",
   "76a2280b1b70b042": "Ou utilisez vos propres identifiants",
   "027d70661a6fc7ac": "Analyser à nouveau Git et les intégrations d’hébergement",
+  "4293efcdfa60d2e7": "Ajoutez un agent pour voir ses dépôts et le contrôle de version.",
   "847dfcd39ed0f9a5": "Connectez un environnement pour inspecter ses outils de gestion de versions et ses intégrations d’hébergement.",
   "f3cd1ab45268f350": "accès en lecture et en écriture aux pull requests et au contenu",
   "eca00c837b4b287f": ["Jeton ", ["host"]],
@@ -19262,7 +19263,7 @@
   "2ffd304d8c1d42b1": "Saisissez un ID de modèle.",
   "851047236f2ca6d3": "Ce modèle a déjà une ligne. Modifiez ses prix à cet endroit.",
   "7473d7e64ef5e2f7": "Environnement supprimé",
-  "8a0556dd1ca859bf": "Connectez un environnement pour définir les prix des modèles.",
+  "946c6f5483b4abbc": "Ajoutez un agent pour définir les prix des modèles.",
   "23bfb0517f7561f2": "Sélectionnez un environnement pour voir et modifier les prix de ses modèles.",
   "e860119a20aefc33": "Prix de modèles personnalisés",
   "88097ee30c3ceb3b": "Ajouter un prix de modèle",

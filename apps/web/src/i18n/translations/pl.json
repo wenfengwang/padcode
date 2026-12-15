@@ -9307,7 +9307,7 @@
   "76facd176251dfb6": "Obszar roboczy jest nadal dostępny. Spróbuj otworzyć szkic ponownie.",
   "b3036052b23a9f21": "Nie udało się otworzyć linku",
   "967eb96bfc72256f": ["Połącz ponownie ", ["label"], ", aby skonfigurować jego dostawców."],
-  "e005ab50ede7a5e6": "Połącz środowisko, aby skonfigurować jego dostawców.",
+  "88bc6bf65e9a22ee": "Dodaj agenta, aby skonfigurować jego dostawców.",
   "2adef13c472c02c9": [
     ["title"],
     " nie jest dostępne dla wybranego celu. Wybierz zakres, do którego należy, aby kontynuować."
@@ -16158,8 +16158,7 @@
   "1669b1e51692bd59": "Przełącz dystrybucję",
   "1164eadb66b5d232": "Oczekujący punkt końcowy MagicDNS",
   "4a28b56ab348075e": "Włącz",
-  "20c4328b8a2ecc7e": "Nie wybrano środowiska",
-  "732f68fd72e6c3ad": "Połącz środowisko, aby wyświetlić jego ustawienia i dostęp.",
+  "1eba4c330f417300": "Dodaj agenta, aby zobaczyć jego ustawienia i dostęp.",
   "fc4d22d805be5987": "Konto",
   "b3c78802f8e80d86": "Zalogowano przez Paddock",
   "7b3584a30ab512e3": "Wyloguj się z Padcode na tym urządzeniu.",
@@ -17428,6 +17427,7 @@
     },
     " i zarządzaj jego dostawcami sekretów."
   ],
+  "01eefce23660acc4": "Dodaj agenta, aby zarządzać jego sekretami.",
   "13d4f258e93f1dc1": "Połącz środowisko, aby zarządzać dostawcami sekretów, które odczytują jego zmienne dostawcy.",
   "88466f5a03be2419": "Ustawienie dla całego środowiska. Wybierz środowisko, aby je zmienić.",
   "086f5a6d6476d383": [
@@ -18432,6 +18432,7 @@
   "03de6915d6392cf4": "Skanuj",
   "76a2280b1b70b042": "Albo użyj własnych poświadczeń",
   "027d70661a6fc7ac": "Przeskanuj ponownie Gita i integracje hostingowe",
+  "4293efcdfa60d2e7": "Dodaj agenta, aby zobaczyć jego repozytoria i kontrolę wersji.",
   "847dfcd39ed0f9a5": "Połącz środowisko, aby przejrzeć jego narzędzia kontroli wersji i integracje hostingowe.",
   "f3cd1ab45268f350": "odczyt i zapis pull requestów i zawartości",
   "eca00c837b4b287f": ["Token ", ["host"]],
@@ -20592,7 +20593,7 @@
   "2ffd304d8c1d42b1": "Podaj identyfikator modelu.",
   "851047236f2ca6d3": "Ten model ma już wiersz. Edytuj jego ceny tam.",
   "7473d7e64ef5e2f7": "Środowisko usunięte",
-  "8a0556dd1ca859bf": "Połącz środowisko, aby ustawić ceny modeli.",
+  "946c6f5483b4abbc": "Dodaj agenta, aby ustawić ceny modeli.",
   "23bfb0517f7561f2": "Wybierz środowisko, aby zobaczyć i zmienić jego ceny modeli.",
   "e860119a20aefc33": "Własne ceny modeli",
   "88097ee30c3ceb3b": "Dodaj cenę modelu",

@@ -1595,8 +1595,8 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       ) : (
         <SettingsSection {...searchableSetting("connections-environment")}>
           <SettingsRow
-            title={gt`No environment selected`}
-            description={gt`Connect an environment to view its settings and access.`}
+            title={gt`No agents yet`}
+            description={gt`Add an agent to view its settings and access.`}
           />
         </SettingsSection>
       )}

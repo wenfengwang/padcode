@@ -45,7 +45,7 @@ function SettingsProvidersRoute() {
           <p className="px-4 text-sm text-muted-foreground">
             {scope.kind === "environment"
               ? gt`Reconnect ${{ label: scope.label }} to set up its providers.`
-              : gt`Connect an environment to set up its providers.`}
+              : gt`Add an agent to set up its providers.`}
           </p>
         ) : null}
       </SettingsPageContainer>

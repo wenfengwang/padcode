@@ -350,7 +350,7 @@ export function UsagePriceOverrides({
           {selected.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {environments.length === 0
-                ? gt`Connect an environment to set model prices.`
+                ? gt`Add an agent to set model prices.`
                 : gt`Select an environment to see and change its model prices.`}
             </p>
           ) : (

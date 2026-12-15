@@ -8356,7 +8356,7 @@
   "76facd176251dfb6": "Arbetsytan är fortfarande tillgänglig. Försök öppna utkastet igen.",
   "b3036052b23a9f21": "Kunde inte öppna länken",
   "967eb96bfc72256f": ["Återanslut ", ["label"], " för att konfigurera dess leverantörer."],
-  "e005ab50ede7a5e6": "Anslut en miljö för att konfigurera dess leverantörer.",
+  "88bc6bf65e9a22ee": "Lägg till en agent för att ställa in dess leverantörer.",
   "2adef13c472c02c9": [
     ["title"],
     " är inte tillgängligt för det valda målet. Välj dess ägande omfång för att fortsätta."
@@ -14783,8 +14783,7 @@
   "1669b1e51692bd59": "Byt distribution",
   "1164eadb66b5d232": "Väntande MagicDNS-slutpunkt",
   "4a28b56ab348075e": "Aktivera",
-  "20c4328b8a2ecc7e": "Ingen miljö vald",
-  "732f68fd72e6c3ad": "Anslut en miljö för att visa dess inställningar och åtkomst.",
+  "1eba4c330f417300": "Lägg till en agent för att se dess inställningar och åtkomst.",
   "fc4d22d805be5987": "Konto",
   "b3c78802f8e80d86": "Inloggad med Paddock",
   "7b3584a30ab512e3": "Logga ut från Padcode på den här enheten.",
@@ -16046,6 +16045,7 @@
     },
     " för att hantera dess hemlighetsleverantörer."
   ],
+  "01eefce23660acc4": "Lägg till en agent för att hantera dess hemligheter.",
   "13d4f258e93f1dc1": "Anslut en miljö för att hantera de hemlighetsleverantörer som dess leverantörsvariabler läser från.",
   "88466f5a03be2419": "Inställning för hela miljön. Välj en miljö för att ändra den.",
   "086f5a6d6476d383": [
@@ -17033,6 +17033,7 @@
   "03de6915d6392cf4": "Genomsök",
   "76a2280b1b70b042": "Eller använd dina egna autentiseringsuppgifter",
   "027d70661a6fc7ac": "Genomsök Git- och värdintegrationer igen",
+  "4293efcdfa60d2e7": "Lägg till en agent för att se dess repon och versionshantering.",
   "847dfcd39ed0f9a5": "Anslut en miljö för att granska dess versionshanteringsverktyg och värdintegrationer.",
   "f3cd1ab45268f350": "läs- och skrivåtkomst till pull requests och innehåll",
   "eca00c837b4b287f": ["Token för ", ["host"]],
@@ -19035,7 +19036,7 @@
   "2ffd304d8c1d42b1": "Ange ett modell-id.",
   "851047236f2ca6d3": "Modellen har redan en rad. Redigera dess priser där.",
   "7473d7e64ef5e2f7": "Miljön har tagits bort",
-  "8a0556dd1ca859bf": "Anslut en miljö för att ange modellpriser.",
+  "946c6f5483b4abbc": "Lägg till en agent för att ange modellpriser.",
   "23bfb0517f7561f2": "Välj en miljö för att se och ändra dess modellpriser.",
   "e860119a20aefc33": "Anpassade modellpriser",
   "88097ee30c3ceb3b": "Lägg till modellpris",
