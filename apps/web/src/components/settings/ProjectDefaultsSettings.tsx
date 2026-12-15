@@ -43,7 +43,6 @@ import {
 } from "./settingsLayout";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import {
-  isUserLevelSetting,
   useComparedSettingsTargets,
   useScopedSettings,
   useUpdateScopedSettings,
@@ -515,11 +514,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             settingKeys={["pullRequestMergeMethod"]}
             mixed={mixedMergeMethod}
             {...searchableSetting("pull-request-merge-method")}
-            description={
-              isProjectScope && !isUserLevelSetting(["pullRequestMergeMethod"])
-                ? gt`Pull requests in this workspace start with this method.`
-                : gt`Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.`
-            }
+            description={gt`Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.`}
             resetAction={
               settings.pullRequestMergeMethod !== null ? (
                 <SettingResetButton

@@ -218,6 +218,8 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const agentsOnly = agentTargets.length > 0;
   // An agent workspace keeps its own new-thread workspace in its Padcode record, as on web.
   const agentWorkspace = agentsOnly && projectMembers !== null ? projectMembers : null;
+  // Only the Threads page shows that record's field, so only there "Use defaults" clears it.
+  const agentDefaults = props.page === "threads" ? agentWorkspace : null;
   const updateWorkspace = useAtomCommand(agentProjectCommands.updateWorkspace);
   const [savingWorkspace, setSavingWorkspace] = useState(false);
   const workspaceModes = agentWorkspace?.map((project) => project.defaultThreadEnvMode ?? null);
@@ -360,7 +362,9 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
         {props.page === "threads" ? <AutoSettleRuleSettings /> : null}
         {agentsOnly ? (
           <Text className="px-2 text-base text-foreground-muted">
-            {gt`Agents don't use these settings. Use the filter above to select a connected environment.`}
+            {props.page === "threads"
+              ? gt`For agents, only Default workspace applies, set for each agent workspace. The other settings on this page are for connected environments.`
+              : gt`Agents don't use these settings. Use the filter above to select a connected environment.`}
           </Text>
         ) : null}
         {reference === null && !agentsOnly ? (
@@ -372,7 +376,16 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
         ) : (
           <>
             <ManagedPolicyNotice targets={targets} />
-            {projectSelected ? (
+            {projectSelected && agentDefaults !== null ? (
+              <SettingsProjectOverridesSection
+                projectLabel={selectedProject?.label ?? gt`Unavailable workspace`}
+                hasOverrides={agentDefaults.some(
+                  (project) => project.defaultThreadEnvMode !== null,
+                )}
+                pending={savingWorkspace}
+                onClear={() => saveWorkspaceMode(null)}
+              />
+            ) : projectSelected ? (
               <SettingsProjectOverridesSection
                 projectLabel={selectedProject?.label ?? gt`Unavailable workspace`}
                 hasOverrides={targets.some((target) =>

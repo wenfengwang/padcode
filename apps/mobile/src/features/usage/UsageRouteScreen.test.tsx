@@ -252,6 +252,8 @@ it("waits for the agent list instead of asking to add an agent", () => {
   harness.statuses = () => ({ environments: [], agentsLoading: true, agentsError: null });
   act(() => root.render(<UsageRouteScreen workspace />));
   expect(host.textContent).not.toContain("Add an agent");
+  expect(host.textContent).toContain("Loading usage from your agents…");
+  expect(host.textContent).not.toContain("transcripts");
 
   harness.statuses = () => ({ environments: [], agentsLoading: false, agentsError: "offline" });
   act(() => root.render(<UsageRouteScreen workspace={false} />));
