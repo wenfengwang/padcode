@@ -2,6 +2,7 @@ import {
   requiredScopesForServerSettingsPatch,
   EnvironmentAuthorizationError,
 } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { readEnvironmentScope } from "../../state/session";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
@@ -22,6 +23,7 @@ import {
 } from "../../hooks/useSettings";
 import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { readEnvironment } from "../../state/environments";
 import { agentProjectCommands } from "../../state/projects";
 import { primaryServerSettingsAtom, serverEnvironment } from "../../state/server";
