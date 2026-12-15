@@ -14,8 +14,8 @@ import {
   turnItemDetailRevision,
   turnItemNeedsDetailFetch,
   turnItemOutputView,
+  type TurnItemOutputView,
 } from "@t3tools/client-runtime/work-log/item-detail";
-import type { toolOutputImageUrls } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { extensionForMimeType } from "@t3tools/shared/mediaPreview";
 import * as DateTime from "effect/DateTime";
@@ -146,7 +146,6 @@ function useFetchedTurnItem(
   source: TurnItemSource | undefined,
   skip = false,
 ) {
-  const gt = useGT();
   const wireItem = projectedItem.item;
   const fetches = !skip && turnItemNeedsDetailFetch(wireItem);
   const detail = useTurnItemDetail(
@@ -177,7 +176,8 @@ function useFetchedTurnItem(
       images: view.images,
       imageFileStem: toolCallFileStem(item),
       pending: view.pending,
-      error: view.unavailable ? gt`Output is no longer available.` : view.error,
+      error: view.error,
+      unavailable: view.unavailable,
       empty: view.fetched,
     },
   };
@@ -185,10 +185,11 @@ function useFetchedTurnItem(
 
 interface ToolOutputState {
   readonly output: string | null;
-  readonly images: ReturnType<typeof toolOutputImageUrls>;
+  readonly images: TurnItemOutputView["images"];
   readonly imageFileStem: string;
   readonly pending: boolean;
   readonly error: string | null;
+  readonly unavailable: boolean;
   readonly empty: boolean;
   readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
 }
@@ -223,6 +224,10 @@ function ToolOutput(props: ToolOutputState) {
       <T>
         Couldn&apos;t load output: <Var>{props.error}</Var>
       </T>
+    </div>
+  ) : props.unavailable ? (
+    <div className="text-muted-foreground italic">
+      <T>Output is no longer available.</T>
     </div>
   ) : props.empty && props.images.length === 0 ? (
     <div className="text-muted-foreground italic">

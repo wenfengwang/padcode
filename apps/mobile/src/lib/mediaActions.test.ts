@@ -10,10 +10,9 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 const state = vi.hoisted(() => ({
   sessions: new Map<string, Pick<AuthSessionState, "authenticated" | "scopes">>(),
   refresh: vi.fn(),
-  download: vi.fn(),
-  downloadPreview: vi.fn(),
+  share: vi.fn(),
+  localFile: vi.fn(),
   saveImage: vi.fn(),
-  shareLocal: vi.fn(),
   shareDraft: vi.fn(),
   navigate: vi.fn(),
   copy: vi.fn(),
@@ -65,14 +64,8 @@ vi.mock("../state/atom-registry", () => ({
   },
 }));
 vi.mock("./attachmentDownload", () => ({
-  shareAttachmentUrl: (input: { readonly url: string }) =>
-    /^(file|content):/i.test(input.url)
-      ? state.shareLocal({ ...input, uri: input.url })
-      : state.download(input),
-  localAttachmentFile: (input: { readonly url: string }) =>
-    /^(file|content):/i.test(input.url)
-      ? Promise.resolve({ uri: input.url, dispose: () => {} })
-      : state.downloadPreview(input),
+  shareAttachmentUrl: state.share,
+  localAttachmentFile: state.localFile,
 }));
 vi.mock("./saveToMediaLibrary", () => ({
   mediaLibraryKind: (mimeType: string) =>
@@ -118,10 +111,9 @@ beforeEach(() => {
   state.sessions.clear();
   state.sessions.set(environmentId, denied);
   state.refresh.mockReset().mockResolvedValue("https://host.test/image.png");
-  state.download.mockReset().mockResolvedValue(undefined);
-  state.downloadPreview.mockReset();
+  state.share.mockReset().mockResolvedValue(undefined);
+  state.localFile.mockReset();
   state.saveImage.mockReset().mockResolvedValue(undefined);
-  state.shareLocal.mockReset().mockResolvedValue(undefined);
   state.shareDraft.mockReset().mockResolvedValue(undefined);
   state.navigate.mockReset();
   state.copy.mockReset();
@@ -136,7 +128,7 @@ it.each(["workspace-file", "media-file"] as const)(
     media.actions.find(({ id }) => id === "copy-full-path")!.run();
 
     expect(state.refresh).not.toHaveBeenCalled();
-    expect(state.download).not.toHaveBeenCalled();
+    expect(state.share).not.toHaveBeenCalled();
     expect(state.navigate).not.toHaveBeenCalled();
     expect(state.copy).toHaveBeenCalledWith("/repo/image.png");
     expect(media.actions.find(({ id }) => id === "save")?.disabled).toBe(true);
@@ -163,7 +155,7 @@ it("reenables sharing after gaining access while preserving a retained callback"
 
   await media.share();
 
-  expect(state.download).toHaveBeenCalledOnce();
+  expect(state.share).toHaveBeenCalledOnce();
   expect(useMediaActions(hostSource()).actions.find(({ id }) => id === "save")?.disabled).toBe(
     false,
   );
@@ -176,7 +168,7 @@ it.each([false, true])("uses the media environment's grant (allowed: %s)", async
   await useMediaActions(hostSource()).share();
 
   expect(state.refresh).toHaveBeenCalledTimes(allowed ? 1 : 0);
-  expect(state.download).toHaveBeenCalledTimes(allowed ? 1 : 0);
+  expect(state.share).toHaveBeenCalledTimes(allowed ? 1 : 0);
 });
 
 it("stops before downloading if access is revoked while the URL is refreshed", async () => {
@@ -189,7 +181,7 @@ it("stops before downloading if access is revoked while the URL is refreshed", a
   await useMediaActions(hostSource()).share();
 
   expect(state.refresh).toHaveBeenCalledOnce();
-  expect(state.download).not.toHaveBeenCalled();
+  expect(state.share).not.toHaveBeenCalled();
 });
 
 it("lets an unresolved grant be authorized by an explicit server request", async () => {
@@ -198,7 +190,7 @@ it("lets an unresolved grant be authorized by an explicit server request", async
   await useMediaActions(hostSource()).share();
 
   expect(state.refresh).toHaveBeenCalledOnce();
-  expect(state.download).toHaveBeenCalledOnce();
+  expect(state.share).toHaveBeenCalledOnce();
 });
 
 it.each(["https://cdn.test/image.png", "file:///device/image.png"])(
@@ -207,14 +199,14 @@ it.each(["https://cdn.test/image.png", "file:///device/image.png"])(
     await useMediaActions({ uri, name: "image.png", mimeType: "image/png" }).share();
 
     expect(state.refresh).not.toHaveBeenCalled();
-    expect(uri.startsWith("file:") ? state.shareLocal : state.download).toHaveBeenCalledOnce();
+    expect(state.share).toHaveBeenCalledWith(expect.objectContaining({ url: uri }));
   },
 );
 
 it("saves a host image from its downloaded file, then removes the file", async () => {
   state.sessions.set(environmentId, granted);
   const disposed = Promise.withResolvers<void>();
-  state.downloadPreview.mockResolvedValue({
+  state.localFile.mockResolvedValue({
     uri: "file:///cache/image.png",
     dispose: disposed.resolve,
   });
@@ -224,7 +216,7 @@ it("saves a host image from its downloaded file, then removes the file", async (
     .run();
   await disposed.promise;
 
-  expect(state.downloadPreview).toHaveBeenCalledWith(
+  expect(state.localFile).toHaveBeenCalledWith(
     expect.objectContaining({ url: "https://host.test/image.png" }),
   );
   expect(state.saveImage).toHaveBeenCalledWith("file:///cache/image.png", "image/png", "image.png");
@@ -232,7 +224,7 @@ it("saves a host image from its downloaded file, then removes the file", async (
 
 it("saves a video to the library instead of only offering the share sheet", async () => {
   const disposed = Promise.withResolvers<void>();
-  state.downloadPreview.mockResolvedValue({
+  state.localFile.mockResolvedValue({
     uri: "file:///cache/clip.mp4",
     dispose: disposed.resolve,
   });

@@ -7,7 +7,7 @@ import {
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { toolOutputImages } from "@t3tools/shared/toolOutput";
+import { MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH, toolOutputImages } from "@t3tools/shared/toolOutput";
 
 import {
   isJsonToolText,
@@ -16,6 +16,7 @@ import {
   toolCallLines,
   turnItemHasDetail,
   turnItemOutputText,
+  toolOutputImageUrls,
   turnItemOutputView,
 } from "./itemDetail.ts";
 
@@ -444,5 +445,26 @@ describe("turnItemOutputView", () => {
     expect(
       turnItemOutputView({ item: own, fetches: true, detail: { ...idle, item: other } }),
     ).toMatchObject({ item: own, fetched: false });
+  });
+});
+
+describe("toolOutputImageUrls", () => {
+  it("builds each tool image's URL once and skips oversized data", () => {
+    const item = {
+      type: "dynamic_tool",
+      output: {
+        content: [
+          { type: "image", mimeType: "image/png", data: "AAAA" },
+          {
+            type: "image",
+            mimeType: "image/png",
+            data: "A".repeat(MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH + 4),
+          },
+        ],
+      },
+    } as never;
+    const urls = toolOutputImageUrls(item);
+    expect(urls).toEqual([{ index: 0, url: "data:image/png;base64,AAAA", mimeType: "image/png" }]);
+    expect(toolOutputImageUrls(item)).toBe(urls);
   });
 });

@@ -170,7 +170,6 @@ export function nativeViewerErrorMessage(cause: unknown): string {
     : m(msg("The file could not be opened. Check the connection and try again."));
 }
 
-/** A `file:` or `content:` URI, read from the device instead of downloaded. */
 export const isLocalAttachmentUri = (uri: string) => /^(file|content):/i.test(uri);
 
 export async function openAttachmentInViewer(input: {
@@ -260,7 +259,6 @@ export async function downloadAndShareAttachment(input: {
   }
 }
 
-/** Shares an attachment from its URL: a local file is copied, a remote one downloaded first. */
 export function shareAttachmentUrl(input: {
   readonly url: string;
   readonly headers?: RequestHeaders;
@@ -273,7 +271,6 @@ export function shareAttachmentUrl(input: {
     : downloadAndShareAttachment(input);
 }
 
-/** An attachment as a local file: a local URL as it is, a remote one downloaded. */
 export function localAttachmentFile(input: {
   readonly url: string;
   readonly headers?: RequestHeaders;

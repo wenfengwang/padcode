@@ -8,14 +8,14 @@ import {
 } from "@t3tools/shared/toolActivity";
 import {
   compactDynamicToolOutput,
+  MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH,
   mcpToolResultOutput,
   toolOutputImageBlocks,
+  toolOutputImages,
 } from "@t3tools/shared/toolOutput";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import { replaceThreadLinks, threadLinkCandidates } from "@t3tools/shared/threadLinks";
 import * as DateTime from "effect/DateTime";
-
-import { toolOutputImageUrls } from "../state/paddockResourceUrls.ts";
 
 const MAX_TEXT_BLOCK_DEPTH = 4;
 
@@ -418,6 +418,35 @@ export function turnItemOutputText(item: OrchestrationV2TurnItem): string | null
     default:
       return null;
   }
+}
+
+type ToolOutputImageUrl = {
+  readonly index: number;
+  readonly url: string;
+  readonly mimeType: string;
+};
+
+const toolImageUrls = new WeakMap<OrchestrationV2TurnItem, ReadonlyArray<ToolOutputImageUrl>>();
+
+export function toolOutputImageUrls(
+  item: OrchestrationV2TurnItem,
+): ReadonlyArray<ToolOutputImageUrl> {
+  if (item.type !== "dynamic_tool") return [];
+  const known = toolImageUrls.get(item);
+  if (known !== undefined) return known;
+  const urls = toolOutputImages(item.output).flatMap((image, index) =>
+    image.data === undefined || image.data.length > MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH
+      ? []
+      : [
+          {
+            index,
+            url: `data:${image.mimeType};base64,${image.data}`,
+            mimeType: image.mimeType,
+          },
+        ],
+  );
+  toolImageUrls.set(item, urls);
+  return urls;
 }
 
 /** What an opened row shows of an item's output. */

@@ -2,7 +2,6 @@ import { PaddockError, type PaddockClient } from "@paddockai/client";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
-import { MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH } from "@t3tools/shared/toolOutput";
 import { mFallback } from "gt-i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -13,7 +12,6 @@ import {
   isPaddockResource,
   type PaddockResourceGate,
   type PaddockResourceSigner,
-  toolOutputImageUrls,
 } from "./paddockResourceUrls.ts";
 
 const agentId = EnvironmentId.make("agt_files");
@@ -474,27 +472,6 @@ describe("createPaddockResourceOpener", () => {
     opener.dispose();
     vi.advanceTimersByTime(60_000);
     expect(h.freed).toEqual([url]);
-  });
-});
-
-describe("toolOutputImageUrls", () => {
-  it("builds each tool image's URL once and skips oversized data", () => {
-    const item = {
-      type: "dynamic_tool",
-      output: {
-        content: [
-          { type: "image", mimeType: "image/png", data: "AAAA" },
-          {
-            type: "image",
-            mimeType: "image/png",
-            data: "A".repeat(MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH + 4),
-          },
-        ],
-      },
-    } as never;
-    const urls = toolOutputImageUrls(item);
-    expect(urls).toEqual([{ index: 0, url: "data:image/png;base64,AAAA", mimeType: "image/png" }]);
-    expect(toolOutputImageUrls(item)).toBe(urls);
   });
 });
 

@@ -88,14 +88,14 @@ export type VideoPreviewSource = LocalVideoPreviewSource | MediaVideoPreviewSour
 export function attachmentVideoPreviewSource(
   environmentId: EnvironmentId,
   attachment: ChatFileAttachment,
-  threadId: ThreadId | null,
+  threadId: ThreadId,
   sourceIdentifier?: string,
 ): MediaVideoPreviewSource {
   const mimeType = videoMimeType(attachment) ?? attachment.mimeType;
   const resource = {
     _tag: "attachment" as const,
     attachmentId: attachment.id,
-    ...(threadId === null ? {} : { threadId }),
+    threadId,
     fileName: attachment.name,
     mimeType,
   };

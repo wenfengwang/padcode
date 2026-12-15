@@ -41,10 +41,7 @@ vi.mock("../../state/assets", () => ({
 vi.mock("../../lib/localAttachmentPreview", () => ({ loadLocalAttachmentPreview: vi.fn() }));
 vi.mock("../../lib/attachmentDownload", () => ({
   downloadAttachmentForPreview: harness.download,
-  localAttachmentFile: (input: Parameters<typeof harness.download>[0]) =>
-    /^(file|content):/i.test(input.url)
-      ? Promise.resolve({ uri: input.url, dispose: () => {} })
-      : harness.download(input),
+  localAttachmentFile: harness.download,
   nativeViewerErrorMessage: () => "",
   shareAttachmentUrl: harness.share,
 }));
