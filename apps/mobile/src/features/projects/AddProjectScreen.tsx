@@ -18,7 +18,6 @@ import {
   getCloneDestinationPath,
   getCloneDirectoryName,
   getDefaultCloneUrl,
-  getNewProjectPathPreview,
   getNewProjectPublishTarget,
   getNewProjectRepository,
   githubIncompleteOwnerRepositoryMessage,
@@ -90,6 +89,7 @@ import { gitHubStatusAtom } from "../../state/github";
 import { agentWorkspaceCommands } from "../../state/workspaceCommands";
 import {
   agentCloneFolder,
+  agentNewRepositoryFolder,
   agentNewRepositoryPublishTargets,
   agentRemoteSourceReadiness,
 } from "@t3tools/client-runtime/paddock-workspace-commands";
@@ -1240,9 +1240,20 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
   const [error, setError] = useState<string | null>(null);
   const trimmedName = name.trim();
   const gt = useGT();
+  const siblings = useEnvironmentQuery(
+    environment === null
+      ? null
+      : filesystemEnvironment.browse({
+          environmentId: environment.environmentId,
+          input: { partialPath: `${AGENT_WORKSPACE_PATH}/` },
+        }),
+  );
   const pathPreview =
     environment?.newProjectsRoot != null
-      ? getNewProjectPathPreview(environment.newProjectsRoot, trimmedName)
+      ? agentNewRepositoryFolder(
+          trimmedName,
+          new Set((siblings.data?.entries ?? []).map((entry) => entry.name)),
+        )
       : null;
 
   const showMachines =

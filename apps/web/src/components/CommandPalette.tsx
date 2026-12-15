@@ -16,7 +16,6 @@ import {
   getCloneDestinationPath,
   getCloneDirectoryLeafName,
   getDefaultCloneUrl,
-  getNewProjectPathPreview,
   getNewProjectPublishTarget,
   getNewProjectRepository,
   getAddProjectInitialQuery,
@@ -124,6 +123,7 @@ import { sandboxActivity } from "../state/sandboxActivity";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import {
   agentCloneFolder,
+  agentNewRepositoryFolder,
   agentNewRepositoryPublishTargets,
   agentRemoteSourceReadiness,
 } from "@t3tools/client-runtime/paddock-workspace-commands";
@@ -909,6 +909,14 @@ function OpenCommandPaletteDialog(props: {
       : null,
   );
   const browseResult = browseQuery.data;
+  const newProjectSiblings = useEnvironmentQuery(
+    newProjectFlow === null
+      ? null
+      : filesystemEnvironment.browse({
+          environmentId: newProjectFlow.environmentId,
+          input: { partialPath: `${AGENT_WORKSPACE_PATH}/` },
+        }),
+  );
   const isBrowsePending = hasBrowseTarget && (browseAccess.isPending || browseQuery.isPending);
   const browseAccessError =
     hasBrowseTarget && !browseAccess.isPending && !browseAccess.canReadFiles
@@ -2611,7 +2619,12 @@ function OpenCommandPaletteDialog(props: {
 
   const newProjectsRoot = newProjectFlow ? newProjectsRootFor(newProjectFlow.environmentId) : null;
   const newProjectPathPreview =
-    newProjectsRoot === null ? null : getNewProjectPathPreview(newProjectsRoot, newProjectName);
+    newProjectsRoot === null
+      ? null
+      : agentNewRepositoryFolder(
+          newProjectName,
+          new Set((newProjectSiblings.data?.entries ?? []).map((entry) => entry.name)),
+        );
   const newProjectPublishToggleValue = "new-project:publish";
   const showExistingProjectSources = (environmentId: EnvironmentId) => {
     const sourcesEnvironmentId = newProjectFlow?.sourcesEnvironmentId ?? null;

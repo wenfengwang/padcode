@@ -217,6 +217,13 @@ exec "$REAL_GIT" "$@"
     expect(await NodeFSP.readFile(NodePath.join(folder, "README.md"), "utf8")).toBe("hello\n");
   });
 
+  it("stops git with the script when the clone's process group is killed", async () => {
+    const killed = await shimmedGit("kill -KILL 0");
+    await expect(
+      cloneRepositoryInAgent(killed, { remoteUrl: remote, folder: NodePath.join(root, "app") }),
+    ).rejects.toThrow("stopped by SIGKILL");
+  });
+
   it("ends two clones into the same folder at once with the one clone", async () => {
     const folder = NodePath.join(root, "app");
     await Promise.all([
@@ -257,9 +264,11 @@ describe("createRepositoryInAgent", () => {
     await NodeFSP.rm(root, { recursive: true, force: true });
   });
 
-  it("names the folder after the workspace", () => {
+  it("names the folder after the workspace, next to the folders already there", () => {
     expect(agentNewRepositoryFolder("My App!")).toBe("/home/user/workspace/my-app");
-    expect(agentNewRepositoryFolder("…")).toBe("/home/user/workspace/project");
+    expect(agentNewRepositoryFolder("我的项目", new Set(["project", "project-2"]))).toBe(
+      "/home/user/workspace/project-3",
+    );
   });
 
   it("creates a repository on main whose first commit is by the user", async () => {
@@ -270,16 +279,33 @@ describe("createRepositoryInAgent", () => {
         folder,
         identity: { name: "ada", email: "ada@padcode.invalid" },
       }),
-    ).resolves.toEqual({ commitError: null });
+    ).resolves.toEqual({ folder, commitError: null });
     const log = await exec({
       command: ["git", "-C", folder, "log", "--format=%an <%ae> %s", "main"],
     });
     expect(log.stdout.trim()).toBe("ada <ada@padcode.invalid> Initial commit");
+  });
+
+  it("takes over the repository an earlier attempt left, and goes next to anything else", async () => {
+    const exec = localExec(root);
+    const folder = NodePath.join(root, "app");
+    await createRepositoryInAgent(exec, { folder });
+    await expect(createRepositoryInAgent(exec, { folder })).resolves.toEqual({
+      folder,
+      commitError: null,
+    });
 
     await NodeFSP.writeFile(NodePath.join(folder, "notes.txt"), "mine\n");
-    await expect(createRepositoryInAgent(exec, { folder })).rejects.toThrow(
-      `${folder} already exists and is not empty.`,
-    );
+    await expect(createRepositoryInAgent(exec, { folder })).resolves.toEqual({
+      folder: `${folder}-2`,
+      commitError: null,
+    });
+    const taken = NodePath.join(root, "taken");
+    await NodeFSP.mkdir(taken);
+    await NodeFSP.writeFile(NodePath.join(taken, "notes.txt"), "mine\n");
+    await expect(createRepositoryInAgent(exec, { folder: taken })).resolves.toMatchObject({
+      folder: `${taken}-2`,
+    });
   });
 
   it("publishes to GitHub as the connected account only", () => {
@@ -371,7 +397,9 @@ describe("agent workspace commands", () => {
   });
 
   it("creates a new workspace's repository in its folder, then keeps that folder", async () => {
-    const { commands, requests, added, registry } = setup();
+    const { commands, requests, added, registry } = setup({
+      stdout: "/home/user/workspace/launch-plan\n",
+    });
     const result = await runAtomCommand(registry, commands.createRepository, {
       environmentId: agent,
       name: "Launch Plan",
