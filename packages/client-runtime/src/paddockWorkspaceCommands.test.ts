@@ -175,41 +175,66 @@ describe("cloneRepositoryInAgent", () => {
     ).rejects.toThrow(`${taken} already exists and is not empty.`);
   });
 
-  it("keeps nothing of a clone killed midway, so the next clone completes", async () => {
+  async function shimmedGit(clone: string) {
     const shims = NodePath.join(root, "shims");
-    await NodeFSP.mkdir(shims);
+    await NodeFSP.mkdir(shims, { recursive: true });
     const realGit = (await exec({ command: ["sh", "-c", "command -v git"] })).stdout.trim();
     await NodeFSP.writeFile(
       NodePath.join(shims, "git"),
       `#!/bin/sh
 if [ "$1" = clone ]; then
   "$REAL_GIT" init --quiet "$5" && "$REAL_GIT" -C "$5" remote add origin "$4"
-  kill -KILL 0
+  ${clone}
 fi
 exec "$REAL_GIT" "$@"
 `,
       { mode: 0o755 },
     );
-    const killed = localExec(root, IDENTITY, {
+    return localExec(root, IDENTITY, {
       PATH: `${shims}:${process.env.PATH ?? ""}`,
       REAL_GIT: realGit,
     });
+  }
+
+  const leftovers = async () =>
+    (await NodeFSP.readdir(root)).filter((entry) => entry.startsWith(".app.clone"));
+
+  it("removes what a clone that runs out of time fetched, and says it ran out of time", async () => {
+    const timedOut = await shimmedGit("exit 124");
     const folder = NodePath.join(root, "app");
-    await expect(cloneRepositoryInAgent(killed, { remoteUrl: remote, folder })).rejects.toThrow(
+    await expect(cloneRepositoryInAgent(timedOut, { remoteUrl: remote, folder })).rejects.toThrow(
       "Cloning took longer than 10 minutes and was stopped.",
     );
+    await expect(NodeFSP.stat(folder)).rejects.toThrow();
+    expect(await leftovers()).toEqual([]);
+  });
+
+  it("does not take a clone killed midway for a finished one", async () => {
+    const killed = await shimmedGit("kill -KILL 0");
+    const folder = NodePath.join(root, "app");
+    await expect(cloneRepositoryInAgent(killed, { remoteUrl: remote, folder })).rejects.toThrow();
 
     await cloneRepositoryInAgent(exec, { remoteUrl: remote, folder });
     expect(await NodeFSP.readFile(NodePath.join(folder, "README.md"), "utf8")).toBe("hello\n");
-    expect(await NodeFSP.readdir(root)).not.toContain(".app.clone");
   });
 
-  it("does not take a folder holding a cut-off clone of the repository as cloned", async () => {
+  it("ends two clones into the same folder at once with the one clone", async () => {
     const folder = NodePath.join(root, "app");
-    await exec({ command: ["git", "init", "--quiet", folder] });
-    await exec({ command: ["git", "-C", folder, "remote", "add", "origin", remote] });
-    await expect(cloneRepositoryInAgent(exec, { remoteUrl: remote, folder })).rejects.toThrow(
-      `${folder} already exists and is not empty.`,
+    await Promise.all([
+      cloneRepositoryInAgent(exec, { remoteUrl: remote, folder }),
+      cloneRepositoryInAgent(exec, { remoteUrl: remote, folder }),
+    ]);
+    expect((await NodeFSP.readdir(folder)).toSorted()).toEqual([".git", "README.md"]);
+    expect(await leftovers()).toEqual([]);
+  });
+
+  it("keeps a finished clone of an empty repository when it is cloned again", async () => {
+    const empty = NodePath.join(root, "empty.git");
+    await exec({ command: ["git", "init", "--quiet", "--bare", empty] });
+    const folder = NodePath.join(root, "empty");
+    await cloneRepositoryInAgent(exec, { remoteUrl: empty, folder });
+    await expect(cloneRepositoryInAgent(exec, { remoteUrl: empty, folder })).resolves.toBe(
+      undefined,
     );
   });
 

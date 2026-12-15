@@ -28,8 +28,10 @@ import { sourceControlClients } from "./sourceControlClients.ts";
 import type { AtomCommand } from "./state/runtime.ts";
 
 const CLONE_TIMEOUT_SECONDS = 600;
+const GIT_CLONE_TIMEOUT_SECONDS = 570;
 const FOLDER_TAKEN_EXIT = 3;
 const NO_COMMIT_EXIT = 4;
+const TIMED_OUT_EXIT = 5;
 const GIT_ENV = { GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
 
 /** The URL an agent clones: HTTPS (Paddock signs GitHub over HTTPS; no SSH keys), no login. */
@@ -49,21 +51,27 @@ export function agentCloneFolder(remoteUrl: string, repository?: string): string
 }
 
 const CLONE_SCRIPT = `url=$1 dest=$2
-tmp="$(dirname -- "$dest")/.$(basename -- "$dest").clone"
+parent=$(dirname -- "$dest") name=$(basename -- "$dest")
 taken() { [ -e "$dest" ] && [ -n "$(ls -A -- "$dest" 2>/dev/null)" ]; }
 existing() {
-  if [ -e "$dest/.git" ] && git -C "$dest" rev-parse --verify --quiet HEAD >/dev/null 2>&1; then
-    git -C "$dest" remote get-url origin 2>/dev/null
-  fi
+  [ -e "$dest/.git" ] && git -C "$dest" remote get-url origin 2>/dev/null
   exit ${FOLDER_TAKEN_EXIT}
 }
 taken && existing
-mkdir -p -- "$(dirname -- "$dest")" || exit 1
+mkdir -p -- "$parent" || exit 1
+find "$parent" -maxdepth 1 -name ".$name.clone.*" -mmin +15 -exec rm -rf -- {} + 2>/dev/null
+tmp=$(mktemp -d "$parent/.$name.clone.XXXXXX") || exit 1
+timeout ${GIT_CLONE_TIMEOUT_SECONDS} git clone --quiet -- "$url" "$tmp"
+code=$?
+if [ "$code" -ne 0 ]; then
+  rm -rf -- "$tmp"
+  [ "$code" -eq 124 ] && exit ${TIMED_OUT_EXIT}
+  exit "$code"
+fi
+mv -T -- "$tmp" "$dest" && exit 0
 rm -rf -- "$tmp"
-git clone --quiet -- "$url" "$tmp" || { code=$?; rm -rf -- "$tmp"; exit "$code"; }
-taken && { rm -rf -- "$tmp"; existing; }
-rmdir -- "$dest" 2>/dev/null
-mv -- "$tmp" "$dest"`;
+taken && existing
+exit 1`;
 
 export class AgentWorkspaceError extends Schema.TaggedError<AgentWorkspaceError>()(
   "AgentWorkspaceError",
@@ -119,7 +127,7 @@ export async function cloneRepositoryInAgent(
     operation: "clone",
     folder: input.folder,
     detail:
-      result.signal === "SIGKILL"
+      result.exitCode === TIMED_OUT_EXIT
         ? `Cloning took longer than ${CLONE_TIMEOUT_SECONDS / 60} minutes and was stopped.`
         : failureDetail(result),
   });
