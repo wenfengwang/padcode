@@ -4,6 +4,7 @@ import {
   paddockThreadStatus,
   stampTime,
 } from "@t3tools/client-runtime/paddock-timeline";
+import { paddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
 import { promptTitle } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
@@ -258,6 +259,7 @@ export function deriveThreadBackground(projection: BackgroundProjection): Thread
  * threads as shells and monitors. Finer task kinds wait for Paddock to report them (paddock#731).
  */
 export function derivePaddockThreadBackground(
+  sessionId: string,
   threads: ReadonlyArray<Thread>,
   tasks: ReadonlyArray<Task>,
 ): ThreadBackground {
@@ -269,7 +271,7 @@ export function derivePaddockThreadBackground(
     agentType: thread.agentType,
     description:
       thread.description?.trim() || (thread.prompt ? promptTitle(thread.prompt) : thread.id),
-    childThreadId: ThreadId.make(thread.id),
+    childThreadId: paddockChildThreadId({ sessionId, threadId: thread.id }),
     status: paddockThreadStatus(thread.state),
     startedAt: stamp(thread.startedAt),
     completedAt: stamp(thread.endedAt),

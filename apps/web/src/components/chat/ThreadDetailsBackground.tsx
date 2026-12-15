@@ -17,7 +17,7 @@ import { openSideThread } from "../../lib/sideChatPane";
 import { cn } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useQuietThreadProjection } from "../../state/entities";
-import { useOpenPaddockChildThread, usePaddockChildThreads } from "../../state/paddockChildThreads";
+import { usePaddockChildThreads } from "../../state/paddockChildThreads";
 import { usePaddockThread } from "../../state/paddockThread";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { AgentElapsed } from "./AgentElapsed";
@@ -105,15 +105,10 @@ function ProjectedThreadBackground({ threadRef }: { readonly threadRef: ScopedTh
 function PaddockThreadBackground({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const threads = usePaddockChildThreads();
   const tasks = useTasks({ allThreads: true });
-  const openChildThread = useOpenPaddockChildThread();
-  const openRow = useOpenBackgroundRow(threadRef);
-  const open: ReturnType<typeof useOpenBackgroundRow> = (row, intent) => {
-    if (row.kind !== "agent") return openRow(row, intent);
-    if (row.childThreadId !== null) openChildThread?.(row.childThreadId);
-  };
+  const open = useOpenBackgroundRow(threadRef);
   return (
     <ThreadBackgroundList
-      background={derivePaddockThreadBackground(threads, tasks)}
+      background={derivePaddockThreadBackground(threadRef.threadId, threads, tasks)}
       onOpen={open}
     />
   );

@@ -50,6 +50,7 @@ import {
   type BackgroundWorkReport,
 } from "@t3tools/provider-core/server/notification";
 import { AGENT_WORKSPACE_PATH } from "./agentFiles.ts";
+import { paddockChildThreadId } from "./paddockChildThreadRef.ts";
 import { restoreAssistantCitationsFromProvider } from "@t3tools/shared/assistantCitations";
 import * as DateTime from "effect/DateTime";
 import { mFallback, msg, type M, type Msg } from "gt-i18n";
@@ -655,7 +656,8 @@ function subagentItem(
     origin: "provider_native",
     driver: PADDOCK_DRIVER,
     providerInstanceId: PADDOCK_INSTANCE,
-    childThreadId: threadId === null ? null : ThreadId.make(threadId),
+    childThreadId:
+      threadId === null ? null : paddockChildThreadId({ sessionId: ctx.sessionId, threadId }),
     prompt: thread?.prompt ?? thread?.description ?? "",
     ...(spawn.progress ? { progress: spawn.progress } : {}),
     result: result ?? null,
@@ -1045,7 +1047,7 @@ function triggerReport(
     return {
       kind: "subagent",
       label: thread?.description ?? thread?.agentType ?? undefined,
-      childThreadId: ThreadId.make(trigger.id),
+      childThreadId: paddockChildThreadId({ sessionId: ctx.sessionId, threadId: trigger.id }),
       outcome,
     };
   }

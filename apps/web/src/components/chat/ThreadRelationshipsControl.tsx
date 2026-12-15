@@ -66,7 +66,8 @@ import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { MessageResolver } from "~/i18n/messages";
 
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
-import { useOpenPaddockChildThread, usePaddockChildThreads } from "../../state/paddockChildThreads";
+import { usePaddockChildThreads } from "../../state/paddockChildThreads";
+import { paddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
 import { usePaddockThread } from "../../state/paddockThread";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
@@ -532,19 +533,33 @@ export function ThreadRelationshipsPanel(props: {
     return props.showLineage ? (
       <PaddockThreadLineage
         key={scopedThreadKey(scopeThreadRef(props.environmentId, props.threadId))}
+        threadRef={scopeThreadRef(props.environmentId, props.threadId)}
       />
     ) : null;
   }
   return <ProjectedThreadRelationshipsPanel {...props} />;
 }
 
-/** The open Paddock session's child threads: the running ones, then the ended ones folded away. */
-function PaddockThreadLineage() {
+/**
+ * The open Paddock session's child threads: the running ones, then the ended ones folded away.
+ * Each opens beside the session or in its place, as the click asks.
+ */
+function PaddockThreadLineage({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const gt = useGT();
   const m = useMessages();
+  const navigate = useNavigate();
+  const trigger = useSideThreadTrigger();
   const threads = usePaddockChildThreads();
-  const openChildThread = useOpenPaddockChildThread();
   const [previousExpanded, setPreviousExpanded] = useState(false);
+  const openChildThread = (childThreadId: ThreadId, intent: SideThreadOpenIntent) => {
+    openSideThread({
+      threadRef: scopeThreadRef(threadRef.environmentId, childThreadId),
+      panelRef: threadRef,
+      intent,
+      navigate: (ref) =>
+        void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) }),
+    });
+  };
   const rows = threads.map((thread) => {
     const status = paddockThreadStatus(thread.state);
     const stamp = (value: Thread["startedAt"]) =>
@@ -570,7 +585,12 @@ function PaddockThreadLineage() {
           variant="ghost"
           part="row"
           data-paddock-lineage-row={row.thread.id}
-          onClick={() => openChildThread?.(row.thread.id)}
+          {...trigger((intent) =>
+            openChildThread(
+              paddockChildThreadId({ sessionId: threadRef.threadId, threadId: row.thread.id }),
+              intent,
+            ),
+          )}
         >
           <ThreadRelationshipIcon fallbackIcon={BotIcon} status={row.agent.status} />
           <span className="min-w-0 flex-1">

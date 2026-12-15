@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { promptTitle } from "@t3tools/client-runtime/state/subagentRuntime";
+import { paddockSubagentHeader } from "@t3tools/client-runtime/paddock-child-threads";
+import { promptTitle, type RuntimeSubagent } from "@t3tools/client-runtime/state/subagentRuntime";
 import { selectLatestSubagentsByChildThread } from "@t3tools/client-runtime/state/thread-relationships";
 import {
   AuthOrchestrationOperateScope,
@@ -15,6 +16,7 @@ import { SquareIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useQuietThreadProjection } from "../../state/entities";
+import { usePaddockThread } from "../../state/paddockThread";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
@@ -35,7 +37,6 @@ export function SubagentPaneHeader(props: {
   readonly parentThreadId: ThreadId | null;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const parentRef =
     props.parentThreadId === null
       ? null
@@ -94,23 +95,70 @@ export function SubagentPaneHeader(props: {
   };
 
   return (
+    <SubagentPaneHeaderBar
+      title={title}
+      timing={timing}
+      model={subagent.executedModel ?? subagent.model}
+      totalTokens={subagent.totalTokens ?? null}
+      stop={canStop ? { stopping, onStop: () => void stop() } : null}
+    />
+  );
+}
+
+/** A Paddock child thread's tab header, from the thread its session reports. */
+export function PaddockSubagentPaneHeader() {
+  const gt = useGT();
+  const paddockThread = usePaddockThread();
+  const [stopping, setStopping] = useState(false);
+  if (paddockThread?.child == null) return null;
+  const header = paddockSubagentHeader(paddockThread.child.thread, paddockThread.child.status);
+  const stop = async () => {
+    if (stopping) return;
+    setStopping(true);
+    await paddockThread.stop().catch(() => {
+      toastManager.add({ type: "error", title: gt`Could not stop subagent` });
+    });
+    setStopping(false);
+  };
+  return (
+    <SubagentPaneHeaderBar
+      title={header.title}
+      timing={header.status}
+      model={header.model}
+      totalTokens={header.totalTokens}
+      stop={paddockThread.canStop ? { stopping, onStop: () => void stop() } : null}
+    />
+  );
+}
+
+function SubagentPaneHeaderBar(props: {
+  readonly title: string;
+  readonly timing: Pick<RuntimeSubagent, "status" | "startedAt" | "completedAt">;
+  readonly model: string | null;
+  readonly totalTokens: number | null;
+  readonly stop: { readonly stopping: boolean; readonly onStop: () => void } | null;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { timing, stop } = props;
+  return (
     <div
       data-testid="subagent-pane-header"
       className="flex shrink-0 items-center gap-2 border-b border-border py-1.5 pr-1 pl-3"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <h2 className="truncate text-xs font-medium">{title}</h2>
+        <h2 className="truncate text-xs font-medium">{props.title}</h2>
         <p className="truncate text-2xs text-muted-foreground">
           {[
-            threadRelationshipStatusLabel(subagent.status, m),
-            subagent.executedModel ?? subagent.model,
-            subagent.totalTokens === undefined
+            threadRelationshipStatusLabel(timing.status, m),
+            props.model,
+            props.totalTokens === null
               ? null
-              : gt`${{ tokens: formatTokens(subagent.totalTokens) }} tokens`,
+              : gt`${{ tokens: formatTokens(props.totalTokens) }} tokens`,
           ]
             .filter(Boolean)
             .join(" · ")}
-          {subagent.startedAt === null ? null : (
+          {timing.startedAt === null ? null : (
             <>
               {" · "}
               <AgentElapsed agent={timing} compact />
@@ -118,8 +166,8 @@ export function SubagentPaneHeader(props: {
           )}
         </p>
       </div>
-      {canStop ? (
-        <Button variant="ghost" size="xs" disabled={stopping} onClick={() => void stop()}>
+      {stop ? (
+        <Button variant="ghost" size="xs" disabled={stop.stopping} onClick={stop.onStop}>
           <SquareIcon aria-hidden className="size-3 fill-current" />
           <T>Stop</T>
         </Button>

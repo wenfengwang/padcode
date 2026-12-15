@@ -1,0 +1,285 @@
+import { PaddockError, type Session, type Thread } from "@paddockai/client";
+import { isProviderNativeSubagentThread } from "@t3tools/contracts";
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+
+const harness = vi.hoisted(() => ({
+  scopes: [] as string[],
+  session: null as unknown,
+  sessionError: null as unknown,
+  thread: undefined as unknown,
+  threadError: null as unknown,
+  timelineThreadIds: [] as Array<string | undefined>,
+  stop: vi.fn(async (_target?: unknown) => {}),
+  binding: null as null | Record<string, unknown>,
+  dispatch: vi.fn(),
+  watermarks: 0,
+  unavailable: 0,
+}));
+
+vi.mock("react-native", () => ({
+  AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) },
+  Platform: { OS: "ios" },
+  Pressable: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@paddockai/react", () => ({
+  SessionScope: ({ sessionId, children }: { sessionId: string; children: ReactNode }) => {
+    harness.scopes.push(sessionId);
+    return children;
+  },
+  useSession: () => ({
+    session: harness.session,
+    connection: "live",
+    error: harness.sessionError,
+    reconnect: () => {},
+    stop: harness.stop,
+  }),
+  useThread: () => ({
+    thread: harness.thread,
+    canStop: true,
+    entries: [],
+    error: harness.threadError,
+  }),
+  useTurn: () => ({ turn: undefined, entries: [] }),
+  useTasks: () => [],
+}));
+vi.mock("@effect/atom-react", async () => {
+  const { AsyncResult } = await import("effect/reactivity");
+  return { useAtomValue: () => AsyncResult.initial(), useAtomMount: () => {} };
+});
+vi.mock("@react-navigation/native", () => ({
+  StackActions: { replace: (name: string, params: unknown) => ({ name, params }) },
+  useIsFocused: () => true,
+  useNavigation: () => ({ navigate: () => {}, dispatch: harness.dispatch, setParams: () => {} }),
+  useRoute: () => ({ name: "Thread" }),
+}));
+vi.mock("@react-navigation/elements", async () => ({
+  HeaderHeightContext: (await import("react")).createContext<number | undefined>(undefined),
+}));
+vi.mock("./ThreadScreenHost", () => ({
+  ThreadScreenHost: ({ children }: { children: ReactNode }) => children,
+  ThreadScreenFallback: ({ children }: { children: ReactNode }) => children,
+  ThreadScreenBinding: (props: Record<string, unknown>) => {
+    harness.binding = props;
+    return null;
+  },
+}));
+vi.mock("../../state/paddockThread", () => ({
+  usePaddockThreadTimeline: (threadId?: string) => {
+    harness.timelineThreadIds.push(threadId);
+    return {
+      visibleTurnItems: [],
+      queue: [],
+      sources: null,
+      loading: false,
+      hasMore: false,
+      loadingMore: false,
+      error: null,
+      loadMore: async () => {},
+    };
+  },
+}));
+vi.mock("../../state/paddockProviders", () => ({ usePaddockServerConfig: () => null }));
+vi.mock("../../state/agents", () => ({ agentEnvironmentsAtom: {} }));
+vi.mock("./ThreadVisitWatermark", () => ({
+  ThreadVisitWatermark: () => {
+    harness.watermarks += 1;
+    return null;
+  },
+}));
+vi.mock("../../lib/uuid", () => ({ uuidv4: () => "uuid" }));
+vi.mock("../../components/LoadingScreen", () => ({ LoadingScreen: () => null }));
+vi.mock("../../components/ui/AppActivityIndicator", () => ({ AppActivityIndicator: () => null }));
+vi.mock("../../components/ui/AppBar", () => ({ AppBar: () => null }));
+vi.mock("../../components/ui/AppText", () => ({
+  AppText: ({ children }: { children: ReactNode }) => {
+    if (children === "Thread not found") harness.unavailable += 1;
+    return <span>{children}</span>;
+  },
+}));
+vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn(), confirm: vi.fn() }));
+vi.mock("../../components/ui/ScreenScrollView", () => ({
+  ScreenScrollView: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock("../../native/native-glass", () => ({ NATIVE_LIQUID_GLASS_SUPPORTED: false }));
+vi.mock("../../native/useOpenPullRequest", () => ({ useOpenPullRequest: () => () => {} }));
+vi.mock("../../state/agentFiles", () => ({
+  readAgentAccess: () => ({}),
+  useAgentAccess: () => ({}),
+}));
+vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({}) }));
+vi.mock("../../state/use-remote-environment-registry", () => ({
+  useRemoteEnvironmentRuntime: () => null,
+}));
+vi.mock("../../state/use-selected-thread-git-actions", () => ({
+  useSelectedThreadGitActions: () => ({}),
+}));
+vi.mock("../../state/use-selected-thread-git-state", () => ({
+  useSelectedThreadGitState: () => ({}),
+}));
+vi.mock("../../state/use-selected-thread-requests", () => ({
+  useSelectedThreadRequests: () => ({}),
+}));
+vi.mock("../../state/use-selected-thread-worktree", () => ({
+  useSelectedThreadWorktree: () => ({ selectedThreadCwd: null }),
+}));
+vi.mock("../../state/use-terminal-session", () => ({
+  useKnownTerminalSessions: () => ({ sessions: [] }),
+}));
+vi.mock("../../state/use-thread-composer-state", () => ({ useThreadComposerState: () => ({}) }));
+vi.mock("../../state/use-thread-selection", () => ({
+  useThreadSelection: () => ({ selectedThread: null, selectedThreadProject: null }),
+}));
+vi.mock("../../state/use-vcs-action-state", () => ({
+  dismissGitActionResult: () => {},
+  useGitActionProgress: () => null,
+}));
+vi.mock("../../state/vcs", () => ({ vcsEnvironment: {}, vcsStatusRevalidation: () => null }));
+vi.mock("../connection/connectionTone", () => ({ connectionTone: () => "neutral" }));
+vi.mock("../files/thread-file-navigator-pane", () => ({ ThreadFileNavigatorPane: () => null }));
+vi.mock("../layout/AdaptiveWorkspaceLayout", () => ({
+  Inspector: () => null,
+  useAdaptiveWorkspaceLayout: () => ({
+    layout: { variant: "compact" },
+    showInspector: () => {},
+    toggleAuxiliaryPane: () => {},
+  }),
+  useWorkspacePaneState: () => ({ panes: {} }),
+}));
+vi.mock("../layout/workspace-inspector-sheet", () => ({ InspectorSheetContext: {} }));
+vi.mock("../layout/workspace/useAndroidWorkspaceNavigation", () => ({
+  useAndroidWorkspaceBack: () => {},
+  useWorkspaceBackNavigation: () => () => {},
+}));
+vi.mock("./GitActionProgressOverlay", () => ({ GitActionProgressOverlay: () => null }));
+vi.mock("./NewTaskDraftRouteScreen", () => ({ NewTaskDraftRouteScreen: () => null }));
+vi.mock("./ThreadHeader", () => ({ ThreadHeader: () => null }));
+vi.mock("./git/GitOverviewSheet", () => ({ GitOverviewSheet: () => null }));
+vi.mock("./thread-inspector-header", () => ({ ThreadInspectorHeader: () => null }));
+vi.mock("./thread-inspector-preview", () => ({
+  InspectorContentScope: ({ children }: { children: ReactNode }) => children,
+  ThreadInspectorPreview: () => null,
+}));
+vi.mock("./useRememberThreadProject", () => ({ useRememberThreadProject: () => {} }));
+vi.mock("./useThreadStatusAnnouncements", () => ({ useThreadStatusAnnouncements: () => {} }));
+vi.mock("./useThreadWorkspace", () => ({ useMissingWorkspace: () => null }));
+
+import { ThreadRouteScreen } from "./ThreadRouteScreen";
+
+const stamp = (iso: string) => ({ occurredAt: iso, recordedAt: iso });
+
+const session = {
+  id: "ses_01m9",
+  agentId: "agt_1",
+  externalId: null,
+  harness: "claude-code",
+  cwd: null,
+  metadata: { title: "Fix the build" },
+  config: { model: "claude-opus-5-5", effort: null, permissionMode: null },
+  createdAt: "2026-12-14T10:00:00.000Z",
+  deleted: false,
+  summary: {
+    running: true,
+    lastTurn: null,
+    queued: 0,
+    pendingQuestions: [],
+    background: { threads: [], tasks: [] },
+    turns: 1,
+    turnsDurationMs: 0,
+    lastActivityAt: "2026-12-14T10:05:00.000Z",
+  },
+} as unknown as Session;
+
+const child = {
+  id: "a8cb82871a275031c",
+  kind: "subagent",
+  parentThreadId: "main",
+  agentType: "general-purpose",
+  description: "BG sleeper",
+  prompt: "Run sleep 120",
+  background: true,
+  state: "running",
+  reason: null,
+  startedAt: stamp("2026-12-14T10:01:00.000Z"),
+  endedAt: null,
+  openTurnId: "trn_child",
+  model: "claude-sonnet-5",
+  totalTokens: 100,
+  result: null,
+  error: null,
+  position: "0002",
+} as unknown as Thread;
+
+let root: ReturnType<typeof createRoot>;
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  Object.assign(harness, {
+    scopes: [],
+    session,
+    sessionError: null,
+    thread: child,
+    threadError: null,
+    timelineThreadIds: [],
+    binding: null,
+    watermarks: 0,
+    unavailable: 0,
+  });
+  harness.stop.mockClear();
+  harness.dispatch.mockClear();
+  root = createRoot(document.createElement("div"));
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+});
+
+const renderRoute = (threadId: string) =>
+  act(() =>
+    root.render(
+      <ThreadRouteScreen
+        {...({
+          route: { key: "Thread-1", name: "Thread", params: { environmentId: "agt_1", threadId } },
+        } as unknown as Parameters<typeof ThreadRouteScreen>[0])}
+      />,
+    ),
+  );
+
+it("opens a subagent's thread read only, in its session, with the subagent bar's facts", async () => {
+  renderRoute("ses_01m9~a8cb82871a275031c");
+  expect(harness.scopes).toContain("ses_01m9");
+  expect(harness.timelineThreadIds).toContain("a8cb82871a275031c");
+  const binding = harness.binding!;
+  const thread = binding.selectedThread as Parameters<typeof isProviderNativeSubagentThread>[0] & {
+    readonly id: string;
+    readonly title: string;
+    readonly lineage: { readonly parentThreadId: string };
+    readonly source: Parameters<typeof isProviderNativeSubagentThread>[0];
+  };
+  expect(thread.id).toBe("ses_01m9~a8cb82871a275031c");
+  expect(thread.title).toContain("BG sleeper");
+  expect(thread.lineage.parentThreadId).toBe("ses_01m9");
+  expect(isProviderNativeSubagentThread(thread.source)).toBe(true);
+  expect(binding.providerSubagentStatus).toEqual({
+    status: "running",
+    startedAt: "2026-12-14T10:01:00.000Z",
+    completedAt: null,
+  });
+  expect(binding.activePendingUserInput).toBeNull();
+  expect(binding.queuedMessages).toEqual([]);
+  expect(binding.canStopThread).toBe(true);
+  await act(async () => (binding.onStopThread as () => void)());
+  expect(harness.stop).toHaveBeenCalledWith({ threadId: "a8cb82871a275031c" });
+  expect(harness.watermarks).toBe(0);
+});
+
+it("says a gone subagent is not found instead of turning into a new task", () => {
+  harness.thread = undefined;
+  harness.threadError = new PaddockError({ status: 404, code: "not_found", message: "gone" });
+  renderRoute("ses_01m9~a8cb82871a275031c");
+  expect(harness.binding).toBeNull();
+  expect(harness.dispatch).not.toHaveBeenCalled();
+  expect(harness.unavailable).toBeGreaterThan(0);
+});

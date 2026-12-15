@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import type { FileDiffContentsLoader, FileDiffMetadata } from "@pierre/diffs";
@@ -74,6 +75,7 @@ import {
 import { LIVE_REFRESH_MIN_INTERVAL_MS, useLiveRefresh } from "../hooks/useLiveRefresh";
 import { useProject, useQuietThreadProjection } from "../state/entities";
 import { usePaddockThread, usePaddockTurnChanges } from "../state/paddockThread";
+import { paddockChildFileChangeAtom } from "../state/paddockChildThreadAtoms";
 import { paddockFileChangeKey } from "@t3tools/client-runtime/paddock-turn-changes";
 import { useClientSettings, updateClientSettings } from "../hooks/useSettings";
 import { formatRelativeTimeLabel, formatShortTimestamp } from "../timestampFormat";
@@ -405,11 +407,15 @@ export default function DiffPanel({
     diffSelection.kind === "branch" ||
     diffSelection.kind === "unstaged" ||
     diffSelection.kind === "commit";
-  const toolCallItem = toolCallSelection
-    ? turnChanges.items.get(
-        paddockFileChangeKey(toolCallSelection.threadId, toolCallSelection.itemId),
-      )
-    : undefined;
+  const toolCallKey = toolCallSelection
+    ? paddockFileChangeKey(toolCallSelection.threadId, toolCallSelection.itemId)
+    : null;
+  // A child thread open beside this one shows its tool diffs here.
+  const childToolCallItem = useAtomValue(paddockChildFileChangeAtom(toolCallKey ?? ""));
+  const toolCallItem =
+    toolCallKey === null
+      ? undefined
+      : (turnChanges.items.get(toolCallKey) ?? childToolCallItem ?? undefined);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- rewrites the persisted diff store selection to the latest turn when the selected turn disappears
   useEffect(() => {

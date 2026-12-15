@@ -1,4 +1,4 @@
-import { type LiveFacts, PaddockError, type Session } from "@paddockai/client";
+import { type LiveFacts, PaddockError, type Session, type Thread } from "@paddockai/client";
 import type { Connection } from "@paddockai/react";
 import {
   SessionScope,
@@ -9,6 +9,14 @@ import {
   useTimeline,
   useTurn,
 } from "@paddockai/react";
+import {
+  type PaddockChildThreadRef,
+  type PaddockSubagentStatus,
+  paddockChildThreadShell,
+  paddockChildThreadTitle,
+  paddockSubagentStatus,
+  parsePaddockChildThreadId,
+} from "@t3tools/client-runtime/paddock-child-threads";
 import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockPendingBackgroundTasks,
@@ -23,14 +31,27 @@ import {
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
 import {
+  isOrchestrationV2WorkActive,
   RunId,
   type EnvironmentId,
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ProviderTurnTokenUsage,
 } from "@t3tools/contracts";
-import { createContext, type ReactNode, use, useEffect, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { m } from "../i18n/messages";
-import { PaddockQuestionsProvider } from "./paddockQuestions";
+import {
+  publishPaddockChildFileChanges,
+  publishPaddockChildShells,
+} from "./paddockChildThreadAtoms";
+import { PaddockNoQuestions, PaddockQuestionsProvider } from "./paddockQuestions";
 import { recordSessionLiveModel } from "./paddockSessions";
 
 import type { SessionPhase } from "../types";
@@ -46,6 +67,15 @@ export interface PaddockThread {
   readonly backgroundTasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
   readonly stop: (target?: { threadId: string } | { taskId: string }) => Promise<void>;
   readonly compact: () => Promise<void>;
+  /** Set where the view shows one of the session's child threads instead of its main thread. */
+  readonly child: PaddockChildThread | null;
+}
+
+/** A child thread on view: the thread the session reports, its parent's title and its state. */
+export interface PaddockChildThread {
+  readonly thread: Thread;
+  readonly parentTitle: string;
+  readonly status: PaddockSubagentStatus;
 }
 
 export type PaddockThreadTimeline = ReturnType<typeof usePaddockVisibleTurnItems>;
@@ -92,14 +122,28 @@ function useTurnChanges(timeline: PaddockThreadTimeline, runningRunId: RunId | n
 }
 
 function PaddockTimelineScope({
+  environmentId,
+  threadId,
   runningRunId,
   children,
 }: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId?: string;
   readonly runningRunId: RunId | null;
   readonly children: ReactNode;
 }) {
-  const timeline = usePaddockVisibleTurnItems();
+  const timeline = usePaddockVisibleTurnItems(threadId);
   const turnChanges = useTurnChanges(timeline, runningRunId);
+  const { session } = useSession();
+  const threads = useSyncExternalStore(timeline.sink.subscribe, timeline.sink.threads);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the shells of the child threads this timeline spawned, for their tabs and their own children's parent links
+  useLayoutEffect(() => {
+    if (session !== null) publishPaddockChildShells(environmentId, session, threads.values());
+  }, [environmentId, session, threads]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes a child thread's file changes for the diff panel of the thread it opens beside
+  useLayoutEffect(() => {
+    if (threadId !== undefined) publishPaddockChildFileChanges(turnChanges.items);
+  }, [threadId, turnChanges]);
   return (
     <PaddockTimelineContext value={timeline}>
       <PaddockTurnChangesContext value={turnChanges}>
@@ -169,6 +213,7 @@ function PaddockThreadGate({
           backgroundTasks: paddockPendingBackgroundTasks(tasks),
           stop,
           compact,
+          child: null,
         };
   if (
     connection === "deleted" ||
@@ -180,6 +225,7 @@ function PaddockThreadGate({
     <PaddockThreadContext value={thread}>
       <PaddockThreadOpeningContext value={opening}>
         <PaddockTimelineScope
+          environmentId={environmentId}
           runningRunId={latest?.state === "running" ? RunId.make(latest.id) : null}
         >
           {children}
@@ -189,22 +235,113 @@ function PaddockThreadGate({
   );
 }
 
-export function PaddockThreadScope({
+const NO_COMPACT = async () => {};
+
+/**
+ * One of the session's child threads as a thread of its own: its timeline, state and Stop, on the
+ * session's agent and folder. It takes no messages, so it has no questions or composer.
+ */
+function PaddockChildThreadGate({
   environmentId,
-  sessionId,
+  child,
   missing,
   children,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly sessionId: string;
+  readonly child: PaddockChildThreadRef;
   readonly missing: ReactNode;
   readonly children: ReactNode;
 }) {
+  const { session, connection, error, reconnect, stop } = useSession();
+  const { thread, canStop, entries, error: threadError } = useThread(child.threadId);
+  const latestTurn = useTurn(entries.findLast((entry) => entry.kind === "turn")?.id ?? "").turn;
+  const parentThreadId =
+    thread?.parentThreadId === null || thread?.parentThreadId === undefined
+      ? "main"
+      : thread.parentThreadId;
+  const parent = useThread(parentThreadId).thread;
+  const live = useLive(child.sessionId);
+  const tasks = useTasks({ threadId: child.threadId });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this child thread's shell, for its tab even where no open timeline spawned it
+  useLayoutEffect(() => {
+    if (session !== null && thread !== undefined) {
+      publishPaddockChildShells(environmentId, session, [thread]);
+    }
+  }, [environmentId, session, thread]);
+  const value: PaddockThread | null =
+    session === null || thread === undefined
+      ? null
+      : {
+          session,
+          shell: presentThreadShell(environmentId, paddockChildThreadShell(session, thread, m)),
+          tokenUsage: null,
+          connection,
+          live: live?.facts ?? null,
+          canStop,
+          backgroundTasks: paddockPendingBackgroundTasks(tasks),
+          stop: (target) => stop(target ?? { threadId: child.threadId }),
+          compact: NO_COMPACT,
+          child: {
+            thread,
+            parentTitle:
+              parentThreadId === "main" || parent === undefined
+                ? paddockThreadShell(session, undefined, null, m).title
+                : paddockChildThreadTitle(parent),
+            status: paddockSubagentStatus(thread, latestTurn),
+          },
+        };
+  if (
+    connection === "deleted" ||
+    (session === null && error instanceof PaddockError && error.status === 404) ||
+    (thread === undefined && threadError instanceof PaddockError && threadError.status === 404)
+  )
+    return missing;
+  const opening =
+    value === null
+      ? { failed: connection === "error" || threadError !== null, retry: reconnect }
+      : null;
   return (
-    <SessionScope sessionId={sessionId}>
-      <PaddockThreadGate environmentId={environmentId} sessionId={sessionId} missing={missing}>
-        <PaddockQuestionsProvider>{children}</PaddockQuestionsProvider>
-      </PaddockThreadGate>
+    <PaddockThreadContext value={value}>
+      <PaddockThreadOpeningContext value={opening}>
+        <PaddockTimelineScope
+          environmentId={environmentId}
+          threadId={child.threadId}
+          runningRunId={thread?.openTurnId ? RunId.make(thread.openTurnId) : null}
+        >
+          <PaddockNoQuestions>{children}</PaddockNoQuestions>
+        </PaddockTimelineScope>
+      </PaddockThreadOpeningContext>
+    </PaddockThreadContext>
+  );
+}
+
+/**
+ * The Paddock thread a route or tab names: a session's main thread by the session id, or one of
+ * its child threads by the id `paddockChildThreadId` gives it.
+ */
+export function PaddockThreadScope({
+  environmentId,
+  threadId,
+  missing,
+  children,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: string;
+  readonly missing: ReactNode;
+  readonly children: ReactNode;
+}) {
+  const child = parsePaddockChildThreadId(threadId);
+  return (
+    <SessionScope sessionId={child?.sessionId ?? threadId}>
+      {child === null ? (
+        <PaddockThreadGate environmentId={environmentId} sessionId={threadId} missing={missing}>
+          <PaddockQuestionsProvider>{children}</PaddockQuestionsProvider>
+        </PaddockThreadGate>
+      ) : (
+        <PaddockChildThreadGate environmentId={environmentId} child={child} missing={missing}>
+          {children}
+        </PaddockChildThreadGate>
+      )}
     </SessionScope>
   );
 }
@@ -215,5 +352,9 @@ export function paddockSessionPhase(
 ): SessionPhase {
   if (routeKind === "draft") return "ready";
   if (thread === null) return "connecting";
-  return thread.session.summary.running ? "running" : "ready";
+  const running =
+    thread.child === null
+      ? thread.session.summary.running
+      : isOrchestrationV2WorkActive(thread.child.status.status);
+  return running ? "running" : "ready";
 }

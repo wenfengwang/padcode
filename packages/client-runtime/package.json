@@ -635,6 +635,10 @@
       "types": "./src/paddockSessions.ts",
       "default": "./src/paddockSessions.ts"
     },
+    "./paddock-child-threads": {
+      "types": "./src/paddockChildThreads.ts",
+      "default": "./src/paddockChildThreads.ts"
+    },
     "./paddock-thread-commands": {
       "types": "./src/paddockThreadCommands.ts",
       "default": "./src/paddockThreadCommands.ts"

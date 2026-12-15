@@ -120,8 +120,11 @@ export interface PaddockThreadTimeline {
   readonly loadMore: () => Promise<void>;
 }
 
-/** The scoped session's main timeline as T3 turn items, its history paging, and its images. */
-export function usePaddockThreadTimeline(): PaddockThreadTimeline {
+/**
+ * The scoped session's main timeline, or one of its child threads by the harness's id, as T3 turn
+ * items, its history paging, and its images.
+ */
+export function usePaddockThreadTimeline(threadId?: string): PaddockThreadTimeline {
   const [sink] = useState(() => new PaddockTimelineSink());
   const resolve = useMessages();
   const locale = useLocale();
@@ -132,7 +135,9 @@ export function usePaddockThreadTimeline(): PaddockThreadTimeline {
   if (cached.locale !== locale) setCached({ locale, cache: new WeakMap() });
   const { cache } = cached;
   const { session } = useSession();
-  const timeline = useTimeline();
+  const main = useTimeline();
+  const child = useThread(threadId ?? "main");
+  const timeline = threadId === undefined ? main : child;
   const tasks = useTasks({ allThreads: true });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the timeline's entry order to the sink the feed reads
   useLayoutEffect(() => sink.setOrder(timeline.entries), [sink, timeline.entries]);

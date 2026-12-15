@@ -20,6 +20,8 @@ import {
   parseThreadKey,
   threadKey,
 } from "@t3tools/client-runtime/state/entities";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { parsePaddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
 import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts";
 import type {
   EnvironmentId,
@@ -32,6 +34,7 @@ import type {
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { paddockChildShellAtom } from "./paddockChildThreadAtoms";
 import { environmentProjects } from "./projects";
 import { environmentPresentations } from "./presentation";
 import { environmentServerConfigsAtom } from "./server";
@@ -146,16 +149,27 @@ export function useProject(ref: ScopedProjectRef | null): EnvironmentProject | n
   return useAtomValue(ref === null ? EMPTY_PROJECT_ATOM : environmentProjects.projectAtom(ref));
 }
 
+/** A Paddock session's child thread has its shell apart from the listed threads'. */
+function paddockChildShell(ref: ScopedThreadRef) {
+  return parsePaddockChildThreadId(ref.threadId) === null
+    ? null
+    : paddockChildShellAtom(scopedThreadKey(ref));
+}
+
 export function useThreadShell(ref: ScopedThreadRef | null): EnvironmentThreadShell | null {
   return useAtomValue(
-    ref === null ? EMPTY_THREAD_SHELL_ATOM : environmentThreadShells.threadShellAtom(ref),
+    ref === null
+      ? EMPTY_THREAD_SHELL_ATOM
+      : (paddockChildShell(ref) ?? environmentThreadShells.threadShellAtom(ref)),
   );
 }
 
 /** The shell without its streaming timestamps; see quietThreadShellAtom. */
 export function useQuietThreadShell(ref: ScopedThreadRef | null): EnvironmentThreadShell | null {
   return useAtomValue(
-    ref === null ? EMPTY_THREAD_SHELL_ATOM : environmentThreadShells.quietThreadShellAtom(ref),
+    ref === null
+      ? EMPTY_THREAD_SHELL_ATOM
+      : (paddockChildShell(ref) ?? environmentThreadShells.quietThreadShellAtom(ref)),
   );
 }
 

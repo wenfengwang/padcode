@@ -422,6 +422,7 @@ describe("derivePaddockThreadBackground", () => {
 
   it("lists running child threads as agents and tasks as shells, ended ones as completed", () => {
     const background = derivePaddockThreadBackground(
+      "ses_1",
       [
         thread({}),
         thread({ id: "agent_0", state: "idle", endedAt: stamp("2026-12-14T09:00:00.000Z") }),
@@ -438,7 +439,7 @@ describe("derivePaddockThreadBackground", () => {
         id: "agent_1",
         agentType: "general-purpose",
         description: "Sleep then report",
-        childThreadId: "agent_1",
+        childThreadId: "ses_1~agent_1",
         status: "running",
         startedAt: "2026-12-14T10:00:00.000Z",
       },
