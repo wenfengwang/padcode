@@ -5,7 +5,7 @@ import {
   type MergedIssueList,
 } from "@t3tools/client-runtime/state/issues";
 import { useAtomValue } from "@effect/atom-react";
-import { GITHUB_TRACKER } from "@t3tools/client-runtime/paddock-issues";
+import type { FreshIssues } from "@t3tools/client-runtime/issue-list";
 import { createPaddockIssueAtoms } from "@t3tools/client-runtime/state/paddock-issues";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, IssueState, ThreadIssueLink } from "@t3tools/contracts";
@@ -30,10 +30,15 @@ const issues = createPaddockIssueAtoms({
   sandbox: sandboxActivity,
   canWrite: (environmentId) =>
     Atom.map(agentFilesAccessAtom(environmentId), (access) => access.canWriteFiles),
+  serverConfigsAtom: environmentPresentations.serverConfigsAtom,
   formatError: formatEnvironmentQueryError,
 });
 
 export const issueEnvironment = issues.issueEnvironment;
+
+export function useServesIssues() {
+  return useAtomValue(issues.servesIssuesAtom);
+}
 
 export function useAgentIssueEnvironments() {
   return useAtomValue(issues.agentIssueEnvironmentsAtom);
@@ -54,14 +59,8 @@ const linkedIssueRef = ({ projectId, tracker, host, scope, key }: ThreadIssueLin
 });
 
 function useLinkReadable(environmentId: EnvironmentId) {
-  const agents = useAtomValue(issues.agentEnvironmentIdsAtom);
-  const trackerIssuesSupported = useAtomValue(
-    environmentPresentations.serverConfigsAtom,
-    (configs) => configs.get(environmentId)?.environment.capabilities.issues === true,
-  );
-  return (link: ThreadIssueLink) =>
-    trackerIssuesSupported ||
-    (link.tracker === GITHUB_TRACKER && agents?.has(environmentId) === true);
+  const servesIssues = useServesIssues();
+  return (link: ThreadIssueLink) => servesIssues(environmentId, link.tracker);
 }
 
 export function useLinkedIssueDetail(
@@ -113,6 +112,7 @@ export function useSidebarLinkedIssueState(
 
 /** The same listing read across every connected environment, as the pull-request page does. */
 export function useIssueList(targets: ReadonlyArray<IssueListTarget>): MergedIssueList & {
+  readonly fresh: FreshIssues;
   readonly readAnswers: () => MergedIssueList["answers"];
   readonly refresh: () => void;
   readonly reload: () => void;
@@ -122,6 +122,7 @@ export function useIssueList(targets: ReadonlyArray<IssueListTarget>): MergedIss
   const view = useAtomValue(list);
   return {
     ...view,
+    fresh: useAtomValue(issues.freshIssuesAtom),
     readAnswers: () => appAtomRegistry.get(list).answers,
     refresh: () => issues.issueLists.refresh(appAtomRegistry, targets, "manual"),
     reload: () => issues.issueLists.refresh(appAtomRegistry, targets, "background"),

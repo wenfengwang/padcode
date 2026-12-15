@@ -6,6 +6,7 @@ import type {
   IssueListResult,
   IssueListSort,
   IssueScopeRef,
+  IssueSummary,
   IssueTrackerSummary,
   SourceControlProviderKind,
 } from "@t3tools/contracts";
@@ -41,6 +42,34 @@ export interface HeldIssuePage {
   readonly depth: Readonly<Record<string, number>>;
   /** A newer first page these rows are being read again under. */
   readonly rereading: IssueListResult | null;
+}
+
+/** What a newer read of an issue changes on its list row. */
+export type FreshIssue = Pick<
+  IssueSummary,
+  "title" | "state" | "closedAt" | "updatedAt" | "assignees" | "labels" | "commentCount"
+>;
+
+/** Issues read after the listing that shows them, keyed by {@link freshIssueKey}. */
+export type FreshIssues = ReadonlyMap<string, FreshIssue>;
+
+const NO_FRESH_ISSUES: FreshIssues = new Map();
+
+export function freshIssueKey(
+  environmentId: EnvironmentId,
+  issue: Pick<IssueSummary, "host" | "scope" | "key">,
+): string {
+  return JSON.stringify([
+    environmentId,
+    issue.host.toLowerCase(),
+    issue.scope.toLowerCase(),
+    issue.key,
+  ]);
+}
+
+export function freshIssueOf(issue: IssueSummary): FreshIssue {
+  const { title, state, closedAt, updatedAt, assignees, labels, commentCount } = issue;
+  return { title, state, closedAt, updatedAt, assignees, labels, commentCount };
 }
 
 export function issueTrackerKey(tracker: Pick<IssueTrackerSummary, "tracker" | "host">): string {
@@ -227,6 +256,7 @@ export function groupIssues(
   query: string,
   projects: ReadonlyArray<EnvironmentProject>,
   sort: IssueListSort = "updated",
+  fresh: FreshIssues = NO_FRESH_ISSUES,
 ) {
   const byTracker = new Map<
     string,
@@ -249,7 +279,12 @@ export function groupIssues(
       if (Object.keys(page.nextCursors).some((c) => c.startsWith(`${tracker.host} `)))
         group.more.push(environmentId);
     }
-    for (const entry of page.entries) {
+    for (const row of page.entries) {
+      const newer = fresh.get(freshIssueKey(environmentId, row));
+      const entry =
+        newer !== undefined && Date.parse(newer.updatedAt) > Date.parse(row.updatedAt)
+          ? { ...row, ...newer }
+          : row;
       const key = issueTrackerKey(entry);
       const group = byTracker.get(key);
       if (!group) continue;

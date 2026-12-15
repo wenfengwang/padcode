@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { useAtom } from "@effect/atom-react";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import {
   applyIssueContinuations,
@@ -43,9 +43,8 @@ import {
   NativeWorkspaceTabActivityContext,
 } from "../../native/v5-workspace-context";
 import { useProjects } from "../../state/entities";
-import { issueEnvironment, useAgentIssueEnvironmentIds, useIssueList } from "../../state/issues";
+import { issueEnvironment, useIssueList, useServesIssues } from "../../state/issues";
 import { useDebouncedValue } from "../../state/queries";
-import { environmentPresentations } from "../../state/presentation";
 import { useSandboxUserAction } from "../../state/sandboxActivity";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useWorkspaceState } from "../../state/workspace";
@@ -123,8 +122,6 @@ export function IssuesScreen(
   const workspace = useWorkspaceTabControls()!;
   const tab = useWorkspaceTabsSelector((state) => state.tabs.issues)!;
   const { environments } = useWorkspaceState();
-  // Without providers, so a provider status check does not re-render the list.
-  const configs = useAtomValue(environmentPresentations.serverConfigsAtom);
   const projects = useProjects();
   const insets = useSafeAreaInsets();
   const contentTopInset = useContentTopInset();
@@ -157,12 +154,8 @@ export function IssuesScreen(
     ...(assignee === null ? {} : { assignee: assignee.login }),
     ...(sort === "updated" ? {} : { sort }),
   };
-  const agentIds = useAgentIssueEnvironmentIds();
-  const capable = environments.filter(
-    (environment) =>
-      configs.get(environment.environmentId)?.environment.capabilities.issues === true ||
-      agentIds?.has(environment.environmentId) === true,
-  );
+  const servesIssues = useServesIssues();
+  const capable = environments.filter((environment) => servesIssues(environment.environmentId));
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   useSandboxUserAction(tabActive ? capable.map((environment) => environment.environmentId) : []);
   const connected = capable.filter((environment) => environment.connectionState === "connected");
@@ -226,7 +219,7 @@ export function IssuesScreen(
     setPages((current) => applyIssueContinuations(current, list.readAnswers(), listKey, loaded));
   };
 
-  const groups = groupIssues(held, query, projects, sort);
+  const groups = groupIssues(held, query, projects, sort, list.fresh);
   const entries = groups.flatMap((group) => group.rows).sort(issueOrder(sort));
   const filterScopes = issueFilterScopes(held, projects);
   const notices = [

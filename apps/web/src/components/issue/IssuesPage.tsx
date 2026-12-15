@@ -120,6 +120,7 @@ import {
   useAgentIssueEnvironments,
   useIssueList,
   useIssuesAvailable,
+  useServesIssues,
 } from "~/state/issues";
 import { useDebouncedValue } from "~/state/queries";
 import { primaryServerKeybindingsAtom } from "~/state/server";
@@ -225,12 +226,10 @@ export function IssuesPage() {
   const agentEnvironments = useAgentIssueEnvironments();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
 
-  const capableEnvironments = [
-    ...environments.filter(
-      (environment) => environment.serverConfig?.environment.capabilities.issues === true,
-    ),
-    ...agentEnvironments,
-  ];
+  const servesIssues = useServesIssues();
+  const capableEnvironments = [...environments, ...agentEnvironments].filter((environment) =>
+    servesIssues(environment.environmentId),
+  );
   const environmentLabels = new Map(
     [...environments, ...agentEnvironments].map((e) => [e.environmentId, e.label] as const),
   );
@@ -366,7 +365,13 @@ export function IssuesPage() {
           ]),
         )
       : held;
-  const groups = groupIssues(shown, debouncedQuery, projects, search.order ?? "updated");
+  const groups = groupIssues(
+    shown,
+    debouncedQuery,
+    projects,
+    search.order ?? "updated",
+    list.fresh,
+  );
   const filterScopes = issueFilterScopes(
     shown,
     projects.filter((project) => !hiddenProjects.has(pullRequestProjectKey(project))),

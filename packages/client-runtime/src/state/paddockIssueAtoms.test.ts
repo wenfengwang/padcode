@@ -8,6 +8,7 @@ import {
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "@effect/vitest";
+import { vi } from "vite-plus/test";
 
 import type { MergedIssueList } from "./issues.ts";
 import {
@@ -16,6 +17,7 @@ import {
   type IssueTrackerAtoms,
 } from "./paddockIssueAtoms.ts";
 import { createPaddockSandboxActivity } from "./paddockSandbox.ts";
+import { freshIssueKey } from "../issueList.ts";
 
 const github = IssueTrackerKind.make("github");
 const jira = IssueTrackerKind.make("jira");
@@ -26,32 +28,55 @@ const ref = (tracker: IssueTrackerKind) => ({
   key: "7",
 });
 const agent = EnvironmentId.make("agt_1");
+const otherAgent = EnvironmentId.make("agt_2");
 const t3 = EnvironmentId.make("env-t3");
+
+const issueRow = {
+  __typename: "Issue",
+  number: 7,
+  title: "Issue 7",
+  url: "https://github.com/acme/widgets/issues/7",
+  repository: { nameWithOwner: "acme/widgets" },
+  state: "OPEN",
+  stateReason: null,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-02-01T00:00:00Z",
+  closedAt: null,
+  author: null,
+  assignees: { nodes: [] },
+  labels: { nodes: [] },
+  comments: { totalCount: 0 },
+};
+
+const detailAnswer = {
+  data: {
+    viewer: { login: "octo" },
+    repository: {
+      viewerPermission: "WRITE",
+      issue: {
+        ...issueRow,
+        updatedAt: "2026-03-01T00:00:00Z",
+        body: "Body",
+        viewerCanUpdate: true,
+        viewerCanClose: true,
+        viewerCanReopen: false,
+        reactionGroups: [],
+        comments: {
+          totalCount: 1,
+          pageInfo: { hasPreviousPage: false, startCursor: null },
+          nodes: [],
+        },
+        closedByPullRequestsReferences: { nodes: [] },
+        timelineItems: { nodes: [] },
+      },
+    },
+  },
+};
 
 const searchAnswer = {
   data: {
     viewer: { login: "octo" },
-    search: {
-      pageInfo: { hasNextPage: false, endCursor: null },
-      nodes: [
-        {
-          __typename: "Issue",
-          number: 7,
-          title: "Issue 7",
-          url: "https://github.com/acme/widgets/issues/7",
-          repository: { nameWithOwner: "acme/widgets" },
-          state: "OPEN",
-          stateReason: null,
-          createdAt: "2026-01-01T00:00:00Z",
-          updatedAt: "2026-02-01T00:00:00Z",
-          closedAt: null,
-          author: null,
-          assignees: { nodes: [] },
-          labels: { nodes: [] },
-          comments: { totalCount: 0 },
-        },
-      ],
-    },
+    search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [issueRow] },
   },
 };
 
@@ -59,6 +84,7 @@ const awake = async () => ({ sandbox: { state: "awake" } });
 
 function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awake) {
   const execCalls: Array<ReadonlyArray<string>> = [];
+  const execsBy: Array<EnvironmentId> = [];
   const trackerCalls: string[] = [];
   const query = (name: string) => () => Atom.make(AsyncResult.success(`tracker:${name}`));
   const command = (name: string) => ({
@@ -93,16 +119,17 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
       AsyncResult.success([
         { environmentId: agent, agent: { id: "agt_1", metadata: {} } },
         {
-          environmentId: EnvironmentId.make("agt_2"),
+          environmentId: otherAgent,
           agent: { id: "agt_2", metadata: { name: " Second " } },
         },
       ]),
     ) as never,
     exec:
-      () =>
+      (environmentId) =>
       async (request: ExecRequest): Promise<ExecResult> => {
         execCalls.push(request.command);
-        const body = request.stdin ? (JSON.parse(request.stdin) as { query: string }) : null;
+        execsBy.push(environmentId);
+        const query = request.stdin ? (JSON.parse(request.stdin) as { query?: string }).query : "";
         return {
           exitCode: 0,
           signal: null,
@@ -110,9 +137,16 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
             request.command[0] === "sh"
               ? "https://github.com/acme/widgets.git\n"
               : JSON.stringify(
-                  body?.query.includes("IssueSearch")
+                  query?.includes("IssueSearch")
                     ? searchAnswer
-                    : { data: { repository: { issue: { id: "I_7" } }, node: null } },
+                    : query?.includes("IssueDetail")
+                      ? detailAnswer
+                      : {
+                          data: {
+                            repository: { issue: { id: "I_7", state: "OPEN", stateReason: null } },
+                            node: null,
+                          },
+                        },
                 ),
           stderr: "",
           truncated: false,
@@ -121,9 +155,12 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
       },
     sandbox,
     canWrite: (environmentId) => Atom.make(environmentId === agent),
+    serverConfigsAtom: Atom.make(
+      new Map([[t3, { environment: { capabilities: { issues: true } } } as never]]),
+    ),
     formatError: () => "failed",
   });
-  return { issues, sandbox, execCalls, trackerCalls };
+  return { issues, sandbox, execCalls, execsBy, trackerCalls };
 }
 
 const listing = { state: "open", involvement: "all", limit: 50 } as const;
@@ -206,23 +243,85 @@ describe("issue routing", () => {
     }),
   );
 
-  it.effect("rereads an agent's lists after a write to one of its issues", () =>
+  it.effect("rereads the lists of the agent written to after a change, not after a reaction", () =>
     Effect.gen(function* () {
-      const { issues, execCalls } = setup();
+      const { issues, execsBy } = setup();
       const registry = AtomRegistry.make();
-      const list = issues.issueEnvironment.list({ environmentId: agent, input: listing });
-      yield* settled(registry, list);
-      const searches = () => execCalls.filter((command) => command[0] === "gh").length;
-      expect(searches()).toBe(1);
+      const lists = [agent, otherAgent].map((environmentId) =>
+        issues.issueEnvironment.list({ environmentId, input: listing }),
+      );
+      for (const list of lists) yield* settled(registry, list);
+      const reads = (environmentId: EnvironmentId) =>
+        execsBy.filter((id) => id === environmentId).length;
+      const before = { agent: reads(agent), other: reads(otherAgent) };
+      const target = { environmentId: agent, input: ref(github) };
+      yield* issues.issueEnvironment.react.run(registry, {
+        ...target,
+        input: { ...target.input, content: "heart", reacted: true },
+      });
+      const afterReaction = reads(agent);
+      for (const list of lists) yield* settled(registry, list);
+      expect(reads(agent)).toBe(afterReaction);
+      yield* issues.issueEnvironment.comment.run(registry, {
+        ...target,
+        input: { ...target.input, body: "Fixed." },
+      });
+      const afterComment = reads(agent);
+      for (const list of lists) yield* settled(registry, list);
+      expect(reads(agent)).toBe(afterComment + 1);
+      expect(reads(otherAgent)).toBe(before.other);
+    }),
+  );
+
+  it.effect("acts on the sandbox for a write, not for a continuation page", () =>
+    Effect.gen(function* () {
+      const { issues, sandbox } = setup();
+      const registry = AtomRegistry.make();
+      const acted = vi.spyOn(sandbox, "userAction");
+      yield* issues.issueEnvironment.listPage.run(registry, {
+        environmentId: agent,
+        input: { ...listing, cursors: { "github.com acme/widgets": "c1" } },
+      });
+      expect(acted).not.toHaveBeenCalled();
       yield* issues.issueEnvironment.react.run(registry, {
         environmentId: agent,
         input: { ...ref(github), content: "heart", reacted: true },
       });
-      const afterWrite = searches();
-      yield* settled(registry, list);
-      expect(searches()).toBe(afterWrite + 1);
+      expect(acted).toHaveBeenCalledWith(agent);
     }),
   );
+
+  it.effect("keeps what a newer read of an issue says for the list rows", () =>
+    Effect.gen(function* () {
+      const { issues } = setup();
+      const registry = AtomRegistry.make();
+      const detail = yield* settled(
+        registry,
+        issues.issueEnvironment.detail({ environmentId: agent, input: ref(github) }),
+      );
+      expect(registry.get(issues.freshIssuesAtom).get(freshIssueKey(agent, detail))).toEqual({
+        title: "Issue 7",
+        state: { category: "open", name: "Open" },
+        closedAt: null,
+        updatedAt: "2026-03-01T00:00:00Z",
+        assignees: [],
+        labels: [],
+        commentCount: 1,
+      });
+    }),
+  );
+
+  it("knows which environments serve issues, and which trackers an agent's do", () => {
+    const { issues } = setup();
+    const registry = AtomRegistry.make();
+    const servesIssues = registry.get(issues.servesIssuesAtom);
+    expect(servesIssues(t3)).toBe(true);
+    expect(servesIssues(t3, jira)).toBe(true);
+    expect(servesIssues(agent)).toBe(true);
+    expect(servesIssues(agent, github)).toBe(true);
+    expect(servesIssues(agent, jira)).toBe(false);
+    expect(servesIssues(EnvironmentId.make("env-old"))).toBe(false);
+  });
 
   it("lets the device change an agent's issues when it may write to the agent", () => {
     const { issues } = setup();
@@ -287,8 +386,9 @@ describe("a sleeping agent", () => {
     await Promise.resolve();
     expect(execCalls).toEqual([]);
     registry.refresh(detail);
-    await expect.poll(() => execCalls.length).toBe(1);
-    expect(execCalls[0]?.slice(0, 2)).toEqual(["gh", "api"]);
+    await expect.poll(() => AsyncResult.isSuccess(registry.get(detail))).toBe(true);
+    expect(registry.get(detail).waiting).toBe(false);
+    expect(execCalls).toEqual([["gh", "api", "--method", "POST", "--input", "-", "graphql"]]);
     unmount();
   });
 });

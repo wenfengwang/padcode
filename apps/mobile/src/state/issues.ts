@@ -12,6 +12,7 @@ import { connectionAtomRuntime } from "../connection/runtime";
 import { agentAccessAtom } from "./agentFiles";
 import { agentEnvironmentsAtom } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
+import { environmentPresentations } from "./presentation";
 import { formatEnvironmentQueryError } from "./query";
 import { sandboxActivity } from "./sandboxActivity";
 import { agentGitExec } from "./vcs";
@@ -23,13 +24,14 @@ const issues = createPaddockIssueAtoms({
   sandbox: sandboxActivity,
   canWrite: (environmentId) =>
     Atom.map(agentAccessAtom(environmentId), (access) => access.canOperate),
+  serverConfigsAtom: environmentPresentations.serverConfigsAtom,
   formatError: formatEnvironmentQueryError,
 });
 
 export const issueEnvironment = issues.issueEnvironment;
 
-export function useAgentIssueEnvironmentIds() {
-  return useAtomValue(issues.agentEnvironmentIdsAtom);
+export function useServesIssues() {
+  return useAtomValue(issues.servesIssuesAtom);
 }
 
 /** One listing read across every environment asked. */
@@ -38,6 +40,7 @@ export function useIssueList(targets: ReadonlyArray<IssueListTarget>) {
   const view = useAtomValue(list);
   return {
     ...view,
+    fresh: useAtomValue(issues.freshIssuesAtom),
     readAnswers: () => appAtomRegistry.get(list).answers,
     refresh: () => issues.issueLists.refresh(appAtomRegistry, targets, "manual"),
   };
