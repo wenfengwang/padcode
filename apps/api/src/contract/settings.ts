@@ -89,8 +89,8 @@ const WorkspaceScripts = Schema.Array(Schema.Unknown).check(Schema.isMaxLength(6
 const WorkspaceThreadEnvMode = Schema.Literals(["local", "worktree"]);
 
 /**
- * What Padcode keeps about one of the user's workspaces. Icon, scripts and default model are
- * stored as the clients send them; clients validate them when they read.
+ * What Padcode keeps about one of the user's workspaces. Icon and scripts are stored as the
+ * clients send them; clients validate them when they read.
  */
 export const WorkspaceRecord = Schema.Struct({
   title: Schema.optionalKey(WorkspaceTitle),
@@ -99,7 +99,6 @@ export const WorkspaceRecord = Schema.Struct({
   pinnedAt: Schema.optionalKey(IsoTime),
   archivedAt: Schema.optionalKey(IsoTime),
   scripts: Schema.optionalKey(WorkspaceScripts),
-  defaultModelSelection: Schema.optionalKey(Schema.Unknown),
   defaultThreadEnvMode: Schema.optionalKey(WorkspaceThreadEnvMode),
 });
 export type WorkspaceRecord = typeof WorkspaceRecord.Type;
@@ -112,7 +111,6 @@ export const WorkspaceRecordPatch = Schema.Struct({
   pinnedAt: Schema.optionalKey(Schema.NullOr(IsoTime)),
   archivedAt: Schema.optionalKey(Schema.NullOr(IsoTime)),
   scripts: Schema.optionalKey(Schema.NullOr(WorkspaceScripts)),
-  defaultModelSelection: Schema.optionalKey(Schema.NullOr(Schema.Unknown)),
   defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(WorkspaceThreadEnvMode)),
 });
 export type WorkspaceRecordPatch = typeof WorkspaceRecordPatch.Type;

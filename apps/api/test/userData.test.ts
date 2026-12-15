@@ -232,7 +232,6 @@ describe("user data", () => {
             pinnedAt: "2026-12-15T10:00:00.000Z",
             projectIcon: { kind: "emoji", emoji: "🚀" },
             scripts: [{ id: "test", name: "Test", command: "pnpm test", icon: "test" }],
-            defaultModelSelection: { instanceId: "claude-code", model: "claude-sonnet-5" },
             defaultThreadEnvMode: "local",
           },
         };
@@ -251,6 +250,7 @@ describe("user data", () => {
           { "agt_1:/home/user/x": { pinnedAt: "yesterday" } },
           { "agt_1:/home/user/x": { defaultThreadEnvMode: "cloud" } },
           { "agt_1:/home/user/x": { color: "red" } },
+          { "agt_1:/home/user/x": { defaultModelSelection: { instanceId: "x", model: "y" } } },
         ]) {
           const refused = yield* call("PATCH", "/settings/workspaces", headers, bad);
           assert.strictEqual(refused.status, 400);

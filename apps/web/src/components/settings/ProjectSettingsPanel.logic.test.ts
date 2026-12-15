@@ -136,7 +136,7 @@ describe("project removal confirmation", () => {
     });
     expect(plan.projectThreads).toHaveLength(3);
     expect(plan.confirmationMessage).toBe(
-      'Remove checkout "Repo" and delete its 1 thread?\nPath: /work/repo\nEnvironment: Local\nThose threads and any archived threads are deleted from Padcode. Provider sessions are kept.\nOther entries in this grouped workspace are unaffected.\nThis action cannot be undone.',
+      'Remove checkout "Repo" and delete its 1 thread?\nPath: /work/repo\nEnvironment: Local\nThose threads and any archived threads are deleted from Padcode.\nOther entries in this grouped workspace are unaffected.\nThis action cannot be undone.',
     );
   });
 
@@ -153,9 +153,7 @@ describe("project removal confirmation", () => {
     expect(plan.confirmationMessage).toContain(
       "Other entries in this grouped workspace are unaffected.",
     );
-    expect(plan.confirmationMessage).toContain(
-      "Any archived threads are deleted from Padcode. Provider sessions are kept.",
-    );
+    expect(plan.confirmationMessage).toContain("Any archived threads are deleted from Padcode.");
   });
 
   // regression: #21409 project-wide removal must count every checkout's threads and keep files

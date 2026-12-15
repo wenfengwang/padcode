@@ -55,6 +55,7 @@ export const agentProjectCommands = createAgentProjectCommands({
   workspacesAtom: userWorkspacesAtom,
   saveWorkspaces: updateUserWorkspaces,
   sessionsAtom: agentSessionsAtom,
+  sessionsPagedAtom: agentSessionsPagedAtom,
   deleteSession: (sessionId) => readPaddockClient().session(sessionId).delete(),
 });
 

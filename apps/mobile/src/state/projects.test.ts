@@ -25,6 +25,9 @@ vi.mock("./paddockSessions", async () => {
     agentSessionsAtom: reactivity.Atom.family((_environmentId: string) =>
       reactivity.Atom.make<ReadonlyArray<Session> | null>(null),
     ),
+    agentSessionsPagedAtom: reactivity.Atom.family((_environmentId: string) =>
+      reactivity.Atom.make(false),
+    ),
   };
 });
 vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));

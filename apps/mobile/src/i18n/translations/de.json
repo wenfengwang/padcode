@@ -3139,8 +3139,8 @@
     ["count"],
     " gruppierte Arbeitsbereichseinträge entfernt."
   ],
-  "0b67b18b9b95680e": "Diese Threads und alle archivierten Threads werden aus Padcode gelöscht. Anbietersitzungen bleiben erhalten.",
-  "284d074bae0282d2": "Alle archivierten Threads werden aus Padcode gelöscht. Anbietersitzungen bleiben erhalten.",
+  "3c44944d91906615": "Diese Threads und alle archivierten Threads werden aus Padcode gelöscht.",
+  "8d60dc603c31195e": "Alle archivierten Threads werden aus Padcode gelöscht.",
   "8c92273df9fc00c9": "Dadurch werden nur die Arbeitsbereichseinträge entfernt, nicht die Dateien auf der Festplatte.",
   "6d85232bdf8f3368": "Andere Einträge in diesem gruppierten Arbeitsbereich sind nicht betroffen.",
   "0e54bead1984a4c7": "Diese Aktion kann nicht rückgängig gemacht werden.",
@@ -5741,6 +5741,7 @@
   "b62a86a779ee0f28": "Diese Kontextauswahl ist zu groß zum Kopieren. Wähle weniger Elemente aus.",
   "9fbedce24b1cdb36": "Entferne einige Kontextelemente aus dem Entwurf, bevor du weitere einfügst.",
   "33daf35a0a576a16": "Anhanglimit erreicht",
+  "d4abb271b3db1c3c": "Dieser Anhang ist nicht mehr verfügbar. Hänge die Datei erneut an.",
   "6bf12b3580787d49": "Die Zwischenablage ist leer.",
   "d4e09351930b6f94": ["'", ["name"], "' ist leer oder konnte nicht gelesen werden."],
   "422734bb99eac85f": ["Du kannst bis zu ", ["max"], " Dateien pro Nachricht anhängen."],
@@ -5755,7 +5756,6 @@
   "e04eefc825d3fb91": ["'", ["name"], "' überschreitet das Anhanglimit von 10 MB."],
   "7e412765fa4a470d": "Ein eingefügtes Bild überschreitet das Anhanglimit von 10 MB.",
   "0040c138248ec6f9": "Ein eingefügtes Bild konnte nicht gelesen werden.",
-  "d4abb271b3db1c3c": "Dieser Anhang ist nicht mehr verfügbar. Hänge die Datei erneut an.",
   "e86433b0366d0b28": "Details",
   "d7bdf02787f3c1b2": [
     "Die Richtlinie deiner Organisation erlaubt den Anbieter ",

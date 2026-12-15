@@ -68,18 +68,8 @@ export function planProjectRemoval<
         ]
       : [resolve(msg`This removes ${{ count: members.length }} grouped workspace entries.`)]),
     ...(threadCount > 0
-      ? [
-          resolve(
-            msg(
-              "Those threads and any archived threads are deleted from Padcode. Provider sessions are kept.",
-            ),
-          ),
-        ]
-      : [
-          resolve(
-            msg("Any archived threads are deleted from Padcode. Provider sessions are kept."),
-          ),
-        ]),
+      ? [resolve(msg("Those threads and any archived threads are deleted from Padcode."))]
+      : [resolve(msg("Any archived threads are deleted from Padcode."))]),
     isWholeGroup && !hasOtherMembers
       ? resolve(msg("This removes only the workspace entries, not the files on disk."))
       : resolve(msg("Other entries in this grouped workspace are unaffected.")),
