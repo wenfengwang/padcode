@@ -3,19 +3,25 @@ import {
   EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2TurnItem,
+  type ReviewDiffPreviewSource,
   RunId,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it, vi } from "vite-plus/test";
+import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { applyReviewDiffMetadata, buildReviewParsedDiff } from "./reviewModel";
-import { type PaddockReviewTurns, useReviewSections } from "./useReviewSections";
+import type { PaddockReviewTurns } from "./usePaddockReviewTurns";
+import { useReviewSections } from "./useReviewSections";
 
 const checkpointDiff = vi.hoisted(() => ({
   targets: [] as Array<{ readonly environmentId: string | null; readonly threadId: string | null }>,
+}));
+const git = vi.hoisted(() => ({
+  previewCwds: [] as string[],
+  workingTree: null as unknown,
 }));
 
 vi.mock("../../state/agentFiles", () => ({
@@ -28,21 +34,37 @@ vi.mock("../../state/queries", () => ({
   },
 }));
 vi.mock("../../state/query", () => ({
-  useEnvironmentQuery: () => ({ data: null, error: null, isPending: false, refresh: () => {} }),
+  useEnvironmentQuery: (
+    target: { readonly input: { readonly sourceKind?: string } } | null | undefined,
+  ) => ({
+    data:
+      target?.input.sourceKind === "working-tree" && git.workingTree !== null
+        ? { incomplete: false, sources: [git.workingTree] }
+        : null,
+    error: null,
+    isPending: false,
+    refresh: () => {},
+  }),
+}));
+vi.mock("@t3tools/client-runtime/state/revisionedQuery", () => ({
+  revisionedQuery: (query: unknown) => query,
+  workingTreeStatusRevision: () => undefined,
 }));
 vi.mock("../../state/review", async () => {
   const { Atom } = await import("effect/reactivity");
   const none = Atom.make([]);
   return {
     lastReviewGitSectionsAtom: () => none,
-    reviewEnvironment: { diffPreview: () => null },
+    reviewEnvironment: {
+      diffPreview: (target: { readonly input: { readonly cwd: string } }) => {
+        git.previewCwds.push(target.input.cwd);
+        return target;
+      },
+    },
   };
 });
 vi.mock("../../state/vcs", () => ({ vcsEnvironment: { status: () => null } }));
 vi.mock("../../state/use-thread-detail", () => ({ useSelectedThreadProjection: () => null }));
-vi.mock("../../state/use-selected-thread-worktree", () => ({
-  useSelectedThreadWorktree: () => ({ selectedThreadCwd: null }),
-}));
 vi.mock("../../state/use-thread-selection", () => ({
   useThreadSelection: () => ({ selectedThreadProject: null }),
 }));
@@ -90,19 +112,26 @@ function agentTurns(
 ): PaddockReviewTurns {
   return {
     changes: paddockTurnChanges(rows, null),
-    workspaceRoot: "/w",
     isLoading: false,
     error: null,
+    reconnect: () => {},
     ...state,
   };
 }
 
-function renderSections(turns: PaddockReviewTurns) {
+beforeEach(() => {
+  checkpointDiff.targets = [];
+  git.previewCwds = [];
+  git.workingTree = null;
+});
+
+function renderSections(turns: PaddockReviewTurns, threadId = "session") {
   let result: ReturnType<typeof useReviewSections> | undefined;
   function Consumer() {
     result = useReviewSections({
       environmentId: EnvironmentId.make("agent"),
-      threadId: ThreadId.make("session"),
+      threadId: ThreadId.make(threadId),
+      cwd: "/w",
       reviewCache: {
         threadKey: "agent:session",
         selectedSectionId: null,
@@ -196,4 +225,31 @@ it("reports the session's turns loading, then the session's error, while it has 
     isLoadingTurns: false,
     error: "Connection lost",
   });
+});
+
+it("reads a child thread's working tree from its session's folder", () => {
+  git.workingTree = {
+    kind: "working-tree",
+    title: "Uncommitted",
+    diff: "diff --git a/src/b.ts b/src/b.ts\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1 +1 @@\n-x\n+y\n",
+    truncated: false,
+  } as unknown as ReviewDiffPreviewSource;
+
+  const { reviewSections } = renderSections(agentTurns([]), "session~thread-2");
+
+  expect(new Set(git.previewCwds)).toEqual(new Set(["/w"]));
+  expect(reviewSections.map((section) => [section.id, section.title])).toEqual([
+    ["git:working-tree", "Uncommitted"],
+  ]);
+});
+
+it("reconnects the session when the page is pulled after its connection was lost", async () => {
+  const reconnect = vi.fn();
+  const { refreshSelectedSection } = renderSections(
+    agentTurns([], { error: "Reconnect to load the conversation.", reconnect }),
+  );
+
+  await refreshSelectedSection();
+
+  expect(reconnect).toHaveBeenCalledOnce();
 });

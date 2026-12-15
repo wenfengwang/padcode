@@ -1,13 +1,6 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { PaddockError } from "@paddockai/client";
-import {
-  type Connection,
-  SessionScope,
-  useSession,
-  useTasks,
-  useThread,
-  useTurn,
-} from "@paddockai/react";
+import { SessionScope, useSession, useTasks, useThread, useTurn } from "@paddockai/react";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
@@ -90,7 +83,10 @@ import { useSelectedThreadRequests } from "../../state/use-selected-thread-reque
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useMissingWorkspace } from "./useThreadWorkspace";
 import { useThreadComposerState } from "../../state/use-thread-composer-state";
-import { projectThreadContentPresentation } from "./threadContentPresentation";
+import {
+  paddockConnectionPhase,
+  projectThreadContentPresentation,
+} from "./threadContentPresentation";
 import {
   Inspector,
   useAdaptiveWorkspaceLayout,
@@ -370,20 +366,6 @@ export function ThreadRouteScreen(props: ThreadRouteScreenProps) {
       )}
     </ThreadScreenHost>
   );
-}
-
-function paddockConnectionPhase(connection: Connection): EnvironmentConnectionPhase {
-  switch (connection) {
-    case "live":
-    case "deleted":
-      return "connected";
-    case "connecting":
-      return "connecting";
-    case "reconnecting":
-      return "reconnecting";
-    case "error":
-      return "error";
-  }
 }
 
 function LiveThreadRouteController(props: ThreadRouteScreenProps) {

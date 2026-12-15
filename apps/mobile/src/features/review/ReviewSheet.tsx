@@ -1,6 +1,4 @@
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import { SessionScope } from "@paddockai/react";
-import { parsePaddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
+import { useAtomRefresh } from "@effect/atom-react";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -34,7 +32,6 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetPane } from "../../components/ui/SheetPane";
 import { useAgentAccess } from "../../state/agentFiles";
 import { agentEnvironmentsAtom } from "../../state/agents";
-import { agentEnvironmentListAtom } from "../../state/paddockSessions";
 import { useSandboxUserAction } from "../../state/sandboxActivity";
 import { useThreadDraftForThread } from "../../state/use-thread-composer-state";
 import { EnvironmentConnectionNotice } from "../connection/EnvironmentConnectionNotice";
@@ -44,7 +41,6 @@ import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
-import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useReviewCacheForThread } from "./reviewState";
 import {
   isNativeReviewDiffDrawEvent,
@@ -56,8 +52,8 @@ import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCo
 import { useReviewDiffData } from "./useReviewDiffData";
 import { useReviewDiffPrewarming } from "./useReviewDiffPrewarming";
 import { useReviewFileVisibility } from "./reviewFileVisibility";
-import { type PaddockReviewTurns, useReviewSections } from "./useReviewSections";
-import { LOADING_REVIEW_TURNS, usePaddockReviewTurns } from "./usePaddockReviewTurns";
+import { useReviewSections } from "./useReviewSections";
+import type { PaddockReviewTurns } from "./usePaddockReviewTurns";
 import { useNativeReviewDiffBridge } from "./useNativeReviewDiffBridge";
 import { useReviewCommentSelectionController } from "./useReviewCommentSelectionController";
 import { resolveReviewAvailability } from "./reviewAvailability";
@@ -406,41 +402,16 @@ function ReviewFileNavigator({ files, sectionId, onSelectFile, ref }: ReviewFile
   );
 }
 
-type ReviewSheetProps = StaticScreenProps<{
+export type ReviewSheetRouteProps = StaticScreenProps<{
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
 }>;
 
-export function ReviewSheet(props: ReviewSheetProps) {
-  const { environmentId, threadId } = props.route.params;
-  const agents = useAtomValue(agentEnvironmentListAtom);
-  if (!agents.isReady) return <ReviewSheetContent {...props} paddockTurns={LOADING_REVIEW_TURNS} />;
-  if (!agents.entries.has(environmentId)) {
-    return <ReviewSheetContent {...props} paddockTurns={null} />;
-  }
-  const child = parsePaddockChildThreadId(threadId);
-  return (
-    <SessionScope key={threadId} sessionId={child?.sessionId ?? threadId}>
-      <PaddockReviewSheet {...props} childThreadId={child?.threadId} />
-    </SessionScope>
-  );
-}
-
-function PaddockReviewSheet(
-  props: ReviewSheetProps & { readonly childThreadId: string | undefined },
-) {
-  const { childThreadId, ...sheet } = props;
-  const { turns, sources } = usePaddockReviewTurns(childThreadId);
-  return (
-    <>
-      {sources}
-      <ReviewSheetContent {...sheet} paddockTurns={turns} />
-    </>
-  );
-}
-
-function ReviewSheetContent(
-  props: ReviewSheetProps & { readonly paddockTurns: PaddockReviewTurns | null },
+export function ReviewSheet(
+  props: ReviewSheetRouteProps & {
+    readonly cwd: string | null;
+    readonly paddockTurns: PaddockReviewTurns | null;
+  },
 ) {
   const gt = useGT();
   const reduceMotion = useReduceMotionEnabled();
@@ -457,7 +428,7 @@ function ReviewSheetContent(
   const isEnvironmentReady = agentAccess.canRead;
   const { draftMessage, draftContext } = useThreadDraftForThread({ environmentId, threadId });
   const reviewCache = useReviewCacheForThread({ environmentId, threadId });
-  const { selectedThreadCwd } = useSelectedThreadWorktree();
+  const { cwd } = props;
   const topContentInset = useContentTopInset();
   const bottomContentInset = useSheetContentBottomInset();
 
@@ -473,6 +444,7 @@ function ReviewSheetContent(
     enabled: isEnvironmentReady,
     environmentId,
     threadId,
+    cwd,
     reviewCache,
     paddockTurns: props.paddockTurns,
   });
@@ -503,7 +475,7 @@ function ReviewSheetContent(
   } = useReviewDiffData({
     threadKey: reviewCache.threadKey,
     environmentId,
-    cwd: selectedThreadCwd,
+    cwd,
     selectedSection,
     draftMessage,
     draftContext,
@@ -765,7 +737,7 @@ function ReviewSheetContent(
         title={headerTitleText}
         subtitle={headerSubtitle}
         androidSubtitle={androidHeaderSubtitle}
-        selectedThreadCwd={selectedThreadCwd}
+        cwd={cwd}
         sectionMenu={sectionMenu}
         selectedSection={selectedSection}
         showSectionToolbar={showSectionToolbar}

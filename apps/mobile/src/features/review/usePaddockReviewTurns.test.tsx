@@ -9,6 +9,7 @@ const harness = vi.hoisted(() => ({
   session: null as { readonly cwd: string } | null,
   connection: "live" as string,
   error: null as Error | null,
+  reconnect: () => {},
   timeline: { loading: false, error: null as string | null },
   timelineThreadIds: [] as Array<string | undefined>,
 }));
@@ -19,6 +20,7 @@ vi.mock("@paddockai/react", () => ({
     session: harness.session,
     connection: harness.connection,
     error: harness.error,
+    reconnect: harness.reconnect,
   }),
 }));
 vi.mock("../../state/paddockThread", () => ({
@@ -29,59 +31,73 @@ vi.mock("../../state/paddockThread", () => ({
   usePaddockTurnChanges: () => changes,
 }));
 
-function renderTurns(childThreadId?: string) {
+function renderReview(childThreadId?: string) {
   let result: ReturnType<typeof usePaddockReviewTurns> | undefined;
   function Consumer() {
     result = usePaddockReviewTurns(childThreadId);
     return null;
   }
   renderToStaticMarkup(<Consumer />);
-  return result!.turns;
+  return result!;
 }
 
 beforeEach(() => {
   harness.session = null;
   harness.connection = "live";
   harness.error = null;
+  harness.reconnect = () => {};
   harness.timeline = { loading: false, error: null };
   harness.timelineThreadIds = [];
 });
 
-it("names a child thread's files from its session's folder", () => {
+it("reviews a child thread in its session's folder", () => {
   harness.session = { cwd: "/home/user/workspace/project" };
+  harness.reconnect = vi.fn();
 
-  expect(renderTurns("thread-2")).toEqual({
+  const { cwd, turns } = renderReview("thread-2");
+
+  expect(cwd).toBe("/home/user/workspace/project");
+  expect(turns).toEqual({
     changes,
-    workspaceRoot: "/home/user/workspace/project",
     isLoading: false,
     error: null,
+    reconnect: harness.reconnect,
   });
   expect(harness.timelineThreadIds).toEqual(["thread-2"]);
 });
 
 it("loads until the session and its timeline arrive", () => {
   harness.connection = "connecting";
-  expect(renderTurns()).toMatchObject({ workspaceRoot: null, isLoading: true, error: null });
+  expect(renderReview()).toMatchObject({ cwd: null, turns: { isLoading: true, error: null } });
 
   harness.session = { cwd: "project" };
   harness.connection = "live";
   harness.timeline = { loading: true, error: null };
-  expect(renderTurns()).toMatchObject({
-    workspaceRoot: "/home/user/workspace/project",
-    isLoading: true,
+  expect(renderReview()).toMatchObject({
+    cwd: "/home/user/workspace/project",
+    turns: { isLoading: true },
   });
 });
 
-it("reports a deleted session, a lost connection and a timeline error", () => {
+it("reports a deleted session, a lost connection and a timeline error as the thread page does", () => {
   harness.error = new PaddockError({ status: 404, code: "not_found", message: "gone" });
-  expect(renderTurns()).toMatchObject({ isLoading: false, error: "This thread was deleted." });
+  expect(renderReview().turns).toMatchObject({
+    isLoading: false,
+    error: "This thread was deleted or is no longer available.",
+  });
 
   harness.error = null;
   harness.connection = "error";
-  expect(renderTurns()).toMatchObject({ isLoading: false, error: "Connection lost" });
+  expect(renderReview().turns).toMatchObject({
+    isLoading: false,
+    error: "Reconnect to load the conversation.",
+  });
 
   harness.session = { cwd: "project" };
   harness.connection = "live";
   harness.timeline = { loading: false, error: "thread not found" };
-  expect(renderTurns("thread-2")).toMatchObject({ isLoading: false, error: "thread not found" });
+  expect(renderReview("thread-2").turns).toMatchObject({
+    isLoading: false,
+    error: "thread not found",
+  });
 });

@@ -62,7 +62,7 @@ import {
   HardwareKeyboardCommandProvider,
 } from "./features/keyboard/HardwareKeyboardCommandProvider";
 import { ReviewCommentComposerSheet } from "./features/review/ReviewCommentComposerSheet";
-import { ReviewSheet } from "./features/review/ReviewSheet";
+import { ReviewSheetRoute } from "./features/review/ReviewSheetRoute";
 import { ThreadTerminalRouteScreen } from "./features/terminal/ThreadTerminalRouteScreen";
 import { LocalPreviewRouteScreen } from "./features/browser/LocalPreviewRouteScreen";
 import { GitBranchesSheet } from "./features/threads/git/GitBranchesSheet";
@@ -750,7 +750,7 @@ const RootStackConfig = createWorkspaceStackNavigator({
       options: immersiveRoute({ fullWidth: true }),
     }),
     ThreadReview: createNativeStackScreen({
-      screen: ReviewSheet,
+      screen: ReviewSheetRoute,
       linking: `${THREAD_LINKING_PREFIX}/review`,
       options: pageRoute(),
     }),

@@ -54,6 +54,15 @@ export const agentEnvironmentsAtom = Atom.make(
   },
 ).pipe(Atom.withLabel("mobile-agent-environments"));
 
+export const isAgentEnvironmentAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get): boolean | null => {
+    const agents = get(agentEnvironmentsAtom);
+    return AsyncResult.isSuccess(agents)
+      ? agents.value.some((agent) => agent.environmentId === environmentId)
+      : null;
+  }).pipe(Atom.withLabel(`mobile-agent-environment:${environmentId}`)),
+);
+
 /** Reads the signed-in user's agents again (an agent added on another device shows up). */
 export function refreshAgents(): void {
   const userId = appAtomRegistry.get(padcodeUserIdAtom);

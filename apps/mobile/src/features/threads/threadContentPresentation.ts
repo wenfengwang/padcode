@@ -1,3 +1,4 @@
+import type { Connection } from "@paddockai/react";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadStatus } from "@t3tools/client-runtime/state/threads";
 import { msg } from "gt-react-native";
@@ -16,6 +17,20 @@ export type ThreadContentPresentation =
 // Shared so the thread screen's props keep their identity across renders.
 export const THREAD_CONTENT_READY: ThreadContentPresentation = { kind: "ready" };
 const THREAD_CONTENT_LOADING: ThreadContentPresentation = { kind: "loading" };
+
+export function paddockConnectionPhase(connection: Connection): EnvironmentConnectionPhase {
+  switch (connection) {
+    case "live":
+    case "deleted":
+      return "connected";
+    case "connecting":
+      return "connecting";
+    case "reconnecting":
+      return "reconnecting";
+    case "error":
+      return "error";
+  }
+}
 
 export function projectThreadContentPresentation(input: {
   readonly hasDetail: boolean;

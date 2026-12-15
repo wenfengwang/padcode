@@ -7,10 +7,7 @@ import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 import { msg, useMessages } from "gt-react-native";
 
-import {
-  paddockTurnPatch,
-  type PaddockTurnChanges,
-} from "@t3tools/client-runtime/paddock-turn-changes";
+import { paddockTurnPatch } from "@t3tools/client-runtime/paddock-turn-changes";
 import { deriveThreadCheckpointSummaries } from "@t3tools/client-runtime/state/thread-checkpoints";
 import type { EnvironmentId, ReviewDiffPreviewSource, ThreadId } from "@t3tools/contracts";
 
@@ -20,7 +17,6 @@ import { useEnvironmentQuery } from "../../state/query";
 import { lastReviewGitSectionsAtom, reviewEnvironment } from "../../state/review";
 import { lastReviewTurnDiffsAtom, reviewTurnDiffText } from "../../state/reviewTurnDiffs";
 import { useSelectedThreadProjection } from "../../state/use-thread-detail";
-import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { vcsEnvironment } from "../../state/vcs";
 import {
@@ -33,6 +29,7 @@ import {
   type ReviewSectionItem,
 } from "./reviewModel";
 import { setReviewSelectedSectionId, type ReviewCacheForThread } from "./reviewState";
+import type { PaddockReviewTurns } from "./usePaddockReviewTurns";
 
 const NO_GIT_SECTIONS_ATOM = Atom.make<ReadonlyArray<ReviewDiffPreviewSource>>([]).pipe(
   Atom.keepAlive,
@@ -43,38 +40,31 @@ const NO_TURN_DIFFS_ATOM = Atom.make<Readonly<Record<number, string>>>({}).pipe(
   Atom.withLabel("mobile:review:turn-diffs:null"),
 );
 
-export interface PaddockReviewTurns {
-  readonly changes: PaddockTurnChanges;
-  readonly workspaceRoot: string | null;
-  readonly isLoading: boolean;
-  readonly error: string | null;
-}
-
 export function useReviewSections(input: {
   readonly enabled?: boolean;
   readonly environmentId?: EnvironmentId;
   readonly threadId?: ThreadId;
+  readonly cwd: string | null;
   readonly reviewCache: ReviewCacheForThread;
   readonly paddockTurns: PaddockReviewTurns | null;
 }) {
-  const { environmentId, paddockTurns, reviewCache, threadId } = input;
+  const { cwd, environmentId, paddockTurns, reviewCache, threadId } = input;
   const messages = useMessages();
   const enabled = input.enabled ?? true;
   const fileAccess = useAgentAccess(environmentId ?? null);
   const canReadFiles = fileAccess.canRead;
   const selectedThread = useSelectedThreadProjection();
-  const { selectedThreadCwd } = useSelectedThreadWorktree();
   const { selectedThreadProject } = useThreadSelection();
   const diffPreviewQuery = (sourceKind: ReviewGitSectionKind) =>
-    canReadFiles && enabled && environmentId !== undefined && selectedThreadCwd !== null
+    canReadFiles && enabled && environmentId !== undefined && cwd !== null
       ? reviewEnvironment.diffPreview({
           environmentId,
-          input: { cwd: selectedThreadCwd, sourceKind },
+          input: { cwd, sourceKind },
         })
       : null;
   const gitStatus = useEnvironmentQuery(
-    canReadFiles && enabled && environmentId !== undefined && selectedThreadCwd !== null
-      ? vcsEnvironment.status({ environmentId, input: { cwd: selectedThreadCwd } })
+    canReadFiles && enabled && environmentId !== undefined && cwd !== null
+      ? vcsEnvironment.status({ environmentId, input: { cwd } })
       : null,
   );
   const workingTreeQuery = diffPreviewQuery("working-tree");
@@ -89,8 +79,8 @@ export function useReviewSections(input: {
   );
   const branchPreview = useEnvironmentQuery(diffPreviewQuery("branch-range"));
   const lastGitSections = useAtomValue(
-    environmentId !== undefined && selectedThreadCwd !== null
-      ? lastReviewGitSectionsAtom(environmentId, selectedThreadCwd)
+    environmentId !== undefined && cwd !== null
+      ? lastReviewGitSectionsAtom(environmentId, cwd)
       : NO_GIT_SECTIONS_ATOM,
   );
 
@@ -113,7 +103,6 @@ export function useReviewSections(input: {
   );
 
   const turnChanges = paddockTurns?.changes ?? null;
-  const turnsRoot = paddockTurns?.workspaceRoot ?? undefined;
   const readyCheckpoints = getReadyReviewCheckpoints(
     turnChanges?.summaries ??
       (selectedThread === null ? [] : deriveThreadCheckpointSummaries(selectedThread.projection)),
@@ -125,10 +114,10 @@ export function useReviewSections(input: {
         : new Map(
             turnChanges.summaries.map((summary) => [
               getReviewSectionIdForCheckpoint(summary),
-              paddockTurnPatch(turnChanges.fileChanges.get(summary.runId) ?? [], turnsRoot),
+              paddockTurnPatch(turnChanges.fileChanges.get(summary.runId) ?? [], cwd ?? undefined),
             ]),
           ),
-    [turnChanges, turnsRoot],
+    [turnChanges, cwd],
   );
   const checkpointBySectionId = new Map(
     readyCheckpoints.map((checkpoint) => [getReviewSectionIdForCheckpoint(checkpoint), checkpoint]),
@@ -206,6 +195,7 @@ export function useReviewSections(input: {
         : null;
 
   const refreshSelectedSection = async () => {
+    if (paddockTurns !== null && paddockTurns.error !== null) paddockTurns.reconnect();
     if (!enabled) {
       return;
     }
