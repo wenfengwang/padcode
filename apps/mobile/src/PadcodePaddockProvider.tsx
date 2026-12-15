@@ -9,6 +9,7 @@ import { agentEnvironmentsAtom, refreshAgents } from "./state/agents";
 import { startFollowUpQueueSync } from "./state/followUpQueue";
 import { usePadcodeAuth } from "./state/padcodeAuthState";
 import { paddockClientFor } from "./state/paddockClient";
+import { PaddockRecentSessions } from "./state/paddockRecentSessions";
 import { PaddockSessionsFeed } from "./state/paddockSessionsFeed";
 import { startReadStateSync } from "./state/readState";
 import { startUserSettingsSync } from "./state/userSettings";
@@ -55,6 +56,7 @@ function SignedInPaddockProvider({
   return (
     <PaddockProvider client={client}>
       <PaddockSessionsFeed />
+      <PaddockRecentSessions userId={me.userId} />
       {children}
     </PaddockProvider>
   );
