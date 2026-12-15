@@ -1,11 +1,16 @@
 import type { Session } from "@paddockai/client";
+import type { AgentSessionList } from "@t3tools/client-runtime/agents/session-lists";
 import type { EnvironmentListState } from "@t3tools/client-runtime/state/connections";
 import { EnvironmentId } from "@t3tools/contracts";
-import { AtomRegistry } from "effect/reactivity";
+import { type Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentSessionListAtom, deletedThreadWorktree, sessionQueuedAtom } from "./paddockSessions";
+
+/** The tests stand in for the list's driver, the only writer of a session list. */
+const listOf = (environmentId: EnvironmentId) =>
+  agentSessionListAtom(environmentId) as unknown as Atom.Writable<AgentSessionList>;
 
 const list = vi.fn();
 vi.mock("./paddockClient", () => ({
@@ -40,7 +45,7 @@ describe("sessionQueuedAtom", () => {
   it("reads the queued input count Paddock lists for the session", () => {
     const atoms = registry();
     expect(atoms.get(sessionQueuedAtom(AGENT, "ses_1"))).toBe(0);
-    atoms.set(agentSessionListAtom(AGENT), {
+    atoms.set(listOf(AGENT), {
       sessions: [
         { id: "ses_1", summary: { queued: 2 } } as Session,
         { id: "ses_2", summary: { queued: 0 } } as Session,
@@ -69,11 +74,11 @@ describe("deletedThreadWorktree", () => {
     },
   });
   const listed = (sessions: ReadonlyArray<Session>, state: "reading" | "read") =>
-    appAtomRegistry.set(agentSessionListAtom(agent), { sessions, read: { state } });
+    appAtomRegistry.set(listOf(agent), { sessions, read: { state } });
 
   afterEach(() => {
     list.mockReset();
-    appAtomRegistry.set(agentSessionListAtom(agent), {
+    appAtomRegistry.set(listOf(agent), {
       sessions: null,
       read: { state: "reading" },
     });

@@ -159,13 +159,13 @@ describe("agent session lists", () => {
     const h = harness({ [ONE]: one });
     h.listAgents(ONE);
     const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
-    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe(false);
+    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe("unread");
     await vi.waitFor(() =>
       expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("read"),
     );
     expect(h.registry.get(h.lists.agentSessionsAtom(ONE))).toHaveLength(5 * PAGE);
     expect(one.reads).toEqual(["first", "50", "100", "150", "200"]);
-    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe(true);
+    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe("read");
     expect(h.registry.get(h.lists.allAgentSessionsReadAtom)).toBe(true);
     expect(h.seen.at(-1)).toHaveLength(5 * PAGE);
     unmount();
@@ -213,11 +213,11 @@ describe("agent session lists", () => {
 
   it("answers for null, an unread directory and an agent that is not listed", () => {
     const h = harness({});
-    expect(h.registry.get(h.lists.agentSessionsReadAtom(null))).toBe(false);
-    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe(false);
+    expect(h.registry.get(h.lists.agentSessionsReadAtom(null))).toBe("unlisted");
+    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe("unread");
     expect(h.registry.get(h.lists.allAgentSessionsReadAtom)).toBe(false);
     h.listAgents();
-    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe(true);
+    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe("unlisted");
     expect(h.registry.get(h.lists.allAgentSessionsReadAtom)).toBe(true);
     expect(h.registry.get(h.lists.agentSessionListsAnsweredAtom)).toBe(true);
   });
@@ -236,7 +236,7 @@ describe("agent session lists", () => {
       }),
     );
     expect(h.registry.get(h.lists.agentSessionsAtom(ONE))).toHaveLength(2 * PAGE);
-    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe(false);
+    expect(h.registry.get(h.lists.agentSessionsReadAtom(ONE))).toBe("unread");
     expect(h.registry.get(h.lists.failedAgentSessionListsAtom)).toEqual([
       { environmentId: ONE, agentName: `Agent ${ONE}`, error: "page 3 failed" },
     ]);
@@ -254,6 +254,8 @@ describe("agent session lists", () => {
     expect(one.reads).toEqual(["first", "50", "100", "100", "150"]);
     expect(h.registry.get(h.lists.agentSessionsAtom(ONE))).toHaveLength(4 * PAGE);
     expect(h.registry.get(h.lists.failedAgentSessionListsAtom)).toEqual([]);
+    expect(one.watches).toHaveLength(1);
+    expect(one.watches[0]!.reconnects).toBe(0);
     unmount();
   });
 
@@ -287,25 +289,44 @@ describe("agent session lists", () => {
     unmount();
   });
 
-  it("fails a read list whose watch stops, with no sessions lost from view", async () => {
+  it("fails a read list whose watch stops, and keeps every session in view while it is read again", async () => {
     vi.useFakeTimers();
-    const one = fakeAgent(2);
+    const one = fakeAgent(3);
     const h = harness({ [ONE]: one });
     h.listAgents(ONE);
     const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
     await vi.waitFor(() =>
       expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("read"),
     );
+    const ids = () => h.registry.get(h.lists.agentSessionsAtom(ONE))?.map((session) => session.id);
+    const all = one.all.map((session) => session.id);
     one.watches[0]!.stop(new Error("watch lost"));
     await vi.waitFor(() =>
       expect(h.registry.get(h.lists.failedAgentSessionListsAtom)).toEqual([
         { environmentId: ONE, agentName: `Agent ${ONE}`, error: "watch lost" },
       ]),
     );
-    expect(h.registry.get(h.lists.agentSessionsAtom(ONE))).toHaveLength(2 * PAGE);
+    expect(ids()).toEqual(all);
     expect(h.registry.get(h.lists.readAgentIdsAtom).has(ONE)).toBe(false);
+
+    const [first, second, third] = [deferred(), deferred(), deferred()];
+    one.hold.set("first", first.promise);
+    one.hold.set("50", second.promise);
+    one.hold.set("100", third.promise);
     await vi.advanceTimersByTimeAsync(1_000);
+    await vi.waitFor(() => expect(one.reads.at(-1)).toBe("first"));
+    expect(ids()).toEqual(all);
+    first.resolve();
+    await vi.waitFor(() => expect(one.reads.at(-1)).toBe("50"));
+    expect(ids()).toEqual(all);
+    second.resolve();
+    await vi.waitFor(() => expect(one.reads.at(-1)).toBe("100"));
+    expect(ids()).toEqual(all);
+    expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("failed");
+    third.resolve();
     await vi.waitFor(() => expect(h.registry.get(h.lists.readAgentIdsAtom).has(ONE)).toBe(true));
+    expect(ids()).toEqual(all);
+    expect(one.reads.slice(3)).toEqual(["first", "50", "100"]);
     unmount();
   });
 
@@ -331,6 +352,7 @@ describe("agent session lists", () => {
   });
 
   it("retries a failed list at once on reconnect, and only resumes the watch of a read one", async () => {
+    vi.useFakeTimers();
     const one = fakeAgent(2);
     const two = fakeAgent(2);
     two.failOnce.set("50", new Error("page 2 failed"));
@@ -343,11 +365,61 @@ describe("agent session lists", () => {
     });
     const reads = one.reads.length;
     h.lists.reconnectAgentSessionLists();
-    await vi.waitFor(() =>
-      expect(h.registry.get(h.lists.agentSessionListAtom(TWO)).read.state).toBe("read"),
-    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(two.reads.at(-1)).toBe("50");
+    expect(h.registry.get(h.lists.agentSessionListAtom(TWO)).read.state).toBe("read");
     expect(one.reads).toHaveLength(reads);
     expect(one.watches[0]!.reconnects).toBe(1);
+    expect(two.watches[0]!.reconnects).toBe(0);
+    unmount();
+  });
+
+  it("retries only the failed lists on Retry, leaving a healthy watch alone", async () => {
+    vi.useFakeTimers();
+    const one = fakeAgent(1);
+    const two = fakeAgent(2);
+    two.failOnce.set("50", new Error("page 2 failed"));
+    const h = harness({ [ONE]: one, [TWO]: two });
+    h.listAgents(ONE, TWO);
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(TWO)).read.state).toBe("failed"),
+    );
+    h.lists.retryFailedAgentSessionLists();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.registry.get(h.lists.agentSessionListAtom(TWO)).read.state).toBe("read");
+    expect(one.watches[0]!.reconnects).toBe(0);
+    expect(two.watches[0]!.reconnects).toBe(0);
+    unmount();
+  });
+
+  it("answers an agent's sessions as a result: initial, failed with nothing read, else waiting until read", async () => {
+    vi.useFakeTimers();
+    const one = fakeAgent(2);
+    one.failOnce.set("first", new Error("unavailable"));
+    const h = harness({ [ONE]: one });
+    h.listAgents(ONE);
+    expect(h.registry.get(h.lists.agentSessionsResultAtom(ONE))._tag).toBe("Initial");
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionsResultAtom(ONE))._tag).toBe("Failure"),
+    );
+    const second = deferred();
+    one.hold.set("50", second.promise);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionsResultAtom(ONE))).toMatchObject({
+        _tag: "Success",
+        waiting: true,
+      }),
+    );
+    second.resolve();
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionsResultAtom(ONE))).toMatchObject({
+        _tag: "Success",
+        waiting: false,
+      }),
+    );
     unmount();
   });
 

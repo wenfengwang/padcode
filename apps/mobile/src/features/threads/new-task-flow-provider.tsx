@@ -27,7 +27,8 @@ import { isTriagePrompt, replaceTriagePlaybookLink } from "@t3tools/shared/triag
 import * as Arr from "effect/Array";
 import { pipe } from "effect/Function";
 
-import { agentSessionsReadAtom } from "../../state/paddockSessions";
+import type { AgentSessionListFailure } from "@t3tools/client-runtime/agents/session-lists";
+import { agentSessionsReadAtom, useAgentSessionListFailure } from "../../state/paddockSessions";
 import { useAgentProjects } from "../../state/projects";
 import { useServerConfigs, useThreadShells } from "../../state/entities";
 import type { TurnCommandMetadata } from "../../lib/commandMetadata";
@@ -183,6 +184,8 @@ type NewTaskFlowContextValue = {
     readonly environmentLabel: string;
   }>;
   readonly selectedProject: EnvironmentProject | null;
+  /** Why the draft's project is still not known: its agent's session list failed. */
+  readonly projectWaitFailure: AgentSessionListFailure | null;
   readonly isScratchDraft: boolean;
   readonly modelOptions: ReadonlyArray<ModelOption>;
   readonly selectedModel: ModelSelection | null;
@@ -273,9 +276,8 @@ export function NewTaskFlowProvider(
     storedFlowState.draftKey === null ? (props.routeDraftId ?? null) : null,
   );
   const workspaceEnvironments = useWorkspaceEnvironments();
-  const stampedEnvironmentLoading = !useAtomValue(
-    agentSessionsReadAtom(routeDraft.project?.environmentId ?? null),
-  );
+  const stampedEnvironmentLoading =
+    useAtomValue(agentSessionsReadAtom(routeDraft.project?.environmentId ?? null)) === "unread";
   const resolveRoute = (
     flow: NewTaskFlowState,
     loaded: boolean,
@@ -318,7 +320,8 @@ export function NewTaskFlowProvider(
   // A draft's project stamp is the selection: picking a project writes it, and uploads and
   // the send read it, so the screen cannot show one project while the draft holds another.
   const draftStamp = useComposerDraft(activeDraftKey).project;
-  const projectsReady = useAtomValue(agentSessionsReadAtom(draftStamp?.environmentId ?? null));
+  const projectsReady =
+    useAtomValue(agentSessionsReadAtom(draftStamp?.environmentId ?? null)) !== "unread";
   const stampedProject =
     draftStamp === undefined
       ? undefined
@@ -342,6 +345,13 @@ export function NewTaskFlowProvider(
   // fallback would show, and could send to, another environment's project.
   const stampedProjectLoading =
     draftStamp !== undefined && stampedProject === undefined && !projectsReady;
+  const waitingEnvironmentId =
+    routeDraftResolution.kind === "pending"
+      ? (routeDraft.project?.environmentId ?? null)
+      : stampedProjectLoading
+        ? (draftStamp?.environmentId ?? null)
+        : null;
+  const projectWaitFailure = useAgentSessionListFailure(waitingEnvironmentId);
   const selectedProject =
     routeDraftResolution.kind === "pending" || stampedProjectLoading
       ? null
@@ -955,6 +965,7 @@ export function NewTaskFlowProvider(
     expandedProvider,
     environments,
     selectedProject,
+    projectWaitFailure,
     isScratchDraft,
     modelOptions,
     selectedModel,

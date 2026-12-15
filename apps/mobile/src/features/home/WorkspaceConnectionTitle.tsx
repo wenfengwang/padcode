@@ -8,7 +8,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useDeadlinePassed } from "../../lib/clock";
-import { reconnectAgentSessionLists } from "../../state/paddockSessions";
+import { retryFailedAgentSessionLists } from "../../state/paddockSessions";
 import { sessionListFailureAtom, useWorkspaceState } from "../../state/workspace";
 import {
   workspaceConnectionStatusPresentation,
@@ -59,7 +59,7 @@ export function WorkspaceConnectionStatusProvider(props: { readonly children: Re
           label,
           showsProgress,
           fadeIn: !fadeEnded,
-          retry: label === sessionListFailure ? reconnectAgentSessionLists : null,
+          retry: label === sessionListFailure ? retryFailedAgentSessionLists : null,
         };
   return <ConnectionStatusContext value={status}>{props.children}</ConnectionStatusContext>;
 }

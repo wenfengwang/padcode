@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT } from "gt-react";
 
-import { failedAgentSessionListsAtom, reconnectAgentSessionLists } from "../state/paddockSessions";
+import {
+  failedAgentSessionListsAtom,
+  retryFailedAgentSessionLists,
+} from "../state/paddockSessions";
 import { Button } from "./ui/button";
 
 export function AgentSessionListFailures() {
@@ -23,7 +26,7 @@ export function AgentSessionListFailures() {
         size="xs"
         variant="outline"
         className="self-start"
-        onClick={() => reconnectAgentSessionLists()}
+        onClick={() => retryFailedAgentSessionLists()}
       >
         <T>Retry</T>
       </Button>

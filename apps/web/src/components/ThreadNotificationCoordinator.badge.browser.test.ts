@@ -52,11 +52,12 @@ const sources = await vi.hoisted(async () => {
     pagedAtom,
     agentIdsAtom: Atom.make((get) => new Set(get(environmentIdsAtom))),
     readAtom: Atom.family((id: string) =>
-      Atom.make(
-        (get) =>
-          get(environmentIdsAtom).includes(id) &&
-          get(shellAtom(id))?.status === "live" &&
-          get(pagedAtom(id)),
+      Atom.make((get) =>
+        get(environmentIdsAtom).includes(id) &&
+        get(shellAtom(id))?.status === "live" &&
+        get(pagedAtom(id))
+          ? "read"
+          : "unread",
       ),
     ),
     threadsAtom: Atom.family((id: string) =>

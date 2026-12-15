@@ -1,6 +1,7 @@
 import type { Session } from "@paddockai/client";
+import type { AgentSessionList } from "@t3tools/client-runtime/agents/session-lists";
 import { EnvironmentId } from "@t3tools/contracts";
-import { AtomRegistry } from "effect/reactivity";
+import { type Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("./agents", async () => {
@@ -40,6 +41,10 @@ const {
 } = await import("./paddockSessions");
 const { sessionListFailureAtom, workspaceStateAtom } = await import("./workspace");
 
+/** The tests stand in for the list's driver, the only writer of a session list. */
+const listOf = (environmentId: EnvironmentId) =>
+  agentSessionListAtom(environmentId) as unknown as Atom.Writable<AgentSessionList>;
+
 const AGENT_A = EnvironmentId.make("agt_a");
 const AGENT_B = EnvironmentId.make("agt_b");
 
@@ -63,9 +68,9 @@ describe("agent session lists", () => {
   it("settles once every agent has listed or failed, so one failing agent does not hold the rest", () => {
     withRegistry((registry) => {
       expect(registry.get(agentSessionListsAnsweredAtom)).toBe(false);
-      registry.set(agentSessionListAtom(AGENT_A), read([session("ses_1", "codex")]));
+      registry.set(listOf(AGENT_A), read([session("ses_1", "codex")]));
       expect(registry.get(agentSessionListsAnsweredAtom)).toBe(false);
-      registry.set(agentSessionListAtom(AGENT_B), failed("Paddock request failed (500)"));
+      registry.set(listOf(AGENT_B), failed("Paddock request failed (500)"));
       expect(registry.get(agentSessionListsAnsweredAtom)).toBe(true);
       expect(registry.get(agentSessionsListedAtom)).toBe(true);
       expect(registry.get(sessionListFailureAtom)).toBe("Agent B: Paddock request failed (500)");
@@ -77,15 +82,15 @@ describe("agent session lists", () => {
       expect(state.connectionError).toBe("Agent B: Paddock request failed (500)");
       expect(state.connectionState).toBe("connected");
 
-      registry.set(agentSessionListAtom(AGENT_B), read([]));
+      registry.set(listOf(AGENT_B), read([]));
       expect(registry.get(workspaceStateAtom).connectionError).toBeNull();
     });
   });
 
   it("reports the machines unreachable when every agent's list failed", () => {
     withRegistry((registry) => {
-      registry.set(agentSessionListAtom(AGENT_A), failed("timeout"));
-      registry.set(agentSessionListAtom(AGENT_B), failed("timeout"));
+      registry.set(listOf(AGENT_A), failed("timeout"));
+      registry.set(listOf(AGENT_B), failed("timeout"));
       expect(registry.get(agentSessionsListedAtom)).toBe(false);
       const state = registry.get(workspaceStateAtom);
       expect(state.hasLoadedShellSnapshot).toBe(false);
@@ -98,7 +103,7 @@ describe("agent session lists", () => {
   it("reads a session's harness and model, and an agent's harnesses", () => {
     withRegistry((registry) => {
       registry.set(
-        agentSessionListAtom(AGENT_A),
+        listOf(AGENT_A),
         read([
           session("ses_1", "codex", "gpt-5.4"),
           session("ses_2", "claude-code"),

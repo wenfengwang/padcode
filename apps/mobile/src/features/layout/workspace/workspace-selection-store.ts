@@ -113,7 +113,7 @@ export const workspaceSelectionCheck: WorkspaceSelectionCheck = {
   thread: (selection) => {
     if (environmentRemoved(selection.environmentId)) return false;
     const environmentId = selection.environmentId as EnvironmentId;
-    if (!appAtomRegistry.get(agentSessionsReadAtom(environmentId))) return true;
+    if (appAtomRegistry.get(agentSessionsReadAtom(environmentId)) === "unread") return true;
     return appAtomRegistry
       .get(environmentThreadShells.environmentThreadIndexAtom(environmentId))
       .has(selection.threadId as ThreadId);

@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { Session } from "@paddockai/client";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
 import {
@@ -25,8 +26,11 @@ export const {
   agentSessionListAtom,
   agentSessionsAtom,
   agentSessionsReadAtom,
+  agentSessionsResultAtom,
   agentSessionListsAnsweredAtom,
+  agentSessionsListedAtom,
   failedAgentSessionListsAtom,
+  retryFailedAgentSessionLists,
   reconnectAgentSessionLists,
 } = createAgentSessionLists({
   client: readPaddockClient,
@@ -96,29 +100,23 @@ export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId)
   }).pipe(Atom.withLabel(`mobile-agent-shell-snapshot:${environmentId}`)),
 );
 
-export const agentSessionsListedAtom = Atom.make((get) => {
-  const list = get(agentListAtom);
-  if (!list.isReady) return false;
-  if (list.entries.size === 0) return true;
-  for (const environmentId of list.entries.keys()) {
-    if (get(agentSessionsAtom(environmentId)) !== null) return true;
-  }
-  return false;
-}).pipe(Atom.withLabel("mobile-agent-sessions-listed"));
-
 export function agentSessionListFailureText(failure: AgentSessionListFailure): string {
   return `${failure.agentName}: ${failure.error}`;
 }
 
+/** The failure of an agent's session list while it is not read in full; null otherwise. */
+export function useAgentSessionListFailure(
+  environmentId: EnvironmentId | null,
+): AgentSessionListFailure | null {
+  return useAtomValue(
+    failedAgentSessionListsAtom,
+    (failures) => failures.find((failure) => failure.environmentId === environmentId) ?? null,
+  );
+}
+
 /** An agent's archived sessions (metadata `archived` set), read from its live session list. */
 export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot, string> => {
-    const { sessions, read } = get(agentSessionListAtom(environmentId));
-    if (sessions !== null) {
-      return AsyncResult.success(paddockArchivedShellSnapshot(sessions), {
-        waiting: read.state !== "read",
-      });
-    }
-    return read.state === "failed" ? AsyncResult.fail(read.error) : AsyncResult.initial(true);
-  }).pipe(Atom.withLabel(`mobile-agent-archived-shell-snapshot:${environmentId}`)),
+  Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot, string> =>
+    AsyncResult.map(get(agentSessionsResultAtom(environmentId)), paddockArchivedShellSnapshot),
+  ).pipe(Atom.withLabel(`mobile-agent-archived-shell-snapshot:${environmentId}`)),
 );

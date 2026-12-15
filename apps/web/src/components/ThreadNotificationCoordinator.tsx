@@ -61,7 +61,7 @@ type ToastId = ReturnType<typeof toastManager.add>;
 
 const liveThreadsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): ReadonlyArray<OrchestrationV2ThreadShell> | null =>
-    get(agentSessionsReadAtom(environmentId))
+    get(agentSessionsReadAtom(environmentId)) === "read"
       ? get(environmentThreadShells.environmentThreadsAtom(environmentId))
       : null,
   ).pipe(Atom.withLabel(`web-thread-notifications-live-threads:${environmentId}`)),

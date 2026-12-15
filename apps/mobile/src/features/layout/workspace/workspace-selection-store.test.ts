@@ -62,7 +62,7 @@ const agentThreads = vi.hoisted(() => ({
   index: new Set<string>(),
 }));
 vi.mock("../../../state/paddockSessions", () => ({
-  agentSessionsReadAtom: () => agentThreads.read,
+  agentSessionsReadAtom: () => (agentThreads.read ? "read" : "unread"),
 }));
 vi.mock("../../../state/threads", () => ({
   environmentThreadShells: { environmentThreadIndexAtom: () => agentThreads.index },
