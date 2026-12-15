@@ -3,7 +3,7 @@ import { type AttachmentInput, newMessageId } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
 import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
-import { followUpsPending } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { followUpAlertState } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import {
   paddockMessageMetadata,
   paddockMessageView,
@@ -573,7 +573,7 @@ export function useThreadComposerState(input: {
     dispatchingQueuedMessageId:
       dispatchingQueuedMessageId === null ? null : MessageId.make(dispatchingQueuedMessageId),
     activeWorkStartedAt: resolveThreadWorkingStartedAt({ runtime }),
-    followUpsPending: followUpsPending(followUpQueue),
+    followUps: followUpAlertState(followUpQueue),
     runlessWorkActive: false,
     extensionStatuses: undefined,
     providerSubagentStatus: null,

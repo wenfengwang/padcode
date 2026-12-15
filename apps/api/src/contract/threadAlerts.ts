@@ -26,3 +26,17 @@ function alertBody({ kind, detail }: ThreadAlert, resolve: M): string {
       return detail ?? resolve(msg("Waiting for your answer"));
   }
 }
+
+const TURN_FAILURES: ReadonlyMap<string, string> = new Map([
+  ["model_unavailable", msg("Model unavailable")],
+  ["rate_limited", msg("Usage limit reached")],
+  ["auth_failed", msg("The model provider rejected the credentials")],
+  ["context_too_long", msg("Conversation too long for the model")],
+  ["harness_failed", msg("Agent failed")],
+]);
+
+/** What a Paddock turn's failure reason means to the user; null for a reason without a label. */
+export function turnFailureLabel(reason: string | null, resolve: M = mFallback): string | null {
+  const label = reason === null ? undefined : TURN_FAILURES.get(reason);
+  return label === undefined ? null : resolve(label);
+}

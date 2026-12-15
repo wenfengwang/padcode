@@ -129,9 +129,31 @@ export function createPadcodeFollowUpQueues(input: {
   return { queuesAtom, sessionQueueAtom, applyQueue, startFollowUpQueueSync };
 }
 
-/** Whether the server still sends follow-ups by itself, so the thread is not idle for alerts. */
-export function followUpsPending(queue: FollowUpQueue | undefined): boolean {
-  return queue !== undefined && !queue.held && queue.messages.length > 0;
+export type FollowUpAlertState = "pending" | "held" | "none";
+
+/** "pending" while the server still sends queued follow-ups by itself, "held" while they wait on the user. */
+export function followUpAlertState(queue: FollowUpQueue | undefined): FollowUpAlertState {
+  if (queue === undefined || queue.messages.length === 0) return "none";
+  return queue.held ? "held" : "pending";
+}
+
+/** A completion seen while follow-ups are pending alerts once they are held, or never if another follows. */
+export function followUpCompletion<Completion>(input: {
+  readonly deferred: Completion | null;
+  readonly completion: Completion | null;
+  readonly fresh: boolean;
+  readonly followUps: FollowUpAlertState;
+}): { readonly deferred: Completion | null; readonly alert: boolean } {
+  if (input.completion === null) return { deferred: null, alert: false };
+  if (input.deferred === input.completion) {
+    return input.followUps === "held"
+      ? { deferred: null, alert: true }
+      : { deferred: input.deferred, alert: false };
+  }
+  if (!input.fresh) return { deferred: null, alert: false };
+  return input.followUps === "pending"
+    ? { deferred: input.completion, alert: false }
+    : { deferred: null, alert: true };
 }
 
 export type FollowUpBehavior = "queue" | "steer";

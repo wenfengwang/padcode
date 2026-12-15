@@ -1,4 +1,8 @@
 import {
+  type FollowUpAlertState,
+  followUpCompletion,
+} from "@t3tools/client-runtime/padcode-follow-up-queue";
+import {
   effectiveSnoozed,
   type ThreadSnoozeShell,
 } from "@t3tools/client-runtime/state/thread-settled";
@@ -46,6 +50,7 @@ export function createThreadNotificationGate<Key>(
     Key,
     { readonly at: number; readonly timer: ReturnType<typeof setTimeout> | undefined }
   >();
+  const deferred = new Map<Key, number>();
   const release = (key: Key, at: number) => {
     const timer = setTimeout(() => {
       releases.delete(key);
@@ -88,29 +93,38 @@ export function createThreadNotificationGate<Key>(
         readonly archived: boolean;
         readonly quiet: boolean;
         readonly snoozed: boolean;
-        readonly followUpsPending: boolean;
+        readonly followUps: FollowUpAlertState;
       },
     ): void {
       // The grace survives updates that keep the wake's completion; anything else cancels it.
       const pending = releases.get(key);
-      const silenced =
-        options.archived || options.quiet || options.snoozed || options.followUpsPending;
-      if (pending?.at === next.completedAt && !silenced) {
+      const silenced = options.archived || options.quiet || options.snoozed;
+      if (pending?.at === next.completedAt && !silenced && options.followUps !== "pending") {
         if (pending.timer === undefined) release(key, pending.at);
         return;
       }
       cancel(key);
-      // The first sighting, archived or snoozed threads, stopped or silent runs, and runs with
-      // follow-ups still queued never notify completion.
+      // The first sighting, archived or snoozed threads, and stopped or silent runs never notify completion.
       if (!prior || silenced) skip(key, next.completedAt);
       const fresh = attend(key, prior, next);
-      if (!prior || options.archived) return;
+      if (!prior || options.archived) {
+        deferred.delete(key);
+        return;
+      }
       if (fresh) {
         notify(key, "input");
         return;
       }
-      const at = next.completedAt;
-      if (!next.settled || at === null || at <= (handled.get(key) ?? -Infinity)) return;
+      const at = next.settled ? next.completedAt : null;
+      const followed = followUpCompletion({
+        deferred: silenced ? null : (deferred.get(key) ?? null),
+        completion: at,
+        fresh: at !== null && at > (handled.get(key) ?? -Infinity),
+        followUps: options.followUps,
+      });
+      if (followed.deferred === null) deferred.delete(key);
+      else deferred.set(key, followed.deferred);
+      if (!followed.alert || at === null) return;
       if (next.backgroundWake) {
         release(key, at);
         return;
@@ -130,11 +144,13 @@ export function createThreadNotificationGate<Key>(
       for (const key of handled.keys()) if (!keys.has(key)) handled.delete(key);
       for (const key of releases.keys()) if (!keys.has(key)) cancel(key);
       for (const key of attended.keys()) if (!keys.has(key)) attended.delete(key);
+      for (const key of deferred.keys()) if (!keys.has(key)) deferred.delete(key);
     },
     clear(): void {
       for (const key of releases.keys()) cancel(key);
       handled.clear();
       attended.clear();
+      deferred.clear();
     },
   };
 }

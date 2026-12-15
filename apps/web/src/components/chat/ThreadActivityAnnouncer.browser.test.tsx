@@ -47,6 +47,7 @@ const announcer = (props: Partial<ComponentProps<typeof ThreadActivityAnnouncer>
     requestId={null}
     runId={run}
     runStatus="running"
+    followUps="none"
     detailBehind={false}
     level="everything"
     entries={[prompt]}

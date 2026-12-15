@@ -1,3 +1,7 @@
+import {
+  type FollowUpAlertState,
+  followUpCompletion,
+} from "@t3tools/client-runtime/padcode-follow-up-queue";
 import type { OrchestrationV2RunStatus, RunId } from "@t3tools/contracts";
 import {
   backgroundWorkHoldsCompletion,
@@ -25,7 +29,7 @@ export interface BackgroundThreadSnapshot {
   readonly activeRunId: RunId | null;
   /** A snoozed thread stays hidden until its timer, so it stays quiet too. */
   readonly snoozed: boolean;
-  readonly followUpsPending: boolean;
+  readonly followUps: FollowUpAlertState;
 }
 
 /** The request and its id come from the same source, so a subagent's request never takes the parent's id. */
@@ -71,6 +75,7 @@ interface BackgroundThreadMemoryEntry {
   readonly requestId: string | null;
   /** The last run whose ending is known, so each run's ending is announced once. */
   readonly settledRunId: RunId | null;
+  readonly deferredRunId: RunId | null;
 }
 
 export type BackgroundThreadMemory = ReadonlyMap<string, BackgroundThreadMemoryEntry>;
@@ -91,12 +96,25 @@ export function nextBackgroundThreadAnnouncement(
     const before = previous.get(thread.key);
     const outcome = runOutcomeText(thread.runStatus, resolve);
     const settled = outcome !== null || thread.runStatus === "rolled_back";
+    const quiet = before === undefined || thread.key === openThreadKey || thread.snoozed;
+    // While another run still works, the latest run's ending (a queued message
+    // cancelled before it started) isn't the thread finishing. The shell then
+    // only reports the latest run, so the working run's own ending stays quiet.
+    const anotherRunWorking = thread.activeRunId !== null && thread.activeRunId !== thread.runId;
+    const ended = outcome !== null && thread.runId !== before?.settledRunId && !anotherRunWorking;
+    const followed = followUpCompletion({
+      deferred: quiet ? null : (before?.deferredRunId ?? null),
+      completion: thread.runStatus === "completed" ? thread.runId : null,
+      fresh: ended,
+      followUps: thread.followUps,
+    });
     memory.set(thread.key, {
       request: thread.request,
       requestId: thread.requestId,
       settledRunId: settled ? thread.runId : (before?.settledRunId ?? null),
+      deferredRunId: quiet ? null : followed.deferred,
     });
-    if (before === undefined || thread.key === openThreadKey || thread.snoozed) continue;
+    if (quiet || before === undefined) continue;
     if (
       thread.request !== null &&
       (thread.request !== before.request || thread.requestId !== before.requestId)
@@ -107,17 +125,7 @@ export function nextBackgroundThreadAnnouncement(
         ),
       );
     }
-    // While another run still works, the latest run's ending (a queued message
-    // cancelled before it started) isn't the thread finishing. The shell then
-    // only reports the latest run, so the working run's own ending stays quiet.
-    const anotherRunWorking = thread.activeRunId !== null && thread.activeRunId !== thread.runId;
-    const followedUp = thread.followUpsPending && thread.runStatus === "completed";
-    if (
-      outcome !== null &&
-      thread.runId !== before.settledRunId &&
-      !anotherRunWorking &&
-      !followedUp
-    ) {
+    if (outcome !== null && (thread.runStatus === "completed" ? followed.alert : ended)) {
       announcements.push(resolve(msg`${{ status: outcome }}: ${{ title: thread.title }}`));
     }
   }

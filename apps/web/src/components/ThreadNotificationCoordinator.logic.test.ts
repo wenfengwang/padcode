@@ -1,3 +1,4 @@
+import type { FollowUpAlertState } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -26,7 +27,12 @@ const woke = (at: number): ThreadNotificationObservation => ({
   ...completed(at),
   backgroundWake: true,
 });
-const visible = { archived: false, quiet: false, snoozed: false, followUpsPending: false };
+const visible = {
+  archived: false,
+  quiet: false,
+  snoozed: false,
+  followUps: "none" as FollowUpAlertState,
+};
 const snoozed = { ...visible, snoozed: true };
 
 function fakeTimers(): Disposable {

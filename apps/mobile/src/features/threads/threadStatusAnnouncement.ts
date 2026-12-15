@@ -1,3 +1,4 @@
+import type { FollowUpAlertState } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import type { ThreadActivitySnapshot } from "@t3tools/client-runtime/state/thread-activity-announcement";
 import type { RunId, OrchestrationV2RunStatus } from "@t3tools/contracts";
 
@@ -8,6 +9,7 @@ export interface ThreadActivityInput {
   readonly shellRequestId: string | null;
   readonly shellPendingUserInput: boolean;
   readonly working: boolean;
+  readonly followUps: FollowUpAlertState;
   readonly run: { readonly runId: RunId; readonly status: OrchestrationV2RunStatus } | null;
 }
 
@@ -46,6 +48,7 @@ export function nextThreadActivitySnapshot(
       requestId,
       runId: input.run?.runId ?? null,
       runStatus: input.run?.status ?? null,
+      followUps: input.followUps,
     },
     cardRequestIds:
       cardRequestId === null || seen.has(cardRequestId) ? seen : new Set([...seen, cardRequestId]),

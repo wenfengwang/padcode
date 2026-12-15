@@ -25,6 +25,7 @@ import {
   type ThreadPullRequestLink,
   type ThreadPullRequestSnapshot,
 } from "@t3tools/contracts";
+import { turnFailureLabel } from "@t3tools/padcode-api/contract/threadAlerts";
 import {
   AUTO_SETTLE_DISABLED_METADATA_KEY,
   TEXT_GENERATION_PURPOSE,
@@ -33,7 +34,7 @@ import {
 import { draftModelPickMatchesThread } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 import { Atom, type AtomRegistry } from "effect/reactivity";
-import { mFallback, msg, type M, type Msg } from "gt-i18n";
+import { mFallback, msg, type M } from "gt-i18n";
 
 import { agentFolderPath, agentSessionCwd } from "./agentFiles.ts";
 import { BACKGROUND_TASK_KIND, paddockFailureClass, stampTime } from "./paddockTimeline.ts";
@@ -340,14 +341,6 @@ function shellStatus(session: Session): OrchestrationV2ShellThreadStatus {
   return stoppedTurn(lastTurn) ? "interrupted" : "failed";
 }
 
-const TURN_FAILURE_LABELS: Readonly<Record<string, string | Msg>> = {
-  model_unavailable: msg("Model unavailable"),
-  rate_limited: msg("Usage limit reached"),
-  auth_failed: msg("The model provider rejected the credentials"),
-  context_too_long: msg("Conversation too long for the model"),
-  harness_failed: msg("Agent failed"),
-};
-
 function turnFailure(
   session: Session,
   resolve: M,
@@ -361,7 +354,7 @@ function turnFailure(
   if (turn.state === "running" || turn.state === "completed" || stoppedTurn(turn)) return null;
   if (turn.state === "failed") {
     return {
-      lastError: resolve(TURN_FAILURE_LABELS[turn.reason] ?? msg("Turn failed")),
+      lastError: turnFailureLabel(turn.reason, resolve) ?? resolve(msg("Turn failed")),
       lastErrorClass: paddockFailureClass(turn.reason),
       lastErrorCode: turn.reason,
     };
@@ -528,7 +521,7 @@ export function paddockThreadShell(
 }
 
 /** The title T3 gives a thread before it has one. */
-const UNTITLED_THREAD_TITLE = "New thread";
+export const UNTITLED_THREAD_TITLE = "New thread";
 
 const SESSIONS_RETRY_BASE_MS = 1_000;
 const SESSIONS_RETRY_MAX_MS = 60_000;

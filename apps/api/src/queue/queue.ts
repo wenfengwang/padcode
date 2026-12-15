@@ -1,5 +1,6 @@
 import { type Paddock, PaddockError, type Session } from "@paddockai/server";
 import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -514,9 +515,18 @@ export const sendNow = Effect.fn("Queue.sendNow")(function* (
   );
 });
 
+/** Told when the dispatcher holds a queue, so the thread's idle turn can be announced after all. */
+export class QueueHolds extends Context.Service<
+  QueueHolds,
+  {
+    readonly held: (paddock: Paddock, userId: string, sessionId: string) => Effect.Effect<void>;
+  }
+>()("@t3tools/padcode-api/queue/queue/QueueHolds") {}
+
 /** One scan: dispatches every unheld queue that was woken, or not checked for a minute. */
 export const dispatchDue = Effect.fn("Queue.dispatchDue")(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const holds = yield* QueueHolds;
   const due = yield* sql<{ readonly user_id: string; readonly session_id: string }>`
     SELECT user_id, session_id FROM queue_sessions s
     JOIN users u USING (user_id)
@@ -536,7 +546,15 @@ export const dispatchDue = Effect.fn("Queue.dispatchDue")(function* () {
     due,
     (row) =>
       paddockFor(row.user_id, null).pipe(
-        Effect.flatMap((user) => dispatch(user.paddock, row.user_id, row.session_id)),
+        Effect.flatMap((user) =>
+          dispatch(user.paddock, row.user_id, row.session_id).pipe(
+            Effect.flatMap((outcome) =>
+              outcome === "held"
+                ? holds.held(user.paddock, row.user_id, row.session_id)
+                : Effect.void,
+            ),
+          ),
+        ),
         Effect.catchCause((cause) =>
           Effect.logWarning("queue dispatch failed", {
             userId: row.user_id,

@@ -3,6 +3,8 @@ import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import { type FollowUpAlertState, followUpCompletion } from "../padcodeFollowUpQueue.ts";
+
 export type ThreadActivityStatus = "working" | "approval" | "input" | "idle";
 
 /** Background threads say these too, so a status sounds the same wherever it's heard. */
@@ -21,6 +23,7 @@ export interface ThreadActivitySnapshot {
   readonly requestId: string | null;
   readonly runId: RunId | null;
   readonly runStatus: OrchestrationV2RunStatus | null;
+  readonly followUps: FollowUpAlertState;
 }
 
 export interface ThreadAnnouncementMemory {
@@ -34,6 +37,7 @@ export interface ThreadAnnouncementMemory {
   readonly settledRunId: RunId | null;
   /** The run shown while idle belongs to the last turn, even if it is still settling. */
   readonly idleRunId: RunId | null;
+  readonly deferredRunId: RunId | null;
 }
 
 const ACTIVE_RUN_STATUSES: ReadonlySet<OrchestrationV2RunStatus | null> = new Set([
@@ -125,6 +129,7 @@ export function nextThreadAnnouncement(
         turnRunId: idle ? null : (newRunId ?? "unknown"),
         settledRunId: runOutcomeText(next.runStatus) === null ? null : next.runId,
         idleRunId,
+        deferredRunId: null,
       },
       announcement: null,
     };
@@ -158,25 +163,38 @@ export function nextThreadAnnouncement(
 
   // Work can stop a moment before the run settles; the ending waits for the run.
   const outcome = runOutcomeText(next.runStatus, resolve);
+  const ending = (
+    settled: ThreadAnnouncementMemory,
+    announcement: string | null,
+  ): { readonly memory: ThreadAnnouncementMemory; readonly announcement: string | null } => {
+    const completion = next.runStatus === "completed" ? next.runId : null;
+    const followed = followUpCompletion({
+      deferred: previous.deferredRunId,
+      completion,
+      fresh: announcement !== null,
+      followUps: next.followUps,
+    });
+    return {
+      memory: { ...settled, deferredRunId: followed.deferred },
+      announcement: completion === null ? announcement : followed.alert ? outcome : null,
+    };
+  };
   if (turnRunId === null) {
     // A run that settled unseen is history too, or the next failed send would claim it.
     const settledRunId = outcome === null ? previous.settledRunId : next.runId;
-    return { memory: { ...memory, settledRunId }, announcement: null };
+    return ending({ ...memory, settledRunId }, null);
   }
   if (next.runStatus === "rolled_back") {
-    return { memory: { ...memory, turnRunId: null, settledRunId: next.runId }, announcement: null };
+    return ending({ ...memory, turnRunId: null, settledRunId: next.runId }, null);
   }
-  if (outcome === null) return { memory, announcement: null };
+  if (outcome === null) return ending(memory, null);
   // Work stopped without a new run, e.g. a send that failed; the retry is a new turn.
   if (next.runId === previous.settledRunId) {
-    return { memory: { ...memory, turnRunId: null }, announcement: null };
+    return ending({ ...memory, turnRunId: null }, null);
   }
   // The last turn's run settling while this turn waits for its own run is not this turn's ending.
   if (turnRunId === "unknown" && next.runId === previous.idleRunId) {
-    return { memory: { ...memory, settledRunId: next.runId }, announcement: null };
+    return ending({ ...memory, settledRunId: next.runId }, null);
   }
-  return {
-    memory: { ...memory, turnRunId: null, settledRunId: next.runId },
-    announcement: outcome,
-  };
+  return ending({ ...memory, turnRunId: null, settledRunId: next.runId }, outcome);
 }

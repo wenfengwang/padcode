@@ -29,7 +29,7 @@ import { type TerminalLaunchContext, useChatTerminalActions } from "./chat/useCh
 import { useComposerSend } from "./chat/useComposerSend";
 import { useComposerResume } from "./chat/useComposerResume";
 import { useFollowUpQueue } from "../state/followUpQueue";
-import { followUpsPending } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { followUpAlertState } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { useEnvironmentServesIssues } from "../state/issues";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFind, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
@@ -3637,7 +3637,7 @@ export default function ChatView(props: ChatViewProps) {
                   routeThreadKey={displayedTimelineKey}
                   displayThreadKey={displayedTimelineKey}
                   announceTurnStatus={!isProviderSubagent}
-                  followUpsPending={followUpsPending(followUpQueue)}
+                  followUps={followUpAlertState(followUpQueue)}
                   onOpenToolDiff={parentPanel?.openToolDiff ?? onOpenToolDiffStable}
                   onOpenThread={onOpenRelatedThreadStable}
                   parentThreadLink={parentThreadLink}
