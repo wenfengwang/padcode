@@ -7,6 +7,7 @@ import {
   settlePromise,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { AsyncResult } from "effect/reactivity";
 
 import { appAtomRegistry } from "./atom-registry";
@@ -56,7 +57,10 @@ export async function prepareNewTaskCheckout(
         folder,
         worktreePath: result.worktreePath,
         branch: result.branch,
-        pullRequestUrl: result.pullRequest.url,
+        pullRequest: {
+          url: result.pullRequest.url,
+          linkedAt: DateTime.formatIso(DateTime.nowUnsafe()),
+        },
       }),
       createdWorktree: null,
     }));

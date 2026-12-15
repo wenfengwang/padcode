@@ -217,13 +217,13 @@ export function paddockOrphanedWorktree(
 
 /**
  * Session.cwd and metadata of a new session in `folder`, or in `worktreePath` made from it, on
- * `branch`, linked to `pullRequestUrl`.
+ * `branch`, linked to `pullRequest` at its `linkedAt` (the send's time).
  */
 export function newSessionCheckout(input: {
   readonly folder: string | null;
   readonly worktreePath: string | null;
   readonly branch: string | null;
-  readonly pullRequestUrl?: string;
+  readonly pullRequest?: { readonly url: string; readonly linkedAt: string };
 }): { readonly cwd?: string; readonly metadata: Readonly<Record<string, string>> } {
   const projectFolder = agentFolderPath(input.folder);
   const worktreePath = input.worktreePath === null ? null : agentFolderPath(input.worktreePath);
@@ -234,12 +234,9 @@ export function newSessionCheckout(input: {
     metadata: {
       ...(input.branch === null ? {} : { branch: input.branch }),
       ...(worktree === null ? {} : { worktreeOf: projectFolder }),
-      ...(input.pullRequestUrl === undefined
+      ...(input.pullRequest === undefined
         ? {}
-        : sessionMetadataPatch.linkPullRequest(
-            input.pullRequestUrl,
-            DateTime.formatIso(DateTime.nowUnsafe()),
-          )),
+        : sessionMetadataPatch.linkPullRequest(input.pullRequest.url, input.pullRequest.linkedAt)),
     },
   };
 }
