@@ -1,12 +1,14 @@
 import { shortcutLabelForCommand } from "./keybindings";
 import { describe, expect, it } from "vite-plus/test";
-import { ProjectId } from "@t3tools/contracts";
+import { type KeybindingRule, ProjectId, type ProjectScript } from "@t3tools/contracts";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { settleProjectScript, setupProjectScript } from "@t3tools/shared/projectScripts";
 
 import {
   commandForProjectScript,
   nextProjectScriptId,
+  nextScriptKeybindings,
+  nextWorkspaceScripts,
   primaryProjectScript,
   projectScriptIdsInEnvironment,
   releaseClaimedRoles,
@@ -114,5 +116,99 @@ describe("projectScripts helpers", () => {
     expect(
       releaseClaimedRoles(holder, { ...input, runOnWorktreeCreate: false, runOnSettle: false }),
     ).toBe(holder);
+  });
+});
+
+describe("workspace script changes", () => {
+  const input = {
+    name: "Test",
+    command: "vp test",
+    icon: "test",
+    runOnWorktreeCreate: false,
+    waitForSetup: false,
+    runOnSettle: false,
+    previewUrl: null,
+    autoOpenPreview: false,
+  } as const;
+  const lint: ProjectScript = {
+    id: "lint",
+    name: "Lint",
+    command: "vp lint",
+    icon: "lint",
+    runOnWorktreeCreate: false,
+    runOnSettle: true,
+  };
+
+  it("appends a new action, edits one in place and deletes one", () => {
+    const added = nextWorkspaceScripts([lint], {
+      type: "save",
+      scriptId: "test",
+      input,
+      creating: true,
+    });
+    expect(added).toEqual([
+      lint,
+      { id: "test", name: "Test", command: "vp test", icon: "test", runOnWorktreeCreate: false },
+    ]);
+    expect(
+      nextWorkspaceScripts(added!, {
+        type: "save",
+        scriptId: "lint",
+        input: { ...input, name: "Lint all" },
+        creating: false,
+      })?.map((script) => script.name),
+    ).toEqual(["Lint all", "Test"]);
+    expect(nextWorkspaceScripts(added!, { type: "delete", scriptId: "lint" })).toEqual([added![1]]);
+  });
+
+  it("moves a claimed role to the saved action, and refuses to edit an action that is gone", () => {
+    expect(
+      nextWorkspaceScripts([lint], {
+        type: "save",
+        scriptId: "test",
+        input: { ...input, runOnSettle: true },
+        creating: true,
+      })?.map((script) => [script.id, script.runOnSettle ?? false]),
+    ).toEqual([
+      ["lint", false],
+      ["test", true],
+    ]);
+    expect(
+      nextWorkspaceScripts([lint], { type: "save", scriptId: "test", input, creating: false }),
+    ).toBeNull();
+  });
+
+  const custom: ReadonlyArray<KeybindingRule> = [
+    { key: "mod+shift+y", command: "chat.new" },
+    { key: "mod+shift+t", command: "script.test.run" },
+    { key: "mod+alt+t", command: "script.test.run", when: "terminalFocus" },
+  ];
+  const save = (keybinding?: string | null) =>
+    ({
+      type: "save",
+      scriptId: "test",
+      input: keybinding === undefined ? input : { ...input, keybinding },
+      creating: false,
+    }) as const;
+
+  it("binds, rebinds and clears an action's shortcut in the user's keybindings", () => {
+    expect(nextScriptKeybindings([], save("mod+shift+t"), false)).toEqual([
+      { key: "mod+shift+t", command: "script.test.run" },
+    ]);
+    expect(nextScriptKeybindings(custom, save("mod+shift+u"), false)).toEqual([
+      custom[0],
+      custom[2],
+      { key: "mod+shift+u", command: "script.test.run" },
+    ]);
+    expect(nextScriptKeybindings(custom, save(null), false)).toEqual([custom[0], custom[2]]);
+    expect(nextScriptKeybindings(custom, save(), false)).toBeNull();
+    expect(nextScriptKeybindings([custom[1]!], save("mod+shift+t"), false)).toBeNull();
+  });
+
+  it("keeps a deleted action's shortcut while another workspace still has the action", () => {
+    const remove = { type: "delete", scriptId: "test" } as const;
+    expect(nextScriptKeybindings(custom, remove, true)).toBeNull();
+    expect(nextScriptKeybindings(custom, remove, false)).toEqual([custom[0], custom[2]]);
+    expect(nextScriptKeybindings([custom[0]!], remove, false)).toBeNull();
   });
 });

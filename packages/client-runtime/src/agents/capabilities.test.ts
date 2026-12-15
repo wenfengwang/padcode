@@ -1,6 +1,7 @@
 import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
+  type ResolvedKeybindingsConfig,
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
@@ -92,6 +93,41 @@ describe("agent capabilities", () => {
     registry.set(settings, changed);
     const after = registry.get(atoms.agentServerConfigAtom(AGENT));
     expect(after?.settings).toBe(changed);
+    expect(after?.environment).toBe(before?.environment);
+  });
+
+  it("carries the user's keybindings as every agent's keybindings", () => {
+    const entry = Atom.make<AgentEntry | null>({
+      environmentId: AGENT,
+      machineLabel: "box",
+    } as AgentEntry);
+    const keybindings = Atom.make<ResolvedKeybindingsConfig>([]);
+    const atoms = createAgentCapabilities({
+      directory: { agentEntryAtom: () => entry },
+      version: "1.0.0",
+      settingsAtom: Atom.make(DEFAULT_SERVER_SETTINGS),
+      keybindingsAtom: keybindings,
+      label: "test",
+    });
+    const registry = AtomRegistry.make();
+    const before = registry.get(atoms.agentServerConfigAtom(AGENT));
+    expect(before?.keybindings).toEqual([]);
+    const changed: ResolvedKeybindingsConfig = [
+      {
+        command: "script.test.run",
+        shortcut: {
+          key: "t",
+          metaKey: false,
+          ctrlKey: false,
+          shiftKey: true,
+          altKey: false,
+          modKey: true,
+        },
+      },
+    ];
+    registry.set(keybindings, changed);
+    const after = registry.get(atoms.agentServerConfigAtom(AGENT));
+    expect(after?.keybindings).toBe(changed);
     expect(after?.environment).toBe(before?.environment);
   });
 });

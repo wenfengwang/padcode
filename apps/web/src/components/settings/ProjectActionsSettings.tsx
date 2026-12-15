@@ -9,10 +9,12 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import { useAtomValue } from "@effect/atom-react";
 import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
+import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { useEnvironments } from "../../state/environments";
 import {
   EMPTY_PROJECT_SCRIPT_INPUT,
@@ -37,41 +39,53 @@ import { useProjectScriptSettings } from "./useProjectScriptSettings";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
 
+/** An agent workspace's actions are its own; Padcode keeps no actions for every workspace of an agent. */
 export function ProjectActionsSettings() {
   const gt = useGT();
-  const { scope, targets, target } = useSettingsScope();
+  const { scope, targets: scopeTargets, target: scopeTarget } = useSettingsScope();
+  const agentIds = useAtomValue(agentEnvironmentIdsAtom);
+  const targets = scopeTargets.flatMap((candidate) => {
+    const member = scopedSettingsTargetMember(scope, candidate);
+    if (!agentIds.has(candidate.environmentId)) {
+      return [{ ...candidate, member, scripts: candidate.settings.defaultProjectScripts }];
+    }
+    return member ? [{ ...candidate, member, scripts: member.scripts }] : [];
+  });
+  const target =
+    targets.find((candidate) => candidate.environmentId === scopeTarget?.environmentId) ??
+    targets[0];
+  const agentWorkspaces =
+    targets.length > 0 && targets.every((candidate) => agentIds.has(candidate.environmentId));
   const { environments } = useEnvironments();
   const representativeConfig = target
     ? environments.find((environment) => environment.environmentId === target.environmentId)
         ?.serverConfig
     : undefined;
-  const scripts = target?.settings.defaultProjectScripts ?? [];
+  const scripts = target?.scripts ?? [];
   const keybindings = representativeConfig?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS;
   const mixed = targets.some(
-    (candidate) =>
-      JSON.stringify(candidate.settings.defaultProjectScripts) !== JSON.stringify(scripts),
+    (candidate) => JSON.stringify(candidate.scripts) !== JSON.stringify(scripts),
   );
   const canWriteSettings = useScopedSettingsWriteAllowed();
   const [request, setRequest] = useState<ProjectScriptEditorRequest | null>(null);
-  const { saving, persist, submit } = useProjectScriptSettings(
+  const { saving, persist, submit, remove } = useProjectScriptSettings(
     targets.flatMap((candidate) => {
       const environment = environments.find(
         (entry) => entry.environmentId === candidate.environmentId,
       );
       if (!environment?.serverConfig) return [];
-      const member = scopedSettingsTargetMember(scope, candidate);
       return [
         {
           environmentId: candidate.environmentId,
           settings: environment.serverConfig.settings,
           keybindings: environment.serverConfig.keybindings,
-          ...(member ? { project: member } : {}),
+          ...(candidate.member ? { project: candidate.member } : {}),
         },
       ];
     }),
   );
 
-  const representativeMember = target ? scopedSettingsTargetMember(scope, target) : undefined;
+  const representativeMember = target?.member;
   const t3File = useT3ProjectFileState(
     representativeMember?.environmentId ?? EnvironmentId.make("none"),
     representativeMember?.workspaceRoot ?? null,
@@ -118,8 +132,8 @@ export function ProjectActionsSettings() {
   return (
     <SettingsSection id="project-actions" title={gt`Actions`}>
       <SettingsRow
-        serverScoped
-        settingKeys={["defaultProjectScripts"]}
+        serverScoped={!agentWorkspaces}
+        settingKeys={agentWorkspaces ? [] : ["defaultProjectScripts"]}
         mixed={mixed}
         title={gt`Actions`}
         description={gt`Commands that run in this workspace's checkout or its worktree, with optional shortcuts.`}
@@ -208,9 +222,7 @@ export function ProjectActionsSettings() {
           request={request}
           scripts={scripts}
           onSubmit={submit}
-          onDelete={(id) =>
-            void persist((current) => current.filter((script) => script.id !== id), id, null)
-          }
+          onDelete={(id) => void remove(id)}
           onClose={() => setRequest(null)}
         />
       )}

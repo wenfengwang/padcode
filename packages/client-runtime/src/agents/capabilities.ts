@@ -2,6 +2,7 @@ import {
   DEFAULT_SERVER_SETTINGS,
   type EnvironmentId,
   type ExecutionEnvironmentCapabilities,
+  type ResolvedKeybindingsConfig,
   type ServerConfig,
   type ServerProvider,
   type ServerSettings,
@@ -91,7 +92,7 @@ function environmentCapabilities(
 
 /**
  * An agent as the T3 environment config the T3 views read: its machine, its capabilities, and the
- * user's Padcode settings in place of what T3 configured on its own server.
+ * user's Padcode settings and keybindings in place of what T3 configured on its own server.
  */
 export function agentServerConfig(input: {
   readonly agent: Pick<AgentEntry, "environmentId" | "machineLabel">;
@@ -100,6 +101,7 @@ export function agentServerConfig(input: {
   readonly version: string;
   readonly capabilities?: AgentCapabilities;
   readonly settings?: ServerSettings;
+  readonly keybindings?: ResolvedKeybindingsConfig;
 }): ServerConfig {
   const { agent, capabilities = AGENT_CAPABILITIES } = input;
   return {
@@ -113,7 +115,7 @@ export function agentServerConfig(input: {
     auth: AGENT_AUTH,
     cwd: AGENT_WORKSPACE_PATH,
     keybindingsConfigPath: NO_PATH,
-    keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
+    keybindings: input.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
     issues: [],
     providers: [...input.providers],
     availableEditors: [],
@@ -134,6 +136,8 @@ export function createAgentCapabilities<E>(input: {
   readonly version: string;
   /** The user's Padcode settings as T3 server settings: every agent's settings. */
   readonly settingsAtom: Atom.Atom<ServerSettings>;
+  /** The user's keybindings, every agent's keybindings, on an app with a keyboard. */
+  readonly keybindingsAtom?: Atom.Atom<ResolvedKeybindingsConfig>;
   readonly label: string;
 }) {
   const agentCapabilitiesAtom = Atom.family((environmentId: EnvironmentId) =>
@@ -147,6 +151,10 @@ export function createAgentCapabilities<E>(input: {
       const capabilities = get(agentCapabilitiesAtom(environmentId));
       if (entry === null || capabilities === null) return null;
       const settings = get(input.settingsAtom);
+      const keybindings =
+        input.keybindingsAtom === undefined
+          ? DEFAULT_RESOLVED_KEYBINDINGS
+          : get(input.keybindingsAtom);
       const previous = Option.getOrNull(get.self<ServerConfig | null>());
       if (
         previous === null ||
@@ -159,9 +167,12 @@ export function createAgentCapabilities<E>(input: {
           version: input.version,
           capabilities,
           settings,
+          keybindings,
         });
       }
-      return previous.settings === settings ? previous : { ...previous, settings };
+      return previous.settings === settings && previous.keybindings === keybindings
+        ? previous
+        : { ...previous, settings, keybindings };
     }).pipe(Atom.withLabel(`${input.label}:server-config:${environmentId}`)),
   );
   return { agentCapabilitiesAtom, agentServerConfigAtom };

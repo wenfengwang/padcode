@@ -2,12 +2,16 @@ import {
   MAX_SCRIPT_ID_LENGTH,
   SCRIPT_RUN_COMMAND_PATTERN,
   type KeybindingCommand,
+  type KeybindingRule,
   type ProjectId,
   type ProjectScript,
   type ServerSettings,
 } from "@t3tools/contracts";
 import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import * as Schema from "effect/Schema";
+
+import { upsertKeybindingRule } from "./keybindingRules";
+import { decodeProjectScriptKeybindingRule } from "./lib/projectScriptKeybindings";
 const isScriptRunCommand = Schema.is(SCRIPT_RUN_COMMAND_PATTERN);
 
 export interface ProjectScriptInput {
@@ -122,4 +126,49 @@ export function nextProjectScriptId(name: string, existingIds: Iterable<string>)
 export function primaryProjectScript(scripts: ReadonlyArray<ProjectScript>): ProjectScript | null {
   const regular = scripts.find((script) => !script.runOnWorktreeCreate && !script.runOnSettle);
   return regular ?? scripts.find((script) => !script.runOnSettle) ?? null;
+}
+
+/** One change to a workspace's actions. A saved action's `keybinding` is its new shortcut; omitted keeps it. */
+export type WorkspaceScriptChange =
+  | {
+      readonly type: "save";
+      readonly scriptId: string;
+      readonly input: ProjectScriptInput & { readonly keybinding?: string | null };
+      /** A new action, or a retried creation, may be missing from the list. */
+      readonly creating: boolean;
+    }
+  | { readonly type: "delete"; readonly scriptId: string };
+
+/** A workspace's actions after one change; null when the action to edit is gone. */
+export function nextWorkspaceScripts(
+  current: ReadonlyArray<ProjectScript>,
+  change: WorkspaceScriptChange,
+): ReadonlyArray<ProjectScript> | null {
+  if (change.type === "delete") return current.filter((script) => script.id !== change.scriptId);
+  const exists = current.some((script) => script.id === change.scriptId);
+  if (!exists && !change.creating) return null;
+  const saved = buildProjectScript(change.scriptId, change.input);
+  const updated = current.map((script) =>
+    script.id === change.scriptId ? saved : releaseClaimedRoles(script, change.input),
+  );
+  return exists ? updated : [...updated, saved];
+}
+
+/**
+ * The user's custom keybindings after one change to a workspace's actions, or null when they stay.
+ * Actions share a shortcut by id, so deleting an action another workspace still has keeps it.
+ */
+export function nextScriptKeybindings(
+  custom: ReadonlyArray<KeybindingRule>,
+  change: WorkspaceScriptChange,
+  usedElsewhere: boolean,
+): ReadonlyArray<KeybindingRule> | null {
+  const shortcut =
+    change.type === "delete" ? (usedElsewhere ? undefined : null) : change.input.keybinding;
+  const command = commandForProjectScript(change.scriptId);
+  if (shortcut === undefined || command === null) return null;
+  const rule = decodeProjectScriptKeybindingRule({ keybinding: shortcut, command });
+  const kept = custom.filter((entry) => entry.command !== command || entry.when !== undefined);
+  const next = rule === null ? kept : upsertKeybindingRule(kept, rule);
+  return JSON.stringify(next) === JSON.stringify(custom) ? null : next;
 }
