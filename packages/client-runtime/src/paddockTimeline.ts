@@ -422,10 +422,10 @@ function guestAttribution(item: InputItem, written: string, resolve: M) {
   };
 }
 
-/** The scheduled task a message names in its metadata, when Padcode sent it for one. */
+/** The scheduled task a user's message names: Padcode sends a task's runs as its user. */
 function scheduledTaskOf(item: InputItem) {
   const taskId = item.message.metadata[SCHEDULED_TASK_METADATA_KEY];
-  return typeof taskId === "string" && taskId !== ""
+  return item.actor.kind === "user" && typeof taskId === "string" && taskId !== ""
     ? { scheduledTaskId: ScheduledTaskId.make(taskId) }
     : {};
 }

@@ -5,6 +5,7 @@ import { SessionId } from "./readState.ts";
 export const SCHEDULED_TASK_MIN_INTERVAL_MS = 60_000;
 export const SCHEDULED_TASKS_PER_USER = 100;
 export const SCHEDULED_TASK_TITLE_MAX_LENGTH = 200;
+export const SCHEDULED_TASK_PROMPT_MAX_LENGTH = 32 * 1024;
 
 const ISO_WITH_OFFSET =
   /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
@@ -56,7 +57,7 @@ const ScheduledTaskFields = {
   /** The thread each run sends to; null starts a new thread on every run. */
   sessionId: Schema.NullOr(SessionId),
   title: NonEmpty.check(Schema.isMaxLength(SCHEDULED_TASK_TITLE_MAX_LENGTH)),
-  prompt: NonEmpty,
+  prompt: NonEmpty.check(Schema.isMaxLength(SCHEDULED_TASK_PROMPT_MAX_LENGTH)),
   enabled: Schema.Boolean,
   schedule: ScheduledTaskSchedule,
   newSession: ScheduledTaskNewSession,
@@ -74,6 +75,14 @@ export type ScheduledTaskInput = typeof ScheduledTaskInput.Type;
 
 export const ScheduledTaskEnabled = Schema.Struct({ enabled: Schema.Boolean });
 
+const ScheduledTaskRunFields = {
+  enabled: Schema.Boolean,
+  nextRunAt: Schema.NullOr(Schema.String),
+  lastRunAt: Schema.NullOr(Schema.String),
+  lastRunStatus: Schema.Literals(["never", "succeeded", "failed"]),
+  lastRunError: Schema.NullOr(Schema.String),
+};
+
 /**
  * A scheduled task of the signed-in user. A run sends `prompt` as the user to the task's thread,
  * or to a new thread, at each time of `schedule`; `nextRunAt` is null while it is paused or has
@@ -82,14 +91,15 @@ export const ScheduledTaskEnabled = Schema.Struct({ enabled: Schema.Boolean });
 export const ScheduledTask = Schema.Struct({
   id: Schema.String,
   ...ScheduledTaskFields,
+  ...ScheduledTaskRunFields,
   createdAt: Schema.String,
   updatedAt: Schema.String,
-  nextRunAt: Schema.NullOr(Schema.String),
-  lastRunAt: Schema.NullOr(Schema.String),
-  lastRunStatus: Schema.Literals(["never", "succeeded", "failed"]),
-  lastRunError: Schema.NullOr(Schema.String),
 });
 export type ScheduledTask = typeof ScheduledTask.Type;
+
+/** What a run changed on a task: its state and times, without the task's settings. */
+export const ScheduledTaskRun = Schema.Struct({ id: Schema.String, ...ScheduledTaskRunFields });
+export type ScheduledTaskRun = typeof ScheduledTaskRun.Type;
 
 /** The user's tasks, oldest first, and the IANA zone their fixed-time schedules run in. */
 export const ScheduledTaskList = Schema.Struct({

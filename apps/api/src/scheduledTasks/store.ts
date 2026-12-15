@@ -24,11 +24,13 @@ export interface TaskRow {
   readonly schedule: unknown;
   readonly new_session: unknown;
   readonly attempts: number;
+  readonly failures: number;
   readonly last_run_status: ScheduledTask["lastRunStatus"];
   readonly last_run_error: string | null;
   readonly next_run_at: number | null;
   readonly retry_at: number | null;
   readonly last_run_at: number | null;
+  readonly resumed_at: number | null;
   readonly created_at: number;
   readonly updated_at: number;
 }
@@ -37,8 +39,8 @@ const ms = (column: string) => `(extract(epoch FROM t.${column}) * 1000)::float8
 
 export const TASK_COLUMNS = [
   "t.task_id, t.user_id, t.agent_id, t.cwd, t.session_id, t.title, t.prompt, t.enabled",
-  "t.schedule, t.new_session, t.attempts, t.last_run_status, t.last_run_error",
-  ...["next_run_at", "retry_at", "last_run_at", "created_at", "updated_at"].map(ms),
+  "t.schedule, t.new_session, t.attempts, t.failures, t.last_run_status, t.last_run_error",
+  ...["next_run_at", "retry_at", "last_run_at", "resumed_at", "created_at", "updated_at"].map(ms),
 ].join(", ");
 
 export const decodeSchedule = Schema.decodeUnknownSync(ScheduledTaskSchedule);
@@ -91,6 +93,23 @@ export const publishTasks = Effect.fn("ScheduledTasks.publish")(function* (userI
   return list;
 });
 
+/** Pushes one task's run state to the user's devices; call it in the transaction of the run. */
+export const publishRun = Effect.fn("ScheduledTasks.publishRun")(function* (
+  userId: string,
+  taskId: string,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const [row] = yield* sql<TaskRow>`
+    SELECT ${sql.unsafe(TASK_COLUMNS)} FROM scheduled_tasks t WHERE t.task_id = ${taskId}
+  `;
+  if (row === undefined) return;
+  const { id, enabled, nextRunAt, lastRunAt, lastRunStatus, lastRunError } = toTask(row);
+  yield* Events.publish(userId, {
+    type: "scheduledTasks.run",
+    run: { id, enabled, nextRunAt, lastRunAt, lastRunStatus, lastRunError },
+  });
+});
+
 /** Moves every enabled fixed-time task of the user to its next time in `zone`. */
 export const rescheduleFixedTimes = Effect.fn("ScheduledTasks.rescheduleFixedTimes")(function* (
   userId: string,
@@ -108,7 +127,7 @@ export const rescheduleFixedTimes = Effect.fn("ScheduledTasks.rescheduleFixedTim
     yield* sql`
       UPDATE scheduled_tasks
       SET next_run_at = ${iso(next)}::timestamptz, retry_at = NULL, attempts = 0,
-        updated_at = now()
+        claim = NULL, claimed_until = NULL, updated_at = now()
       WHERE task_id = ${row.task_id}
     `;
   }

@@ -156,6 +156,7 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " ativado"],
   "c3ebf54d06929c29": [["label"], " desativado"],
+  "055bca78ff4f9f1e": "Seus agentes ainda estão carregando. Tente novamente.",
   "39a1bd316c5cea3a": "O Padcode ainda não executa tarefas de webhook.",
   "b1fc778288e1a823": "O Padcode executa tarefas agendadas no checkout do workspace.",
   "151c342d587d346a": "Esta tarefa não existe mais.",

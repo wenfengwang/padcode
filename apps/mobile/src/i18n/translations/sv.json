@@ -161,6 +161,7 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " på"],
   "c3ebf54d06929c29": [["label"], " av"],
+  "055bca78ff4f9f1e": "Dina agenter läses fortfarande in. Försök igen.",
   "39a1bd316c5cea3a": "Padcode kör inte webhook-uppgifter än.",
   "b1fc778288e1a823": "Padcode kör schemalagda uppgifter i arbetsytans checkout.",
   "151c342d587d346a": "Den här uppgiften finns inte längre.",

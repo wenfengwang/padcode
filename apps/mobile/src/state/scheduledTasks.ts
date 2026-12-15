@@ -14,16 +14,17 @@ const scheduledTasks = createPadcodeScheduledTasks({
   registry: appAtomRegistry,
   label: "mobile",
   request: padcodeRequest,
-  subscribe: ({ onChange, onLoad }) =>
+  subscribe: ({ onChange, onRun, onLoad }) =>
     subscribePadcodeEvents({
       onEvent: (event) => {
         if (event.type === "scheduledTasks.changed") onChange(event.list);
+        if (event.type === "scheduledTasks.run") onRun(event.run);
       },
       onLoad,
     }),
   newSession: (agentId) => {
     const agents = appAtomRegistry.get(agentDirectoryAtom);
-    return AsyncResult.isSuccess(agents) ? draftSessionHarness(agents.value, agentId) : {};
+    return AsyncResult.isSuccess(agents) ? draftSessionHarness(agents.value, agentId) : null;
   },
 });
 

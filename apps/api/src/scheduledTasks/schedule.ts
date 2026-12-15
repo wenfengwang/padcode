@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 
 import type { ScheduledTaskSchedule } from "../contract/scheduledTasks.ts";
+import { hmacSha256 } from "../crypto.ts";
 
 /** How late a fixed-time run may still start; a slot missed by more is skipped. */
 export const MISSED_FIXED_TIME_GRACE_MS = 10 * 60_000;
@@ -69,10 +70,52 @@ export function fireTime(
   return slot !== null && slot <= now ? slot : null;
 }
 
-/** The message id of the run of `taskId` for the time `fireAt`: every retry sends the same. */
-export const fireMessageId = (taskId: string, fireAt: number) =>
+/**
+ * The time after a run for `fireAt` ended at `now`: an interval stays on its grid from `fireAt`,
+ * skipping the times already past; a fixed time is the next slot after both; a one-time task has
+ * none.
+ */
+export function followingRunAt(
+  schedule: ScheduledTaskSchedule,
+  zone: DateTime.TimeZone,
+  fireAt: number,
+  now: number,
+): number | null {
+  if (schedule.type === "interval") {
+    return fireAt + Math.ceil((now - fireAt + 1) / schedule.everyMs) * schedule.everyMs;
+  }
+  return nextRunAt(schedule, zone, Math.max(fireAt, now));
+}
+
+const ONCE_RETRY_WINDOW_MS = 60 * 60_000;
+
+/**
+ * How long a run for `fireAt` may still be retried: until the task's next time, a fixed time no
+ * later than its grace, a one-time task for an hour.
+ */
+export function retryLimit(
+  schedule: ScheduledTaskSchedule,
+  zone: DateTime.TimeZone,
+  fireAt: number,
+): number {
+  if (schedule.type === "once") return fireAt + ONCE_RETRY_WINDOW_MS;
+  if (schedule.type === "interval") return fireAt + schedule.everyMs;
+  return Math.min(
+    fireAt + MISSED_FIXED_TIME_GRACE_MS,
+    nextRunAt(schedule, zone, fireAt) ?? Number.POSITIVE_INFINITY,
+  );
+}
+
+/**
+ * The message id of the run of `taskId` for the time `fireAt`: every retry sends the same, and
+ * only the server, which holds `key`, can tell it in advance.
+ */
+export const fireMessageId = (key: Uint8Array, taskId: string, fireAt: number) =>
   messageIdFrom(
-    `padcode.scheduled-task:${taskId}:${DateTime.formatIso(DateTime.makeUnsafe(fireAt))}`,
+    hmacSha256(
+      key,
+      `padcode.scheduled-task:${taskId}:${DateTime.formatIso(DateTime.makeUnsafe(fireAt))}`,
+    ).toString("hex"),
   );
 
 const scheduleKey = (schedule: ScheduledTaskSchedule) => {

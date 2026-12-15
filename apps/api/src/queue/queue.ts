@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import type { QueuedMessage, SessionQueue } from "../contract/queue.ts";
+import { QUEUE_MAX_MESSAGES, type QueuedMessage, type SessionQueue } from "../contract/queue.ts";
 import * as Events from "../events.ts";
 import { paddockFor } from "../paddock.ts";
 
@@ -20,6 +20,8 @@ const RETRY_BASE_MS = 2_000;
 const RETRY_CAP_MS = 5 * 60_000;
 const SCAN_EVERY = Duration.seconds(2);
 const SCAN_BATCH = 50;
+
+const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
 const ISO = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
@@ -102,6 +104,76 @@ export const publish = Effect.fn("Queue.publish")(function* (userId: string, ses
   const queue = yield* read(userId, sessionId);
   yield* Events.publish(userId, { type: "queue.changed", queue });
   return queue;
+});
+
+/**
+ * Queues a message Padcode sends on its own (a scheduled task's) after the session's queued
+ * ones, leaving the queue held or not as it is; false when the queue is full. Queuing the same
+ * message id again changes nothing.
+ */
+export const appendMessage = Effect.fn("Queue.appendMessage")(function* (
+  userId: string,
+  sessionId: string,
+  message: {
+    readonly messageId: string;
+    readonly text: string;
+    readonly metadata: Readonly<Record<string, unknown>>;
+  },
+  endedTurn: string | null,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  return yield* sql.withTransaction(
+    Effect.gen(function* () {
+      const [count] = yield* sql<{ readonly n: number; readonly next: string }>`
+        SELECT count(*)::int AS n, COALESCE(max(position), 0) + 1 AS next
+        FROM queued_messages WHERE user_id = ${userId} AND session_id = ${sessionId}
+      `;
+      if ((count?.n ?? 0) >= QUEUE_MAX_MESSAGES) return false;
+      yield* sql`
+        INSERT INTO queue_sessions (user_id, session_id, checked_turn)
+        VALUES (${userId}, ${sessionId}, ${endedTurn})
+        ON CONFLICT (user_id, session_id) DO UPDATE SET
+          checked_turn = COALESCE(EXCLUDED.checked_turn, queue_sessions.checked_turn),
+          wake_seq = queue_sessions.wake_seq + 1
+      `;
+      const inserted = yield* sql`
+        INSERT INTO queued_messages (message_id, user_id, session_id, position, text, metadata)
+        VALUES (${message.messageId}, ${userId}, ${sessionId}, ${count?.next ?? 1},
+          ${message.text}, ${yield* encodeJson(message.metadata).pipe(Effect.orDie)}::jsonb)
+        ON CONFLICT (message_id) DO NOTHING
+        RETURNING 1
+      `;
+      if (inserted.length > 0) yield* publish(userId, sessionId);
+      return true;
+    }),
+  );
+});
+
+/** Whether the session's queue is held, how many messages wait in it, and whether one has `metadata[key] = value`. */
+export const queuedWith = Effect.fn("Queue.queuedWith")(function* (
+  userId: string,
+  sessionId: string,
+  key: string,
+  value: string,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const [row] = yield* sql<{
+    readonly held: boolean | null;
+    readonly waiting: number;
+    readonly matching: number;
+  }>`
+    SELECT
+      (SELECT held FROM queue_sessions WHERE user_id = ${userId} AND session_id = ${sessionId})
+        AS held,
+      count(*)::int AS waiting,
+      (count(*) FILTER (WHERE metadata->>${key} = ${value}))::int AS matching
+    FROM queued_messages WHERE user_id = ${userId} AND session_id = ${sessionId}
+  `;
+  return {
+    held: row?.held === true,
+    waiting: row?.waiting ?? 0,
+    matching: (row?.matching ?? 0) > 0,
+  };
 });
 
 /** Asks the dispatcher to look at the session again, e.g. because one of its turns ended. */
