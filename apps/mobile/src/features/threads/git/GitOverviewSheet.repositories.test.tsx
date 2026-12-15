@@ -1,6 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
 import type { ExecRequest } from "@paddockai/client";
-import type { VcsStatusResult } from "@t3tools/contracts";
+import type { EnvironmentId, VcsStatusResult } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { act, createContext, useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -207,6 +207,14 @@ vi.mock("../../../state/paddockClient", () => ({
 }));
 vi.mock("../../../padcodeApi", () => ({
   isPadcodeApiError: () => false,
+  fetchAgents: async () =>
+    harness.agents.map((environmentId) => {
+      harness.stateChecks.push(environmentId);
+      return {
+        id: environmentId,
+        sandbox: { state: harness.sandbox.get(environmentId) ?? "awake" },
+      };
+    }),
   execInAgent: async (environmentId: string, request: ExecRequest) => {
     harness.execs.push({ environmentId, request });
     return { exitCode: 0, stdout: harness.repositories.get(request.cwd ?? "") ?? "", stderr: "" };
@@ -237,6 +245,7 @@ function statusAtom(cwd: string) {
 }
 
 import { appAtomRegistry } from "../../../state/atom-registry";
+import { sandboxActivity } from "../../../state/sandboxActivity";
 import { GitOverviewSheet } from "./GitOverviewSheet";
 
 const roots: Array<ReturnType<typeof createRoot>> = [];
@@ -343,7 +352,6 @@ it("keeps a repository thread folder's own controls without a row for it", async
 });
 
 it("does not wake a sleeping sandbox to list repositories, and lists them once it is awake", async () => {
-  vi.useFakeTimers({ toFake: ["setInterval", "Date"] });
   const agent = "agt_asleep";
   harness.sandbox.set(agent, "sleeping");
   const sheet = openSheet(agent, {
@@ -357,10 +365,8 @@ it("does not wake a sleeping sandbox to list repositories, and lists them once i
   expect(harness.execs.filter((exec) => exec.environmentId === agent)).toEqual([]);
 
   harness.sandbox.set(agent, "awake");
-  await vi.waitFor(() => {
-    act(() => vi.advanceTimersToNextTimer());
-    expect(harness.stateChecks.filter((id) => id === agent)).toHaveLength(2);
-  });
+  // Paddock's next report (the tracker reads every state at most once a minute) says awake.
+  act(() => sandboxActivity.observe(agent as EnvironmentId, "awake"));
   await vi.waitFor(() => expect(harness.rows.get("web")).toBeDefined());
   expect(harness.rows.get("api")).toBeDefined();
   expect(harness.execs.filter((exec) => exec.environmentId === agent)).toHaveLength(1);

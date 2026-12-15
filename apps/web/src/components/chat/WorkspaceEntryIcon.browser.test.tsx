@@ -6,6 +6,12 @@ import { PierreEntryIcon } from "./PierreEntryIcon";
 import { WorkspaceEntryIcon, WorkspaceEntryTooltip } from "./WorkspaceEntryIcon";
 
 const listed = vi.hoisted(() => ({ folders: [] as string[] }));
+// The sandbox tracker reads every agent's state from the agent list.
+vi.mock(import("~/padcodeApi"), async (original) => ({
+  ...(await original()),
+  fetchAgents: async () =>
+    [{ id: "agt_chips", metadata: {}, grants: [], sandbox: { state: "awake" } }] as never,
+}));
 vi.mock(import("~/state/paddockClient"), async (original) => ({
   ...(await original()),
   readPaddockClient: () =>
