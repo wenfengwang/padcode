@@ -1,6 +1,7 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
 import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
+import { openRecentPaddockSession } from "../../../state/paddockRecentSessions";
 import { startOpeningEnvironmentThread } from "../../../state/threads";
 import {
   selectWorkspaceDetail,
@@ -18,6 +19,7 @@ export function startOpeningDetail(detail: WorkspaceDetail) {
   const threadId = first(detail.params?.threadId);
   if (environmentId && threadId) {
     startOpeningEnvironmentThread(EnvironmentId.make(environmentId), ThreadId.make(threadId));
+    openRecentPaddockSession(threadId);
   }
 }
 

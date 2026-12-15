@@ -686,6 +686,10 @@
     "./paddock-usage": {
       "types": "./src/paddockUsage.ts",
       "default": "./src/paddockUsage.ts"
+    },
+    "./paddock-recent-sessions": {
+      "types": "./src/paddockRecentSessions.ts",
+      "default": "./src/paddockRecentSessions.ts"
     }
   },
   "scripts": {

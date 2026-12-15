@@ -67,6 +67,7 @@ const reactTests = [
   "src/features/threads/useSidebarRowThreadKey.test.tsx",
   "src/features/threads/ThreadScreenHost.test.tsx",
   "src/features/threads/ThreadRouteScreen.child.test.tsx",
+  "src/state/paddockRecentSessions.test.tsx",
   "src/features/threads/useThreadListV2.test.tsx",
   "src/features/home/home-list-options.test.tsx",
   "src/features/home/home-route-visibility.test.tsx",
