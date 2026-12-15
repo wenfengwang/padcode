@@ -5288,7 +5288,7 @@
     ["environment"],
     " die Aufnahme an OpenRouter. OpenRouter wählt aus, wer dein Modell ausführt. ",
     ["environment"],
-    " fordert keine Datenspeicherung an; dein OpenRouter-Konto erlaubt möglicherweise eine Speicherung aus Sicherheitsgründen."
+    " fordert an, dass keine Daten gespeichert werden; dein OpenRouter-Konto erlaubt möglicherweise eine Speicherung aus Sicherheitsgründen."
   ],
   "24a2f10f11884b83": [
     "Wenn du stoppst, sendet ",
