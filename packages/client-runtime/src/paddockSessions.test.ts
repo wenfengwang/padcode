@@ -1,4 +1,5 @@
 import {
+  type LayerConfig,
   type PaddockClient,
   PaddockConnectionError,
   PaddockError,
@@ -13,6 +14,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   clearedSessionRequest,
+  createClearedSession,
   createPaddockQuestionTimes,
   paddockArchivedShellSnapshot,
   paddockSendRefused,
@@ -672,50 +674,139 @@ describe("sessionMetadataPatch", () => {
 
 describe("clearedSessionRequest", () => {
   const message = { messageId: "msg_1", text: "start over" };
-
-  it("starts on the session's harness, folder and scalar settings, naming it as clearedFrom", () => {
-    const cleared = session({
-      id: "ses_old",
-      harness: "codex",
-      cwd: "/home/user/workspace/app",
-      metadata: { title: "Old work", pinned: "2026-12-09T12:00:00.000Z" },
-      config: {
-        ...session().config,
-        model: "gpt-5",
-        smallModel: "gpt-5-mini",
-        effort: "high",
-        speed: "fast",
-        permissionMode: "auto",
-        askUserTimeout: 120,
-        env: { TOKEN: "agent-layer" },
+  const emptyLayer: LayerConfig = {
+    model: null,
+    smallModel: null,
+    effort: null,
+    speed: null,
+    permissionMode: null,
+    rules: null,
+    env: {},
+    mcpServers: [],
+    plugins: [],
+    marketplaces: [],
+    skills: [],
+    askUserTimeout: null,
+  };
+  const cleared = session({
+    id: "ses_old",
+    agentId: "agt_1",
+    harness: "codex",
+    cwd: "/home/user/workspace/app",
+    metadata: { title: "Old work", pinned: "2026-12-09T12:00:00.000Z" },
+    config: {
+      ...session().config,
+      model: "gpt-5",
+      smallModel: "gpt-5-mini",
+      effort: "high",
+      speed: "fast",
+      permissionMode: "auto",
+      askUserTimeout: 120,
+      env: { TOKEN: "agent-layer" },
+    },
+  });
+  const sessionLayer: LayerConfig = {
+    ...emptyLayer,
+    model: "gpt-5",
+    permissionMode: "auto",
+    rules: { allow: ["Bash(git *)"], deny: [] },
+    env: { DEBUG: "1" },
+    mcpServers: [
+      {
+        name: "docs",
+        kind: "http",
+        command: "",
+        args: null,
+        env: null,
+        url: "https://docs.example/mcp",
+        headers: null,
+        enabled: true,
       },
-    });
-    expect(clearedSessionRequest(cleared, message, { effort: "low" })).toEqual({
+      { name: "github", enabled: false },
+    ],
+    plugins: [{ name: "review", source: null, enabled: true }],
+    skills: [{ name: "deploy", enabled: false }],
+    marketplaces: [{ name: "team", source: "https://git.example/team.git" }],
+  };
+
+  it("starts on the session's own config layer only, with the picks on top, naming it as clearedFrom", () => {
+    expect(clearedSessionRequest(cleared, sessionLayer, message, { effort: "low" })).toEqual({
       externalId: "msg_1",
       harness: "codex",
       cwd: "app",
       config: {
         model: "gpt-5",
-        smallModel: "gpt-5-mini",
-        effort: "low",
-        speed: "fast",
         permissionMode: "auto",
-        askUserTimeout: 120,
+        effort: "low",
+        rules: { allow: ["Bash(git *)"], deny: [] },
+        env: { DEBUG: "1" },
+        mcpServers: {
+          docs: { kind: "http", url: "https://docs.example/mcp", headers: null, enabled: true },
+          github: { enabled: false },
+        },
+        plugins: { review: { source: null, enabled: true } },
+        skills: { deploy: { enabled: false } },
+        marketplaces: { team: { source: "https://git.example/team.git" } },
       },
       metadata: { clearedFrom: "ses_old" },
       message,
     });
   });
 
-  it("leaves out a workspace-root cwd and settings the session does not set", () => {
-    expect(clearedSessionRequest(session({ cwd: "/home/user/workspace" }), message)).toEqual({
+  it("leaves out a workspace-root cwd and everything the session's own layer does not set", () => {
+    expect(
+      clearedSessionRequest(session({ cwd: "/home/user/workspace" }), emptyLayer, message),
+    ).toEqual({
       externalId: "msg_1",
       harness: "claude-code",
       config: {},
       metadata: { clearedFrom: "ses_1" },
       message,
     });
-    expect(clearedSessionRequest(session(), message)).not.toHaveProperty("cwd");
+    expect(clearedSessionRequest(session(), null, message)).not.toHaveProperty("cwd");
+  });
+
+  it("keeps a worktree session's checkout: its branch and the folder its worktree was made from", () => {
+    const worktree = session({
+      id: "ses_old",
+      cwd: "/home/user/workspace/.worktrees/app/t3-1234abcd-0011",
+      metadata: {
+        title: "Old work",
+        branch: "t3/1234abcd",
+        worktreeOf: "/home/user/workspace/app",
+        prUrl: "https://github.com/acme/app/pull/7",
+      },
+    });
+    expect(clearedSessionRequest(worktree, null, message)).toMatchObject({
+      cwd: ".worktrees/app/t3-1234abcd-0011",
+      metadata: {
+        clearedFrom: "ses_old",
+        branch: "t3/1234abcd",
+        worktreeOf: "/home/user/workspace/app",
+      },
+    });
+  });
+
+  it("creates the session on the agent from the session's own layer as Paddock has it now", async () => {
+    const get = vi.fn(async () => ({
+      template: null,
+      agent: { ...emptyLayer, speed: "fast" as const, askUserTimeout: 120 },
+      session: { ...emptyLayer, model: "gpt-5" },
+      merged: cleared.config,
+    }));
+    const create = vi.fn(async () => ({
+      session: { id: "ses_new" },
+      created: true,
+      messageId: "msg_1",
+    }));
+    const client = {
+      session: (id: string) => (id === "ses_old" ? { config: { get } } : null),
+      agent: (id: string) => (id === "agt_1" ? { sessions: { create } } : null),
+    } as unknown as PaddockClient;
+    await createClearedSession(client, cleared, message);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ externalId: "msg_1", config: { model: "gpt-5" } }),
+    );
   });
 });
 
@@ -730,28 +821,6 @@ describe("paddockSendRefused", () => {
     expect(paddockSendRefused(new PaddockConnectionError("dropped"))).toBe(false);
     expect(paddockSendRefused(new PaddockTimeoutError("no receipt"))).toBe(false);
     expect(paddockSendRefused(null)).toBe(false);
-  });
-  it("keeps a worktree session's checkout: its branch and the folder its worktree was made from", () => {
-    const cleared = session({
-      id: "ses_old",
-      cwd: "/home/user/workspace/.worktrees/app/t3-1234abcd-0011",
-      metadata: {
-        title: "Old work",
-        branch: "t3/1234abcd",
-        worktreeOf: "/home/user/workspace/app",
-        prUrl: "https://github.com/acme/app/pull/7",
-      },
-    });
-    expect(
-      clearedSessionRequest(cleared, { messageId: "msg_1", text: "start over" }),
-    ).toMatchObject({
-      cwd: ".worktrees/app/t3-1234abcd-0011",
-      metadata: {
-        clearedFrom: "ses_old",
-        branch: "t3/1234abcd",
-        worktreeOf: "/home/user/workspace/app",
-      },
-    });
   });
 });
 

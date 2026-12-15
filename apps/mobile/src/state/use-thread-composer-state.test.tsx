@@ -25,6 +25,20 @@ vi.mock("@paddockai/react", () => {
     retry: () => {},
     discard: () => {},
   };
+  const layer = {
+    model: null,
+    smallModel: null,
+    effort: null,
+    speed: null,
+    permissionMode: null,
+    rules: null,
+    env: {},
+    mcpServers: [],
+    plugins: [],
+    marketplaces: [],
+    skills: [],
+    askUserTimeout: null,
+  };
   const session = {
     id: "ses_old",
     agentId: "agt_1",
@@ -44,7 +58,17 @@ vi.mock("@paddockai/react", () => {
     agent: () => ({
       sessions: { create: (request: Record<string, unknown>) => harness.create(request) },
     }),
-    session: () => ({ config: { update: async () => ({}) } }),
+    session: () => ({
+      config: {
+        update: async () => ({}),
+        get: async () => ({
+          template: null,
+          agent: { ...layer, effort: "high", permissionMode: "bypass" },
+          session: { ...layer, model: "claude-sonnet-5-5" },
+          merged: session.config,
+        }),
+      },
+    }),
   };
   return {
     useSession: () => ({ session, connection: "live", compact: async () => {} }),
@@ -187,6 +211,7 @@ it("a typed /clear arms the thread, and the next message starts the linked sessi
     expect.objectContaining({
       harness: "claude-code",
       cwd: "app",
+      config: { model: "claude-sonnet-5-5" },
       metadata: { clearedFrom: "ses_old" },
       message: expect.objectContaining({ text: "start over" }),
     }),

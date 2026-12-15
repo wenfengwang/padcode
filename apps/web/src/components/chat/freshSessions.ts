@@ -1,9 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { type Attachments, newMessageId, type Session } from "@paddockai/client";
-import {
-  clearedSessionRequest,
-  paddockSendRefused,
-} from "@t3tools/client-runtime/paddock-sessions";
+import { createClearedSession, paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -70,12 +67,12 @@ export function sendInFreshSession(input: {
 }): void {
   const { threadKey, text, metadata } = input;
   const messageId = newMessageId();
-  const request = clearedSessionRequest(input.cleared, {
+  const message = {
     messageId,
     text,
     ...(input.attachments.length > 0 ? { attachments: input.attachments } : {}),
     ...(metadata === undefined ? {} : { metadata }),
-  });
+  };
   const send: FreshSessionSend = {
     messageId,
     text,
@@ -86,24 +83,21 @@ export function sendInFreshSession(input: {
   const discard = () => setFreshSession(threadKey, null);
   const attempt = () => {
     setFreshSession(threadKey, send);
-    readPaddockClient()
-      .agent(input.cleared.agentId)
-      .sessions.create(request)
-      .then(
-        (created) => {
-          setFreshSession(threadKey, undefined);
-          input.created(created.session.id);
-        },
-        (error: unknown) => {
-          if (paddockSendRefused(error)) {
-            discard();
-            input.refused(error);
-            return;
-          }
-          setFreshSession(threadKey, { ...send, failed: true });
-          input.failed(error, attempt, discard);
-        },
-      );
+    createClearedSession(readPaddockClient(), input.cleared, message).then(
+      (created) => {
+        setFreshSession(threadKey, undefined);
+        input.created(created.session.id);
+      },
+      (error: unknown) => {
+        if (paddockSendRefused(error)) {
+          discard();
+          input.refused(error);
+          return;
+        }
+        setFreshSession(threadKey, { ...send, failed: true });
+        input.failed(error, attempt, discard);
+      },
+    );
   };
   attempt();
 }
