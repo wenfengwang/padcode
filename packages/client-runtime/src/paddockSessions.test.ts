@@ -11,6 +11,7 @@ import {
   paddockArchivedShellSnapshot,
   paddockBackgroundWork,
   paddockModelIsDefault,
+  newSessionCheckout,
   type PaddockPullRequestStatus,
   paddockQuestionAskedAt,
   paddockSessionTakesModel,
@@ -307,6 +308,52 @@ describe("paddockThreadShell linked pull request and branch", () => {
     expect(sessionMetadataPatch.unlinkPullRequest()).toEqual({ prUrl: null });
     expect(sessionMetadataPatch.branch("main")).toEqual({ branch: "main" });
     expect(sessionMetadataPatch.branch(null)).toEqual({ branch: null });
+  });
+});
+
+describe("worktree threads", () => {
+  it("starts a session in its folder, or in a worktree made from it, with the creation metadata", () => {
+    expect(
+      newSessionCheckout({ folder: "/home/user/workspace/app", worktreePath: null, branch: null }),
+    ).toEqual({
+      cwd: "app",
+      metadata: {},
+    });
+    expect(
+      newSessionCheckout({
+        folder: "/home/user/workspace/app",
+        worktreePath: "/home/user/workspace/.worktrees/app/t3-1234abcd-0011",
+        branch: "t3/1234abcd",
+        pullRequestUrl: "https://github.com/acme/app/pull/7",
+      }),
+    ).toEqual({
+      cwd: ".worktrees/app/t3-1234abcd-0011",
+      metadata: {
+        branch: "t3/1234abcd",
+        worktreeOf: "/home/user/workspace/app",
+        prUrl: "https://github.com/acme/app/pull/7",
+      },
+    });
+    expect(
+      newSessionCheckout({
+        folder: "/home/user/workspace/app",
+        worktreePath: "/home/user/workspace/app",
+        branch: "main",
+      }),
+    ).toEqual({ cwd: "app", metadata: { branch: "main" } });
+  });
+
+  it("keeps a worktree thread in its repository's project, with the worktree as its path", () => {
+    const shell = paddockThreadShell(
+      session({
+        cwd: ".worktrees/app/t3-1234abcd-0011",
+        metadata: { worktreeOf: "/home/user/workspace/app", branch: "t3/1234abcd" },
+      }),
+    );
+    expect(shell.projectId).toBe("/home/user/workspace/app");
+    expect(shell.worktreePath).toBe("/home/user/workspace/.worktrees/app/t3-1234abcd-0011");
+    expect(shell.branch).toBe("t3/1234abcd");
+    expect(paddockThreadShell(session({ cwd: "app" })).worktreePath).toBeNull();
   });
 });
 

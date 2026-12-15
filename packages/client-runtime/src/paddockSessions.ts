@@ -32,10 +32,10 @@ import { BACKGROUND_TASK_KIND, paddockFailureClass, stampTime } from "./paddockT
 import { sourceControlClients } from "./sourceControlClients.ts";
 
 /**
- * Thread attributes in session metadata, as strings (a removed key is unset): title; archived (ISO
- * time; legacy "true" has none); pinned, settled, unsettled, snoozedUntil, autoSettleDisabled (ISO
- * times); pinOrder, activeOrder; tags (JSON array); prUrl (the linked PR's web URL); branch;
- * clearedFrom (the session whose `/clear` began this one).
+ * Thread attributes in session metadata as strings, a removed key unset: title; archived (ISO time,
+ * legacy "true"); pinned, settled, unsettled, snoozedUntil, autoSettleDisabled (ISO times);
+ * pinOrder, activeOrder; tags (JSON array); prUrl (linked PR URL); branch; worktreeOf (project
+ * folder of a worktree cwd); clearedFrom (the session whose `/clear` began this one).
  */
 export type SessionMetadataPatch = Readonly<Record<string, string | null>>;
 
@@ -85,6 +85,30 @@ export function clearedSessionRequest(
       ...(askUserTimeout === null ? {} : { askUserTimeout }),
     },
     metadata: { clearedFrom: session.id },
+  };
+}
+
+/**
+ * Session.cwd and metadata of a new session in `folder`, or in `worktreePath` made from it, on
+ * `branch`, linked to `pullRequestUrl`.
+ */
+export function newSessionCheckout(input: {
+  readonly folder: string | null;
+  readonly worktreePath: string | null;
+  readonly branch: string | null;
+  readonly pullRequestUrl?: string;
+}): { readonly cwd?: string; readonly metadata: Readonly<Record<string, string>> } {
+  const projectFolder = agentFolderPath(input.folder);
+  const worktreePath = input.worktreePath === null ? null : agentFolderPath(input.worktreePath);
+  const worktree = worktreePath !== projectFolder ? worktreePath : null;
+  const cwd = agentSessionCwd(worktree ?? projectFolder);
+  return {
+    ...(cwd === undefined ? {} : { cwd }),
+    metadata: {
+      ...(input.branch === null ? {} : { branch: input.branch }),
+      ...(worktree === null ? {} : { worktreeOf: projectFolder }),
+      ...(input.pullRequestUrl === undefined ? {} : { prUrl: input.pullRequestUrl }),
+    },
   };
 }
 
@@ -340,7 +364,8 @@ export function paddockThreadShell(
   const question = session.summary.pendingQuestions[0];
   const settledAt = settledSince(session);
   const failure = turnFailure(session, resolve);
-  const projectId = ProjectId.make(agentFolderPath(session.cwd));
+  const worktreeOf = metadataText(session, "worktreeOf");
+  const projectId = ProjectId.make(agentFolderPath(worktreeOf ?? session.cwd));
   const pullRequest = paddockPullRequestLink(session, pullRequestStatus);
   return {
     createdBy: "user",
@@ -353,7 +378,7 @@ export function paddockThreadShell(
     runtimeMode: paddockRuntimeMode(session.config.permissionMode),
     interactionMode: "default",
     branch: metadataText(session, "branch"),
-    worktreePath: null,
+    worktreePath: worktreeOf === null ? null : agentFolderPath(session.cwd),
     linkedPullRequest:
       pullRequest === null
         ? null

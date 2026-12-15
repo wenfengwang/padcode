@@ -6234,8 +6234,8 @@
   ],
   "4fb2612d7b539d95": "Kunde inte återuppta kön",
   "3dc87739c7bec663": "Kunde inte redigera meddelandet",
-  "4ed77e52e0fef492": "Den här tråden har tagits bort.",
   "040dd4fc20939a29": "Bilagorna ändrades medan meddelandet skickades. Skicka igen.",
+  "4ed77e52e0fef492": "Den här tråden har tagits bort.",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
   "dda9fdfd76d93cca": ["Har körts i ", ["elapsed"], " s"],
@@ -9958,6 +9958,7 @@
     " eller ta bort den från utkastet."
   ],
   "60950eaff77b1222": "Could not start the thread",
+  "000101e603e23dc2": "Det gick inte att skapa worktree",
   "1e993f9c16faab38": "Vänta tills kloningen av arbetsytan är klar.",
   "92be104537cb5f65": "Startar tråden…",
   "e5a6480346fec1d3": "Välj en basgren innan du skapar en worktree.",

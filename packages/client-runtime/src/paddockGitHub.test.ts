@@ -127,22 +127,66 @@ describe("resolvePullRequest", () => {
 describe("checkoutPullRequest", () => {
   it("checks the pull request out in the thread's checkout", async () => {
     const { exec, requests } = fakeExec([result(JSON.stringify(pull)), result("feature/thing\n")]);
-    const prepared = await checkoutPullRequest(exec, {
-      cwd: "/work",
-      reference: "42",
-      mode: "local",
-    });
+    const prepared = await checkoutPullRequest(
+      exec,
+      { cwd: "/work", reference: "42", mode: "local" },
+      "/wt",
+    );
     expect(prepared).toMatchObject({ branch: "feature/thing", worktreePath: null });
     expect(requests[1]!.command.slice(0, 2)).toEqual(["sh", "-c"]);
     expect(requests[1]!.command.at(-1)).toBe("42");
   });
 
-  it("does not offer worktrees", async () => {
-    const { exec, requests } = fakeExec([]);
-    await expect(
-      checkoutPullRequest(exec, { cwd: "/work", reference: "42", mode: "worktree" }),
-    ).rejects.toMatchObject({ failure: "unsupported" });
-    expect(requests).toHaveLength(0);
+  it("checks a same-repository pull request out into a new worktree", async () => {
+    const { exec, requests } = fakeExec([
+      result(JSON.stringify(pull)),
+      result("feature/thing\ntrue\n"),
+      result("/wt/app/feature-thing-0123456789abcdef\u0001feature/thing"),
+    ]);
+    const prepared = await checkoutPullRequest(
+      exec,
+      { cwd: "/work", reference: "42", mode: "worktree" },
+      "/wt",
+    );
+    expect(prepared).toMatchObject({
+      branch: "feature/thing",
+      worktreePath: "/wt/app/feature-thing-0123456789abcdef",
+      isOnPullRequestHead: true,
+    });
+    expect(requests[1]!.command.slice(-4)).toEqual(["42", "feature/thing", "feature/thing", ""]);
+    expect(requests[2]!.command.slice(4)).toEqual([
+      "feature/thing",
+      "",
+      "",
+      "",
+      "",
+      "../wt",
+      "feature-thing",
+      "",
+      "",
+    ]);
+  });
+
+  it("reuses the worktree a fork's pull request branch is checked out in", async () => {
+    const { exec, requests } = fakeExec([
+      result(JSON.stringify({ ...pull, isCrossRepository: true })),
+      result("t3code/pr-42/feature/thing\nfalse\n/wt/app/existing"),
+    ]);
+    const prepared = await checkoutPullRequest(
+      exec,
+      { cwd: "/work", reference: "42", mode: "worktree" },
+      "/wt",
+    );
+    expect(prepared).toMatchObject({
+      branch: "t3code/pr-42/feature/thing",
+      worktreePath: "/wt/app/existing",
+      isOnPullRequestHead: false,
+    });
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.command.slice(-2)).toEqual([
+      "t3code/pr-42/feature/thing",
+      "t3code-pr-42-feature-thing",
+    ]);
   });
 });
 

@@ -77,12 +77,12 @@ import {
   resolveSelectableModelSelection,
 } from "../../lib/modelOptions";
 import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
-import { agentSessionCwd } from "@t3tools/client-runtime/agent-files";
 import {
   draftSessionConfig,
   draftSessionHarness,
 } from "@t3tools/client-runtime/paddock-session-config";
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
+import { prepareNewTaskCheckout } from "../../state/newTaskCheckout";
 import { readPaddockClient } from "../../state/paddockClient";
 import {
   paddockAttachmentProblem,
@@ -705,9 +705,20 @@ export function NewTaskDraftScreen(props: {
     }
     const sent = uniquelyNamedDraft(message);
     const metadata = paddockMessageMetadata(sent.text, sent.context);
-    const sessionCwd = selectedProject ? agentSessionCwd(selectedProject.workspaceRoot) : undefined;
     const agents = appAtomRegistry.get(agentDirectoryAtom);
     flow.setSubmitting(true);
+    const checkout = await prepareNewTaskCheckout(message.environmentId, {
+      folder: selectedProject?.workspaceRoot ?? null,
+      creation: message.creation ?? null,
+    });
+    if (AsyncResult.isFailure(checkout)) {
+      flow.setSubmitting(false);
+      Dialog.alert(
+        gt`Could not create the worktree`,
+        errorDisplayMessage(squashAtomCommandFailure(checkout), m) ?? gt`Try again.`,
+      );
+      return null;
+    }
     const created = await settlePromise(async () =>
       readPaddockClient()
         .agent(message.environmentId)
@@ -716,7 +727,7 @@ export function NewTaskDraftScreen(props: {
           ...(AsyncResult.isSuccess(agents)
             ? draftSessionHarness(agents.value, message.environmentId)
             : {}),
-          ...(sessionCwd === undefined ? {} : { cwd: sessionCwd }),
+          ...checkout.value,
           config: draftSessionConfig({
             modelSelection: message.modelSelection ?? null,
             runtimeMode: message.runtimeMode ?? null,

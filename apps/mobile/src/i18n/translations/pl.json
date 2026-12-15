@@ -7081,8 +7081,8 @@
   ],
   "4fb2612d7b539d95": "Nie udało się wznowić kolejki",
   "3dc87739c7bec663": "Nie udało się edytować wiadomości",
-  "4ed77e52e0fef492": "Ten wątek został usunięty.",
   "040dd4fc20939a29": "Załączniki zmieniły się podczas wysyłania. Wyślij ponownie.",
+  "4ed77e52e0fef492": "Ten wątek został usunięty.",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
   "dda9fdfd76d93cca": ["Działa od ", ["elapsed"], "s"],
@@ -10945,6 +10945,7 @@
     " albo usuń ją ze szkicu."
   ],
   "60950eaff77b1222": "Could not start the thread",
+  "000101e603e23dc2": "Nie udało się utworzyć worktree",
   "1e993f9c16faab38": "Poczekaj na zakończenie klonowania obszaru roboczego.",
   "92be104537cb5f65": "Uruchamianie wątku…",
   "e5a6480346fec1d3": "Wybierz gałąź bazową przed utworzeniem worktree.",

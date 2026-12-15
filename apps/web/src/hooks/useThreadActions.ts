@@ -48,6 +48,8 @@ import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { showThreadUndoNotice } from "./showThreadUndoNotice";
 import { useAtomCommand } from "../state/use-atom-command";
 import { paddockThreadCommands } from "../state/paddockThreadCommands";
+import { vcsEnvironment } from "../state/vcs";
+import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
 
 export class ThreadArchiveBlockedError extends Schema.TaggedError<ThreadArchiveBlockedError>()(
   "ThreadArchiveBlockedError",
@@ -182,6 +184,7 @@ export function useThreadActions() {
   const deleteThreadMutation = useAtomCommand(paddockThreadCommands.delete, {
     reportFailure: false,
   });
+  const removeWorktree = useAtomCommand(vcsEnvironment.removeWorktree, { reportFailure: false });
   const settleThreadMutation = useAtomCommand(paddockThreadCommands.settle, {
     reportFailure: false,
   });
@@ -337,6 +340,29 @@ export function useThreadActions() {
             }),
           )
         : new Set<ThreadId>();
+    const orphanedWorktreePath =
+      thread === null ? null : getOrphanedWorktreePathForThread(threads, target.threadId);
+    const displayWorktreePath =
+      orphanedWorktreePath === null ? null : formatWorktreePathForDisplay(orphanedWorktreePath);
+    const localApi = readLocalApi();
+    let shouldDeleteWorktree = false;
+    if (orphanedWorktreePath !== null && localApi) {
+      const confirmationResult = await settlePromise(() =>
+        localApi.dialogs.confirm(
+          [
+            m(msg("This thread is the only one linked to this worktree:")),
+            displayWorktreePath ?? orphanedWorktreePath,
+            "",
+            m(msg("Delete the worktree too?")),
+          ].join("\n"),
+          { variant: "destructive" },
+        ),
+      );
+      if (confirmationResult._tag === "Failure") {
+        return confirmationResult;
+      }
+      shouldDeleteWorktree = confirmationResult.value;
+    }
     const currentRouteThreadRef = getCurrentRouteThreadRef();
     const shouldNavigateToFallback =
       thread !== null &&
@@ -387,6 +413,27 @@ export function useThreadActions() {
               replace: true,
             })
           : router.navigate({ to: "/", replace: true }),
+      );
+    }
+    if (!shouldDeleteWorktree || orphanedWorktreePath === null || thread === null) {
+      return deleteResult;
+    }
+    const removeResult = await removeWorktree({
+      environmentId: target.environmentId,
+      input: { cwd: thread.projectId, path: orphanedWorktreePath, force: true },
+    });
+    if (removeResult._tag === "Failure") {
+      const message =
+        thrownErrorMessage(squashAtomCommandFailure(removeResult), m) ??
+        m(msg("An error occurred."));
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: m(msg("Failed to delete worktree")),
+          description: m(
+            msg`Could not remove ${{ path: displayWorktreePath ?? orphanedWorktreePath }}. ${{ message }}`,
+          ),
+        }),
       );
     }
     return deleteResult;

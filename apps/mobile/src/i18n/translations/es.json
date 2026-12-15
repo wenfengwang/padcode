@@ -6278,8 +6278,8 @@
   ],
   "4fb2612d7b539d95": "No se pudo reanudar la cola",
   "3dc87739c7bec663": "No se pudo editar el mensaje",
-  "4ed77e52e0fef492": "Este hilo se eliminó.",
   "040dd4fc20939a29": "Los adjuntos cambiaron durante el envío. Vuelve a enviar.",
+  "4ed77e52e0fef492": "Este hilo se eliminó.",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
   "dda9fdfd76d93cca": ["En ejecución desde hace ", ["elapsed"], " s"],
@@ -10042,6 +10042,7 @@
     " o quítalo del borrador."
   ],
   "60950eaff77b1222": "Could not start the thread",
+  "000101e603e23dc2": "No se pudo crear el worktree",
   "1e993f9c16faab38": "Espera a que termine de clonarse el espacio de trabajo.",
   "92be104537cb5f65": "Iniciando el hilo…",
   "e5a6480346fec1d3": "Elige una rama base antes de crear un worktree.",

@@ -217,6 +217,10 @@ test("a thread's linked pull request shows on its row and in its panel, with che
   const folder = `widgets-${run}`;
   await seedRepository(request, agentId, folder);
   const reads = await answerGitHub(page);
+  const settings = await page.request.patch(`${stack.apiUrl}/settings`, {
+    data: { boringSidebarEnabled: false },
+  });
+  expect(settings.ok(), await settings.text()).toBe(true);
   const title = `PR linked ${run}`;
   const { session } = await paddock<{ session: { id: string } }>(
     request,
