@@ -10215,6 +10215,7 @@
   "7a107d22578ec4fd": ["Referência de ", ["label"], " em ", ["source"]],
   "22aa380db6f12f31": "Salvar com segurança",
   "11635de46626cc0f": "Recusar",
+  "41b758e9d36127cc": ["Solicitado: ", ["model"]],
   "82da957e7e4f0b27": "Não foi possível parar o workflow",
   "00dc6c25d399e444": "Não foi possível parar o agente",
   "6de8e51516a62beb": ["Parando o workflow ", ["label"]],

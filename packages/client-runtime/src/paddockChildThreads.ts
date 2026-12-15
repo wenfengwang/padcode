@@ -1,7 +1,9 @@
 import type { Session, Thread, TurnHead } from "@paddockai/client";
 import {
+  isOrchestrationV2WorkActive,
   RunId,
   type OrchestrationV2ShellThreadStatus,
+  type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItemStatus,
 } from "@t3tools/contracts";
@@ -12,6 +14,7 @@ import { paddockChildThreadId, paddockParentThreadId } from "./paddockChildThrea
 import { paddockThreadStatus, stampTime } from "./paddockTimeline.ts";
 import { paddockThreadShell } from "./paddockSessions.ts";
 import { promptTitle } from "./state/subagentRuntime.ts";
+import type { ThreadTurnSubagents } from "./state/threadSubagents.ts";
 
 export {
   paddockChildThreadId,
@@ -35,7 +38,7 @@ export function paddockMainChildThreads(threads: Iterable<Thread>): ReadonlyArra
 }
 
 /** What a child thread is called: its description, else its agent kind, else its prompt. */
-function paddockChildThreadTitle(thread: Thread): string {
+export function paddockChildThreadTitle(thread: Thread): string {
   return (
     thread.description?.trim() ||
     thread.agentType ||
@@ -69,6 +72,48 @@ export function paddockSubagentStatus(
     status,
     startedAt: iso(latestTurn?.startedAt ?? thread.startedAt),
     completedAt: status === "running" ? null : iso(latestTurn?.endedAt ?? thread.endedAt),
+  };
+}
+
+/** A session's child threads as Lineage lists them: the running ones, then the ended ones. */
+export interface PaddockLineage {
+  readonly running: ReadonlyArray<Thread>;
+  readonly previous: ReadonlyArray<Thread>;
+}
+
+/** The main thread's child threads, each group in the order they started. */
+export function paddockLineage(threads: Iterable<Thread>): PaddockLineage {
+  const children = paddockMainChildThreads(threads);
+  const running = children.filter((thread) =>
+    isOrchestrationV2WorkActive(paddockThreadStatus(thread.state)),
+  );
+  return {
+    running,
+    previous: children.filter((thread) => !running.includes(thread)),
+  };
+}
+
+/**
+ * The session's subagents as the Agents pill and sheet read them: the timeline's subagent rows of
+ * its child threads, in Lineage order.
+ */
+export function paddockTurnSubagents(
+  threads: Iterable<Thread>,
+  subagents: ReadonlyArray<OrchestrationV2Subagent>,
+): ThreadTurnSubagents | null {
+  const { running, previous } = paddockLineage(threads);
+  const rows = (group: ReadonlyArray<Thread>) =>
+    group.flatMap((thread) => subagents.filter((subagent) => subagent.id === thread.id));
+  const live = rows(running);
+  const ended = rows(previous);
+  if (live.length + ended.length === 0) return null;
+  return {
+    runId: null,
+    turnActive: live.length > 0,
+    latestTurn: true,
+    subagents: [...live, ...ended],
+    liveCount: live.length,
+    settledCount: ended.length,
   };
 }
 

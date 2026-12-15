@@ -5,14 +5,16 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   paddockChildThreadId,
   paddockChildThreadShell,
+  paddockLineage,
   paddockMainChildThreads,
   paddockParentThreadId,
   paddockSessionIdOf,
   paddockSubagentHeader,
   paddockSubagentStatus,
+  paddockTurnSubagents,
   parsePaddockChildThreadId,
 } from "./paddockChildThreads.ts";
-import { isProviderNativeSubagentThread } from "@t3tools/contracts";
+import { isProviderNativeSubagentThread, type OrchestrationV2Subagent } from "@t3tools/contracts";
 import { sideThreadComposer, sideThreadKindOf } from "./sideThread.ts";
 
 const stamp = (iso: string) => ({ occurredAt: iso, recordedAt: iso });
@@ -121,6 +123,55 @@ describe("paddockMainChildThreads", () => {
       "a",
       "b",
     ]);
+  });
+});
+
+describe("paddockLineage", () => {
+  it("lists the running children first, then the ended ones, each in start order", () => {
+    const lineage = paddockLineage([
+      thread({ id: "done", state: "completed", position: "0002" }),
+      thread({ id: "late", state: "running", position: "0005" }),
+      thread({ id: "idle", state: "idle", position: "0001" }),
+      thread({ id: "early", state: "running", position: "0003" }),
+      thread({ id: "nested", parentThreadId: "early", position: "0004" }),
+    ]);
+    expect(lineage.running.map((t) => t.id)).toEqual(["early", "late"]);
+    expect(lineage.previous.map((t) => t.id)).toEqual(["idle", "done"]);
+  });
+});
+
+describe("paddockTurnSubagents", () => {
+  const row = (id: string, status: OrchestrationV2Subagent["status"]) =>
+    ({ id, status }) as unknown as OrchestrationV2Subagent;
+
+  it("orders the timeline's subagent rows as Lineage does and counts the running ones", () => {
+    const turn = paddockTurnSubagents(
+      [
+        thread({ id: "a", state: "completed", position: "0001" }),
+        thread({ id: "b", state: "running", position: "0002" }),
+        thread({ id: "c", state: "running", position: "0003" }),
+      ],
+      [row("a", "completed"), row("c", "running"), row("b", "running")],
+    );
+    expect(turn?.subagents.map((subagent) => subagent.id)).toEqual(["b", "c", "a"]);
+    expect(turn).toMatchObject({ liveCount: 2, settledCount: 1, turnActive: true });
+  });
+
+  it("keeps every ended subagent reachable after its turn", () => {
+    const turn = paddockTurnSubagents(
+      [
+        thread({ id: "a", state: "completed", position: "0001" }),
+        thread({ id: "b", state: "failed", position: "0002" }),
+      ],
+      [row("a", "completed"), row("b", "failed")],
+    );
+    expect(turn).toMatchObject({ liveCount: 0, settledCount: 2, turnActive: false });
+    expect(turn?.latestTurn).toBe(true);
+  });
+
+  it("is empty without a child thread that has a row", () => {
+    expect(paddockTurnSubagents([thread({ id: "a" })], [])).toBeNull();
+    expect(paddockTurnSubagents([], [row("a", "running")])).toBeNull();
   });
 });
 

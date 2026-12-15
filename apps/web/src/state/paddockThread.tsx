@@ -165,6 +165,7 @@ function PaddockTimelineScope({
     paddockThreadFacts.publish(appAtomRegistry, factsKey, {
       visibleTurnItems: timeline.visibleTurnItems,
       childThreads: threads,
+      subagents: timeline.subagents,
       loading: timeline.loading,
       hasMore: timeline.hasMore,
       loadingMore: timeline.loadingMore,

@@ -96,6 +96,7 @@ describe("threadStreamHaptics", () => {
     const state = paddockThreadState(shell, {
       visibleTurnItems: items,
       childThreads: new Map(),
+      subagents: new Map(),
       loading: false,
       hasMore: false,
       loadingMore: false,

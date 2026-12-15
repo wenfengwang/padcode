@@ -10277,6 +10277,7 @@
   "7a107d22578ec4fd": ["Référence de ", ["label"], " dans ", ["source"]],
   "22aa380db6f12f31": "Enregistrer de façon sécurisée",
   "11635de46626cc0f": "Refuser",
+  "41b758e9d36127cc": ["Demandé : ", ["model"]],
   "82da957e7e4f0b27": "Impossible d’arrêter le workflow",
   "00dc6c25d399e444": "Impossible d’arrêter l’agent",
   "6de8e51516a62beb": ["Arrêt du workflow ", ["label"]],
