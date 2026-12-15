@@ -199,6 +199,44 @@ describe("user data", () => {
       }),
     );
 
+    it.effect("turning an auto-settle rule off clears its clock and on again restarts it", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, headers } = yield* signUp;
+        yield* sql`
+          UPDATE users SET auto_settle_idle_since = now() - interval '90 days',
+            auto_settle_merge_since = now() - interval '90 days'
+          WHERE user_id = ${userId}
+        `;
+        const clocks = Effect.gen(function* () {
+          const [row] = yield* sql<{
+            readonly idle: string | null;
+            readonly merge: string | null;
+          }>`
+            SELECT
+              CASE WHEN auto_settle_idle_since IS NULL THEN 'off'
+                WHEN auto_settle_idle_since > now() - interval '1 minute' THEN 'restarted'
+                ELSE 'kept' END AS idle,
+              CASE WHEN auto_settle_merge_since IS NULL THEN 'off'
+                WHEN auto_settle_merge_since > now() - interval '1 minute' THEN 'restarted'
+                ELSE 'kept' END AS merge
+            FROM users WHERE user_id = ${userId}
+          `;
+          return row;
+        });
+
+        yield* call("PATCH", "/settings", headers, { sidebarAutoSettleAfterDays: 3 });
+        assert.deepStrictEqual(yield* clocks, { idle: "kept", merge: "kept" });
+        yield* call("PATCH", "/settings", headers, { sidebarAutoSettleAfterDays: null });
+        assert.deepStrictEqual(yield* clocks, { idle: "off", merge: "kept" });
+        yield* call("PATCH", "/settings", headers, { sidebarAutoSettleAfterDays: 5 });
+        yield* call("PATCH", "/settings", headers, { sidebarAutoSettleOnMerge: false });
+        assert.deepStrictEqual(yield* clocks, { idle: "restarted", merge: "off" });
+        yield* call("PATCH", "/settings", headers, { sidebarAutoSettleOnMerge: true });
+        assert.deepStrictEqual(yield* clocks, { idle: "restarted", merge: "restarted" });
+      }),
+    );
+
     it.effect("model favorites, hidden models and order are kept per user", () =>
       Effect.gen(function* () {
         const { headers } = yield* signUp;
