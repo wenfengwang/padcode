@@ -197,6 +197,7 @@ describe("uniquelyNamedDraft", () => {
 
 describe("sendPaddockDraftAfterClear", () => {
   const cleared = {
+    metadata: {},
     id: "ses_old",
     harness: "claude-code",
     cwd: "/home/user/workspace/app",

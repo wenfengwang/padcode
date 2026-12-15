@@ -446,7 +446,7 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
       label: "prepare-pull-request-thread",
       execute: async (exec, input: GitPreparePullRequestThreadInput) => {
         const result = await checkoutPullRequest(exec, input, WORKTREES_ROOT);
-        await linkPullRequest(input.threadId, result.pullRequest.url);
+        if (input.mode === "local") await linkPullRequest(input.threadId, result.pullRequest.url);
         return result;
       },
     }),

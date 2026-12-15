@@ -58,7 +58,7 @@ const agent = (id: string, name: string) =>
   ({ id, metadata: { name }, createdAt: "2026-12-01T00:00:00.000Z" }) as unknown as Agent;
 
 const session = (cwd: string | null, createdAt: string, deleted = false) =>
-  ({ cwd, createdAt, deleted }) as unknown as Session;
+  ({ cwd, metadata: {}, createdAt, deleted }) as unknown as Session;
 
 it("lists each agent's workspace and every folder its threads work in as projects", async () => {
   const registry = AtomRegistry.make();

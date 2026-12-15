@@ -92,7 +92,7 @@ export const sessionMetadataPatch = {
  * is the external id too, so a retry after an unknown outcome finds that session and message.
  */
 export function clearedSessionRequest(
-  session: Pick<Session, "id" | "harness" | "cwd" | "config">,
+  session: Pick<Session, "id" | "harness" | "cwd" | "config" | "metadata">,
   message: SessionMessage & { readonly messageId: string },
   config: LayerConfigInput = {},
 ): CreateSessionRequest & { readonly message: SessionMessage } {
@@ -111,9 +111,45 @@ export function clearedSessionRequest(
       ...(askUserTimeout === null ? {} : { askUserTimeout }),
       ...config,
     },
-    metadata: { clearedFrom: session.id },
+    metadata: {
+      clearedFrom: session.id,
+      ...checkoutMetadata(session, "branch"),
+      ...checkoutMetadata(session, "worktreeOf"),
+    },
     message,
   };
+}
+
+function checkoutMetadata(session: Pick<Session, "metadata">, key: "branch" | "worktreeOf") {
+  const value = session.metadata[key];
+  return typeof value === "string" && value.trim() !== "" ? { [key]: value } : {};
+}
+
+/** A session's project folder: the folder its worktree was made from, else its cwd. */
+export function paddockSessionFolder(session: Pick<Session, "cwd" | "metadata">): string {
+  const worktreeOf = session.metadata.worktreeOf;
+  return agentFolderPath(
+    typeof worktreeOf === "string" && worktreeOf.trim() !== "" ? worktreeOf : session.cwd,
+  );
+}
+
+/**
+ * The worktree only `sessionId` runs in, which deleting it would leave unused: null when the
+ * session is not a worktree session or another listed session (archived ones too) runs there.
+ */
+export function paddockOrphanedWorktree(
+  sessions: ReadonlyArray<Pick<Session, "id" | "cwd" | "metadata" | "deleted">>,
+  sessionId: string,
+): string | null {
+  const session = sessions.find((candidate) => candidate.id === sessionId);
+  if (session === undefined || paddockSessionFolder(session) === agentFolderPath(session.cwd))
+    return null;
+  const worktree = agentFolderPath(session.cwd);
+  return sessions.some(
+    (other) => other.id !== sessionId && !other.deleted && agentFolderPath(other.cwd) === worktree,
+  )
+    ? null
+    : worktree;
 }
 
 /**
@@ -189,13 +225,28 @@ function pullRequestSnapshot(status: PaddockPullRequestStatus): ThreadPullReques
   };
 }
 
+/** The pull request a session links (`prUrl` with its `prLinkedAt`), else null. */
+export function paddockLinkedPullRequestUrl(session: Pick<Session, "metadata">): {
+  readonly url: string;
+  readonly linkedAt: string;
+} | null {
+  const url = session.metadata.prUrl;
+  const linkedAt = session.metadata.prLinkedAt;
+  return typeof url === "string" &&
+    url.trim() !== "" &&
+    typeof linkedAt === "string" &&
+    !Number.isNaN(Date.parse(linkedAt))
+    ? { url: url.trim(), linkedAt }
+    : null;
+}
+
 function paddockPullRequestLink(
   session: Session,
   status: PaddockPullRequestStatus | null | undefined,
 ): ThreadPullRequestLink | null {
-  const url = metadataText(session, "prUrl")?.trim() ?? null;
-  const linkedAt = metadataText(session, "prLinkedAt");
-  if (url === null || linkedAt === null || Number.isNaN(Date.parse(linkedAt))) return null;
+  const linked = paddockLinkedPullRequestUrl(session);
+  if (linked === null) return null;
+  const { url, linkedAt } = linked;
   const link = sourceControlClients.parseChangeRequestUrl(url)?.link;
   if (link === undefined) return null;
   return {
@@ -407,8 +458,8 @@ export function paddockThreadShell(
   const question = session.summary.pendingQuestions[0];
   const settledAt = settledSince(session);
   const failure = turnFailure(session, resolve);
-  const worktreeOf = metadataText(session, "worktreeOf");
-  const projectId = ProjectId.make(agentFolderPath(worktreeOf ?? session.cwd));
+  const folder = paddockSessionFolder(session);
+  const projectId = ProjectId.make(folder);
   const pullRequest = paddockPullRequestLink(session, pullRequestStatus);
   return {
     createdBy: "user",
@@ -421,7 +472,7 @@ export function paddockThreadShell(
     runtimeMode: paddockRuntimeMode(session.config.permissionMode),
     interactionMode: "default",
     branch: metadataText(session, "branch"),
-    worktreePath: worktreeOf === null ? null : agentFolderPath(session.cwd),
+    worktreePath: folder === agentFolderPath(session.cwd) ? null : agentFolderPath(session.cwd),
     linkedPullRequest:
       pullRequest === null
         ? null

@@ -188,7 +188,11 @@ if [ -z "$path" ]; then
 fi
 if [ -n "$new" ]; then
   git branch --no-track -- "$new" "$ref" >/dev/null || exit $?
-  [ -z "$base" ] || git config "branch.$new.t3-merge-base" "$base" || exit $?
+  [ -z "$base" ] || git config "branch.$new.t3-merge-base" "$base" || {
+    code=$?
+    git branch -D -- "$new" >/dev/null 2>&1
+    exit $code
+  }
 fi
 git worktree add --quiet -- "$path" "$target" >/dev/null || {
   code=$?
@@ -691,11 +695,9 @@ export function temporaryWorktreeBranchName(): string {
 
 export interface GitCreateWorktreeInput {
   readonly cwd: string;
-  /** The branch to check out, or the start point of `newRefName`. */
   readonly refName: string;
   readonly newRefName?: string | undefined;
   readonly baseRefName?: string | undefined;
-  /** Starts from `refName` freshly fetched from the primary remote. */
   readonly startFromRemote?: boolean | undefined;
   readonly path?: string | null | undefined;
 }

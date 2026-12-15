@@ -1,5 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
+  AuthOrchestrationOperateScope,
   type EnvironmentId,
   type ProjectId,
   type ScopedThreadRef,
@@ -17,6 +18,7 @@ import { useEffect, useRef } from "react";
 import { m } from "~/i18n/messages";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
 import { paddockThreadCommands } from "../../state/paddockThreadCommands";
+import { readEnvironmentScope } from "../../state/session";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { useLinkedThreadPullRequest } from "../ThreadStatusIndicators";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -72,6 +74,7 @@ export function useThreadLinkedPullRequest(input: {
       relinkKeysRef.current.delete(threadKey);
       return;
     }
+    if (!readEnvironmentScope(serverThreadRef.environmentId, AuthOrchestrationOperateScope)) return;
     const relinkKey = replacementKey;
     if (relinkKeysRef.current.get(threadKey) === relinkKey) return;
     relinkKeysRef.current.set(threadKey, relinkKey);

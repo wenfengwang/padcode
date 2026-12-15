@@ -82,7 +82,7 @@ import {
   draftSessionHarness,
 } from "@t3tools/client-runtime/paddock-session-config";
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
-import { prepareNewTaskCheckout } from "../../state/newTaskCheckout";
+import { discardNewTaskCheckout, prepareNewTaskCheckout } from "../../state/newTaskCheckout";
 import { readPaddockClient } from "../../state/paddockClient";
 import {
   paddockAttachmentProblem,
@@ -727,7 +727,7 @@ export function NewTaskDraftScreen(props: {
           ...(AsyncResult.isSuccess(agents)
             ? draftSessionHarness(agents.value, message.environmentId)
             : {}),
-          ...checkout.value,
+          ...checkout.value.session,
           config: draftSessionConfig({
             modelSelection: message.modelSelection ?? null,
             runtimeMode: message.runtimeMode ?? null,
@@ -739,6 +739,9 @@ export function NewTaskDraftScreen(props: {
           },
         }),
     );
+    if (AsyncResult.isFailure(created)) {
+      await discardNewTaskCheckout(message.environmentId, checkout.value);
+    }
     flow.setSubmitting(false);
     if (AsyncResult.isFailure(created)) {
       const error = squashAtomCommandFailure(created);

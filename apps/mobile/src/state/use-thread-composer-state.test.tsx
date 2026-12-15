@@ -30,6 +30,7 @@ vi.mock("@paddockai/react", () => {
     agentId: "agt_1",
     harness: "claude-code",
     cwd: "/home/user/workspace/app",
+    metadata: {},
     config: {
       model: "claude-sonnet-5-5",
       smallModel: null,

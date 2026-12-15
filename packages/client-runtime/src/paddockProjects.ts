@@ -20,6 +20,7 @@ import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { AGENT_WORKSPACE_PATH, agentFolderPath } from "./agentFiles.ts";
 import { type GitExec, type GitRepositoryRemote, readGitRepositoryRemote } from "./paddockGit.ts";
+import { paddockSessionFolder } from "./paddockSessions.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
 import type { DeleteProjectInput, UpdateProjectInput } from "./operations/commands.ts";
 import type { EnvironmentProject } from "./state/models.ts";
@@ -172,13 +173,13 @@ interface AgentFolder {
 
 export function agentFolders(
   agent: Pick<AgentProjectOwner, "createdAt" | "folders">,
-  sessions: ReadonlyArray<Pick<Session, "cwd" | "createdAt" | "deleted">> | null,
+  sessions: ReadonlyArray<Pick<Session, "cwd" | "metadata" | "createdAt" | "deleted">> | null,
 ): ReadonlyArray<AgentFolder> {
   const folders = new Map<string, string>([[AGENT_WORKSPACE_PATH, agent.createdAt]]);
   for (const folder of agent.folders) folders.set(agentFolderPath(folder), agent.createdAt);
   for (const session of sessions ?? []) {
     if (session.deleted) continue;
-    const path = agentFolderPath(session.cwd);
+    const path = paddockSessionFolder(session);
     const known = folders.get(path);
     if (known === undefined || (path !== AGENT_WORKSPACE_PATH && session.createdAt < known)) {
       folders.set(path, session.createdAt);
