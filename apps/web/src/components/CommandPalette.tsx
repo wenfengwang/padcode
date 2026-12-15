@@ -1475,9 +1475,9 @@ function OpenCommandPaletteDialog(props: {
               {
                 kind: "action",
                 value: "action:add-project:connect-environment",
-                searchTerms: ["connect", "environment", "connection", "settings"],
-                title: gt`Connect an environment`,
-                description: gt`No connected environment can add a workspace`,
+                searchTerms: ["agent", "connect", "environment", "connection", "settings"],
+                title: gt`Add agent`,
+                description: gt`Add an agent to start threads in its own sandbox.`,
                 icon: <SettingsIcon className={ITEM_ICON_CLASS} />,
                 keepOpen: true,
                 run: async () => {
