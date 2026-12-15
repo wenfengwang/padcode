@@ -23,7 +23,6 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2Subagent,
   ProviderInstanceId,
-  ThreadId,
 } from "@t3tools/contracts";
 import { resolveSubagentPillSegment } from "./state/threadSubagents.ts";
 import { sideThreadComposer, sideThreadKindOf } from "./sideThread.ts";
