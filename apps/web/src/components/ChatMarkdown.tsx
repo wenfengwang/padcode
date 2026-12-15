@@ -156,8 +156,8 @@ import {
 } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { resolvePullRequestPreviewTarget } from "@t3tools/client-runtime/change-request-links";
 import {
-  resolveIssueLinkTarget,
-  standaloneIssueTrackerIn,
+  readsIssueTrackerBindings,
+  resolveServedIssueLink,
 } from "@t3tools/client-runtime/issue-links";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
@@ -667,12 +667,9 @@ function useChatMarkdownState(
   const projects = useProjects();
   const issueProjects = projects.filter((project) => project.environmentId === environmentId);
   // Only text naming a standalone tracker asks for its bindings, whose read probes the tracker.
-  const standaloneTracker = standaloneIssueTrackerIn(text);
   const issueTrackers =
     useEnvironmentQuery(
-      environmentId !== null &&
-        standaloneTracker !== null &&
-        servesIssues(environmentId, standaloneTracker)
+      environmentId !== null && readsIssueTrackerBindings(text, environmentId, servesIssues)
         ? issueTrackerEnvironment.connections({ environmentId, input: {} })
         : null,
     ).data ?? undefined;
@@ -1253,19 +1250,15 @@ const CHAT_MARKDOWN_COMPONENTS = {
             url: pullRequestCandidateUrl,
           })
         : null;
-      const resolvedIssue =
-        environmentId !== null && href && servesIssues(environmentId)
-          ? resolveIssueLinkTarget({
+      const issueTarget =
+        environmentId !== null && href
+          ? resolveServedIssueLink({
               url: href,
+              environmentId,
               projects: issueProjects,
               trackers: issueTrackers,
+              servesIssues,
             })
-          : null;
-      const issueTarget =
-        resolvedIssue !== null &&
-        environmentId !== null &&
-        servesIssues(environmentId, resolvedIssue.ref.tracker)
-          ? resolvedIssue
           : null;
       const issuePreviewTarget =
         issueTarget === null || environmentId === null

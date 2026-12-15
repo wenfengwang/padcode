@@ -168,29 +168,48 @@ export async function rereadIssuePage(
 
 /**
  * Starts one reread per newer first page an environment shows. Only the reread of the first page
- * it shows last is committed, so an older one that answers later cannot overwrite it.
+ * it shows last runs to the end and is committed: a newer one, or the list going away
+ * (`dispose`), aborts it, so an older one cannot overwrite it or wait on behind it.
  */
 export function createIssuePageRereader() {
-  const latest = new Map<EnvironmentId, IssueListResult>();
-  return (
-    held: ReadonlyMap<EnvironmentId, HeldIssuePage>,
-    load: (
-      environmentId: EnvironmentId,
-      cursors: IssueListCursors,
-    ) => Promise<IssueListResult | { readonly failure: string }>,
-    commit: (environmentId: EnvironmentId, page: HeldIssuePage) => void,
-  ) => {
-    for (const [environmentId, page] of held) {
-      const rereading = page.rereading;
-      if (rereading === null) latest.delete(environmentId);
-      if (rereading === null || latest.get(environmentId) === rereading) continue;
-      latest.set(environmentId, rereading);
-      void rereadIssuePage({ ...page, rereading }, (cursors) => load(environmentId, cursors)).then(
-        (next) => {
-          if (latest.get(environmentId) === rereading) commit(environmentId, next);
-        },
-      );
-    }
+  const latest = new Map<
+    EnvironmentId,
+    { readonly rereading: IssueListResult; readonly controller: AbortController }
+  >();
+  const stop = (environmentId: EnvironmentId) => {
+    latest.get(environmentId)?.controller.abort();
+    latest.delete(environmentId);
+  };
+  return {
+    reread(
+      held: ReadonlyMap<EnvironmentId, HeldIssuePage>,
+      load: (
+        environmentId: EnvironmentId,
+        cursors: IssueListCursors,
+        signal: AbortSignal,
+      ) => Promise<IssueListResult | { readonly failure: string }>,
+      commit: (environmentId: EnvironmentId, page: HeldIssuePage) => void,
+    ) {
+      for (const environmentId of latest.keys()) {
+        if (!held.has(environmentId)) stop(environmentId);
+      }
+      for (const [environmentId, page] of held) {
+        const rereading = page.rereading;
+        if (latest.get(environmentId)?.rereading === rereading) continue;
+        stop(environmentId);
+        if (rereading === null) continue;
+        const controller = new AbortController();
+        latest.set(environmentId, { rereading, controller });
+        void rereadIssuePage({ ...page, rereading }, (cursors) =>
+          load(environmentId, cursors, controller.signal),
+        ).then((next) => {
+          if (!controller.signal.aborted) commit(environmentId, next);
+        });
+      }
+    },
+    dispose() {
+      for (const environmentId of latest.keys()) stop(environmentId);
+    },
   };
 }
 

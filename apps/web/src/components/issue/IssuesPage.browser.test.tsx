@@ -28,6 +28,15 @@ const state = vi.hoisted(() => ({
     vi.fn<
       (request: { input: IssueListInput }) => Promise<AsyncResult.AsyncResult<IssueListResult>>
     >(),
+  rereadPage:
+    vi.fn<
+      (
+        request: { input: IssueListInput },
+        call: { signal: AbortSignal },
+      ) => Promise<AsyncResult.AsyncResult<IssueListResult>>
+    >(),
+  environments: [] as Array<{ environmentId: string; label: string }>,
+  targets: [] as ReadonlyArray<{ readonly environmentId: string }>,
   registry: null as unknown as AtomRegistry.AtomRegistry,
   detailReads: [] as Array<string>,
 }));
@@ -48,9 +57,7 @@ vi.mock(import("~/state/server"), async (original) => {
 });
 vi.mock(import("~/state/environments"), async (original) => ({
   ...(await original()),
-  useEnvironments: (() => ({
-    environments: [{ environmentId: "env-1", label: "Local" }],
-  })) as never,
+  useEnvironments: (() => ({ environments: state.environments })) as never,
   useConnectionEnvironments: (() => ({
     environments: [
       {
@@ -76,18 +83,22 @@ vi.mock(import("~/state/issues"), async (original) => {
         return actual.issueEnvironment.detail(target);
       }) as never,
     },
-    useServesIssues: () => (id: EnvironmentId) => id === environmentId,
+    useServesIssues: () => (id: EnvironmentId) =>
+      state.environments.some((environment) => environment.environmentId === id),
     useIssuesAvailable: () => true,
-    useIssueList: () => ({
-      answers: useAtomValue(answers),
-      fresh: new Map(),
-      readAnswers: () => state.registry.get(answers),
-      isPending: false,
-      error: null,
-      refresh: () => {},
-      reload: () => {},
-      retry: () => {},
-    }),
+    useIssueList: (targets: ReadonlyArray<{ readonly environmentId: string }>) => {
+      state.targets = targets;
+      return {
+        answers: useAtomValue(answers),
+        fresh: new Map(),
+        readAnswers: () => state.registry.get(answers),
+        isPending: false,
+        error: null,
+        refresh: () => {},
+        reload: () => {},
+        retry: () => {},
+      };
+    },
     useIssueFilterCandidates: () => ({
       labels: [
         { name: "bug", color: "d73a4a", description: null },
@@ -108,10 +119,11 @@ vi.mock(import("~/state/use-atom-command"), async (original) => {
   const { issueEnvironment } = await import("~/state/issues");
   return {
     useAtomCommand: (command, options) =>
-      Object.is(command, issueEnvironment.listPage) ||
-      Object.is(command, issueEnvironment.rereadPage)
+      Object.is(command, issueEnvironment.listPage)
         ? (state.loadPage as never)
-        : useAtomCommand(command, options),
+        : Object.is(command, issueEnvironment.rereadPage)
+          ? (state.rereadPage as never)
+          : useAtomCommand(command, options),
   };
 });
 
@@ -126,6 +138,9 @@ import { IssuesPage } from "./IssuesPage";
 function setup() {
   state.navigate.mockReset();
   state.loadPage.mockReset();
+  state.rereadPage.mockReset();
+  state.environments = [{ environmentId: "env-1", label: "Local" }];
+  state.targets = [];
   state.detailReads = [];
   const registry = AtomRegistry.make();
   state.registry = registry;
@@ -236,6 +251,8 @@ it("ignores a continuation that settles before React renders the published refre
   state.loadPage
     .mockResolvedValueOnce(AsyncResult.success(issuePage("2", "Old second page", "old-3")))
     .mockReturnValueOnce(late.promise)
+    .mockResolvedValue(AsyncResult.success(issuePage("6", "Unexpected third page", "new-4")));
+  state.rereadPage
     .mockResolvedValueOnce(AsyncResult.success(issuePage("5", "Refreshed second page", "new-3")))
     .mockResolvedValue(AsyncResult.success(issuePage("6", "Unexpected third page", "new-4")));
   // Hold the first-page notification until the pending command has completed. The
@@ -281,8 +298,34 @@ it("ignores a continuation that settles before React renders the published refre
   expect(state.loadPage.mock.calls.map(([request]) => request.input.cursors?.[cursorKey])).toEqual([
     "old-2",
     "old-3",
-    "new-2",
   ]);
+  expect(
+    state.rereadPage.mock.calls.map(([request]) => request.input.cursors?.[cursorKey]),
+  ).toEqual(["new-2"]);
+});
+
+it("reads each environment once, an agent included", async () => {
+  using setupState = setup();
+  const { registry } = setupState;
+  state.environments = [{ environmentId: "agt_1", label: "Agent" }];
+  await using screen = await render(
+    <RegistryContext value={registry}>
+      <IssuesPage />
+    </RegistryContext>,
+  );
+  await expect.poll(() => state.targets.map((target) => target.environmentId)).toEqual(["agt_1"]);
+  state.environments = [
+    { environmentId: "env-1", label: "Local" },
+    { environmentId: "agt_1", label: "Agent" },
+  ];
+  await screen.rerender(
+    <RegistryContext value={registry}>
+      <IssuesPage />
+    </RegistryContext>,
+  );
+  await expect
+    .poll(() => state.targets.map((target) => target.environmentId))
+    .toEqual(["env-1", "agt_1"]);
 });
 
 describe("IssuesPage selection", () => {

@@ -288,7 +288,7 @@ export function IssuesPage() {
   const readPage = async (
     environmentId: EnvironmentId,
     cursors: IssueListCursors,
-    load = loadPage,
+    load: typeof loadPage = loadPage,
   ) => {
     const input = targets.find((target) => target.environmentId === environmentId)?.input;
     if (!input) return { failure: m(msg("The next page failed.")) };
@@ -299,15 +299,18 @@ export function IssuesPage() {
       failure: failure instanceof Error ? failure.message : m(msg("The next page failed.")),
     };
   };
-  const [rereadPages] = useState(createIssuePageRereader);
+  const [rereader] = useState(createIssuePageRereader);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A refreshed first page reads the pages "Load more" had reached again from the server, so they show what changed.
   useEffect(() => {
-    rereadPages(
+    rereader.reread(
       held,
-      (environmentId, cursors) => readPage(environmentId, cursors, rereadPage),
+      (environmentId, cursors, signal) =>
+        readPage(environmentId, cursors, (value) => rereadPage(value, { signal })),
       (environmentId, next) => setPages((current) => new Map(current).set(environmentId, next)),
     );
   });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a reread still waiting for a sleeping sandbox is stopped with the list it reads for
+  useEffect(() => () => rereader.dispose(), [rereader]);
   const [loadingMore, setLoadingMore] = useState<string | null>(null);
   // One tracker group's button carries on that tracker's scopes only.
   const loadMore = async (environmentId: EnvironmentId, host: string) => {

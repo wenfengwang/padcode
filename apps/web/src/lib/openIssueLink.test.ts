@@ -1,4 +1,10 @@
-import { EnvironmentId, ProjectId, SourceControlProviderKind, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  IssueTrackerKind,
+  ProjectId,
+  SourceControlProviderKind,
+  ThreadId,
+} from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({ openIssue: vi.fn() }));
@@ -29,7 +35,8 @@ vi.mock("../state/entities", () => ({
   ],
 }));
 vi.mock("../state/issues", () => ({
-  useServesIssues: () => (id: EnvironmentId) => id === environmentId,
+  useServesIssues: () => (id: EnvironmentId, tracker?: string) =>
+    id === environmentId && (tracker === undefined || tracker === "github"),
 }));
 
 const { useOpenIssueLink } = await import("./openIssueLink");
@@ -61,6 +68,39 @@ describe("useOpenIssueLink", () => {
       threadRef,
       expect.objectContaining({ tracker: "github", scope: "owner/repo", key: "1" }),
     );
+  });
+
+  it("leaves a Linear issue to the browser in an agent, which serves GitHub only", () => {
+    setup();
+    const event = click();
+    const linear = IssueTrackerKind.make("linear");
+    const trackers = {
+      trackers: [
+        {
+          tracker: linear,
+          displayName: "Linear",
+          host: "linear.app",
+          scopeNoun: "team",
+          credential: { label: "Personal API key", helpUrl: null },
+          connected: true,
+          account: "julius",
+          detail: null,
+          workspace: "acme",
+          scopes: [],
+        },
+      ],
+      bindings: { [ProjectId.make("project")]: { tracker: linear, scope: "API" } },
+    };
+    expect(
+      useOpenIssueLink(threadRef)(
+        event,
+        "https://linear.app/acme/issue/API-4",
+        undefined,
+        trackers as never,
+      ),
+    ).toBe(false);
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(state.openIssue).not.toHaveBeenCalled();
   });
 
   it.each(["altKey", "shiftKey"] as const)("leaves %s clicks to the ordinary link", (modifier) => {
