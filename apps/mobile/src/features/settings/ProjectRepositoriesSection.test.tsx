@@ -9,8 +9,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 const mocks = vi.hoisted(() => ({
   isAgent: true,
   canReadFiles: true,
+  accessError: null as string | null,
   asleep: false,
-  agentRead: "found" as "found" | "waiting" | "failed",
+  agentRead: "found" as "found" | "waiting" | "failed" | "stale",
   agentReads: [] as unknown[],
   t3Reads: [] as unknown[],
 }));
@@ -68,6 +69,7 @@ vi.mock("../../state/sandboxActivity", () => ({ useSandboxAsleep: () => mocks.as
 vi.mock("../../state/agentFiles", async () => {
   const { AsyncResult, Atom } = await import("effect/reactivity");
   const Cause = await import("effect/Cause");
+  const Option = await import("effect/Option");
   const folders: WorkspaceListFoldersResult = {
     folders: [
       { name: "api", path: "/home/user/workspace/api", state: "git", discovered: true },
@@ -75,15 +77,24 @@ vi.mock("../../state/agentFiles", async () => {
     ],
   };
   return {
-    useAgentAccess: () => ({ canReadFiles: mocks.canReadFiles, isPending: false }),
+    useAgentAccess: () => ({
+      canReadFiles: mocks.canReadFiles,
+      isPending: false,
+      error: mocks.accessError,
+    }),
     listAgentRepositories: (target: unknown) => {
       mocks.agentReads.push(target);
+      const failed = Cause.fail(new Error("find exited with 2"));
       return Atom.make(
         mocks.agentRead === "found"
           ? AsyncResult.success(folders)
           : mocks.agentRead === "waiting"
             ? AsyncResult.initial(true)
-            : AsyncResult.failure(Cause.fail(new Error("find exited with 2"))),
+            : mocks.agentRead === "stale"
+              ? AsyncResult.failure(failed, {
+                  previousSuccess: Option.some(AsyncResult.success(folders)),
+                })
+              : AsyncResult.failure(failed),
       );
     },
   };
@@ -130,6 +141,7 @@ beforeEach(() => {
   root = createRoot(container);
   mocks.isAgent = true;
   mocks.canReadFiles = true;
+  mocks.accessError = null;
   mocks.asleep = false;
   mocks.agentRead = "found";
   mocks.agentReads.length = 0;
@@ -174,6 +186,15 @@ it("says when the agent's files cannot be read", async () => {
   expect(mocks.t3Reads).toEqual([]);
 });
 
+it("says why the agent's access could not be read, not that its files are off limits", async () => {
+  mocks.canReadFiles = false;
+  mocks.accessError = "This agent is not available.";
+  await renderSection();
+
+  expect(footer()).toBe("This agent is not available.");
+  expect(mocks.agentReads).toEqual([]);
+});
+
 it("says the sandbox is offline while it sleeps, not that the workspace has no repositories", async () => {
   mocks.agentRead = "waiting";
   mocks.asleep = true;
@@ -187,6 +208,14 @@ it("shows why the repositories could not be read", async () => {
   mocks.agentRead = "failed";
   await renderSection();
 
+  expect(footer()).toBe("find exited with 2");
+});
+
+it("keeps the repositories it read and says why reading them again failed", async () => {
+  mocks.agentRead = "stale";
+  await renderSection();
+
+  expect(rows()).toEqual(["api", "web"]);
   expect(footer()).toBe("find exited with 2");
 });
 

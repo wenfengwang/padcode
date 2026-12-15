@@ -191,6 +191,30 @@ describe("AddProjectToMachineDialog", () => {
     );
   });
 
+  it("reports a clone that ends after its dialog was closed", async () => {
+    project.setup(PROJECT);
+    const reply = Promise.withResolvers<ProjectId>();
+    clone.mockImplementationOnce(() => reply.promise);
+    await using screen = await render(
+      <ToastProvider>
+        <AddProjectToMachineDialogHost />
+      </ToastProvider>,
+    );
+
+    await act(() => openAddProjectToMachine({ projectRef, targetEnvironmentId: null }));
+    await screen.getByRole("textbox", { name: /^Folder on/ }).fill("/checkout");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+    await act(async () => {
+      reply.reject(new Error("Remote unavailable."));
+      await reply.promise.catch(() => undefined);
+    });
+    await expect.element(page.getByText("Could not add Repo to Remote machine")).toBeVisible();
+    await expect.element(page.getByText("Remote unavailable.")).toBeVisible();
+  });
+
   it("drops a clone error once the folder is edited", async () => {
     project.setup(PROJECT);
     clone.mockRejectedValueOnce(new Error("Destination already exists."));

@@ -5789,7 +5789,9 @@
   "71ef516a6e88d519": "Der DPoP-Nachweisschlüssel konnte nicht geladen werden.",
   "3f9563182b529c14": "Der DPoP-Nachweis konnte nicht signiert werden.",
   "4dab407e4b5bb516": "Wähle einen Ordner auf dem anderen Rechner.",
+  "96979e44c3c0c941": [["project"], " zu ", ["machine"], " hinzugefügt"],
   "36ece9a6a959f73c": "Das Klonen konnte nicht gestartet werden.",
+  "42c719c29b37d32e": [["project"], " konnte nicht zu ", ["machine"], " hinzugefügt werden"],
   "26ae99e654c28a70": "Dieser Rechner",
   "33571d2ca388952b": "keine Dateien",
   "d5764e8fa31ebfde": [
@@ -7947,6 +7949,12 @@
   "7c785ec68fc205f5": "Wird gespeichert…",
   "374caa799474ba78": "Änderungen speichern",
   "e075244ca816ebf6": "Aktion speichern",
+  "8775bd380b7c0af6": [["appName"], " Zugriff auf ", ["owner"], " geben"],
+  "2705d52ee06ccf36": [
+    "Dort ist es nicht installiert, daher verwenden GitHub-Anfragen für ",
+    ["repository"],
+    " dein eigenes Login und dessen niedrigeres Rate-Limit."
+  ],
   "6a8b89b94e69fc3b": "Kopieren",
   "c5fc2d75a8e09dbd": "Pfad",
   "e33e526a47f7ef55": "Branch",

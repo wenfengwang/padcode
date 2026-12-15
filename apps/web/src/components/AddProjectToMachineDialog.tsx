@@ -56,6 +56,7 @@ import { Label } from "./ui/label";
 import { MiddleTruncate } from "./ui/middle-truncate";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "./ui/select";
 import { Toggle, ToggleGroup } from "./ui/toggle-group";
+import { toastManager } from "./ui/toast";
 
 interface AddProjectToMachineRequest {
   readonly projectRef: ScopedProjectRef;
@@ -237,10 +238,25 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
         close();
         if (request.onReady) request.onReady(targetRef);
         else openClonedProject(targetRef);
+      } else {
+        toastManager.add({
+          type: "success",
+          title: gt`Added ${{ project: project.title }} to ${{ machine: target.label }}`,
+          description: destinationPath.trim(),
+        });
       }
     } catch (cause) {
-      setError(thrownErrorMessage(cause, m) ?? gt`Could not start the clone.`);
-      setSubmitting(false);
+      const message = thrownErrorMessage(cause, m) ?? gt`Could not start the clone.`;
+      if (useRequest.getState().request === request) {
+        setError(message);
+        setSubmitting(false);
+      } else {
+        toastManager.add({
+          type: "error",
+          title: gt`Could not add ${{ project: project.title }} to ${{ machine: target.label }}`,
+          description: message,
+        });
+      }
     }
   };
 

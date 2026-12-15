@@ -78,11 +78,14 @@
       // fixtures run under node.
       // PaddockChildThreadSheet is 0.2 UI no longer opened (subagents open as side threads,
       // padcode#317), kept for owner-supervised removal.
+      // sourceControlAppAccessToast suggests installing the forge app after a T3 clone; agent clones
+      // and publishes no longer call it (padcode#337), kept for owner-supervised removal.
       "entry": [
         "src/epubPreviewMain.tsx!",
         "scripts/warm-dep-cache.ts",
         "test/fixtures/**/*.mjs",
         "src/components/chat/PaddockChildThreadSheet.tsx",
+        "src/components/sourceControlAppAccessToast.ts",
       ],
       // UI component modules are copied and adapted as cohesive sets. Keep their
       // named subcomponents even before they have callers; the file audit still
@@ -103,12 +106,15 @@
       // recover-failed-thread-draft.ts is restored design kept before its caller (padcode#143 audit C19).
       // AgentSettingsSection is 0.2 UI no longer mounted (Servers lists agents once, in T3's list,
       // padcode#338), kept for owner-supervised removal.
+      // suggestAppAccess is the forge-app install dialog after a T3 clone or publish, no longer
+      // called for agents (padcode#337), kept for owner-supervised removal.
       "entry": [
         "index.ts!",
         "fingerprint.config.js",
         "plugins/*.cjs",
         "src/state/recover-failed-thread-draft.ts",
         "src/features/settings/AgentSettingsSection.tsx",
+        "src/features/projects/suggestAppAccess.ts",
       ],
       // Fonts are configured as asset paths; Expo autolinks the native packages.
       "ignoreDependencies": [

@@ -7220,6 +7220,14 @@
   "314c0ce228e82d6e": "Destino del clon",
   "acdd5275840e781a": ["Se clona en ", ["agent"]],
   "a71a96ab1c945cbd": "Clonar espacio de trabajo",
+  "7fbd7ddab3647afc": ["Dar acceso a ", ["app"], " a ", ["owner"]],
+  "2705d52ee06ccf36": [
+    "No está instalada allí, así que las solicitudes a GitHub para ",
+    ["repository"],
+    " usan tu propio inicio de sesión y su límite de frecuencia más bajo."
+  ],
+  "9145a516edab8a43": "Ahora no",
+  "096cc0de15e75327": "Instalar",
   "45befddbe5a8053c": "No se pudo abrir el enlace",
   "82527dc19c9b951d": "No se pudieron cargar los borradores, así que no se añadió el prompt.",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],

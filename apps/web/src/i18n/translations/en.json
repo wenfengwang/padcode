@@ -5621,7 +5621,9 @@
   "71ef516a6e88d519": "Could not load DPoP proof key.",
   "3f9563182b529c14": "Could not sign DPoP proof.",
   "4dab407e4b5bb516": "Choose a folder on the other machine.",
+  "96979e44c3c0c941": ["Added ", ["project"], " to ", ["machine"]],
   "36ece9a6a959f73c": "Could not start the clone.",
+  "42c719c29b37d32e": ["Could not add ", ["project"], " to ", ["machine"]],
   "26ae99e654c28a70": "This machine",
   "33571d2ca388952b": "no files",
   "d5764e8fa31ebfde": [
@@ -7776,6 +7778,12 @@
   "7c785ec68fc205f5": "Saving…",
   "374caa799474ba78": "Save changes",
   "e075244ca816ebf6": "Save action",
+  "8775bd380b7c0af6": ["Give ", ["appName"], " access to ", ["owner"]],
+  "2705d52ee06ccf36": [
+    "It isn't installed there, so GitHub requests for ",
+    ["repository"],
+    " use your own login and its lower rate limit."
+  ],
   "6a8b89b94e69fc3b": "Copy",
   "c5fc2d75a8e09dbd": "Path",
   "e33e526a47f7ef55": "Branch",

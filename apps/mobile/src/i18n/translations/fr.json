@@ -7271,6 +7271,14 @@
   "314c0ce228e82d6e": "Destination du clone",
   "acdd5275840e781a": ["Clonage dans ", ["agent"]],
   "a71a96ab1c945cbd": "Cloner l’espace de travail",
+  "7fbd7ddab3647afc": ["Donner à ", ["app"], " l’accès à ", ["owner"]],
+  "2705d52ee06ccf36": [
+    "L’app n’y est pas installée, les requêtes GitHub pour ",
+    ["repository"],
+    " utilisent donc votre propre connexion et sa limite de débit plus basse."
+  ],
+  "9145a516edab8a43": "Pas maintenant",
+  "096cc0de15e75327": "Installer",
   "45befddbe5a8053c": "Impossible d’ouvrir le lien",
   "82527dc19c9b951d": "Les brouillons n’ont pas pu être chargés, le prompt n’a donc pas été ajouté.",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],

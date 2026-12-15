@@ -124,14 +124,13 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
   const gt = useGT();
   const m = useMessages();
   const asleep = useSandboxAsleep(isAgent ? environmentId : null);
-  // An agent workspace has no tracked list to fall back on, so until its repositories are read it says why.
   const agentStatus =
     !isAgent || listQuery.data !== null
       ? null
       : !canReadFiles
         ? agentFiles.isPending
           ? gt`Loading repositories...`
-          : gt`You cannot read files on this agent.`
+          : (agentFiles.error ?? gt`You cannot read files on this agent.`)
         : (listQuery.error ?? (asleep ? SANDBOX_OFFLINE_LABEL : gt`Loading repositories...`));
   const addFolderButton = (
     <Button

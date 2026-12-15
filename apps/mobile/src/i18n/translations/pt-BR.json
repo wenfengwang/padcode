@@ -7207,6 +7207,14 @@
   "314c0ce228e82d6e": "Destino do clone",
   "acdd5275840e781a": ["Clona em ", ["agent"]],
   "a71a96ab1c945cbd": "Clonar espaço de trabalho",
+  "7fbd7ddab3647afc": ["Dar ao ", ["app"], " acesso a ", ["owner"]],
+  "2705d52ee06ccf36": [
+    "Ele não está instalado lá, então as solicitações ao GitHub para ",
+    ["repository"],
+    " usam seu próprio login e o limite de taxa menor dele."
+  ],
+  "9145a516edab8a43": "Agora não",
+  "096cc0de15e75327": "Instalar",
   "45befddbe5a8053c": "Não foi possível abrir o link",
   "82527dc19c9b951d": "Não foi possível carregar os rascunhos, então o prompt não foi adicionado.",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],

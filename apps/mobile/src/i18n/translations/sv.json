@@ -7167,6 +7167,14 @@
   "314c0ce228e82d6e": "Mål för kloning",
   "acdd5275840e781a": ["Klonas till ", ["agent"]],
   "a71a96ab1c945cbd": "Klona arbetsyta",
+  "7fbd7ddab3647afc": ["Ge ", ["app"], " åtkomst till ", ["owner"]],
+  "2705d52ee06ccf36": [
+    "Den är inte installerad där, så GitHub-begäranden för ",
+    ["repository"],
+    " använder din egen inloggning och dess lägre hastighetsgräns."
+  ],
+  "9145a516edab8a43": "Inte nu",
+  "096cc0de15e75327": "Installera",
   "45befddbe5a8053c": "Kunde inte öppna länken",
   "82527dc19c9b951d": "Utkasten kunde inte läsas in, så prompten lades inte till.",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
