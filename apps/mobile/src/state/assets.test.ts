@@ -51,7 +51,6 @@ vi.mock("./presentation", () => ({
 vi.mock("./query", () => ({
   useEnvironmentQuery: () => ({ data: state.session, error: null }),
 }));
-vi.mock("./projectClones", () => ({ environmentProjectCloneListAtom: () => null }));
 vi.mock("../connection/runtime", () => ({ connectionAtomRuntime: {} }));
 vi.mock("../connection/catalog", () => ({
   environmentCatalog: { sessionGenerationAtom: () => null },
@@ -83,6 +82,8 @@ vi.mock("./paddockResourceUrls", () => ({
     refreshUrl: state.paddockRefresh,
   },
 }));
+vi.mock("./vcs", () => ({ agentGitExec: () => async () => ({ exitCode: 0, stdout: "" }) }));
+vi.mock("./sandboxActivity", () => ({ sandboxActivity: {} }));
 vi.mock("gt-react-native", async (importOriginal) => {
   const gt = await importOriginal<typeof import("gt-react-native")>();
   return { ...gt, useMessages: () => gt.mFallback };

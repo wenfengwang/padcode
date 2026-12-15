@@ -1,6 +1,15 @@
 import { RegistryContext } from "@effect/atom-react";
+import type { PaddockClient } from "@paddockai/client";
+import {
+  createProjectFaviconCache,
+  createProjectFaviconImageLoader,
+} from "@t3tools/client-runtime/project-favicon-cache";
+import { createPaddockProjectFavicons } from "@t3tools/client-runtime/state/paddock-project-favicons";
+import { createPaddockResourceUrls } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { createPaddockSandboxActivity } from "@t3tools/client-runtime/state/paddock-sandbox";
 import { EnvironmentId } from "@t3tools/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
+import { mFallback } from "gt-react";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render";
@@ -193,5 +202,114 @@ it("keeps a remote icon's loading image hidden inside chat markdown", async () =
     expect(getComputedStyle(loading!).display).toBe("none");
   } finally {
     registry.dispose();
+  }
+});
+
+it("shows the icon found in an agent's sandbox, and the monogram while the sandbox sleeps", async () => {
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>';
+  const sandboxState = { value: "awake" };
+  const looked: Array<string | undefined> = [];
+  const read: string[] = [];
+  const client = {
+    agent: () => ({
+      get: async () => ({ sandbox: { state: sandboxState.value } }),
+      files: {
+        read: async (path: string) => {
+          read.push(path);
+          const data = new TextEncoder().encode(svg);
+          return { data, size: data.length, range: null };
+        },
+      },
+    }),
+  } as unknown as PaddockClient;
+  const icons = (registry: AtomRegistry.AtomRegistry) => {
+    const sandbox = createPaddockSandboxActivity(() => client);
+    return createPaddockProjectFavicons({
+      exec: () => async (request) => {
+        looked.push(request.cwd ?? undefined);
+        return { exitCode: 0, stdout: "42 96 public/favicon.svg\n", stderr: "" } as never;
+      },
+      sandbox,
+      resourceUrls: createPaddockResourceUrls({
+        paddock: () => client,
+        sandbox,
+        registry,
+        sessionCwd: () => null,
+        store: {
+          save: async (file, chunks) => {
+            const parts: Uint8Array<ArrayBuffer>[] = [];
+            for await (const chunk of chunks) parts.push(chunk as Uint8Array<ArrayBuffer>);
+            return URL.createObjectURL(new Blob(parts, { type: file.mimeType }));
+          },
+          release: (url) => URL.revokeObjectURL(url),
+        },
+        maxBytes: 1024,
+        m: mFallback,
+      }),
+      imageCache: createProjectFaviconCache({
+        storage: { list: async () => [], put: async () => {}, remove: async () => {} },
+        load: createProjectFaviconImageLoader({
+          downscale: () => Promise.reject(new Error("small icons need no downscale")),
+        }),
+      }),
+      registry,
+    });
+  };
+  const project = (environmentId: string): ProjectFaviconProject => ({
+    environmentId: EnvironmentId.make(environmentId),
+    workspaceRoot: "/home/user/workspace/site",
+    title: "Sample Site",
+    faviconPath: null,
+    projectIcon: null,
+  });
+
+  const target = (environmentId: string) => ({
+    environmentId: EnvironmentId.make(environmentId),
+    cwd: "/home/user/workspace/site",
+  });
+
+  const registry = AtomRegistry.make();
+  const favicons = icons(registry);
+  state.favicon = undefined;
+  state.faviconByCwd = new Map([
+    ["/home/user/workspace/site", favicons.urlAtom(target("agt_site"))],
+  ]);
+  try {
+    await using screen = await render(
+      <RegistryContext value={registry}>
+        <ProjectFavicon project={project("agt_site")} />
+      </RegistryContext>,
+    );
+    await expect
+      .poll(() => screen.container.querySelector("img:not(.hidden)")?.getAttribute("src"))
+      .toBe(`data:image/svg+xml;base64,${btoa(svg)}`);
+    expect(looked).toEqual(["/home/user/workspace/site"]);
+    expect(read).toEqual(["/home/user/workspace/site/public/favicon.svg"]);
+  } finally {
+    registry.dispose();
+  }
+
+  sandboxState.value = "sleeping";
+  looked.length = 0;
+  read.length = 0;
+  const asleep = AtomRegistry.make();
+  const sleeping = icons(asleep);
+  state.faviconByCwd = new Map([
+    ["/home/user/workspace/site", sleeping.urlAtom(target("agt_asleep"))],
+  ]);
+  try {
+    await using screen = await render(
+      <RegistryContext value={asleep}>
+        <ProjectFavicon project={project("agt_asleep")} />
+      </RegistryContext>,
+    );
+    await expect.poll(() => screen.container.textContent).toBe("SS");
+    expect(screen.container.querySelector("img")).toBeNull();
+    expect(looked).toEqual([]);
+    expect(read).toEqual([]);
+  } finally {
+    state.faviconByCwd = new Map();
+    asleep.dispose();
   }
 });

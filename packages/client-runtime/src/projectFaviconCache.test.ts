@@ -14,6 +14,7 @@ import {
 
 const target = { environmentId: EnvironmentId.make("remote"), cwd: "/workspace" };
 const url = "https://remote.test/api/assets/token-a/vabc-icon.svg";
+const source = { url, revision: "rev-a" };
 const image = "data:image/png;base64,aWNvbg==";
 const replacement = "data:image/png;base64,bmV3";
 const signal = () => new AbortController().signal;
@@ -49,11 +50,29 @@ function fixture() {
 describe("persistent project favicon cache", () => {
   it("isolates environments, workspaces, and icon selections", async () => {
     const { cache } = fixture();
-    await cache.resolve(target, url, signal());
+    await cache.resolve(target, source, signal());
     expect(cache.peek({ ...target, faviconPath: null })).toBe(image);
     expect(cache.peek({ ...target, faviconPath: "brand.svg" })).toBeNull();
     expect(cache.peek({ ...target, cwd: "/other" })).toBeNull();
     expect(cache.peek({ ...target, environmentId: EnvironmentId.make("other") })).toBeNull();
+  });
+
+  it("loads an icon once per revision and forgets it when the project has none", async () => {
+    const { cache, load, records } = fixture();
+    expect(await cache.cached(target, "rev-a")).toBeNull();
+    expect(await cache.resolve(target, source, signal())).toBe(image);
+    expect(await cache.resolve(target, { url: "blob:other", revision: "rev-a" }, signal())).toBe(
+      image,
+    );
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(await cache.cached(target, "rev-a")).toBe(image);
+    expect(await cache.cached(target, "rev-b")).toBeNull();
+    load.mockResolvedValueOnce(replacement);
+    expect(await cache.resolve(target, { url, revision: "rev-b" }, signal())).toBe(replacement);
+    expect(await cache.resolve(target, null, signal())).toBeNull();
+    await cache.flush();
+    expect(cache.peek(target)).toBeNull();
+    expect(records.size).toBe(0);
   });
 
   it.each([
@@ -73,14 +92,14 @@ describe("persistent project favicon cache", () => {
     async ({ clear, remaining }) => {
       const { cache, load, records } = fixture();
       const other = { ...target, environmentId: EnvironmentId.make("other") };
-      await cache.resolve(other, url, signal());
+      await cache.resolve(other, source, signal());
       const next = deferred<string>();
       const started = deferred<void>();
       load.mockImplementationOnce(() => {
         started.resolve();
         return next.promise;
       });
-      const pending = cache.resolve(target, url, signal());
+      const pending = cache.resolve(target, source, signal());
       await started.promise;
       await clear(cache);
       next.resolve(image);
@@ -96,12 +115,12 @@ describe("persistent project favicon cache", () => {
     load.mockResolvedValueOnce(
       `data:image/png;base64,${"a".repeat(PROJECT_FAVICON_MAX_DATA_URL_LENGTH)}`,
     );
-    expect(await cache.resolve(target, url, signal())).toBe(url);
+    expect(await cache.resolve(target, source, signal())).toBe(url);
     expect(cache.peek(target)).toBeNull();
     const large = `data:image/png;base64,${"a".repeat(PROJECT_FAVICON_MAX_DATA_URL_LENGTH - 32)}`;
     load.mockResolvedValue(large);
     for (let i = 0; i < 40; i++) {
-      await cache.resolve({ ...target, cwd: `/large-${i}` }, url, signal());
+      await cache.resolve({ ...target, cwd: `/large-${i}` }, source, signal());
     }
     await cache.flush();
     expect(
@@ -111,7 +130,7 @@ describe("persistent project favicon cache", () => {
     expect(cache.peek({ ...target, cwd: "/large-39" })).toBe(large);
     load.mockResolvedValue(image);
     for (let i = 0; i <= PROJECT_FAVICON_CACHE_MAX_ENTRIES; i++) {
-      await cache.resolve({ ...target, cwd: `/small-${i}` }, url, signal());
+      await cache.resolve({ ...target, cwd: `/small-${i}` }, source, signal());
     }
     await cache.flush();
     expect(records.size).toBe(PROJECT_FAVICON_CACHE_MAX_ENTRIES);
@@ -149,7 +168,7 @@ describe("persistent project favicon cache", () => {
       },
       load: async () => image,
     });
-    expect(await unavailable.resolve(target, url, signal())).toBe(image);
+    expect(await unavailable.resolve(target, source, signal())).toBe(image);
     await unavailable.flush();
     expect(unavailable.peek(target)).toBe(image);
   });

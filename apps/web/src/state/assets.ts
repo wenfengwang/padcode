@@ -1,18 +1,16 @@
-import type { ProjectFaviconTarget } from "@t3tools/client-runtime/project-favicon-cache";
-import {
-  createAssetEnvironmentAtoms,
-  createProjectFaviconUrlAtomFamily,
-  projectFaviconResource,
-} from "@t3tools/client-runtime/state/assets";
+import { createAssetEnvironmentAtoms } from "@t3tools/client-runtime/state/assets";
+import { createPaddockProjectFavicons } from "@t3tools/client-runtime/state/paddock-project-favicons";
 import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { projectFaviconCache } from "../assets/projectFaviconCache";
 import { isElectron } from "../env";
+import { paddockResourceUrls } from "./paddockResourceUrls";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
-import { environmentProjectClonesAtom } from "./projectClones";
+import { sandboxActivity } from "./sandboxActivity";
 import { environmentSession } from "./session";
+import { agentGitExec } from "./vcs";
 
 const localMediaEnvironment = Atom.make((get) => {
   if (!isElectron) return null;
@@ -30,22 +28,14 @@ export const assetEnvironment = createAssetEnvironmentAtoms(
   localMediaEnvironment,
 );
 
-export const projectFaviconUrlAtom = createProjectFaviconUrlAtomFamily({
+const projectFavicons = createPaddockProjectFavicons({
+  exec: agentGitExec,
+  sandbox: sandboxActivity,
+  resourceUrls: paddockResourceUrls,
   imageCache: projectFaviconCache,
-  createUrl: assetEnvironment.createUrl,
-  preparedConnection: environmentSession.preparedConnectionValueAtom,
-  projectClones: environmentProjectClonesAtom,
+  registry: appAtomRegistry,
 });
 
-/**
- * Asks the server for a project's icon again. Choosing the icon path a project had before would
- * otherwise reuse that path's cached URL, which says "missing" if the file did not exist then.
- */
-export function refreshProjectFaviconUrl(target: ProjectFaviconTarget) {
-  appAtomRegistry.refresh(
-    assetEnvironment.createUrl({
-      environmentId: target.environmentId,
-      input: { resource: projectFaviconResource(target.cwd, target.faviconPath) },
-    }),
-  );
-}
+export const projectFaviconUrlAtom = projectFavicons.urlAtom;
+
+export const refreshProjectFaviconUrl = projectFavicons.refresh;

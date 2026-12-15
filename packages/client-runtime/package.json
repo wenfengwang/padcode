@@ -375,6 +375,10 @@
       "types": "./src/state/paddockAgentFiles.ts",
       "default": "./src/state/paddockAgentFiles.ts"
     },
+    "./state/paddock-project-favicons": {
+      "types": "./src/state/paddockProjectFavicons.ts",
+      "default": "./src/state/paddockProjectFavicons.ts"
+    },
     "./state/paddock-resource-urls": {
       "types": "./src/state/paddockResourceUrls.ts",
       "default": "./src/state/paddockResourceUrls.ts"
