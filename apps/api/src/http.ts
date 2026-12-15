@@ -32,7 +32,7 @@ export class ApiError extends Schema.TaggedError<ApiError>()("ApiError", {
 
 export const isApiError = Schema.is(ApiError);
 
-export const errorResponse = (
+const errorResponse = (
   error: Pick<ApiError, "status" | "code" | "message" | "retryAt" | "retryAfterMs">,
 ) =>
   HttpServerResponse.jsonUnsafe(
@@ -47,7 +47,7 @@ export const errorResponse = (
     { status: error.status, headers: { "cache-control": "no-store" } },
   );
 
-const respondWithError = <E>(cause: Cause.Cause<E>) => {
+export const respondWithError = <E>(cause: Cause.Cause<E>) => {
   const failure = Cause.findErrorOption(cause);
   if (failure._tag === "Some") {
     const error = failure.value;

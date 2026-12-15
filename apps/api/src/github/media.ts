@@ -227,17 +227,14 @@ const routes = Effect.gen(function* () {
     const media = yield* fetchGrant(grant, request.headers.range);
     if (media?.status === 416) {
       void media.body?.cancel();
-      return HttpServerResponse.empty({ status: 416, headers: SignedUrls.signedHeaders });
+      return HttpServerResponse.empty({ status: 416 });
     }
     if (!isMedia(media) || media.body === null) {
       void media?.body?.cancel();
       return yield* unavailable;
     }
     const body = media.body;
-    const headers: Record<string, string> = {
-      ...SignedUrls.signedHeaders,
-      "cache-control": "private, max-age=300",
-    };
+    const headers: Record<string, string> = { "cache-control": "private, max-age=300" };
     for (const name of PASSED_HEADERS) {
       const value = media.headers.get(name);
       if (value !== null) headers[name] = value;
@@ -256,7 +253,9 @@ const routes = Effect.gen(function* () {
 
   return Layer.mergeAll(
     HttpRouter.add("POST", `${MEDIA_PATH}/url`, mintUrl).pipe(Layer.provide(Auth.layerMiddleware)),
-    HttpRouter.add("GET", `${MEDIA_PATH}/*`, readMedia, { redactedParams: ["*"] }),
+    HttpRouter.add("GET", `${MEDIA_PATH}/*`, SignedUrls.serve(readMedia), {
+      redactedParams: ["*"],
+    }),
   );
 });
 

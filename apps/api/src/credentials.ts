@@ -7,12 +7,11 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { ApiConfig, type DevLoginConfig, type PaddockLoginConfig } from "./config.ts";
 import { decrypt, deriveKey, encrypt } from "./crypto.ts";
-import { ApiError } from "./http.ts";
+import { ApiError, isApiError } from "./http.ts";
 import * as OAuth from "./oauth.ts";
 
 export interface PaddockCredential {
@@ -109,8 +108,6 @@ interface LiveToken {
   readonly accessToken: string;
   readonly expiresAt: number;
 }
-
-const isApiError = Schema.is(ApiError);
 
 const layerOAuth = (login: PaddockLoginConfig) =>
   Layer.effect(PaddockCredentials)(

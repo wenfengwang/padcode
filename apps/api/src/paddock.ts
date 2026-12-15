@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 
 import { CurrentUser } from "./auth.ts";
 import { PaddockCredentials, paddockClient } from "./credentials.ts";
-import { ApiError } from "./http.ts";
+import { ApiError, isApiError } from "./http.ts";
 
 export interface UserPaddock {
   readonly userId: string;
@@ -39,8 +39,6 @@ class PaddockCallFailed extends Schema.TaggedError<PaddockCallFailed>()("Paddock
 }) {}
 
 const PASSED_THROUGH = new Set([400, 403, 404, 409, 422, 429, 503]);
-
-const isApiError = Schema.is(ApiError);
 
 const retryAtOf = (error: PaddockError) => ({
   ...(typeof error.details.retryAt === "string" ? { retryAt: error.details.retryAt } : {}),

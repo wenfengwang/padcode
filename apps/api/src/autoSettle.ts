@@ -21,7 +21,7 @@ import {
   UNSETTLED_METADATA_KEY,
 } from "./contract/threads.ts";
 import { PaddockCredentials } from "./credentials.ts";
-import { ApiError } from "./http.ts";
+import { isApiError } from "./http.ts";
 import { call, collect, listPadcodeAgents, paddockFor, type UserPaddock } from "./paddock.ts";
 import { LATEST_USER_MESSAGE_AT } from "./streams/userMessages.ts";
 
@@ -183,7 +183,6 @@ export const recordRuleSwitches = Effect.fn("AutoSettle.recordRuleSwitches")(fun
 });
 
 const decodeSettings = Schema.decodeUnknownEffect(Settings);
-const isApiError = Schema.is(ApiError);
 const decodeStatus = Schema.decodeUnknownOption(PullRequestStatus);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
