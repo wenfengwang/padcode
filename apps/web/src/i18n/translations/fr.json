@@ -10641,7 +10641,7 @@
   "d1138fa17117bacc": "Le prompt mis de côté ne survivra pas à un rechargement",
   "c5e3b93b2b397f27": "Le stockage du navigateur est indisponible ; cette réserve est donc gardée en mémoire pour cette session uniquement.",
   "afd54ee23b33b719": "Les fichiers mis de côté n’ont pas été enregistrés",
-  "fd52cf1a04582b43": "Le prompt a été mis de côté, mais le stockage du navigateur a refusé ses fichiers. Restaurez-le avant de recharger pour les garder.",
+  "ae24e378ae8844d1": "Le prompt a été mis de côté, mais ses fichiers n’ont pas pu être enregistrés. Ils risquent de manquer quand vous le restaurerez.",
   "d326326309d2067c": "Les images mises de côté n’ont pas été enregistrées",
   "1e088960607c3f2d": "Le prompt a été mis de côté, mais le stockage du navigateur a refusé ses images. Elles manqueront si vous rechargez.",
   "ecf4983633bcc649": "Les images mises de côté n’ont pas été jointes",

@@ -10525,7 +10525,7 @@
   "d1138fa17117bacc": "Den undanlagda prompten överlever inte en omladdning",
   "c5e3b93b2b397f27": "Webbläsarens lagring är inte tillgänglig, så undanlagda promptar finns bara i minnet under den här sessionen.",
   "afd54ee23b33b719": "Undanlagda filer sparades inte",
-  "fd52cf1a04582b43": "Prompten lades undan, men webbläsarens lagring avvisade dess filer. Återställ den innan du laddar om för att behålla dem.",
+  "ae24e378ae8844d1": "Prompten lades undan, men dess filer kunde inte sparas. De kan saknas när du återställer den.",
   "d326326309d2067c": "Undanlagda bilder sparades inte",
   "1e088960607c3f2d": "Prompten lades undan, men webbläsarens lagring avvisade dess bilder. De saknas om du laddar om.",
   "ecf4983633bcc649": "Undanlagda bilder bifogades inte",

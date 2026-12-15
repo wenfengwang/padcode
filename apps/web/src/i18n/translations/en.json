@@ -10409,7 +10409,7 @@
   "d1138fa17117bacc": "Stashed prompt will not survive a reload",
   "c5e3b93b2b397f27": "Browser storage is unavailable, so this stash is kept in memory only for this session.",
   "afd54ee23b33b719": "Stashed files were not saved",
-  "fd52cf1a04582b43": "The prompt was stashed, but browser storage rejected its files. Restore it before you reload to keep them.",
+  "ae24e378ae8844d1": "The prompt was stashed, but its files could not be saved. They may be missing when you restore it.",
   "d326326309d2067c": "Stashed images were not saved",
   "1e088960607c3f2d": "The prompt was stashed, but browser storage rejected its images. They will be missing if you reload.",
   "ecf4983633bcc649": "Stashed images did not attach",

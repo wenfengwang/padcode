@@ -77,21 +77,25 @@ export function createStashFileStore(databaseName: string) {
   return {
     save: async (entryId: string, files: StashFiles): Promise<void> => {
       held.set(entryId, files);
-      const record: StashFilesRecord = {
-        savedAt: Date.now(),
-        files: await Promise.all(
-          files.map(async ({ id, file }) => ({
-            id,
-            name: file.name,
-            type: file.type,
-            lastModified: file.lastModified,
-            bytes: await file.arrayBuffer(),
-          })),
-        ),
-      };
-      if (held.get(entryId) !== files) return;
-      await withStore("readwrite", (store) => store.put(record, entryId));
-      if (held.get(entryId) === files) held.delete(entryId);
+      try {
+        const record: StashFilesRecord = {
+          savedAt: Date.now(),
+          files: await Promise.all(
+            files.map(async ({ id, file }) => ({
+              id,
+              name: file.name,
+              type: file.type,
+              lastModified: file.lastModified,
+              bytes: await file.arrayBuffer(),
+            })),
+          ),
+        };
+        if (held.get(entryId) !== files) return;
+        await withStore("readwrite", (store) => store.put(record, entryId));
+        if (held.get(entryId) === files) held.delete(entryId);
+      } catch (error) {
+        if (held.get(entryId) === files) throw error;
+      }
     },
 
     read: async (entryId: string): Promise<ReadonlyMap<string, File>> => {
@@ -106,6 +110,10 @@ export function createStashFileStore(databaseName: string) {
           new File([bytes], name, { type, lastModified }),
         ]),
       );
+    },
+
+    release: (entryId: string): void => {
+      held.delete(entryId);
     },
 
     discard: (entryId: string): void => {
