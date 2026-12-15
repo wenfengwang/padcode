@@ -1,5 +1,7 @@
 import { installPermissionUpdateNotice } from "./features/connection/permissionUpdateNotice";
+import { addThreadLinkAppUrl } from "@t3tools/shared/threadLinks";
 import { installThreadLinkAppUrls } from "./state/use-remote-environment-registry";
+import { padcodeWebUrl } from "./padcodeApi";
 import { installComposerAttachmentUploads } from "./state/composer-attachment-uploads";
 import { installThreadOutboxDelivery } from "./state/threadOutboxDelivery";
 import { installPadcodeSession } from "./state/padcodeAuth";
@@ -192,6 +194,9 @@ function handleNavigationReady(): void {
 }
 
 declare const module: { readonly hot?: FoundationHotModule } | undefined;
+
+const padcodeWebAppUrl = padcodeWebUrl();
+if (padcodeWebAppUrl !== null) addThreadLinkAppUrl(padcodeWebAppUrl);
 
 const appServiceDisposers = [
   installPadcodeSession(),
