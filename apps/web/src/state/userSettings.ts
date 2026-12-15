@@ -4,10 +4,6 @@ import {
   compileResolvedKeybindingsConfig,
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
-import {
-  type AgentWorkspaces,
-  decodeAgentWorkspaces,
-} from "@t3tools/client-runtime/paddock-projects";
 import type { UsagePriceSettings } from "@t3tools/client-runtime/paddock-usage";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -91,13 +87,9 @@ export const userUsagePriceSettingsAtom = Atom.make((get): UsagePriceSettings =>
     : { usagePriceOverrides, usageModelAliases };
 }).pipe(Atom.withLabel("web-user-usage-prices"));
 
-const userWorkspaceRecordsAtom = Atom.make((get) => get(userSettingsAtom).workspaces).pipe(
+export const userWorkspaceRecordsAtom = Atom.make((get) => get(userSettingsAtom).workspaces).pipe(
   Atom.withLabel("web-user-workspace-records"),
 );
-
-export const userWorkspacesAtom = Atom.make((get): AgentWorkspaces =>
-  decodeAgentWorkspaces(get(userWorkspaceRecordsAtom)),
-).pipe(Atom.withLabel("web-user-workspaces"));
 
 export const userKeybindingsAtom = Atom.make((get) =>
   mergeWithDefaultKeybindings(

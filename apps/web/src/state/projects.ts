@@ -3,6 +3,7 @@ import {
   agentAddedFolders,
   createAgentProjectAtoms,
   createAgentProjectCommands,
+  decodeAgentWorkspaces,
   sameAgentProjectOwners,
 } from "@t3tools/client-runtime/paddock-projects";
 import { createProjectEnvironmentAtoms } from "@t3tools/client-runtime/state/projects";
@@ -14,8 +15,12 @@ import { updateAgentProjects } from "../padcodeApi";
 import { agentDirectoryAtom, agentListAtom, refreshAgentDirectory } from "./agents";
 import { agentSessionsAtom, agentSessionsErrorAtom } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
-import { updateUserSettings, userWorkspacesAtom } from "./userSettings";
+import { updateUserSettings, userWorkspaceRecordsAtom } from "./userSettings";
 import { agentGitExec } from "./vcs";
+
+const userWorkspacesAtom = Atom.make((get) =>
+  decodeAgentWorkspaces(get(userWorkspaceRecordsAtom)),
+).pipe(Atom.withLabel("web-user-workspaces"));
 
 const agentProjectOwnersAtom = Atom.make((get): ReadonlyArray<AgentProjectOwner> => {
   const agents = get(agentDirectoryAtom);

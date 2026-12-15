@@ -4,6 +4,7 @@ import {
   agentAddedFolders,
   createAgentProjectAtoms,
   createAgentProjectCommands,
+  decodeAgentWorkspaces,
   sameAgentProjectOwners,
 } from "@t3tools/client-runtime/paddock-projects";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
@@ -20,8 +21,12 @@ import {
   agentSessionsPagedAtom,
 } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
-import { updateUserSettings, userWorkspacesAtom } from "./userSettings";
+import { updateUserSettings, userWorkspaceRecordsAtom } from "./userSettings";
 import { agentGitExec } from "./vcs";
+
+const userWorkspacesAtom = Atom.make((get) =>
+  decodeAgentWorkspaces(get(userWorkspaceRecordsAtom)),
+).pipe(Atom.withLabel("mobile-user-workspaces"));
 
 const agentProjectOwnersAtom = Atom.make((get): ReadonlyArray<AgentProjectOwner> => {
   const agents = get(agentDirectoryAtom);

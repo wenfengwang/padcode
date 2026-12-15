@@ -1,7 +1,3 @@
-import {
-  type AgentWorkspaces,
-  decodeAgentWorkspaces,
-} from "@t3tools/client-runtime/paddock-projects";
 import type { UsagePriceSettings } from "@t3tools/client-runtime/paddock-usage";
 import { DEFAULT_SERVER_SETTINGS, ServerSettings } from "@t3tools/contracts";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
@@ -73,13 +69,9 @@ export const userAutoSettleAfterDaysAtom = Atom.make(
   (get) => get(userSettingsAtom).sidebarAutoSettleAfterDays,
 ).pipe(Atom.withLabel("mobile-user-auto-settle-after-days"));
 
-const userWorkspaceRecordsAtom = Atom.make((get) => get(userSettingsAtom).workspaces).pipe(
+export const userWorkspaceRecordsAtom = Atom.make((get) => get(userSettingsAtom).workspaces).pipe(
   Atom.withLabel("mobile-user-workspace-records"),
 );
-
-export const userWorkspacesAtom = Atom.make((get): AgentWorkspaces =>
-  decodeAgentWorkspaces(get(userWorkspaceRecordsAtom)),
-).pipe(Atom.withLabel("mobile-user-workspaces"));
 
 function publish(settings: Settings): void {
   appAtomRegistry.set(userSettingsAtom, settings);
