@@ -34,7 +34,7 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { useAgentProjects } from "../../state/projects";
-import { useAgentServerConfigs } from "../../state/paddockProviders";
+import { useServerConfigs } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { retargetSavedNewTaskDraft } from "../../state/use-composer-drafts";
@@ -220,7 +220,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const screenTitle = incomingShare ? gt`Start a task` : gt`Choose workspace`;
   const signedIn = usePadcodeAuth().status === "signedIn";
   const projectEmptyState = deriveProjectEmptyState(catalogState, signedIn, m);
-  const serverConfigs = useAgentServerConfigs();
+  const serverConfigs = useServerConfigs();
   const listScopes = pickableProjectGroups(projectScopes).filter(
     (scope) =>
       !scope.projects.every((project) =>

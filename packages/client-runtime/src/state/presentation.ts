@@ -262,7 +262,7 @@ export function createEnvironmentPresentationAtoms<E>(input: {
 
   const providersByEnvironmentAtom = Atom.make((get) => {
     const next = new Map<EnvironmentId, ReadonlyArray<ServerProvider>>();
-    for (const environmentId of get(input.catalogValueAtom).entries.keys()) {
+    for (const environmentId of get(environmentIdsAtom)) {
       const providers = get(input.serverConfigValueAtom(environmentId))?.providers;
       if (providers !== undefined) {
         next.set(environmentId, providers);

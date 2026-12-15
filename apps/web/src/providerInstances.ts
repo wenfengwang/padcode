@@ -19,7 +19,7 @@ import {
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
-import { paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
+import { PADDOCK_DRIVER, paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
 
 export { normalizeProviderAccentColor, shouldShowInstanceBadge };
 
@@ -142,13 +142,17 @@ export function paddockHarnessEntry(harness: string): ProviderInstanceEntry {
   return entry;
 }
 
-/** projectId applies project overrides; explicit null uses machine settings. */
+/**
+ * projectId applies project overrides; explicit null uses machine settings. An agent harness has
+ * no T3 provider-instance settings: its catalog says whether it is on.
+ */
 export function applyProviderInstanceSettings(
   entries: ReadonlyArray<ProviderInstanceEntry>,
   settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">,
   projectId: ProjectId | null,
 ): ReadonlyArray<ProviderInstanceEntry> {
   return entries.map((entry) => {
+    if (entry.driverKind === PADDOCK_DRIVER) return entry;
     const enabled = resolveProjectProviderInstanceEnabled(settings, projectId, entry.instanceId);
     return enabled === entry.enabled ? entry : { ...entry, enabled };
   });

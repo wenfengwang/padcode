@@ -472,7 +472,16 @@ describe("mobile model options", () => {
     function agentConfig(harness: string, provider: Partial<ServerProvider> = {}): ServerConfig {
       return {
         providers: [
-          { ...paddockProvider({ harness, models, live: null, checkedAt }), ...provider },
+          {
+            ...paddockProvider({
+              harness,
+              models:
+                harness === "pi" ? models : models.filter((model) => model.harness === harness),
+              live: null,
+              checkedAt,
+            }),
+            ...provider,
+          },
         ],
         settings: DEFAULT_SERVER_SETTINGS,
       } as unknown as ServerConfig;

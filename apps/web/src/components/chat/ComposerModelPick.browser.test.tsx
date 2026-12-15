@@ -1,4 +1,4 @@
-import type { LayerConfigInput, Model, PaddockClient } from "@paddockai/client";
+import type { ConfigLayers, LayerConfigInput, Model, PaddockClient } from "@paddockai/client";
 import { PaddockProvider } from "@paddockai/react";
 import {
   EnvironmentId,
@@ -14,7 +14,7 @@ import "~/index.css";
 import { render } from "../../../test/render";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { deriveProviderInstanceEntries } from "../../providerInstances";
-import { usePaddockComposerProviders } from "../../state/paddockProviders";
+import { useAgentSessionProviders } from "../../state/agents";
 import { ProviderModelPicker } from "./ProviderModelPicker";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 
@@ -33,9 +33,21 @@ vi.mock(import("../../state/paddockClient"), async (original) => ({
     ({
       agent: (id: string) => {
         agentIds.push(id);
-        return { models: listModels };
+        return {
+          models: listModels,
+          harnesses: async () => ({
+            harnesses: [
+              { harness: "claude-code", commands: null, subagents: null, checkedAt: null },
+            ],
+          }),
+        };
       },
     }) as unknown as PaddockClient,
+}));
+vi.mock(import("../../padcodeApi"), async (original) => ({
+  ...(await original()),
+  fetchAgentConfig: async () =>
+    ({ merged: { model: "claude-opus-5-5" } }) as unknown as ConfigLayers,
 }));
 
 const threadRef: ScopedThreadRef = {
@@ -44,12 +56,11 @@ const threadRef: ScopedThreadRef = {
 };
 
 function Picker() {
-  const { providers } = usePaddockComposerProviders(
-    threadRef.environmentId,
-    "claude-code",
-    null,
-    "claude-opus-5-5",
-  );
+  const { providers } = useAgentSessionProviders(threadRef.environmentId, {
+    harness: "claude-code",
+    live: null,
+    sessionModel: "claude-opus-5-5",
+  });
   const applyThreadModelPick = useApplyThreadModelPick();
   const entries = deriveProviderInstanceEntries(providers);
   const options = new Map<ProviderInstanceId, ReadonlyArray<{ slug: string; name: string }>>(

@@ -2441,6 +2441,7 @@
   "656bc2938fa43ab7": "Funciona onde o endereço deste ambiente for acessível, por exemplo pelo Tailscale ou pelo seu próprio proxy. Vincule o T3 Connect para ter uma URL pública.",
   "01737b5137f5c599": "Não foi possível carregar os agentes.",
   "45ade9a88f3ae8a9": "Este agente não está disponível.",
+  "3046074d41e3e84c": ["A chave do provedor de modelos ", ["provider"], " falhou: ", ["error"]],
   "b153ba11b13829e6": [
     "Aprove este dispositivo em ",
     ["host"],

@@ -297,9 +297,13 @@ import {
   agentFolderPath,
   agentSessionCwd,
 } from "@t3tools/client-runtime/agent-files";
-import { usePaddockComposerProviders } from "../state/paddockProviders";
 import { downloadPaddockResource } from "../state/paddockResourceUrls";
-import { agentDirectoryAtom, isAgentAtom, useAgentCapability } from "../state/agents";
+import {
+  agentDirectoryAtom,
+  isAgentAtom,
+  useAgentCapability,
+  useAgentSessionProviders,
+} from "../state/agents";
 import { reportSandboxWakeFailure } from "../state/sandboxActivity";
 import {
   draftSessionConfig,
@@ -1354,11 +1358,13 @@ export default function ChatView(props: ChatViewProps) {
           worktreePath: activeThread?.worktreePath ?? null,
         })
       : null);
-  const { providers: providerStatuses, known: providerCatalogKnown } = usePaddockComposerProviders(
+  const { providers: providerStatuses, known: providerCatalogKnown } = useAgentSessionProviders(
     environmentId,
-    paddockThread?.session.harness ?? PADCODE_HARNESS,
-    paddockThread?.live ?? null,
-    paddockThread?.session.config.model ?? null,
+    {
+      harness: paddockThread?.session.harness ?? PADCODE_HARNESS,
+      live: paddockThread?.live ?? null,
+      sessionModel: paddockThread?.session.config.model ?? null,
+    },
   );
   const composerModelSelectionApplies = draftModelSelectionApplies(
     { modelSelectionExplicit: composerModelSelectionExplicit },

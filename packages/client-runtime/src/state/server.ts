@@ -15,6 +15,7 @@ import {
   type ServerFeatureFlags,
   type ServerLifecycleWelcomePayload,
   type ServerLifecycleStreamReadyEvent,
+  type ServerProvider,
   type ServerProviderWorkspaceSnapshot,
   ServerSelfUpdateError,
   type ServerSelfUpdateProgressEvent,
@@ -1004,6 +1005,10 @@ export function createServerEnvironmentAtoms<R, E>(
     readonly agentServerConfigAtom: (
       environmentId: EnvironmentId,
     ) => Atom.Atom<ServerConfig | null>;
+    /** A Paddock agent's model catalog, one provider per harness. */
+    readonly agentProvidersAtom: (
+      environmentId: EnvironmentId,
+    ) => Atom.Atom<ReadonlyArray<ServerProvider>>;
   },
 ) {
   const configScheduler = createAtomCommandScheduler();
@@ -1061,7 +1066,15 @@ export function createServerEnvironmentAtoms<R, E>(
     let previousProviders: ServerConfig["providers"] | undefined;
     return Atom.make((get): ServerConfig | null => {
       const agentConfig = get(options.agentServerConfigAtom(environmentId));
-      if (agentConfig !== null) return agentConfig;
+      if (agentConfig !== null) {
+        const providers = get(options.agentProvidersAtom(environmentId));
+        const previous = Option.getOrNull(get.self<ServerConfig | null>());
+        return previous !== null &&
+          previous.environment === agentConfig.environment &&
+          previous.providers === providers
+          ? previous
+          : { ...agentConfig, providers };
+      }
       const projection = AsyncResult.getOrElse(
         get(configProjection({ environmentId, input: {} })),
         () => null,

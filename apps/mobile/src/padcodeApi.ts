@@ -1,11 +1,13 @@
 import type {
   Agent,
   ClientToken,
+  ConfigLayers,
   ExecRequest,
   ExecResult,
   TemplateRef,
   TokenScope,
 } from "@paddockai/client";
+import type { ModelProviderHealth } from "@t3tools/client-runtime/agents/models";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import type { PullRequestStatus } from "@t3tools/padcode-api/contract/github";
 import type { PushDevice, RegisterPushDevice } from "@t3tools/padcode-api/contract/push";
@@ -377,6 +379,16 @@ export function deleteAgent(agentId: string): Promise<void> {
 
 export function upgradeAgent(agentId: string): Promise<Agent> {
   return request<Agent>(`${agentPath(agentId)}/upgrade`, { method: "POST" });
+}
+
+export async function fetchModelProviders(): Promise<ReadonlyArray<ModelProviderHealth>> {
+  return (
+    await request<{ readonly data: ReadonlyArray<ModelProviderHealth> }>("/paddock/model-providers")
+  ).data;
+}
+
+export function fetchAgentConfig(agentId: string): Promise<ConfigLayers> {
+  return request<ConfigLayers>(`${agentPath(agentId)}/config`);
 }
 
 export function fetchPadcodeTemplate(): Promise<TemplateRef> {

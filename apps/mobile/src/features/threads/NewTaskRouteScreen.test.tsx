@@ -91,8 +91,8 @@ vi.mock("../../components/ui/AppText", () => ({
 }));
 vi.mock("../../components/ProjectFavicon", () => ({ ProjectFavicon: () => null }));
 vi.mock("../connection/environmentStatusText", () => ({ runtimeConnectionErrorText: () => null }));
-vi.mock("../../state/paddockProviders", () => ({
-  useAgentServerConfigs: () => new Map([[environmentId, { scratchWorkspaceRoot: "/scratch" }]]),
+vi.mock("../../state/entities", () => ({
+  useServerConfigs: () => new Map([[environmentId, { scratchWorkspaceRoot: "/scratch" }]]),
 }));
 vi.mock("../../state/projects", () => ({
   useAgentProjects: () => [regular, scratch],

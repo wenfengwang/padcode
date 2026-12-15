@@ -2453,6 +2453,14 @@
   "b4dc01021faf4127": "Länka den här miljön till T3 Connect för en publik URL.",
   "c197c95f5ed66584": "Bara den här datorn kan anropa den här adressen. Länka T3 Connect för en publik URL.",
   "656bc2938fa43ab7": "Fungerar där den här miljöns adress kan nås, till exempel via Tailscale eller din egen proxy. Länka T3 Connect för en publik URL.",
+  "01737b5137f5c599": "Agenterna kunde inte läsas in.",
+  "45ade9a88f3ae8a9": "Den här agenten är inte tillgänglig.",
+  "3046074d41e3e84c": [
+    "Nyckeln för modellleverantören ",
+    ["provider"],
+    " misslyckades: ",
+    ["error"]
+  ],
   "b153ba11b13829e6": [
     "Godkänn den här enheten på ",
     ["host"],
@@ -5797,8 +5805,6 @@
   "63d0ea329f561fdd": "Ta bort agent",
   "8306b89caefd01eb": "Det gick inte att ta bort agenten",
   "372fa13a6b29eaf5": "ripgrep är inte installerat i den här agentens sandlåda. Uppgradera agenten för att installera det.",
-  "01737b5137f5c599": "Agenterna kunde inte läsas in.",
-  "45ade9a88f3ae8a9": "Den här agenten är inte tillgänglig.",
   "aa738d5fa6a52e05": "Den här anslutningen kan inte ändra bilagor.",
   "47405be6479f2642": "Tråd",
   "adf5b34fa8c2558e": "Kunde inte spara videon",

@@ -208,6 +208,9 @@ export function fakePaddockClient(): PaddockClient {
         }),
       },
       models: () => ({ all: async () => [...PADDOCK_MODELS] }),
+      harnesses: async () => ({
+        harnesses: [{ harness: "claude-code", commands: [], subagents: null, checkedAt: null }],
+      }),
     }),
     session: (sessionId: string) => ({
       watch: () => {

@@ -88,6 +88,8 @@ export interface PaddockTimelineInput {
   readonly threads: ReadonlyMap<string, Thread>;
   readonly tasks: ReadonlyMap<string, Task>;
   readonly cwd?: string;
+  /** The session's harness: the provider its subagents run on. */
+  readonly harness?: string;
   readonly resolve?: M;
 }
 
@@ -351,6 +353,7 @@ type AssistantPhase = "commentary" | "partial_answer" | "final_answer";
 
 interface Context {
   readonly sessionId: ThreadId;
+  readonly provider: ProviderInstanceId;
   readonly runId: RunId | null;
   readonly ordinal: number;
   readonly threads: PaddockTimelineInput["threads"];
@@ -672,7 +675,7 @@ function subagentItem(
     subagentId: NodeId.make(thread?.id ?? item.id),
     origin: "provider_native",
     driver: PADDOCK_DRIVER,
-    providerInstanceId: PADDOCK_INSTANCE,
+    providerInstanceId: ctx.provider,
     childThreadId:
       threadId === null ? null : paddockChildThreadId({ sessionId: ctx.sessionId, threadId }),
     prompt: thread?.prompt ?? thread?.description ?? "",
@@ -1339,8 +1342,11 @@ export function paddockVisibleTurnItems(
     count: number;
     readonly ctx: Context;
   } | null = null;
+  const provider =
+    input.harness === undefined ? PADDOCK_INSTANCE : ProviderInstanceId.make(input.harness);
   const context = (runId: RunId | null, phases: ReadonlyMap<string, AssistantPhase>): Context => ({
     sessionId,
+    provider,
     runId,
     ordinal: out.length,
     threads: input.threads,

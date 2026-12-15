@@ -86,11 +86,10 @@ vi.mock("../../state/paddockThread", () => ({
   },
   usePublishPaddockThreadFacts: () => undefined,
 }));
-vi.mock("../../state/paddockProviders", () => ({ usePaddockServerConfig: () => null }));
 vi.mock("../../state/agents", async () => {
   const { Atom } = await import("effect/reactivity");
   const none = Atom.make(null);
-  return { agentEntryAtom: () => none };
+  return { agentEntryAtom: () => none, useAgentSessionServerConfig: () => null };
 });
 vi.mock("./ThreadVisitWatermark", () => ({
   ThreadVisitWatermark: () => {

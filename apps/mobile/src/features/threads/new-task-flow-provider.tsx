@@ -28,8 +28,7 @@ import * as Arr from "effect/Array";
 import { pipe } from "effect/Function";
 
 import { useAgentProjects, useAgentProjectsReady } from "../../state/projects";
-import { useThreadShells } from "../../state/entities";
-import { useAgentServerConfigs } from "../../state/paddockProviders";
+import { useServerConfigs, useThreadShells } from "../../state/entities";
 import type { TurnCommandMetadata } from "../../lib/commandMetadata";
 import type { DraftComposerAttachment } from "../../lib/composerImages";
 import type { ModelOption, ProviderGroup } from "../../lib/modelOptions";
@@ -366,7 +365,7 @@ export function NewTaskFlowProvider(
   const modelSelectionNow = useNowMinuteMs();
   const projectDefaults = useNewTaskProjectDefaults(selectedProject);
   const isScratchDraft = projectDefaults.isScratch;
-  const serverConfigs = useAgentServerConfigs();
+  const serverConfigs = useServerConfigs();
   const { connectedEnvironments } = useRemoteConnectionStatus();
   const selectedProjectDraftKey = selectedProject ? activeDraftKey : null;
   const activePendingKey =

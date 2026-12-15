@@ -134,6 +134,7 @@ export function usePaddockThreadTimeline(threadId?: string): PaddockThreadTimeli
           threads,
           tasks: new Map(tasks.map((task) => [task.id, task])),
           cwd: agentFolderPath(session.cwd),
+          harness: session.harness,
           resolve,
         };
   return {

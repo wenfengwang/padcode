@@ -675,6 +675,10 @@
       "types": "./src/agents/capabilities.ts",
       "default": "./src/agents/capabilities.ts"
     },
+    "./agents/models": {
+      "types": "./src/agents/models.ts",
+      "default": "./src/agents/models.ts"
+    },
     "./agents/thread-facts": {
       "types": "./src/agents/threadFacts.ts",
       "default": "./src/agents/threadFacts.ts"

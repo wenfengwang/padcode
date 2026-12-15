@@ -7,6 +7,7 @@ import {
   EnvironmentThemeId,
   type ServerConfig,
   type ServerConfigStreamEvent,
+  type ServerProvider,
   type ServerLifecycleStreamEvent,
   type ServerLifecycleWelcomePayload,
   type ServerSelfUpdateOutcome,
@@ -73,6 +74,11 @@ import { runAtomCommand } from "./runtime.ts";
 import { applyServerConfigProjection } from "./serverConfigProjection.ts";
 
 const NO_AGENT_CONFIG = Atom.make<ServerConfig | null>(null);
+const NO_AGENT_PROVIDERS = Atom.make<ReadonlyArray<ServerProvider>>([]);
+const NO_AGENTS = {
+  agentServerConfigAtom: () => NO_AGENT_CONFIG,
+  agentProvidersAtom: () => NO_AGENT_PROVIDERS,
+};
 
 const CONFIG = {
   availableEditors: [],
@@ -360,7 +366,7 @@ describe("accepted server update recovery", () => {
       );
       const atoms = createServerEnvironmentAtoms(runtime, {
         initialConfigValueAtom: () => Atom.make(config),
-        agentServerConfigAtom: () => NO_AGENT_CONFIG,
+        ...NO_AGENTS,
       });
       const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (value) =>
         Effect.sync(() => value.dispose()),
@@ -1657,7 +1663,7 @@ describe("launcher update resume", () => {
     const initialConfigValueAtom = Atom.make(UPDATE_CONFIG);
     const atoms = createServerEnvironmentAtoms(runtime, {
       initialConfigValueAtom: () => initialConfigValueAtom,
-      agentServerConfigAtom: () => NO_AGENT_CONFIG,
+      ...NO_AGENTS,
     });
     const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (registry) =>
       Effect.sync(() => registry.dispose()),
@@ -1809,7 +1815,7 @@ describe("provider setup commands", () => {
       );
       const atoms = createServerEnvironmentAtoms(runtime, {
         initialConfigValueAtom: () => Atom.make(CONFIG),
-        agentServerConfigAtom: () => NO_AGENT_CONFIG,
+        ...NO_AGENTS,
       });
       const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (registry) =>
         Effect.sync(() => registry.dispose()),
@@ -1850,4 +1856,44 @@ describe("provider setup commands", () => {
       expect(yield* Fiber.join(saved)).toBe(true);
     }),
   );
+});
+
+describe("agent environments", () => {
+  it("an agent's config lists the agent's model catalog as its providers", () => {
+    const agent = EnvironmentId.make("agt_catalog");
+    const agentConfig = Atom.make<ServerConfig | null>({
+      ...CONFIG,
+      environment: { ...CONFIG.environment, environmentId: agent },
+    });
+    const providers = Atom.make<ReadonlyArray<ServerProvider>>([]);
+    const runtime = Atom.runtime(
+      Layer.merge(
+        Layer.succeed(
+          EnvironmentRegistry.EnvironmentRegistry,
+          {} as EnvironmentRegistry.EnvironmentRegistry["Service"],
+        ),
+        Layer.succeed(
+          Persistence.EnvironmentCacheStore,
+          {} as Persistence.EnvironmentCacheStore["Service"],
+        ),
+      ),
+    );
+    const atoms = createServerEnvironmentAtoms(runtime, {
+      initialConfigValueAtom: () => NO_AGENT_CONFIG,
+      agentServerConfigAtom: (id) => (id === agent ? agentConfig : NO_AGENT_CONFIG),
+      agentProvidersAtom: (id) => (id === agent ? providers : NO_AGENT_PROVIDERS),
+    });
+    const registry = AtomRegistry.make();
+    registry.mount(atoms.configValueAtom(agent));
+    const before = registry.get(atoms.configValueAtom(agent));
+    expect(before?.environment.environmentId).toBe(agent);
+    expect(before?.providers).toEqual([]);
+    expect(registry.get(atoms.configValueAtom(agent))).toBe(before);
+
+    const listed = [{ instanceId: ProviderInstanceId.make("claude-code") } as ServerProvider];
+    registry.set(providers, listed);
+    expect(registry.get(atoms.configValueAtom(agent))?.providers).toBe(listed);
+    expect(registry.get(atoms.providersValueAtom(agent))).toBe(listed);
+    registry.dispose();
+  });
 });

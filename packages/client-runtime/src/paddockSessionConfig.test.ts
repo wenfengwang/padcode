@@ -19,7 +19,6 @@ const models: ReadonlyArray<Model> = [
   { name: "claude-opus-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
   { name: "claude-sonnet-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
   { name: "my-proxy-model", harness: "claude-code", provider: "proxy", scope: "project" },
-  { name: "gpt-5.5", harness: "codex", provider: "openai", scope: "deployment" },
 ];
 
 const live: LiveFacts = {
@@ -170,6 +169,40 @@ describe("paddockProvider", () => {
       "max",
     ]);
     expect(effort?.currentValue).toBeUndefined();
+  });
+
+  it("lists what the harness runs, models of other harnesses included", () => {
+    const pi = paddockProvider({
+      harness: "pi",
+      models: [
+        ...models,
+        { name: "gpt-5.5", harness: "codex", provider: "openai", scope: "deployment" },
+      ],
+      live: null,
+      checkedAt,
+    });
+    expect(pi.models.map((model) => model.slug)).toEqual([
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "my-proxy-model",
+      "gpt-5.5",
+    ]);
+  });
+
+  it("offers the harness probe's commands until the session reports its own", () => {
+    const commands = [
+      { name: "/review", description: "Review", argumentHint: null, scope: "project" as const },
+    ];
+    expect(
+      paddockProvider({ harness: "claude-code", models, live: null, checkedAt, commands })
+        .slashCommands,
+    ).toEqual([{ name: "review", description: "Review" }]);
+    expect(
+      paddockProvider({ harness: "claude-code", models, live, checkedAt, commands }).slashCommands,
+    ).toEqual([
+      { name: "compact", description: "Compact the context" },
+      { name: "init", input: { hint: "[path]" } },
+    ]);
   });
 
   it("takes the current model, effort, commands and skills from the live facts", () => {

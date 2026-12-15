@@ -4,6 +4,7 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-session-config";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { memo, useRef, useState, useSyncExternalStore } from "react";
 import { InfoIcon, XIcon } from "lucide-react";
@@ -11,6 +12,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button, InlineButton } from "../ui/button";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { formatProviderDriverKindLabel } from "../../providerModels";
+import { refreshAgentModels } from "../../state/agents";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { RefreshIcon } from "../ui/refresh-icon";
@@ -132,8 +134,15 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const canRefresh = useAtomValue(serverEnvironment.refreshProviders.permissionAtom(environmentId));
+  const isAgentHarness = status?.driver === PADDOCK_DRIVER;
+  const canRefreshServer = useAtomValue(
+    serverEnvironment.refreshProviders.permissionAtom(environmentId),
+  );
+  const canRefresh = isAgentHarness || canRefreshServer;
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
+    label: "Refresh provider status",
+  });
+  const refreshAgentCatalog = useAtomCommand(refreshAgentModels, {
     label: "Refresh provider status",
   });
   const refreshingRef = useRef(false);
@@ -143,10 +152,12 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
     if (!status || !canRefresh || refreshingRef.current) return;
     refreshingRef.current = true;
     setIsRefreshing(true);
-    await refreshProviders({
-      environmentId,
-      input: { instanceId: status.instanceId, refreshModels: true },
-    });
+    await (isAgentHarness
+      ? refreshAgentCatalog({ environmentId })
+      : refreshProviders({
+          environmentId,
+          input: { instanceId: status.instanceId, refreshModels: true },
+        }));
     refreshingRef.current = false;
     setIsRefreshing(false);
   };

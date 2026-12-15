@@ -53,9 +53,9 @@ vi.mock("../../state/atom-registry", () => ({
 }));
 vi.mock("../../state/entities", () => ({
   useThreadShells: () => [],
+  useServerConfigs: () => new Map(),
   useEnvironmentServerConfig: () => mocks.serverConfig() ?? null,
 }));
-vi.mock("../../state/paddockProviders", () => ({ useAgentServerConfigs: () => new Map() }));
 vi.mock("../../state/vcs", () => ({
   vcsEnvironment: { status: mocks.status, listRefs: mocks.refs },
 }));
