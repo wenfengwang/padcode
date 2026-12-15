@@ -52,13 +52,15 @@ export function paddockAttachmentProblemText(problem: AttachmentProblem | null):
 
 export type PaddockNewSession = Omit<CreateSessionRequest, "message">;
 
-export type PaddockSendRefusal = "first-send-pending" | "deleted";
+export type PaddockSendRefusal = "first-send-pending" | "first-send-failed" | "deleted";
 
 export function paddockSendRefusal(input: {
-  readonly firstSendPending: boolean;
+  /** The send that creates the session, while it is out: still sending, or failed with its outcome unknown. */
+  readonly firstSend: "sending" | "failed" | null;
   readonly connection: Connection | null;
 }): PaddockSendRefusal | null {
-  if (input.firstSendPending) return "first-send-pending";
+  if (input.firstSend === "sending") return "first-send-pending";
+  if (input.firstSend === "failed") return "first-send-failed";
   if (input.connection === "deleted") return "deleted";
   return null;
 }

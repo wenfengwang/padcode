@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type AttachmentInput, newMessageId } from "@paddockai/client";
+import type { AttachmentInput } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
 import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
@@ -62,7 +62,7 @@ import {
   sendPaddockDraftAfterClear,
   uniquelyNamedDraft,
 } from "./paddockSend";
-import { setFreshSessionSending } from "./freshSessionSends";
+import { beginFreshSessionSend, endFreshSessionSend } from "./freshSessionSends";
 import type { PaddockThreadTimeline } from "./paddockThread";
 import { mobilePreferencesAtom } from "./preferences";
 import {
@@ -431,17 +431,19 @@ export function useThreadComposerState(input: {
     scheduleUnusedComposerAttachmentCleanup(draft.attachments);
   };
 
-  const freshAttempt = useRef<{ readonly draft: string; readonly messageId: string } | null>(null);
   const sendInFreshSession = async (
     cleared: NonNullable<typeof session>,
     draft: ReturnType<typeof getComposerDraftSnapshot>,
   ): Promise<MessageId | null> => {
     const sent = uniquelyNamedDraft(draft);
-    const attempt = paddockDraftIdentity(draft);
-    const messageId =
-      freshAttempt.current?.draft === attempt ? freshAttempt.current.messageId : newMessageId();
-    freshAttempt.current = { draft: attempt, messageId };
-    setFreshSessionSending(threadKey, true);
+    const messageId = beginFreshSessionSend(threadKey, paddockDraftIdentity(draft));
+    if (messageId === null) {
+      Dialog.alert(
+        m(msg("Still sending your previous message.")),
+        m(msg("Send again once it goes through or fails.")),
+      );
+      return null;
+    }
     const outcome = await sendPaddockDraftAfterClear({
       draft: sent,
       cleared,
@@ -451,7 +453,7 @@ export function useThreadComposerState(input: {
       messageId,
       create: (request) => client.agent(thread.environmentId).sessions.create(request),
     });
-    setFreshSessionSending(threadKey, false);
+    endFreshSessionSend(threadKey, outcome.kind === "sent");
     if (outcome.kind === "empty") return null;
     if (outcome.kind === "refused") {
       Dialog.alert(m(msg("Message not sent")), outcome.reason);
@@ -464,7 +466,6 @@ export function useThreadComposerState(input: {
       );
       return null;
     }
-    freshAttempt.current = null;
     setFreshSessionPending(threadKey, false);
     clearDraftAfterSend(draft);
     const shown = navigation.getState()?.routes.find((candidate) => candidate.key === route.key);

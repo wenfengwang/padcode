@@ -6328,6 +6328,8 @@
   "4fb2612d7b539d95": "Impossible de reprendre la file d’attente",
   "3dc87739c7bec663": "Impossible de modifier le message",
   "040dd4fc20939a29": "Les pièces jointes ont changé pendant l’envoi. Renvoyez le message.",
+  "02da35530eecabd3": "Envoi de votre message précédent en cours.",
+  "3c5a55eb59f37122": "Renvoyez une fois qu’il a abouti ou échoué.",
   "8866178faf1a5007": "Message non confirmé",
   "5396e0cd4387b9b7": "Renvoyez le message pour réessayer. S’il est déjà arrivé, il ne sera pas envoyé deux fois.",
   "4ed77e52e0fef492": "Ce fil a été supprimé.",

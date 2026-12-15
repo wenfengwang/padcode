@@ -6267,6 +6267,8 @@
   "4fb2612d7b539d95": "Não foi possível retomar a fila",
   "3dc87739c7bec663": "Não foi possível editar a mensagem",
   "040dd4fc20939a29": "Os anexos mudaram durante o envio. Envie novamente.",
+  "02da35530eecabd3": "Ainda enviando sua mensagem anterior.",
+  "3c5a55eb59f37122": "Envie novamente quando ela for enviada ou falhar.",
   "8866178faf1a5007": "Mensagem não confirmada",
   "5396e0cd4387b9b7": "Envie novamente para tentar de novo. Se ela já tiver chegado, não será enviada duas vezes.",
   "4ed77e52e0fef492": "Esta thread foi excluída.",

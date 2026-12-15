@@ -827,6 +827,16 @@ export function useComposerSend(input: ComposerSendInput) {
       );
       return;
     }
+    if (paddockSendRefusal === "first-send-failed") {
+      toastManager.add(
+        stackedThreadToast({
+          type: "info",
+          title: m(msg("Your previous message failed to send.")),
+          description: m(msg("Retry or dismiss it first.")),
+        }),
+      );
+      return;
+    }
     if (
       paddockSendRefusal === "deleted" ||
       (paddockText.trim() === "" && paddockComposer.attachments.length === 0)

@@ -3087,9 +3087,14 @@ export default function ChatView(props: ChatViewProps) {
     paddockComposer,
     freshSession: freshSessionRouted ? (paddockThread?.session ?? null) : null,
     paddockSendRefusal: paddockSendRefusal({
-      firstSendPending:
-        (draftId !== null && paddockComposer.pending.length > 0) ||
-        (freshSessionRouted && freshSessionSend !== null),
+      firstSend:
+        freshSessionRouted && freshSessionSend !== null
+          ? freshSessionSend.failed
+            ? "failed"
+            : "sending"
+          : draftId === null
+            ? null
+            : (paddockComposer.pending[0]?.state ?? null),
       connection: paddockThread?.connection ?? null,
     }),
     followUpQueue: isServerThread ? followUpQueue : null,
