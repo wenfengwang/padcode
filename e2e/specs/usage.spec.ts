@@ -74,6 +74,10 @@ test("shows an agent's real token usage on the usage page", async ({ page, reque
     if (/\/v1\/agents\/[^/]+\/usage/.test(response.url())) usageReads.push(response.status());
   });
   await page.goto("/usage");
+  await expect(
+    page.getByRole("group", { name: "Usage metric" }).getByRole("button", { name: "Cost" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Refresh usage" }).first()).toBeVisible();
   await page.getByRole("group", { name: "Usage metric" }).getByText("Tokens").click();
   await page.getByRole("group", { name: "Usage period" }).getByText("7 days").click();
 
