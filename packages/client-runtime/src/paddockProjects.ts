@@ -468,7 +468,7 @@ export function createAgentProjectCommands(options: {
           return yield* refused("The agent's own workspace cannot be removed.");
         }
         if (!registry.get(options.sessionsPagedAtom(environmentId))) {
-          return yield* refused("The workspace's threads are still loading.");
+          return yield* refused("The workspace's threads could not all be read yet.");
         }
         const sessions = folderSessions(registry, environmentId, folder);
         if (sessions.length > 0 && input.force !== true) {

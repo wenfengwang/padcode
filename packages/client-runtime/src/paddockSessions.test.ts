@@ -23,6 +23,7 @@ import {
   newSessionCheckout,
   paddockOrphanedWorktree,
   paddockSessionFolder,
+  paddockSessionsReadInFull,
   type PaddockPullRequestStatus,
   paddockQuestionAskedAt,
   paddockSessionTakesModel,
@@ -74,6 +75,16 @@ function session(overrides: Partial<Session> = {}): Session {
 
 const iso = (value: DateTime.Utc | null | undefined) =>
   value == null ? null : DateTime.formatIso(value);
+
+describe("paddockSessionsReadInFull", () => {
+  it("holds every session only once all pages are read and the last read succeeded", () => {
+    expect(paddockSessionsReadInFull({ hasMore: false, error: null })).toBe(true);
+    expect(paddockSessionsReadInFull({ hasMore: true, error: null })).toBe(false);
+    expect(paddockSessionsReadInFull({ hasMore: false, error: new Error("watch ended") })).toBe(
+      false,
+    );
+  });
+});
 
 describe("paddockBackgroundWork", () => {
   const withBackground = (background: Session["summary"]["background"]) =>

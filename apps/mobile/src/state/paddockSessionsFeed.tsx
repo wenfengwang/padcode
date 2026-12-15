@@ -1,6 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useSessions } from "@paddockai/react";
-import { sessionsRetryDelayMs } from "@t3tools/client-runtime/paddock-sessions";
+import {
+  paddockSessionsReadInFull,
+  sessionsRetryDelayMs,
+} from "@t3tools/client-runtime/paddock-sessions";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useEffect, useMemo, useRef } from "react";
@@ -75,7 +78,7 @@ function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
     );
     appAtomRegistry.set(
       agentSessionsPagedAtom(agentId),
-      !hasMore && !(error !== null && sessions.length === 0),
+      paddockSessionsReadInFull({ hasMore, error }),
     );
     if (error !== null) appAtomRegistry.set(agentSessionsErrorAtom(agentId), error.message);
     else if (!loadingMore) appAtomRegistry.set(agentSessionsErrorAtom(agentId), null);
