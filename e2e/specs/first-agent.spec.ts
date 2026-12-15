@@ -21,7 +21,7 @@ test("a user without agents adds the first one from the home screen", async ({ p
   await expect(page).toHaveURL((url) => url.href.startsWith(stack.webUrl));
   expect(
     await listedAgents(page),
-    "needs an account without agents: run this spec alone in a new E2E_RUN_DIR",
+    "needs an account without agents: run with E2E_FIRST_AGENT=1 in a new E2E_RUN_DIR",
   ).toEqual([]);
 
   await page.goto("/settings/connections");
@@ -34,14 +34,20 @@ test("a user without agents adds the first one from the home screen", async ({ p
   await expect(page.getByText("t3 pair")).toHaveCount(0);
   await expect(page.getByText("Add pairing link")).toHaveCount(0);
 
+  await page.getByRole("button", { name: "Add workspace" }).click();
+  const palette = page.getByRole("dialog");
+  await expect(palette.getByText("Add agent", { exact: true })).toBeVisible();
+  await expect(palette.getByText("Connect an environment")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
+
   const name = `rb-338-first-${NodeCrypto.randomUUID().slice(0, 8)}`;
   await page.getByRole("button", { name: "Add agent" }).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Add", exact: true }).click();
   try {
-    await expect(
-      page.getByRole("heading", { name: /^What should we (build|work on)\?$/ }),
-    ).toBeVisible({ timeout: 120_000 });
+    await expect(page).toHaveURL(/\/draft\//, { timeout: 120_000 });
+    await expect(page.getByRole("textbox", { name: "Message New thread" })).toBeVisible();
     await expect(page.getByText("No agents yet", { exact: true })).toHaveCount(0);
     expect((await listedAgents(page)).map((agent) => agent.metadata.name)).toEqual([name]);
   } finally {

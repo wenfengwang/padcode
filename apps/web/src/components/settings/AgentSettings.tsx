@@ -72,7 +72,7 @@ export function AddAgentDialog({
   return (
     <>
       <Button size={size} variant={variant} onClick={() => setOpen(true)}>
-        <PlusIcon className="size-3" aria-hidden />
+        <PlusIcon className={size === "xs" ? "size-3" : "size-4"} aria-hidden />
         <T>Add agent</T>
       </Button>
       <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>

@@ -75,7 +75,7 @@ export function T3ConnectSteps() {
   const discoverySettled =
     discovered.length > 0 && discovered.every(({ availability }) => availability !== "checking");
   return (
-    <>
+    <ol className="w-full space-y-4 text-left">
       <SetupStep number={1}>
         {loadFailed ? (
           <Button size="sm" onClick={retryClerkLoad}>
@@ -120,13 +120,13 @@ export function T3ConnectSteps() {
           </div>
         ) : null}
       </SetupStep>
-    </>
+    </ol>
   );
 }
 
 export function PairingSteps() {
   return (
-    <>
+    <ol className="w-full space-y-4 text-left">
       <SetupStep number={1}>
         <RunOnComputer command="t3 pair" />
       </SetupStep>
@@ -135,7 +135,7 @@ export function PairingSteps() {
           <T>Add pairing link</T>
         </Button>
       </SetupStep>
-    </>
+    </ol>
   );
 }
 
