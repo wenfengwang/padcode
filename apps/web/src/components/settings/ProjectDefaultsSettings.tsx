@@ -46,8 +46,6 @@ import {
   isUserLevelSetting,
   useComparedSettingsTargets,
   useScopedSettings,
-  useScopedSettingsMixed,
-  useScopedSettingSource,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
@@ -57,17 +55,13 @@ function isWorktreeSubmodules(value: string | null): value is WorktreeSubmodules
   return value !== null && (WORKTREE_SUBMODULES_OPTIONS as readonly string[]).includes(value);
 }
 
-export function ProjectDefaultsSettings({ category }: { category: ProjectSettingsCategory }) {
-  const searchableSetting = useSearchableSetting();
-  const gt = useGT();
-  const m = useMessages();
-  const { scope, target, connectedEnvironments } = useSettingsScope();
+/** The targets a model setting compares, and the model choices of the one that represents them. */
+function useModelSettingScope(key: "defaultModelSelection" | "fallbackModelSelection") {
   const settings = useScopedSettings();
-  const clientSettings = useClientSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const navigate = useNavigate();
   const { environments } = useEnvironments();
   const providersByEnvironment = useEnvironmentProviders();
+  const compared = useComparedSettingsTargets([key]);
+  const { target } = compared;
   const representative = target
     ? environments.find((environment) => environment.environmentId === target.environmentId)
     : undefined;
@@ -75,14 +69,31 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     (representative?.serverConfig
       ? providersByEnvironment.get(representative.environmentId)
       : undefined) ?? EMPTY_SERVER_PROVIDERS;
-  const entries = providerInstanceEntriesFor(providers, settings, target?.projectId ?? null);
+  const projectId = target?.projectId ?? null;
+  return {
+    ...compared,
+    representative,
+    providers,
+    projectId,
+    entries: providerInstanceEntriesFor(providers, settings, projectId),
+  };
+}
+
+export function ProjectDefaultsSettings({ category }: { category: ProjectSettingsCategory }) {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const m = useMessages();
+  const { scope } = useSettingsScope();
+  const settings = useScopedSettings();
+  const clientSettings = useClientSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const navigate = useNavigate();
+  const providersByEnvironment = useEnvironmentProviders();
+  const defaultScope = useModelSettingScope("defaultModelSelection");
+  const fallbackScope = useModelSettingScope("fallbackModelSelection");
+  const { representative, providers, entries } = defaultScope;
   const presentation = resolveDefaultModelSettingsPresentation(
-    {
-      entries,
-      providers,
-      settings,
-      projectId: target?.projectId ?? null,
-    },
+    { entries, providers, settings, projectId: defaultScope.projectId },
     m,
   );
   const selection = presentation.selection;
@@ -93,7 +104,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     selection?.model,
   );
   const activeEntry = entries.find((entry) => entry.instanceId === selection?.instanceId);
-  const modelTargets = useComparedSettingsTargets(["defaultModelSelection"]).targets;
+  const modelTargets = defaultScope.targets;
   const mixedModel = defaultModelSelectionsAreMixed(
     clientSettings,
     modelTargets.map((candidate) => ({
@@ -105,34 +116,40 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   const automaticModel =
     modelTargets.length > 0 &&
     modelTargets.every((candidate) => candidate.settings.defaultModelSelection === null);
-  const mixedFallback = useScopedSettingsMixed(["fallbackModelSelection"]);
+  const mixedFallback = fallbackScope.mixed;
   const fallbackSelection = settings.fallbackModelSelection ?? selection;
-  const fallbackEntry = entries.find((entry) => entry.instanceId === fallbackSelection?.instanceId);
+  const fallbackEntry = fallbackScope.entries.find(
+    (entry) => entry.instanceId === fallbackSelection?.instanceId,
+  );
   const fallbackModelOptions = getCustomModelOptionsByInstance(
     settings,
-    providers,
+    fallbackScope.providers,
     fallbackSelection?.instanceId,
     fallbackSelection?.model,
   );
-  const mixedPermissions = useScopedSettingsMixed(["defaultRuntimeMode"]);
+  const permissions = useComparedSettingsTargets(["defaultRuntimeMode"]);
+  const mixedPermissions = permissions.mixed;
   const defaultRuntimeMode = resolveCompatibleRuntimeMode(
     settings.defaultRuntimeMode,
     undefined,
   ).mode;
   const PermissionIcon = runtimeModeConfigFor(defaultRuntimeMode, PADDOCK_DRIVER).icon;
-  const mixedWorkspace = useScopedSettingsMixed(["defaultThreadEnvMode"]);
-  const mixedAutoPull = useScopedSettingsMixed(["defaultAutoPull"]);
-  const mixedAgentCredits = useScopedSettingsMixed(["removeAgentCreditsOnMerge"]);
-  const mixedMergeMethod = useScopedSettingsMixed(["pullRequestMergeMethod"]);
-  const modelSource = useScopedSettingSource(["defaultModelSelection"]);
+  const workspaceScope = useComparedSettingsTargets(["defaultThreadEnvMode"]);
+  const mixedAutoPull = useComparedSettingsTargets(["defaultAutoPull"]).mixed;
+  const mixedAgentCredits = useComparedSettingsTargets(["removeAgentCreditsOnMerge"]).mixed;
+  const mixedMergeMethod = useComparedSettingsTargets(["pullRequestMergeMethod"]).mixed;
+  const modelSource = defaultScope.source;
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
-  const unavailable = connectedEnvironments.length === 0;
-  const workspaceTarget = useComparedSettingsTargets(["defaultThreadEnvMode"]).target;
-  const effective = workspaceTarget
-    ? resolveProjectSettings(workspaceTarget.settings, null, null, null).settings
+  const unavailable = defaultScope.unavailable;
+  const effective = workspaceScope.target
+    ? resolveProjectSettings(workspaceScope.target.settings, null, null, null).settings
     : null;
 
-  const modelDisabledReason = useScopedModelDisabledReason(settings, entries);
+  const modelDisabledReason = useScopedModelDisabledReason(
+    ["fallbackModelSelection"],
+    settings,
+    fallbackScope.entries,
+  );
 
   const setModel = (value: ModelSelection | null) => {
     updateSettings({ defaultModelSelection: value });
@@ -222,7 +239,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     <SettingsRow
       serverScoped
       settingKeys={["defaultThreadEnvMode"]}
-      mixed={mixedWorkspace}
+      mixed={workspaceScope.mixed}
       id={searchableSetting("new-threads").id}
       title={gt`Workspace`}
       description={
@@ -240,7 +257,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       }
       control={
         <Select
-          value={mixedWorkspace ? null : (effective?.defaultThreadEnvMode ?? null)}
+          value={workspaceScope.mixed ? null : (effective?.defaultThreadEnvMode ?? null)}
           onValueChange={(value) => {
             if (value === "local" || value === "worktree")
               updateSettings({ defaultThreadEnvMode: value });
@@ -251,7 +268,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
               {(value: string | null) =>
                 value === "local" || value === "worktree"
                   ? resolveEnvModeLabel(value, m)
-                  : unavailable
+                  : workspaceScope.unavailable
                     ? gt({ context: "setting value cannot be read" })`Unavailable`
                     : gt({ context: "values differ across targets" })`Mixed`
               }
@@ -285,11 +302,11 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
         fallbackSelection ? (
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             <ProviderModelPicker
-              environmentId={representative?.environmentId ?? null}
+              environmentId={fallbackScope.representative?.environmentId ?? null}
               activeInstanceId={fallbackSelection.instanceId}
               model={fallbackSelection.model}
               lockedProvider={null}
-              instanceEntries={entries}
+              instanceEntries={fallbackScope.entries}
               modelOptionsByInstance={fallbackModelOptions}
               triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
               triggerAriaLabel={gt`Fallback model`}
@@ -406,7 +423,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                     const option = runtimeModeConfigFor(mode, PADDOCK_DRIVER);
                     const Icon = option.icon;
                     const managedReason = firstManagedDenial(
-                      connectedEnvironments.map(
+                      permissions.connectedEnvironments.map(
                         (environment) => environment.serverConfig?.managedPolicy,
                       ),
                       (policy) => managedRuntimeModeDenial(policy, mode, m),
@@ -555,24 +572,22 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
 
 export function WorktreeSubmodulesRow() {
   const searchableSetting = useSearchableSetting();
-  const { scope, connectedEnvironments } = useSettingsScope();
+  const { scope } = useSettingsScope();
   const gt = useGT();
   const m = useMessages();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const mixedSubmodules = useScopedSettingsMixed(["worktreeSubmodules"]);
+  const submodules = useComparedSettingsTargets(["worktreeSubmodules"]);
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
-  const unavailable = connectedEnvironments.length === 0;
-  const target = useComparedSettingsTargets(["worktreeSubmodules"]).target;
-  const effective = target
-    ? resolveProjectSettings(target.settings, null, null, null).settings
+  const effective = submodules.target
+    ? resolveProjectSettings(submodules.target.settings, null, null, null).settings
     : null;
 
   return (
     <SettingsRow
       serverScoped
       settingKeys={["worktreeSubmodules"]}
-      mixed={mixedSubmodules}
+      mixed={submodules.mixed}
       {...searchableSetting("worktree-submodules")}
       description={
         isProjectScope
@@ -589,7 +604,7 @@ export function WorktreeSubmodulesRow() {
       }
       control={
         <Select
-          value={mixedSubmodules ? null : (effective?.worktreeSubmodules ?? null)}
+          value={submodules.mixed ? null : (effective?.worktreeSubmodules ?? null)}
           onValueChange={(value) => {
             if (isWorktreeSubmodules(value)) updateSettings({ worktreeSubmodules: value });
           }}
@@ -599,7 +614,7 @@ export function WorktreeSubmodulesRow() {
               {(value: string | null) =>
                 isWorktreeSubmodules(value)
                   ? m(WORKTREE_SUBMODULES_LABELS[value])
-                  : unavailable
+                  : submodules.unavailable
                     ? gt({ context: "setting value cannot be read" })`Unavailable`
                     : gt({ context: "values differ across targets" })`Mixed`
               }

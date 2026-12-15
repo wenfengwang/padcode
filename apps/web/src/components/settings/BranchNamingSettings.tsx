@@ -10,7 +10,7 @@ import { useSettingsScope } from "./SettingsScopeContext";
 import { useSearchableSetting } from "./settingsSearch";
 import {
   useScopedSettings,
-  useScopedSettingsMixed,
+  useComparedSettingsTargets,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 
@@ -30,9 +30,9 @@ export function BranchNamingSettings() {
   const prefixEdited = useRef(false);
   const instructionsEdited = useRef(false);
   const updateSettings = useUpdateScopedSettings();
-  const modeMixed = useScopedSettingsMixed(["branchNamingMode"]);
-  const prefixMixed = useScopedSettingsMixed(["branchNamePrefix"]);
-  const instructionsMixed = useScopedSettingsMixed(["branchNameInstructions"]);
+  const modeMixed = useComparedSettingsTargets(["branchNamingMode"]).mixed;
+  const prefixMixed = useComparedSettingsTargets(["branchNamePrefix"]).mixed;
+  const instructionsMixed = useComparedSettingsTargets(["branchNameInstructions"]).mixed;
 
   return (
     <>

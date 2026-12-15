@@ -62,7 +62,7 @@ import {
 } from "../../hooks/useTheme";
 import {
   useScopedSettings,
-  useScopedSettingsMixed,
+  useComparedSettingsTargets,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
@@ -1838,7 +1838,7 @@ export function ThreadsSettingsPanel() {
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
   const environmentId = environment?.environmentId ?? null;
   const hasServerTargets = connectedEnvironments.length > 0;
-  const mixedResponseStreamingMode = useScopedSettingsMixed(["responseStreamingMode"]);
+  const mixedResponseStreamingMode = useComparedSettingsTargets(["responseStreamingMode"]).mixed;
   const providersByEnvironment = useEnvironmentProviders();
   const serverProviders =
     (environment?.serverConfig
@@ -1881,12 +1881,17 @@ export function ThreadsSettingsPanel() {
     DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection ?? null,
   );
   const textGenerationModelDisabledReason = useScopedModelDisabledReason(
+    ["textGenerationModelSelection"],
     settings,
     textGenerationModelInstanceEntries,
     true,
   );
-  const mixedAddProjectBaseDirectory = useScopedSettingsMixed(["addProjectBaseDirectory"]);
-  const mixedTextGenerationModel = useScopedSettingsMixed(["textGenerationModelSelection"]);
+  const mixedAddProjectBaseDirectory = useComparedSettingsTargets([
+    "addProjectBaseDirectory",
+  ]).mixed;
+  const mixedTextGenerationModel = useComparedSettingsTargets([
+    "textGenerationModelSelection",
+  ]).mixed;
 
   return (
     <SettingsPageContainer>

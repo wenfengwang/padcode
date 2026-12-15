@@ -23,29 +23,32 @@ vi.mock(import("./useScopedSettings"), async (original) => ({
     ...DEFAULT_UNIFIED_SETTINGS,
     sourceControlWritingStyle: state.styles[0],
   })) as never,
-  useScopedSettingsMixed: (keys) =>
-    !keys.includes("reviewGuidesEnabled") &&
-    JSON.stringify(state.styles[0]) !== JSON.stringify(state.styles[1]),
-  useComparedSettingsTargets: (() => ({
-    targets: state.styles.map((style) => ({
-      settings: { ...DEFAULT_UNIFIED_SETTINGS, sourceControlWritingStyle: style },
-    })),
-    target: null,
-  })) as never,
   useUpdateScopedSettings: () => state.updateSettings,
 }));
-vi.mock(import("./SettingsScopeContext"), async (original) => ({
-  ...(await original()),
-  useSettingsScope: (() => ({
-    scope: { kind: "all", environmentIds: [] },
-    environment: null,
-    connectedEnvironments: [],
-    targets: state.styles.map((style) => ({
+vi.mock(import("./SettingsScopeContext"), async (original) => {
+  const scope = () => {
+    const targets = state.styles.map((style, index) => ({
+      environmentId: `env_${index}`,
+      label: `Environment ${index}`,
+      projectId: null,
       settings: { ...DEFAULT_UNIFIED_SETTINGS, sourceControlWritingStyle: style },
-    })),
-    target: null,
-  })) as never,
-}));
+      sources: {},
+    }));
+    const side = {
+      environments: [],
+      connectedEnvironments: [],
+      environment: null,
+      targets,
+      target: targets[0] ?? null,
+    };
+    return { scope: { kind: "all", environmentIds: [] }, ...side, t3: side };
+  };
+  return {
+    ...(await original()),
+    useOptionalSettingsScope: scope as never,
+    useSettingsScope: scope as never,
+  };
+});
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
   useEnvironmentProviders: () => new Map(),

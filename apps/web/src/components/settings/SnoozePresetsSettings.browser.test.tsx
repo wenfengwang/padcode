@@ -22,7 +22,6 @@ vi.mock(import("./useScopedSettings"), async (original) => ({
     ...DEFAULT_UNIFIED_SETTINGS,
     snoozePresets: state.presets,
   })) as never,
-  useScopedSettingsMixed: () => false,
   useUpdateScopedSettings: () => state.updateSettings,
 }));
 vi.mock(import("./settingsLayout"), async (original) => ({

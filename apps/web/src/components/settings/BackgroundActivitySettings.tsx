@@ -9,7 +9,7 @@ import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
 import {
   useScopedSettings,
-  useScopedSettingsMixed,
+  useComparedSettingsTargets,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 import { useSettingsScope } from "./SettingsScopeContext";
@@ -378,16 +378,15 @@ export function BackgroundActivitySettingsRow() {
   const m = useMessages();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const {
-    scope,
-    t3: { environment },
-  } = useSettingsScope();
+  const { scope } = useSettingsScope();
+  const { environment, mixed: mixedBackgroundActivity } = useComparedSettingsTargets([
+    "backgroundActivity",
+  ]);
   const environmentId = environment?.environmentId ?? null;
   const isEnvironmentScope = scope.environmentIds.length === 1 && environmentId !== null;
   const [backgroundActivityDialogOpen, setBackgroundActivityDialogOpen] = useState(false);
   const profileTriggerRef = useRef<HTMLButtonElement>(null);
   const configureButtonRef = useRef<HTMLButtonElement>(null);
-  const mixedBackgroundActivity = useScopedSettingsMixed(["backgroundActivity"]);
   const resolvedBackgroundActivity = resolveServerBackgroundActivitySettings(settings);
   const activeBackgroundActivityProfile = resolvedBackgroundActivity.profile;
   const backgroundActivityProfileOption = resolveBackgroundActivityProfileOption(settings);

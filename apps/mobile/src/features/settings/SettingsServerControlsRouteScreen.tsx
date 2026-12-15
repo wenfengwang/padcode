@@ -36,6 +36,8 @@ import { AppSignInRow } from "./components/SourceControlSignInSection";
 import { SettingsProjectOverridesSection } from "./components/SettingsProjectOverridesSection";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { useSettingsWriter } from "./useSettingsWriter";
+import { agentProjectCommands } from "../../state/projects";
+import { useAtomCommand } from "../../state/use-atom-command";
 import {
   managedSettingReason,
   planMobileScopedSettingsClear,
@@ -214,6 +216,27 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
       ? resolveMobileSettingsTargets(filter.selectedTargets, projectMembers)
       : [];
   const agentsOnly = agentTargets.length > 0;
+  // An agent workspace keeps its own new-thread workspace in its Padcode record, as on web.
+  const agentWorkspace = agentsOnly && projectMembers !== null ? projectMembers : null;
+  const updateWorkspace = useAtomCommand(agentProjectCommands.updateWorkspace);
+  const [savingWorkspace, setSavingWorkspace] = useState(false);
+  const workspaceModes = agentWorkspace?.map((project) => project.defaultThreadEnvMode ?? null);
+  const workspaceMode =
+    workspaceModes !== undefined && workspaceModes.every((mode) => mode === workspaceModes[0])
+      ? (workspaceModes[0] ?? null)
+      : undefined;
+  const saveWorkspaceMode = (defaultThreadEnvMode: ThreadEnvMode | null) => {
+    if (agentWorkspace === null || savingWorkspace) return;
+    setSavingWorkspace(true);
+    void Promise.all(
+      agentWorkspace.map((project) =>
+        updateWorkspace({
+          environmentId: project.environmentId,
+          input: { projectId: project.id, defaultThreadEnvMode },
+        }),
+      ),
+    ).finally(() => setSavingWorkspace(false));
+  };
   const [pendingWrites, setPendingWrites] = useState(0);
   const writeInFlight = useRef(false);
   // Closing views can save after controls disable; queue those patches behind the pending write.
@@ -227,12 +250,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const canWriteSettings =
     targets.length > 0 &&
     targets.every((target) => writableEnvironments.has(target.environment.environmentId));
-  const displayTargets =
-    pendingWrites > 0 && pendingTargets !== null
-      ? pendingTargets
-      : agentsOnly
-        ? agentTargets
-        : targets;
+  const displayTargets = pendingWrites > 0 && pendingTargets !== null ? pendingTargets : targets;
   const hasConnectedSelection = targets.length > 0;
   const reference = displayTargets[0] ?? null;
   const uniform = <K extends keyof ServerSettings>(key: K) =>
@@ -241,6 +259,11 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const isMixed = (key: keyof ServerSettings) =>
     reference === null ||
     displayTargets.some((entry) => entry.settings[key] !== reference.settings[key]);
+  // With only agents selected the rows stay, disabled and without a value: agents have none.
+  const mixedLabel = (mixed: boolean) =>
+    !agentsOnly && pendingWrites === 0 && mixed ? (
+      <MixedValuesLabel projectSelected={projectSelected} />
+    ) : null;
   const writeSettings = useSettingsWriter();
   const write = (patch: ServerSettingsPatch) => {
     if (writeInFlight.current) {
@@ -340,7 +363,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
             {gt`Agents don't use these settings. Use the filter above to select a connected environment.`}
           </Text>
         ) : null}
-        {reference === null ? (
+        {reference === null && !agentsOnly ? (
           <Text className="px-2 text-base text-foreground-muted">
             {projectSelected
               ? gt`Select a workspace with a checkout on a connected environment.`
@@ -364,10 +387,12 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
               <>
                 <SettingsSection
                   title={gt`Default workspace`}
-                  footer={managed("defaultThreadEnvMode")}
+                  footer={agentWorkspace === null ? managed("defaultThreadEnvMode") : undefined}
                   trailing={
-                    pendingWrites === 0 && isMixed("defaultThreadEnvMode") ? (
-                      <MixedValuesLabel projectSelected={projectSelected} />
+                    agentWorkspace === null ? (
+                      mixedLabel(isMixed("defaultThreadEnvMode"))
+                    ) : workspaceMode === undefined ? (
+                      <MixedValuesLabel projectSelected />
                     ) : null
                   }
                 >
@@ -379,23 +404,29 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       label={m(choice.label)}
                       description={m(choice.description)}
                       selected={
-                        !isMixed("defaultThreadEnvMode") &&
-                        uniform("defaultThreadEnvMode") === choice.mode
+                        agentWorkspace === null
+                          ? !isMixed("defaultThreadEnvMode") &&
+                            uniform("defaultThreadEnvMode") === choice.mode
+                          : workspaceMode === choice.mode
                       }
                       separated={index > 0}
-                      disabled={disabledFor("defaultThreadEnvMode")}
-                      onPress={() => write({ defaultThreadEnvMode: choice.mode })}
+                      disabled={
+                        agentWorkspace === null
+                          ? disabledFor("defaultThreadEnvMode")
+                          : savingWorkspace
+                      }
+                      onPress={() =>
+                        agentWorkspace === null
+                          ? write({ defaultThreadEnvMode: choice.mode })
+                          : saveWorkspaceMode(choice.mode)
+                      }
                     />
                   ))}
                 </SettingsSection>
                 <SettingsSection
                   title={gt`Default permissions`}
                   footer={managed("defaultRuntimeMode")}
-                  trailing={
-                    pendingWrites === 0 && uniform("defaultRuntimeMode") === null ? (
-                      <MixedValuesLabel projectSelected={projectSelected} />
-                    ) : null
-                  }
+                  trailing={mixedLabel(uniform("defaultRuntimeMode") === null)}
                 >
                   {runtimeModeChoices.map((choice, index) => (
                     <SettingsChoiceRow
@@ -414,11 +445,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                 <SettingsSection
                   title={gt`Response streaming`}
                   footer={managed("responseStreamingMode")}
-                  trailing={
-                    pendingWrites === 0 && uniform("responseStreamingMode") === null ? (
-                      <MixedValuesLabel projectSelected={projectSelected} />
-                    ) : null
-                  }
+                  trailing={mixedLabel(uniform("responseStreamingMode") === null)}
                 >
                   {STREAMING_CHOICES.map((choice, index) => (
                     <SettingsChoiceRow
@@ -502,11 +529,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                 <SettingsSection
                   title={gt`Worktree submodules`}
                   footer={managed("worktreeSubmodules")}
-                  trailing={
-                    pendingWrites === 0 && isMixed("worktreeSubmodules") ? (
-                      <MixedValuesLabel projectSelected={projectSelected} />
-                    ) : null
-                  }
+                  trailing={mixedLabel(isMixed("worktreeSubmodules"))}
                 >
                   {SUBMODULE_CHOICES.filter(
                     (choice) => choice.mode !== null || !projectSelected,

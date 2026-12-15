@@ -17,11 +17,9 @@ import { msg, T, useGT, useMessages } from "gt-react";
 import {
   useComparedSettingsTargets,
   useScopedSettings,
-  useScopedSettingsMixed,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
-import { useSettingsScope } from "./SettingsScopeContext";
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { useTextGenerationTargets } from "../../textGenerators";
 import {
@@ -69,15 +67,22 @@ const MODE_OPTIONS: Record<SourceControlWritingStyleMode, { label: string; descr
     },
   };
 
+const WRITER_MODEL_KEYS = [
+  "sourceControlWriterModelSelection",
+  "reviewGuideModelSelection",
+  "textGenerationModelSelection",
+] as const;
+
 export function SourceControlWritingSettingsSection() {
   const messages = useMessages();
   const setting = useSearchableSetting();
   const gt = useGT();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const mixedReviewGuidesEnabled = useScopedSettingsMixed(["reviewGuidesEnabled"]);
+  const mixedReviewGuidesEnabled = useComparedSettingsTargets(["reviewGuidesEnabled"]).mixed;
   const navigate = useNavigate();
-  const { environment, connectedEnvironments, targets, target } = useSettingsScope();
+  const { environment, connectedEnvironments, targets, target } =
+    useComparedSettingsTargets(WRITER_MODEL_KEYS);
   const environmentId = environment?.environmentId ?? null;
   const hasServerTargets = connectedEnvironments.length > 0;
   const providersByEnvironment = useEnvironmentProviders();
@@ -101,9 +106,11 @@ export function SourceControlWritingSettingsSection() {
   const instructionsMixed = styleFieldMixed("customInstructions");
   const templatesMixed = styleFieldMixed("followChangeRequestTemplates");
   const writingStyleMixed = modeMixed || instructionsMixed;
-  const mixedWriterModel = useScopedSettingsMixed(["sourceControlWriterModelSelection"]);
-  const mixedReviewGuideModel = useScopedSettingsMixed(["reviewGuideModelSelection"]);
-  const mixedReviewGuideInstructions = useScopedSettingsMixed(["reviewGuideInstructions"]);
+  const mixedWriterModel = useComparedSettingsTargets(["sourceControlWriterModelSelection"]).mixed;
+  const mixedReviewGuideModel = useComparedSettingsTargets(["reviewGuideModelSelection"]).mixed;
+  const mixedReviewGuideInstructions = useComparedSettingsTargets([
+    "reviewGuideInstructions",
+  ]).mixed;
   const reviewGuideInstructionsEdited = useRef(false);
   const scopeKey = targets.map((target) => `${target.environmentId}:${target.projectId}`).join(",");
   const customInstructionsRef = useRef<HTMLTextAreaElement>(null);
@@ -167,7 +174,12 @@ export function SourceControlWritingSettingsSection() {
     activeSelection.instanceId,
     activeSelection.model,
   );
-  const writerModelDisabledReason = useScopedModelDisabledReason(settings, writerEntries, true);
+  const writerModelDisabledReason = useScopedModelDisabledReason(
+    WRITER_MODEL_KEYS,
+    settings,
+    writerEntries,
+    true,
+  );
   const writerInstanceEntry = writerEntries.find(
     (entry) => entry.instanceId === activeSelection.instanceId,
   );

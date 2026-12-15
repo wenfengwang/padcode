@@ -38,7 +38,7 @@ import { useSearchableSetting } from "./settingsSearch";
 import {
   useClearScopedSettings,
   useScopedSettings,
-  useScopedSettingsMixed,
+  useComparedSettingsTargets,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
@@ -47,12 +47,11 @@ import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 export function WorktreesDirectoryRow() {
   const setting = useSearchableSetting();
   const gt = useGT();
-  const {
-    t3: { targets, connectedEnvironments },
-  } = useSettingsScope();
+  const { targets, connectedEnvironments, mixed } = useComparedSettingsTargets([
+    "worktreesDirectory",
+  ]);
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const mixed = useScopedSettingsMixed(["worktreesDirectory"]);
   const edited = useRef(false);
   const draft = useRef("");
   if (
@@ -391,7 +390,7 @@ function CleanupSection() {
   const gt = useGT();
   const nowMinute = useNowMinute();
   const nowMs = Date.parse(`${nowMinute}:00.000Z`);
-  const { connectedEnvironments } = useSettingsScope().t3;
+  const { connectedEnvironments } = useComparedSettingsTargets(["storageCleanup"]);
   const pending = false;
   const supported = connectedEnvironments.filter(
     (environment) => environment.serverConfig?.environment.capabilities.storageCleanupRun === true,
@@ -525,7 +524,7 @@ function supportsStorageCleanup(
 /** Narrows a mixed selection to the machines that support cleanup. */
 function StorageCleanupScopeNotice() {
   const gt = useGT();
-  const { connectedEnvironments } = useSettingsScope().t3;
+  const { connectedEnvironments } = useComparedSettingsTargets(["storageCleanup"]);
   return (
     <SettingsScopeNotice
       inline
@@ -546,10 +545,11 @@ export function WorktreeCleanupSection() {
   const messages = useMessages();
   const setting = useSearchableSetting();
   const gt = useGT();
-  const {
-    scope,
-    t3: { environments, connectedEnvironments, targets, target },
-  } = useSettingsScope();
+  const { scope } = useSettingsScope();
+  const { environments, connectedEnvironments, targets, target } = useComparedSettingsTargets([
+    "worktreeCleanup",
+    "storageCleanup",
+  ]);
   const scopedSettings = useScopedSettings();
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
   const settings = {
@@ -813,10 +813,8 @@ export function WorktreeCleanupSection() {
 /** Retention for logs and captures, and the manual cleanup run, which covers worktrees too. */
 export function StorageCleanupSections() {
   const gt = useGT();
-  const {
-    scope,
-    t3: { connectedEnvironments, targets },
-  } = useSettingsScope();
+  const { scope } = useSettingsScope();
+  const { connectedEnvironments, targets } = useComparedSettingsTargets(["storageCleanup"]);
   const scopedSettings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const settings = scopedSettings.storageCleanup;

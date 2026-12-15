@@ -68,15 +68,19 @@ export function SettingsLabsRouteScreen() {
 const AUTO_SETTLE_DEFAULT_DAYS = DEFAULT_SERVER_SETTINGS.sidebarAutoSettleAfterDays ?? 7;
 
 /**
- * Usage-limit and auto-settle rows. The Threads page owns their writes, so they share its queue
- * with the page's other project overrides, and their project override reset.
+ * Usage-limit rows and the T3 servers' own auto-settle defaults, compared and written across the
+ * selected T3 servers only; agents follow the user's auto-settle rules. The Threads page owns
+ * their writes, so they share its queue with the page's other project overrides, and their
+ * project override reset.
  */
 export function AutoSettleSettingsRows(props: {
   readonly write: (patch: ServerSettingsPatch) => void;
   readonly pending: boolean;
 }) {
   const gt = useGT();
-  const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
+  const filter = useSettingsEnvironmentFilter();
+  const { projectGroups, selectedProjectKey } = filter;
+  const selectedTargets = filter.t3.selectedTargets;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const writableEnvironments = useEnvironmentsWithScope(selectedTargets, AuthSettingsWriteScope);
   const projectSelected = selectedProjectKey !== null;
@@ -95,9 +99,11 @@ export function AutoSettleSettingsRows(props: {
       writableEnvironments.has(target.environment.environmentId),
     );
   const reference = displayTargets[0] ?? null;
-  const referenceSettings = reference?.settings ?? null;
+  const agentsOnly =
+    reference === null &&
+    resolveMobileSettingsTargets(filter.selectedTargets, projectMembers).length > 0;
 
-  if (reference === null || referenceSettings === null) {
+  if (reference === null && !agentsOnly) {
     return null;
   }
 
@@ -108,19 +114,22 @@ export function AutoSettleSettingsRows(props: {
     },
   ) => props.write(patch);
 
-  const { patch: autoSettlePatch, mismatches } = planAutoSettleSettingsSync(
-    {
-      environmentId: reference.environment.environmentId,
-      projectId: reference.projectId,
-      settings: referenceSettings,
-    },
-    displayTargets.map((target) => ({
-      environmentId: target.environment.environmentId,
-      projectId: target.projectId,
-      label: target.environment.label,
-      settings: target.settings,
-    })),
-  );
+  const { patch: autoSettlePatch, mismatches } =
+    reference === null
+      ? { patch: {}, mismatches: [] }
+      : planAutoSettleSettingsSync(
+          {
+            environmentId: reference.environment.environmentId,
+            projectId: reference.projectId,
+            settings: reference.settings,
+          },
+          displayTargets.map((target) => ({
+            environmentId: target.environment.environmentId,
+            projectId: target.projectId,
+            label: target.environment.label,
+            settings: target.settings,
+          })),
+        );
 
   const disabled = !canWriteSettings || props.pending;
   const disabledFor = (...keys: string[]) =>

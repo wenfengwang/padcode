@@ -35,7 +35,7 @@ import { SettingResetButton, SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import {
   useScopedSettings,
-  useScopedSettingsMixed,
+  useComparedSettingsTargets,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 
@@ -164,7 +164,7 @@ export function SnoozePresetsRow() {
   // Null forces the next render to adopt the saved value, as after a failed write.
   const [savedSource, setSavedSource] = useState<ReadonlyArray<SnoozePresetSetting> | null>(saved);
   // Environments disagree, so equal-looking edits and Reset must still write to all of them.
-  const mixed = useScopedSettingsMixed(["snoozePresets"]);
+  const mixed = useComparedSettingsTargets(["snoozePresets"]).mixed;
   const [written, setWritten] = useState<ReadonlyArray<ReadonlyArray<SnoozePresetSetting>>>([]);
   const freshKeys = (count: number) => {
     setNextKey(nextKey + count);

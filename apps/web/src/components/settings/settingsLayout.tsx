@@ -27,8 +27,6 @@ import {
   isServerSettingKey,
   listProjectOverrides,
   type ProjectOverrideEntry,
-  scopedSettingsAreMixed,
-  scopedSettingsSource,
 } from "./scopedSettings";
 import {
   isUserLevelSetting,
@@ -291,10 +289,11 @@ export function SettingsUnavailableGroup({
 
 function projectOverrides(
   context: ReturnType<typeof useOptionalSettingsScope>,
+  connectedEnvironments: Parameters<typeof listProjectOverrides>[0],
   scopedKeys: ReadonlyArray<keyof ServerSettings>,
 ): SettingOverridingProject[] {
   if (context === null || scopedKeys.length === 0) return [];
-  return listProjectOverrides(context.connectedEnvironments, scopedKeys).flatMap((entry) => {
+  return listProjectOverrides(connectedEnvironments, scopedKeys).flatMap((entry) => {
     const group = context.groups.find((candidate) =>
       candidate.memberProjects.some(
         (member) => member.environmentId === entry.environmentId && member.id === entry.projectId,
@@ -352,6 +351,7 @@ export function SettingsRow({
   const gt = useGT();
   const targetRef = useSettingsSearchTarget<HTMLDivElement>(rowProps.id);
   const context = useOptionalSettingsScope();
+  const compared = useComparedSettingsTargets(settingKeys);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const serverConfigs = useServerConfigs();
   // An administrator's lock on any target wins over every other reason a control is inert.
@@ -360,7 +360,7 @@ export function SettingsRow({
     lockablePaths.length === 0
       ? undefined
       : (context
-          ? context.connectedEnvironments.map((environment) => environment.serverConfig)
+          ? compared.connectedEnvironments.map((environment) => environment.serverConfig)
           : [primaryEnvironmentId === null ? undefined : serverConfigs.get(primaryEnvironmentId)]
         )
           .map((config) => config?.managedPolicy)
@@ -380,10 +380,9 @@ export function SettingsRow({
   const scopedKeys = serverKeys.filter(isProjectScopedSettingKey);
   const environmentWide = isProjectScope && serverScoped && scopedKeys.length === 0;
   const deviceReadOnly = isProjectScope && devicePreference;
-  const comparedTargets = useComparedSettingsTargets(settingKeys).targets;
-  const mixed =
-    mixedOverride ?? (!userLevel && scopedSettingsAreMixed(comparedTargets, serverKeys));
-  const source = isProjectScope ? scopedSettingsSource(comparedTargets, scopedKeys) : null;
+  const comparedTargets = compared.targets;
+  const mixed = mixedOverride ?? compared.mixed;
+  const source = isProjectScope ? compared.source : null;
   const unavailable = serverScoped && !userLevel && !workspaceLevel;
   const inheritedFrom =
     source === "environment" && context?.scope.environmentIds.length === 1
@@ -392,13 +391,15 @@ export function SettingsRow({
         )?.label ?? null)
       : null;
   const environmentSettingsById = new Map(
-    (context?.connectedEnvironments ?? []).flatMap((environment) =>
+    compared.connectedEnvironments.flatMap((environment) =>
       environment.serverConfig
         ? [[environment.environmentId, environment.serverConfig.settings] as const]
         : [],
     ),
   );
-  const overridingProjects = isProjectScope ? [] : projectOverrides(context, scopedKeys);
+  const overridingProjects = isProjectScope
+    ? []
+    : projectOverrides(context, compared.connectedEnvironments, scopedKeys);
   const renderedReset =
     unavailable ||
     deviceReadOnly ||
@@ -484,7 +485,7 @@ export function SettingsRow({
         state={inheritance.state}
         summary={inheritance.summary}
         targets={comparedTargets}
-        environments={context.connectedEnvironments}
+        environments={compared.connectedEnvironments}
         keys={serverKeys}
         overridingProjects={overridingProjects}
         onClearOverrides={(entries: readonly ProjectOverrideEntry[]) =>

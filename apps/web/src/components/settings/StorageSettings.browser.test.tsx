@@ -18,9 +18,8 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: (() => state.run) as never,
 }));
-vi.mock(import("./SettingsScopeContext"), async (original) => ({
-  ...(await original()),
-  useSettingsScope: (() => {
+vi.mock(import("./SettingsScopeContext"), async (original) => {
+  const scope = () => {
     const environments = state.targets.map(({ environmentId, settings }) => ({
       environmentId,
       label: environmentId,
@@ -47,12 +46,16 @@ vi.mock(import("./SettingsScopeContext"), async (original) => ({
       targets: state.targets,
       target: null,
     };
-  }) as never,
-}));
+  };
+  return {
+    ...(await original()),
+    useOptionalSettingsScope: scope as never,
+    useSettingsScope: scope as never,
+  };
+});
 vi.mock(import("./useScopedSettings"), async (original) => ({
   ...(await original()),
   useScopedSettings: (() => state.settings) as never,
-  useScopedSettingsMixed: () => false,
   useScopedSettingsWriteAllowed: () => true,
   useUpdateScopedSettings: () => state.update,
   useClearScopedSettings: () => vi.fn(),

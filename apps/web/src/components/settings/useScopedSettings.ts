@@ -33,6 +33,7 @@ import { toastManager } from "../ui/toast";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
 import {
   createScopedSettingsWriter,
+  isServerSettingKey,
   pendingScopedWritesAtom,
   planProjectOverridesClear,
   planScopedSettingsClear,
@@ -81,20 +82,38 @@ export function isUserLevelSetting(keys: readonly string[]): boolean {
   return keys.length > 0 && keys.every(isUserSettingKey);
 }
 
+/**
+ * Everything a settings row knows about the scope for `keys`. The user's settings and an agent
+ * workspace's own defaults are compared across every selected target, the rest across the T3
+ * ones only. `unavailable` when no compared target holds a value; `source` is where it comes from.
+ */
 export function useComparedSettingsTargets(keys: readonly string[]) {
   const context = useOptionalSettingsScope();
   const workspaceLevel = useWorkspaceLevelSetting(keys);
-  if (context === null) return { targets: [], target: null };
-  return workspaceLevel || isUserLevelSetting(keys) ? context : context.t3;
-}
-
-export function useScopedSettingsMixed(keys: readonly (keyof ServerSettings)[]): boolean {
-  const { targets } = useComparedSettingsTargets(keys);
-  return !isUserLevelSetting(keys) && scopedSettingsAreMixed(targets, keys);
-}
-
-export function useScopedSettingSource(keys: readonly (keyof ServerSettings)[]) {
-  return scopedSettingsSource(useComparedSettingsTargets(keys).targets, keys);
+  const userLevel = isUserLevelSetting(keys);
+  const { environments, connectedEnvironments, environment, targets, target } =
+    context === null
+      ? {
+          environments: [],
+          connectedEnvironments: [],
+          environment: null,
+          targets: [],
+          target: null,
+        }
+      : workspaceLevel || userLevel
+        ? context
+        : context.t3;
+  const serverKeys = keys.filter(isServerSettingKey);
+  return {
+    environments,
+    connectedEnvironments,
+    environment,
+    targets,
+    target,
+    unavailable: targets.length === 0,
+    mixed: !userLevel && scopedSettingsAreMixed(targets, serverKeys),
+    source: scopedSettingsSource(targets, serverKeys),
+  };
 }
 
 function useRunScopedPlan() {
