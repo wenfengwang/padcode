@@ -13,8 +13,7 @@ import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { agentFilesAccessAtom } from "./agentFiles";
-import { agentDirectoryAtom } from "./agents";
+import { agentAccessAtom, agentDirectoryAtom } from "./agents";
 import { environmentPresentations } from "./presentation";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query";
 import { agentGitExec } from "./vcs";
@@ -28,7 +27,7 @@ const issues = createPaddockIssueAtoms({
   exec: agentGitExec,
   sandbox: sandboxActivity,
   canWrite: (environmentId) =>
-    Atom.map(agentFilesAccessAtom(environmentId), (access) => access.canWriteFiles),
+    Atom.map(agentAccessAtom(environmentId), (access) => access.canWriteFiles),
   serverConfigsAtom: environmentPresentations.serverConfigsAtom,
   formatError: formatEnvironmentQueryError,
 });

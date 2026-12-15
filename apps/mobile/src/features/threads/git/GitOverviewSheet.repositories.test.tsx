@@ -176,12 +176,22 @@ vi.mock("../../../state/atom-registry", async () => {
 });
 vi.mock("../../../state/agents", async () => {
   const reactivity = await import("effect/reactivity");
+  const access = reactivity.Atom.make({
+    canReadFiles: true,
+    canWriteFiles: true,
+    canOperateThreads: true,
+    canUseTerminal: true,
+    canReadUsage: true,
+    isPending: false,
+    error: null,
+  });
   return {
     agentDirectoryAtom: reactivity.Atom.make(
       reactivity.AsyncResult.success(
         harness.agents.map((environmentId) => ({ environmentId, label: environmentId })),
       ),
     ),
+    agentAccessAtom: () => access,
   };
 });
 vi.mock("../../../state/paddockClient", () => ({

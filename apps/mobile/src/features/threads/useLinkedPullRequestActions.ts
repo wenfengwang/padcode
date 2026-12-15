@@ -15,6 +15,7 @@ import {
 import {
   canStartThreadPullRequestWatch,
   planThreadPullRequestMutation,
+  threadPullRequestLinkMode,
 } from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
@@ -46,7 +47,7 @@ export function useLinkedPullRequestActions(input: {
     thread?.environmentId ?? null,
     AuthOrchestrationOperateScope,
   );
-  const canEdit = canOperate && capabilities !== undefined;
+  const canEdit = canOperate && threadPullRequestLinkMode(capabilities) !== "unsupported";
   const canWatch = canOperate && capabilities?.threadPullRequestWatch === true;
   const canStartWatch = canWatch && thread !== null && canStartThreadPullRequestWatch(thread);
   const link = useAtomCommand(threadEnvironment.linkPullRequest, { reportFailure: false });

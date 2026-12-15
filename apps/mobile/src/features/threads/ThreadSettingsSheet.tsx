@@ -1582,7 +1582,7 @@ export function ExistingThreadSettingsRouteScreen({
   );
   const paddockConfig = usePaddockServerConfig({
     environmentId: route.params.environmentId,
-    label: agent?.displayName ?? route.params.environmentId,
+    label: agent?.machineLabel ?? route.params.environmentId,
     harness: harness ?? PADCODE_HARNESS,
     sessionId: route.params.threadId,
     sessionModel,

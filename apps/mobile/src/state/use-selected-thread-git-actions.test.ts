@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
   scopes: new Set<string>(),
-  canOperate: true,
+  canWriteFiles: true,
   branch: "main",
   worktrees: [] as string[],
   thread: {
@@ -38,8 +38,11 @@ vi.mock("./session", () => ({
 }));
 vi.mock("./agentFiles", () => {
   const access = () => ({
-    canRead: true,
-    canOperate: state.canOperate,
+    canReadFiles: true,
+    canWriteFiles: state.canWriteFiles,
+    canOperateThreads: true,
+    canUseTerminal: true,
+    canReadUsage: true,
     isPending: false,
     error: null,
   });
@@ -123,7 +126,7 @@ import { useSelectedThreadGitActions } from "./use-selected-thread-git-actions";
 describe("thread Git mutation permissions", () => {
   beforeEach(() => {
     state.scopes = new Set();
-    state.canOperate = true;
+    state.canWriteFiles = true;
     state.branch = "main";
     state.worktrees = [];
     state.thread.branch = "main";
@@ -137,18 +140,18 @@ describe("thread Git mutation permissions", () => {
     state.statusRefreshes = 0;
   });
 
-  it.each([false, true])("requires agent access before Git writes: %s", async (canOperate) => {
-    state.canOperate = canOperate;
+  it.each([false, true])("requires agent access before Git writes: %s", async (canWriteFiles) => {
+    state.canWriteFiles = canWriteFiles;
     const actions = useSelectedThreadGitActions();
-    expect(actions.canChangeThreadBranch).toBe(canOperate);
-    expect(actions.canCreateFeatureBranch).toBe(canOperate);
+    expect(actions.canChangeThreadBranch).toBe(canWriteFiles);
+    expect(actions.canCreateFeatureBranch).toBe(canWriteFiles);
     expect(await actions.onCreateSelectedThreadBranch("feature/task")).toEqual(
-      canOperate ? { refName: "feature/task" } : null,
+      canWriteFiles ? { refName: "feature/task" } : null,
     );
     await actions.onRunSelectedThreadGitAction({ action: "commit" });
     await actions.onRunSelectedThreadGitAction({ action: "push" });
-    expect(state.commits).toBe(canOperate ? 1 : 0);
-    expect(state.pushes).toBe(canOperate ? 1 : 0);
+    expect(state.commits).toBe(canWriteFiles ? 1 : 0);
+    expect(state.pushes).toBe(canWriteFiles ? 1 : 0);
   });
 
   it.each([false, true])(
@@ -193,7 +196,7 @@ describe("thread Git mutation permissions", () => {
 
   it("returns the accepted result when agent access is lost after Git", async () => {
     state.afterGitAction = () => {
-      state.canOperate = false;
+      state.canWriteFiles = false;
     };
     expect(await useSelectedThreadGitActions().onCheckoutSelectedThreadBranch("feature")).toEqual({
       refName: "feature",

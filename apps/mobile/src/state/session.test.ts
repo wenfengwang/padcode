@@ -21,7 +21,9 @@ vi.mock("@effect/atom-react", async () => {
   };
 });
 vi.mock("../connection/runtime", () => ({ connectionAtomRuntime: {} }));
+vi.mock("./agents", () => ({ agentSessionStateAtom: () => null }));
 vi.mock("@t3tools/client-runtime/state/session", () => ({
+  provideAgentSessionStates: () => {},
   createEnvironmentSessionAtoms: () => ({
     sessionStateAtom: Atom.family((_id: EnvironmentId) =>
       Atom.make(AsyncResult.initial<AuthSessionState, Error>()).pipe(Atom.keepAlive),

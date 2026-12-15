@@ -74,7 +74,12 @@ export interface EnvironmentPresentationWithProviders extends Omit<
   readonly serverConfig: ServerConfig | null;
 }
 
-export type AgentPresentationSource = Pick<AgentDirectory, "agentListAtom" | "agentEntryAtom">;
+export interface AgentPresentationSource extends Pick<
+  AgentDirectory,
+  "agentListAtom" | "agentEntryAtom"
+> {
+  readonly agentServerConfigAtom: (environmentId: EnvironmentId) => Atom.Atom<ServerConfig | null>;
+}
 
 function agentCatalogEntry(agent: AgentEntry, previous: EnvironmentPresentation | null) {
   const label = agent.machineLabel;
@@ -95,6 +100,7 @@ function agentCatalogEntry(agent: AgentEntry, previous: EnvironmentPresentation 
 
 function agentPresentation(
   agent: AgentEntry,
+  serverConfig: ServerConfig | null,
   previous: EnvironmentPresentation | null,
 ): EnvironmentPresentation {
   const connection: EnvironmentConnectionPresentation = {
@@ -108,7 +114,7 @@ function agentPresentation(
       previous !== null && sameConnection(previous.connection, connection)
         ? previous.connection
         : connection,
-    serverConfig: null,
+    serverConfig: withoutProviders(serverConfig, previous?.serverConfig ?? null),
     refusedRouteIds: previous?.refusedRouteIds ?? [],
   } satisfies EnvironmentPresentation;
   return previous !== null &&
@@ -182,7 +188,11 @@ export function createEnvironmentPresentationAtoms<E>(input: {
         const agent = get(input.agents.agentEntryAtom(environmentId));
         return agent === null
           ? null
-          : agentPresentation(agent, Option.getOrNull(get.self<EnvironmentPresentation | null>()));
+          : agentPresentation(
+              agent,
+              get(input.agents.agentServerConfigAtom(environmentId)),
+              Option.getOrNull(get.self<EnvironmentPresentation | null>()),
+            );
       }
       const state = AsyncResult.getOrElse(
         get(input.stateAtom(environmentId)),
@@ -283,7 +293,7 @@ export function createEnvironmentPresentationAtoms<E>(input: {
       const presentation = get(presentationAtom(environmentId));
       if (presentation === null) continue;
       const serverConfig = get(isAgentAtom(environmentId))
-        ? null
+        ? get(input.agents.agentServerConfigAtom(environmentId))
         : get(input.serverConfigValueAtom(environmentId));
       const prior = previous?.get(environmentId);
       next.set(
@@ -346,7 +356,6 @@ export function projectEnvironmentConnectionSummary(
 
 export function createEnvironmentSummaryAtoms(input: {
   readonly environmentIdsAtom: Atom.Atom<ReadonlyArray<EnvironmentId>>;
-  readonly isAgentAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
   readonly presentationAtom: (
     environmentId: EnvironmentId,
   ) => Atom.Atom<EnvironmentPresentation | null>;
@@ -423,11 +432,9 @@ export function createEnvironmentSummaryAtoms(input: {
         (environmentId) =>
           [
             environmentId,
-            get(input.isAgentAtom(environmentId))
-              ? ("cloud" as const)
-              : resolveEnvironmentMachineKind(
-                  get(input.presentationAtom(environmentId))?.serverConfig ?? null,
-                ),
+            resolveEnvironmentMachineKind(
+              get(input.presentationAtom(environmentId))?.serverConfig ?? null,
+            ),
           ] as const,
       ),
     );

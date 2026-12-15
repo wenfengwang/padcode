@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   createEnvironmentSessionAtoms,
+  provideAgentSessionStates,
   sessionDeniesScope,
 } from "@t3tools/client-runtime/state/session";
 import {
@@ -15,8 +16,10 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { agentSessionStateAtom } from "./agents";
 import { environmentAtomList, environmentIdsKey } from "./environmentAtomList";
 
+provideAgentSessionStates(connectionAtomRuntime, agentSessionStateAtom);
 export const environmentSession = createEnvironmentSessionAtoms(connectionAtomRuntime);
 export const environmentSessionStatesAtom = environmentAtomList(
   "web-environment-session-states",

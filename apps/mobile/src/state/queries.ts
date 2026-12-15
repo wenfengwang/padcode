@@ -419,7 +419,7 @@ export function useComposerPathSearch(target: ComposerPathSearchTarget) {
   const normalizedTarget = { environmentId: target.environmentId, cwd: target.cwd, query };
   const debouncedTarget = useDebouncedValue(normalizedTarget, COMPOSER_PATH_SEARCH_DEBOUNCE_MS);
   const fileAccess = useAgentAccess(debouncedTarget.environmentId);
-  const canReadFiles = fileAccess.canRead;
+  const canReadFiles = fileAccess.canReadFiles;
   const searchTarget =
     debouncedTarget.environmentId !== null &&
     debouncedTarget.cwd !== null &&

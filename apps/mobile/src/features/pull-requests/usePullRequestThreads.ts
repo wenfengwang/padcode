@@ -86,9 +86,9 @@ export function usePullRequestThreads(
     hidingAnywhere,
   );
   const connected = usePullRequestConnected(params.environmentId);
-  const { canOperate } = useAgentAccess(target.environmentId);
-  const canAsk = !connected || canOperate;
-  const canCheckout = canOperate;
+  const { canOperateThreads, canWriteFiles } = useAgentAccess(target.environmentId);
+  const canAsk = !connected || canOperateThreads;
+  const canCheckout = canWriteFiles;
   const navigation = useNavigation();
   const gt = useGT();
   const pending = useRef(false);

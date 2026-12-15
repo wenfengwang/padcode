@@ -72,6 +72,8 @@ import { errorDisplayMessage, errorI18nMessage } from "../errors/translatable.ts
 import { runAtomCommand } from "./runtime.ts";
 import { applyServerConfigProjection } from "./serverConfigProjection.ts";
 
+const NO_AGENT_CONFIG = Atom.make<ServerConfig | null>(null);
+
 const CONFIG = {
   availableEditors: [],
   issues: [],
@@ -358,6 +360,7 @@ describe("accepted server update recovery", () => {
       );
       const atoms = createServerEnvironmentAtoms(runtime, {
         initialConfigValueAtom: () => Atom.make(config),
+        agentServerConfigAtom: () => NO_AGENT_CONFIG,
       });
       const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (value) =>
         Effect.sync(() => value.dispose()),
@@ -1654,6 +1657,7 @@ describe("launcher update resume", () => {
     const initialConfigValueAtom = Atom.make(UPDATE_CONFIG);
     const atoms = createServerEnvironmentAtoms(runtime, {
       initialConfigValueAtom: () => initialConfigValueAtom,
+      agentServerConfigAtom: () => NO_AGENT_CONFIG,
     });
     const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (registry) =>
       Effect.sync(() => registry.dispose()),
@@ -1805,6 +1809,7 @@ describe("provider setup commands", () => {
       );
       const atoms = createServerEnvironmentAtoms(runtime, {
         initialConfigValueAtom: () => Atom.make(CONFIG),
+        agentServerConfigAtom: () => NO_AGENT_CONFIG,
       });
       const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (registry) =>
         Effect.sync(() => registry.dispose()),

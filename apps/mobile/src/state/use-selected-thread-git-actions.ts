@@ -71,7 +71,7 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
   const reportGitActionResult = (result: GitActionResultNotification) => {
     if (threadRef !== null) showGitActionResult({ ...result, threadRef });
   };
-  const canWriteSourceControl = useAgentAccess(selectedThread?.environmentId ?? null).canOperate;
+  const canWriteSourceControl = useAgentAccess(selectedThread?.environmentId ?? null).canWriteFiles;
   const followsThreadBranch = repository === undefined;
   const canCreateWorktree =
     useEnvironmentScope(selectedThread?.environmentId ?? null, AuthSourceControlWriteScope) &&
@@ -153,7 +153,7 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
       !selectedThread ||
       !selectedThreadProject ||
       !selectedThreadCwd ||
-      !readAgentAccess(selectedThread.environmentId).canOperate
+      !readAgentAccess(selectedThread.environmentId).canWriteFiles
     ) {
       return null;
     }

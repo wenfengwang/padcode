@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
@@ -286,6 +287,7 @@ import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
+import { agentCapabilitiesAtom } from "../../state/agents";
 import {
   assetEnvironment,
   refreshAssetUrl,
@@ -497,10 +499,16 @@ function AssistantForkButton(props: {
     sourceItemId: props.projectedItem.sourceItemId,
   });
   const gt = useGT();
-  const canFork = canForkProjectedAssistantItem({
-    projectedItem: props.projectedItem,
-    capabilities: support.providerSession?.capabilities,
-  });
+  const forkable = useAtomValue(
+    agentCapabilitiesAtom(props.environmentId),
+    (capabilities) => capabilities?.fork === true,
+  );
+  const canFork =
+    forkable &&
+    canForkProjectedAssistantItem({
+      projectedItem: props.projectedItem,
+      capabilities: support.providerSession?.capabilities,
+    });
   const runId = props.projectedItem.item.runId;
   const busy = false;
 
@@ -763,7 +771,7 @@ function MessageAttachmentFile(props: {
   const httpBaseUrl = Option.isSome(preparedConnection)
     ? preparedConnection.value.httpBaseUrl
     : null;
-  const reachable = threadId === null ? httpBaseUrl !== null : agentAccess.canRead;
+  const reachable = threadId === null ? httpBaseUrl !== null : agentAccess.canReadFiles;
   const openingRef = useRef<AbortController | null>(null);
   const [opening, setOpening] = useState(false);
 
@@ -3385,7 +3393,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       !relativePath ||
       /[\\/]$/.test(linkPath) ||
       workspaceLinkLookupQuery(linkPath, props.workspaceRoot) === null ||
-      !readAgentAccess(props.environmentId).canRead
+      !readAgentAccess(props.environmentId).canReadFiles
     ) {
       return relativePath ?? path;
     }
@@ -3527,7 +3535,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       };
       const resource = "resource" in media.source ? media.source.resource : null;
       const mediaPath = resource && "path" in resource ? resource.path : null;
-      if (typeof mediaPath === "string" && readAgentAccess(props.environmentId).canRead) {
+      if (typeof mediaPath === "string" && readAgentAccess(props.environmentId).canReadFiles) {
         void readAgentFileMetadata(props.environmentId, mediaPath, request.signal).then(
           (metadata) => {
             if (request.signal.aborted) return;

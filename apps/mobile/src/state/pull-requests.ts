@@ -10,7 +10,7 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { isAppActive } from "../lib/appState";
-import { agentAccessAtom } from "./agentFiles";
+import { agentAccessAtom } from "./agents";
 import { agentSessionsAtom } from "./paddockSessions";
 import { observePullRequestSummary } from "./pull-request-observations";
 import { agentGitExec } from "./vcs";
@@ -103,7 +103,7 @@ const paddockPullRequests = createPaddockPullRequestAtoms({
 });
 
 const canOperateAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.map(agentAccessAtom(environmentId), (access) => access.canOperate),
+  Atom.map(agentAccessAtom(environmentId), (access) => access.canWriteFiles),
 );
 const NOT_PERMITTED = Atom.make(false);
 

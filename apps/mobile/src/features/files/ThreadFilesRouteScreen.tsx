@@ -521,7 +521,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   useSandboxUserAction(environmentId === null ? [] : [environmentId]);
   const hasFileInspector = fileInspector.supported && threadId !== null;
   const fileAccess = useAgentAccess(environmentId);
-  const canReadFiles = fileAccess.canRead;
+  const canReadFiles = fileAccess.canReadFiles;
   const entriesQuery = useFileTreeEntries({
     environmentId,
     cwd: canReadFiles && !hasFileInspector ? cwd : null,
@@ -671,7 +671,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     useThreadFilesWorkspace(props.route.params);
   useSandboxUserAction(environmentId === null ? [] : [environmentId]);
   const fileAccess = useAgentAccess(environmentId);
-  const canReadFiles = fileAccess.canRead;
+  const canReadFiles = fileAccess.canReadFiles;
   const targetPath =
     cwd !== null && relativePath !== null ? resolveWorkspaceFilePath(cwd, relativePath) : null;
   const metadata = useEnvironmentQuery(

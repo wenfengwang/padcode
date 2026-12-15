@@ -3,6 +3,7 @@ import { EnvironmentId, type ServerConfig } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
+import { agentServerConfig } from "../agents/capabilities.ts";
 import type { AgentEntry } from "../agents/directory.ts";
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import { AVAILABLE_CONNECTION_STATE, PrimaryConnectionTarget } from "../connection/model.ts";
@@ -51,6 +52,12 @@ function harness() {
   const agentEntryAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => get(agents).find((agent) => agent.environmentId === environmentId) ?? null),
   );
+  const agentServerConfigAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => {
+      const agent = get(agentEntryAtom(environmentId));
+      return agent === null ? null : agentServerConfig({ agent, providers: [], version: "1.0.0" });
+    }),
+  );
   const stateAtoms = new Set<EnvironmentId>();
   const full = createEnvironmentPresentationAtoms({
     catalogValueAtom: catalog,
@@ -59,11 +66,10 @@ function harness() {
       return state;
     },
     serverConfigValueAtom: configs,
-    agents: { agentListAtom, agentEntryAtom },
+    agents: { agentListAtom, agentEntryAtom, agentServerConfigAtom },
   });
   const summaries = createEnvironmentSummaryAtoms({
     environmentIdsAtom: full.environmentIdsAtom,
-    isAgentAtom: full.isAgentAtom,
     presentationAtom: full.presentationAtom,
   });
   return {
@@ -225,8 +231,14 @@ describe("agent presentations", () => {
       });
       expect(h.registry.get(h.connectedEnvironmentIdsAtom)).toContain(AGENT);
       expect(h.registry.get(h.machineByIdAtom).get(AGENT)).toBe("cloud");
-      expect(h.registry.get(h.full.presentationsAtom).get(AGENT)?.serverConfig).toBeNull();
-      expect(h.registry.get(h.full.serverConfigsAtom).has(AGENT)).toBe(false);
+      expect(
+        h.registry.get(h.full.presentationsAtom).get(AGENT)?.serverConfig?.environment.capabilities
+          .pullRequests,
+      ).toBe(true);
+      expect(h.registry.get(h.full.serverConfigsAtom).has(AGENT)).toBe(true);
+      expect(
+        h.registry.get(h.full.presentationsWithProvidersAtom).get(AGENT)?.serverConfig?.cwd,
+      ).toBe("/home/user/workspace");
       expect(h.stateAtoms.has(AGENT)).toBe(false);
       expect(h.registry.get(h.full.isAgentAtom(AGENT))).toBe(true);
       expect(h.registry.get(h.full.isAgentAtom(FIRST))).toBe(false);

@@ -1,0 +1,146 @@
+import {
+  DEFAULT_SERVER_SETTINGS,
+  type EnvironmentId,
+  type ExecutionEnvironmentCapabilities,
+  type ServerConfig,
+  type ServerProvider,
+} from "@t3tools/contracts";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import * as Option from "effect/Option";
+import { Atom } from "effect/reactivity";
+
+import { AGENT_WORKSPACE_PATH } from "../agentFiles.ts";
+import type { AgentDirectory, AgentEntry } from "./directory.ts";
+
+/** Each attachment a message to an agent carries may be this large. */
+export const AGENT_MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+
+/**
+ * Whether a Padcode feature is on for an agent. Padcode decides it, and only what Padcode 0.2
+ * implements for agents is on; an entry point whose feature is off stays hidden.
+ */
+export interface AgentCapabilities {
+  readonly pullRequests: boolean;
+  readonly issues: boolean;
+  readonly threadFind: boolean;
+  readonly freshContext: boolean;
+  readonly sideChats: boolean;
+  readonly fork: boolean;
+  readonly rollback: boolean;
+  readonly threadSettlement: boolean;
+  readonly threadSnooze: boolean;
+  readonly threadPinning: boolean;
+  readonly threadTitleRegeneration: boolean;
+  readonly fileAttachments: boolean;
+  readonly questionAttachments: boolean;
+}
+
+export const AGENT_CAPABILITIES: AgentCapabilities = {
+  pullRequests: true,
+  issues: false,
+  threadFind: false,
+  freshContext: false,
+  sideChats: false,
+  fork: false,
+  rollback: false,
+  threadSettlement: true,
+  threadSnooze: true,
+  threadPinning: true,
+  threadTitleRegeneration: true,
+  fileAttachments: true,
+  questionAttachments: true,
+};
+
+function environmentCapabilities(
+  capabilities: AgentCapabilities,
+): ExecutionEnvironmentCapabilities {
+  return {
+    repositoryIdentity: false,
+    pullRequests: capabilities.pullRequests,
+    pullRequestChecks: capabilities.pullRequests,
+    issues: capabilities.issues,
+    freshContext: capabilities.freshContext,
+    sideChats: capabilities.sideChats,
+    threadSettlement: capabilities.threadSettlement,
+    threadSnooze: capabilities.threadSnooze,
+    threadPinning: capabilities.threadPinning,
+    threadPinReorder: capabilities.threadPinning,
+    threadTitleRegeneration: capabilities.threadTitleRegeneration,
+    threadPullRequestLinking: false,
+    questionAttachments: capabilities.questionAttachments,
+    attachmentUploads: false,
+    ...(capabilities.fileAttachments
+      ? { fileAttachments: { maxUploadBytes: AGENT_MAX_ATTACHMENT_BYTES } }
+      : {}),
+  };
+}
+
+/**
+ * An agent as the T3 environment config the T3 views read: its machine, its capabilities, and
+ * Padcode's defaults for everything T3 configured on its own server.
+ */
+export function agentServerConfig(input: {
+  readonly agent: Pick<AgentEntry, "environmentId" | "machineLabel">;
+  readonly providers: ReadonlyArray<ServerProvider>;
+  /** Padcode serves every agent, so its version is the app's own. */
+  readonly version: string;
+  readonly capabilities?: AgentCapabilities;
+}): ServerConfig {
+  const { agent, capabilities = AGENT_CAPABILITIES } = input;
+  return {
+    environment: {
+      environmentId: agent.environmentId,
+      label: agent.machineLabel,
+      platform: { os: "linux", arch: "x64", machine: "cloud" },
+      serverVersion: input.version,
+      capabilities: environmentCapabilities(capabilities),
+    },
+    auth: {
+      policy: "remote-reachable",
+      bootstrapMethods: [],
+      sessionMethods: [],
+      sessionCookieName: "padcode",
+    },
+    cwd: AGENT_WORKSPACE_PATH,
+    keybindingsConfigPath: AGENT_WORKSPACE_PATH,
+    keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
+    issues: [],
+    providers: [...input.providers],
+    availableEditors: [],
+    observability: {
+      logsDirectoryPath: AGENT_WORKSPACE_PATH,
+      localTracingEnabled: false,
+      otlpTracesEnabled: false,
+      otlpMetricsEnabled: false,
+      otlpLogsEnabled: false,
+    },
+    settings: DEFAULT_SERVER_SETTINGS,
+  };
+}
+
+/** Each listed agent's capabilities and T3-shaped config; null for an id that is not a listed agent. */
+export function createAgentCapabilities<E>(input: {
+  readonly directory: Pick<AgentDirectory<E>, "agentEntryAtom">;
+  readonly version: string;
+  readonly label: string;
+}) {
+  const agentCapabilitiesAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get): AgentCapabilities | null =>
+      get(input.directory.agentEntryAtom(environmentId)) === null ? null : AGENT_CAPABILITIES,
+    ).pipe(Atom.withLabel(`${input.label}:capabilities:${environmentId}`)),
+  );
+  const agentServerConfigAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get): ServerConfig | null => {
+      const entry = get(input.directory.agentEntryAtom(environmentId));
+      const capabilities = get(agentCapabilitiesAtom(environmentId));
+      if (entry === null || capabilities === null) return null;
+      const previous = Option.getOrNull(get.self<ServerConfig | null>());
+      return previous !== null &&
+        previous.environment.environmentId === entry.environmentId &&
+        previous.environment.label === entry.machineLabel
+        ? previous
+        : agentServerConfig({ agent: entry, providers: [], version: input.version, capabilities });
+    }).pipe(Atom.withLabel(`${input.label}:server-config:${environmentId}`)),
+  );
+  return { agentCapabilitiesAtom, agentServerConfigAtom };
+}

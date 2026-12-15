@@ -2,7 +2,15 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
-  access: { canRead: false, canOperate: false, isPending: true, error: null as string | null },
+  access: {
+    canReadFiles: false,
+    canWriteFiles: false,
+    canOperateThreads: false,
+    canUseTerminal: false,
+    canReadUsage: false,
+    isPending: true,
+    error: null as string | null,
+  },
   searchAtom: {},
   searchRequests: vi.fn(),
 }));
@@ -50,11 +58,27 @@ const target = {
 };
 
 beforeEach(() => {
-  state.access = { canRead: false, canOperate: false, isPending: true, error: null };
+  state.access = {
+    canReadFiles: false,
+    canWriteFiles: false,
+    canOperateThreads: false,
+    canUseTerminal: false,
+    canReadUsage: false,
+    isPending: true,
+    error: null,
+  };
   state.searchRequests.mockClear();
 });
 
-const granted = { canRead: true, canOperate: true, isPending: false, error: null };
+const granted = {
+  canReadFiles: true,
+  canWriteFiles: true,
+  canOperateThreads: true,
+  canUseTerminal: true,
+  canReadUsage: true,
+  isPending: false,
+  error: null,
+};
 
 it("keeps a file search pending until the agent list loads, then shows matches", () => {
   expect(useComposerPathSearch(target)).toMatchObject({

@@ -18,6 +18,7 @@ import {
 } from "@t3tools/contracts";
 import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
+import { AGENT_CAPABILITIES } from "./agents/capabilities.ts";
 import { PADDOCK_EFFORT_OPTION_ID, paddockModelIsDefault } from "./paddockSessions.ts";
 
 export type PaddockEffort = NonNullable<LayerConfigInput["effort"]>;
@@ -178,7 +179,7 @@ export function paddockProvider(
     showInteractionModeToggle: false,
     supportedRuntimeModes:
       harness === "pi" ? ["full-access"] : ["full-access", "auto", "auto-accept-edits"],
-    supportsConversationRollback: false,
+    supportsConversationRollback: AGENT_CAPABILITIES.rollback,
     enabled: true,
     installed: true,
     version: null,

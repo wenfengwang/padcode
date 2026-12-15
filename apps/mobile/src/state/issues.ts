@@ -9,8 +9,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
-import { agentAccessAtom } from "./agentFiles";
-import { agentDirectoryAtom } from "./agents";
+import { agentAccessAtom, agentDirectoryAtom } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
 import { environmentPresentations } from "./presentation";
 import { formatEnvironmentQueryError } from "./query";
@@ -23,7 +22,7 @@ const issues = createPaddockIssueAtoms({
   exec: agentGitExec,
   sandbox: sandboxActivity,
   canWrite: (environmentId) =>
-    Atom.map(agentAccessAtom(environmentId), (access) => access.canOperate),
+    Atom.map(agentAccessAtom(environmentId), (access) => access.canWriteFiles),
   serverConfigsAtom: environmentPresentations.serverConfigsAtom,
   formatError: formatEnvironmentQueryError,
 });

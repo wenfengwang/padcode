@@ -187,7 +187,7 @@ function ArchivedThreadRow(props: {
   const { width: windowWidth } = useWindowDimensions();
   const gt = useGT();
   const cardColor = useUniwindTheme()["--color-grouped-card"];
-  const canOperateThread = useAgentAccess(props.thread.environmentId).canOperate;
+  const canOperateThread = useAgentAccess(props.thread.environmentId).canOperateThreads;
   const subtitle = [props.environmentLabel, props.thread.branch].filter((part): part is string =>
     Boolean(part),
   );

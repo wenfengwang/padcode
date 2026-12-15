@@ -66,6 +66,7 @@ function PaddockBackgroundTaskPane(props: {
       (candidate.kind === "shell" || candidate.kind === "monitor") &&
       candidate.id === props.surface.itemId,
   );
+  const paddockThread = usePaddockThread();
   return (
     <div data-testid="background-task-pane" className="h-full min-h-0 overflow-y-auto p-4">
       {row === undefined ? (
@@ -73,7 +74,19 @@ function PaddockBackgroundTaskPane(props: {
           <T>This background task is no longer available.</T>
         </p>
       ) : (
-        <CommandDetail threadRef={threadRef} row={row} />
+        <CommandDetail
+          threadRef={threadRef}
+          row={row}
+          stop={
+            paddockThread === null
+              ? null
+              : () =>
+                  paddockThread.stop({ taskId: row.taskId }).then(
+                    () => true,
+                    () => false,
+                  )
+          }
+        />
       )}
     </div>
   );
@@ -154,13 +167,18 @@ function StopButton(props: { readonly label: ReactNode; readonly onStop: () => P
 function CommandDetail(props: {
   readonly threadRef: ScopedThreadRef;
   readonly row: BackgroundTaskRow;
+  /** A Paddock task stops through its session instead of a T3 command. */
+  readonly stop?: (() => Promise<boolean>) | null;
 }) {
   const { row, threadRef } = props;
   const gt = useGT();
   const m = useMessages();
-  const canStop = useAtomValue(
-    orchestrationEnvironment.stopBackgroundTask.permissionAtom(threadRef.environmentId),
+  const canStopOnServer = useAtomValue(
+    orchestrationEnvironment.stopBackgroundTask.permissionAtom(
+      props.stop === undefined ? threadRef.environmentId : null,
+    ),
   );
+  const canStop = props.stop === undefined ? canStopOnServer : props.stop !== null;
   const stopTask = useAtomCommand(orchestrationEnvironment.stopBackgroundTask);
   const streamsOutput = useCommandOutputStreaming(threadRef.environmentId);
   const running = row.status === "running" || row.status === "pending" || row.status === "waiting";
@@ -174,6 +192,12 @@ function CommandDetail(props: {
             <StopButton
               label={<T>Stop</T>}
               onStop={async () => {
+                if (props.stop) {
+                  const stopped = await props.stop();
+                  if (!stopped)
+                    toastManager.add({ type: "error", title: gt`Could not stop the task` });
+                  return stopped;
+                }
                 const result = await stopTask({
                   environmentId: threadRef.environmentId,
                   input: { threadId: threadRef.threadId, taskId: row.taskId },

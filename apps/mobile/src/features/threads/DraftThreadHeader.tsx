@@ -25,7 +25,7 @@ export function DraftThreadHeader(props: {
   const messages = useMessages();
   const navigation = useNavigation();
   const environmentId = props.thread.environmentId;
-  const { canRead: canReadFiles, canOperate: canWriteGit } = useAgentAccess(environmentId);
+  const { canReadFiles, canWriteFiles: canWriteGit } = useAgentAccess(environmentId);
   const status = useEnvironmentQuery(
     props.cwd ? vcsEnvironment.status({ environmentId, input: { cwd: props.cwd } }) : null,
   );

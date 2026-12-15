@@ -52,7 +52,7 @@ export function useReviewSections(input: {
   const messages = useMessages();
   const enabled = input.enabled ?? true;
   const fileAccess = useAgentAccess(environmentId ?? null);
-  const canReadFiles = fileAccess.canRead;
+  const canReadFiles = fileAccess.canReadFiles;
   const selectedThread = useSelectedThreadProjection();
   const { selectedThreadProject } = useThreadSelection();
   const diffPreviewQuery = (sourceKind: ReviewGitSectionKind) =>

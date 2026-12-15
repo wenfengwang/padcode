@@ -17,7 +17,15 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("./agentFiles", () => ({
-  useAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
+  useAgentAccess: () => ({
+    canReadFiles: true,
+    canWriteFiles: true,
+    canOperateThreads: true,
+    canUseTerminal: true,
+    canReadUsage: true,
+    isPending: false,
+    error: null,
+  }),
   searchAgentEntries: mocks.searchEntries,
 }));
 vi.mock("./pull-requests", () => ({

@@ -19,6 +19,7 @@ const loads = vi.hoisted(() => [] as string[]);
 vi.mock("../connection/runtime", () => ({ connectionAtomRuntime: {} }));
 vi.mock("../connection/catalog", () => ({ environmentCatalog: {} }));
 vi.mock("./shell", () => ({ environmentShell: {} }));
+vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
 vi.mock("./sandboxActivity", () => ({
   sandboxActivity: {
     isAsleep: () => false,

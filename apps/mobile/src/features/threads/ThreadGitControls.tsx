@@ -156,7 +156,7 @@ function useThreadGitControlModel(props: ThreadGitMenuProps) {
   const environmentId = props.environmentId;
   const canWriteSourceControl = useAgentAccess(
     environmentId ? EnvironmentId.make(String(environmentId)) : null,
-  ).canOperate;
+  ).canWriteFiles;
   const threadId = props.threadId;
   const { gitStatus, gitOperationLabel, onPull, onRunAction } = props;
 

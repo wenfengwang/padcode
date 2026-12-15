@@ -1,0 +1,66 @@
+import { EnvironmentId, resolveEnvironmentMachineKind } from "@t3tools/contracts";
+import { Atom, AtomRegistry } from "effect/reactivity";
+import { describe, expect, it } from "vite-plus/test";
+
+import { threadPullRequestLinkMode } from "../threadPullRequestCompatibility.ts";
+import {
+  AGENT_CAPABILITIES,
+  AGENT_MAX_ATTACHMENT_BYTES,
+  agentServerConfig,
+  createAgentCapabilities,
+} from "./capabilities.ts";
+import type { AgentEntry } from "./directory.ts";
+
+const AGENT = EnvironmentId.make("agt_1");
+
+describe("agent capabilities", () => {
+  it("turns on only what Padcode implements for agents", () => {
+    expect(AGENT_CAPABILITIES).toMatchObject({
+      pullRequests: true,
+      issues: false,
+      threadFind: false,
+      freshContext: false,
+      sideChats: false,
+      fork: false,
+      rollback: false,
+    });
+  });
+
+  it("builds the T3-shaped config T3 views gate on", () => {
+    const config = agentServerConfig({
+      agent: { environmentId: AGENT, machineLabel: "box" },
+      providers: [],
+      version: "1.2.3",
+    });
+    const capabilities = config.environment.capabilities;
+    expect(config.environment.label).toBe("box");
+    expect(config.environment.serverVersion).toBe("1.2.3");
+    expect(resolveEnvironmentMachineKind(config)).toBe("cloud");
+    expect(capabilities.pullRequests).toBe(true);
+    expect(capabilities.sideChats).toBe(false);
+    expect(capabilities.freshContext).toBe(false);
+    expect(capabilities.attachmentUploads).toBe(false);
+    expect(capabilities.fileAttachments?.maxUploadBytes).toBe(AGENT_MAX_ATTACHMENT_BYTES);
+    expect(threadPullRequestLinkMode(capabilities)).toBe("unsupported");
+    expect(config.keybindings.length).toBeGreaterThan(0);
+  });
+
+  it("answers for listed agents only, and follows the machine label", () => {
+    const entry = Atom.make<AgentEntry | null>(null);
+    const atoms = createAgentCapabilities({
+      directory: { agentEntryAtom: () => entry },
+      version: "1.0.0",
+      label: "test",
+    });
+    const registry = AtomRegistry.make();
+    expect(registry.get(atoms.agentServerConfigAtom(AGENT))).toBeNull();
+    expect(registry.get(atoms.agentCapabilitiesAtom(AGENT))).toBeNull();
+    registry.set(entry, { environmentId: AGENT, machineLabel: "box" } as AgentEntry);
+    const first = registry.get(atoms.agentServerConfigAtom(AGENT));
+    expect(first?.environment.label).toBe("box");
+    registry.set(entry, { environmentId: AGENT, machineLabel: "box" } as AgentEntry);
+    expect(registry.get(atoms.agentServerConfigAtom(AGENT))).toBe(first);
+    registry.set(entry, { environmentId: AGENT, machineLabel: "other" } as AgentEntry);
+    expect(registry.get(atoms.agentServerConfigAtom(AGENT))?.environment.label).toBe("other");
+  });
+});

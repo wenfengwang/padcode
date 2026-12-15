@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { AgentAccess } from "@t3tools/client-runtime/agents/access";
 import { createPaddockAgentFileAtoms } from "@t3tools/client-runtime/state/paddock-agent-files";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
@@ -7,7 +8,7 @@ import { msg } from "gt-react";
 import { m } from "../i18n/messages";
 import { execInAgent, isPadcodeApiError } from "../padcodeApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { agentDirectoryAtom } from "./agents";
+import { agentAccessAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
 import { sandboxActivity } from "./sandboxActivity";
 
@@ -47,35 +48,10 @@ export function useAgentFilesRevision(environmentId: EnvironmentId, cwd: string)
   return useAtomValue(cwd === "" ? NO_REVISION_ATOM : files.filesRevisionAtom(environmentId, cwd));
 }
 
-export interface AgentFilesAccess {
-  readonly canReadFiles: boolean;
-  readonly canWriteFiles: boolean;
-  readonly isPending: boolean;
-  readonly error: string | null;
-}
-
-export const agentFilesAccessAtom = Atom.family((environmentId: EnvironmentId | null) =>
-  Atom.make((get): AgentFilesAccess => {
-    const agents = get(agentDirectoryAtom);
-    const denied = (error: string | null, isPending = false): AgentFilesAccess => ({
-      canReadFiles: false,
-      canWriteFiles: false,
-      isPending,
-      error,
-    });
-    if (environmentId === null) return denied(null);
-    if (agents._tag === "Initial") return denied(null, true);
-    if (agents._tag === "Failure") return denied(m(msg("The agents could not be loaded.")));
-    if (!agents.value.some((entry) => entry.environmentId === environmentId))
-      return denied(m(msg("This agent is not available.")));
-    return { canReadFiles: true, canWriteFiles: true, isPending: false, error: null };
-  }),
-);
-
-export function useAgentFilesAccess(environmentId: EnvironmentId | null): AgentFilesAccess {
-  return useAtomValue(agentFilesAccessAtom(environmentId));
+export function useAgentFilesAccess(environmentId: EnvironmentId | null): AgentAccess {
+  return useAtomValue(agentAccessAtom(environmentId));
 }
 
 export function readAgentFilesAccess(environmentId: EnvironmentId): boolean {
-  return appAtomRegistry.get(agentFilesAccessAtom(environmentId)).canWriteFiles;
+  return appAtomRegistry.get(agentAccessAtom(environmentId)).canWriteFiles;
 }

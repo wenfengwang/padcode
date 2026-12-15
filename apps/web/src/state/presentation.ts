@@ -10,7 +10,7 @@ import { Atom } from "effect/reactivity";
 import { shallow } from "zustand/shallow";
 
 import { environmentCatalog } from "../connection/catalog";
-import { agentEntryAtom, agentListAtom } from "./agents";
+import { agentEntryAtom, agentListAtom, agentServerConfigAtom } from "./agents";
 import { serverEnvironment } from "./server";
 
 const presentationConfigAtom = Atom.family((environmentId: EnvironmentId) =>
@@ -26,12 +26,11 @@ export const environmentPresentations = createEnvironmentPresentationAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   stateAtom: environmentCatalog.stateAtom,
   serverConfigValueAtom: presentationConfigAtom,
-  agents: { agentListAtom, agentEntryAtom },
+  agents: { agentListAtom, agentEntryAtom, agentServerConfigAtom },
 });
 
 export const environmentSummaries = createEnvironmentSummaryAtoms({
   environmentIdsAtom: environmentPresentations.environmentIdsAtom,
-  isAgentAtom: environmentPresentations.isAgentAtom,
   presentationAtom: environmentPresentations.presentationAtom,
 });
 

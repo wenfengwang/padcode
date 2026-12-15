@@ -30,7 +30,7 @@ export function preloadWorkspaceFileContents(input: {
   readonly theme: HighlightScheme;
 }): void {
   if (
-    !readAgentAccess(input.environmentId).canRead ||
+    !readAgentAccess(input.environmentId).canReadFiles ||
     isWorkspaceBrowserPreviewPath(input.relativePath) ||
     isWorkspaceImagePreviewPath(input.relativePath) ||
     isVideoPreviewFile(input.relativePath)

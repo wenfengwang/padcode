@@ -231,7 +231,7 @@ export function NewTaskBranchPickerRouteScreen() {
   const flow = useNewTaskFlow();
   const canWriteSourceControl = useAgentAccess(
     flow.selectedProject?.environmentId ?? null,
-  ).canOperate;
+  ).canWriteFiles;
   const navigation = useNavigation();
   const readRefs = useAtomCommand(vcsEnvironment.readRefs, { reportFailure: false });
   const switchRef = useAtomCommand(vcsEnvironment.switchRef, { reportFailure: false });

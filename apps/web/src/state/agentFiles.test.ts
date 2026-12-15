@@ -1,7 +1,7 @@
 import { PaddockError } from "@paddockai/client";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { AtomRegistry } from "effect/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const fake = vi.hoisted(() => ({ read: vi.fn(), run: vi.fn() }));
@@ -20,11 +20,8 @@ vi.mock("../padcodeApi", async (importOriginal) => ({
 }));
 vi.mock("./agents", async () => {
   const reactivity = await import("effect/reactivity");
-  return {
-    agentDirectoryAtom: reactivity.Atom.make(
-      reactivity.AsyncResult.initial<ReadonlyArray<{ readonly environmentId: string }>, Error>(),
-    ),
-  };
+  const access = reactivity.Atom.make({ canWriteFiles: false });
+  return { agentAccessAtom: () => access };
 });
 vi.mock("../rpc/atomRegistry", async () => {
   const reactivity = await import("effect/reactivity");
@@ -32,13 +29,7 @@ vi.mock("../rpc/atomRegistry", async () => {
 });
 
 import { PadcodeApiError } from "../padcodeApi";
-import { agentDirectoryAtom } from "./agents";
-import {
-  agentFilesAccessAtom,
-  readAgentFile,
-  readAgentFileQuery,
-  searchAgentEntries,
-} from "./agentFiles";
+import { readAgentFile, readAgentFileQuery, searchAgentEntries } from "./agentFiles";
 
 const environmentId = EnvironmentId.make("agt_files_test");
 const signal = new AbortController().signal;
@@ -157,29 +148,6 @@ describe("agent file queries", () => {
     expect(result._tag).toBe("Failure");
     expect(result._tag === "Failure" && squashAtomCommandFailure(result)).toMatchObject({
       detail: expect.stringContaining("ripgrep"),
-    });
-  });
-});
-
-describe("agentFilesAccessAtom", () => {
-  it("follows the user's agent list", () => {
-    const registry = AtomRegistry.make();
-    const access = () => registry.get(agentFilesAccessAtom(environmentId));
-    const agents = agentDirectoryAtom as unknown as Atom.Writable<
-      AsyncResult.AsyncResult<ReadonlyArray<{ readonly environmentId: string }>, Error>
-    >;
-    expect(access()).toMatchObject({ canReadFiles: false, isPending: true });
-    registry.set(agents, AsyncResult.fail(new Error("offline")));
-    expect(access()).toMatchObject({ canReadFiles: false, isPending: false });
-    expect(access().error).not.toBeNull();
-    registry.set(agents, AsyncResult.success([{ environmentId: "agt_other" }]));
-    expect(access()).toMatchObject({ canReadFiles: false, canWriteFiles: false });
-    registry.set(agents, AsyncResult.success([{ environmentId }]));
-    expect(access()).toEqual({
-      canReadFiles: true,
-      canWriteFiles: true,
-      isPending: false,
-      error: null,
     });
   });
 });

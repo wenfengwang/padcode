@@ -7,6 +7,7 @@ import { createEnvironmentServerConfigsAtom } from "@t3tools/client-runtime/stat
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
+import { agentListAtom, agentServerConfigAtom } from "./agents";
 import { environmentSession } from "./session";
 
 export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRuntime, {
@@ -16,10 +17,12 @@ export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRunt
   providerCatalogDigests: true,
   providerStatusDeltas: true,
   omitRefreshedProviders: true,
+  agentServerConfigAtom,
 });
 export const describeOutdatedServer = createOutdatedServerDescriptionCommand(connectionAtomRuntime);
 export const updateOutdatedServer = createOutdatedServerUpdateCommand(connectionAtomRuntime);
 export const environmentServerConfigsAtom = createEnvironmentServerConfigsAtom({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
+  agentListAtom,
   serverConfigValueAtom: serverEnvironment.configValueAtom,
 });

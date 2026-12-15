@@ -659,6 +659,14 @@
       "types": "./src/agents/directory.ts",
       "default": "./src/agents/directory.ts"
     },
+    "./agents/access": {
+      "types": "./src/agents/access.ts",
+      "default": "./src/agents/access.ts"
+    },
+    "./agents/capabilities": {
+      "types": "./src/agents/capabilities.ts",
+      "default": "./src/agents/capabilities.ts"
+    },
     "./agents/thread-facts": {
       "types": "./src/agents/threadFacts.ts",
       "default": "./src/agents/threadFacts.ts"

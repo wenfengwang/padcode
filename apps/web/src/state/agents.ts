@@ -1,4 +1,9 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { createAgentAccess } from "@t3tools/client-runtime/agents/access";
+import {
+  type AgentCapabilities,
+  createAgentCapabilities,
+} from "@t3tools/client-runtime/agents/capabilities";
 import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -14,6 +19,8 @@ import {
   fetchPadcodeTemplate,
   toPadcodeApiError,
 } from "../padcodeApi";
+import { APP_VERSION } from "../branding";
+import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { sandboxActivity } from "./sandboxActivity";
 
@@ -31,12 +38,34 @@ export const {
   label: "web-agent-directory",
 });
 
-/** The Paddock client's token callback: an agent token refused as not found reads the agents again. */
+const agentDirectory = { agentDirectoryAtom, agentListAtom, agentEntryAtom };
+
+export const {
+  agentAccessAtom,
+  agentSessionStateAtom,
+  recordToken: recordAgentToken,
+} = createAgentAccess({ directory: agentDirectory, label: "web-agent-access", resolve: m });
+
+const NO_CAPABILITIES = Atom.make<AgentCapabilities | null>(null);
+
+export const { agentCapabilitiesAtom, agentServerConfigAtom } = createAgentCapabilities({
+  directory: agentDirectory,
+  version: APP_VERSION,
+  label: "web-agent-capabilities",
+});
+
+/** The Paddock client's token callback: it records each agent token's grants, and an agent token refused as not found reads the agents again. */
 export const fetchAgentToken: typeof fetchPaddockToken = (scope) =>
-  fetchPaddockToken(scope).catch((cause: unknown) => {
-    if ("agentIds" in scope && toPadcodeApiError(cause).status === 404) refreshAgents();
-    throw cause;
-  });
+  fetchPaddockToken(scope).then(
+    (token) => {
+      recordAgentToken(appAtomRegistry, scope, token);
+      return token;
+    },
+    (cause: unknown) => {
+      if ("agentIds" in scope && toPadcodeApiError(cause).status === 404) refreshAgents();
+      throw cause;
+    },
+  );
 
 export function refreshAgents(): void {
   refreshAgentDirectory(appAtomRegistry);
@@ -46,6 +75,17 @@ export function refreshAgents(): void {
 export function useRefreshAgents(): () => void {
   const registry = useContext(RegistryContext);
   return () => refreshAgentDirectory(registry);
+}
+
+/** Whether a Padcode feature is on for the agent; off for anything that is not an agent. */
+export function useAgentCapability(
+  environmentId: EnvironmentId | null,
+  capability: keyof AgentCapabilities,
+): boolean {
+  return useAtomValue(
+    environmentId === null ? NO_CAPABILITIES : agentCapabilitiesAtom(environmentId),
+    (capabilities) => capabilities?.[capability] === true,
+  );
 }
 
 export function useIsAgentEnvironment(environmentId: EnvironmentId | null): boolean {

@@ -6,7 +6,15 @@ import { expect, it, vi } from "vite-plus/test";
 const queries = vi.hoisted(() => [] as { cwd: string | null; searchQuery: string }[]);
 
 vi.mock("../../state/agentFiles", () => ({
-  useAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
+  useAgentAccess: () => ({
+    canReadFiles: true,
+    canWriteFiles: true,
+    canOperateThreads: true,
+    canUseTerminal: true,
+    canReadUsage: true,
+    isPending: false,
+    error: null,
+  }),
 }));
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({ themeAppearance: "dark" }),

@@ -14,6 +14,7 @@ vi.mock("react-native", () => ({
   AccessibilityInfo: { addEventListener: () => ({ remove: () => {} }) },
 }));
 vi.mock("../connection/runtime", () => ({ connectionAtomRuntime: {} }));
+vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
 vi.mock("./presentation", async () => {
   const { Atom } = await import("effect/reactivity");
   return { environmentPresentations: { serverConfigsAtom: Atom.make(new Map()) } };
@@ -63,6 +64,7 @@ vi.mock("../padcodeApi", async (original) => ({
   },
 }));
 
+import { recordAgentToken } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
 import { issueEnvironment } from "./issues";
 import { padcodeAuthAtom } from "./padcodeAuthState";
@@ -85,6 +87,11 @@ it.effect("lists an agent's GitHub issues and comments on one with gh in its san
       me: { userId: "user-1" } as never,
     });
     sandboxActivity.userAction(agent);
+    recordAgentToken(
+      appAtomRegistry,
+      { agentIds: [agent] },
+      { grants: ["sessions:manage", "files:read", "files:write"] },
+    );
 
     const list = yield* read(
       issueEnvironment.list({
