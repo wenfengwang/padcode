@@ -40,11 +40,16 @@ const ROOT = "/home/user/workspace/report";
 const PAGE = `${ROOT}/index.html`;
 const STYLE = `${ROOT}/css/style.css`;
 const OUTSIDE = "/home/user/workspace/secret.env";
+const LOG = `${ROOT}/run.log`;
+const EMPTY = `${ROOT}/empty.txt`;
+const LOG_TEXT = Array.from({ length: 20_000 }, (_, line) => `line ${line}\n`).join("");
 
 const FILES: Record<string, string> = {
   [PAGE]: '<link rel="stylesheet" href="css/style.css"><h1>Report</h1>',
   [STYLE]: "h1 { color: red; }",
   [OUTSIDE]: "TOKEN=1",
+  [LOG]: LOG_TEXT,
+  [EMPTY]: "",
 };
 
 const send = (res: NodeHttp.ServerResponse, status: number, body?: unknown) => {
@@ -90,7 +95,7 @@ const makeFakePaddock = Effect.gen(function* () {
       range[1] === "" || range[2] === ""
         ? bytes.length - 1
         : Math.min(Number(range[2]), bytes.length - 1);
-    if (start >= bytes.length) {
+    if (start >= bytes.length || end < start) {
       return send(res, 416, paddockError(416, "range_not_satisfiable"));
     }
     res.writeHead(206, {
@@ -359,11 +364,50 @@ describe("signed agent file URLs", () => {
         assert.strictEqual(open.headers["content-range"], `bytes 4-${size - 1}/${size}`);
         assert.deepStrictEqual(fake.reads.at(-1), {
           path: STYLE,
-          range: `bytes=4-${4 + 4 * 1024 * 1024 - 1}`,
+          range: `bytes=4-${4 + 65535}`,
         });
 
         const beyond = yield* read(body.url, `bytes=${size + 10}-`);
         assert.strictEqual(beyond.status, 416);
+        assert.strictEqual(beyond.headers["content-range"], `bytes */${size}`);
+
+        const empty = yield* read(body.url.replace("/css/style.css", "/empty.txt"), "bytes=0-");
+        assert.strictEqual(empty.status, 416);
+        assert.strictEqual(empty.headers["content-range"], "bytes */0");
+      }),
+    );
+
+    it.effect("streams a long range after reading its head", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { token } = yield* signIn("long");
+        const agentId = fake.addAgent();
+        const { body } = yield* mintFile(token, agentId, { path: LOG });
+        const size = LOG_TEXT.length;
+        assert.isAbove(size, 64 * 1024);
+
+        const whole = yield* read(body.url, `bytes=0-${size * 2}`);
+        assert.strictEqual(whole.status, 206);
+        assert.strictEqual(whole.headers["content-range"], `bytes 0-${size - 1}/${size}`);
+        assert.strictEqual(whole.headers["content-length"], String(size));
+        assert.strictEqual(whole.body, LOG_TEXT);
+        assert.deepStrictEqual(fake.reads.slice(-2), [
+          { path: LOG, range: "bytes=0-65535" },
+          { path: LOG, range: `bytes=65536-${size - 1}` },
+        ]);
+
+        const tail = yield* read(body.url, "bytes=-100000");
+        assert.strictEqual(tail.status, 206);
+        assert.strictEqual(
+          tail.headers["content-range"],
+          `bytes ${size - 100000}-${size - 1}/${size}`,
+        );
+        assert.strictEqual(tail.body, LOG_TEXT.slice(-100000));
+
+        const plain = yield* read(body.url);
+        assert.strictEqual(plain.status, 200);
+        assert.strictEqual(plain.body, LOG_TEXT);
+        assert.strictEqual(plain.headers["content-type"], "text/plain; charset=utf-8");
       }),
     );
 

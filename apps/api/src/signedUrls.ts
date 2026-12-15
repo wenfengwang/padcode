@@ -11,8 +11,6 @@ import { ApiError } from "./http.ts";
 
 const TTL_MS = 60 * 60_000;
 
-export const MAX_RANGE_BYTES = 4 * 1024 * 1024;
-
 /**
  * A signed URL's answer runs in an opaque origin (an agent's page must not act as the user on this
  * origin), never sniffs its type, and does not leak its URL to the pages it links to.
@@ -34,19 +32,17 @@ export type ByteRange =
   | { readonly suffix: number };
 
 /**
- * The single byte range of a `Range` header, at most `MAX_RANGE_BYTES` long; undefined for none,
- * several or a malformed one, which are answered with the whole resource.
+ * The single byte range of a `Range` header; undefined for none, several or a malformed one,
+ * which are answered with the whole resource.
  */
 export const requestedRange = (header: string | undefined): ByteRange | undefined => {
   const match = header === undefined ? null : /^bytes=(\d*)-(\d*)$/.exec(header.trim());
   if (match === null) return undefined;
   const [, first = "", last = ""] = match;
-  if (first === "") {
-    const suffix = Number(last);
-    return last === "" || suffix === 0 ? undefined : { suffix: Math.min(suffix, MAX_RANGE_BYTES) };
-  }
+  if (first === "") return last === "" || Number(last) === 0 ? undefined : { suffix: Number(last) };
   const start = Number(first);
-  const end = Math.min(last === "" ? Infinity : Number(last), start + MAX_RANGE_BYTES - 1);
+  if (last === "") return { start };
+  const end = Number(last);
   return end < start ? undefined : { start, end };
 };
 

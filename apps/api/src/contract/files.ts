@@ -31,8 +31,8 @@ export type AgentFileUrlRequest = typeof AgentFileUrlRequest.Type;
 
 /**
  * A URL that reads without credentials until `expiresAt` (RFC 3339), for an element that loads it
- * itself (an iframe, a video, an image). It answers `Range` requests with 206; a ranged answer is at
- * most 4 MiB, and a request without `Range` streams the whole resource.
+ * itself (an iframe, a video, an image). It streams the resource, and answers a single `Range` with
+ * 206 and `Content-Range`.
  */
 export const SignedUrl = Schema.Struct({ url: Schema.String, expiresAt: Schema.String });
 export type SignedUrl = typeof SignedUrl.Type;

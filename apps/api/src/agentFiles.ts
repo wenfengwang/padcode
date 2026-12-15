@@ -1,4 +1,4 @@
-import { PaddockError } from "@paddockai/server";
+import { type FileRange, PaddockError } from "@paddockai/server";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -16,6 +16,7 @@ import { call, notFound, ownedAgent, paddockFor, userPaddock } from "./paddock.t
 import * as SignedUrls from "./signedUrls.ts";
 
 const PURPOSE = "agent-file";
+const HEAD_BYTES = 64 * 1024;
 const FILES_PATH = "/paddock/files";
 
 const FileGrant = Schema.Struct({ u: Schema.String, a: Schema.String, r: Schema.String });
@@ -49,6 +50,9 @@ const fileRequest = (url: string) => {
   }
   return { token, path: `/${segments.join("/")}` };
 };
+
+const streamOf = (body: ReadableStream<Uint8Array>) =>
+  Stream.fromReadableStream({ evaluate: () => body, onError: (error) => error });
 
 const textual = (type: string) =>
   type.startsWith("text/") || type === "application/javascript" || type === "application/json";
@@ -109,30 +113,55 @@ const routes = Effect.gen(function* () {
     const range = SignedUrls.requestedRange(request.headers.range);
     if (range === undefined) {
       const body = yield* call((signal) => files.readStream(target.path, {}, { signal }));
-      return HttpServerResponse.stream(
-        Stream.fromReadableStream({ evaluate: () => body, onError: (error) => error }),
-        { headers, contentType },
+      return HttpServerResponse.stream(streamOf(body), { headers, contentType });
+    }
+    const readRange = (part: FileRange) =>
+      call((signal) =>
+        files.read(target.path, { range: part }, { signal }).catch((error: unknown) => {
+          if (PaddockError.is(error) && error.status === 416) return null;
+          throw error;
+        }),
       );
-    }
-    const content = yield* call((signal) =>
-      files.read(target.path, { range }, { signal }).catch((error: unknown) => {
-        if (PaddockError.is(error) && error.status === 416) return null;
-        throw error;
-      }),
+    // A first read of at most HEAD_BYTES learns the size; the rest of the range is streamed.
+    const head = yield* readRange(
+      "suffix" in range
+        ? { suffix: Math.min(range.suffix, HEAD_BYTES) }
+        : {
+            start: range.start,
+            end: Math.min(range.end ?? Infinity, range.start + HEAD_BYTES - 1),
+          },
     );
-    if (content === null) {
-      return HttpServerResponse.empty({ status: 416, headers });
+    if (head === null) {
+      const last = yield* readRange({ suffix: 1 });
+      return HttpServerResponse.empty({
+        status: 416,
+        headers: { ...headers, "content-range": `bytes */${last?.size ?? 0}` },
+      });
     }
-    if (content.range === null) {
-      return HttpServerResponse.uint8Array(content.data, { headers, contentType });
+    if (head.range === null) {
+      return HttpServerResponse.uint8Array(head.data, { headers, contentType });
     }
-    return HttpServerResponse.uint8Array(content.data, {
+    const size = head.size;
+    const start = "suffix" in range ? Math.max(0, size - range.suffix) : head.range.start;
+    const end = "suffix" in range ? size - 1 : Math.min(range.end ?? size - 1, size - 1);
+    const rest = (part: { readonly start: number; readonly end: number }) =>
+      part.end < part.start
+        ? Effect.succeed(Stream.empty)
+        : call((signal) => files.readStream(target.path, { range: part }, { signal })).pipe(
+            Effect.map(streamOf),
+          );
+    const body =
+      "suffix" in range
+        ? Stream.concat(
+            yield* rest({ start, end: head.range.start - 1 }),
+            Stream.succeed(head.data),
+          )
+        : Stream.concat(Stream.succeed(head.data), yield* rest({ start: head.range.end + 1, end }));
+    return HttpServerResponse.stream(body, {
       status: 206,
-      headers: {
-        ...headers,
-        "content-range": `bytes ${content.range.start}-${content.range.end}/${content.size}`,
-      },
+      headers: { ...headers, "content-range": `bytes ${start}-${end}/${size}` },
       contentType,
+      contentLength: end - start + 1,
     });
   });
 
