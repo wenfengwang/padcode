@@ -27,42 +27,24 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { THEME_APPEARANCE_MODE_STORAGE_KEY } from "../themePalette";
 import {
   chooseTheme,
-  defaultThemeGeneration,
-  defaultThemeToApply,
+  isNewerDefault,
   startDefaultThemeAdoption,
   themeSetsOwnMode,
 } from "./useDefaultTheme";
 import { getThemeSnapshot, refreshTheme } from "./useTheme";
 
-const BASE = {
-  defaultTheme: "nightfall",
-  defaultThemeSetAt: "2026-08-28T00:00:00.000Z",
-  appliedGeneration: null,
-  resolves: true,
-} as const;
-
-describe("default theme adoption", () => {
-  it("does not replay a generation it already applied", () => {
-    const generation = defaultThemeGeneration(BASE.defaultTheme, BASE.defaultThemeSetAt);
-    expect(defaultThemeToApply({ ...BASE, appliedGeneration: generation })).toBe(null);
-  });
-
-  it("applies the same theme again when the user re-sets it", () => {
-    const applied = defaultThemeGeneration(BASE.defaultTheme, "2026-08-28T00:00:00.000Z");
-    const next = defaultThemeToApply({
-      ...BASE,
-      defaultThemeSetAt: "2026-08-29T00:00:00.000Z",
-      appliedGeneration: applied,
-    });
-    expect(next).not.toBe(null);
-    expect(next).not.toBe(applied);
-  });
-
-  it("applies the stock theme only when the user set it", () => {
-    expect(defaultThemeToApply({ ...BASE, defaultTheme: "", defaultThemeSetAt: "" })).toBe(null);
-    expect(defaultThemeToApply({ ...BASE, defaultTheme: "" })).not.toBe(null);
-  });
-});
+it.each([
+  { setAt: "", chosenAt: null, newer: false },
+  { setAt: "2026-08-28T00:00:00.000Z", chosenAt: null, newer: true },
+  { setAt: "2026-08-29T00:00:00.000Z", chosenAt: "2026-08-28T00:00:00.000Z", newer: true },
+  { setAt: "2026-08-28T00:00:00.000Z", chosenAt: "2026-08-28T00:00:00.000Z", newer: false },
+  { setAt: "2026-08-27T00:00:00.000Z", chosenAt: "2026-08-28T00:00:00.000Z", newer: false },
+])(
+  "adopts a default set at $setAt over a choice from $chosenAt: $newer",
+  ({ setAt, chosenAt, newer }) => {
+    expect(isNewerDefault(setAt, chosenAt)).toBe(newer);
+  },
+);
 
 it("lets a theme set its own mode only when no mode was set with it or after it", () => {
   const theme = "2026-11-13T10:00:00.000Z";
@@ -150,7 +132,7 @@ describe("adopting both defaults together", () => {
   it("defers theme adoption when persisting the mode generation fails", () => {
     let failOnce = true;
     stubWindowStorage((store, key, value) => {
-      if (failOnce && key === "t3code:default-appearance-applied:v1") {
+      if (failOnce && key === "t3code:default-appearance-applied:v2") {
         failOnce = false;
         throw new Error("storage write failed");
       }

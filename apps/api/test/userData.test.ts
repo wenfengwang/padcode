@@ -16,7 +16,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ApiConfig from "../src/config.ts";
-import { Settings } from "../src/contract/settings.ts";
+import { SETTINGS_CURSOR_HEADER, Settings } from "../src/contract/settings.ts";
 import * as Credentials from "../src/credentials.ts";
 import * as Db from "../src/db.ts";
 import * as Events from "../src/events.ts";
@@ -75,7 +75,11 @@ const call = (
       body === undefined ? (request) => request : HttpClientRequest.bodyJsonUnsafe(body),
     );
     const response = yield* HttpClient.execute(request);
-    return { status: response.status, body: (yield* response.json) as any };
+    return {
+      status: response.status,
+      cursor: response.headers[SETTINGS_CURSOR_HEADER],
+      body: (yield* response.json) as any,
+    };
   });
 
 interface Frame {
@@ -119,6 +123,7 @@ describe("user data", () => {
         const { headers } = yield* signUp;
         const initial = yield* call("GET", "/settings", headers);
         assert.strictEqual(initial.status, 200);
+        assert.strictEqual(initial.cursor, "0");
         assert.deepStrictEqual(initial.body, DEFAULTS);
 
         const keybindings = [{ key: "mod+k", command: "commandPalette.toggle" }];
@@ -287,12 +292,15 @@ describe("user data", () => {
           assert.deepStrictEqual((yield* next).data, { type: "ready", cursor: 0 });
         }
 
-        yield* call("PATCH", "/settings", alice.headers, { chatWidth: "full" });
+        const patched = yield* call("PATCH", "/settings", alice.headers, { chatWidth: "full" });
+        assert.strictEqual(patched.cursor, "1");
         yield* call("PUT", "/read-state/ses_x", bob.headers, { markedUnread: true });
+        yield* call("PUT", "/read-state/ses_y", alice.headers, { markedUnread: true });
+        assert.strictEqual((yield* call("GET", "/settings", alice.headers)).cursor, "2");
 
         for (const next of [first, second]) {
           const frame = yield* next;
-          assert.strictEqual(frame.id, "1");
+          assert.strictEqual(frame.id, patched.cursor);
           assert.strictEqual(frame.data.type, "settings.changed");
           assert.strictEqual(frame.data.settings.chatWidth, "full");
         }

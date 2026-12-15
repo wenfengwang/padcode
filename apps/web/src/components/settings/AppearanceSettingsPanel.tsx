@@ -158,8 +158,8 @@ export function AppearanceSettingsPanel() {
             initialAppearance={resolvedTheme}
             refreshTheme={refreshTheme}
             isImportOpen={isImportThemeOpen}
-            setAppearanceMode={chooseAppearanceMode}
-            setTheme={chooseTheme}
+            chooseAppearanceMode={chooseAppearanceMode}
+            chooseTheme={chooseTheme}
             setThemeHalf={setThemeHalf}
             theme={theme}
             themeHalves={themeHalves}

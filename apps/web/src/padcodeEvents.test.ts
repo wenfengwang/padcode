@@ -79,7 +79,7 @@ describe("subscribePadcodeEvents", () => {
     expect(second.onLoad).toHaveBeenCalledTimes(1);
     source.emit(readStateChanged, "5");
     await flush();
-    expect(first.onEvent).toHaveBeenCalledWith(readStateChanged);
+    expect(first.onEvent).toHaveBeenCalledWith(readStateChanged, 5);
     source.emit({ type: "unknown.thing" }, "6");
     await flush();
     expect(first.onEvent).toHaveBeenCalledTimes(1);

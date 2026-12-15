@@ -403,7 +403,10 @@ describe("signed agent file URLs", () => {
         );
         assert.strictEqual(fromWeb.status, 206);
         assert.strictEqual(fromWeb.headers["access-control-allow-origin"], "http://web.test");
-        assert.strictEqual(fromWeb.headers["access-control-expose-headers"], "content-range");
+        assert.strictEqual(
+          fromWeb.headers["access-control-expose-headers"],
+          "content-range,padcode-events-cursor",
+        );
 
         const tail = yield* read(body.url, "bytes=-100000");
         assert.strictEqual(tail.status, 206);

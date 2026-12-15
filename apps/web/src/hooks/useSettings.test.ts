@@ -4,6 +4,8 @@ import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/sett
 import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import type { SettingsAt } from "~/padcodeApi";
+
 const persistenceMocks = vi.hoisted(() => ({
   getClientSettings: vi.fn<() => Promise<ClientSettings | null>>(),
   setClientSettings: vi.fn<(settings: ClientSettings) => Promise<void>>(),
@@ -14,7 +16,7 @@ vi.mock("~/localApi", () => ({
 }));
 
 const patchSettings = vi.hoisted(() =>
-  vi.fn<(patch: SettingsPatch) => Promise<Settings>>(() => new Promise<never>(() => {})),
+  vi.fn<(patch: SettingsPatch) => Promise<SettingsAt>>(() => new Promise<never>(() => {})),
 );
 vi.mock(import("~/padcodeApi"), async (original) => ({ ...(await original()), patchSettings }));
 
@@ -31,7 +33,11 @@ import {
   updateSettings,
 } from "./useSettings";
 import { toastManager } from "~/components/ui/toast";
-import { __setUserSettingsForTests, readUserSettings } from "~/state/userSettings";
+import {
+  __setUserSettingsForTests,
+  __userSettingsSavedForTests,
+  readUserSettings,
+} from "~/state/userSettings";
 
 const DEFAULT_USER_SETTINGS = Schema.decodeSync(Settings)({});
 
@@ -276,9 +282,12 @@ describe("mergeEnvironmentSettings", () => {
 });
 
 describe("updateSettings", () => {
-  it("saves the keys Padcode keeps and reports the ones it does not", () => {
+  it("saves the keys Padcode keeps and reports the ones it does not", async () => {
     __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
-    patchSettings.mockClear();
+    patchSettings.mockImplementation(async (patch) => ({
+      settings: { ...DEFAULT_USER_SETTINGS, ...patch } as Settings,
+      cursor: 1,
+    }));
     const toast = vi.spyOn(toastManager, "add").mockReturnValue("toast");
     const onFailed = vi.fn();
     const snoozePresets = [{ kind: "after", minutes: 30 }] as const;
@@ -287,7 +296,6 @@ describe("updateSettings", () => {
       { snoozePresets, browserLinkTarget: "app", autoResumeLimitedThreads: false },
       { onFailed },
     );
-    expect(patchSettings).toHaveBeenCalledWith({ snoozePresets });
     expect(readUserSettings().snoozePresets).toEqual(snoozePresets);
     expect(getClientSettings().browserLinkTarget).toBe("app");
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ type: "warning" }));
@@ -295,7 +303,9 @@ describe("updateSettings", () => {
 
     updateSettings({ autoResumeLimitedThreads: false }, { onFailed });
     expect(onFailed).toHaveBeenCalledOnce();
+    await __userSettingsSavedForTests();
     expect(patchSettings).toHaveBeenCalledOnce();
+    expect(patchSettings).toHaveBeenCalledWith({ snoozePresets });
   });
 });
 
@@ -356,14 +366,18 @@ it("uses the environment's model preferences after migration, including empty li
 describe("model preferences", () => {
   const provider = ProviderInstanceId.make("claude-code");
   let stored: Settings;
+  let cursor: number;
+  const save = (patch: SettingsPatch): SettingsAt => {
+    stored = { ...stored, ...patch } as Settings;
+    cursor += 1;
+    return { settings: stored, cursor };
+  };
 
   beforeEach(() => {
     stored = DEFAULT_USER_SETTINGS;
+    cursor = 0;
     __setUserSettingsForTests({});
-    patchSettings.mockImplementation(async (patch) => {
-      stored = { ...stored, ...patch } as Settings;
-      return stored;
-    });
+    patchSettings.mockImplementation(async (patch) => save(patch));
   });
 
   it("saves favorites as the user's setting and toggles them back", async () => {
@@ -380,18 +394,20 @@ describe("model preferences", () => {
 
   it("builds a second toggle on the first one before the save replies", async () => {
     let finish!: () => void;
+    const replied = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
     patchSettings.mockImplementationOnce(async (patch) => {
-      await new Promise<void>((resolve) => {
-        finish = resolve;
-      });
-      stored = { ...stored, ...patch } as Settings;
-      return stored;
+      await replied;
+      return save(patch);
     });
     const first = toggleModelFavorite(provider, "claude-opus-5-5");
     const second = toggleModelFavorite(provider, "claude-sonnet-5-5");
-    await vi.waitFor(() => expect(patchSettings).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(patchSettings).toHaveBeenCalledTimes(1));
+    expect(readUserSettings().favorites).toHaveLength(2);
     finish();
     await Promise.all([first, second]);
+    expect(patchSettings).toHaveBeenCalledTimes(2);
     expect(patchSettings).toHaveBeenLastCalledWith({
       favorites: [
         { provider, model: "claude-opus-5-5" },
@@ -423,19 +439,21 @@ describe("model preferences", () => {
 
   it("unstars a model starred a moment before, while that save is still out", async () => {
     let finish!: () => void;
+    const replied = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
     patchSettings.mockImplementationOnce(async (patch) => {
-      await new Promise<void>((resolve) => {
-        finish = resolve;
-      });
-      stored = { ...stored, ...patch } as Settings;
-      return stored;
+      await replied;
+      return save(patch);
     });
     const star = toggleModelFavorite(provider, "claude-opus-5-5");
     const unstar = toggleModelFavorite(provider, "claude-opus-5-5");
-    await vi.waitFor(() => expect(patchSettings).toHaveBeenCalledTimes(2));
-    expect(patchSettings).toHaveBeenLastCalledWith({ favorites: [] });
+    await vi.waitFor(() => expect(patchSettings).toHaveBeenCalledTimes(1));
+    expect(readUserSettings().favorites).toEqual([]);
     finish();
     await Promise.all([star, unstar]);
+    expect(patchSettings).toHaveBeenLastCalledWith({ favorites: [] });
+    expect(readUserSettings().favorites).toEqual([]);
   });
 
   it("drops the change and reports false when the save fails", async () => {

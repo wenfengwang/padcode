@@ -17,10 +17,14 @@ vi.mock(import("../src/padcodeApi"), async (original) => {
   const { decodeUnknownSync } = await import("effect/Schema");
   const decode = decodeUnknownSync(Settings);
   const current = async () => (await import("../src/state/userSettings")).readUserSettings();
+  let cursor = 0;
   return {
     ...(await original()),
-    fetchSettings: current,
-    patchSettings: async (patch) => decode({ ...(await current()), ...patch }),
+    fetchSettings: async () => ({ settings: await current(), cursor }),
+    patchSettings: async (patch) => ({
+      settings: decode({ ...(await current()), ...patch }),
+      cursor: (cursor += 1),
+    }),
     fetchReadState: async () => [],
     putReadState: async (sessionId, update) => ({
       sessionId,

@@ -8,6 +8,7 @@ import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
+import { setTheme } from "~/hooks/useTheme";
 import { isUserSettingKey } from "~/state/userSettings";
 import { render } from "../../../test/render";
 import { useSettingsRestore } from "./SettingsPanels";
@@ -72,6 +73,7 @@ describe("Restore device defaults", () => {
   });
 
   it("restores the Padcode settings it lists and sends only keys Padcode saves", async () => {
+    setTheme("grove");
     state.settings = {
       ...DEFAULT_UNIFIED_SETTINGS,
       notificationMode: "sound",
@@ -84,6 +86,7 @@ describe("Restore device defaults", () => {
 
     await screen.getByRole("button", { name: /Snooze options/ }).click();
     await expect.element(screen.getByRole("button", { name: "Restore: nothing" })).toBeVisible();
+    expect(state.patch).toMatchObject({ defaultTheme: "", defaultThemeSetAt: expect.any(String) });
     expect(
       Object.keys(state.patch ?? {}).filter(
         (key) => !isUserSettingKey(key) && !Object.hasOwn(ClientSettingsSchema.fields, key),

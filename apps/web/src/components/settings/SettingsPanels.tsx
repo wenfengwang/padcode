@@ -50,12 +50,14 @@ import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { isElectron } from "../../env";
 import { buildHostedChannelSelectionUrl, type HostedAppChannel } from "../../hostedApp";
-import { chooseAppearanceMode, chooseTheme } from "../../hooks/useDefaultTheme";
+import { appearanceDefaultPatch, themeDefaultPatch } from "../../hooks/useDefaultTheme";
 import { pickSavedSettings } from "../../hooks/useSettings";
 import {
   readAppearanceModePreference,
   readThemeHalves,
   readThemePreference,
+  setAppearanceMode,
+  setTheme,
   useTheme,
 } from "../../hooks/useTheme";
 import {
@@ -689,11 +691,11 @@ export function useSettingsRestore(onRestored?: () => void) {
     // Restore the base preference before the mix because restoring the base clears the mix.
     const previousHalves = liveHalves;
     const rollbackThemeState = () => {
-      if (needsThemeReset) chooseTheme(previousTheme);
+      if (needsThemeReset) setTheme(previousTheme);
       if (previousHalves?.light) setThemeHalf("light", previousHalves.light);
       if (previousHalves?.dark) setThemeHalf("dark", previousHalves.dark);
     };
-    if (needsThemeReset && !chooseTheme("system")) {
+    if (needsThemeReset && !setTheme("system")) {
       notifyThemeRestoreFailure();
       return;
     }
@@ -702,7 +704,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       notifyThemeRestoreFailure();
       return;
     }
-    if (needsFollowSystemReset && !chooseAppearanceMode("system")) {
+    if (needsFollowSystemReset && !setAppearanceMode("system")) {
       rollbackThemeState();
       notifyThemeRestoreFailure();
       return;
@@ -785,6 +787,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       browserCustomSearchUrl: DEFAULT_UNIFIED_SETTINGS.browserCustomSearchUrl,
       browserAutoShowFloatingPreview: DEFAULT_UNIFIED_SETTINGS.browserAutoShowFloatingPreview,
       pullRequestLinksOpenInApp: DEFAULT_UNIFIED_SETTINGS.pullRequestLinksOpenInApp,
+      ...(needsThemeReset ? themeDefaultPatch("system") : {}),
+      ...(needsFollowSystemReset ? appearanceDefaultPatch("system") : {}),
     };
     updateSettings(pickSavedSettings(defaults));
     onRestored?.();
