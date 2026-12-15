@@ -164,6 +164,7 @@ describe("user data", () => {
             },
           },
           { usageModelAliases: { m: "" } },
+          { usageModelAliases: { " m": "n" } },
         ]) {
           const refused = yield* call("PATCH", "/settings", headers, body);
           assert.strictEqual(refused.status, 400);
