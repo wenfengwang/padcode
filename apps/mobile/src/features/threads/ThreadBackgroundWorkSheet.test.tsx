@@ -93,7 +93,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   Object.assign(harness, {
     facts: {
-      childThreads: new Map([[agent.id, agent]]),
+      threads: new Map([[agent.id, agent]]),
       tasks: [task("task_sub"), task("task_done", { state: "completed", command: "make" })],
     },
     factsKeys: [],

@@ -36,6 +36,7 @@ import { createEnvironmentThreadDetailAtoms } from "./threadDetail.ts";
 import { v2Projection, v2ThreadId } from "./orchestrationV2TestFixtures.ts";
 import * as ThreadHistoryController from "./threadHistoryController.ts";
 import { createEnvironmentThreadStateAtoms, type EnvironmentThreadState } from "./threads.ts";
+import { EMPTY_ENVIRONMENT_THREAD_STATE } from "./threadState.ts";
 import * as ThreadSnapshotLoader from "./threadSnapshotHttp.ts";
 
 const NO_AGENT_THREAD = Atom.make<EnvironmentThreadState | null>(null);
@@ -56,6 +57,7 @@ const SNAPSHOT: OrchestrationV2ThreadDetailSnapshot = { snapshotSequence: 7, pro
 const makeHarness = Effect.fn("TestThreadAtoms.makeHarness")(function* (options?: {
   readonly snapshot?: OrchestrationV2ThreadDetailSnapshot;
   readonly socketSnapshot?: false;
+  readonly agentThreadStateAtom?: Atom.Atom<EnvironmentThreadState | null>;
 }) {
   const subscriptions = yield* Queue.unbounded<{
     readonly afterSequence: number | undefined;
@@ -218,7 +220,7 @@ const makeHarness = Effect.fn("TestThreadAtoms.makeHarness")(function* (options?
     ),
   );
   const raw = createEnvironmentThreadStateAtoms(runtime, {
-    agentThreadStateAtom: () => NO_AGENT_THREAD,
+    agentThreadStateAtom: () => options?.agentThreadStateAtom ?? NO_AGENT_THREAD,
   });
   const details = createEnvironmentThreadDetailAtoms(raw.stateAtom);
   const ref = { environmentId: TARGET.environmentId, threadId: THREAD_ID };
@@ -298,6 +300,22 @@ describe("createEnvironmentThreadStateAtoms", () => {
       expect(h.counts()).toEqual({ httpLoads: 0, diskLoads: 1, opened: 2, active: 1 });
       remount();
       yield* Deferred.await(next.closed);
+    }),
+  );
+
+  it.effect("answers an agent's thread from its agent state without a T3 subscription", () =>
+    Effect.gen(function* () {
+      const agentState: EnvironmentThreadState = {
+        ...EMPTY_ENVIRONMENT_THREAD_STATE,
+        data: Option.some(THREAD),
+        status: "live",
+      };
+      const h = yield* makeHarness({ agentThreadStateAtom: Atom.make(agentState) });
+      const unmount = h.registry.mount(h.stateAtom);
+      expect(h.registry.get(h.stateAtom)).toBe(agentState);
+      yield* Effect.yieldNow;
+      expect(h.counts()).toEqual({ httpLoads: 0, diskLoads: 0, opened: 0, active: 0 });
+      unmount();
     }),
   );
 

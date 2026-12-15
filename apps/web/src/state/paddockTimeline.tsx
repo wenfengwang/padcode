@@ -1,4 +1,4 @@
-import type { InputItem } from "@paddockai/client";
+import type { InputItem, Task, Thread } from "@paddockai/client";
 import {
   type Entry,
   useItem,
@@ -9,24 +9,20 @@ import {
   useTimeline,
   useTurn,
 } from "@paddockai/react";
-import type { TurnHead } from "@paddockai/client";
 import {
   paddockQueuedInputs,
   paddockSubagentFacts,
+  paddockTimelineRun,
   PaddockTimelineSink,
   paddockUsageLimitRun,
   paddockVisibleTurnItems,
-  stampTime,
   type PaddockSubagentFacts,
   type PaddockTimelineCache,
+  type PaddockTimelineNode,
+  type PaddockTimelineRun,
 } from "@t3tools/client-runtime/paddock-timeline";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
-import {
-  type OrchestrationV2ProjectedTurnItem,
-  type OrchestrationV2RunStatus,
-  RunId,
-} from "@t3tools/contracts";
-import * as DateTime from "effect/DateTime";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
 import { useLocale, useMessages } from "gt-react";
 import { createContext, use, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
@@ -102,50 +98,6 @@ function TurnSource({ sink, turnId }: { sink: PaddockTimelineSink; turnId: strin
   return <EntrySources sink={sink} entries={entries} />;
 }
 
-/** The timeline's thread at work: its open turn, and its latest turn as the timeline's run. */
-interface PaddockTimelineRun {
-  readonly isWorking: boolean;
-  readonly runningRunId: RunId | null;
-  readonly activeTurnStartedAt: string | null;
-  readonly latestRun: {
-    readonly runId: RunId;
-    readonly status: OrchestrationV2RunStatus;
-    readonly startedAt: string | null;
-    readonly completedAt: string | null;
-  } | null;
-}
-
-const TURN_RUN_STATUS: Record<TurnHead["state"], OrchestrationV2RunStatus> = {
-  running: "running",
-  completed: "completed",
-  stopped: "interrupted",
-  failed: "failed",
-  interrupted: "interrupted",
-  killed: "interrupted",
-  unknown: "interrupted",
-};
-
-function paddockTimelineRun(
-  openTurnId: string | null,
-  latest: TurnHead | undefined,
-): PaddockTimelineRun {
-  const startedAt = latest ? DateTime.formatIso(stampTime(latest.startedAt)) : null;
-  const open = openTurnId !== null && latest?.id === openTurnId;
-  return {
-    isWorking: openTurnId !== null,
-    runningRunId: openTurnId === null ? null : RunId.make(openTurnId),
-    activeTurnStartedAt: open ? startedAt : null,
-    latestRun:
-      latest === undefined
-        ? null
-        : {
-            runId: RunId.make(latest.id),
-            status: open ? "running" : TURN_RUN_STATUS[latest.state],
-            startedAt,
-            completedAt: latest.endedAt ? DateTime.formatIso(stampTime(latest.endedAt)) : null,
-          },
-  };
-}
 const NO_SUBAGENTS: ReadonlyMap<string, PaddockSubagentFacts> = new Map();
 
 /**
@@ -153,12 +105,16 @@ const NO_SUBAGENTS: ReadonlyMap<string, PaddockSubagentFacts> = new Map();
  * read them.
  */
 export function usePaddockVisibleTurnItems(threadId?: string): {
+  readonly nodes: ReadonlyArray<PaddockTimelineNode>;
   readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
+  readonly threads: ReadonlyMap<string, Thread>;
   readonly subagents: ReadonlyMap<string, PaddockSubagentFacts>;
+  readonly tasks: ReadonlyArray<Task>;
   readonly usageLimitRun: ReturnType<typeof paddockUsageLimitRun>;
   readonly sources: React.ReactNode;
   readonly sink: PaddockTimelineSink;
   readonly run: PaddockTimelineRun;
+  readonly openTurnId: string | null;
   readonly queue: ReadonlyArray<InputItem>;
   readonly loading: boolean;
   readonly hasMore: boolean;
@@ -199,13 +155,18 @@ export function usePaddockVisibleTurnItems(threadId?: string): {
           resolve,
         };
   const visibleTurnItems = input === null ? [] : paddockVisibleTurnItems(input, cache);
+  const openTurnId = child.thread?.openTurnId ?? null;
   return {
+    nodes,
     visibleTurnItems,
+    threads,
     subagents: input === null ? NO_SUBAGENTS : paddockSubagentFacts(input),
+    tasks,
     usageLimitRun: paddockUsageLimitRun(nodes, visibleTurnItems),
     sources: <EntrySources sink={sink} entries={timeline.entries} />,
     sink,
-    run: paddockTimelineRun(child.thread?.openTurnId ?? null, latestTurn),
+    run: paddockTimelineRun(openTurnId, latestTurn),
+    openTurnId,
     queue: paddockQueuedInputs(nodes),
     loading: timeline.loading,
     hasMore: timeline.hasMore,

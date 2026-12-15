@@ -6,7 +6,11 @@ import { Atom, type AtomRegistry } from "effect/reactivity";
 import { msg } from "gt-react";
 import { m } from "../../i18n/messages";
 import type { TimelineEntry } from "../../session-logic";
-import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
+import {
+  environmentThreadDetails,
+  paddockThreadFacts,
+  threadEnvironment,
+} from "../../state/threads";
 import { toastManager } from "../ui/toast";
 import type { AssistantCitationRequest } from "./AssistantCitationSource";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
@@ -217,6 +221,8 @@ const citedHistoryAtom = Atom.family(
         signal: controller.signal,
         readThread: () => waitForSettledThread(get.registry, settledThreadAtom, controller.signal),
         loadThrough: async () => {
+          const agentPage = paddockThreadFacts.loadEarlier(get.registry, environmentId, threadId);
+          if (agentPage !== null) return agentPage;
           const result = await runAtomCommand(
             get.registry,
             threadEnvironment.loadEarlierHistory,

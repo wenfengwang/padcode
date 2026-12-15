@@ -19,7 +19,6 @@ import {
   parsePaddockChildThreadId,
 } from "@t3tools/client-runtime/paddock-child-threads";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockPendingBackgroundTasks,
@@ -37,20 +36,12 @@ import {
 import {
   isOrchestrationV2WorkActive,
   RunId,
-  ThreadId,
   type EnvironmentId,
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ProviderTurnTokenUsage,
+  type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
-import {
-  createContext,
-  type ReactNode,
-  use,
-  useEffect,
-  useLayoutEffect,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { createContext, type ReactNode, use, useEffect, useLayoutEffect, useState } from "react";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
@@ -134,19 +125,20 @@ function useTurnChanges(timeline: PaddockThreadTimeline, runningRunId: RunId | n
 function PaddockTimelineScope({
   environmentId,
   threadId,
+  shell,
   runningRunId,
   children,
 }: {
   readonly environmentId: EnvironmentId;
   readonly threadId?: string;
+  readonly shell: OrchestrationV2ThreadShell | null;
   readonly runningRunId: RunId | null;
   readonly children: ReactNode;
 }) {
   const timeline = usePaddockVisibleTurnItems(threadId);
   const turnChanges = useTurnChanges(timeline, runningRunId);
   const { session } = useSession();
-  const threads = useSyncExternalStore(timeline.sink.subscribe, timeline.sink.threads);
-  const tasks = useTasks({ allThreads: true });
+  const { threads } = timeline;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the shells of the child threads this timeline spawned, for their tabs and their own children's parent links
   useLayoutEffect(() => {
     if (session !== null) publishPaddockChildShells(environmentId, session, threads.values());
@@ -157,29 +149,14 @@ function PaddockTimelineScope({
       publishPaddockChildFileChanges(`${environmentId}:${threadId}`, turnChanges.items);
     }
   }, [environmentId, threadId, turnChanges]);
-  const factsKey =
-    session === null || threadId !== undefined
-      ? null
-      : threadKey({ environmentId, threadId: ThreadId.make(session.id) });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the open session's rows, runs and subagents to the thread projection T3 views read for it
+  const [facts] = useState(() => paddockThreadFacts.owner(appAtomRegistry));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the open session's timeline to the thread projection T3 views read for it
   useLayoutEffect(() => {
-    if (factsKey === null) return;
-    paddockThreadFacts.publish(appAtomRegistry, factsKey, {
-      visibleTurnItems: timeline.visibleTurnItems,
-      childThreads: threads,
-      subagents: timeline.subagents,
-      tasks,
-      loading: timeline.loading,
-      hasMore: timeline.hasMore,
-      loadingMore: timeline.loadingMore,
-      error: timeline.error,
-    });
-  }, [factsKey, timeline, threads, tasks]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the projection falls back to the listed shell once the session closes
-  useLayoutEffect(() => {
-    if (factsKey === null) return;
-    return () => paddockThreadFacts.publish(appAtomRegistry, factsKey, null);
-  }, [factsKey]);
+    if (shell === null) facts.release();
+    else facts.publish(environmentId, shell, timeline);
+  }, [facts, environmentId, shell, timeline]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the thread has no projection once no view has it open
+  useLayoutEffect(() => facts.release, [facts]);
   return (
     <PaddockTimelineContext value={timeline}>
       <PaddockTurnChangesContext value={turnChanges}>
@@ -234,15 +211,16 @@ function PaddockThreadGate({
   const turnIds = entries.flatMap((entry) => (entry.kind === "turn" ? [entry.id] : []));
   const latest = useTurn(turnIds.at(-1) ?? "").turn;
   const previous = useTurn(turnIds.at(-2) ?? "").turn;
-  const thread =
+  const shell =
     session === null
+      ? null
+      : paddockThreadShell(session, undefined, live?.facts ?? null, m, pullRequestStatus);
+  const thread =
+    session === null || shell === null
       ? null
       : {
           session,
-          shell: presentThreadShell(
-            environmentId,
-            paddockThreadShell(session, undefined, live?.facts ?? null, m, pullRequestStatus),
-          ),
+          shell: presentThreadShell(environmentId, shell),
           tokenUsage: paddockTokenUsage(
             [previous, latest].filter((turn) => turn !== undefined),
             live?.facts.context ?? null,
@@ -267,6 +245,7 @@ function PaddockThreadGate({
       <PaddockThreadOpeningContext value={opening}>
         <PaddockTimelineScope
           environmentId={environmentId}
+          shell={shell}
           runningRunId={latest?.state === "running" ? RunId.make(latest.id) : null}
         >
           {children}
@@ -351,6 +330,7 @@ function PaddockChildThreadGate({
         <PaddockTimelineScope
           environmentId={environmentId}
           threadId={child.threadId}
+          shell={null}
           runningRunId={thread?.openTurnId ? RunId.make(thread.openTurnId) : null}
         >
           <PaddockNoQuestions>{children}</PaddockNoQuestions>

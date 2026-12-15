@@ -42,6 +42,7 @@ import {
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderFailure,
   type OrchestrationV2ProviderTurnTokenUsage,
+  type OrchestrationV2RunStatus,
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
   type OrchestrationV2TurnItemStatus,
@@ -1538,6 +1539,69 @@ export function paddockTokenUsage(
     updatedAt:
       reported?.updatedAt ??
       DateTime.formatIso(latest ? stampTime(latest.endedAt ?? latest.startedAt) : EPOCH),
+  };
+}
+
+const TURN_RUN_STATUS: Record<TurnHead["state"], OrchestrationV2RunStatus> = {
+  running: "running",
+  completed: "completed",
+  stopped: "interrupted",
+  failed: "failed",
+  interrupted: "interrupted",
+  killed: "interrupted",
+  unknown: "interrupted",
+};
+
+/** A turn as T3's run: its thread's open turn is running. */
+export function paddockTurnRun(
+  turn: TurnHead,
+  openTurnId: string | null,
+): {
+  readonly runId: RunId;
+  readonly status: OrchestrationV2RunStatus;
+  readonly startedAt: DateTime.Utc;
+  readonly completedAt: DateTime.Utc | null;
+} {
+  return {
+    runId: RunId.make(turn.id),
+    status: turn.id === openTurnId ? "running" : TURN_RUN_STATUS[turn.state],
+    startedAt: stampTime(turn.startedAt),
+    completedAt: turn.endedAt ? stampTime(turn.endedAt) : null,
+  };
+}
+
+/** The timeline's thread at work: its open turn, and its latest turn as the timeline's run. */
+export interface PaddockTimelineRun {
+  readonly isWorking: boolean;
+  readonly runningRunId: RunId | null;
+  readonly activeTurnStartedAt: string | null;
+  readonly latestRun: {
+    readonly runId: RunId;
+    readonly status: OrchestrationV2RunStatus;
+    readonly startedAt: string | null;
+    readonly completedAt: string | null;
+  } | null;
+}
+
+export function paddockTimelineRun(
+  openTurnId: string | null,
+  latest: TurnHead | undefined,
+): PaddockTimelineRun {
+  const run = latest === undefined ? null : paddockTurnRun(latest, openTurnId);
+  const startedAt = run === null ? null : DateTime.formatIso(run.startedAt);
+  return {
+    isWorking: openTurnId !== null,
+    runningRunId: openTurnId === null ? null : RunId.make(openTurnId),
+    activeTurnStartedAt: latest !== undefined && latest.id === openTurnId ? startedAt : null,
+    latestRun:
+      run === null
+        ? null
+        : {
+            runId: run.runId,
+            status: run.status,
+            startedAt,
+            completedAt: run.completedAt === null ? null : DateTime.formatIso(run.completedAt),
+          },
   };
 }
 

@@ -1,4 +1,4 @@
-import type { InputItem, Task, Thread } from "@paddockai/client";
+import type { InputItem } from "@paddockai/client";
 import {
   type Entry,
   useItem,
@@ -22,13 +22,8 @@ import {
   type PaddockTurnChanges,
 } from "@t3tools/client-runtime/paddock-turn-changes";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
-import { threadKey } from "@t3tools/client-runtime/state/entities";
-import {
-  type EnvironmentId,
-  type OrchestrationV2ProjectedTurnItem,
-  RunId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { PaddockThreadTimelineFacts } from "@t3tools/client-runtime/agents/thread-facts";
+import { type EnvironmentId, type OrchestrationV2ThreadShell, RunId } from "@t3tools/contracts";
 import { useLocale, useMessages } from "gt-react-native";
 import { type ReactNode, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
@@ -85,21 +80,11 @@ function TurnSource({ sink, turnId }: { sink: PaddockTimelineSink; turnId: strin
 
 const NO_SUBAGENTS: ReadonlyMap<string, PaddockSubagentFacts> = new Map();
 
-export interface PaddockThreadTimeline {
-  readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
-  readonly threads: ReadonlyMap<string, Thread>;
-  readonly subagents: ReadonlyMap<string, PaddockSubagentFacts>;
-  /** The tasks of all the session's threads. */
-  readonly tasks: ReadonlyArray<Task>;
+export interface PaddockThreadTimeline extends PaddockThreadTimelineFacts {
   readonly queue: ReadonlyArray<InputItem>;
   /** Mount inside the session scope: the SDK hooks that feed the timeline. */
   readonly sources: ReactNode;
-  readonly loading: boolean;
-  readonly hasMore: boolean;
-  readonly loadingMore: boolean;
-  readonly error: string | null;
   readonly notFound: boolean;
-  readonly loadMore: () => Promise<void>;
 }
 
 /**
@@ -138,10 +123,12 @@ export function usePaddockThreadTimeline(threadId?: string): PaddockThreadTimeli
           resolve,
         };
   return {
+    nodes,
     visibleTurnItems: input === null ? [] : paddockVisibleTurnItems(input, cache),
     threads,
     subagents: input === null ? NO_SUBAGENTS : paddockSubagentFacts(input),
     tasks,
+    openTurnId: child.thread?.openTurnId ?? null,
     queue: paddockQueuedInputs(nodes),
     sources: <EntrySources sink={sink} entries={timeline.entries} />,
     loading: timeline.loading,
@@ -178,28 +165,19 @@ export function usePaddockTurnChanges(
 }
 
 /**
- * Publishes the open thread's rows, runs, subagents and tasks to the thread projection T3 views
- * read for it, and to the sheets above it.
+ * Publishes the open session's timeline to the thread projection T3 views read for it, and to the
+ * sheets above it.
  */
 export function usePublishPaddockThreadFacts(
   environmentId: EnvironmentId,
-  threadId: ThreadId,
+  shell: OrchestrationV2ThreadShell,
   timeline: PaddockThreadTimeline,
 ): void {
-  const key = threadKey({ environmentId, threadId });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the open thread's timeline feeds the projection its sheets and rows read
+  const [facts] = useState(() => paddockThreadFacts.owner(appAtomRegistry));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the open session's timeline feeds the projection its sheets and rows read
   useLayoutEffect(() => {
-    paddockThreadFacts.publish(appAtomRegistry, key, {
-      visibleTurnItems: timeline.visibleTurnItems,
-      childThreads: timeline.threads,
-      subagents: timeline.subagents,
-      tasks: timeline.tasks,
-      loading: timeline.loading,
-      hasMore: timeline.hasMore,
-      loadingMore: timeline.loadingMore,
-      error: timeline.error,
-    });
-  }, [key, timeline]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the projection falls back to the listed shell once the thread closes
-  useLayoutEffect(() => () => paddockThreadFacts.publish(appAtomRegistry, key, null), [key]);
+    facts.publish(environmentId, shell, timeline);
+  }, [facts, environmentId, shell, timeline]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the thread has no projection once no view has it open
+  useLayoutEffect(() => facts.release, [facts]);
 }

@@ -48,7 +48,7 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
           paddockPendingBackgroundWork(
             derivePaddockThreadBackground(
               target.threadId,
-              paddockMainChildThreads(facts.childThreads.values()),
+              paddockMainChildThreads(facts.threads.values()),
               facts.tasks,
             ),
           ),
