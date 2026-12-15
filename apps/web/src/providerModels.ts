@@ -8,11 +8,12 @@ import {
   type ServerProviderModel,
 } from "@t3tools/contracts";
 import { createModelCapabilities, resolveSelectableModel } from "@t3tools/shared/model";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
 
 const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
 });
-const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("paddock");
+const DEFAULT_DRIVER_KIND = PADDOCK_DRIVER;
 const RUNTIME_MODEL_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
   "codex",
   "opencode",

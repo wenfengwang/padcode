@@ -10,6 +10,7 @@ import {
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
 
 export const RUNTIME_MODE_CHOICES: ReadonlyArray<{
   readonly mode: RuntimeMode;
@@ -62,7 +63,7 @@ export function runtimeModeChoicesForSupportedModes(
   supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined,
   driver?: string,
 ) {
-  const choices = driver === "paddock" ? PADDOCK_RUNTIME_MODE_CHOICES : RUNTIME_MODE_CHOICES;
+  const choices = driver === PADDOCK_DRIVER ? PADDOCK_RUNTIME_MODE_CHOICES : RUNTIME_MODE_CHOICES;
   return supportedRuntimeModes && supportedRuntimeModes.length > 0
     ? choices.filter((choice) => supportedRuntimeModes.includes(choice.mode))
     : choices;

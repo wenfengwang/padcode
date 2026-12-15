@@ -98,7 +98,7 @@ const subagentRow = (id: string, runId: string, status: string) =>
       subagentId: id,
       origin: "provider_native",
       driver: "paddock",
-      providerInstanceId: "paddock",
+      providerInstanceId: "claude-code",
       childThreadId: `${threadId}~${id}`,
       prompt: id,
       result: null,
@@ -140,6 +140,39 @@ it("lists an open agent thread's subagents of every turn, the running ones first
     ["early", "ses_1~early"],
   ]);
   expect(turn).toMatchObject({ liveCount: 2, settledCount: 1 });
+});
+
+it("runs a child thread with no subagent row on the session's harness", () => {
+  view.publish(environmentId, { ...shell, providerInstanceId: "codex" } as typeof shell, {
+    nodes: [],
+    visibleTurnItems: [],
+    threads: new Map([
+      [
+        "wf",
+        {
+          ...child("wf", "running", "0001"),
+          startedAt: null,
+          endedAt: null,
+          spawnedBy: null,
+          prompt: "Release",
+          result: null,
+          error: null,
+          agentType: null,
+        } as Thread,
+      ],
+    ]),
+    subagents: new Map(),
+    tasks: [],
+    openTurnId: null,
+    loading: false,
+    hasMore: false,
+    loadingMore: false,
+    error: null,
+    loadMore: async () => {},
+  });
+  expect(appAtomRegistry.get(threadTurnSubagentsAtom(key))?.subagents).toMatchObject([
+    { id: "wf", providerInstanceId: "codex" },
+  ]);
 });
 
 it("keeps the same subagents while only a reply's text streams in", () => {

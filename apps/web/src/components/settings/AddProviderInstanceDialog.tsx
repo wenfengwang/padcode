@@ -51,9 +51,10 @@ import {
   type WizardNavigation,
 } from "./AddProviderInstanceDialog.logic";
 import { AddProviderInstanceWizardSteps } from "./AddProviderInstanceWizardSteps";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
 
 const INSTANCE_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
-const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("paddock");
+const DEFAULT_DRIVER_KIND = PADDOCK_DRIVER;
 const DEFAULT_DRIVER_OPTION = providerClients.definitions[0]!;
 const FEATURED_DRIVER_OPTIONS = providerClients.definitions.filter(
   (option) => option.featured !== false,

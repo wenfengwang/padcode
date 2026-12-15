@@ -2,7 +2,7 @@ import type { PaddockClient, PendingQuestion, Session, Thread, TurnHead } from "
 import {
   isOrchestrationV2WorkActive,
   NodeId,
-  ProviderInstanceId,
+  type ProviderInstanceId,
   RunId,
   ThreadId,
   type OrchestrationV2ShellThreadStatus,
@@ -110,7 +110,7 @@ export function paddockLineage(threads: Iterable<Thread>): PaddockLineage {
 /** A child thread as a subagent row, for a thread whose spawn has no subagent row on the timeline. */
 function paddockChildSubagent(
   sessionId: string,
-  harness: string,
+  providerInstanceId: ProviderInstanceId,
   thread: Thread,
 ): OrchestrationV2Subagent {
   const startedAt = thread.startedAt === null ? null : stampTime(thread.startedAt);
@@ -127,7 +127,7 @@ function paddockChildSubagent(
     origin: "provider_native",
     createdBy: "agent",
     driver: PADDOCK_DRIVER,
-    providerInstanceId: ProviderInstanceId.make(harness),
+    providerInstanceId,
     providerThreadId: null,
     childThreadId: paddockChildThreadId({ sessionId, threadId: thread.id }),
     nativeTaskRef: null,
@@ -150,7 +150,7 @@ function paddockChildSubagent(
  */
 export function paddockTurnSubagents(
   sessionId: string,
-  harness: string,
+  providerInstanceId: ProviderInstanceId,
   threads: Iterable<Thread>,
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "subagents">,
 ): ThreadTurnSubagents | null {
@@ -160,7 +160,7 @@ export function paddockTurnSubagents(
     projection.subagents.map((subagent) => [subagent.id, subagent]),
   );
   const row = (thread: Thread) =>
-    rowById.get(thread.id) ?? paddockChildSubagent(sessionId, harness, thread);
+    rowById.get(thread.id) ?? paddockChildSubagent(sessionId, providerInstanceId, thread);
   const subagents = [...running.map(row), ...previous.map(row)];
   const turn = deriveThreadTurnSubagents({ runs: projection.runs, subagents });
   return {
