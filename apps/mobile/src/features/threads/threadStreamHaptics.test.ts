@@ -1,9 +1,24 @@
+import { paddockThreadState } from "@t3tools/client-runtime/agents/thread-facts";
+import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
+import {
+  EnvironmentId,
+  type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2ThreadShell,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Haptics from "expo-haptics";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+const openThread = vi.hoisted(() => ({ atom: null as unknown }));
 vi.mock("expo-haptics", () => ({ selectionAsync: vi.fn() }));
-vi.mock("../../state/threads", () => ({ environmentThreadDetails: {} }));
+vi.mock("../../state/threads", () => ({
+  environmentThreadDetails: { threadAtom: () => openThread.atom },
+}));
 
-import { shouldTickStreamHaptic } from "./threadStreamHaptics";
+import { shouldTickStreamHaptic, threadStreamHaptics } from "./threadStreamHaptics";
 
 const mark = (id: string, textLength: number) => ({ id, textLength });
 
@@ -40,5 +55,67 @@ describe("shouldTickStreamHaptic", () => {
         now: 5_000,
       }),
     ).toBe(false);
+  });
+});
+
+describe("threadStreamHaptics", () => {
+  const AT = DateTime.makeUnsafe("2026-12-15T00:00:00.000Z");
+  const environmentId = EnvironmentId.make("agt_1");
+  const shell = {
+    id: "ses_1",
+    title: "Thread",
+    projectId: "/home/user/workspace",
+    providerInstanceId: "claude-code",
+    modelSelection: { instanceId: "claude-code", model: "m" },
+    lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: "ses_1" },
+    activeRunId: "trn_1",
+    createdAt: AT,
+    updatedAt: AT,
+    archivedAt: null,
+    deletedAt: null,
+  } as unknown as OrchestrationV2ThreadShell;
+  const reply = (text: string, streaming: boolean) =>
+    ({
+      item: {
+        id: "txt_1",
+        type: "assistant_message",
+        threadId: "ses_1",
+        runId: "trn_1",
+        nodeId: null,
+        status: streaming ? "running" : "completed",
+        startedAt: AT,
+        completedAt: streaming ? null : AT,
+        updatedAt: AT,
+        title: null,
+        messageId: "txt_1",
+        text,
+        streaming,
+      },
+    }) as unknown as OrchestrationV2ProjectedTurnItem;
+  const agentThread = (items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>) => {
+    const state = paddockThreadState(shell, {
+      visibleTurnItems: items,
+      childThreads: new Map(),
+      loading: false,
+      hasMore: false,
+      loadingMore: false,
+      error: null,
+    });
+    return { environmentId, projection: Option.getOrThrow(state.data) } satisfies EnvironmentThread;
+  };
+
+  it("ticks while an agent thread's reply streams in from Paddock", () => {
+    const thread = Atom.make<EnvironmentThread | null>(agentThread([]));
+    openThread.atom = thread;
+    const registry = AtomRegistry.make();
+    const unmount = registry.mount(
+      threadStreamHaptics({ environmentId, threadId: ThreadId.make("ses_1") }),
+    );
+    registry.set(thread, agentThread([reply("Hel", true)]));
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+    registry.set(thread, agentThread([reply("Hello", false)]));
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+    unmount();
+    registry.dispose();
   });
 });

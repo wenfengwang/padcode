@@ -489,7 +489,7 @@ export function useThreadComposerState(input: {
     selectedThreadFeed,
     attachmentProblem: paddockAttachmentProblemText(composer.attachmentProblem),
     selectedThreadActivityRun: thread.latestRun ?? null,
-    selectedThreadAnnouncedRun: null,
+    selectedThreadAnnouncedRun: thread.latestRun ?? null,
     selectedThreadDetailBehindShell: false,
     selectedThreadQueueCount: selectedThreadQueuedMessages.length,
     selectedThreadQueuedMessages,

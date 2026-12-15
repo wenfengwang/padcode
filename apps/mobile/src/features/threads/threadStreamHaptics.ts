@@ -17,11 +17,11 @@ const STREAM_HAPTIC_THROTTLE_MS = 320;
 function latestStreamingAssistantMessage(
   thread: EnvironmentThread | null,
 ): StreamingMessageMark | null {
-  const messages = thread?.projection.messages ?? [];
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message?.role === "assistant" && message.streaming) {
-      return { id: message.id, textLength: message.text.length };
+  const items = thread?.projection.turnItems ?? [];
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index];
+    if (item?.type === "assistant_message" && item.streaming) {
+      return { id: item.messageId, textLength: item.text.length };
     }
   }
   return null;
