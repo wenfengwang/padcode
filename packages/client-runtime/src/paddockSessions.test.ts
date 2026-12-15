@@ -8,7 +8,7 @@ import {
 } from "@paddockai/client";
 import * as DateTime from "effect/DateTime";
 import { AtomRegistry } from "effect/reactivity";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -33,6 +33,7 @@ import {
   sessionsRetryDelayMs,
   stopPaddockSession,
 } from "./paddockSessions.ts";
+import { presentThreadShell } from "./state/models.ts";
 
 function session(overrides: Partial<Session> = {}): Session {
   return {
@@ -495,6 +496,35 @@ describe("paddockThreadShell last turn", () => {
     expect(killed.latestRunStopRequested).toBe(false);
     expect(killed.lastErrorClass).toBe("transport_error");
     expect(killed.lastErrorCode).toBe("daemon_crash");
+  });
+
+  it("shows a turn Paddock continues after an interruption as idle, with no error and no run to end", () => {
+    for (const reason of [
+      "daemon_restart",
+      "daemon_crash",
+      "daemon_update",
+      "daemon_hung",
+      "cold_boot",
+    ]) {
+      const continued = ended({ state: "interrupted", reason });
+      expect(continued.status).toBe("idle");
+      expect(continued.latestRunId).toBeNull();
+      expect(continued.latestRunStopRequested).toBe(false);
+      expect(continued.lastError).toBeNull();
+      expect(continued.lastErrorCode).toBeNull();
+      const shown = presentThreadShell(EnvironmentId.make("agt_1"), continued);
+      expect(shown.latestRun).toBeNull();
+      expect(shown.runtime).toBeNull();
+    }
+  });
+
+  it("fails a turn cut off by a lost sandbox, which Paddock does not continue", () => {
+    const lost = ended({ state: "interrupted", reason: "sandbox_lost" });
+    expect(lost.status).toBe("failed");
+    expect(lost.latestRunStopRequested).toBe(false);
+    expect(lost.lastError).toBe("Turn interrupted");
+    expect(lost.lastErrorClass).toBe("transport_error");
+    expect(lost.lastErrorCode).toBe("sandbox_lost");
   });
 
   it("reports no error while the turn is still open, an unknown one included", () => {

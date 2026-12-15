@@ -40,3 +40,8 @@ export function turnFailureLabel(reason: string | null, resolve: M = mFallback):
   const label = reason === null ? undefined : TURN_FAILURES.get(reason);
   return label === undefined ? null : resolve(label);
 }
+
+/** Paddock continues a turn it interrupted, once and on its own, unless the sandbox was lost. */
+export function interruptedTurnContinues(reason: string | null): boolean {
+  return reason !== "sandbox_lost";
+}

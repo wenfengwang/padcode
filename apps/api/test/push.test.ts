@@ -747,6 +747,78 @@ describe("push", () => {
       }),
     );
 
+    it.effect(
+      "skips a turn Paddock continues after an interruption, then pushes the continuing turn; a lost sandbox fails",
+      () =>
+        Effect.gen(function* () {
+          const fakes = yield* Fakes;
+          const { userId, headers } = yield* signUp;
+          const token = apnsToken();
+          yield* registerIos(headers, token);
+          const bodies = () =>
+            fakes.apnsRequests
+              .filter((r) => r.token === token)
+              .map((r) => [r.body.body.kind, r.body.aps.alert.title, r.body.aps.alert.body]);
+          const continueWith = (
+            session: {
+              readonly sessionId: string;
+              readonly turnId: string;
+              readonly threadId: string;
+            },
+            turnId: string,
+          ) => {
+            const stored = fakes.sessions.get(session.sessionId)! as Record<string, any>;
+            fakes.sessions.set(session.sessionId, {
+              ...stored,
+              turns: [...stored.turns, { id: turnId, threadId: session.threadId, results: [] }],
+              summary: { ...stored.summary, lastTurn: { ...stored.summary.lastTurn!, id: turnId } },
+            });
+            return { ...session, turnId };
+          };
+
+          for (const reason of [
+            "daemon_restart",
+            "daemon_crash",
+            "daemon_update",
+            "daemon_hung",
+            "cold_boot",
+          ]) {
+            yield* handle(
+              yield* turnEnded(yield* startSession(null, null), "interrupted", 0, reason),
+              userId,
+            );
+          }
+          assert.deepStrictEqual(bodies(), []);
+
+          const restarted = yield* startSession(null, "Fixed after the restart");
+          yield* handle(yield* turnEnded(restarted, "interrupted", 0, "daemon_restart"), userId);
+          yield* handle(
+            yield* turnEnded(continueWith(restarted, `${restarted.turnId}_c`), "completed"),
+            userId,
+          );
+          const crashed = yield* startSession(null, null);
+          yield* handle(yield* turnEnded(crashed, "interrupted", 0, "daemon_crash"), userId);
+          yield* handle(
+            yield* turnEnded(
+              continueWith(crashed, `${crashed.turnId}_c`),
+              "failed",
+              0,
+              "harness_failed",
+            ),
+            userId,
+          );
+          yield* handle(
+            yield* turnEnded(yield* startSession(null, null), "interrupted", 0, "sandbox_lost"),
+            userId,
+          );
+          assert.deepStrictEqual(bodies(), [
+            ["turn.completed", "Padcode", "Finished"],
+            ["turn.failed", "Padcode", "Failed: Agent failed"],
+            ["turn.failed", "Padcode", "Failed"],
+          ]);
+        }),
+    );
+
     it.effect("holds a finished turn while background work runs, then pushes it once", () =>
       Effect.gen(function* () {
         const fakes = yield* Fakes;

@@ -1,4 +1,7 @@
-import { RunId, RuntimeRequestId } from "@t3tools/contracts";
+import type { Session } from "@paddockai/client";
+import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
+import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { EnvironmentId, RunId, RuntimeRequestId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -181,6 +184,73 @@ describe("nextBackgroundThreadAnnouncement", () => {
         { threads: [login({ runStatus: "completed" }), docs({ request: "approval" })] },
       ]),
     ).toEqual(["Done: Fix login redirect. Needs approval: Update docs"]);
+  });
+});
+
+describe("an agent's session whose turn Paddock interrupted", () => {
+  const agentThread = (
+    id: string,
+    state: string,
+    reason: string | null = null,
+  ): BackgroundThreadSnapshot => {
+    const running = state === "running";
+    const session = {
+      id: "ses_1",
+      agentId: "agt_1",
+      externalId: null,
+      harness: "claude-code",
+      cwd: null,
+      metadata: { title: "Fix login redirect" },
+      config: { model: null, permissionMode: null },
+      createdAt: "2026-12-15T10:00:00.000Z",
+      deleted: false,
+      summary: {
+        running,
+        queued: 0,
+        pendingQuestions: [],
+        background: { threads: [], tasks: [] },
+        turns: 1,
+        turnsDurationMs: 0,
+        lastActivityAt: "2026-12-15T10:05:00.000Z",
+        lastTurn: {
+          id,
+          state,
+          reason,
+          startedAt: { occurredAt: "2026-12-15T10:01:00.000Z", recordedAt: null },
+          endedAt: running ? null : { occurredAt: "2026-12-15T10:05:00.000Z", recordedAt: null },
+        },
+      },
+    } as unknown as Session;
+    const shell = presentThreadShell(EnvironmentId.make("agt_1"), paddockThreadShell(session));
+    return thread("agt_1:ses_1", shell.title, {
+      runId: shell.latestRun?.runId ?? null,
+      runStatus: resolveBackgroundThreadRunStatus(shell),
+      activeRunId: shell.runtime?.activeRunId ?? null,
+    });
+  };
+
+  it("says nothing while Paddock continues it, then speaks for the continuing turn", () => {
+    expect(
+      speak([
+        { threads: [agentThread("trn_1", "running")] },
+        { threads: [agentThread("trn_1", "interrupted", "daemon_restart")] },
+        { threads: [agentThread("trn_2", "running")] },
+        { threads: [agentThread("trn_2", "completed")] },
+        { threads: [agentThread("trn_3", "running")] },
+        { threads: [agentThread("trn_3", "interrupted", "cold_boot")] },
+        { threads: [agentThread("trn_4", "running")] },
+        { threads: [agentThread("trn_4", "failed", "harness_failed")] },
+      ]),
+    ).toEqual(["Done: Fix login redirect", "Failed: Fix login redirect"]);
+  });
+
+  it("says Failed when the sandbox was lost, which Paddock does not continue", () => {
+    expect(
+      speak([
+        { threads: [agentThread("trn_1", "running")] },
+        { threads: [agentThread("trn_1", "interrupted", "sandbox_lost")] },
+      ]),
+    ).toEqual(["Failed: Fix login redirect"]);
   });
 });
 

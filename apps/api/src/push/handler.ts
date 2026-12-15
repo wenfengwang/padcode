@@ -9,7 +9,12 @@ import * as Schedule from "effect/Schedule";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import type { PushKind } from "../contract/push.ts";
-import { type ThreadAlert, threadAlertCopy, turnFailureLabel } from "../contract/threadAlerts.ts";
+import {
+  interruptedTurnContinues,
+  type ThreadAlert,
+  threadAlertCopy,
+  turnFailureLabel,
+} from "../contract/threadAlerts.ts";
 import { call, paddockFor } from "../paddock.ts";
 import * as Queue from "../queue/queue.ts";
 import { handler, type StreamContext } from "../streams/handlers.ts";
@@ -71,6 +76,8 @@ const kindOf = (event: PushEvent): PushKind | undefined => {
       return "turn.completed";
     case "failed":
       return "turn.failed";
+    case "interrupted":
+      return interruptedTurnContinues(event.data.reason) ? undefined : "turn.failed";
     default:
       return undefined;
   }

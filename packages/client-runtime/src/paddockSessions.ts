@@ -32,7 +32,10 @@ import {
   PR_LINKED_AT_METADATA_KEY,
   PR_URL_METADATA_KEY,
 } from "@t3tools/padcode-api/contract/github";
-import { turnFailureLabel } from "@t3tools/padcode-api/contract/threadAlerts";
+import {
+  interruptedTurnContinues,
+  turnFailureLabel,
+} from "@t3tools/padcode-api/contract/threadAlerts";
 import {
   AUTO_SETTLE_DISABLED_METADATA_KEY,
   TEXT_GENERATION_PURPOSE,
@@ -395,9 +398,14 @@ function stoppedTurn(turn: SessionLastTurn): boolean {
   return turn.state === "stopped" || (turn.state === "killed" && ENDED_ON_PURPOSE.has(turn.reason));
 }
 
+function shownLastTurn(session: Session): SessionLastTurn | null {
+  const turn = session.summary.lastTurn;
+  return turn?.state === "interrupted" && interruptedTurnContinues(turn.reason) ? null : turn;
+}
+
 function shellStatus(session: Session): OrchestrationV2ShellThreadStatus {
   if (session.summary.running) return "running";
-  const lastTurn = session.summary.lastTurn;
+  const lastTurn = shownLastTurn(session);
   if (lastTurn === null) return "idle";
   if (lastTurn.state === "running") return "running";
   if (lastTurn.state === "completed") return "completed";
@@ -412,7 +420,7 @@ function turnFailure(
   readonly lastErrorClass: OrchestrationV2ProviderFailureClass;
   readonly lastErrorCode: string;
 } | null {
-  const turn = session.summary.lastTurn;
+  const turn = shownLastTurn(session);
   if (session.summary.running || turn === null) return null;
   if (turn.state === "running" || turn.state === "completed" || stoppedTurn(turn)) return null;
   if (turn.state === "failed") {
@@ -509,7 +517,7 @@ export function paddockThreadShell(
   const id = ThreadId.make(session.id);
   const createdAt = DateTime.makeUnsafe(session.createdAt);
   const updatedAt = DateTime.makeUnsafe(session.summary.lastActivityAt);
-  const lastTurn = session.summary.lastTurn;
+  const lastTurn = shownLastTurn(session);
   const instanceId = ProviderInstanceId.make(session.harness);
   const question = session.summary.pendingQuestions[0];
   const settledAt = settledSince(session);
