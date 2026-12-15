@@ -5,6 +5,7 @@ import {
   EnvironmentId,
   ThreadId,
 } from "@t3tools/contracts";
+import { PaddockResourceError } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import {
   collectComposerContextReferences,
@@ -171,7 +172,7 @@ describe("mobile context clipboard imports", () => {
     expect(mocks.release).toHaveBeenCalledOnce();
   });
 
-  it("cannot copy an attachment whose source thread is unknown", async () => {
+  it("says an attachment copied without its source thread is no longer available", async () => {
     const result = await importComposerContextClipboard(
       {
         ...clipboard,
@@ -185,14 +186,19 @@ describe("mobile context clipboard imports", () => {
       new AbortController().signal,
     );
     expect(mocks.open).not.toHaveBeenCalled();
-    expect(result?.failures).toEqual(["checkout.png"]);
+    expect(result?.failures).toEqual([
+      {
+        name: "checkout.png",
+        reason: "This attachment is no longer available. Attach the file again.",
+      },
+    ]);
     expect(result?.context.records).toEqual([{ ...terminal, contextId: "import-2" }]);
   });
 
   it("lets go of the source file when its copy fails", async () => {
     mocks.persist.mockRejectedValueOnce(new Error("disk full"));
     const result = await importComposerContextClipboard(clipboard, 0, new AbortController().signal);
-    expect(result?.failures).toEqual(["checkout.png"]);
+    expect(result?.failures).toEqual([{ name: "checkout.png", reason: "disk full" }]);
     expect(mocks.release).toHaveBeenCalledOnce();
   });
 
@@ -213,10 +219,14 @@ describe("mobile context clipboard imports", () => {
   });
 
   it("keeps failed attachment references visibly unavailable without dropping text context", async () => {
-    mocks.open.mockRejectedValue(new Error("source disconnected"));
+    mocks.open.mockRejectedValue(
+      new PaddockResourceError({ message: "This file is too large to open here." }),
+    );
     const result = await importComposerContextClipboard(clipboard, 0, new AbortController().signal);
     expect(result?.attachments).toEqual([]);
-    expect(result?.failures).toEqual(["checkout.png"]);
+    expect(result?.failures).toEqual([
+      { name: "checkout.png", reason: "This file is too large to open here." },
+    ]);
     expect(result?.text).toContain("/image/import-1)");
     expect(result?.context.records).toEqual([{ ...terminal, contextId: "import-2" }]);
   });
@@ -345,7 +355,7 @@ describe("mobile context clipboard imports", () => {
       { ...terminal, contextId: expect.any(String) },
     ]);
     expect(result!.attachments).toEqual([]);
-    expect(result!.failures).toEqual([image.name]);
+    expect(result!.failures).toEqual([{ name: image.name, reason: "source disconnected" }]);
     expect(result!.skippedThreads).toEqual([foreignThread.title]);
     const references = collectComposerContextReferences(result!.text);
     expect(references.map((reference) => reference.label)).toEqual(

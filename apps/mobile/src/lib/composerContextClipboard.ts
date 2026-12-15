@@ -1,3 +1,4 @@
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { requireNativeModule } from "expo";
 import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
@@ -139,7 +140,7 @@ export async function importComposerContextClipboard(
     throw new Error(m(msg("Remove some context items from the draft before pasting more.")));
   const attachments: DraftComposerAttachment[] = [];
   const records: ComposerContextRecord[] = [];
-  const failures: string[] = [];
+  const failures: Array<{ readonly name: string; readonly reason: string }> = [];
   try {
     for (const record of retained) {
       checkAborted(signal);
@@ -159,7 +160,10 @@ export async function importComposerContextClipboard(
         records.push({ ...record, attachmentId: file.id });
       } catch (error) {
         if (signal.aborted) throw error;
-        failures.push(record.name);
+        failures.push({
+          name: record.name,
+          reason: errorDisplayMessage(error, m) ?? m(msg("The attachment is unavailable.")),
+        });
       }
     }
     // The last copy can be cancelled after its own check; a cancelled import must not return files nobody will release.
@@ -218,7 +222,8 @@ async function importAttachment(
       }
     }
   }
-  if (!source.threadId) throw new Error("The copied attachment names no source thread");
+  if (!source.threadId)
+    throw new Error(m(msg("This attachment is no longer available. Attach the file again.")));
   const lease = await paddockResourceUrls.open(
     source.environmentId,
     {

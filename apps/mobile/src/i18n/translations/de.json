@@ -5664,7 +5664,7 @@
   "e5033e74847fcc0b": "Dieser Kontexttyp wird von dieser App-Version nicht unterstützt. Sein Inhalt bleibt beim Senden erhalten.",
   "a3ecf9b201227aaa": "Kontext konnte nicht eingefügt werden",
   "6456979deb338e10": "Entferne einige Anhänge oder Kontextelemente aus dem Entwurf und füge dann erneut ein.",
-  "e801fd29a6a00ce7": "Einige Anhänge konnten nicht kopiert werden. Verbinde dich erneut mit der Quellumgebung und kopiere sie noch einmal.",
+  "b8451d6943c5c3f3": [["name"], " konnte nicht kopiert werden: ", ["reason"]],
   "55480969afea52ac": [
     [
       "count",

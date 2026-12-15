@@ -5619,7 +5619,7 @@
   "e5033e74847fcc0b": "Esta versión de la app no admite este tipo de contexto. Su contenido se conservará al enviarlo.",
   "a3ecf9b201227aaa": "No se pudo pegar el contexto",
   "6456979deb338e10": "Quita algunos adjuntos o elementos de contexto del borrador y vuelve a pegar.",
-  "e801fd29a6a00ce7": "No se pudieron copiar algunos adjuntos. Vuelve a conectarte al entorno de origen y cópialos de nuevo.",
+  "b8451d6943c5c3f3": ["No se pudo copiar ", ["name"], ": ", ["reason"]],
   "55480969afea52ac": [
     [
       "count",

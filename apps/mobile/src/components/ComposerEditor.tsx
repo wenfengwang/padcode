@@ -132,11 +132,9 @@ export function ComposerEditor({
         );
         return;
       }
-      const warnings: string[] = [];
-      if (result.failures.length > 0)
-        warnings.push(
-          gt`Some attachments could not be copied. Reconnect to the source environment and copy them again.`,
-        );
+      const warnings = result.failures.map(
+        (failure) => gt`Couldn't copy ${{ name: failure.name }}: ${{ reason: failure.reason }}`,
+      );
       if (result.skippedThreads.length > 0)
         warnings.push(
           gt`${plural(

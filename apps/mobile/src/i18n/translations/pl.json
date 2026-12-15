@@ -6219,7 +6219,7 @@
   "e5033e74847fcc0b": "Ten typ kontekstu nie jest obsługiwany przez tę wersję aplikacji. Jego ładunek zostanie zachowany przy wysyłaniu.",
   "a3ecf9b201227aaa": "Nie udało się wkleić kontekstu",
   "6456979deb338e10": "Usuń niektóre załączniki albo elementy kontekstu ze szkicu, a następnie wklej ponownie.",
-  "e801fd29a6a00ce7": "Niektórych załączników nie udało się skopiować. Połącz się ponownie ze środowiskiem źródłowym i skopiuj je ponownie.",
+  "b8451d6943c5c3f3": ["Nie udało się skopiować ", ["name"], ": ", ["reason"]],
   "55480969afea52ac": [
     [
       "count",
