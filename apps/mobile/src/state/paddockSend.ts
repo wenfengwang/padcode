@@ -1,5 +1,5 @@
 import type {
-  AttachmentInput,
+  Attachments,
   CreateSessionRequest,
   CreateSessionResult,
   LayerConfigInput,
@@ -9,7 +9,10 @@ import type {
 import type { AttachmentProblem } from "@paddockai/react";
 import { AGENT_MAX_ATTACHMENT_BYTES } from "@t3tools/client-runtime/agents/capabilities";
 import { withUniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
-import { clearedSessionRequest } from "@t3tools/client-runtime/paddock-sessions";
+import {
+  clearedSessionRequest,
+  paddockSendRefused,
+} from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockModelConfig,
   paddockPermissionMode,
@@ -117,6 +120,42 @@ export type PaddockSendOutcome =
 const errorText = (error: unknown, fallback: string) =>
   error instanceof Error && error.message !== "" ? error.message : fallback;
 
+type PaddockDraft = {
+  readonly text: string;
+  readonly context?: OrchestrationMessageContext | undefined;
+  readonly attachments: ReadonlyArray<unknown>;
+  readonly modelSelection?: ModelSelection | undefined;
+  readonly runtimeMode?: RuntimeMode | undefined;
+};
+
+type PaddockDraftMessage =
+  | { readonly kind: "empty" }
+  | { readonly kind: "refused"; readonly reason: string }
+  | {
+      readonly kind: "ready";
+      readonly text: string;
+      readonly metadata: Record<string, unknown> | undefined;
+    };
+
+async function paddockDraftMessage(
+  draft: PaddockDraft,
+  staged: () => Promise<string | null>,
+): Promise<PaddockDraftMessage> {
+  const text = paddockMessageText(draft);
+  if (text === "" && draft.attachments.length === 0) return { kind: "empty" };
+  let problem: string | null;
+  try {
+    problem = await staged();
+  } catch (error) {
+    return {
+      kind: "refused",
+      reason: errorText(error, m(msg("An attachment could not be read."))),
+    };
+  }
+  if (problem !== null) return { kind: "refused", reason: problem };
+  return { kind: "ready", text, metadata: paddockMessageMetadata(draft.text, draft.context) };
+}
+
 /**
  * Sends a composer draft to the session: its text with context, after the files picked into it
  * are staged in the SDK composer (`staged` resolves with their attachment problem, if any) and
@@ -124,13 +163,7 @@ const errorText = (error: unknown, fallback: string) =>
  * resolves with the message id once the SDK holds the send, null when it did not take it.
  */
 export async function sendPaddockDraft(input: {
-  readonly draft: {
-    readonly text: string;
-    readonly context?: OrchestrationMessageContext | undefined;
-    readonly attachments: ReadonlyArray<unknown>;
-    readonly modelSelection?: ModelSelection | undefined;
-    readonly runtimeMode?: RuntimeMode | undefined;
-  };
+  readonly draft: PaddockDraft;
   readonly session: Pick<Session, "config">;
   readonly staged: () => Promise<string | null>;
   readonly updateConfig: (config: LayerConfigInput) => Promise<unknown>;
@@ -139,20 +172,9 @@ export async function sendPaddockDraft(input: {
     metadata: Record<string, unknown> | undefined,
   ) => Promise<MessageId | null>;
 }): Promise<PaddockSendOutcome> {
-  const { draft } = input;
-  const text = paddockMessageText(draft);
-  if (text === "" && draft.attachments.length === 0) return { kind: "empty" };
-  let problem: string | null;
-  try {
-    problem = await input.staged();
-  } catch (error) {
-    return {
-      kind: "refused",
-      reason: errorText(error, m(msg("An attachment could not be read."))),
-    };
-  }
-  if (problem !== null) return { kind: "refused", reason: problem };
-  const config = paddockSendConfig(input.session, draft);
+  const message = await paddockDraftMessage(input.draft, input.staged);
+  if (message.kind !== "ready") return message;
+  const config = paddockSendConfig(input.session, input.draft);
   if (config !== null) {
     try {
       await input.updateConfig(config);
@@ -163,66 +185,67 @@ export async function sendPaddockDraft(input: {
       };
     }
   }
-  const messageId = await input.send(text, paddockMessageMetadata(draft.text, draft.context));
+  const messageId = await input.send(message.text, message.metadata);
   return messageId === null
     ? { kind: "refused", reason: m(msg("The message was not taken. Try again.")) }
     : { kind: "sent", messageId };
 }
 
+export function paddockDraftIdentity(
+  draft: Omit<PaddockDraft, "attachments"> & {
+    readonly attachments: ReadonlyArray<{ readonly id: string }>;
+  },
+): string {
+  return JSON.stringify([
+    draft.text,
+    draft.attachments.map((attachment) => attachment.id),
+    draft.context?.records ?? [],
+    draft.modelSelection ?? null,
+    draft.runtimeMode ?? null,
+  ]);
+}
+
 export type PaddockClearedSendOutcome =
   | { readonly kind: "empty" }
   | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "unknown" }
   | { readonly kind: "sent"; readonly messageId: MessageId; readonly sessionId: string };
 
-/**
- * Sends a draft as the first message of the session `/clear` starts after `cleared`: its
- * clearedSessionRequest, with the draft's picks on the config. `attachments` reads the files once
- * they are staged.
- */
 export async function sendPaddockDraftAfterClear(input: {
-  readonly draft: Parameters<typeof sendPaddockDraft>[0]["draft"];
+  readonly draft: PaddockDraft;
   readonly cleared: Pick<Session, "id" | "harness" | "cwd" | "config">;
   readonly staged: () => Promise<string | null>;
-  readonly attachments: () => Array<AttachmentInput>;
-  readonly externalId: string;
+  readonly attachments: () => Attachments;
+  readonly messageId: string;
   readonly create: (
     request: CreateSessionRequest & { readonly message: SessionMessage },
   ) => Promise<CreateSessionResult>;
 }): Promise<PaddockClearedSendOutcome> {
-  const request = clearedSessionRequest(input.cleared);
-  const start: {
-    picked: LayerConfigInput;
-    created: CreateSessionResult | null;
-    error: unknown;
-  } = { picked: {}, created: null, error: null };
-  const outcome = await sendPaddockDraft({
-    draft: input.draft,
-    session: input.cleared,
-    staged: input.staged,
-    updateConfig: async (config) => {
-      start.picked = config;
+  const message = await paddockDraftMessage(input.draft, input.staged);
+  if (message.kind !== "ready") return message;
+  const request = clearedSessionRequest(
+    input.cleared,
+    {
+      messageId: input.messageId,
+      text: message.text,
+      attachments: input.attachments(),
+      ...(message.metadata === undefined ? {} : { metadata: message.metadata }),
     },
-    send: async (text, metadata) => {
-      try {
-        start.created = await input.create({
-          ...request,
-          externalId: input.externalId,
-          config: { ...request.config, ...start.picked },
-          message: { text, attachments: input.attachments(), ...(metadata ? { metadata } : {}) },
-        });
-      } catch (error) {
-        start.error = error;
-        return null;
-      }
-      return MessageId.make(start.created.messageId ?? input.externalId);
-    },
-  });
-  switch (outcome.kind) {
-    case "empty":
-      return outcome;
-    case "refused":
-      return { kind: "refused", reason: errorText(start.error, outcome.reason) };
-    case "sent":
-      return { ...outcome, sessionId: start.created!.session.id };
+    paddockSendConfig(input.cleared, input.draft) ?? {},
+  );
+  let created: CreateSessionResult;
+  try {
+    created = await input.create(request);
+  } catch (error) {
+    if (!paddockSendRefused(error)) return { kind: "unknown" };
+    return {
+      kind: "refused",
+      reason: errorText(error, m(msg("The message was not taken. Try again."))),
+    };
   }
+  return {
+    kind: "sent",
+    messageId: MessageId.make(created.messageId ?? input.messageId),
+    sessionId: created.session.id,
+  };
 }

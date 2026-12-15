@@ -1,9 +1,12 @@
-import type {
-  CreateSessionRequest,
-  LiveFacts,
-  PaddockClient,
-  Session,
-  Turn,
+import {
+  type CreateSessionRequest,
+  type LayerConfigInput,
+  type LiveFacts,
+  type PaddockClient,
+  PaddockError,
+  type Session,
+  type SessionMessage,
+  type Turn,
 } from "@paddockai/client";
 import {
   ProjectId,
@@ -64,16 +67,19 @@ export const sessionMetadataPatch = {
 };
 
 /**
- * The session `/clear` starts after `session`: same harness, cwd and scalar config, with
- * metadata.clearedFrom naming it. Rules, lists and the system prompt stay with the agent: Session
- * exposes only its merged config (agent layers included) and no system prompt.
+ * The create of the session `/clear` starts after `session`, with its first message: same harness,
+ * cwd and scalar config with `config` on top, metadata.clearedFrom naming `session`. The message id
+ * is the external id too, so a retry after an unknown outcome finds that session and message.
  */
 export function clearedSessionRequest(
   session: Pick<Session, "id" | "harness" | "cwd" | "config">,
-): Omit<CreateSessionRequest, "message"> {
+  message: SessionMessage & { readonly messageId: string },
+  config: LayerConfigInput = {},
+): CreateSessionRequest & { readonly message: SessionMessage } {
   const { model, smallModel, effort, speed, permissionMode, askUserTimeout } = session.config;
   const cwd = session.cwd === null ? undefined : agentSessionCwd(session.cwd);
   return {
+    externalId: message.messageId,
     harness: session.harness,
     ...(cwd === undefined ? {} : { cwd }),
     config: {
@@ -83,8 +89,10 @@ export function clearedSessionRequest(
       ...(speed === null ? {} : { speed }),
       ...(permissionMode === null ? {} : { permissionMode }),
       ...(askUserTimeout === null ? {} : { askUserTimeout }),
+      ...config,
     },
     metadata: { clearedFrom: session.id },
+    message,
   };
 }
 
@@ -180,6 +188,15 @@ function paddockPullRequestLink(
     snapshot: status?.url.trim() === url ? pullRequestSnapshot(status) : null,
     stack: null,
   };
+}
+
+/** Whether Paddock certainly refused a send or create; any other failure may have reached it. */
+export function paddockSendRefused(error: unknown): boolean {
+  return (
+    PaddockError.is(error) &&
+    error.status < 500 &&
+    !(error.code === "conflict" && error.reason === "request_in_progress")
+  );
 }
 
 function metadataText(session: Session, key: string): string | null {

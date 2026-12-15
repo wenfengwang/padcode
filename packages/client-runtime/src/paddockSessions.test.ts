@@ -1,4 +1,10 @@
-import type { PaddockClient, Session } from "@paddockai/client";
+import {
+  type PaddockClient,
+  PaddockConnectionError,
+  PaddockError,
+  PaddockTimeoutError,
+  type Session,
+} from "@paddockai/client";
 import * as DateTime from "effect/DateTime";
 import { AtomRegistry } from "effect/reactivity";
 import { ProviderInstanceId } from "@t3tools/contracts";
@@ -9,6 +15,7 @@ import {
   clearedSessionRequest,
   createPaddockQuestionTimes,
   paddockArchivedShellSnapshot,
+  paddockSendRefused,
   paddockBackgroundWork,
   paddockModelIsDefault,
   newSessionCheckout,
@@ -618,6 +625,8 @@ describe("sessionMetadataPatch", () => {
 });
 
 describe("clearedSessionRequest", () => {
+  const message = { messageId: "msg_1", text: "start over" };
+
   it("starts on the session's harness, folder and scalar settings, naming it as clearedFrom", () => {
     const cleared = session({
       id: "ses_old",
@@ -635,28 +644,46 @@ describe("clearedSessionRequest", () => {
         env: { TOKEN: "agent-layer" },
       },
     });
-    expect(clearedSessionRequest(cleared)).toEqual({
+    expect(clearedSessionRequest(cleared, message, { effort: "low" })).toEqual({
+      externalId: "msg_1",
       harness: "codex",
       cwd: "app",
       config: {
         model: "gpt-5",
         smallModel: "gpt-5-mini",
-        effort: "high",
+        effort: "low",
         speed: "fast",
         permissionMode: "auto",
         askUserTimeout: 120,
       },
       metadata: { clearedFrom: "ses_old" },
+      message,
     });
   });
 
   it("leaves out a workspace-root cwd and settings the session does not set", () => {
-    expect(clearedSessionRequest(session({ cwd: "/home/user/workspace" }))).toEqual({
+    expect(clearedSessionRequest(session({ cwd: "/home/user/workspace" }), message)).toEqual({
+      externalId: "msg_1",
       harness: "claude-code",
       config: {},
       metadata: { clearedFrom: "ses_1" },
+      message,
     });
-    expect(clearedSessionRequest(session())).not.toHaveProperty("cwd");
+    expect(clearedSessionRequest(session(), message)).not.toHaveProperty("cwd");
+  });
+});
+
+describe("paddockSendRefused", () => {
+  it("is true only when Paddock certainly refused the send", () => {
+    const error = (status: number, code: string, reason: string | null = null) =>
+      new PaddockError({ status, code, message: code, reason });
+    expect(paddockSendRefused(error(400, "invalid_request"))).toBe(true);
+    expect(paddockSendRefused(error(404, "not_found"))).toBe(true);
+    expect(paddockSendRefused(error(409, "conflict", "request_in_progress"))).toBe(false);
+    expect(paddockSendRefused(error(503, "unavailable"))).toBe(false);
+    expect(paddockSendRefused(new PaddockConnectionError("dropped"))).toBe(false);
+    expect(paddockSendRefused(new PaddockTimeoutError("no receipt"))).toBe(false);
+    expect(paddockSendRefused(null)).toBe(false);
   });
 });
 

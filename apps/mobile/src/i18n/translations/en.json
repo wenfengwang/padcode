@@ -6158,6 +6158,8 @@
   "4fb2612d7b539d95": "Could not resume queue",
   "3dc87739c7bec663": "Could not edit message",
   "040dd4fc20939a29": "The attachments changed while sending. Send again.",
+  "8866178faf1a5007": "Message not confirmed",
+  "5396e0cd4387b9b7": "Send again to retry. If it already went through, it won't be sent twice.",
   "4ed77e52e0fef492": "This thread was deleted.",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",

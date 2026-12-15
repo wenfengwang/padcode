@@ -1,6 +1,10 @@
 import { COMPACT_COMMAND_PATTERN } from "@t3tools/client-runtime/state/context-window";
 import * as Equal from "effect/Equal";
+import type { Session } from "@paddockai/client";
 import type { Composer } from "@paddockai/react";
+import { useRouter } from "@tanstack/react-router";
+import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { withUniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
@@ -8,13 +12,14 @@ import { prepareDraftWorktree } from "../../state/draftWorktree";
 import {
   holdPaddockFirstSend,
   paddockAttachmentProblemText,
+  paddockSendFailureText,
   type PaddockSendRefusal,
 } from "../../state/paddockComposer";
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
-import { armFreshSession } from "./freshSessionArms";
+import { armFreshSession, sendInFreshSession } from "./freshSessions";
 import type { CodexFeedbackSubmission } from "./codexFeedback";
 import {
   mergeDirectPreviewAnnotation,
@@ -28,10 +33,12 @@ import {
   withMessageContext,
   makeThreadErrorSetter,
 } from "../ChatView.logic";
+import { buildThreadRouteParams, isThreadRoutePathname } from "../../threadRoutes";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import {
   type EnvironmentId,
   type PreviewAnnotationPayload,
+  ThreadId,
   type ResponseContextRecord,
   type ThreadContextRecord,
 } from "@t3tools/contracts";
@@ -202,7 +209,8 @@ interface ComposerSendInput {
   /** Refuses `/side` with this reason and keeps the draft. */
   readonly sideChatDisabledReason: string | null;
   readonly paddockComposer: Composer;
-  readonly startsSession: boolean;
+  /** The session `/clear` armed this thread to start after; the send creates the linked one. */
+  readonly freshSession: Session | null;
   readonly paddockSendRefusal: PaddockSendRefusal | null;
   /** The thread's follow-up queue on the Padcode server; null on a draft. */
   readonly followUpQueue: FollowUpQueue | null;
@@ -258,13 +266,14 @@ export function useComposerSend(input: ComposerSendInput) {
     onSideChat,
     sideChatDisabledReason,
     paddockComposer,
-    startsSession,
+    freshSession,
     paddockSendRefusal,
     followUpQueue,
     followUpBehavior,
     compactBeforeSend,
     compactThread,
   } = input;
+  const router = useRouter();
   const clientSettingsHydrated = useClientSettingsHydrated();
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const clearComposerDraftContent = useComposerDraftStore((store) => store.clearComposerContent);
@@ -877,8 +886,66 @@ export function useComposerSend(input: ComposerSendInput) {
       promptRef.current = "";
       composerRef.current?.resetCursorState();
     }
+    const restoreDraft = () => {
+      restoreComposerDraft(composerDraftTarget, { ...sendSnapshot, draftText: promptAtSend });
+      if (currentRouteThreadKeyRef.current !== routeThreadKey) return;
+      const prompt =
+        useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ??
+        promptAtSend;
+      promptRef.current = prompt;
+      composerRef.current?.resetCursorState({ prompt });
+    };
+    const metadata = paddockMessageMetadata(sentMessage.text, outgoingMessageContext);
+    if (freshSession !== null) {
+      const origin = scopeThreadRef(environmentId, ThreadId.make(freshSession.id));
+      const cwd = agentFolderPath(freshSession.cwd);
+      sendInFreshSession({
+        threadKey: routeThreadKey,
+        cleared: freshSession,
+        text: paddockText,
+        attachments: [...files],
+        metadata,
+        created: (sessionId) => {
+          if (!isThreadRoutePathname(router.state.location.pathname, origin)) return;
+          void router.navigate({
+            to: "/$environmentId/$threadId",
+            params: buildThreadRouteParams(scopeThreadRef(environmentId, ThreadId.make(sessionId))),
+          });
+        },
+        refused: (error) => {
+          restoreDraft();
+          toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title: m(msg("Message not sent")),
+              description: paddockSendFailureText(environmentId, error, cwd),
+            }),
+          );
+        },
+        failed: (error, retry, discard) => {
+          const toastId = toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title: m(msg("Message not sent")),
+              description: paddockSendFailureText(environmentId, error, cwd),
+              timeout: 0,
+              actionProps: {
+                children: m(msg("Retry")),
+                onClick: () => {
+                  toastManager.close(toastId);
+                  retry();
+                },
+              },
+              data: { onClose: discard },
+            }),
+          );
+        },
+      });
+      sendInFlightRef.current = false;
+      void recordPromptSent(environmentId);
+      return;
+    }
     const compactFirst =
-      !startsSession &&
       compactBeforeSend &&
       followUpQueue !== null &&
       !COMPACT_COMMAND_PATTERN.test(messageTextForSend);
@@ -890,10 +957,7 @@ export function useComposerSend(input: ComposerSendInput) {
     }
     const followUp = compactFirst
       ? "queue"
-      : startsSession ||
-          followUpQueue === null ||
-          dispatchMode === "steer" ||
-          dispatchMode === "restart"
+      : followUpQueue === null || dispatchMode === "steer" || dispatchMode === "restart"
         ? "steer"
         : dispatchMode === "queue"
           ? "queue"
@@ -909,7 +973,7 @@ export function useComposerSend(input: ComposerSendInput) {
           queueFollowUp(threadIdForSend, {
             text: paddockText,
             files,
-            metadata: paddockMessageMetadata(sentMessage.text, outgoingMessageContext),
+            metadata,
           }),
         ),
       );
@@ -928,23 +992,11 @@ export function useComposerSend(input: ComposerSendInput) {
       }
       return;
     }
-    if (startsSession) {
-      holdPaddockFirstSend(composerDraftTarget, () => {
-        restoreComposerDraft(composerDraftTarget, { ...sendSnapshot, draftText: promptAtSend });
-        if (currentRouteThreadKeyRef.current !== routeThreadKey) return;
-        const prompt =
-          useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ??
-          promptAtSend;
-        promptRef.current = prompt;
-        composerRef.current?.resetCursorState({ prompt });
-      });
-    }
+    if (draftId !== null) holdPaddockFirstSend(composerDraftTarget, restoreDraft);
     paddockComposer.setText(paddockText);
-    paddockComposer.send({
-      metadata: paddockMessageMetadata(sentMessage.text, outgoingMessageContext),
-    });
+    paddockComposer.send({ metadata });
     sendInFlightRef.current = false;
-    if (!startsSession && followUpQueue?.held === true) {
+    if (followUpQueue?.held === true) {
       void updateFollowUpQueue(resumeFollowUpQueue(threadIdForSend, { afterSend: true })).catch(
         (error: unknown) =>
           setThreadError(

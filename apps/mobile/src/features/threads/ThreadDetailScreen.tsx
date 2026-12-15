@@ -124,7 +124,6 @@ import type { StatusTone } from "../../components/StatusPill";
 import {
   captureComposerDraftInsertion,
   getComposerDraftSnapshot,
-  isFreshSessionPending,
   setFreshSessionPending,
   insertComposerDraftText,
 } from "../../state/use-composer-drafts";
@@ -300,7 +299,7 @@ export interface ThreadDetailScreenProps {
   readonly onSendMessage: (
     followUp?: ActiveTurnComposerAction,
     onWillEnqueue?: () => void,
-    startsFreshSession?: boolean,
+    freshSessionAvailable?: boolean,
   ) => Promise<MessageId | null>;
   /** Queues a standalone text command, such as `/goal clear`, without touching the draft. */
   readonly onSendCommand: (text: string) => Promise<MessageId | null>;
@@ -1199,7 +1198,7 @@ function ThreadDetailBody(
         setSendingWithKeyboard(true);
         dismissingKeyboard = true;
       },
-      freshSessionAvailable && isFreshSessionPending(targetThreadKey),
+      freshSessionAvailable,
     );
     if (messageId === null || scope.aborted) {
       return messageId;

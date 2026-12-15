@@ -6327,6 +6327,8 @@
   "4fb2612d7b539d95": "Impossible de reprendre la file d’attente",
   "3dc87739c7bec663": "Impossible de modifier le message",
   "040dd4fc20939a29": "Les pièces jointes ont changé pendant l’envoi. Renvoyez le message.",
+  "8866178faf1a5007": "Message non confirmé",
+  "5396e0cd4387b9b7": "Renvoyez le message pour réessayer. S’il est déjà arrivé, il ne sera pas envoyé deux fois.",
   "4ed77e52e0fef492": "Ce fil a été supprimé.",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
