@@ -624,8 +624,9 @@ export function useComposerStash(input: {
           return;
         }
         if (
-          promptRef.current !== promptAtStash ||
-          composerDraftContentChanged(draftAtStash, getComposerDraft(composerDraftTarget)) ||
+          (isComposerDraftTargetOpen(composerTargetKey(stashTarget)) &&
+            promptRef.current !== promptAtStash) ||
+          composerDraftContentChanged(draftAtStash, getComposerDraft(stashTarget)) ||
           countPreparingComposerImages(attachmentTargetKey) > 0 ||
           pendingDraftWork.has(attachmentTargetKey)
         ) {
@@ -785,8 +786,11 @@ export function useComposerStash(input: {
   };
   const stashCurrentPromptStable = useStableCallback(stashCurrentPrompt);
   const stashLatestPrompt = async () => {
+    const targetKey = composerTargetKey(composerDraftTarget);
     let outcome = await stashCurrentPromptStable();
-    while (outcome === "draft-changed") outcome = await stashCurrentPromptStable();
+    while (outcome === "draft-changed" && isComposerDraftTargetOpen(targetKey)) {
+      outcome = await stashCurrentPromptStable();
+    }
   };
 
   const toggleStashMenu = () => {
