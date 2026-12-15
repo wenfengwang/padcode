@@ -116,7 +116,7 @@ const [group] = buildSidebarProjectSnapshots({
   resolveEnvironmentLabel: () => "Desk",
 });
 
-it("shows Boring sidebar device preferences read-only while a project is selected", async () => {
+it("keeps the settings Padcode keeps for the user editable while a project is selected", async () => {
   await ensureClientSettingsHydrated();
   await persistClientSettingsPatch(
     { boringSidebarEnabled: true, boringSidebarMultilineRows: false },
@@ -129,19 +129,15 @@ it("shows Boring sidebar device preferences read-only while a project is selecte
     { router: "/settings/labs" },
   );
 
-  for (const name of ["Boring sidebar (group by workspace)", "Two-line folder rows"]) {
-    expect(screen.getByRole("switch", { name }).element().closest("[inert]")).not.toBeNull();
+  for (const name of [
+    "Boring sidebar (group by workspace)",
+    "Two-line folder rows",
+    "Guest links",
+  ]) {
+    const control = screen.getByRole("switch", { name }).element();
+    expect(control.closest("[inert]")).toBeNull();
+    expect(control.closest('[data-slot="settings-row"]')?.textContent).toContain(
+      "Applies to all workspaces",
+    );
   }
-});
-
-it("keeps a setting Padcode keeps for the user editable while a project is selected", async () => {
-  await using screen = await render(
-    <SettingsScopeProvider search={{ project: group!.projectKey }} onChange={() => {}}>
-      <LabsSettingsPanel />
-    </SettingsScopeProvider>,
-    { router: "/settings/labs" },
-  );
-
-  const guestLinks = screen.getByRole("switch", { name: "Guest links" }).element();
-  expect(guestLinks.closest("[inert]")).toBeNull();
 });

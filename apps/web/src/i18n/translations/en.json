@@ -17860,6 +17860,7 @@
   "84fa83b8efce4497": ["Inherited from ", ["environment"]],
   "c57cf74f4032f4ac": "Set on the environment",
   "ddc3377ea8cd893d": "Built-in default",
+  "030f3f500d4720d4": "Applies to all workspaces",
   "1ae0f59f32d82ff4": "Reset to default",
   "06d14a67e2e906cd": "Select a workspace to choose one of its checkouts.",
   "ccc2752d7196d198": "This environment is no longer available.",

@@ -28,6 +28,7 @@ import {
   selectScopedSettingsEnvironments,
   settlePendingScopedWrites,
   type PendingScopedWrite,
+  withoutAgents,
 } from "./scopedSettings";
 import { resolveSettingsScope } from "./settingsScope";
 
@@ -109,14 +110,24 @@ const checkout = resolveSettingsScope(
 
 describe("scoped settings targets", () => {
   it("uses the named environment even when a different primary is available", () => {
-    const selected = selectScopedSettingsEnvironments(named, environments, laptop.environmentId);
+    const selected = selectScopedSettingsEnvironments(
+      named,
+      environments,
+      laptop.environmentId,
+      new Set(),
+    );
     expect(selected.environments).toEqual([server]);
     expect(selected.environment).toBe(server);
   });
 
   it("keeps an offline named environment selected without falling back to primary", () => {
     const scope = resolveSettingsScope({ machine: offline.environmentId }, [], environments);
-    const selected = selectScopedSettingsEnvironments(scope, environments, laptop.environmentId);
+    const selected = selectScopedSettingsEnvironments(
+      scope,
+      environments,
+      laptop.environmentId,
+      new Set(),
+    );
     expect(selected.environments).toEqual([offline]);
     expect(selected.connectedEnvironments).toEqual([]);
     expect(selected.environment).toBeNull();
@@ -138,6 +149,22 @@ describe("scoped settings targets", () => {
     );
     expect(selected.connectedEnvironments).toEqual([offline]);
     expect(selected.environment).toBe(offline);
+  });
+
+  it("leaves agents out of the T3 environments, whichever environment comes first", () => {
+    const agentIds = new Set([laptop.environmentId]);
+    const selected = selectScopedSettingsEnvironments(
+      all,
+      environments,
+      laptop.environmentId,
+      agentIds,
+    );
+    expect(selected.environment).toBe(laptop);
+    expect(withoutAgents(selected, agentIds)).toEqual({
+      environments: [server, offline, loading],
+      connectedEnvironments: [server],
+      environment: server,
+    });
   });
 
   it("resolves each member's effective settings and source at project scope", () => {

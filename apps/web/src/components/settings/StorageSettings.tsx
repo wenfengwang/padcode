@@ -39,6 +39,7 @@ import {
   useClearScopedSettings,
   useScopedSettings,
   useScopedSettingsMixed,
+  useScopedT3Environments,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
@@ -47,7 +48,8 @@ import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 export function WorktreesDirectoryRow() {
   const setting = useSearchableSetting();
   const gt = useGT();
-  const { connectedEnvironments, targets } = useSettingsScope();
+  const { targets } = useSettingsScope();
+  const { connectedEnvironments } = useScopedT3Environments();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const mixed = useScopedSettingsMixed(["worktreesDirectory"]);
@@ -523,7 +525,7 @@ function supportsStorageCleanup(
 /** Narrows a mixed selection to the machines that support cleanup. */
 function StorageCleanupScopeNotice() {
   const gt = useGT();
-  const { connectedEnvironments } = useSettingsScope();
+  const { connectedEnvironments } = useScopedT3Environments();
   return (
     <SettingsScopeNotice
       inline
@@ -545,6 +547,7 @@ export function WorktreeCleanupSection() {
   const setting = useSearchableSetting();
   const gt = useGT();
   const { scope, environments, connectedEnvironments, targets, target } = useSettingsScope();
+  const t3Environments = useScopedT3Environments().connectedEnvironments;
   const scopedSettings = useScopedSettings();
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
   const settings = {
@@ -580,7 +583,7 @@ export function WorktreeCleanupSection() {
 
   if (
     isProjectScope &&
-    connectedEnvironments.some(
+    t3Environments.some(
       (environment) =>
         environment.serverConfig?.environment.capabilities.projectWorktreeCleanup !== true,
     )
@@ -593,7 +596,7 @@ export function WorktreeCleanupSection() {
       </SettingsSection>
     );
   }
-  if (!supportsStorageCleanup(connectedEnvironments)) {
+  if (!supportsStorageCleanup(t3Environments)) {
     return (
       <SettingsSection id="storage-worktrees" title={gt`Cleanup`} variant="plain">
         <StorageCleanupScopeNotice />
@@ -703,8 +706,8 @@ export function WorktreeCleanupSection() {
               // The keep-when search result lands on this section, not its row.
               targetIds={["storage-worktrees", setting("storage-worktree-keep-when").id]}
             >
-              {connectedEnvironments.length > 0 &&
-                connectedEnvironments.every(
+              {t3Environments.length > 0 &&
+                t3Environments.every(
                   (environment) =>
                     environment.serverConfig?.environment.capabilities.settledWorktreeCleanup ===
                     true,
@@ -748,7 +751,7 @@ export function WorktreeCleanupSection() {
                   />
                 }
               />
-              {connectedEnvironments.every(
+              {t3Environments.every(
                 (environment) =>
                   environment.serverConfig?.environment.capabilities.storageCleanupRun === true,
               ) && (
@@ -809,7 +812,8 @@ export function WorktreeCleanupSection() {
 /** Retention for logs and captures, and the manual cleanup run, which covers worktrees too. */
 export function StorageCleanupSections() {
   const gt = useGT();
-  const { scope, connectedEnvironments, targets } = useSettingsScope();
+  const { scope, targets } = useSettingsScope();
+  const { connectedEnvironments } = useScopedT3Environments();
   const scopedSettings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const settings = scopedSettings.storageCleanup;

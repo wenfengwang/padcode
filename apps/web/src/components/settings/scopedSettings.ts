@@ -50,6 +50,10 @@ export function isProjectScopedSettingKey(key: string): key is ProjectScopedServ
   return PROJECT_SCOPED_KEYS.has(key);
 }
 
+export function isServerSettingKey(key: string): key is keyof ServerSettings {
+  return SERVER_KEYS.has(key);
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -123,13 +127,15 @@ export function applyPendingScopedWrites<T extends ScopedSettingsEnvironment>(
   });
 }
 
-/** The representative supplies display values, never the set of write targets. */
-/** `agentIds`: Padcode keeps an agent's settings, so an agent is a target while its sandbox sleeps. */
+/**
+ * The representative supplies display values, never the set of write targets. Padcode keeps
+ * settings per user, so an agent in `agentIds` needs no connection to be a settings target.
+ */
 export function selectScopedSettingsEnvironments<T extends ScopedSettingsEnvironment>(
   scope: ResolvedSettingsScope,
   available: readonly T[],
   primaryEnvironmentId: EnvironmentId | null,
-  agentIds: ReadonlySet<EnvironmentId> = new Set(),
+  agentIds: ReadonlySet<EnvironmentId>,
 ) {
   const selectedIds = new Set(scope.environmentIds);
   const environments = available.filter((environment) =>
@@ -145,6 +151,27 @@ export function selectScopedSettingsEnvironments<T extends ScopedSettingsEnviron
     connectedEnvironments[0] ??
     null;
   return { environments, connectedEnvironments, environment };
+}
+
+/** A selection without agents: the T3 environments a page reads capabilities, tasks or tools from. */
+export function withoutAgents<T extends { readonly environmentId: EnvironmentId }>(
+  selected: {
+    readonly environments: readonly T[];
+    readonly connectedEnvironments: readonly T[];
+    readonly environment: T | null;
+  },
+  agentIds: ReadonlySet<EnvironmentId>,
+) {
+  const isT3 = (entry: T) => !agentIds.has(entry.environmentId);
+  const connectedEnvironments = selected.connectedEnvironments.filter(isT3);
+  return {
+    environments: selected.environments.filter(isT3),
+    connectedEnvironments,
+    environment:
+      selected.environment !== null && isT3(selected.environment)
+        ? selected.environment
+        : (connectedEnvironments[0] ?? null),
+  };
 }
 
 export interface ScopedSettingsTarget {
@@ -303,7 +330,12 @@ export function planScopedSettingsPatch(
     Object.entries(patch).filter(([key]) => SERVER_KEYS.has(key)),
   ) as ServerSettingsPatch;
   const serverKeys = Object.keys(serverPatch);
-  const { connectedEnvironments } = selectScopedSettingsEnvironments(scope, environments, null);
+  const { connectedEnvironments } = selectScopedSettingsEnvironments(
+    scope,
+    environments,
+    null,
+    new Set(),
+  );
   // Client settings are stored per device, so a project has nowhere to keep an override.
   const unscopableKeys = isProjectScope
     ? [

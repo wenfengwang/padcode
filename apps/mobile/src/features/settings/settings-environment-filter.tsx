@@ -35,7 +35,7 @@ const groupsCache = new WeakMap<
   Map<string, Map<string, ReturnType<typeof buildProjectGroups>>>
 >();
 
-/** Padcode keeps an agent's settings, so an agent is a target while its sandbox sleeps. */
+/** Padcode keeps settings per user, so an agent needs no connection to be a settings target. */
 function settingsTargets(
   environments: readonly EnvironmentPresentation[],
   agentIds: ReadonlySet<EnvironmentId>,

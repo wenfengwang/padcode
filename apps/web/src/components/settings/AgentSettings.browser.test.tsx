@@ -293,6 +293,29 @@ it("lists an agent's secrets and sets one write-only with its hosts", async () =
   });
 });
 
+it("shows only the selected agent's secrets", async () => {
+  const secret = (name: string): SecretInfo => ({
+    name,
+    setAt: "2026-12-09T10:00:00.000Z",
+    declared: false,
+    hosts: null,
+  });
+  const api: FakeApi = {
+    agents: [agent("agt_first", "First agent", 3), agent("agt_second", "Second agent", 3)],
+    secrets: new Map([
+      ["agt_first", [secret("FIRST_TOKEN")]],
+      ["agt_second", [secret("SECOND_TOKEN")]],
+    ]),
+    providers: [],
+    writes: [],
+  };
+  await withApi(api, <AgentSecretsSettings agentId="agt_second" />, async () => {
+    await expect.element(page.getByText("SECOND_TOKEN")).toBeVisible();
+    expect(document.body.textContent).not.toContain("FIRST_TOKEN");
+    expect(document.body.textContent).not.toContain("First agent");
+  });
+});
+
 it("adds, tests and deletes a model provider", async () => {
   const api: FakeApi = { agents: [], secrets: new Map(), providers: [], writes: [] };
   await withApi(api, <ModelProvidersSettings />, async () => {

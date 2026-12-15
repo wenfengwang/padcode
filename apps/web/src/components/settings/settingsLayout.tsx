@@ -3,6 +3,7 @@ import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useServerConfigs } from "../../state/entities";
 import { InfoIcon, Undo2Icon } from "lucide-react";
 import {
+  type ClientSettings,
   DEFAULT_SERVER_SETTINGS,
   isManagedSettingPath,
   type ServerSettings,
@@ -14,7 +15,6 @@ import { createContext, type ComponentPropsWithoutRef, type ReactNode, useContex
 
 import { UNSUPPORTED_SETTING_MESSAGE } from "../../hooks/useSettings";
 import { m } from "../../i18n/messages";
-import { isUserSettingKey } from "../../state/userSettings";
 import { cn } from "../../lib/utils";
 import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
 import { Button } from "../ui/button";
@@ -24,19 +24,24 @@ import { useOptionalSettingsScope } from "./SettingsScopeContext";
 import { SettingsScopeSentence } from "./SettingsScopeSentence";
 import {
   isProjectScopedSettingKey,
+  isServerSettingKey,
   listProjectOverrides,
   type ProjectOverrideEntry,
   scopedSettingsAreMixed,
   scopedSettingsSource,
 } from "./scopedSettings";
-import { useClearProjectOverrides, useClearScopedSettings } from "./useScopedSettings";
+import {
+  isUserLevelSetting,
+  useClearProjectOverrides,
+  useClearScopedSettings,
+} from "./useScopedSettings";
 import {
   SettingInheritance,
   type SettingInheritanceState,
   type SettingOverridingProject,
 } from "./SettingInheritance";
 
-const EMPTY_SETTING_KEYS: readonly (keyof ServerSettings)[] = [];
+const EMPTY_SETTING_KEYS: readonly (keyof ServerSettings | keyof ClientSettings)[] = [];
 const EMPTY_MANAGED_PATHS: readonly string[] = [];
 
 declare module "@tanstack/react-router" {
@@ -334,7 +339,7 @@ export function SettingsRow({
   serverScoped?: boolean;
   /** Saved on this device, so a project cannot override it and the row is read-only there. */
   devicePreference?: boolean;
-  settingKeys?: readonly (keyof ServerSettings)[];
+  settingKeys?: readonly (keyof ServerSettings | keyof ClientSettings)[];
   /** Dot paths inside a setting, such as `storageCleanup.logsAfterDays`, an administrator can lock. */
   managedPaths?: readonly string[];
   mixed?: boolean;
@@ -364,17 +369,17 @@ export function SettingsRow({
           )?.organization;
   const clearOverrides = useClearScopedSettings();
   const clearProjectOverrides = useClearProjectOverrides();
-  const userLevel = settingKeys.length > 0 && settingKeys.every(isUserSettingKey);
-  const isProjectScope =
-    !userLevel &&
-    context !== null &&
-    (context.scope.kind === "project" || context.scope.kind === "checkout");
-  const scopedKeys = settingKeys.filter(isProjectScopedSettingKey);
+  const userLevel = isUserLevelSetting(settingKeys);
+  const workspaceSelected =
+    context !== null && (context.scope.kind === "project" || context.scope.kind === "checkout");
+  const isProjectScope = !userLevel && workspaceSelected;
+  const serverKeys = settingKeys.filter(isServerSettingKey);
+  const scopedKeys = serverKeys.filter(isProjectScopedSettingKey);
   const environmentWide = isProjectScope && serverScoped && scopedKeys.length === 0;
   const deviceReadOnly = isProjectScope && devicePreference;
   const mixed =
     mixedOverride ??
-    (!userLevel && context !== null && scopedSettingsAreMixed(context.targets, settingKeys));
+    (!userLevel && context !== null && scopedSettingsAreMixed(context.targets, serverKeys));
   const source =
     context && isProjectScope ? scopedSettingsSource(context.targets, scopedKeys) : null;
   const unavailable = serverScoped && !userLevel;
@@ -443,7 +448,7 @@ export function SettingsRow({
               : control;
   const customized =
     context !== null &&
-    settingKeys.some((key) =>
+    serverKeys.some((key) =>
       context.targets.some((candidate) => {
         const environmentSettings = environmentSettingsById.get(candidate.environmentId);
         return (
@@ -470,13 +475,13 @@ export function SettingsRow({
             ? { state: "environment", summary: gt`Set on the environment` }
             : { state: "default", summary: gt`Built-in default` };
   const renderedInheritance =
-    context && serverScoped && settingKeys.length > 0 && !userLevel ? (
+    context && serverScoped && serverKeys.length > 0 && !userLevel ? (
       <SettingInheritance
         state={inheritance.state}
         summary={inheritance.summary}
         targets={context.targets}
         environments={context.connectedEnvironments}
-        keys={settingKeys}
+        keys={serverKeys}
         overridingProjects={overridingProjects}
         onClearOverrides={(entries: readonly ProjectOverrideEntry[]) =>
           clearProjectOverrides(entries, scopedKeys)
@@ -527,6 +532,9 @@ export function SettingsRow({
           ) : null}
           {renderedStatus ? (
             <div className="pt-0.5 text-xs text-muted-foreground">{renderedStatus}</div>
+          ) : null}
+          {userLevel && workspaceSelected ? (
+            <div className="pt-0.5 text-xs text-muted-foreground">{gt`Applies to all workspaces`}</div>
           ) : null}
         </div>
         {renderedControl ? (
