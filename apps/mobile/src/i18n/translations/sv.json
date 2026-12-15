@@ -5581,7 +5581,7 @@
   "e5033e74847fcc0b": "Den här kontexttypen stöds inte av den här versionen av appen. Dess innehåll bevaras när det skickas.",
   "a3ecf9b201227aaa": "Kunde inte klistra in kontext",
   "6456979deb338e10": "Ta bort några bilagor eller kontextobjekt från utkastet och klistra sedan in igen.",
-  "e801fd29a6a00ce7": "Vissa bilagor kunde inte kopieras. Återanslut till källmiljön och kopiera dem igen.",
+  "b8451d6943c5c3f3": ["Kunde inte kopiera ", ["name"], ": ", ["reason"]],
   "55480969afea52ac": [
     [
       "count",

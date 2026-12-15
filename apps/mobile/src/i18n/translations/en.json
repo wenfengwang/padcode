@@ -5510,7 +5510,7 @@
   "e5033e74847fcc0b": "This context type is not supported by this version of the app. Its payload will be preserved when sent.",
   "a3ecf9b201227aaa": "Could not paste context",
   "6456979deb338e10": "Remove some attachments or context items from the draft, then paste again.",
-  "e801fd29a6a00ce7": "Some attachments could not be copied. Reconnect to the source environment and copy them again.",
+  "b8451d6943c5c3f3": ["Couldn't copy ", ["name"], ": ", ["reason"]],
   "55480969afea52ac": [
     [
       "count",

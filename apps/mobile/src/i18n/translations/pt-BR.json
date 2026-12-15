@@ -5612,7 +5612,7 @@
   "e5033e74847fcc0b": "Este tipo de contexto não é suportado por esta versão do app. O conteúdo dele será preservado no envio.",
   "a3ecf9b201227aaa": "Não foi possível colar o contexto",
   "6456979deb338e10": "Remova alguns anexos ou itens de contexto do rascunho e cole novamente.",
-  "e801fd29a6a00ce7": "Alguns anexos não puderam ser copiados. Reconecte ao ambiente de origem e copie-os novamente.",
+  "b8451d6943c5c3f3": ["Não foi possível copiar ", ["name"], ": ", ["reason"]],
   "55480969afea52ac": [
     [
       "count",

@@ -24,6 +24,9 @@ interface NativeProps {
   readonly ref?: Ref<unknown>;
   readonly controlledDocumentJson: string;
   readonly onComposerChange: (event: { readonly nativeEvent: NativeEvent }) => void;
+  readonly onComposerPasteContext: (event: {
+    readonly nativeEvent: NativeEvent & { readonly fragment: string; readonly html: string };
+  }) => void;
 }
 
 // Mirrors the iOS editor's revision and reset bookkeeping (T3ComposerEditorView.setControlledDocumentJson).
@@ -152,7 +155,11 @@ vi.mock("@t3tools/client-runtime/state/runtime", () => ({
   squashAtomCommandFailure: vi.fn(),
 }));
 
+import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+import { AsyncResult } from "effect/reactivity";
 import deTranslations from "../i18n/translations/de.json";
+import { importComposerContextClipboard } from "../lib/composerContextClipboard";
+import * as Dialog from "./ui/Dialog";
 import { appAtomRegistry } from "../state/atom-registry";
 import {
   clearComposerDraftContent,
@@ -340,4 +347,46 @@ it("translates the unavailable suffix on a missing context chip in the active la
   };
   const tokens = JSON.parse(documentPayload.tokensJson) as Array<{ label: string }>;
   expect(tokens).toEqual([expect.objectContaining({ label: "Notes · nicht verfügbar" })]);
+});
+
+it("tells which pasted attachment could not be copied, and why", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.mocked(settlePromise).mockImplementation(async (run) =>
+    AsyncResult.success(await (run as () => Promise<unknown>)()),
+  );
+  vi.mocked(importComposerContextClipboard).mockResolvedValue({
+    text: "![shot](t3-context://v1/image/import-1)",
+    context: { version: 1, records: [] },
+    attachments: [],
+    failures: [
+      {
+        name: "shot.png",
+        reason: "This attachment is no longer available. Attach the file again.",
+      },
+    ],
+    skippedThreads: [],
+  });
+  const draftKey = "paste-failure";
+  const root = createRoot(document.createElement("div"));
+  await using _root = { [Symbol.asyncDispose]: async () => act(() => root.unmount()) };
+  await act(async () =>
+    root.render(
+      <RegistryContext.Provider value={appAtomRegistry}>
+        <ThreadComposer draftKey={draftKey} />
+      </RegistryContext.Provider>,
+    ),
+  );
+
+  const paste = pend("![shot](t3-context://v1/image/source)");
+  await act(async () =>
+    native.props!.onComposerPasteContext({ nativeEvent: { ...paste, fragment: "f", html: "" } }),
+  );
+
+  await vi.waitFor(() =>
+    expect(Dialog.alert).toHaveBeenCalledWith(
+      "Some context is unavailable",
+      "Couldn't copy shot.png: This attachment is no longer available. Attach the file again." +
+        "\n\nThose references are marked unavailable.",
+    ),
+  );
 });

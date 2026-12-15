@@ -5661,7 +5661,7 @@
   "e5033e74847fcc0b": "Ce type de contexte n’est pas pris en charge par cette version de l’app. Son contenu sera conservé à l’envoi.",
   "a3ecf9b201227aaa": "Impossible de coller le contexte",
   "6456979deb338e10": "Retirez des pièces jointes ou des éléments de contexte du brouillon, puis collez à nouveau.",
-  "e801fd29a6a00ce7": "Certaines pièces jointes n’ont pas pu être copiées. Reconnectez-vous à l’environnement source et copiez-les à nouveau.",
+  "b8451d6943c5c3f3": ["Impossible de copier ", ["name"], " : ", ["reason"]],
   "55480969afea52ac": [
     [
       "count",
