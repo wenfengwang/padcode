@@ -648,6 +648,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           <ComposerQueuedEditAttachments
             sessionId={props.selectedThread.id}
             messageId={queuedEdit.edit.messageId}
+            updatedAt={queuedEdit.edit.updatedAt}
             attachments={queuedEditAttachments}
             disabled={isSubmissionLocked}
             onRemove={queuedEdit.onRemoveExistingAttachment}
