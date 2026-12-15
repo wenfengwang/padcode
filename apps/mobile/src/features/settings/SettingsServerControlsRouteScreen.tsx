@@ -52,12 +52,6 @@ import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 
-const T3_ONLY_PAGES: ReadonlySet<SettingsPage> = new Set([
-  "source-control",
-  "worktrees",
-  "maintenance",
-]);
-
 const gitHubAppSignIn = sourceControlClients.find("github")?.credentials?.appSignIn;
 
 const PAGE_TITLES: Record<SettingsPage, string | Msg> = {
@@ -206,18 +200,20 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const filter = useSettingsEnvironmentFilter();
-  const { t3, projectGroups, selectedProjectKey } = filter;
-  const selectedTargets = T3_ONLY_PAGES.has(props.page)
-    ? t3.selectedTargets
-    : filter.selectedTargets;
-  const agentsOnly = selectedTargets.length === 0 && filter.selectedTargets.length > 0;
+  const { projectGroups, selectedProjectKey } = filter;
+  const selectedTargets = filter.t3.selectedTargets;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const writableEnvironments = useEnvironmentsWithScope(selectedTargets, AuthSettingsWriteScope);
   const projectSelected = selectedProjectKey !== null;
-  const targets = resolveMobileSettingsTargets(
-    selectedTargets,
-    projectSelected ? (selectedProject?.members.map((member) => member.project) ?? []) : null,
-  );
+  const projectMembers = projectSelected
+    ? (selectedProject?.members.map((member) => member.project) ?? [])
+    : null;
+  const targets = resolveMobileSettingsTargets(selectedTargets, projectMembers);
+  const agentTargets =
+    targets.length === 0
+      ? resolveMobileSettingsTargets(filter.selectedTargets, projectMembers)
+      : [];
+  const agentsOnly = agentTargets.length > 0;
   const [pendingWrites, setPendingWrites] = useState(0);
   const writeInFlight = useRef(false);
   // Closing views can save after controls disable; queue those patches behind the pending write.
@@ -231,7 +227,12 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const canWriteSettings =
     targets.length > 0 &&
     targets.every((target) => writableEnvironments.has(target.environment.environmentId));
-  const displayTargets = pendingWrites > 0 && pendingTargets !== null ? pendingTargets : targets;
+  const displayTargets =
+    pendingWrites > 0 && pendingTargets !== null
+      ? pendingTargets
+      : agentsOnly
+        ? agentTargets
+        : targets;
   const hasConnectedSelection = targets.length > 0;
   const reference = displayTargets[0] ?? null;
   const uniform = <K extends keyof ServerSettings>(key: K) =>
@@ -334,13 +335,16 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
           </SettingsSection>
         ) : null}
         {props.page === "threads" ? <AutoSettleRuleSettings /> : null}
-        {!hasConnectedSelection || reference === null ? (
+        {agentsOnly ? (
           <Text className="px-2 text-base text-foreground-muted">
-            {agentsOnly
-              ? gt`Agents don't use these settings. Use the filter above to select a connected environment.`
-              : projectSelected
-                ? gt`Select a workspace with a checkout on a connected environment.`
-                : gt`Use the filter above to select a connected environment.`}
+            {gt`Agents don't use these settings. Use the filter above to select a connected environment.`}
+          </Text>
+        ) : null}
+        {reference === null ? (
+          <Text className="px-2 text-base text-foreground-muted">
+            {projectSelected
+              ? gt`Select a workspace with a checkout on a connected environment.`
+              : gt`Use the filter above to select a connected environment.`}
           </Text>
         ) : (
           <>
@@ -546,7 +550,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     )}
                   />
                 ) : null}
-                {!projectSelected ? (
+                {!projectSelected && selectedTargets.length > 0 ? (
                   <SettingsSection title={gt`Manage servers`}>
                     {selectedTargets.map((target) => (
                       <SettingsRow

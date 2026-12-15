@@ -380,7 +380,7 @@ export function SettingsRow({
   const scopedKeys = serverKeys.filter(isProjectScopedSettingKey);
   const environmentWide = isProjectScope && serverScoped && scopedKeys.length === 0;
   const deviceReadOnly = isProjectScope && devicePreference;
-  const comparedTargets = useComparedSettingsTargets(settingKeys);
+  const comparedTargets = useComparedSettingsTargets(settingKeys).targets;
   const mixed =
     mixedOverride ?? (!userLevel && scopedSettingsAreMixed(comparedTargets, serverKeys));
   const source = isProjectScope ? scopedSettingsSource(comparedTargets, scopedKeys) : null;

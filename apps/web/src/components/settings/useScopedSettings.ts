@@ -81,24 +81,20 @@ export function isUserLevelSetting(keys: readonly string[]): boolean {
   return keys.length > 0 && keys.every(isUserSettingKey);
 }
 
-/**
- * The targets whose values `keys` compare across. An agent keeps only user-level settings and its
- * workspace's new-thread defaults, so any other setting compares the T3 targets alone.
- */
 export function useComparedSettingsTargets(keys: readonly string[]) {
   const context = useOptionalSettingsScope();
   const workspaceLevel = useWorkspaceLevelSetting(keys);
-  if (context === null) return [];
-  return workspaceLevel || isUserLevelSetting(keys) ? context.targets : context.t3.targets;
+  if (context === null) return { targets: [], target: null };
+  return workspaceLevel || isUserLevelSetting(keys) ? context : context.t3;
 }
 
 export function useScopedSettingsMixed(keys: readonly (keyof ServerSettings)[]): boolean {
-  const targets = useComparedSettingsTargets(keys);
+  const { targets } = useComparedSettingsTargets(keys);
   return !isUserLevelSetting(keys) && scopedSettingsAreMixed(targets, keys);
 }
 
 export function useScopedSettingSource(keys: readonly (keyof ServerSettings)[]) {
-  return scopedSettingsSource(useComparedSettingsTargets(keys), keys);
+  return scopedSettingsSource(useComparedSettingsTargets(keys).targets, keys);
 }
 
 function useRunScopedPlan() {

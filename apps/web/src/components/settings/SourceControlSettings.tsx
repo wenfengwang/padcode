@@ -467,6 +467,7 @@ export function SourceControlSettingsPanel() {
 
   const environmentId =
     environment?.connection.phase === "connected" ? environment.environmentId : null;
+  const hideServerEnvironment = agentsOnly || (environmentId === null && !environmentsReady);
   const aggregate = scope.environmentIds.length !== 1 && t3.connectedEnvironments.length > 1;
   const environmentSuffix = aggregate && environment ? ` · ${environment.label}` : "";
   const discovery = useEnvironmentQuery(
@@ -585,7 +586,7 @@ export function SourceControlSettingsPanel() {
         </SettingsSection>
       )}
       <ProjectDefaultsSettings category="source-control" />
-      {!environmentsReady || agentsOnly ? null : environmentId === null ? (
+      {hideServerEnvironment ? null : environmentId === null ? (
         <SettingsSection id={searchableSetting("source-control").id} title={gt`Server environment`}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
             <T>
