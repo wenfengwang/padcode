@@ -371,7 +371,7 @@ export function SettingsRow({
   const clearOverrides = useClearScopedSettings();
   const clearProjectOverrides = useClearProjectOverrides();
   const workspaceLevel = useWorkspaceLevelSetting(settingKeys);
-  const userLevel = !workspaceLevel && isUserLevelSetting(settingKeys);
+  const userLevel = isUserLevelSetting(settingKeys);
   const workspaceSelected =
     context !== null && (context.scope.kind === "project" || context.scope.kind === "checkout");
   const isProjectScope = !userLevel && workspaceSelected;
@@ -466,7 +466,7 @@ export function SettingsRow({
       : source === "t3.json"
         ? { state: "inherited", summary: gt`Inherited from the repository's t3.json` }
         : source === "environment" && workspaceLevel
-          ? { state: "inherited", summary: gt`Inherited from your settings` }
+          ? { state: "default", summary: gt`Built-in default` }
           : source === "environment" && scopedKeys.length > 0
             ? {
                 state: "inherited",
