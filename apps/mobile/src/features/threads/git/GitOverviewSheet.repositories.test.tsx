@@ -21,6 +21,7 @@ const harness = vi.hoisted(() => ({
   execs: [] as { environmentId: string; request: ExecRequest }[],
   repositories: new Map<string, string>(),
   threadCwd: "",
+  projectId: "",
   repoFolders: new Set<string>(),
   statusCwds: [] as string[],
   dispatched: [] as unknown[],
@@ -119,7 +120,7 @@ vi.mock("../useLinkedPullRequestActions", () => ({
 vi.mock("../../../state/use-thread-selection", () => ({
   useThreadSelection: () => ({
     selectedThread: { environmentId: harness.environmentId, id: "session-1", branch: null },
-    selectedThreadProject: { id: harness.threadCwd, title: "project" },
+    selectedThreadProject: { id: harness.projectId, title: "project" },
     selectedEnvironmentRuntime: null,
   }),
 }));
@@ -236,12 +237,19 @@ afterEach(() => {
 
 function openSheet(
   agent: string,
-  folder: { readonly cwd: string; readonly scan: string; readonly isRepo?: boolean },
+  folder: {
+    readonly cwd: string;
+    readonly scan: string;
+    readonly isRepo?: boolean;
+    readonly projectId?: string;
+  },
+  repository?: { readonly repositoryCwd: string; readonly repositoryName: string },
 ) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   harness.environmentId = agent;
   harness.threadCwd = folder.cwd;
-  harness.repositories.set(folder.cwd, folder.scan);
+  harness.projectId = folder.projectId ?? folder.cwd;
+  harness.repositories.set(harness.projectId, folder.scan);
   if (folder.isRepo) harness.repoFolders.add(folder.cwd);
   const container = document.createElement("div");
   const root = createRoot(container);
@@ -249,7 +257,9 @@ function openSheet(
   act(() =>
     root.render(
       <RegistryContext value={appAtomRegistry}>
-        <GitOverviewSheet route={{ params: { environmentId: agent, threadId: "session-1" } }} />
+        <GitOverviewSheet
+          route={{ params: { environmentId: agent, threadId: "session-1", ...repository } }}
+        />
       </RegistryContext>,
     ),
   );
@@ -260,6 +270,7 @@ function openSheet(
 }
 
 it("lists an agent project's repositories and switches the Git controls to the one picked", async () => {
+  harness.repoFolders.add("/home/user/workspace/project/web");
   const sheet = openSheet("agt_two_repos", {
     cwd: "/home/user/workspace/project",
     scan: "./api/.git\n./web/.git\n",
@@ -289,14 +300,23 @@ it("lists an agent project's repositories and switches the Git controls to the o
       repositoryName: "web",
     },
   });
-  // The pin keeps the repository listed when the user comes back to the thread's own controls.
   await vi.waitFor(() => expect(harness.rows.get("web")?.icon).toBe("folder"));
+
+  openSheet(
+    "agt_two_repos",
+    { cwd: "/home/user/workspace/project", scan: "./api/.git\n./web/.git\n" },
+    { repositoryCwd: "/home/user/workspace/project/web", repositoryName: "web" },
+  );
+  expect(harness.statusCwds).toContain("/home/user/workspace/project/web");
+  await vi.waitFor(() => expect(harness.rows.get("Remove from this thread")).toBeDefined());
+  expect(harness.rows.get("Commit")).toBeDefined();
 });
 
 it("keeps a repository thread folder's own controls without a row for it", async () => {
   const sheet = openSheet("agt_single_repo", {
     cwd: "/home/user/workspace/solo",
-    scan: "",
+    projectId: "/home/user/workspace",
+    scan: "./solo/.git\n./web/.git\n",
     isRepo: true,
   });
 
@@ -307,7 +327,7 @@ it("keeps a repository thread folder's own controls without a row for it", async
   expect([...harness.rows.values()].filter((row) => row.icon === "folder")).toEqual([]);
 
   sheet.press("Other repositories…");
-  await vi.waitFor(() => expect(sheet.text()).toContain("No other repositories"));
+  await vi.waitFor(() => expect(harness.rows.get("web")).toBeDefined());
   expect(harness.rows.get("solo")).toBeUndefined();
 });
 
