@@ -416,7 +416,14 @@ describe("turnItemOutputView", () => {
       item: own,
       fetched: false,
       text: "Took a screenshot",
-      images: [{ index: 0, url: "data:image/png;base64,AAAA", mimeType: "image/png" }],
+      images: [
+        {
+          index: 0,
+          url: "data:image/png;base64,AAAA",
+          mimeType: "image/png",
+          fileName: "screenshots-images.png",
+        },
+      ],
       pending: false,
       unavailable: false,
       error: null,
@@ -449,10 +456,9 @@ describe("turnItemOutputView", () => {
 });
 
 describe("toolOutputImageUrls", () => {
-  it("builds each tool image's URL once and skips oversized data", () => {
+  it("builds each tool image's URL and save name once and skips oversized data", () => {
     const item = {
-      type: "dynamic_tool",
-      output: {
+      ...toolItem({
         content: [
           { type: "image", mimeType: "image/png", data: "AAAA" },
           {
@@ -460,11 +466,37 @@ describe("toolOutputImageUrls", () => {
             mimeType: "image/png",
             data: "A".repeat(MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH + 4),
           },
+          { type: "image", mimeType: "image/jpeg", data: "BBBB" },
         ],
-      },
-    } as never;
+      }),
+      id: TurnItemId.make("itm_1"),
+    } as OrchestrationV2TurnItem;
     const urls = toolOutputImageUrls(item);
-    expect(urls).toEqual([{ index: 0, url: "data:image/png;base64,AAAA", mimeType: "image/png" }]);
+    expect(urls).toEqual([
+      {
+        index: 0,
+        url: "data:image/png;base64,AAAA",
+        mimeType: "image/png",
+        fileName: "screenshots-itm_1-1.png",
+      },
+      {
+        index: 2,
+        url: "data:image/jpeg;base64,BBBB",
+        mimeType: "image/jpeg",
+        fileName: "screenshots-itm_1-3.jpg",
+      },
+    ]);
     expect(toolOutputImageUrls(item)).toBe(urls);
+  });
+
+  it("names two calls of one tool apart and numbers no single image", () => {
+    const call = (id: string) =>
+      ({
+        ...toolItem([{ type: "image", mimeType: "image/webp", data: "CC" }]),
+        id: TurnItemId.make(id),
+      }) as OrchestrationV2TurnItem;
+    expect(
+      [call("itm_a"), call("itm_b")].map((item) => toolOutputImageUrls(item)[0]?.fileName),
+    ).toEqual(["screenshots-itm_a.webp", "screenshots-itm_b.webp"]);
   });
 });

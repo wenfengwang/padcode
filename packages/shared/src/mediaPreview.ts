@@ -1,4 +1,4 @@
-import { videoMimeType } from "./video.ts";
+import { VIDEO_MIME_TYPE_BY_EXTENSION, videoMimeType } from "./video.ts";
 
 const ICON_EXTENSION_BY_MIME_TYPE: Readonly<Record<string, string>> = {
   "image/png": "png",
@@ -14,12 +14,8 @@ const ICON_EXTENSION_BY_MIME_TYPE: Readonly<Record<string, string>> = {
   "text/x-shellscript": "sh",
 };
 
-export function extensionForMimeType(mimeType: string): string | null {
-  return ICON_EXTENSION_BY_MIME_TYPE[mimeType.toLowerCase()] ?? null;
-}
-
 export function fileIconPathForMimeType(path: string, mimeType?: string): string {
-  const extension = extensionForMimeType(mimeType ?? "");
+  const extension = ICON_EXTENSION_BY_MIME_TYPE[mimeType ?? ""];
   return extension ? `file.${extension}` : path;
 }
 
@@ -46,8 +42,8 @@ const IMAGE_MIME_TYPE_BY_EXTENSION = new Map([
   [".heif", "image/heif"],
   [".gif", "image/gif"],
   [".ico", "image/x-icon"],
-  [".jpeg", "image/jpeg"],
   [".jpg", "image/jpeg"],
+  [".jpeg", "image/jpeg"],
   [".png", "image/png"],
   [".svg", "image/svg+xml"],
   [".tif", "image/tiff"],
@@ -65,9 +61,24 @@ const AUDIO_MIME_TYPE_BY_EXTENSION = new Map([
   [".m4a", "audio/mp4"],
   [".opus", "audio/ogg"],
   [".aiff", "audio/aiff"],
-  [".webm-audio", "audio/webm"],
   [".weba", "audio/webm"],
+  [".webm-audio", "audio/webm"],
 ]);
+
+const EXTENSION_BY_MIME_TYPE = new Map<string, string>();
+for (const [extension, mimeType] of [
+  ...IMAGE_MIME_TYPE_BY_EXTENSION,
+  ...AUDIO_MIME_TYPE_BY_EXTENSION,
+  ...[...VIDEO_MIME_TYPE_BY_EXTENSION].map(([name, type]) => [`.${name}`, type] as const),
+  ...Object.entries(ICON_EXTENSION_BY_MIME_TYPE).map(([type, name]) => [`.${name}`, type] as const),
+]) {
+  if (!EXTENSION_BY_MIME_TYPE.has(mimeType))
+    EXTENSION_BY_MIME_TYPE.set(mimeType, extension.slice(1));
+}
+
+export function extensionForMimeType(mimeType: string): string | null {
+  return EXTENSION_BY_MIME_TYPE.get(mimeType.split(";", 1)[0]!.trim().toLowerCase()) ?? null;
+}
 
 export function audioMimeTypeFromExtension(extension: string): string | null {
   if (!/^\.[a-z0-9-]+$/i.test(extension)) return null;

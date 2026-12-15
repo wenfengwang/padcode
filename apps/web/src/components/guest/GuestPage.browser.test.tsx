@@ -4,7 +4,7 @@ import { userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import { render, stubGlobal } from "../../../test/render";
-import { GuestPage } from "./GuestPage";
+import { GuestPage, openGuestImage } from "./GuestPage";
 
 const API = "http://api.test";
 const SHARE_ID = `shr_${"a".repeat(43)}`;
@@ -74,5 +74,26 @@ describe("GuestPage", () => {
       name: "Ada",
       guestId: GUEST_ID,
     });
+  });
+
+  it("saves an image the page holds as a file and never opens it in a tab", async () => {
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    using click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    using createUrl = vi.spyOn(URL, "createObjectURL");
+    const held = URL.createObjectURL(new Blob(["<svg/>"], { type: "image/svg+xml" }));
+    await openGuestImage({ src: held, name: "logo.svg" });
+    expect(open).not.toHaveBeenCalled();
+    const anchor = click.mock.contexts[0] as HTMLAnchorElement;
+    expect(anchor.download).toBe("logo.svg");
+    const saved = createUrl.mock.calls.at(-1)![0] as Blob;
+    expect(saved.type).toBe("application/octet-stream");
+    expect(await saved.text()).toBe("<svg/>");
+
+    await openGuestImage({ src: "https://example.com/shot.png", name: "shot.png" });
+    expect(open).toHaveBeenCalledWith(
+      "https://example.com/shot.png",
+      "_blank",
+      "noopener,noreferrer",
+    );
   });
 });

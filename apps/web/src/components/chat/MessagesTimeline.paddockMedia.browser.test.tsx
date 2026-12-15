@@ -369,7 +369,7 @@ it("shows the image a tool returned from the bytes in its Paddock result", async
   await image.click();
   expect(onImageExpand.mock.calls[0]?.[0].images[0]?.actionsSource).toMatchObject({
     name: "Tool output image",
-    fileName: "mcp__playwright__browser_take_screenshot-2026-12-15T10-00-00Z.png",
+    fileName: "mcp__playwright__browser_take_screenshot-msg_tool.png",
   });
 });
 
@@ -403,7 +403,7 @@ it("numbers the images of a tool call that returned several", async () => {
       ([preview]) => preview.images[preview.index]?.actionsSource?.fileName,
     ),
   ).toEqual([
-    "mcp__playwright__browser_take_screenshot-2026-12-15T10-00-00Z-1.png",
-    "mcp__playwright__browser_take_screenshot-2026-12-15T10-00-00Z-2.jpg",
+    "mcp__playwright__browser_take_screenshot-msg_tool_two-1.png",
+    "mcp__playwright__browser_take_screenshot-msg_tool_two-2.jpg",
   ]);
 });

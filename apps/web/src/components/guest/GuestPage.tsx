@@ -41,6 +41,7 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getDisplayModelName, getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import type { TimelineRow } from "../chat/timelineRowContext";
 import { GuestHtmlRender } from "./GuestHtmlRender";
+import { saveUrl } from "../media/mediaContent";
 import { toastManager } from "../ui/toast";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { Button } from "../ui/button";
@@ -338,7 +339,7 @@ function GuestThread({ share }: { readonly share: GuestShare }) {
         fileName: file.name,
         mimeType: file.mimeType,
       })
-      .then((url) => (url === null ? undefined : saveAsFile(url, file.name)))
+      .then((url) => (url === null ? undefined : saveUrl(url, file.name)))
       .then(
         () => undefined,
         (error: unknown) =>
@@ -348,6 +349,17 @@ function GuestThread({ share }: { readonly share: GuestShare }) {
             description: thrownErrorMessage(error, resolve) ?? gt`The attachment is unavailable.`,
           }),
       );
+  });
+  const expandImage = useStableCallback((preview: ExpandedImagePreview) => {
+    const image = preview.images[preview.index];
+    if (!image) return;
+    openGuestImage(image).catch((error: unknown) =>
+      toastManager.add({
+        type: "error",
+        title: gt`Could not download ${{ name: image.name }}`,
+        description: thrownErrorMessage(error, resolve) ?? gt`The attachment is unavailable.`,
+      }),
+    );
   });
   const renderHtmlRender = useStableCallback(
     (row: Extract<TimelineRow, { kind: "html-render" }>) => (
@@ -368,7 +380,7 @@ function GuestThread({ share }: { readonly share: GuestShare }) {
         // No ":" so the timeline finds no environment thread behind the key.
         threadKey={`guest-${share.sessionId}`}
         attachmentThreadId={threadId}
-        onImageExpand={openExpandedImage}
+        onImageExpand={expandImage}
         onFileOpen={openFile}
         renderHtmlRender={renderHtmlRender}
         renderFooter={() =>
@@ -414,24 +426,14 @@ const BUBBLE =
 
 const openInNewTab = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
 
-/** Saves bytes this page holds without ever rendering them at the app's origin. */
-async function saveAsFile(url: string, name: string) {
-  const blob = await (await fetch(url)).blob();
-  const saved = URL.createObjectURL(new Blob([blob], { type: "application/octet-stream" }));
-  const anchor = document.createElement("a");
-  anchor.href = saved;
-  anchor.download = name;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(saved), 60_000);
-}
-
-/** Guests have no image viewer: a web image opens in its own tab, bytes held here are saved. */
-const openExpandedImage = (preview: ExpandedImagePreview) => {
-  const image = preview.images[preview.index];
-  if (!image?.src) return;
+export async function openGuestImage(image: {
+  readonly src: string | null;
+  readonly name: string;
+}): Promise<void> {
+  if (image.src === null) return;
   if (/^https?:/i.test(image.src)) openInNewTab(image.src);
-  else void saveAsFile(image.src, image.name);
-};
+  else await saveUrl(image.src, image.name);
+}
 
 /** A guest message the owner has not sent yet, or chose not to send. */
 function UnplacedGuestMessage({

@@ -1336,6 +1336,8 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             value={outputImages.map((image) => ({
               kind: "image",
               uri: image.url,
+              name: image.fileName,
+              mimeType: image.mimeType,
               sourceIdentifier: `tool-output:${row.projectedItem.item.id}:${image.index}`,
             }))}
           >
