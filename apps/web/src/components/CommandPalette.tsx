@@ -18,7 +18,6 @@ import {
   getDefaultCloneUrl,
   getNewProjectPathPreview,
   getNewProjectPublishTarget,
-  getNewProjectPublishTargets,
   getNewProjectRepository,
   getAddProjectInitialQuery,
   githubIncompleteOwnerRepositoryMessage,
@@ -125,11 +124,11 @@ import { sandboxActivity } from "../state/sandboxActivity";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import {
   agentCloneFolder,
+  agentNewRepositoryPublishTargets,
   agentRemoteSourceReadiness,
 } from "@t3tools/client-runtime/paddock-workspace-commands";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
-import { sourceControlEnvironment } from "../state/sourceControl";
 import { readAgentFilesAccess, useAgentFilesAccess } from "../state/agentFiles";
 import { gitHubStatusAtom } from "../state/github";
 import { agentWorkspaceCommands } from "../state/workspaceCommands";
@@ -810,14 +809,6 @@ function OpenCommandPaletteDialog(props: {
       desktopLocalBootstraps.find((bootstrap) => bootstrap.httpBaseUrl === displayUrl)?.id ?? null
     );
   })();
-  const sourceControlDiscovery = useEnvironmentQuery(
-    browseEnvironmentId === null
-      ? null
-      : sourceControlEnvironment.discovery({
-          environmentId: browseEnvironmentId,
-          input: {},
-        }),
-  );
   const browseEnvironmentPlatform = getEnvironmentBrowsePlatform(
     browseEnvironment?.serverConfig?.environment.platform.os,
   );
@@ -1246,8 +1237,7 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const newProjectsRootFor = (environmentId: EnvironmentId | null): string | null =>
-    environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
-      ?.newProjectsRoot ?? null;
+    isAgentEnvironment(environmentId) ? AGENT_WORKSPACE_PATH : null;
 
   const offeredProvidersFor = (environmentId: EnvironmentId | null) =>
     environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
@@ -2332,10 +2322,7 @@ function OpenCommandPaletteDialog(props: {
   const newProjectPublishTargets =
     newProjectFlow === null
       ? []
-      : getNewProjectPublishTargets(
-          sourceControlDiscovery.data ?? null,
-          offeredProvidersFor(newProjectFlow.environmentId),
-        );
+      : agentNewRepositoryPublishTargets(AsyncResult.getOrElse(gitHubStatus, () => null));
   const newProjectPublishTarget = getNewProjectPublishTarget(
     newProjectPublishTargets,
     newProjectPublishKind,

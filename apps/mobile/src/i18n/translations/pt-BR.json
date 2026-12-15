@@ -2649,11 +2649,6 @@
   "43f8b64a91308514": "URL do Git",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Digite o nome completo no formato proprietário/repositório.",
-  "b4fec19564e34b1e": "Status do provedor indisponível. Abra as configurações de Controle de versão e verifique novamente.",
-  "0511908e0194c518": [
-    ["provider"],
-    " não está autenticado. Abra as configurações de Controle de versão para ver as instruções de configuração."
-  ],
   "96b3169e1d9c0b8f": "Informe o caminho de um espaço de trabalho.",
   "4959f93cc44b0b17": "Caminhos no estilo Windows só são compatíveis com ambientes Windows.",
   "cbf38b088f6ec627": "Caminhos relativos exigem um espaço de trabalho ativo neste ambiente.",
@@ -7211,14 +7206,6 @@
   "39db243430e8a76e": "Usar pasta",
   "314c0ce228e82d6e": "Destino do clone",
   "a71a96ab1c945cbd": "Clonar espaço de trabalho",
-  "7fbd7ddab3647afc": ["Dar ao ", ["app"], " acesso a ", ["owner"]],
-  "2705d52ee06ccf36": [
-    "Ele não está instalado lá, então as solicitações ao GitHub para ",
-    ["repository"],
-    " usam seu próprio login e o limite de taxa menor dele."
-  ],
-  "9145a516edab8a43": "Agora não",
-  "096cc0de15e75327": "Instalar",
   "45befddbe5a8053c": "Não foi possível abrir o link",
   "82527dc19c9b951d": "Não foi possível carregar os rascunhos, então o prompt não foi adicionado.",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],

@@ -14,10 +14,9 @@ import { msg } from "gt-react";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
 import { waitForProject } from "~/state/entities";
-import { projectEnvironment } from "~/state/projects";
-import { sourceControlEnvironment } from "~/state/sourceControl";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { suggestAppAccessForRemote } from "../components/sourceControlAppAccessToast";
+import { vcsEnvironment } from "~/state/vcs";
+import { agentWorkspaceCommands } from "~/state/workspaceCommands";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error && error.message.trim().length > 0
@@ -26,8 +25,10 @@ function errorMessage(error: unknown): string {
 }
 
 export function useNewProject() {
-  const createNew = useAtomCommand(projectEnvironment.createNew, { reportFailure: false });
-  const publishRepository = useAtomCommand(sourceControlEnvironment.publishRepository, {
+  const createRepository = useAtomCommand(agentWorkspaceCommands.createRepository, {
+    reportFailure: false,
+  });
+  const publishRepository = useAtomCommand(vcsEnvironment.publishRepository, {
     reportFailure: false,
   });
 
@@ -67,7 +68,6 @@ export function useNewProject() {
         description: result.value.repository.nameWithOwner,
       }),
     );
-    void suggestAppAccessForRemote(input.environmentId, result.value.remoteUrl);
   };
 
   return async (
@@ -78,9 +78,9 @@ export function useNewProject() {
     },
     openProject: (projectRef: ScopedProjectRef, project: EnvironmentProject) => Promise<void>,
   ): Promise<boolean> => {
-    const result = await createNew({
+    const result = await createRepository({
       environmentId: input.environmentId,
-      input: { name: input.name },
+      name: input.name,
     });
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
@@ -95,10 +95,10 @@ export function useNewProject() {
       return false;
     }
 
-    const { projectId, workspaceRoot, commitError } = result.value;
+    const { projectId, folder: workspaceRoot, commitError } = result.value;
     toastManager.add(
       stackedThreadToast(
-        commitError === undefined
+        commitError === null
           ? {
               type: "success",
               title: m(msg`Created ${{ name: input.name }}`),

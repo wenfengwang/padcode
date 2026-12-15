@@ -18,6 +18,9 @@ import {
   cloneRepositoryInAgent,
   createAgentWorkspaceCommands,
   agentDefaultProject,
+  agentNewRepositoryFolder,
+  agentNewRepositoryPublishTargets,
+  createRepositoryInAgent,
   lastActiveAgent,
 } from "./paddockWorkspaceCommands.ts";
 import { runAtomCommand } from "./state/runtime.ts";
@@ -31,13 +34,13 @@ const IDENTITY = {
   GIT_CONFIG_GLOBAL: "/dev/null",
 };
 
-function localExec(cwd: string): GitExec {
+function localExec(cwd: string, identity: Record<string, string> = IDENTITY): GitExec {
   return (request) =>
     new Promise((resolve) => {
       NodeChildProcess.execFile(
         request.command[0]!,
         request.command.slice(1),
-        { cwd, env: { ...process.env, ...IDENTITY, ...request.env } },
+        { cwd, env: { ...process.env, ...identity, ...request.env } },
         (error, stdout, stderr) => {
           const code = error === null ? 0 : typeof error.code === "number" ? error.code : 1;
           resolve({
@@ -180,6 +183,57 @@ describe("cloneRepositoryInAgent", () => {
   });
 });
 
+describe("createRepositoryInAgent", () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "padcode-new-repository-"));
+  });
+
+  afterEach(async () => {
+    await NodeFSP.rm(root, { recursive: true, force: true });
+  });
+
+  it("names the folder after the workspace", () => {
+    expect(agentNewRepositoryFolder("My App!")).toBe("/home/user/workspace/my-app");
+    expect(agentNewRepositoryFolder("…")).toBe("/home/user/workspace/project");
+  });
+
+  it("creates a repository on main whose first commit is by the user", async () => {
+    const exec = localExec(root, { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
+    const folder = NodePath.join(root, "nested", "app");
+    await expect(
+      createRepositoryInAgent(exec, {
+        folder,
+        identity: { name: "ada", email: "ada@padcode.invalid" },
+      }),
+    ).resolves.toEqual({ commitError: null });
+    const log = await exec({
+      command: ["git", "-C", folder, "log", "--format=%an <%ae> %s", "main"],
+    });
+    expect(log.stdout.trim()).toBe("ada <ada@padcode.invalid> Initial commit");
+
+    await NodeFSP.writeFile(NodePath.join(folder, "notes.txt"), "mine\n");
+    await expect(createRepositoryInAgent(exec, { folder })).rejects.toThrow(
+      `${folder} already exists and is not empty.`,
+    );
+  });
+
+  it("publishes to GitHub as the connected account only", () => {
+    expect(
+      agentNewRepositoryPublishTargets({
+        connected: true,
+        needsReconnect: false,
+        login: "ada",
+      }).map((target) => [target.definition.kind, target.owner]),
+    ).toEqual([["github", "ada"]]);
+    expect(
+      agentNewRepositoryPublishTargets({ connected: true, needsReconnect: true, login: "ada" }),
+    ).toEqual([]);
+    expect(agentNewRepositoryPublishTargets(null)).toEqual([]);
+  });
+});
+
 describe("agent workspace commands", () => {
   function setup(result: Partial<ExecResult> = {}) {
     const requests: ExecRequest[] = [];
@@ -207,6 +261,7 @@ describe("agent workspace commands", () => {
           }),
       },
       userAction: (environmentId) => acted.push(environmentId),
+      commitIdentity: () => ({ name: "ada", email: "ada@padcode.invalid" }),
     });
     return { commands, requests, added, acted, registry: AtomRegistry.make() };
   }
@@ -250,6 +305,28 @@ describe("agent workspace commands", () => {
     );
     expect(result._tag).toBe("Failure");
     expect(added).toEqual([]);
+  });
+
+  it("creates a new workspace's repository in its folder, then keeps that folder", async () => {
+    const { commands, requests, added, registry } = setup();
+    const result = await runAtomCommand(registry, commands.createRepository, {
+      environmentId: agent,
+      name: "Launch Plan",
+    });
+    expect(result).toMatchObject({
+      _tag: "Success",
+      value: {
+        projectId: "/home/user/workspace/launch-plan",
+        folder: "/home/user/workspace/launch-plan",
+        commitError: null,
+      },
+    });
+    expect(requests[0]?.command.slice(-3)).toEqual([
+      "/home/user/workspace/launch-plan",
+      "ada",
+      "ada@padcode.invalid",
+    ]);
+    expect(added).toEqual([{ environmentId: agent, folder: "/home/user/workspace/launch-plan" }]);
   });
 
   it("looks a GitHub repository up with gh in the agent", async () => {

@@ -21,7 +21,6 @@ import {
   getDefaultCloneUrl,
   getNewProjectPathPreview,
   getNewProjectPublishTarget,
-  getNewProjectPublishTargets,
   getNewProjectRepository,
   githubIncompleteOwnerRepositoryMessage,
   defaultHostCloneUrl,
@@ -87,11 +86,14 @@ import { sandboxActivity } from "../../state/sandboxActivity";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { NO_MACHINES } from "../settings/MachinesSection";
 import { useEnvironmentQuery } from "../../state/query";
-import { sourceControlEnvironment } from "../../state/sourceControl";
 import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
 import { gitHubStatusAtom } from "../../state/github";
 import { agentWorkspaceCommands } from "../../state/workspaceCommands";
-import { agentRemoteSourceReadiness } from "@t3tools/client-runtime/paddock-workspace-commands";
+import {
+  agentNewRepositoryPublishTargets,
+  agentRemoteSourceReadiness,
+} from "@t3tools/client-runtime/paddock-workspace-commands";
+import { vcsEnvironment } from "../../state/vcs";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ErrorBanner } from "../../components/ui/ErrorBanner";
@@ -99,7 +101,6 @@ import { SourceControlIcon } from "./SourceControlIcon";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { suggestAppAccessForRemote } from "./suggestAppAccess";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import {
   chooserDraftKey,
@@ -444,7 +445,7 @@ function useEnvironmentOptions(): ReadonlyArray<EnvironmentOption> {
         machine: "server",
         baseDirectory: `${AGENT_WORKSPACE_PATH}/`,
         sandboxWorkspaceDirectory: AGENT_WORKSPACE_PATH,
-        newProjectsRoot: null,
+        newProjectsRoot: AGENT_WORKSPACE_PATH,
         connectionState: "connected",
         connectionError: null,
         connectionErrorTraceId: null,
@@ -1226,25 +1227,14 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
     () => stringParam(props.environmentId) as EnvironmentId | null,
   );
   const environment = resolveAddProjectEnvironment(environmentOptions, selectedEnvironmentId);
-  const createNew = useAtomCommand(projectEnvironment.createNew, { reportFailure: false });
-  const checkPublishedAppAccess = useAtomCommand(sourceControlEnvironment.checkAppAccess, {
-    reportFailure: false,
-    reportDefect: false,
-  });
-  const publishRepository = useAtomCommand(sourceControlEnvironment.publishRepository, {
+  const createRepository = useAtomCommand(agentWorkspaceCommands.createRepository, {
     reportFailure: false,
   });
-  const discoveryState = useEnvironmentQuery(
-    environment === null
-      ? null
-      : sourceControlEnvironment.discovery({
-          environmentId: environment.environmentId,
-          input: {},
-        }),
-  );
-  const publishTargets = getNewProjectPublishTargets(
-    discoveryState.data,
-    environment?.offeredSourceControlProviders,
+  const publishRepository = useAtomCommand(vcsEnvironment.publishRepository, {
+    reportFailure: false,
+  });
+  const publishTargets = agentNewRepositoryPublishTargets(
+    AsyncResult.getOrElse(useAtomValue(gitHubStatusAtom), () => null),
   );
   const [name, setName] = useState("");
   const [publishes, setPublishes] = useState(false);
@@ -1304,9 +1294,9 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
     submittingRef.current = true;
     setError(null);
     setIsSubmitting(true);
-    const result = await createNew({
+    const result = await createRepository({
       environmentId: environment.environmentId,
-      input: { name: trimmedName },
+      name: trimmedName,
     });
     if (AsyncResult.isFailure(result)) {
       submittingRef.current = false;
@@ -1314,8 +1304,8 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
       setError(errorMessage(Cause.squash(result.cause)));
       return;
     }
-    const { projectId, workspaceRoot, commitError } = result.value;
-    if (commitError !== undefined) {
+    const { projectId, folder: workspaceRoot, commitError } = result.value;
+    if (commitError !== null) {
       Dialog.alert(m(msg("Created without a first commit")), commitError);
     }
     if (publishes && publishTarget !== null) {
@@ -1332,12 +1322,6 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
           Dialog.alert(
             m(msg`Could not create the ${{ provider: publishTarget.definition.label }} repository`),
             errorMessage(Cause.squash(publishResult.cause)),
-          );
-        } else {
-          void suggestAppAccessForRemote(
-            checkPublishedAppAccess,
-            environment.environmentId,
-            publishResult.value.remoteUrl,
           );
         }
       });
