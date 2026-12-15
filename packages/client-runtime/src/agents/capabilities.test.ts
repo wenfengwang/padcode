@@ -23,6 +23,7 @@ describe("agent capabilities", () => {
       sideChats: false,
       fork: false,
       rollback: false,
+      sessionRestart: false,
     });
   });
 

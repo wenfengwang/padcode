@@ -206,7 +206,9 @@ import {
 } from "~/lib/composerContextRecords";
 import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
 import { useThreadContextDrop, threadContextDropTargetProps } from "./threadContextDrag";
-import { droppedThreadContextRecord } from "./threadContextDrop.logic";
+import { droppedThreadContextRecord, dropImportsTranscript } from "./threadContextDrop.logic";
+import { isAgentAtom } from "../../state/agents";
+import { useAtomValue } from "@effect/atom-react";
 import { readThreadShell } from "~/state/entities";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import type {
@@ -3275,6 +3277,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     },
   });
 
+  const agentComposer = useAtomValue(isAgentAtom(environmentId));
   const attachDroppedThreadFile = useEffectEvent((file: File) => addComposerAttachments([file]));
   const importDroppedThread = useEffectEvent(
     async (ref: ScopedThreadRef, isActive: () => boolean) => {
@@ -3338,8 +3341,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   useThreadContextDrop(composerFormRef, environmentId, attachmentTargetKey, (refs, isActive) => {
     const records = refs.flatMap((ref) => {
-      // The agent reads only its own machine's threads; another machine's comes in as its transcript.
-      if (ref.environmentId !== environmentId) {
+      if (dropImportsTranscript(ref, { environmentId, agent: agentComposer })) {
         void importDroppedThread(
           ref,
           () => isActive() && attachmentTargetKeyRef.current === attachmentTargetKey,

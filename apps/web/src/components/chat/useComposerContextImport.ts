@@ -44,7 +44,7 @@ import {
 } from "../../questionAttachments";
 import { collectInlineContextIds } from "../../lib/composerContextReferences";
 import { elementContextToPreviewAnnotation } from "../../lib/elementContext";
-import { orchestrationEnvironment } from "~/state/orchestration";
+import { paddockThreadCommands } from "~/state/paddockThreadCommands";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { readComposerImageBytes } from "./composerAttachmentFiles";
 import { serializeComposerImages } from "./composerImagePersistence";
@@ -117,7 +117,7 @@ export function useComposerContextImport(input: {
   const addComposerDraftEnvironmentContexts = useComposerDraftStore(
     (store) => store.addEnvironmentContexts,
   );
-  const loadThreadTranscript = useAtomCommand(orchestrationEnvironment.threadTranscript, {
+  const loadThreadTranscript = useAtomCommand(paddockThreadCommands.transcript, {
     reportFailure: false,
   });
   const countReservedAttachments = () => {
