@@ -17,6 +17,7 @@ import {
   isGitHubMediaResource,
   isPaddockResource,
   isResolvableResource,
+  openActionUrl,
   type PaddockAttachmentResource,
   type PaddockSigning,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
@@ -154,13 +155,24 @@ export function useAssetUrlOpener(
     refresh: true,
   });
   const opener = usePaddockResourceOpener();
+  const canReadAgentFiles = useAgentFilesAccess(
+    resource !== null && isPaddockResource(resource) ? environmentId : null,
+  ).canReadFiles;
   return async () => {
     if (environmentId === null || resource === null) return null;
-    if (isResolvableResource(resource)) return opener.open(environmentId, resource, signing);
-    if (httpBaseUrl === null) return null;
-    const result = await mintServerUrl({ environmentId, input: { resource } });
-    if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-    return resolveAssetUrl(httpBaseUrl, result.value.relativeUrl);
+    return openActionUrl({
+      environmentId,
+      resource,
+      signing,
+      canReadAgentFiles,
+      opener,
+      mintServerUrl: async () => {
+        if (httpBaseUrl === null) return null;
+        const result = await mintServerUrl({ environmentId, input: { resource } });
+        if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+        return resolveAssetUrl(httpBaseUrl, result.value.relativeUrl);
+      },
+    });
   };
 }
 

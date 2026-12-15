@@ -28,7 +28,6 @@ import { environmentSession, readEnvironmentScope } from "../state/session";
 import { resolveOwnedComposerAttachmentFileUri } from "./composerAttachmentFiles";
 import { environmentRequestHeaders } from "./environmentRequestHeaders";
 import { retainComposerAttachmentFileForPreview } from "./composerAttachmentPreviewRetention";
-import { isComposerImageAttachment } from "./composerImageAttachment";
 import {
   isFileBackedComposerAttachment,
   type DraftComposerAttachment,
@@ -53,12 +52,10 @@ export function withUploadedMobileAttachmentReferences(input: {
 }): ReadonlyArray<DraftComposerAttachment> {
   return input.attachments.map((attachment, index) => {
     const uploaded = input.uploadedAttachments[index];
-    // Files-picked images upload as images; compare wire types to retain uploaded ids and avoid re-uploading.
-    const uploadedAs = isComposerImageAttachment(attachment) ? "image" : attachment.type;
     if (
       !uploaded ||
       !("id" in uploaded) ||
-      uploadedAs !== uploaded.type ||
+      attachment.type !== uploaded.type ||
       (attachment.uploadedAttachmentId === uploaded.id &&
         attachment.uploadEnvironmentId === input.environmentId)
     ) {
@@ -127,10 +124,8 @@ export type PrepareTurnAttachmentsResult =
   | PreparedTurnAttachments
   | { readonly status: "abandoned" };
 
-/** Promote Files-picked images consistently in headers, payloads and references or ChatImageAttachment rejects them. */
 function composerAttachmentWireMimeType(attachment: DraftComposerAttachment): string {
-  if (!isComposerImageAttachment(attachment)) return attachment.mimeType;
-  return supportedImageWireMimeType(attachment);
+  return attachment.type === "image" ? supportedImageWireMimeType(attachment) : attachment.mimeType;
 }
 
 function supportedImageWireMimeType(
@@ -156,7 +151,7 @@ function uploadedReference(
     mimeType: composerAttachmentWireMimeType(attachment),
     sizeBytes: attachment.sizeBytes,
   };
-  return isComposerImageAttachment(attachment)
+  return attachment.type === "image"
     ? { type: "image", ...fields }
     : {
         type: "file",
@@ -167,7 +162,7 @@ function uploadedReference(
 
 function attachmentUploadInput(attachment: DraftComposerAttachment) {
   const fields = { name: attachment.name, sizeBytes: attachment.sizeBytes };
-  return isComposerImageAttachment(attachment)
+  return attachment.type === "image"
     ? { ...fields, mimeType: supportedImageWireMimeType(attachment) }
     : { type: "file" as const, ...fields, mimeType: attachment.mimeType };
 }

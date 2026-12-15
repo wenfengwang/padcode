@@ -282,8 +282,6 @@ import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
 import { agentCapabilitiesAtom } from "../../state/agents";
 import { openAssetUrl, useAssetUrlState } from "../../state/assets";
-import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
-import { paddockResourceUrls } from "../../state/paddockResourceUrls";
 import { readAgentAccess, readAgentFileMetadata, searchAgentEntries } from "../../state/agentFiles";
 import { environmentProjects } from "../../state/projects";
 import {
@@ -645,11 +643,7 @@ function MessageAttachmentImage(props: {
   const { state: asset, retry: retryAsset } = useAssetUrlState(props.environmentId, resource);
   const uri = asset._tag === "Success" ? asset.url : null;
   const headers = useEnvironmentRequestHeaders(props.environmentId, uri);
-  const reload = (afterLoadError: boolean) => {
-    if (afterLoadError && isPaddockResource(resource))
-      paddockResourceUrls.retry(props.environmentId, resource, { wake: false });
-    else retryAsset();
-  };
+  const reload = (afterLoadError: boolean) => retryAsset({ wake: !afterLoadError });
   const retriedImage = useRef(false);
   const { handoff } = props;
   const source =

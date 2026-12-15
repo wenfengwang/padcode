@@ -433,13 +433,18 @@ describe("prepareTurnAttachments", () => {
     }),
   );
 
-  it.effect("sends a document-picked picture with the mime it was uploaded under", () =>
+  it.effect("uploads a file draft of a small picture as the file it is", () =>
     Effect.gen(function* () {
-      const prepared = yield* prepare({
-        environmentId,
-        attachments: [documentPickedImage],
-      });
+      const picture = { ...documentPickedImage, mimeType: "image/png" };
+      const prepared = yield* prepare({ environmentId, attachments: [picture] });
 
+      expect(mocks.runAtomCommand).toHaveBeenCalledWith(
+        expect.anything(),
+        mocks.createUploadUrl,
+        expect.objectContaining({
+          input: { type: "file", name: "photo.png", mimeType: "image/png", sizeBytes: 3 },
+        }),
+      );
       expect(mocks.upload).toHaveBeenCalledWith(
         "file:///documents/photo.png",
         "https://environment.example/api/attachments/upload/signed",
@@ -448,12 +453,13 @@ describe("prepareTurnAttachments", () => {
       expect(prepared.status).toBe("ready");
       if (prepared.status !== "ready") return;
       expect(prepared.attachments[0]).toEqual({
-        type: "image",
+        type: "file",
         id: MINTED_ID,
         name: "photo.png",
         mimeType: "image/png",
         sizeBytes: 3,
       });
+      expect(mocks.readBase64).not.toHaveBeenCalled();
     }),
   );
 

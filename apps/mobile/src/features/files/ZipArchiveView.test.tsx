@@ -22,7 +22,10 @@ vi.mock("../../state/entities", () => ({
 }));
 vi.mock("../../state/assets", () => ({
   useAssetUrlOpener: () => server.refresh,
-  useFreshAssetUrl: () => AsyncResult.success({ url: "file:///first.zip", authorizedAt: 0 }),
+  useFreshAssetUrl: () => ({
+    state: AsyncResult.success({ url: "file:///first.zip", authorizedAt: 0 }),
+    retry: () => {},
+  }),
 }));
 
 vi.mock("react-native", () => {

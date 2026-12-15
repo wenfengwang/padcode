@@ -47,7 +47,6 @@ import {
   registerComposerAttachmentUnusedHandler,
   retainComposerAttachmentFileForPreview,
 } from "../lib/composerAttachmentPreviewRetention";
-import { isComposerImageAttachment } from "../lib/composerImageAttachment";
 import type { DraftComposerAttachment, FileBackedComposerAttachment } from "../lib/composerImages";
 import { SerializedAsyncQueue } from "../lib/serialized-async-queue";
 import { appAtomRegistry } from "./atom-registry";
@@ -630,7 +629,7 @@ function attachmentContextRecord(
     mimeType: attachment.mimeType,
     sizeBytes: attachment.sizeBytes,
   };
-  return isComposerImageAttachment(attachment)
+  return attachment.type === "image"
     ? { ...common, kind: "image" as const }
     : {
         ...common,
@@ -655,7 +654,7 @@ function restoreMissingComposerFileReferences(
   let text = draft.text;
   let changed = false;
   for (const attachment of attachments) {
-    if (isComposerImageAttachment(attachment) || videoMimeType(attachment) !== null) continue;
+    if (attachment.type === "image" || videoMimeType(attachment) !== null) continue;
     let record = records.find(
       (candidate) =>
         candidate.kind === "file" &&
@@ -1473,8 +1472,7 @@ export function appendComposerDraftAttachments(
       options?.skipImageReferencesWithoutText === true &&
       replaceComposerContextReferences(existing.text, () => "").trim().length === 0;
     const needsReference = (attachment: DraftComposerAttachment) =>
-      options?.appendReference === true &&
-      !(skipImageReferences && isComposerImageAttachment(attachment));
+      options?.appendReference === true && !(skipImageReferences && attachment.type === "image");
     const plan = (retained: ComposerDraft, allowReferences: boolean) => {
       const seen = [...retained.attachments];
       const unique = options?.restore

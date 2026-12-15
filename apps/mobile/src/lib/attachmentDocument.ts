@@ -20,7 +20,7 @@ import type { FileBackedComposerAttachment } from "./composerImages";
 import { localAttachmentPreviewAtom, localAttachmentPreviewState } from "./localAttachmentPreview";
 import { isLocalAttachmentUri, shareAttachmentUrl } from "./attachmentDownload";
 import { environmentRequestHeaders } from "./environmentRequestHeaders";
-import { openAssetUrl, retryAssetUrl, useAssetUrlOpener, useFreshAssetUrl } from "../state/assets";
+import { openAssetUrl, useAssetUrlOpener, useFreshAssetUrl } from "../state/assets";
 import { attachmentDocumentPresentation } from "./attachmentDocumentPresentation";
 
 /** Signed asset URLs live for an hour; treat anything older than this as worth re-minting. */
@@ -129,7 +129,11 @@ export function useAttachmentDocument(input: {
   const localPreviewAtom = localAttachmentPreviewAtom(attachment);
   const localPreview = localAttachmentPreviewState(useAtomValue(localPreviewAtom));
   const refreshLocalPreview = useAtomRefresh(localPreviewAtom);
-  const remote = useFreshAssetUrl(environmentId, attachment ? null : resource, revision);
+  const { state: remote, retry: retryRemote } = useFreshAssetUrl(
+    environmentId,
+    attachment ? null : resource,
+    revision,
+  );
   const remoteUrl = AsyncResult.isSuccess(remote) && !remote.waiting ? remote.value : null;
   const uri = attachment ? localPreview.uri : (remoteUrl?.url ?? null);
   const needsText = kind === "text" || kind === "markdown" || (kind === "html" && !rendered);
@@ -211,7 +215,7 @@ export function useAttachmentDocument(input: {
     retry: () => {
       setRevision((value) => value + 1);
       if (attachment) refreshLocalPreview();
-      else if (environmentId !== null) retryAssetUrl(environmentId, resource);
+      else retryRemote();
     },
     share,
     sharing,

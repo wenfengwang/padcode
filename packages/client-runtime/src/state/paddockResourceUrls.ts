@@ -650,7 +650,7 @@ export function createPaddockResourceUrls(options: {
   /**
    * The resource for its caller to hold until `release`. With `wake` (the default) this is the
    * user's action: a sandbox file is read afresh, and a shared entry wakes the sandbox only if it
-   * waits for it. Without it, it waits like a view and shares the view's read.
+   * waits for it. Without it, it waits like a view of the same `revision` and shares its read.
    */
   const open = (
     environmentId: EnvironmentId,
@@ -659,6 +659,7 @@ export function createPaddockResourceUrls(options: {
       readonly signal?: AbortSignal;
       readonly wake?: boolean;
       readonly signing?: PaddockSigning;
+      readonly revision?: string | null;
     } = {},
   ): Promise<PaddockResourceLease> => {
     const wake = request.wake ?? true;
@@ -668,7 +669,9 @@ export function createPaddockResourceUrls(options: {
     const fresh = wake && (spec.ref.kind === "file" || spec.ref.kind === "signed-file");
     if (fresh) gate.userAction(environmentId);
     const entry = acquire(
-      fresh ? JSON.stringify(["lease", (leaseCount += 1)]) : sharedKey(spec, null),
+      fresh
+        ? JSON.stringify(["lease", (leaseCount += 1)])
+        : sharedKey(spec, request.revision ?? null),
       spec,
       !fresh,
     );
@@ -782,4 +785,26 @@ export function createPaddockResourceOpener(resources: Pick<PaddockResourceUrls,
     }
   };
   return { open, dispose };
+}
+
+export type PaddockResourceOpener = ReturnType<typeof createPaddockResourceOpener>;
+
+/**
+ * A URL for the user's action on `resource`: Paddock resources and GitHub media from `opener`
+ * (an agent's file only while its files can be read), anything else from `mintServerUrl`.
+ */
+export function openActionUrl(input: {
+  readonly environmentId: EnvironmentId;
+  readonly resource: AssetResource;
+  readonly signing?: PaddockSigning | undefined;
+  readonly canReadAgentFiles: boolean;
+  readonly opener: Pick<PaddockResourceOpener, "open">;
+  readonly mintServerUrl: () => Promise<string | null>;
+}): Promise<string | null> {
+  const { environmentId, resource, opener } = input;
+  if (isGitHubMediaResource(resource)) return opener.open(environmentId, resource);
+  if (!isPaddockResource(resource)) return input.mintServerUrl();
+  return canReadPaddockResource(resource, input.canReadAgentFiles)
+    ? opener.open(environmentId, resource, input.signing)
+    : Promise.resolve(null);
 }

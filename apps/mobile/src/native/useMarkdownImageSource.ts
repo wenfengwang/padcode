@@ -11,10 +11,11 @@ import {
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { MarkdownImageSourceResolver } from "./SelectableMarkdownText.types";
 import { normalizeNativeMarkdownUrl } from "../lib/markdownLinks";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useContext, useEffect, useRef } from "react";
 import * as Option from "effect/Option";
 
 import { m } from "../i18n/messages";
+import { WorkspaceMutationIdContext } from "../features/threads/workspaceMutationIdContext";
 import { useAgentAccess } from "../state/agentFiles";
 import { assetEnvironment } from "../state/assets";
 import { paddockResourceUrls } from "../state/paddockResourceUrls";
@@ -44,6 +45,7 @@ export function useMarkdownImageSource(props: {
   const httpBaseUrl = Option.isSome(connection) ? connection.value.httpBaseUrl : null;
   const createUrl = useAtomQueryRunner(assetEnvironment.createUrl, { reportFailure: false });
   const canReadAgentFiles = useAgentAccess(environmentId).canReadFiles;
+  const workspaceMutationId = useContext(WorkspaceMutationIdContext);
   const held = useRef<{ readonly view: AbortController; readonly releases: Set<() => void> }>({
     view: new AbortController(),
     releases: new Set(),
@@ -73,6 +75,7 @@ export function useMarkdownImageSource(props: {
         const { url, release } = await paddockResourceUrls.open(environmentId, media.resource, {
           signal: view.signal,
           wake: false,
+          revision: workspaceMutationId ?? null,
         });
         if (view.signal.aborted) {
           release();
@@ -109,6 +112,7 @@ export function useMarkdownImageSource(props: {
       environmentId,
       httpBaseUrl,
       threadId,
+      workspaceMutationId,
       workspaceRoot,
     ],
   );
