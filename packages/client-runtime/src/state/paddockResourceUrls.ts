@@ -18,6 +18,7 @@ import {
   agentFolderPath,
   agentSandboxPath,
 } from "../agentFiles.ts";
+import { chatAttachmentKind } from "../chatAttachmentKind.ts";
 import { paddockSessionIdOf } from "../paddockChildThreadRef.ts";
 import { paddockAttachmentMessageId } from "../paddockTimeline.ts";
 import { type PaddockSandboxActivity, sandboxWakeFailureText } from "./paddockSandbox.ts";
@@ -254,7 +255,7 @@ function specFile({ ref, mimeType }: ByteSpec): PaddockResourceFile {
 }
 
 const isKeptImage = (spec: ByteSpec) =>
-  spec.ref.kind === "attachment" && specFile(spec).mimeType.startsWith("image/");
+  spec.ref.kind === "attachment" && chatAttachmentKind(specFile(spec).mimeType) === "image";
 
 const SIGNED_URL_HOLDS_NOTHING = () => {};
 

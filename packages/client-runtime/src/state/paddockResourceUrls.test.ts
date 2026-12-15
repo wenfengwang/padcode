@@ -408,6 +408,22 @@ describe("view", () => {
     for (const unmount of unmounts) unmount();
   });
 
+  it("keeps only the images the timeline shows as images, not an SVG it shows as a file", async () => {
+    const { registry, resources } = setup();
+    const svg = {
+      ...image,
+      attachmentId: "itm-9-0",
+      fileName: "chart.svg",
+      mimeType: "image/svg+xml",
+    };
+    const atom = resources.view(agentId, svg);
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    expect(h.kept.size).toBe(0);
+    expect(h.written).toEqual([{ name: "chart.svg", mimeType: "image/svg+xml", bytes: [1, 2, 3] }]);
+    unmount();
+  });
+
   it("keeps an image attachment by its type when its name has no image extension", async () => {
     const { registry, resources } = setup();
     const atom = resources.view(agentId, { ...image, fileName: "shot", mimeType: "image/png" });
