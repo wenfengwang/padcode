@@ -338,21 +338,20 @@ export function createAgentWorkspaceCommands(options: {
   };
 }
 
-/** The agent a new thread from a link or without a workspace goes to: the last active one, else the only one. */
-export function lastActiveAgent<Id extends string>(
-  threads: ReadonlyArray<{ readonly environmentId: Id; readonly updatedAt: string }>,
-  agents: ReadonlyArray<Id>,
-): Id | null {
-  let latest: { readonly environmentId: Id; readonly updatedAt: string } | undefined;
-  for (const thread of threads) {
-    if (!agents.includes(thread.environmentId)) continue;
-    if (latest === undefined || thread.updatedAt > latest.updatedAt) latest = thread;
+/** The agent a new thread goes to unless the user picks one: on screen, else last used by the user, else the only one. */
+export function resolveDraftAgent<Id extends string>(input: {
+  readonly agents: ReadonlyArray<Id>;
+  readonly onScreen?: Id | null | undefined;
+  readonly lastUsed?: Id | null | undefined;
+}): Id | null {
+  for (const candidate of [input.onScreen, input.lastUsed]) {
+    if (candidate != null && input.agents.includes(candidate)) return candidate;
   }
-  return latest?.environmentId ?? (agents.length === 1 ? agents[0]! : null);
+  return input.agents.length === 1 ? input.agents[0]! : null;
 }
 
 /** The agent's own workspace project, where a thread without a workspace starts. */
-export function agentDefaultProject<
+export function agentScratchProject<
   P extends { readonly environmentId: string; readonly workspaceRoot: string },
 >(projects: ReadonlyArray<P>, environmentId: string): P | null {
   return (

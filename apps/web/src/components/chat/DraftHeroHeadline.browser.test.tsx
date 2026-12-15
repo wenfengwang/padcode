@@ -87,3 +87,38 @@ it("the new-thread workspace picker follows the manual sidebar order", async () 
     ]);
   });
 });
+
+it("starts a draft in a folder over in the agent's own workspace without a workspace", async () => {
+  using _paddock = installPaddockApp(
+    [
+      {
+        ...paddockAgent("agt_alpha", "alpha"),
+        metadata: { name: "alpha", projects: JSON.stringify(["/home/user/workspace/app"]) },
+      },
+    ],
+    [],
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const draftId = DraftId.make("draft-without-workspace");
+  const store = useComposerDraftStore.getState();
+  store.setProjectDraftThreadId(
+    scopeProjectRef(EnvironmentId.make("agt_alpha"), ProjectId.make("/home/user/workspace/app")),
+    draftId,
+  );
+  store.setPrompt(draftId, "Keep this draft");
+  using _draft = { [Symbol.dispose]: () => store.clearDraftThread(draftId) };
+
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false, locale: false });
+  const startWithout = page.getByRole("button", { name: "or start without a workspace" });
+  await expect.element(startWithout).toBeVisible();
+  await userEvent.click(startWithout);
+  await expect
+    .poll(() => useComposerDraftStore.getState().getDraftSession(draftId)?.projectId)
+    .toBe("/home/user/workspace");
+  await expect.element(startWithout).not.toBeInTheDocument();
+});
