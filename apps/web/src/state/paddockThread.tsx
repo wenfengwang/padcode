@@ -70,6 +70,7 @@ export interface PaddockThread {
   readonly shell: EnvironmentThreadShell;
   readonly tokenUsage: OrchestrationV2ProviderTurnTokenUsage | null;
   readonly connection: Connection;
+  readonly reconnect: () => void;
   readonly live: LiveFacts | null;
   readonly canStop: boolean;
   readonly backgroundTasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
@@ -239,6 +240,7 @@ function PaddockThreadGate({
             live?.facts.context ?? null,
           ),
           connection,
+          reconnect,
           live: live?.facts ?? null,
           canStop,
           backgroundTasks: paddockPendingBackgroundTasks(tasks),
@@ -311,6 +313,7 @@ function PaddockChildThreadGate({
           shell: presentThreadShell(environmentId, paddockChildThreadShell(session, thread, m)),
           tokenUsage: null,
           connection,
+          reconnect,
           live: live?.facts ?? null,
           canStop,
           backgroundTasks: paddockPendingBackgroundTasks(tasks, child.threadId),

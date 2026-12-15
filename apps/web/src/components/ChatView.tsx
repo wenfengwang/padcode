@@ -1,4 +1,5 @@
 import { m } from "../i18n/messages";
+import { paddockConnectionBanner } from "@t3tools/client-runtime/paddock-connection-banner";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
@@ -406,6 +407,7 @@ import { branchMismatchBannerItem, extensionStatusBannerItem } from "./chat/Thre
 import { ThreadNow, ThreadSyncStatus } from "./chat/ThreadNow";
 import { threadRuntimeIsActive, type ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { useDelayedStatus } from "../hooks/useDelayedStatus";
+import { useNavigatorOnline } from "../hooks/useNavigatorOnline";
 import { useTimelineFollow } from "./chat/useTimelineFollow";
 import {
   type EnvironmentUnavailableState,
@@ -1305,6 +1307,11 @@ export default function ChatView(props: ChatViewProps) {
   const forkSupported = useAgentCapability(environmentId, "fork");
   const activeConnectionEnvironment = activeAgentThread ? null : activeEnvironment;
   const activeEnvironmentUnavailable = paddockThread?.connection === "error";
+  const online = useNavigatorOnline();
+  const paddockBanner = paddockConnectionBanner({
+    connection: paddockThread?.connection ?? null,
+    online,
+  });
   const activeEnvironmentUnavailableLabel = activeConnectionEnvironment?.label ?? null;
   const activeEnvironmentUnavailableState = (() => {
     if (
@@ -1437,6 +1444,14 @@ export default function ChatView(props: ChatViewProps) {
       })
     : EMPTY_AUTO_UPDATE_ENVIRONMENTS;
   const systemComposerBannerItems = useSystemComposerBanners({
+    paddockConnection:
+      paddockThread === null || paddockBanner === null
+        ? null
+        : {
+            banner: paddockBanner,
+            label: activeEnvironment?.label ?? environmentId,
+            reconnect: paddockThread.reconnect,
+          },
     activeEnvironment: activeConnectionEnvironment,
     activeEnvironmentUnavailable,
     activeEnvironmentUnavailableState,
@@ -3161,7 +3176,7 @@ export default function ChatView(props: ChatViewProps) {
     workLocallyResendReady,
   ]);
 
-  const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
+  const shownThreadSyncPhase = paddockBanner === null ? delayedThreadSyncPhase : null;
   const hasThreadNow = attentionNow !== null || workNow !== null || goalNow !== null;
   const queuedRunCount = (paddockTimeline?.queue.length ?? 0) + followUpQueue.messages.length;
   // The queue control is mounted for every server thread but joins the footer only while it shows

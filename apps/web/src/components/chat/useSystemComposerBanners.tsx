@@ -4,6 +4,7 @@ import { m } from "~/i18n/messages";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { type EnvironmentId } from "@t3tools/contracts";
 import { type EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
+import type { PaddockConnectionBanner } from "@t3tools/client-runtime/paddock-connection-banner";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -43,7 +44,14 @@ export type EnvironmentUnavailableState = {
   readonly connection: EnvironmentConnectionPresentation;
 };
 
+export interface PaddockConnectionBannerState {
+  readonly banner: PaddockConnectionBanner;
+  readonly label: string;
+  readonly reconnect: () => void;
+}
+
 interface SystemComposerBannersInput {
+  readonly paddockConnection: PaddockConnectionBannerState | null;
   readonly activeEnvironment: EnvironmentPresentation | null;
   readonly activeEnvironmentUnavailable: boolean;
   readonly activeEnvironmentUnavailableState: EnvironmentUnavailableState | null;
@@ -60,6 +68,7 @@ interface SystemComposerBannersInput {
  */
 export function useSystemComposerBanners(input: SystemComposerBannersInput) {
   const {
+    paddockConnection,
     activeEnvironment,
     activeEnvironmentUnavailable,
     activeEnvironmentUnavailableState,
@@ -87,6 +96,10 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
   // the same environment.
   const reconnectWarningGraceElapsed = useEnvironmentStateHeldFor(
     activeReconnectingEnvironmentId,
+    ENVIRONMENT_RECONNECT_WARNING_GRACE_MS,
+  );
+  const paddockReconnectGraceElapsed = useEnvironmentStateHeldFor(
+    paddockConnection?.banner === "reconnecting" ? activeThreadEnvironmentId : null,
     ENVIRONMENT_RECONNECT_WARNING_GRACE_MS,
   );
   const handleReconnectActiveEnvironment = async (environmentId: EnvironmentId) => {
@@ -232,6 +245,29 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
             ) : null}
             {disconnectAction}
           </>
+        ),
+      });
+    }
+    if (
+      paddockConnection !== null &&
+      (paddockConnection.banner !== "reconnecting" || paddockReconnectGraceElapsed)
+    ) {
+      const { banner, label, reconnect } = paddockConnection;
+      items.push({
+        id: `paddock-connection:${activeThreadEnvironmentId ?? ""}`,
+        variant: banner === "sync-failed" ? "error" : "warning",
+        group: "environment",
+        icon: <WifiOffIcon />,
+        title:
+          banner === "disconnected"
+            ? gt`${{ environment: label }} is offline`
+            : banner === "reconnecting"
+              ? gt`${{ environment: label }} is reconnecting`
+              : gt`Could not sync messages`,
+        actions: (
+          <Button size="xs" variant="ghost" onClick={reconnect}>
+            {banner === "reconnecting" ? gt`Retry now` : gt`Reconnect`}
+          </Button>
         ),
       });
     }

@@ -647,6 +647,10 @@
       "types": "./src/paddockProjects.ts",
       "default": "./src/paddockProjects.ts"
     },
+    "./paddock-connection-banner": {
+      "types": "./src/paddockConnectionBanner.ts",
+      "default": "./src/paddockConnectionBanner.ts"
+    },
     "./paddock-sessions": {
       "types": "./src/paddockSessions.ts",
       "default": "./src/paddockSessions.ts"
