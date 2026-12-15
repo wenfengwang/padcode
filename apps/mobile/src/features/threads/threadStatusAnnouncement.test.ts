@@ -1,8 +1,14 @@
+import type { Session } from "@paddockai/client";
+import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
+import {
+  presentThreadShell,
+  resolveThreadWorkingStartedAt,
+} from "@t3tools/client-runtime/state/models";
 import {
   nextThreadAnnouncement,
   type ThreadAnnouncementMemory,
 } from "@t3tools/client-runtime/state/thread-activity-announcement";
-import { RunId } from "@t3tools/contracts";
+import { EnvironmentId, RunId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -78,5 +84,69 @@ describe("nextThreadActivitySnapshot", () => {
       null,
       "Done",
     ]);
+  });
+});
+
+describe("an agent thread's announcements", () => {
+  const turn = (state: string, endedAt: string | null, reason: string | null = null) =>
+    ({
+      id: "trn_1",
+      state,
+      reason,
+      startedAt: { occurredAt: "2026-12-15T10:01:00.000Z", recordedAt: null },
+      endedAt: endedAt === null ? null : { occurredAt: endedAt, recordedAt: null },
+    }) as NonNullable<Session["summary"]["lastTurn"]>;
+  const session = (summary: Partial<Session["summary"]>) =>
+    ({
+      id: "ses_1",
+      agentId: "agt_1",
+      harness: "claude-code",
+      cwd: null,
+      metadata: {},
+      config: { model: null, effort: null, permissionMode: null },
+      createdAt: "2026-12-15T10:00:00.000Z",
+      deleted: false,
+      summary: {
+        running: false,
+        lastTurn: null,
+        queued: 0,
+        pendingQuestions: [],
+        background: { threads: [], tasks: [] },
+        lastActivityAt: "2026-12-15T10:00:00.000Z",
+        ...summary,
+      },
+    }) as unknown as Session;
+  // What the thread screen passes for the open thread: its listed shell's work and latest run.
+  const frameOf = (summary: Partial<Session["summary"]>): ThreadActivityInput => {
+    const shell = presentThreadShell(
+      EnvironmentId.make("agt_1"),
+      paddockThreadShell(session(summary)),
+    );
+    return {
+      approvalRequestId: null,
+      userInputRequestId: null,
+      shellRequestId: shell.source.pendingRuntimeRequest?.id ?? null,
+      shellPendingUserInput: shell.hasPendingUserInput === true,
+      working: resolveThreadWorkingStartedAt({ runtime: shell.runtime }) !== null,
+      run: shell.latestRun,
+    };
+  };
+
+  it("says Done or Failed when the session's turn ends", () => {
+    const running = frameOf({ running: true, lastTurn: turn("running", null) });
+    expect(
+      announcements([
+        frameOf({}),
+        running,
+        frameOf({ lastTurn: turn("completed", "2026-12-15T10:02:00.000Z") }),
+      ]),
+    ).toEqual([null, "Working", "Done"]);
+    expect(
+      announcements([
+        frameOf({}),
+        running,
+        frameOf({ lastTurn: turn("failed", "2026-12-15T10:02:00.000Z", "harness_failed") }),
+      ]),
+    ).toEqual([null, "Working", "Failed"]);
   });
 });
