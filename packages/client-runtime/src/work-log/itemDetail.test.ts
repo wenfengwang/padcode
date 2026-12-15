@@ -13,6 +13,7 @@ import {
   threadReadTarget,
   toolArgumentLanguage,
   toolCallLines,
+  turnItemHasDetail,
   turnItemOutputImages,
   turnItemOutputText,
 } from "./itemDetail.ts";
@@ -137,6 +138,15 @@ it("uses a thread read's saved link and keeps unfinished calls in their requeste
       source,
     ),
   ).toEqual({ ref: { threadId, environmentId: remote }, title: "Saved title" });
+});
+
+it("opens a tool call without arguments that returned text or an image", () => {
+  expect(turnItemHasDetail(toolItem(undefined))).toBe(false);
+  expect(turnItemHasDetail(toolItem([{ type: "text", text: "  " }]))).toBe(false);
+  expect(turnItemHasDetail(toolItem([{ type: "text", text: "Saved" }]))).toBe(true);
+  expect(
+    turnItemHasDetail(toolItem([{ type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" }])),
+  ).toBe(true);
 });
 
 describe("tool image output parsing", () => {

@@ -5837,7 +5837,6 @@
   "79b4b9784e2e167c": "Kunde inte kopiera länken till urklipp.",
   "dc1ba7aedde3017d": ["Mall för ", ["name"]],
   "122d06b433fc7581": "Filen kunde inte läsas in. Den kan ha flyttats eller tagits bort.",
-  "d3a1b1f242b3cb78": ["Filen hittades inte på ", ["machine"], " i ", ["path"], "."],
   "fbeef3b406bf39c9": "Media är inte tillgängligt",
   "e466d85b01957916": "Det gick inte att öppna i webbläsaren",
   "c00775d498d71156": "Förhandsvisningsåtkomst är inte tillgänglig för den här klienten.",
@@ -8991,7 +8990,6 @@
   "99a118d99dd0626c": "Rita på bilden",
   "2b36dc7c5be8ad4e": "Nästa media",
   "49e543f73bb88d18": "Återanslut till den här miljön och öppna mediet igen.",
-  "d6b607cda6d4b09c": "Miljön returnerade en ogiltig media-URL.",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -10446,8 +10444,6 @@
   "8c71758430c45dfe": "Minska urklippets innehåll eller spara ett mindre utdrag som en fil.",
   "61f63d3502263578": ["Kunde inte ta med ", ["name"], " i det här meddelandet"],
   "57a1ed5a183f619f": [["reason"], " Ta bort etiketten eller bifoga filen igen."],
-  "32d97c0c50a5adc2": "Miljön den kom från är inte ansluten.",
-  "5e5f67876cc65fd5": "Miljön den kom från kan inte nås just nu.",
   "d74c7426ed29a425": "Den ursprungliga bilagan är inte längre tillgänglig.",
   "da42facd035a4101": "Det gick inte att ladda ned den från källan.",
   "0eb20c05c6f7254f": "Gränsen för bilagor har nåtts.",
@@ -11668,6 +11664,7 @@
   "1049e069e412a33c": "Kunde inte nå T3 Connect.",
   "78a3e2dfa09aa9e0": "Det här mediet är inte tillgängligt. Försök öppna förhandsvisningen igen.",
   "8d312dd412580772": "Återanslut till den här miljön och försök igen.",
+  "d6b607cda6d4b09c": "Miljön returnerade en ogiltig media-URL.",
   "8a46b319e4725444": "Det går inte att kopiera bilder. Använd en säker webbläsaranslutning eller spara bilden.",
   "312240945c4480cd": "Kunde inte öppna mediemenyn",
   "e3c66e03f487e479": "Kopiera URL",

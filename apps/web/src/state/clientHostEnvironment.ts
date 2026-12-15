@@ -1,9 +1,6 @@
 import type { ConnectionTarget } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
 import { isLoopbackHostname } from "../lib/loopbackHostname";
-import { environmentPresentations } from "./presentation";
-import { hostEnvironmentIdAtom } from "./primaryEnvironment";
 
 export function isClientHostEnvironment(
   environmentId: EnvironmentId,
@@ -20,15 +17,3 @@ export function isClientHostEnvironment(
     return false;
   }
 }
-
-export const clientHostEnvironmentAtom = Atom.family((environmentId: EnvironmentId | null) =>
-  Atom.make((get) => {
-    if (environmentId === null) return false;
-    return isClientHostEnvironment(
-      environmentId,
-      get(hostEnvironmentIdAtom),
-      get(environmentPresentations.presentationAtom(environmentId))?.entry.target ?? null,
-      window.desktopBridge !== undefined,
-    );
-  }),
-);

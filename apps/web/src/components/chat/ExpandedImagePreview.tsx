@@ -2,21 +2,11 @@ import type { SnapShotSource } from "@t3tools/contracts";
 
 import type { ComposerFileAttachment } from "../../composerDraftStore";
 import { type ChatFileAttachment, type ChatImageAttachment, isVideoAttachment } from "../../types";
-import type {
-  AssetCreateUrlResult,
-  AssetResource,
-  EnvironmentId,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { videoMimeType } from "@t3tools/shared/video";
 import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
-import { resolveMediaSource } from "@t3tools/client-runtime/media-source";
-import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
-import {
-  squashAtomCommandFailure,
-  type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
+import { type MediaSourceResource, resolveMediaSource } from "@t3tools/client-runtime/media-source";
 import { resolveExternalWebLinkHost } from "./externalLinkContextMenu";
 import type { MediaActionSource } from "../media/MediaActions";
 import { resolveProtocolRelativeMediaUrl } from "../media/mediaContent";
@@ -50,12 +40,8 @@ export async function resolveMarkdownMediaPreview(input: {
   resolvedFilePath?: string | undefined;
   cwd?: string | undefined;
   threadRef?: ScopedThreadRef | undefined;
-  httpBaseUrl?: string | undefined;
   onOpenFile?: ((relativePath: string) => void) | undefined;
-  createAssetUrl: (input: {
-    environmentId: EnvironmentId;
-    input: { resource: AssetResource };
-  }) => Promise<AtomCommandResult<AssetCreateUrlResult, unknown>>;
+  readUrl: (environmentId: EnvironmentId, resource: MediaSourceResource) => Promise<string>;
 }): Promise<ExpandedImagePreview | null> {
   const media = resolveMediaSource(input.source, {
     threadId: input.threadRef?.threadId,
@@ -66,25 +52,19 @@ export async function resolveMarkdownMediaPreview(input: {
   const { kind, name, reference } = media;
   const relativePath = reference?.kind === "file" ? reference.relativePath : undefined;
 
-  let src: string;
+  let src: string | null;
   let asset: MediaActionSource["asset"];
   if (media.access === "direct") {
     src = resolveProtocolRelativeMediaUrl(media.uri);
   } else {
-    if (media.access === "unavailable" || !input.threadRef || !input.httpBaseUrl) {
+    if (media.access === "unavailable" || !input.threadRef) {
       throw new Error(m(msg("Reconnect to this environment and open the media again.")));
     }
     asset = { environmentId: input.threadRef.environmentId, resource: media.resource };
-    const result = await input.createAssetUrl({
-      environmentId: asset.environmentId,
-      input: { resource: asset.resource },
-    });
-    if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-    const assetUrl = resolveAssetUrl(input.httpBaseUrl, result.value.relativeUrl);
-    if (assetUrl === null) {
-      throw new Error(m(msg("The environment returned an invalid media URL.")));
-    }
-    src = assetUrl + media.srcFragment;
+    src =
+      kind === "video"
+        ? null
+        : (await input.readUrl(asset.environmentId, media.resource)) + media.srcFragment;
   }
   return {
     images: [
@@ -115,12 +95,14 @@ export async function resolveMarkdownMediaPreview(input: {
 export function buildAttachmentVideoAsset(
   environmentId: EnvironmentId,
   attachment: Pick<ChatFileAttachment, "id" | "name" | "mimeType">,
+  threadId: ThreadId | null,
 ): NonNullable<MediaActionSource["asset"]> {
   return {
     environmentId,
     resource: {
       _tag: "attachment" as const,
       attachmentId: attachment.id,
+      ...(threadId === null ? {} : { threadId }),
       fileName: attachment.name,
       mimeType: videoMimeType(attachment) ?? attachment.mimeType,
     },
@@ -130,13 +112,14 @@ export function buildAttachmentVideoAsset(
 export function buildAttachmentVideoPreview(
   environmentId: EnvironmentId,
   attachment: ChatFileAttachment,
+  threadId: ThreadId | null,
 ): ExpandedImagePreview | null {
   if (!isVideoAttachment(attachment)) return null;
   const src = attachment.previewUrl ?? null;
   const asset =
     attachment.downloadable === false
       ? undefined
-      : buildAttachmentVideoAsset(environmentId, attachment);
+      : buildAttachmentVideoAsset(environmentId, attachment, threadId);
   if (src === null && asset === undefined) return null;
   return {
     images: [

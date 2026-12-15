@@ -5936,13 +5936,6 @@
   "79b4b9784e2e167c": "Der Link konnte nicht in die Zwischenablage kopiert werden.",
   "dc1ba7aedde3017d": ["Vorlage ", ["name"]],
   "122d06b433fc7581": "Die Datei konnte nicht geladen werden. Sie wurde möglicherweise verschoben oder gelöscht.",
-  "d3a1b1f242b3cb78": [
-    "Die Datei wurde auf ",
-    ["machine"],
-    " unter ",
-    ["path"],
-    " nicht gefunden."
-  ],
   "fbeef3b406bf39c9": "Medien nicht verfügbar",
   "e466d85b01957916": "Kann nicht im Browser geöffnet werden",
   "c00775d498d71156": "Vorschauzugriff ist für diesen Client nicht verfügbar.",
@@ -9108,7 +9101,6 @@
   "99a118d99dd0626c": "Auf Bild zeichnen",
   "2b36dc7c5be8ad4e": "Nächstes Medium",
   "49e543f73bb88d18": "Verbinde dich erneut mit dieser Umgebung und öffne das Medium noch einmal.",
-  "d6b607cda6d4b09c": "Die Umgebung hat eine ungültige Medien-URL zurückgegeben.",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -10596,8 +10588,6 @@
   "8c71758430c45dfe": "Verkleinere den Inhalt der Zwischenablage oder speichere einen kleineren Auszug als Datei.",
   "61f63d3502263578": [["name"], " konnte nicht in diese Nachricht übernommen werden"],
   "57a1ed5a183f619f": [["reason"], " Entferne den Chip oder hänge die Datei erneut an."],
-  "32d97c0c50a5adc2": "Die Umgebung, aus der es stammt, ist nicht verbunden.",
-  "5e5f67876cc65fd5": "Die Umgebung, aus der es stammt, ist gerade nicht erreichbar.",
   "d74c7426ed29a425": "Der ursprüngliche Anhang ist nicht mehr verfügbar.",
   "da42facd035a4101": "Der Download aus der Quelle ist fehlgeschlagen.",
   "0eb20c05c6f7254f": "Das Limit für Anhänge ist erreicht.",
@@ -11832,6 +11822,7 @@
   "1049e069e412a33c": "T3 Connect ist nicht erreichbar.",
   "78a3e2dfa09aa9e0": "Dieses Medium ist nicht verfügbar. Öffne die Vorschau erneut.",
   "8d312dd412580772": "Verbinde dich erneut mit dieser Umgebung und versuche es noch einmal.",
+  "d6b607cda6d4b09c": "Die Umgebung hat eine ungültige Medien-URL zurückgegeben.",
   "8a46b319e4725444": "Bilder können nicht kopiert werden. Verwende eine sichere Browserverbindung oder speichere das Bild.",
   "312240945c4480cd": "Medienmenü konnte nicht geöffnet werden",
   "e3c66e03f487e479": "URL kopieren",

@@ -210,7 +210,11 @@ function UserVideoAttachment({
   const asset =
     downloadable === false
       ? null
-      : buildAttachmentVideoAsset(environmentId, { id, mimeType, name });
+      : buildAttachmentVideoAsset(
+          environmentId,
+          { id, mimeType, name },
+          ctx.threadRef?.threadId ?? null,
+        );
   const resource = asset?.resource ?? null;
   const assetUrl = useAssetUrlState(ctx.activeThreadEnvironmentId, resource);
   const refreshAssetUrl = useAssetUrlRefresh(ctx.activeThreadEnvironmentId, resource);
@@ -240,7 +244,11 @@ function UserVideoAttachment({
       label={file.name}
       preload="visible"
       onOpen={() => {
-        const preview = buildAttachmentVideoPreview(ctx.activeThreadEnvironmentId, file);
+        const preview = buildAttachmentVideoPreview(
+          ctx.activeThreadEnvironmentId,
+          file,
+          ctx.threadRef?.threadId ?? null,
+        );
         if (preview) ctx.onImageExpand(preview);
       }}
       className="block aspect-[4/3] w-full"
@@ -774,7 +782,11 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           }}
           onOpenFile={onFileOpen}
           onExpandVideo={(file) => {
-            const preview = buildAttachmentVideoPreview(ctx.activeThreadEnvironmentId, file);
+            const preview = buildAttachmentVideoPreview(
+              ctx.activeThreadEnvironmentId,
+              file,
+              ctx.threadRef?.threadId ?? null,
+            );
             if (preview) onImageExpand(preview);
           }}
         />
@@ -1051,6 +1063,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                     resource={{
                       _tag: "attachment",
                       attachmentId: file.id,
+                      ...(ctx.threadRef ? { threadId: ctx.threadRef.threadId } : {}),
                       fileName: file.name,
                       mimeType: file.mimeType,
                       disposition: "inline",

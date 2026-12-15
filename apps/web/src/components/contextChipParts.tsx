@@ -1,4 +1,4 @@
-import type { EnvironmentId, PullRequestContextMetadata } from "@t3tools/contracts";
+import type { EnvironmentId, PullRequestContextMetadata, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { CircleDashedIcon, FilmIcon, ImageIcon } from "lucide-react";
 import {
@@ -207,6 +207,7 @@ export function FileChip(props: {
     | {
         file?: Blob | null | undefined;
         environmentId?: EnvironmentId | undefined;
+        threadId?: ThreadId | null | undefined;
         attachmentId?: string | undefined;
       }
     | undefined;
@@ -258,6 +259,7 @@ function SvgFileChip(props: ComponentProps<typeof FileChip>) {
       ? {
           _tag: "attachment",
           attachmentId: preview.attachmentId,
+          ...(preview.threadId ? { threadId: preview.threadId } : {}),
           fileName: props.name,
           mimeType: "image/svg+xml",
           disposition: "inline",

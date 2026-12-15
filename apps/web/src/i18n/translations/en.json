@@ -5771,7 +5771,6 @@
   "79b4b9784e2e167c": "Failed to copy link to the clipboard.",
   "dc1ba7aedde3017d": [["name"], " template"],
   "122d06b433fc7581": "The file could not be loaded. It may have been moved or deleted.",
-  "d3a1b1f242b3cb78": ["The file was not found on ", ["machine"], " at ", ["path"], "."],
   "fbeef3b406bf39c9": "Media unavailable",
   "e466d85b01957916": "Unable to open in browser",
   "c00775d498d71156": "Preview access is unavailable for this client.",
@@ -8890,7 +8889,6 @@
   "99a118d99dd0626c": "Draw on image",
   "2b36dc7c5be8ad4e": "Next media",
   "49e543f73bb88d18": "Reconnect to this environment and open the media again.",
-  "d6b607cda6d4b09c": "The environment returned an invalid media URL.",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -10333,8 +10331,6 @@
   "8c71758430c45dfe": "Reduce the clipboard contents or save a smaller excerpt as a file.",
   "61f63d3502263578": ["Couldn't bring ", ["name"], " into this message"],
   "57a1ed5a183f619f": [["reason"], " Remove the chip or attach the file again."],
-  "32d97c0c50a5adc2": "The environment it came from is not connected.",
-  "5e5f67876cc65fd5": "The environment it came from is not reachable right now.",
   "d74c7426ed29a425": "The original attachment is no longer available.",
   "da42facd035a4101": "Downloading it from the source failed.",
   "0eb20c05c6f7254f": "The attachment limit has been reached.",
@@ -11536,6 +11532,7 @@
   "1049e069e412a33c": "Could not reach T3 Connect.",
   "78a3e2dfa09aa9e0": "This media is unavailable. Try reopening the preview.",
   "8d312dd412580772": "Reconnect to this environment and try again.",
+  "d6b607cda6d4b09c": "The environment returned an invalid media URL.",
   "8a46b319e4725444": "Image copying is unavailable. Use a secure browser connection or save the image.",
   "312240945c4480cd": "Could not open media menu",
   "e3c66e03f487e479": "Copy URL",

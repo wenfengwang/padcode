@@ -5881,13 +5881,6 @@
   "79b4b9784e2e167c": "Falha ao copiar o link para a área de transferência.",
   "dc1ba7aedde3017d": ["Modelo ", ["name"]],
   "122d06b433fc7581": "Não foi possível carregar o arquivo. Ele pode ter sido movido ou excluído.",
-  "d3a1b1f242b3cb78": [
-    "O arquivo não foi encontrado em ",
-    ["machine"],
-    " no caminho ",
-    ["path"],
-    "."
-  ],
   "fbeef3b406bf39c9": "Mídia indisponível",
   "e466d85b01957916": "Não foi possível abrir no navegador",
   "c00775d498d71156": "O acesso à pré-visualização não está disponível para este cliente.",
@@ -9069,7 +9062,6 @@
   "99a118d99dd0626c": "Desenhar na imagem",
   "2b36dc7c5be8ad4e": "Próxima mídia",
   "49e543f73bb88d18": "Reconecte-se a este ambiente e abra a mídia novamente.",
-  "d6b607cda6d4b09c": "O ambiente retornou uma URL de mídia inválida.",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -10524,8 +10516,6 @@
   "8c71758430c45dfe": "Reduza o conteúdo da área de transferência ou salve um trecho menor como arquivo.",
   "61f63d3502263578": ["Não foi possível trazer ", ["name"], " para esta mensagem"],
   "57a1ed5a183f619f": [["reason"], " Remova o chip ou anexe o arquivo novamente."],
-  "32d97c0c50a5adc2": "O ambiente de origem não está conectado.",
-  "5e5f67876cc65fd5": "O ambiente de origem não está acessível no momento.",
   "d74c7426ed29a425": "O anexo original não está mais disponível.",
   "da42facd035a4101": "Falha ao baixá-lo da origem.",
   "0eb20c05c6f7254f": "O limite de anexos foi atingido.",
@@ -11762,6 +11752,7 @@
   "1049e069e412a33c": "Não foi possível acessar o T3 Connect.",
   "78a3e2dfa09aa9e0": "Esta mídia não está disponível. Tente reabrir a pré-visualização.",
   "8d312dd412580772": "Reconecte-se a este ambiente e tente novamente.",
+  "d6b607cda6d4b09c": "O ambiente retornou uma URL de mídia inválida.",
   "8a46b319e4725444": "Não é possível copiar a imagem. Use uma conexão segura no navegador ou salve a imagem.",
   "312240945c4480cd": "Não foi possível abrir o menu de mídia",
   "e3c66e03f487e479": "Copiar URL",

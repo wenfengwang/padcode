@@ -101,3 +101,73 @@ test("previews and saves a sent attachment, and shows an agent's image file", as
     headers: authorization,
   });
 });
+
+function silentWav(samples: number): Buffer {
+  const wav = Buffer.alloc(44 + samples, 128);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + samples, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(8000, 28);
+  wav.writeUInt16LE(1, 32);
+  wav.writeUInt16LE(8, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(samples, 40);
+  return wav;
+}
+
+test("plays the video and audio a user sent", async ({ page }) => {
+  test.setTimeout(300_000);
+  await signIn(page);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/draft\//, { timeout: 60_000 });
+  const clip = Buffer.from(
+    await page.evaluate(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 16;
+      canvas.height = 16;
+      const context = canvas.getContext("2d")!;
+      const recorder = new MediaRecorder(canvas.captureStream(10), { mimeType: "video/webm" });
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => chunks.push(event.data);
+      const stopped = new Promise((resolve) => (recorder.onstop = resolve));
+      recorder.start();
+      for (let frame = 0; frame < 10; frame += 1) {
+        context.fillStyle = frame % 2 === 0 ? "red" : "blue";
+        context.fillRect(0, 0, 16, 16);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      recorder.stop();
+      await stopped;
+      return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()));
+    }),
+  );
+  await page
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles([
+      { name: "clip.webm", mimeType: "video/webm", buffer: clip },
+      { name: "note.wav", mimeType: "audio/wav", buffer: silentWav(8000) },
+    ]);
+  await expect(page.getByRole("button", { name: /note\.wav/ }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  const editor = page.locator('[contenteditable="true"]').first();
+  await editor.click();
+  await editor.press("End");
+  await editor.pressSequentially(" Reply with exactly the word MEDIA-OK and nothing else.");
+  await editor.press("Enter");
+  await expect(page).toHaveURL(/\/agt_[^/]+\/ses_/, { timeout: 60_000 });
+  await page.reload();
+
+  const conversation = page.getByRole("region", { name: "Conversation" });
+  const video = conversation.locator('video[src^="blob:"]').first();
+  await expect(video).toBeAttached({ timeout: 60_000 });
+  await expect.poll(() => video.evaluate((node: HTMLVideoElement) => node.videoWidth)).toBe(16);
+  const audio = conversation.locator('audio[src^="blob:"]').first();
+  await expect(audio).toBeAttached({ timeout: 60_000 });
+  await expect.poll(() => audio.evaluate((node: HTMLAudioElement) => node.duration)).toBe(1);
+});

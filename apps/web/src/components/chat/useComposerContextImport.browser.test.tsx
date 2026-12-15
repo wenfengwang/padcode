@@ -29,6 +29,7 @@ import {
   useQuestionAttachmentPreparation,
 } from "../../questionAttachments";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { paddockResourceUrls } from "../../state/paddockResourceUrls";
 import { environmentThreadDetails } from "../../state/threads";
 import { toastManager } from "../ui/toast";
 import { pendingDraftWork } from "./pendingDraftWork";
@@ -39,18 +40,16 @@ import {
 } from "./preparingComposerImages";
 import { useComposerContextImport } from "./useComposerContextImport";
 
-vi.mock("~/state/use-atom-query-runner", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("~/state/use-atom-query-runner")>()),
-  useAtomQueryRunner: () => async () => ({ _tag: "Success", value: { relativeUrl: "/file" } }),
-}));
 vi.mock("../../state/use-atom-command", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../state/use-atom-command")>()),
   useAtomCommand: () => () => {},
 }));
-vi.mock("~/state/session", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("~/state/session")>()),
-  readPreparedConnection: () => ({ httpBaseUrl: "http://localhost" }),
-}));
+
+// The source thread's attachment is read from Paddock into a Blob URL, which the import fetches.
+const savedResources = vi
+  .spyOn(paddockResourceUrls, "saveResource")
+  .mockResolvedValue("blob:source-attachment");
+const sourceThreadId = ThreadId.make("clipboard-source-thread");
 
 type ImportInput = Parameters<typeof useComposerContextImport>[0];
 type Importer = ReturnType<typeof useComposerContextImport>;
@@ -248,9 +247,10 @@ it.each([
   let pastedPrompt = "";
   let pastedContextId: string | undefined;
   await act(async () => {
+    savedResources.mockClear();
     const remapped = importer.importContextRecords(
       annotated ? [attachment, annotation] : [attachment],
-      sourceEnvironmentId,
+      { environmentId: sourceEnvironmentId, threadId: sourceThreadId },
     );
     pastedContextId = remapped.get(contextId);
     pastedPrompt = formatInlineContextReference({
@@ -294,6 +294,22 @@ it.each([
   });
   expect(pendingDraftWork.has(target)).toBe(false);
   expect(toast).not.toHaveBeenCalled();
+  expect(savedResources.mock.calls).toEqual(
+    edit === "cached"
+      ? []
+      : [
+          [
+            sourceEnvironmentId,
+            {
+              _tag: "attachment",
+              attachmentId: "source-attachment",
+              threadId: sourceThreadId,
+              fileName: "notes.txt",
+              mimeType: attachment.mimeType,
+            },
+          ],
+        ],
+  );
   if (
     kind === "image" &&
     (edit === "delete" || edit === "delete-annotation" || edit === "question-close")
@@ -375,7 +391,7 @@ it("preserves thread identity across repeated pastes", async () => {
   let importedId: string | undefined;
   await act(() => {
     importedId = importer
-      .importContextRecords([first], first.environmentId, target)
+      .importContextRecords([first], { environmentId: first.environmentId }, target)
       .get(first.contextId);
   });
   const records = store.getComposerDraft(target)!.threadContexts;
@@ -386,7 +402,11 @@ it("preserves thread identity across repeated pastes", async () => {
   expect(records).toHaveLength(1);
   expect(records[0]).toEqual(first);
   await act(() => {
-    const repeated = importer.importContextRecords([first], first.environmentId, target);
+    const repeated = importer.importContextRecords(
+      [first],
+      { environmentId: first.environmentId },
+      target,
+    );
     expect(repeated.get(first.contextId)).toBe(importedId);
   });
   expect(store.getComposerDraft(target)!.threadContexts).toEqual(records);
@@ -546,7 +566,7 @@ it.each([
       };
       const remapped = importer.importContextRecords(
         [kind === "file" ? { ...fields, kind } : { ...fields, kind }],
-        sourceEnvironmentId,
+        { environmentId: sourceEnvironmentId, threadId: sourceThreadId },
       );
       store.setPrompt(
         target,

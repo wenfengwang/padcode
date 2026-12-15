@@ -355,8 +355,7 @@ type ChatMarkdownAssetResource = Extract<
       | "workspace-file"
       | "draft-workspace-file"
       | "media-file"
-      | typeof SOURCE_CONTROL_MEDIA_ASSET
-      | "tool-output-image";
+      | typeof SOURCE_CONTROL_MEDIA_ASSET;
   }
 >;
 
@@ -404,6 +403,27 @@ export function assetMediaActionsSource(input: {
         }
       : {}),
   };
+}
+
+export function ChatMarkdownUrlImage(props: {
+  readonly src: string;
+  readonly alt: string;
+  readonly maxHeightRem: number;
+  readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
+}) {
+  return (
+    <ChatMarkdownImage
+      src={props.src}
+      alt={props.alt}
+      copyMarkdown={undefined}
+      standalone
+      className={CHAT_MARKDOWN_WORKSPACE_IMAGE_CLASS_NAME}
+      style={{ maxHeight: `${props.maxHeightRem}rem` }}
+      frameStyle={unsizedImageFrameStyle(props.maxHeightRem)}
+      actionsSource={{ kind: "image", name: props.alt, src: props.src }}
+      onImageExpand={props.onImageExpand}
+    />
+  );
 }
 
 export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props: {

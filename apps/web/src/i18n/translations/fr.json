@@ -5933,13 +5933,6 @@
   "79b4b9784e2e167c": "Impossible de copier le lien dans le presse-papiers.",
   "dc1ba7aedde3017d": ["Modèle ", ["name"]],
   "122d06b433fc7581": "Impossible de charger le fichier. Il a peut-être été déplacé ou supprimé.",
-  "d3a1b1f242b3cb78": [
-    "Le fichier est introuvable sur ",
-    ["machine"],
-    " à l’emplacement ",
-    ["path"],
-    "."
-  ],
   "fbeef3b406bf39c9": "Média indisponible",
   "e466d85b01957916": "Impossible d’ouvrir dans le navigateur",
   "c00775d498d71156": "L’accès à l’aperçu n’est pas disponible pour ce client.",
@@ -9103,7 +9096,6 @@
   "99a118d99dd0626c": "Dessiner sur l'image",
   "2b36dc7c5be8ad4e": "Média suivant",
   "49e543f73bb88d18": "Reconnectez-vous à cet environnement et ouvrez à nouveau le média.",
-  "d6b607cda6d4b09c": "L’environnement a renvoyé une URL de média non valide.",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -10568,8 +10560,6 @@
   "8c71758430c45dfe": "Réduisez le contenu du presse-papiers ou enregistrez un extrait plus court dans un fichier.",
   "61f63d3502263578": ["Impossible d’ajouter ", ["name"], " à ce message"],
   "57a1ed5a183f619f": [["reason"], " Retirez la puce ou joignez à nouveau le fichier."],
-  "32d97c0c50a5adc2": "L’environnement d’origine n’est pas connecté.",
-  "5e5f67876cc65fd5": "L’environnement d’origine n’est pas joignable pour le moment.",
   "d74c7426ed29a425": "La pièce jointe d’origine n’est plus disponible.",
   "da42facd035a4101": "Le téléchargement depuis la source a échoué.",
   "0eb20c05c6f7254f": "La limite de pièces jointes est atteinte.",
@@ -11797,6 +11787,7 @@
   "1049e069e412a33c": "Impossible de joindre T3 Connect.",
   "78a3e2dfa09aa9e0": "Ce média est indisponible. Essayez de rouvrir l’aperçu.",
   "8d312dd412580772": "Reconnectez-vous à cet environnement et réessayez.",
+  "d6b607cda6d4b09c": "L’environnement a renvoyé une URL de média non valide.",
   "8a46b319e4725444": "La copie d’image n’est pas disponible. Utilisez une connexion sécurisée du navigateur ou enregistrez l’image.",
   "312240945c4480cd": "Impossible d’ouvrir le menu du média",
   "e3c66e03f487e479": "Copier l’URL",
