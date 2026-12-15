@@ -8809,10 +8809,10 @@
   "c32e8b907cbdc263": "Notifications were not enabled.",
   "dfe4a75c3fdd310a": "Notifications were denied for this app. Open Settings to enable them.",
   "82d9625338708d43": "Open Settings",
-  "5489739014bd2a51": [
+  "5546b6efedae419c": [
     "Live Activity updates require ",
     ["product"],
-    " so relay can deliver updates to this device."
+    " to deliver updates to this device."
   ],
   "dfcfe85561376db5": "Some environments were updated",
   "7b645ac406ceafe3": [

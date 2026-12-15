@@ -8946,10 +8946,10 @@
   "c32e8b907cbdc263": "No se activaron las notificaciones.",
   "dfe4a75c3fdd310a": "Se denegaron las notificaciones para esta app. Abre Ajustes para activarlas.",
   "82d9625338708d43": "Abrir Ajustes",
-  "5489739014bd2a51": [
+  "5546b6efedae419c": [
     "Las actualizaciones de Actividad en directo requieren ",
     ["product"],
-    " para que el relay pueda enviarlas a este dispositivo."
+    " para llegar a este dispositivo."
   ],
   "dfcfe85561376db5": "Se actualizaron algunos entornos",
   "7b645ac406ceafe3": [

@@ -8952,10 +8952,10 @@
   "c32e8b907cbdc263": "Benachrichtigungen wurden nicht aktiviert.",
   "dfe4a75c3fdd310a": "Benachrichtigungen wurden für diese App verweigert. Öffne die Einstellungen, um sie zu aktivieren.",
   "82d9625338708d43": "Einstellungen öffnen",
-  "5489739014bd2a51": [
+  "5546b6efedae419c": [
     "Live-Aktivitäten-Updates erfordern ",
     ["product"],
-    ", damit das Relay Updates an dieses Gerät zustellen kann."
+    ", damit Updates an dieses Gerät zugestellt werden."
   ],
   "dfcfe85561376db5": "Einige Umgebungen wurden aktualisiert",
   "7b645ac406ceafe3": [

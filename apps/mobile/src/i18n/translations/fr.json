@@ -8997,10 +8997,10 @@
   "c32e8b907cbdc263": "Les notifications n’ont pas été activées.",
   "dfe4a75c3fdd310a": "Les notifications ont été refusées pour cette app. Ouvrez les Réglages pour les activer.",
   "82d9625338708d43": "Ouvrir les Réglages",
-  "5489739014bd2a51": [
+  "5546b6efedae419c": [
     "Les mises à jour des Live Activities nécessitent ",
     ["product"],
-    " pour que le relais puisse les envoyer sur cet appareil."
+    " pour être envoyées sur cet appareil."
   ],
   "dfcfe85561376db5": "Certains environnements ont été mis à jour",
   "7b645ac406ceafe3": [
