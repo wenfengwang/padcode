@@ -94,7 +94,7 @@ it("a server row's Save renames the agent and its Remove deletes the agent, not 
     await mounted
       .connections()
       .onUpdateEnvironment(EnvironmentId.make("agt_one"), { label: "Agent two", displayUrl: "" });
-    expect(harness.renameAgentTo).toHaveBeenCalledWith("agt_one", "Agent one", "Agent two");
+    expect(harness.renameAgentTo).toHaveBeenCalledWith("agt_one", "Agent two");
     expect(harness.controller.updateEnvironment).not.toHaveBeenCalled();
 
     const onRemoved = vi.fn();

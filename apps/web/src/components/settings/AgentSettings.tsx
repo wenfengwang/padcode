@@ -8,14 +8,14 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { useContext, useState } from "react";
 
-import { createAgent, deleteAgent, renameAgent, upgradeAgent } from "../../padcodeApi";
 import {
+  agentCommands,
   agentConfigAtom,
   agentDirectoryAtom,
   agentSandboxStatusAtom,
   agentSecretsAtom,
   padcodeTemplateAtom,
-  refreshAgentDirectory,
+  runAgentCommand,
 } from "../../state/agents";
 import {
   AlertDialog,
@@ -62,8 +62,7 @@ export function AddAgentDialog({
     if (!canSave) return;
     setSaving(true);
     try {
-      await createAgent(name.trim());
-      refreshAgentDirectory(registry);
+      await runAgentCommand(registry, agentCommands.create, { name });
       setOpen(false);
       setName("");
     } catch (cause) {
@@ -138,9 +137,10 @@ function DeleteAgentButton({
   const confirm = async () => {
     setDeleting(true);
     try {
-      await deleteAgent(agent.id);
+      await runAgentCommand(registry, agentCommands.remove, {
+        environmentId: EnvironmentId.make(agent.id),
+      });
       setOpen(false);
-      refreshAgentDirectory(registry);
     } catch (cause) {
       toastApiError(gt`Could not delete agent`, cause);
     }
@@ -205,8 +205,10 @@ function RenameAgentDialog({
     if (!canSave) return;
     setSaving(true);
     try {
-      await renameAgent(agentId, name.trim());
-      refreshAgentDirectory(registry);
+      await runAgentCommand(registry, agentCommands.rename, {
+        environmentId: EnvironmentId.make(agentId),
+        name,
+      });
       onClose();
     } catch (cause) {
       toastApiError(gt`Could not rename agent`, cause);
@@ -281,8 +283,9 @@ function AgentSettingsRow({
   const upgrade = async () => {
     setUpgrading(true);
     try {
-      await upgradeAgent(agent.id);
-      refreshAgentDirectory(registry);
+      await runAgentCommand(registry, agentCommands.upgrade, {
+        environmentId: EnvironmentId.make(agent.id),
+      });
       refreshConfig();
       refreshSecrets();
     } catch (cause) {

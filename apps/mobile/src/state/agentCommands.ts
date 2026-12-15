@@ -1,19 +1,22 @@
-import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
+import {
+  type AtomCommandResult,
+  runAtomCommand,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react-native";
 
 import * as Dialog from "../components/ui/Dialog";
 import { m } from "../i18n/messages";
-import {
-  createAgent,
-  deleteAgent,
-  type PadcodeApiError,
-  renameAgent,
-  toPadcodeApiError,
-} from "../padcodeApi";
-import { refreshAgents } from "./agents";
+import { type PadcodeApiError, toPadcodeApiError } from "../padcodeApi";
+import { agentCommands } from "./agents";
+import { appAtomRegistry } from "./atom-registry";
+
+function failureMessage(result: AtomCommandResult<unknown, PadcodeApiError>): string | null {
+  return result._tag === "Failure"
+    ? toPadcodeApiError(squashAtomCommandFailure(result)).message
+    : null;
+}
 
 export function promptNewAgent(): void {
   Dialog.prompt({
@@ -21,32 +24,34 @@ export function promptNewAgent(): void {
     initialValue: "",
     confirmText: m(msg("Add")),
     onConfirm: (value) => {
-      const name = value.trim();
-      if (name === "") return;
-      createAgent(name).then(refreshAgents, (cause: unknown) =>
-        Dialog.alert(m(msg("Could not add agent")), toPadcodeApiError(cause).message),
-      );
+      if (value.trim() === "") return;
+      void runAtomCommand(
+        appAtomRegistry,
+        agentCommands.create,
+        { name: value },
+        { reportFailure: false },
+      ).then((result) => {
+        const message = failureMessage(result);
+        if (message !== null) Dialog.alert(m(msg("Could not add agent")), message);
+      });
     },
   });
 }
 
-export async function renameAgentTo(
-  agentId: EnvironmentId,
-  currentName: string,
+export function renameAgentTo(
+  environmentId: EnvironmentId,
   name: string,
 ): Promise<AtomCommandResult<void, PadcodeApiError>> {
-  if (name === "" || name === currentName) return AsyncResult.success(undefined);
-  try {
-    await renameAgent(agentId, name);
-  } catch (cause) {
-    return AsyncResult.failure(Cause.fail(toPadcodeApiError(cause)));
-  }
-  refreshAgents();
-  return AsyncResult.success(undefined);
+  return runAtomCommand(
+    appAtomRegistry,
+    agentCommands.rename,
+    { environmentId, name },
+    { reportFailure: false },
+  );
 }
 
 export function confirmDeleteAgent(
-  agentId: EnvironmentId,
+  environmentId: EnvironmentId,
   name: string,
   onDeleted?: () => void,
 ): void {
@@ -60,18 +65,16 @@ export function confirmDeleteAgent(
     confirmText: m(msg("Delete agent")),
     destructive: true,
     onConfirm: () => {
-      deleteAgent(agentId).then(
-        () => {
-          refreshAgents();
-          onDeleted?.();
-        },
-        (cause: unknown) => {
-          refreshAgents();
-          const error = toPadcodeApiError(cause);
-          if (error.status === 404) onDeleted?.();
-          else Dialog.alert(m(msg("Could not delete agent")), error.message);
-        },
-      );
+      void runAtomCommand(
+        appAtomRegistry,
+        agentCommands.remove,
+        { environmentId },
+        { reportFailure: false },
+      ).then((result) => {
+        const message = failureMessage(result);
+        if (message === null) onDeleted?.();
+        else Dialog.alert(m(msg("Could not delete agent")), message);
+      });
     },
   });
 }

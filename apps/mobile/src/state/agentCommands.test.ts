@@ -26,7 +26,29 @@ vi.mock("../padcodeApi", async (importOriginal) => ({
   renameAgent: harness.renameAgent,
   deleteAgent: harness.deleteAgent,
 }));
-vi.mock("./agents", () => ({ refreshAgents: harness.refreshAgents }));
+vi.mock("./atom-registry", () => ({
+  appAtomRegistry: { get: () => ({ displayName: "Agent one" }) },
+}));
+vi.mock("./agents", async () => {
+  const { createAgentCommands } = await import("@t3tools/client-runtime/agents/commands");
+  const { toPadcodeApiError } = await import("../padcodeApi");
+  return {
+    agentCommands: createAgentCommands({
+      api: {
+        createAgent: harness.createAgent,
+        renameAgent: harness.renameAgent,
+        deleteAgent: harness.deleteAgent,
+        upgradeAgent: vi.fn(),
+      },
+      toError: toPadcodeApiError,
+      isGone: (error) => error.status === 404,
+      directory: {
+        agentEntryAtom: () => null as never,
+        refreshAgentDirectory: harness.refreshAgents,
+      },
+    }),
+  };
+});
 
 import { PadcodeApiError } from "../padcodeApi";
 import { confirmDeleteAgent, promptNewAgent, renameAgentTo } from "./agentCommands";
@@ -41,18 +63,18 @@ beforeEach(() => {
 });
 
 it("renames an agent through the Padcode API, and only when the name changed", async () => {
-  expect(AsyncResult.isSuccess(await renameAgentTo(agentId, "Agent one", "Agent two"))).toBe(true);
+  expect(AsyncResult.isSuccess(await renameAgentTo(agentId, "Agent two"))).toBe(true);
   expect(harness.renameAgent).toHaveBeenCalledWith(agentId, "Agent two");
   expect(harness.refreshAgents).toHaveBeenCalledOnce();
 
-  expect(AsyncResult.isSuccess(await renameAgentTo(agentId, "Agent two", "Agent two"))).toBe(true);
-  expect(AsyncResult.isSuccess(await renameAgentTo(agentId, "Agent two", ""))).toBe(true);
+  expect(AsyncResult.isSuccess(await renameAgentTo(agentId, " Agent one "))).toBe(true);
+  expect(AsyncResult.isSuccess(await renameAgentTo(agentId, ""))).toBe(true);
   expect(harness.renameAgent).toHaveBeenCalledOnce();
 
   harness.renameAgent.mockRejectedValueOnce(
     new PadcodeApiError({ status: 400, code: "invalid_name", message: "Name is too long" }),
   );
-  const refused = await renameAgentTo(agentId, "Agent two", "x".repeat(65));
+  const refused = await renameAgentTo(agentId, "x".repeat(65));
   if (!AsyncResult.isFailure(refused)) throw new Error("expected the rename to fail");
   expect(Cause.squash(refused.cause)).toMatchObject({ message: "Name is too long" });
   expect(harness.refreshAgents).toHaveBeenCalledOnce();
