@@ -19,14 +19,14 @@ import {
 import {
   persistClientSettingsPatch,
   updateSettings,
-  useMergedSettings,
+  usePrimarySettings,
 } from "../../hooks/useSettings";
 import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { readEnvironment } from "../../state/environments";
 import { agentProjectCommands } from "../../state/projects";
-import { primaryServerSettingsAtom, serverEnvironment } from "../../state/server";
+import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { isUserSettingKey } from "../../state/userSettings";
 import { toastManager } from "../ui/toast";
@@ -47,7 +47,6 @@ const readSettings = (environmentId: EnvironmentId) =>
 const writeScopedSettings = createScopedSettingsWriter(readSettings);
 
 const WORKSPACE_DEFAULT_KEYS: ReadonlySet<string> = new Set<keyof ServerSettings>([
-  "defaultModelSelection",
   "defaultThreadEnvMode",
 ]);
 
@@ -74,19 +73,7 @@ export function useWorkspaceLevelSetting(keys: readonly string[]): boolean {
 export function useScopedSettings<T = UnifiedSettings>(
   selector?: (settings: UnifiedSettings) => T,
 ): T {
-  const members = useAgentWorkspaceMembers();
-  const target = useOptionalSettingsScope()?.target ?? null;
-  const settings = useAtomValue(primaryServerSettingsAtom);
-  return useMergedSettings(
-    members !== null && target !== null
-      ? {
-          ...settings,
-          defaultModelSelection: target.settings.defaultModelSelection,
-          defaultThreadEnvMode: target.settings.defaultThreadEnvMode,
-        }
-      : settings,
-    selector,
-  );
+  return usePrimarySettings(selector);
 }
 
 /** Whether Padcode keeps every one of `keys` for the user, so one value applies in every scope. */
@@ -96,8 +83,7 @@ export function isUserLevelSetting(keys: readonly string[]): boolean {
 
 export function useScopedSettingsMixed(keys: readonly (keyof ServerSettings)[]): boolean {
   const { targets } = useSettingsScope();
-  const workspaceLevel = useWorkspaceLevelSetting(keys);
-  return (workspaceLevel || !isUserLevelSetting(keys)) && scopedSettingsAreMixed(targets, keys);
+  return !isUserLevelSetting(keys) && scopedSettingsAreMixed(targets, keys);
 }
 
 export function useScopedSettingSource(keys: readonly (keyof ServerSettings)[]) {
@@ -192,11 +178,9 @@ export function useUpdateScopedSettings(): typeof updateSettings {
   const saveWorkspaceDefaults = useSaveWorkspaceDefaults();
   if (members === null) return updateSettings;
   return (patch, options) => {
-    const { defaultModelSelection, defaultThreadEnvMode, ...rest } = patch;
-    saveWorkspaceDefaults(members, {
-      ...(defaultModelSelection === undefined ? {} : { defaultModelSelection }),
-      ...(defaultThreadEnvMode === undefined ? {} : { defaultThreadEnvMode }),
-    });
+    const { defaultThreadEnvMode, ...rest } = patch;
+    if (defaultThreadEnvMode !== undefined)
+      saveWorkspaceDefaults(members, { defaultThreadEnvMode });
     if (Object.keys(rest).length > 0) updateSettings(rest, options);
   };
 }
@@ -208,16 +192,14 @@ export function useClearScopedSettings() {
   const run = useRunScopedPlan();
   return (keys: readonly ProjectScopedServerSettingKey[]) => {
     if (context === null) return;
-    if (members !== null) {
-      saveWorkspaceDefaults(
-        members,
-        Object.fromEntries(
-          keys.filter((key) => WORKSPACE_DEFAULT_KEYS.has(key)).map((key) => [key, null]),
-        ),
-      );
-      return;
+    const workspaceKeys =
+      members === null ? [] : keys.filter((key) => WORKSPACE_DEFAULT_KEYS.has(key));
+    if (members !== null && workspaceKeys.length > 0) {
+      saveWorkspaceDefaults(members, Object.fromEntries(workspaceKeys.map((key) => [key, null])));
     }
-    run(context.environments, (current) => planScopedSettingsClear(context.scope, current, keys));
+    const rest = keys.filter((key) => !workspaceKeys.includes(key));
+    if (rest.length === 0) return;
+    run(context.environments, (current) => planScopedSettingsClear(context.scope, current, rest));
   };
 }
 
@@ -227,7 +209,7 @@ function useSaveWorkspaceDefaults() {
   });
   return (
     members: ReadonlyArray<{ readonly environmentId: EnvironmentId; readonly id: ProjectId }>,
-    defaults: Pick<UpdateProjectInput, "defaultModelSelection" | "defaultThreadEnvMode">,
+    defaults: Pick<UpdateProjectInput, "defaultThreadEnvMode">,
   ) => {
     if (Object.keys(defaults).length === 0) return;
     for (const member of members) {

@@ -1048,23 +1048,15 @@ describe("model selection patches at project scope", () => {
 });
 
 describe("workspace defaults at project scope", () => {
-  it("reads a workspace's own new-thread defaults over the user's", () => {
+  it("reads a workspace's own new-thread workspace mode over the user's", () => {
     const environmentId = EnvironmentId.make("agt_defaults");
     const projectId = ProjectId.make("/home/user/workspace/api");
-    const defaultModelSelection = { instanceId: "claude-code", model: "claude-sonnet-5" };
     const scope = {
       kind: "project" as const,
       group: {} as never,
       environmentId: null,
       label: "api",
-      members: [
-        {
-          id: projectId,
-          environmentId,
-          defaultThreadEnvMode: "local",
-          defaultModelSelection,
-        } as never,
-      ],
+      members: [{ id: projectId, environmentId, defaultThreadEnvMode: "local" } as never],
       environmentIds: [environmentId],
     };
     const [target] = resolveScopedSettingsTargets(scope, [
@@ -1073,17 +1065,12 @@ describe("workspace defaults at project scope", () => {
         label: "Laptop",
         connection: { phase: "connected" as const },
         serverConfig: {
-          settings: {
-            ...DEFAULT_SERVER_SETTINGS,
-            defaultThreadEnvMode: "worktree",
-            providerInstances: { "claude-code": { driver: "claudeAgent", enabled: true } },
-          },
+          settings: { ...DEFAULT_SERVER_SETTINGS, defaultThreadEnvMode: "worktree" },
           environment: { capabilities: {} },
         },
       } as never,
     ]);
     expect(target?.settings.defaultThreadEnvMode).toBe("local");
-    expect(target?.settings.defaultModelSelection).toEqual(defaultModelSelection);
     expect(target?.sources.defaultThreadEnvMode).toBe("project");
   });
 });
