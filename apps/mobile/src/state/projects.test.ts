@@ -24,6 +24,7 @@ vi.mock("./paddockSessions", async () => {
     ),
   };
 });
+vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
 vi.mock("./sandboxActivity", () => ({
   sandboxActivity: {
     isAwake: async () => false,

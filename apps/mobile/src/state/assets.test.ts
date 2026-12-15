@@ -71,12 +71,12 @@ vi.mock("@t3tools/client-runtime/state/runtime", async (importOriginal) => ({
 vi.mock("./use-atom-query-runner", () => ({ useAtomQueryRunner: () => state.mint }));
 vi.mock("./agentFiles", () => ({
   useAgentAccess: (environmentId: string | null) => ({
-    canRead: environmentId !== null && state.agentReadable,
+    canReadFiles: environmentId !== null && state.agentReadable,
     canOperate: false,
     isPending: false,
     error: null,
   }),
-  readAgentAccess: () => ({ canRead: state.agentReadable }),
+  readAgentAccess: () => ({ canReadFiles: state.agentReadable }),
 }));
 vi.mock("./paddockResourceUrls", () => ({
   paddockResourceUrls: {

@@ -53,26 +53,37 @@ vi.mock(import("~/state/filesystem"), async (original) => ({
   useFilesystemReadAccess: () => ({
     canReadFiles: true,
     canWriteFiles: true,
+    canOperateThreads: true,
+    canUseTerminal: true,
+    canReadUsage: true,
     isPending: false,
     error: null,
   }),
 }));
-vi.mock(import("~/state/agentFiles"), async (original) => {
-  const actual = await original();
+vi.mock(import("~/state/agents"), async (original) => {
   const reactivity = await import("effect/reactivity");
   const access = reactivity.Atom.make({
     canReadFiles: true,
     canWriteFiles: true,
+    canOperateThreads: true,
+    canUseTerminal: true,
+    canReadUsage: true,
     isPending: false,
     error: null,
   });
+  return { ...(await original()), agentAccessAtom: (() => access) as never };
+});
+vi.mock(import("~/state/agentFiles"), async (original) => {
+  const actual = await original();
   return {
     ...actual,
-    agentFilesAccessAtom: (() => access) as unknown as typeof actual.agentFilesAccessAtom,
     readAgentFilesAccess: () => true,
     useAgentFilesAccess: () => ({
       canReadFiles: true,
       canWriteFiles: true,
+      canOperateThreads: true,
+      canUseTerminal: true,
+      canReadUsage: true,
       isPending: false,
       error: null,
     }),

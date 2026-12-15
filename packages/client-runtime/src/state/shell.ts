@@ -46,7 +46,11 @@ import {
   reuseUnchangedThreadShells,
   sameThreadPullRequests,
 } from "./shellReducer.ts";
-import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
+import {
+  type EnvironmentCatalogState,
+  type EnvironmentListState,
+  enabledEnvironmentIds,
+} from "./connections.ts";
 import { followStreamInEnvironment } from "./runtime.ts";
 
 export type EnvironmentShellStatus = "empty" | "cached" | "synchronizing" | "live";
@@ -1037,12 +1041,19 @@ function mapsEqual<K, V>(left: ReadonlyMap<K, V>, right: ReadonlyMap<K, V>): boo
 
 export function createEnvironmentServerConfigsAtom(input: {
   readonly catalogValueAtom: Atom.Atom<EnvironmentCatalogState>;
+  /** The Paddock agents, listed after the catalog's environments. */
+  readonly agentListAtom: Atom.Atom<EnvironmentListState>;
   readonly serverConfigValueAtom: (environmentId: EnvironmentId) => Atom.Atom<ServerConfig | null>;
 }) {
   let previousServerConfigs = EMPTY_SERVER_CONFIGS;
   return Atom.make((get) => {
     const next = new Map<EnvironmentId, ServerConfig>();
-    for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
+    const catalog = get(input.catalogValueAtom);
+    const environmentIds = [
+      ...enabledEnvironmentIds(catalog),
+      ...[...get(input.agentListAtom).entries.keys()].filter((id) => !catalog.entries.has(id)),
+    ];
+    for (const environmentId of environmentIds) {
       const config = get(input.serverConfigValueAtom(environmentId));
       if (config !== null) {
         next.set(environmentId, config);

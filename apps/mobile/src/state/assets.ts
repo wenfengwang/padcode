@@ -26,9 +26,10 @@ import * as Schema from "effect/Schema";
 import { Atom, AsyncResult } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
+import type { AgentAccess } from "@t3tools/client-runtime/agents/access";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { projectFaviconDatabaseCache } from "../lib/projectFaviconDatabaseCache";
-import { type AgentAccess, readAgentAccess, useAgentAccess } from "./agentFiles";
+import { readAgentAccess, useAgentAccess } from "./agentFiles";
 import { type AssetUrlState, deriveAssetUrlState } from "./asset-url-state";
 import { appAtomRegistry } from "./atom-registry";
 import { paddockResourceUrls } from "./paddockResourceUrls";
@@ -57,7 +58,7 @@ function paddockAssetUrlState(
   access: AgentAccess,
   result: AsyncResult.AsyncResult<PaddockResourceUrl, PaddockResourceError>,
 ): AssetUrlState {
-  if (!access.canRead) {
+  if (!access.canReadFiles) {
     if (access.isPending) return { _tag: "Loading" };
     return {
       _tag: "Failure",
@@ -81,7 +82,7 @@ export function useAssetUrlState(
   const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
   const paddockAccess = useAgentAccess(paddockResource === null ? null : environmentId);
   const paddockResult = useAtomValue(
-    paddockResource === null || environmentId === null || !paddockAccess.canRead
+    paddockResource === null || environmentId === null || !paddockAccess.canReadFiles
       ? EMPTY_ASSET_URL_ATOM
       : paddockResourceUrls.urlAtom(environmentId, paddockResource, revision),
   );
@@ -145,7 +146,7 @@ export function useRefreshAssetUrl(
   });
   const purpose = useId();
   const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
-  const canReadAgent = useAgentAccess(paddockResource === null ? null : environmentId).canRead;
+  const canReadAgent = useAgentAccess(paddockResource === null ? null : environmentId).canReadFiles;
   const minted = useRef<{ environmentId: EnvironmentId; resource: PaddockResource } | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets go of the file this view had read for its purpose once it unmounts
   useEffect(
@@ -188,7 +189,7 @@ export async function refreshAssetUrl(
   purpose = "refresh",
 ): Promise<string | null> {
   if (isPaddockResource(resource)) {
-    if (!readAgentAccess(environmentId).canRead) return null;
+    if (!readAgentAccess(environmentId).canReadFiles) return null;
     return paddockResourceUrls.refreshUrl(environmentId, resource, purpose, {
       reread: false,
       ...(signal ? { signal } : {}),
@@ -294,7 +295,7 @@ export function useFreshAssetUrl(
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
   const atom: Atom.Atom<AsyncResult.AsyncResult<AuthorizedAssetUrl, Error>> =
     paddockResource !== null
-      ? environmentId === null || !paddockAccess.canRead
+      ? environmentId === null || !paddockAccess.canReadFiles
         ? noFreshAssetUrl
         : paddockFreshAssetUrlFamily(
             paddockResourceUrls.urlAtom(environmentId, paddockResource, String(revision)),

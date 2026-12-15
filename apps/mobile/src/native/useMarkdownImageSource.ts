@@ -40,7 +40,7 @@ export function useMarkdownImageSource(props: {
   );
   const httpBaseUrl = Option.isSome(connection) ? connection.value.httpBaseUrl : null;
   const createUrl = useAtomQueryRunner(assetEnvironment.createUrl, { reportFailure: false });
-  const canReadAgentFiles = useAgentAccess(environmentId).canRead;
+  const canReadAgentFiles = useAgentAccess(environmentId).canReadFiles;
   const held = useRef<{ readonly view: AbortController; readonly releases: Set<() => void> }>({
     view: new AbortController(),
     releases: new Set(),

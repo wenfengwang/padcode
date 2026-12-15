@@ -770,8 +770,8 @@ function ThreadRouteContent(
   const { canStop } = useThread("main");
   const canOperateThread = connection !== "deleted";
   const agentAccess = useAgentAccess(selectedThread.environmentId);
-  const canReadTerminal = agentAccess.canRead;
-  const canOperateTerminal = agentAccess.canOperate;
+  const canReadTerminal = agentAccess.canUseTerminal;
+  const canOperateTerminal = agentAccess.canUseTerminal;
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const missingWorkspace = useMissingWorkspace(selectedThread);
   const timeline = usePaddockThreadTimeline();
@@ -1009,7 +1009,7 @@ function ThreadRouteContent(
   const handleOpenTerminal = (nextTerminalId?: string | null) => {
     if (
       !selectedThreadProject?.workspaceRoot ||
-      !readAgentAccess(selectedThread.environmentId).canRead
+      !readAgentAccess(selectedThread.environmentId).canUseTerminal
     ) {
       return;
     }
@@ -1024,14 +1024,15 @@ function ThreadRouteContent(
   const handleOpenNewTerminal = () => {
     if (
       !selectedThreadProject?.workspaceRoot ||
-      !readAgentAccess(selectedThread.environmentId).canOperate
+      !readAgentAccess(selectedThread.environmentId).canUseTerminal
     ) {
       return;
     }
 
     const nextId = nextOpenTerminalId({
       listedTerminalIds: terminalMenuSessions.map((session) => session.terminalId),
-      ...(knownTerminalSessions === null || !readAgentAccess(selectedThread.environmentId).canRead
+      ...(knownTerminalSessions === null ||
+      !readAgentAccess(selectedThread.environmentId).canUseTerminal
         ? { uniqueSuffix: uuidv4() }
         : {}),
     });
@@ -1045,14 +1046,15 @@ function ThreadRouteContent(
   const handleRunProjectScript = async (script: ProjectScript) => {
     if (
       !selectedThreadProject?.workspaceRoot ||
-      !readAgentAccess(selectedThread.environmentId).canOperate
+      !readAgentAccess(selectedThread.environmentId).canUseTerminal
     ) {
       return;
     }
 
     const targetTerminalId = resolveProjectScriptTerminalId({
       existingTerminalIds: terminalMenuSessions.map((session) => session.terminalId),
-      ...(knownTerminalSessions === null || !readAgentAccess(selectedThread.environmentId).canRead
+      ...(knownTerminalSessions === null ||
+      !readAgentAccess(selectedThread.environmentId).canUseTerminal
         ? { uniqueSuffix: uuidv4() }
         : {}),
       hasRunningTerminal: terminalMenuSessions.some(
@@ -1105,7 +1107,7 @@ function ThreadRouteContent(
     canOpenTerminal:
       Boolean(selectedThreadProject?.workspaceRoot) && (canReadTerminal || canOperateTerminal),
     canOperateTerminal,
-    canOpenFiles: Boolean(selectedThreadProject?.workspaceRoot) && agentAccess.canRead,
+    canOpenFiles: Boolean(selectedThreadProject?.workspaceRoot) && agentAccess.canReadFiles,
     projectScripts: selectedThreadProject
       ? resolveProjectScripts(
           routeEnvironmentRuntime?.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS,

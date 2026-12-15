@@ -82,6 +82,7 @@ vi.mock("../../../state/use-vcs-action-state", () => ({
 vi.mock("../../../state/sourceControl", () => ({
   sourceControlEnvironment: { discovery: () => null },
 }));
+vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
 vi.mock("../../../state/sandboxActivity", () => ({
   sandboxActivity: {},
   useSandboxUserAction: () => undefined,

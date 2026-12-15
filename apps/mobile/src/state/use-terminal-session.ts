@@ -36,7 +36,7 @@ export function useAttachedTerminalSession(input: {
   readonly terminal: TerminalAttachInput | null;
   readonly materializeBuffer?: boolean;
 }): LegacyTerminalSessionState {
-  const { canRead } = useAgentAccess(input.environmentId);
+  const { canUseTerminal: canRead } = useAgentAccess(input.environmentId);
   useFocusedTerminals(input.environmentId);
   const attach = useEnvironmentQuery(
     input.environmentId !== null && input.terminal !== null && canRead
@@ -81,7 +81,7 @@ export function useKnownTerminalSessions(input: {
   readonly environmentId: EnvironmentId | null;
   readonly threadId: ThreadId | null;
 }) {
-  const { canRead } = useAgentAccess(input.environmentId);
+  const { canUseTerminal: canRead } = useAgentAccess(input.environmentId);
   useFocusedTerminals(input.environmentId);
   const metadata = useEnvironmentQuery(
     input.environmentId === null || !canRead

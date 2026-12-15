@@ -153,7 +153,7 @@ export function ThreadRepositoryRows(props: {
   const gt = useGT();
   const structure = useQuietThreadStructure(props.isAgentThread ? null : threadRef);
   const pinned = useThreadRepositoryPins(threadRef);
-  const canReadFiles = useAgentAccess(threadRef.environmentId).canRead;
+  const canReadFiles = useAgentAccess(threadRef.environmentId).canReadFiles;
   const [showAll, setShowAll] = useState(false);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const canAddWorktree = useAtomValue(

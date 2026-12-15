@@ -297,7 +297,7 @@ import {
 } from "@t3tools/client-runtime/agent-files";
 import { usePaddockComposerProviders } from "../state/paddockProviders";
 import { downloadPaddockResource } from "../state/paddockResourceUrls";
-import { agentDirectoryAtom, useIsAgentEnvironment } from "../state/agents";
+import { agentDirectoryAtom, useAgentCapability, useIsAgentEnvironment } from "../state/agents";
 import { reportSandboxWakeFailure } from "../state/sandboxActivity";
 import {
   draftSessionConfig,
@@ -1303,6 +1303,7 @@ export default function ChatView(props: ChatViewProps) {
   const activeEnvironment =
     activeThread == null ? null : (environmentById.get(activeThread.environmentId) ?? null);
   const activeAgentThread = useIsAgentEnvironment(activeThread?.environmentId ?? null);
+  const forkSupported = useAgentCapability(environmentId, "fork");
   const activeConnectionEnvironment = activeAgentThread ? null : activeEnvironment;
   const activeEnvironmentUnavailable = paddockThread?.connection === "error";
   const activeEnvironmentUnavailableLabel = activeConnectionEnvironment?.label ?? null;
@@ -1392,8 +1393,10 @@ export default function ChatView(props: ChatViewProps) {
   const pullRequestsCapabilityKnown = serverConfig !== null;
   const supportsPullRequests = serverConfig !== null;
   const attachmentEnvironmentConfig = environmentById.get(environmentId)?.serverConfig ?? null;
-  const attachmentUploadsCapabilityKnown = attachmentEnvironmentConfig !== null;
-  const supportsAttachmentUploads = attachmentEnvironmentConfig !== null;
+  const attachmentUploadsCapabilityKnown =
+    attachmentEnvironmentConfig !== null &&
+    attachmentEnvironmentConfig.environment.capabilities.attachmentUploads !== false;
+  const supportsAttachmentUploads = attachmentUploadsCapabilityKnown;
   const advertisedFileAttachmentBytes =
     attachmentEnvironmentConfig?.environment.capabilities.fileAttachments?.maxUploadBytes ?? null;
   const maxFileAttachmentBytes =
@@ -3584,7 +3587,7 @@ export default function ChatView(props: ChatViewProps) {
                   onOpenThread={onOpenRelatedThreadStable}
                   parentThreadLink={parentThreadLink}
                   workflowOpening={workflowOpening}
-                  {...(embedded ? {} : { onForkFromRun: ignoreFork })}
+                  {...(embedded || !forkSupported ? {} : { onForkFromRun: ignoreFork })}
                   supportsConversationRollback={supportsConversationRollback}
                   threadStartCheckpointAvailable={threadStartCheckpointAvailable}
                   availableRevertTurnCounts={availableRevertTurnCounts}

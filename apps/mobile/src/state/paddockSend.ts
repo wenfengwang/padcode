@@ -1,5 +1,6 @@
 import type { LayerConfigInput, Session } from "@paddockai/client";
 import type { AttachmentProblem } from "@paddockai/react";
+import { AGENT_MAX_ATTACHMENT_BYTES } from "@t3tools/client-runtime/agents/capabilities";
 import { withUniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import {
   paddockModelConfig,
@@ -18,12 +19,11 @@ import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
 
 const MAX_ATTACHMENTS = 10;
-export const PADDOCK_MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
 
 export function paddockAttachmentProblem(sizes: ReadonlyArray<number>): string | null {
   if (sizes.length > MAX_ATTACHMENTS) return m(msg("Attach at most 10 files to one message."));
-  if (sizes.some((size) => size > PADDOCK_MAX_ATTACHMENT_BYTES)) {
+  if (sizes.some((size) => size > AGENT_MAX_ATTACHMENT_BYTES)) {
     return m(msg("Each attachment can be at most 20 MB."));
   }
   if (sizes.reduce((total, size) => total + size, 0) > MAX_TOTAL_BYTES) {

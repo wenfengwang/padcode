@@ -13,7 +13,8 @@ import { toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { agentFilesAccessAtom, readAgentFilesAccess, writeAgentFile } from "~/state/agentFiles";
+import { readAgentFilesAccess, writeAgentFile } from "~/state/agentFiles";
+import { agentAccessAtom } from "~/state/agents";
 
 import { FileSaveCoordinator } from "./fileSaveCoordinator";
 import {
@@ -175,7 +176,7 @@ const fileSaveSessions = createFileSaveSessions({
   canPersist: ({ environmentId }) => readAgentFilesAccess(environmentId),
   subscribeWritable: ({ environmentId }, onWritable) => {
     let writable = readAgentFilesAccess(environmentId);
-    return appAtomRegistry.subscribe(agentFilesAccessAtom(environmentId), (state) => {
+    return appAtomRegistry.subscribe(agentAccessAtom(environmentId), (state) => {
       const next = state.canWriteFiles;
       if (next && !writable) onWritable();
       writable = next;

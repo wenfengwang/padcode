@@ -125,6 +125,21 @@ export const fetchEnvironmentSessionState = Effect.fn(
   return yield* request(input.timeoutMs ?? DEFAULT_SESSION_STATE_TIMEOUT_MS);
 });
 
+/** For a Paddock agent id, its session state from Paddock; null for any other environment. */
+export type AgentSessionStates = (
+  environmentId: EnvironmentId,
+) => Atom.Atom<AsyncResult.AsyncResult<AuthSessionState> | null>;
+
+const agentSessionStatesByRuntime = new WeakMap<object, AgentSessionStates>();
+
+/**
+ * Agents answer T3's session lookups (scope checks, command permissions) from Paddock instead of
+ * a T3 connection they never have.
+ */
+export function provideAgentSessionStates(runtime: object, states: AgentSessionStates): void {
+  agentSessionStatesByRuntime.set(runtime, states);
+}
+
 function makeEnvironmentSessionAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, E>,
 ) {
@@ -206,6 +221,13 @@ function makeEnvironmentSessionAtoms<R, E>(
     let backoffConnection: RpcSession | null = null;
     return runtime
       .atom((get) => {
+        const agentStates = agentSessionStatesByRuntime.get(runtime);
+        const agentState = agentStates === undefined ? null : get(agentStates(environmentId));
+        if (agentState !== null) {
+          return AsyncResult.isSuccess(agentState)
+            ? Effect.succeed(agentState.value)
+            : Effect.never;
+        }
         const prepared = Option.getOrNull(get(preparedConnectionValueAtom(environmentId)));
         // Each established connection fetches anew, and a failure retries while it stays up,
         // so a fetch that failed mid-reconnect cannot outlive the socket that recovered.

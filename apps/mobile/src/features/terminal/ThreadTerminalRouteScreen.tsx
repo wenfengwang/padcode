@@ -300,9 +300,9 @@ function useTerminalAccess(environmentId: EnvironmentId | null) {
   return {
     isPending: access.isPending,
     error: access.error,
-    isAuthenticated: access.canRead,
-    canOperate: access.canOperate,
-    canRead: access.canRead,
+    isAuthenticated: access.canUseTerminal,
+    canOperate: access.canUseTerminal,
+    canRead: access.canUseTerminal,
   };
 }
 
@@ -375,7 +375,7 @@ function readLiveTerminalSessions(
   environmentId: EnvironmentId,
   threadId: ThreadId,
 ): ReadonlyArray<TerminalMenuSession> {
-  if (!readAgentAccess(environmentId).canRead) return [];
+  if (!readAgentAccess(environmentId).canUseTerminal) return [];
   const result = appAtomRegistry.get(terminalEnvironment.metadata({ environmentId, input: null }));
   const summaries = AsyncResult.getOrElse(result, () => []);
   return summaries
@@ -493,7 +493,7 @@ function ThreadTerminal(props: {
       },
       gridSize: initialAttachGridSize,
       initialInput: pendingLaunch?.initialInput,
-      canOperate: () => readAgentAccess(selectedThread.environmentId).canOperate,
+      canOperate: () => readAgentAccess(selectedThread.environmentId).canUseTerminal,
       onExit: exitNavigation.exited,
       onLiveChange: (live) => {
         if (live) exitNavigation.restarted();
@@ -649,7 +649,7 @@ function ThreadTerminal(props: {
   );
 
   const writeInput = async (data: string): Promise<boolean> => {
-    if (!isRunning || !readAgentAccess(selectedThread.environmentId).canOperate) {
+    if (!isRunning || !readAgentAccess(selectedThread.environmentId).canUseTerminal) {
       return false;
     }
 
@@ -745,7 +745,7 @@ function ThreadTerminal(props: {
       confirmText: gt`Confirm`,
       destructive: true,
       onConfirm: async () => {
-        if (!readAgentAccess(selectedThread.environmentId).canOperate) return;
+        if (!readAgentAccess(selectedThread.environmentId).canUseTerminal) return;
         const result = await closeTerminal({
           environmentId: selectedThread.environmentId,
           input: { threadId: selectedThread.id, terminalId },
@@ -757,7 +757,7 @@ function ThreadTerminal(props: {
   };
 
   const handleOpenNewTerminal = () => {
-    if (!readAgentAccess(selectedThread.environmentId).canOperate) {
+    if (!readAgentAccess(selectedThread.environmentId).canUseTerminal) {
       return;
     }
 
@@ -768,7 +768,8 @@ function ThreadTerminal(props: {
         terminalId: nextOpenTerminalId({
           listedTerminalIds: terminalMenuSessions.map((session) => session.terminalId),
           activeRouteTerminalId: terminalId,
-          ...(knownSessions === null || !readAgentAccess(selectedThread.environmentId).canRead
+          ...(knownSessions === null ||
+          !readAgentAccess(selectedThread.environmentId).canUseTerminal
             ? { uniqueSuffix: uuidv4() }
             : {}),
         }),
@@ -785,7 +786,7 @@ function ThreadTerminal(props: {
   };
 
   const handleClearTerminal = () => {
-    if (!readAgentAccess(selectedThread.environmentId).canOperate) {
+    if (!readAgentAccess(selectedThread.environmentId).canUseTerminal) {
       return;
     }
 

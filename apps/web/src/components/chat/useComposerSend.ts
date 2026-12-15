@@ -120,12 +120,13 @@ function liveAttachmentCapabilities(
   files: ReadonlyArray<ComposerFileAttachment>,
 ) {
   const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId) ?? null;
-  const supportsAttachmentUploads = config !== null;
+  const supportsAttachmentUploads =
+    config !== null && config.environment.capabilities.attachmentUploads !== false;
   return {
     supportsAttachmentUploads,
     fileBlockReason: fileAttachmentCapabilityBlockReason({
       files,
-      attachmentUploadsCapabilityKnown: config !== null,
+      attachmentUploadsCapabilityKnown: supportsAttachmentUploads,
       supportsAttachmentUploads,
       maxFileAttachmentBytes:
         config?.environment.capabilities.fileAttachments?.maxUploadBytes ?? null,

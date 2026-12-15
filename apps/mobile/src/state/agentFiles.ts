@@ -1,12 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { AgentAccess } from "@t3tools/client-runtime/agents/access";
 import { createPaddockAgentFileAtoms } from "@t3tools/client-runtime/state/paddock-agent-files";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
 import { msg } from "gt-react-native";
 
 import { m } from "../i18n/messages";
 import { execInAgent, isPadcodeApiError } from "../padcodeApi";
-import { agentDirectoryAtom } from "./agents";
+import { agentAccessAtom } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
 import { readPaddockClient } from "./paddockClient";
 import { sandboxActivity } from "./sandboxActivity";
@@ -40,31 +40,6 @@ export const agentFileMetadata = files.agentFileMetadata;
 export const readAgentFileMetadata = files.readAgentFileMetadata;
 
 export const agentFilesRevisionAtom = files.filesRevisionAtom;
-
-export interface AgentAccess {
-  readonly canRead: boolean;
-  readonly canOperate: boolean;
-  readonly isPending: boolean;
-  readonly error: string | null;
-}
-
-export const agentAccessAtom = Atom.family((environmentId: EnvironmentId | null) =>
-  Atom.make((get): AgentAccess => {
-    const agents = get(agentDirectoryAtom);
-    const denied = (error: string | null, isPending = false): AgentAccess => ({
-      canRead: false,
-      canOperate: false,
-      isPending,
-      error,
-    });
-    if (environmentId === null) return denied(null);
-    if (agents._tag === "Initial") return denied(null, true);
-    if (agents._tag === "Failure") return denied(m(msg("The agents could not be loaded.")));
-    if (!agents.value.some((entry) => entry.environmentId === environmentId))
-      return denied(m(msg("This agent is not available.")));
-    return { canRead: true, canOperate: true, isPending: false, error: null };
-  }).pipe(Atom.withLabel(`mobile-agent-access:${environmentId}`)),
-);
 
 export function useAgentAccess(environmentId: EnvironmentId | null): AgentAccess {
   return useAtomValue(agentAccessAtom(environmentId));

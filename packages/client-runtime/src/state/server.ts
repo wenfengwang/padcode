@@ -1000,6 +1000,10 @@ export function createServerEnvironmentAtoms<R, E>(
     readonly providerStatusDeltas?: boolean;
     /** Machine refresh replies carry no providers; the config stream already delivers them. */
     readonly omitRefreshedProviders?: boolean;
+    /** A Paddock agent's config; null for any other environment, which reads its T3 server. */
+    readonly agentServerConfigAtom: (
+      environmentId: EnvironmentId,
+    ) => Atom.Atom<ServerConfig | null>;
   },
 ) {
   const configScheduler = createAtomCommandScheduler();
@@ -1056,6 +1060,8 @@ export function createServerEnvironmentAtoms<R, E>(
     }
     let previousProviders: ServerConfig["providers"] | undefined;
     return Atom.make((get): ServerConfig | null => {
+      const agentConfig = get(options.agentServerConfigAtom(environmentId));
+      if (agentConfig !== null) return agentConfig;
       const projection = AsyncResult.getOrElse(
         get(configProjection({ environmentId, input: {} })),
         () => null,

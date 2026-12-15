@@ -33,6 +33,9 @@ vi.mock(import("~/state/agentFiles"), async (original) => ({
   useAgentFilesAccess: () => ({
     canReadFiles: true,
     canWriteFiles: true,
+    canOperateThreads: true,
+    canUseTerminal: true,
+    canReadUsage: true,
     isPending: false,
     error: null,
   }),

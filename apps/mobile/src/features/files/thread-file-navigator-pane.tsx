@@ -26,7 +26,7 @@ export function ThreadFileNavigatorPane(props: {
   const setSearchQuery = (query: string) => setSearch({ workspaceKey, query });
   const { themeAppearance: highlightTheme } = useAppearancePreferences();
   const fileAccess = useAgentAccess(props.environmentId);
-  const canReadFiles = fileAccess.canRead;
+  const canReadFiles = fileAccess.canReadFiles;
   const entriesQuery = useFileTreeEntries({
     environmentId: props.environmentId,
     cwd: canReadFiles ? props.cwd : null,

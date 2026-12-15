@@ -8,7 +8,12 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
-import { agentEntryAtom, agentEnvironmentIdsAtom, agentListAtom } from "./agents";
+import {
+  agentEntryAtom,
+  agentEnvironmentIdsAtom,
+  agentListAtom,
+  agentServerConfigAtom,
+} from "./agents";
 import { agentHarnessesAtom } from "./paddockSessions";
 import { serverEnvironment } from "./server";
 import { createThreadListEnvironmentsAtom } from "./thread-list-environments";
@@ -18,12 +23,11 @@ export const environmentPresentations = createEnvironmentPresentationAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   stateAtom: environmentCatalog.stateAtom,
   serverConfigValueAtom: serverEnvironment.configValueAtom,
-  agents: { agentListAtom, agentEntryAtom },
+  agents: { agentListAtom, agentEntryAtom, agentServerConfigAtom },
 });
 
 export const { connectedEnvironmentIdsAtom } = createEnvironmentSummaryAtoms({
   environmentIdsAtom: environmentPresentations.environmentIdsAtom,
-  isAgentAtom: environmentPresentations.isAgentAtom,
   presentationAtom: environmentPresentations.presentationAtom,
 });
 

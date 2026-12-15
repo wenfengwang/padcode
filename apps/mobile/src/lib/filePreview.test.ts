@@ -65,6 +65,7 @@ const audio = vi.hoisted(() => ({
   navigate: vi.fn(),
   query: vi.fn(),
 }));
+vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
 vi.mock("expo-audio", () => ({
   AudioModule: { setAudioSessionOwner: audio.setSessionOwner },
   useAudioPlayer: () => audio.player,
@@ -175,8 +176,24 @@ vi.mock("../state/projects", async () => {
   return { environmentProjects: { projectsAtom: reactivity.Atom.make([]) } };
 });
 vi.mock("../state/agentFiles", () => ({
-  readAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
-  useAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
+  readAgentAccess: () => ({
+    canReadFiles: true,
+    canWriteFiles: true,
+    canOperateThreads: true,
+    canUseTerminal: true,
+    canReadUsage: true,
+    isPending: false,
+    error: null,
+  }),
+  useAgentAccess: () => ({
+    canReadFiles: true,
+    canWriteFiles: true,
+    canOperateThreads: true,
+    canUseTerminal: true,
+    canReadUsage: true,
+    isPending: false,
+    error: null,
+  }),
   searchAgentEntries: (input: unknown) => input,
   readAgentFileMetadata: async () => ({ kind: "file", byteLength: 1 }),
 }));

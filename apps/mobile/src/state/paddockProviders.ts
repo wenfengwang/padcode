@@ -1,22 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Harness, Model } from "@paddockai/client";
 import { useLive } from "@paddockai/react";
-import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { PADCODE_HARNESS, paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
 import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
-import {
-  DEFAULT_SERVER_SETTINGS,
-  type EnvironmentId,
-  type ServerConfig,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { agentServerConfig } from "@t3tools/client-runtime/agents/capabilities";
+import type { EnvironmentId, ServerConfig } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { m } from "../i18n/messages";
-import { agentDirectoryAtom } from "./agents";
+import { agentDirectoryAtom, appVersion } from "./agents";
 import { readPaddockClient } from "./paddockClient";
-import { PADDOCK_MAX_ATTACHMENT_BYTES } from "./paddockSend";
 
 interface HarnessModels {
   readonly models: ReadonlyArray<Model>;
@@ -39,50 +33,6 @@ export function harnessModelsAtom(agentId: EnvironmentId, harness: Harness) {
   return harnessModelsFamily(JSON.stringify([agentId, harness]));
 }
 
-/**
- * An agent as the environment config the composer reads: its harness's models (`agent.models()`)
- * and the session's slash commands and skills (its live facts). Attachments go with the send itself,
- * so no upload capability is advertised.
- */
-export function paddockServerConfig(input: {
-  readonly environmentId: EnvironmentId;
-  readonly label: string;
-  readonly providers: ReadonlyArray<ServerProvider>;
-}): ServerConfig {
-  return {
-    environment: {
-      environmentId: input.environmentId,
-      label: input.label,
-      platform: { os: "linux", arch: "x64" },
-      serverVersion: "paddock",
-      capabilities: {
-        repositoryIdentity: false,
-        fileAttachments: { maxUploadBytes: PADDOCK_MAX_ATTACHMENT_BYTES },
-      },
-    },
-    auth: {
-      policy: "remote-reachable",
-      bootstrapMethods: [],
-      sessionMethods: [],
-      sessionCookieName: "padcode",
-    },
-    cwd: AGENT_WORKSPACE_PATH,
-    keybindingsConfigPath: AGENT_WORKSPACE_PATH,
-    keybindings: [],
-    issues: [],
-    providers: [...input.providers],
-    availableEditors: [],
-    observability: {
-      logsDirectoryPath: AGENT_WORKSPACE_PATH,
-      localTracingEnabled: false,
-      otlpTracesEnabled: false,
-      otlpMetricsEnabled: false,
-      otlpLogsEnabled: false,
-    },
-    settings: DEFAULT_SERVER_SETTINGS,
-  };
-}
-
 export function usePaddockServerConfig(input: {
   readonly environmentId: EnvironmentId;
   readonly label: string;
@@ -93,9 +43,9 @@ export function usePaddockServerConfig(input: {
   const models = useAtomValue(harnessModelsAtom(input.environmentId, input.harness));
   const live = useLive(input.sessionId)?.facts ?? null;
   const listed = AsyncResult.isSuccess(models) ? models.value : null;
-  return paddockServerConfig({
-    environmentId: input.environmentId,
-    label: input.label,
+  return agentServerConfig({
+    agent: { environmentId: input.environmentId, machineLabel: input.label },
+    version: appVersion,
     providers: [
       paddockProvider(
         {
@@ -116,7 +66,8 @@ const agentServerConfigsAtom = Atom.make((get): ReadonlyMap<EnvironmentId, Serve
   const agents = get(agentDirectoryAtom);
   if (!AsyncResult.isSuccess(agents)) return new Map();
   return new Map(
-    agents.value.map(({ environmentId, displayName: label }) => {
+    agents.value.map((agent) => {
+      const { environmentId } = agent;
       const models = get(harnessModelsAtom(environmentId, PADCODE_HARNESS));
       const listed = AsyncResult.isSuccess(models) ? models.value : null;
       const providers = [
@@ -130,7 +81,7 @@ const agentServerConfigsAtom = Atom.make((get): ReadonlyMap<EnvironmentId, Serve
           m,
         ),
       ];
-      return [environmentId, paddockServerConfig({ environmentId, label, providers })];
+      return [environmentId, agentServerConfig({ agent, providers, version: appVersion })];
     }),
   );
 }).pipe(Atom.withLabel("mobile-agent-server-configs"));

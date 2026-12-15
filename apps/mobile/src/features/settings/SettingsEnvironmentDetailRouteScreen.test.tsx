@@ -134,7 +134,15 @@ vi.mock("../../state/agents", () => ({
   refreshAgents: harness.refreshAgents,
 }));
 vi.mock("../../state/agentFiles", () => ({
-  useAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
+  useAgentAccess: () => ({
+    canReadFiles: true,
+    canWriteFiles: true,
+    canOperateThreads: true,
+    canUseTerminal: true,
+    canReadUsage: true,
+    isPending: false,
+    error: null,
+  }),
 }));
 vi.mock("../../state/agentDetail", () => ({
   padcodeTemplateAtom: harness.atom("template"),

@@ -126,7 +126,7 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
   );
 
   const isRepo = gitStatus.data?.isRepo ?? true;
-  const isAgentThread = useAgentAccess(environmentId).canRead;
+  const isAgentThread = useAgentAccess(environmentId).canReadFiles;
   // A plain folder that tracks repositories has no branch of its own; its turns still have diffs.
   const projectRepositoryCount = selectedThreadProject?.trackedFolders?.length ?? 0;
   const trackedRepositoryCount = isRepo || repository !== undefined ? 0 : projectRepositoryCount;

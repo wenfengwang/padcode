@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { canUploadComposerAttachment } from "../lib/composerAttachmentUploadQueue";
 
 vi.mock("./paddockClient", () => ({ readPaddockClient: vi.fn() }));
+vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
 vi.mock("./sandboxActivity", () => ({
   sandboxActivity: {
     isAsleep: () => false,
@@ -13,13 +14,14 @@ vi.mock("./sandboxActivity", () => ({
   },
 }));
 
-const { harnessModelsAtom, paddockServerConfig } = await import("./paddockProviders");
+const { harnessModelsAtom } = await import("./paddockProviders");
 const { readPaddockClient } = await import("./paddockClient");
+const { agentServerConfig } = await import("@t3tools/client-runtime/agents/capabilities");
 
-describe("paddockServerConfig", () => {
-  const config = paddockServerConfig({
-    environmentId: EnvironmentId.make("agt-1"),
-    label: "Sandbox",
+describe("agentServerConfig", () => {
+  const config = agentServerConfig({
+    agent: { environmentId: EnvironmentId.make("agt-1"), machineLabel: "Sandbox" },
+    version: "1.0.0",
     providers: [
       {
         instanceId: ProviderInstanceId.make("claude-code"),

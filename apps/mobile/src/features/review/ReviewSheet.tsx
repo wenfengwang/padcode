@@ -423,7 +423,7 @@ export function ReviewSheet(
   const { environmentId, threadId } = props.route.params;
   const agentAccess = useAgentAccess(environmentId);
   useSandboxUserAction([environmentId]);
-  const isEnvironmentReady = agentAccess.canRead;
+  const isEnvironmentReady = agentAccess.canReadFiles;
   const { draftMessage, draftContext } = useThreadDraftForThread({ environmentId, threadId });
   const reviewCache = useReviewCacheForThread({ environmentId, threadId });
   const { cwd } = props;

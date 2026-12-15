@@ -43,7 +43,15 @@ vi.mock("../../state/presentation", () => ({
 vi.mock("../../state/agentFiles", () => ({
   agentFileMetadata: () => "metadata",
   readAgentFileQuery: () => "read",
-  useAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
+  useAgentAccess: () => ({
+    canReadFiles: true,
+    canWriteFiles: true,
+    canOperateThreads: true,
+    canUseTerminal: true,
+    canReadUsage: true,
+    isPending: false,
+    error: null,
+  }),
 }));
 vi.mock("../../state/use-thread-selection", () => ({
   useThreadSelection: () => ({
