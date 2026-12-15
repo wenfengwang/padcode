@@ -130,19 +130,22 @@ describe("user data", () => {
         const usagePriceOverrides = {
           "claude-sonnet-4-5": { inputCostPerMillionTokens: 3, outputCostPerMillionTokens: 15 },
         };
-        const themeDefaults = {
-          defaultTheme: "nightfall",
-          defaultThemeSetAt: "2026-12-15T10:00:00.000Z",
-          defaultAppearance: "dark",
-          defaultAppearanceSetAt: "2026-12-15T09:00:00.000Z",
-        };
         const patched = yield* call("PATCH", "/settings", headers, {
           chatWidth: "wide",
           keybindings,
           usagePriceOverrides,
-          ...themeDefaults,
+          defaultTheme: "nightfall",
+          defaultAppearance: "dark",
         });
         assert.strictEqual(patched.status, 200);
+        const setAt = patched.body.defaultThemeSetAt;
+        assert.ok(Date.parse(setAt) > 0);
+        const themeDefaults = {
+          defaultTheme: "nightfall",
+          defaultThemeSetAt: setAt,
+          defaultAppearance: "dark",
+          defaultAppearanceSetAt: setAt,
+        };
         assert.deepStrictEqual(patched.body, {
           ...DEFAULTS,
           chatWidth: "wide",
@@ -150,6 +153,11 @@ describe("user data", () => {
           usagePriceOverrides,
           ...themeDefaults,
         });
+
+        const repicked = yield* call("PATCH", "/settings", headers, { defaultTheme: "nightfall" });
+        assert.ok(repicked.body.defaultThemeSetAt > setAt);
+        assert.strictEqual(repicked.body.defaultAppearanceSetAt, setAt);
+        themeDefaults.defaultThemeSetAt = repicked.body.defaultThemeSetAt;
 
         const reset = yield* call("PATCH", "/settings", headers, {
           chatWidth: DEFAULTS.chatWidth,
@@ -182,7 +190,7 @@ describe("user data", () => {
           },
           { usageModelAliases: { m: "" } },
           { usageModelAliases: { " m": "n" } },
-          { defaultThemeSetAt: "x".repeat(65) },
+          { defaultThemeSetAt: "2026-12-15T10:00:00.000Z" },
         ]) {
           const refused = yield* call("PATCH", "/settings", headers, body);
           assert.strictEqual(refused.status, 400);

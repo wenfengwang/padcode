@@ -33,13 +33,7 @@ import {
   subscribeUserSettings,
 } from "../state/userSettings";
 import { THEME_APPEARANCE_MODE_STORAGE_KEY } from "../themePalette";
-import {
-  appearanceDefaultPatch,
-  chooseAppearanceMode,
-  chooseTheme,
-  startDefaultThemeAdoption,
-  themeDefaultPatch,
-} from "./useDefaultTheme";
+import { chooseAppearanceMode, chooseTheme, startDefaultThemeAdoption } from "./useDefaultTheme";
 import { pickSavedSettings, updateSettings } from "./useSettings";
 import { getThemeSnapshot, refreshTheme, setAppearanceMode, setTheme } from "./useTheme";
 
@@ -52,8 +46,7 @@ interface Save {
   readonly reject: (error: Error) => void;
 }
 
-/** One device synced with a fake Padcode API whose saves the test settles in any order. */
-async function device(initial: SettingsPatch) {
+async function device(initial: Partial<Settings>) {
   const storage = new Map<string, string>([[THEME_APPEARANCE_MODE_STORAGE_KEY, "light"]]);
   const themeWrites: string[] = [];
   vi.stubGlobal("window", {
@@ -75,6 +68,7 @@ async function device(initial: SettingsPatch) {
 
   let settings = decode(initial);
   let cursor = 1;
+  let setTimes = 0;
   const sent: Save[] = [];
   const waiting: Array<(save: Save) => void> = [];
   let sends = 0;
@@ -100,7 +94,6 @@ async function device(initial: SettingsPatch) {
   });
 
   return {
-    /** The next save the store sends; it sends each once the one before it has settled. */
     next: () =>
       new Promise<Save>((take) => {
         const save = sent.shift();
@@ -109,15 +102,19 @@ async function device(initial: SettingsPatch) {
       }),
     sends: () => sends,
     themeWrites,
-    /** The theme defaults the store showed, one entry per change it published. */
     shown,
-    /** The API applies a save, as it would in commit order. */
     commit: (save: Save): SettingsAt => {
-      settings = decode({ ...settings, ...save.patch });
+      setTimes += 1;
+      const setAt = `2021-01-01T00:00:${String(setTimes).padStart(2, "0")}.000Z`;
+      settings = decode({
+        ...settings,
+        ...save.patch,
+        ...("defaultTheme" in save.patch ? { defaultThemeSetAt: setAt } : {}),
+        ...("defaultAppearance" in save.patch ? { defaultAppearanceSetAt: setAt } : {}),
+      });
       cursor += 1;
       return { settings, cursor };
     },
-    /** Resolves once the store has taken every save's response. */
     settled: () => __userSettingsSavedForTests(),
     deliver: (at: SettingsAt) =>
       api.listener?.onEvent?.({ type: "settings.changed", settings: at.settings }, at.cursor),
@@ -197,8 +194,8 @@ describe("theme defaults over a real settings store", () => {
     updateSettings(
       pickSavedSettings({
         chatWidth: "comfortable",
-        ...themeDefaultPatch("system"),
-        ...appearanceDefaultPatch("system"),
+        defaultTheme: "",
+        defaultAppearance: "system",
       }),
     );
     const restored = synced.themeWrites.length;

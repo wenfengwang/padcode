@@ -114,8 +114,10 @@ export const Settings = Schema.Struct({
   language: defaulted(Schema.String.check(Schema.isMaxLength(32)), "en"),
   timestampFormat: defaulted(Schema.Literals(["locale", "12-hour", "24-hour"]), "locale"),
   defaultTheme: defaulted(Schema.String.check(Schema.isMaxLength(64)), ""),
+  /** Stamped by the API when a patch names `defaultTheme`; a later save gets a later time. */
   defaultThemeSetAt: defaulted(Schema.String.check(Schema.isMaxLength(64)), ""),
   defaultAppearance: defaulted(Schema.Literals(["", "light", "dark", "system"]), ""),
+  /** Stamped by the API when a patch names `defaultAppearance`; a later save gets a later time. */
   defaultAppearanceSetAt: defaulted(Schema.String.check(Schema.isMaxLength(64)), ""),
   appearanceContrast: defaulted(intBetween(50, 200), 100),
   glassOpacity: defaulted(intBetween(40, 100), 80),
@@ -222,7 +224,7 @@ export type Settings = typeof Settings.Type;
  * changing different keys never overwrite each other; for one key the last write wins. To go back
  * to a default, send the default value (`Schema.decodeSync(Settings)({})` has them all).
  */
-export type SettingsPatch = Partial<Settings>;
+export type SettingsPatch = Partial<Omit<Settings, "defaultThemeSetAt" | "defaultAppearanceSetAt">>;
 
 /**
  * Response header of `GET` and `PATCH /settings`: the user's `/events` cursor the returned settings

@@ -13,11 +13,10 @@ const THEME_CHOSEN_AT_STORAGE_KEY = "t3code:default-theme-applied:v3";
 const APPEARANCE_CHOSEN_AT_STORAGE_KEY = "t3code:default-appearance-applied:v2";
 
 /**
- * Whether a default set at `setAt` (empty when never set) is newer than the newest default this
- * device adopted or chose itself, at `chosenAt`.
+ * Whether a default the API set at `setAt` (empty when never set) is newer than the newest default
+ * this device adopted or kept its own theme over, at `chosenAt`.
  */
 export function isNewerDefault(setAt: string, chosenAt: string | null): boolean {
-  // ISO timestamps compare correctly as strings.
   return setAt !== "" && (chosenAt === null || setAt > chosenAt);
 }
 
@@ -40,6 +39,7 @@ function readChosenAt(storageKey: string): string | null {
 }
 
 function writeChosenAt(storageKey: string, setAt: string): boolean {
+  if (!isNewerDefault(setAt, readChosenAt(storageKey))) return true;
   try {
     window.localStorage.setItem(storageKey, setAt);
     return true;
@@ -54,20 +54,19 @@ function adoptDefaultTheme(): void {
   const { defaultTheme, defaultThemeSetAt } = settings;
   if (!isNewerDefault(defaultThemeSetAt, readChosenAt(THEME_CHOSEN_AT_STORAGE_KEY))) return;
   const definition = getThemeDefinition(defaultTheme);
-  if (definition === null) {
-    // The setting and the palette it names arrive independently, so an id that does not resolve
-    // yet is not a failure -- adoption re-checks when the published set changes.
-    if (defaultTheme !== "") return;
-    // The stock theme keeps the client's own light, dark, or system mode.
-    if (setTheme(getThemeSnapshot().appearanceMode)) {
-      writeChosenAt(THEME_CHOSEN_AT_STORAGE_KEY, defaultThemeSetAt);
-    }
+  // The setting and the palette it names arrive independently, so an id that does not resolve
+  // yet is not a failure -- adoption re-checks when the published set changes.
+  if (definition === null && defaultTheme !== "") return;
+  // The stock theme keeps the client's own light, dark, or system mode.
+  const theme = definition === null ? getThemeSnapshot().appearanceMode : defaultTheme;
+  if (getThemeSnapshot().theme === theme) {
+    writeChosenAt(THEME_CHOSEN_AT_STORAGE_KEY, defaultThemeSetAt);
     return;
   }
 
   // A single-appearance theme needs both preference and appearance writes to take effect.
-  if (!setTheme(defaultTheme)) return;
-  const half = singleAppearanceOf(definition);
+  if (!setTheme(theme)) return;
+  const half = definition === null ? null : singleAppearanceOf(definition);
   // Only record adoption after both writes succeed, so an appearance failure remains retryable.
   if (half !== null && themeSetsOwnMode(settings) && !setAppearanceMode(half)) return;
   writeChosenAt(THEME_CHOSEN_AT_STORAGE_KEY, defaultThemeSetAt);
@@ -85,7 +84,8 @@ function adoptDefaultAppearance(): boolean {
     return true;
   }
   return (
-    setAppearanceMode(defaultAppearance) &&
+    (getThemeSnapshot().appearanceMode === defaultAppearance ||
+      setAppearanceMode(defaultAppearance)) &&
     writeChosenAt(APPEARANCE_CHOSEN_AT_STORAGE_KEY, defaultAppearanceSetAt)
   );
 }
@@ -97,43 +97,32 @@ function adoptDefaults(): void {
   adoptDefaultTheme();
 }
 
-/** Marks a theme already applied here as this device's newest choice; returns its default patch. */
-export function themeDefaultPatch(theme: string) {
-  const defaultThemeSetAt = new Date().toISOString();
-  writeChosenAt(THEME_CHOSEN_AT_STORAGE_KEY, defaultThemeSetAt);
-  return { defaultTheme: getThemeDefinition(theme)?.id ?? "", defaultThemeSetAt };
-}
-
-/** Marks a mode already applied here as this device's newest choice; returns its default patch. */
-export function appearanceDefaultPatch(mode: ThemePreferenceMode) {
-  const defaultAppearanceSetAt = new Date().toISOString();
-  writeChosenAt(APPEARANCE_CHOSEN_AT_STORAGE_KEY, defaultAppearanceSetAt);
-  return { defaultAppearance: mode, defaultAppearanceSetAt };
-}
-
-/** Keeps this device's theme, such as a theme mix, over every default set before now. */
+/** Keeps this device's theme, such as a theme mix, over the defaults it already knows of. */
 export function keepLocalTheme(): void {
-  writeChosenAt(THEME_CHOSEN_AT_STORAGE_KEY, new Date().toISOString());
+  if (typeof window === "undefined") return;
+  const { defaultThemeSetAt } = appAtomRegistry.get(themeServerSettingsAtom);
+  writeChosenAt(THEME_CHOSEN_AT_STORAGE_KEY, defaultThemeSetAt);
 }
 
 /** Applies the user's theme pick here and saves it as the default their other devices adopt. */
 export function chooseTheme(theme: string): boolean {
   if (!setTheme(theme)) return false;
-  updateSettings(themeDefaultPatch(theme));
+  updateSettings({ defaultTheme: getThemeDefinition(theme)?.id ?? "" });
   return true;
 }
 
 /** Applies the user's mode pick here and saves it as the default their other devices adopt. */
 export function chooseAppearanceMode(mode: ThemePreferenceMode): boolean {
   if (!setAppearanceMode(mode)) return false;
-  updateSettings(appearanceDefaultPatch(mode));
+  updateSettings({ defaultAppearance: mode });
   return true;
 }
 
 /**
- * Applies the user's default theme and mode whenever they are newer than what this device last
- * adopted or chose. It re-checks when published or custom palettes change, so a theme that
- * resolves late still applies.
+ * Applies the user's default theme and mode whenever the API set them after the newest default
+ * this device adopted or kept its own theme over. A default the device already shows is only
+ * recorded. It re-checks when published or custom palettes change, so a theme that resolves late
+ * still applies.
  */
 export function startDefaultThemeAdoption(): () => void {
   const unsubscribes = [

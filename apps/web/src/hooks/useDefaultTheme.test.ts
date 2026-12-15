@@ -28,10 +28,11 @@ import { THEME_APPEARANCE_MODE_STORAGE_KEY } from "../themePalette";
 import {
   chooseTheme,
   isNewerDefault,
+  keepLocalTheme,
   startDefaultThemeAdoption,
   themeSetsOwnMode,
 } from "./useDefaultTheme";
-import { getThemeSnapshot, refreshTheme } from "./useTheme";
+import { getThemeSnapshot, refreshTheme, setTheme } from "./useTheme";
 
 it.each([
   { setAt: "", chosenAt: null, newer: false },
@@ -114,17 +115,49 @@ describe("adopting both defaults together", () => {
   it("saves a picked theme as the user's default without adopting it again here", () => {
     stubWindowStorage();
     try {
-      expect(chooseTheme("system")).toBe(true);
+      expect(chooseTheme("nightfall")).toBe(true);
       const saved = server.updateSettings.mock.lastCall?.[0];
-      expect(saved).toEqual({ defaultTheme: "", defaultThemeSetAt: expect.any(String) });
-      appAtomRegistry.set(server.settings, { ...DEFAULT_SERVER_SETTINGS, ...saved });
+      expect(saved).toEqual({ defaultTheme: "nightfall" });
+      appAtomRegistry.set(server.settings, {
+        ...DEFAULT_SERVER_SETTINGS,
+        ...saved,
+        defaultThemeSetAt: "2026-11-13T10:00:00.000Z",
+      });
       const stop = startDefaultThemeAdoption();
       try {
-        expect(getThemeSnapshot().theme).toBe("system");
+        const { theme, appearanceMode } = getThemeSnapshot();
+        expect({ theme, appearanceMode }).toEqual({ theme: "nightfall", appearanceMode: "light" });
       } finally {
         stop();
       }
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps this device's own theme over the defaults it knew of until a newer one is set", () => {
+    stubWindowStorage();
+    const known = {
+      ...DEFAULT_SERVER_SETTINGS,
+      defaultTheme: "grove",
+      defaultThemeSetAt: "2026-01-01T00:00:00.000Z",
+    };
+    appAtomRegistry.set(server.settings, known);
+    const stop = startDefaultThemeAdoption();
+    try {
+      expect(getThemeSnapshot().theme).toBe("grove");
+      setTheme("ocean");
+      keepLocalTheme();
+      appAtomRegistry.set(server.settings, { ...known, chatWidth: "wide" });
+      expect(getThemeSnapshot().theme).toBe("ocean");
+      appAtomRegistry.set(server.settings, {
+        ...known,
+        defaultTheme: "ember",
+        defaultThemeSetAt: "2026-01-02T00:00:00.000Z",
+      });
+      expect(getThemeSnapshot().theme).toBe("ember");
+    } finally {
+      stop();
       vi.unstubAllGlobals();
     }
   });
