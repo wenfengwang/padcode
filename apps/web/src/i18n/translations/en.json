@@ -10382,16 +10382,15 @@
   "1354cd745a40fcf5": "Context not compacted before sending",
   "5df7a0256a6d139b": "Restore this prompt after the agent's question is answered.",
   "5608ecc50b01947d": "Stashed machines can't go in an answer",
-  "ef4cb923bcc27e45": "Stashed files belong to another environment",
-  "accf62d0df299c53": "Restore this prompt in the environment that received its files.",
   "0fd73b26bb7d56d5": "Restore this prompt once its images are saved.",
+  "8b28fe2fcf05aba0": "Could not read this prompt's stashed files. Try again.",
   "ba7c2c6a906261d5": "Restored prompt may reappear in the stash",
   "8cab6f88570418eb": "Browser storage rejected the update, so this entry could still be there after a reload.",
   "441e8d3f2548ab3f": [["names"], " exceeded the stash size limit when this prompt was saved."],
   "a66519f411a1aaa2": [["names"], " could not be read when this prompt was saved."],
-  "94a6d98710d5c49a": [
+  "0e0b23480837b716": [
     ["names"],
-    ": stashed files are kept for 24 hours and this upload expired. Attach the file again."
+    " could not be read back from this browser's storage. Attach the file again."
   ],
   "742ce4cd7cd769fd": "Some attachments were not restored",
   "6ca648b265e746d8": "Stash entry may come back",
@@ -10399,17 +10398,15 @@
   "b345a9b725d6628f": "Stash again once its chip resolves.",
   "eb62502ae9bd9efb": "Still compressing a pasted image.",
   "007822d7fd32df98": "Stash again once it finishes compressing.",
-  "6b1b95bae924cf54": "Retry or remove failed file uploads before stashing this prompt",
   "890633db902ad836": "Attach dropped files again or remove them before stashing",
-  "1b44d2ecd47e4eed": "Wait for file uploads before stashing this prompt",
+  "764c7366643304d9": "Could not stash this prompt",
+  "0b68737a04c562a8": "Browser storage rejected the write, so the composer was left as-is. Free up site data and try again.",
   "26fefa51882ff187": "Stash is full",
   "0e6ea265f6e3b68d": [
     "The stash holds ",
     ["max"],
     " prompts. Restore or delete one to make room; the composer was left as-is."
   ],
-  "764c7366643304d9": "Could not stash this prompt",
-  "0b68737a04c562a8": "Browser storage rejected the write, so the composer was left as-is. Free up site data and try again.",
   "d1138fa17117bacc": "Stashed prompt will not survive a reload",
   "c5e3b93b2b397f27": "Browser storage is unavailable, so this stash is kept in memory only for this session.",
   "d326326309d2067c": "Stashed images were not saved",

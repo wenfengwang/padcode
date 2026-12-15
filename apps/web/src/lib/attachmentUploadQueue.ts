@@ -553,8 +553,8 @@ export function retryAttachmentUpload(input: {
   startAttachmentUpload(input);
 }
 
-/** Verifies uploads before stash restore; pending uploads expire after 24 hours. */
-export function verifyStashedAttachmentUpload(input: {
+/** Pending uploads expire after 24 hours. */
+function verifyAttachmentUpload(input: {
   readonly environmentId: EnvironmentId;
   readonly attachmentId: string;
 }): Promise<PersistedAttachmentVerification> {
@@ -606,7 +606,7 @@ export async function refreshExpiredAttachmentUploads(input: {
         }
         return;
       }
-      const verification = await verifyStashedAttachmentUpload({
+      const verification = await verifyAttachmentUpload({
         environmentId: input.environmentId,
         attachmentId: upload.attachmentId,
       }).catch((error: unknown): PersistedAttachmentVerification => ({ status: "failed", error }));

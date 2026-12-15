@@ -179,15 +179,13 @@ describe("promptStashStore", () => {
     });
   });
 
-  it("preserves uploaded file references without storing file contents", () => {
+  it("keeps file metadata, not file contents, in the stash entry", () => {
     const store = usePromptStashStore.getState();
     const file = {
       id: "file-1",
       name: "report.pdf",
       mimeType: "application/pdf",
       sizeBytes: 42,
-      attachmentId: "pending-report-pdf",
-      environmentId: EnvironmentId.make("environment-1"),
     };
 
     writePromptStashStorageForTest(

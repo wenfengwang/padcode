@@ -11523,9 +11523,8 @@
   "1354cd745a40fcf5": "Nie skompaktowano kontekstu przed wysłaniem",
   "5df7a0256a6d139b": "Przywróć ten prompt po udzieleniu odpowiedzi na pytanie agenta.",
   "5608ecc50b01947d": "Odłożonych komputerów nie można użyć w odpowiedzi",
-  "ef4cb923bcc27e45": "Odłożone pliki należą do innego środowiska",
-  "accf62d0df299c53": "Przywróć ten prompt w środowisku, które otrzymało jego pliki.",
   "0fd73b26bb7d56d5": "Przywróć ten prompt, gdy jego obrazy zostaną zapisane.",
+  "8b28fe2fcf05aba0": "Nie udało się odczytać odłożonych plików tego promptu. Spróbuj ponownie.",
   "ba7c2c6a906261d5": "Przywrócony prompt może ponownie pojawić się w schowku",
   "8cab6f88570418eb": "Pamięć przeglądarki odrzuciła aktualizację, więc ten wpis może nadal tam być po odświeżeniu.",
   "441e8d3f2548ab3f": [
@@ -11533,9 +11532,10 @@
     " przekroczyły limit rozmiaru schowka przy zapisie tego promptu."
   ],
   "a66519f411a1aaa2": ["Nie udało się odczytać ", ["names"], " przy zapisie tego promptu."],
-  "94a6d98710d5c49a": [
+  "0e0b23480837b716": [
+    "Nie udało się odczytać ",
     ["names"],
-    ": odłożone pliki są przechowywane 24 godziny i to przesłanie wygasło. Załącz plik ponownie."
+    " z pamięci tej przeglądarki. Załącz plik ponownie."
   ],
   "742ce4cd7cd769fd": "Część załączników nie została przywrócona",
   "6ca648b265e746d8": "Wpis w schowku może wrócić",
@@ -11543,17 +11543,15 @@
   "b345a9b725d6628f": "Odłóż ponownie, gdy jego kafelek się rozwiąże.",
   "eb62502ae9bd9efb": "Nadal trwa kompresowanie wklejonego obrazu.",
   "007822d7fd32df98": "Odłóż ponownie, gdy skończy się kompresować.",
-  "6b1b95bae924cf54": "Ponów albo usuń nieudane przesyłanie plików przed odłożeniem tego promptu",
   "890633db902ad836": "Załącz ponownie upuszczone pliki albo usuń je przed odłożeniem",
-  "1b44d2ecd47e4eed": "Poczekaj na przesłanie plików przed odłożeniem tego promptu",
+  "764c7366643304d9": "Nie udało się odłożyć tego promptu",
+  "0b68737a04c562a8": "Pamięć przeglądarki odrzuciła zapis, więc kompozytor pozostał bez zmian. Zwolnij dane strony i spróbuj ponownie.",
   "26fefa51882ff187": "Schowek jest pełny",
   "0e6ea265f6e3b68d": [
     "Schowek mieści maksymalnie ",
     ["max"],
     " promptów. Przywróć lub usuń jeden, aby zrobić miejsce; kompozytor pozostał bez zmian."
   ],
-  "764c7366643304d9": "Nie udało się odłożyć tego promptu",
-  "0b68737a04c562a8": "Pamięć przeglądarki odrzuciła zapis, więc kompozytor pozostał bez zmian. Zwolnij dane strony i spróbuj ponownie.",
   "d1138fa17117bacc": "Odłożony prompt nie przeżyje odświeżenia",
   "c5e3b93b2b397f27": "Pamięć przeglądarki jest niedostępna, więc ten schowek jest przechowywany tylko w pamięci tej sesji.",
   "d326326309d2067c": "Odłożone obrazy nie zostały zapisane",

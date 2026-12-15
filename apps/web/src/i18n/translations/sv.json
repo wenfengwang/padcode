@@ -10495,9 +10495,8 @@
   "1354cd745a40fcf5": "Kontexten komprimerades inte före sändning",
   "5df7a0256a6d139b": "Återställ den här prompten när agentens fråga har besvarats.",
   "5608ecc50b01947d": "Undanlagda datorer kan inte ingå i ett svar",
-  "ef4cb923bcc27e45": "Undanlagda filer tillhör en annan miljö",
-  "accf62d0df299c53": "Återställ den här prompten i miljön som tog emot dess filer.",
   "0fd73b26bb7d56d5": "Återställ den här prompten när dess bilder har sparats.",
+  "8b28fe2fcf05aba0": "Det gick inte att läsa promptens undanlagda filer. Försök igen.",
   "ba7c2c6a906261d5": "Den återställda prompten kan dyka upp bland de undanlagda igen",
   "8cab6f88570418eb": "Webbläsarens lagring avvisade uppdateringen, så posten kan finnas kvar efter en omladdning.",
   "441e8d3f2548ab3f": [
@@ -10505,9 +10504,9 @@
     " överskred storleksgränsen för undanlagda promptar när prompten sparades."
   ],
   "a66519f411a1aaa2": [["names"], " kunde inte läsas när prompten sparades."],
-  "94a6d98710d5c49a": [
+  "0e0b23480837b716": [
     ["names"],
-    ": undanlagda filer behålls i 24 timmar och den här uppladdningen har gått ut. Bifoga filen igen."
+    " kunde inte läsas från den här webbläsarens lagring. Bifoga filen igen."
   ],
   "742ce4cd7cd769fd": "Vissa bilagor återställdes inte",
   "6ca648b265e746d8": "Den undanlagda prompten kan komma tillbaka",
@@ -10515,17 +10514,15 @@
   "b345a9b725d6628f": "Lägg undan igen när dess etikett har lästs in.",
   "eb62502ae9bd9efb": "Komprimerar fortfarande en inklistrad bild.",
   "007822d7fd32df98": "Lägg undan igen när komprimeringen är klar.",
-  "6b1b95bae924cf54": "Försök igen eller ta bort misslyckade filuppladdningar innan du sparar denna prompt",
   "890633db902ad836": "Bifoga släppta filer igen eller ta bort dem innan du lägger undan",
-  "1b44d2ecd47e4eed": "Vänta på filuppladdningarna innan du lägger undan den här prompten",
+  "764c7366643304d9": "Kunde inte lägga undan den här prompten",
+  "0b68737a04c562a8": "Webbläsarens lagring avvisade skrivningen, så inmatningsfältet lämnades som det var. Frigör webbplatsdata och försök igen.",
   "26fefa51882ff187": "Undanlagringen är full",
   "0e6ea265f6e3b68d": [
     "Du kan lägga undan högst ",
     ["max"],
     " promptar. Återställ eller ta bort en för att göra plats; inmatningsfältet lämnades som det var."
   ],
-  "764c7366643304d9": "Kunde inte lägga undan den här prompten",
-  "0b68737a04c562a8": "Webbläsarens lagring avvisade skrivningen, så inmatningsfältet lämnades som det var. Frigör webbplatsdata och försök igen.",
   "d1138fa17117bacc": "Den undanlagda prompten överlever inte en omladdning",
   "c5e3b93b2b397f27": "Webbläsarens lagring är inte tillgänglig, så undanlagda promptar finns bara i minnet under den här sessionen.",
   "d326326309d2067c": "Undanlagda bilder sparades inte",
