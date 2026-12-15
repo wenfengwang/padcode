@@ -36,7 +36,9 @@ function fakeClient(state: string, file: Uint8Array | null, onGet: () => void = 
     async () => {
       throw new Error("no exec");
     },
-    createPaddockSandboxActivity(() => client),
+    createPaddockSandboxActivity({
+      readAgents: async () => [{ ...(await client.agent(agentId).get()), id: agentId }],
+    }),
   );
   return { atoms, calls };
 }
@@ -139,7 +141,9 @@ describe("file metadata", () => {
       async () => {
         throw new Error("no exec");
       },
-      createPaddockSandboxActivity(() => client),
+      createPaddockSandboxActivity({
+        readAgents: async () => [{ ...(await client.agent(agentId).get()), id: agentId }],
+      }),
     );
     return { atoms, calls };
   }
@@ -214,7 +218,9 @@ describe("file metadata limits", () => {
       async () => {
         throw new Error("no exec");
       },
-      createPaddockSandboxActivity(() => client),
+      createPaddockSandboxActivity({
+        readAgents: async () => [{ ...(await client.agent(agentId).get()), id: agentId }],
+      }),
     );
     return { atoms, pages };
   }

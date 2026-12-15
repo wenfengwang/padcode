@@ -30,7 +30,7 @@ import {
 } from "../terminal/terminalMenu";
 import { projectScriptMenuLabel } from "@t3tools/shared/projectScriptsCopy";
 import { compactMenuBranchLabel } from "./ThreadGitControls.logic";
-import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
+import { agentSandboxNotice } from "@t3tools/client-runtime/agents/sandbox-status";
 import type { AgentSandboxStatus } from "@t3tools/client-runtime/state/paddock-sandbox";
 import { useAtomValue } from "@effect/atom-react";
 import { agentSandboxStatusAtom } from "../../state/agents";
@@ -40,10 +40,7 @@ function compactMenuStatus(
   resolve: MessageResolver,
   sandbox: AgentSandboxStatus | null,
 ): string {
-  const sandboxText =
-    sandbox === null || sandbox.state === "awake" || sandbox.state === "unknown"
-      ? null
-      : agentSandboxLabel(sandbox, resolve).text;
+  const sandboxText = agentSandboxNotice(sandbox, resolve)?.text ?? null;
   if (!gitStatus) return sandboxText ?? resolve(msg("Checking status"));
   const status = gitStatusText(gitStatus, resolve);
   return sandbox?.state === "wakeFailed" ? `${status} · ${sandboxText}` : status;

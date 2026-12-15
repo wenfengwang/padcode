@@ -2460,9 +2460,9 @@
     " misslyckades: ",
     ["error"]
   ],
-  "00f15881481a736f": "Awake",
-  "841b636f251131b3": "Sleeping",
-  "94a286d343a84460": "Sandbox lost",
+  "00f15881481a736f": "Vaken",
+  "841b636f251131b3": "Sover",
+  "94a286d343a84460": "Sandlådan har förlorats",
   "4a9aafccd5a90045": "Status okänd",
   "0b2fa5101f3a84e9": "Förgrenas",
   "5e7b5e0a1d021209": "Väckning misslyckades",

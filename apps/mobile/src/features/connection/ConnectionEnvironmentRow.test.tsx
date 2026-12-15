@@ -20,7 +20,11 @@ vi.mock("react-native", () => ({
     </button>
   ),
 }));
-vi.mock("@effect/atom-react", () => ({ useAtomValue: () => null }));
+const sandbox = vi.hoisted(() => ({ status: null as unknown }));
+const SANDBOX_STATUS = vi.hoisted(() => ({ atom: "sandbox-status" }));
+vi.mock("@effect/atom-react", () => ({
+  useAtomValue: (atom: unknown) => (atom === SANDBOX_STATUS ? sandbox.status : null),
+}));
 vi.mock("../../state/server", () => ({
   serverEnvironment: { configValueAtom: () => null },
 }));
@@ -36,7 +40,7 @@ vi.mock("./ConnectionStatusDot", () => ({
   ConnectionStatusDot: () => null,
   sandboxToneDotState: () => null,
 }));
-vi.mock("../../state/agents", () => ({ agentSandboxStatusAtom: () => null }));
+vi.mock("../../state/agents", () => ({ agentSandboxStatusAtom: () => SANDBOX_STATUS }));
 vi.mock("../../components/EnvironmentMachineSymbol", () => ({
   EnvironmentMachineSymbol: () => null,
 }));
@@ -151,6 +155,48 @@ it("an agent's row renames and removes it, and its switch, URL and Reconnect are
     expect(onSetEnabled).not.toHaveBeenCalled();
     expect(onReconnect).not.toHaveBeenCalled();
   } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("an agent's row says its sandbox status from the tracker", () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const render = () =>
+    act(() =>
+      root.render(
+        <ConnectionEnvironmentRow
+          environment={{
+            environmentId: agentId,
+            environmentLabel: "Laptop agent",
+            displayUrl: "",
+            isRelayManaged: false,
+            isEnabled: true,
+            connectionState: "connected",
+            connectionError: null,
+            connectionErrorTraceId: null,
+          }}
+          expanded={false}
+          connectionReadOnly
+          onToggle={vi.fn()}
+          onReconnect={vi.fn()}
+          onRemove={vi.fn()}
+          onSetEnabled={vi.fn()}
+          onUpdate={vi.fn(async () => AsyncResult.success<unknown, unknown>(undefined))}
+        />,
+      ),
+    );
+  try {
+    sandbox.status = { state: "lost" };
+    render();
+    expect(el.textContent).toContain("Sandbox lost");
+    sandbox.status = { state: "asleep" };
+    render();
+    expect(el.textContent).toContain("Sleeping");
+    expect(el.textContent).not.toContain("Sandbox lost");
+  } finally {
+    sandbox.status = null;
     act(() => root.unmount());
   }
 });

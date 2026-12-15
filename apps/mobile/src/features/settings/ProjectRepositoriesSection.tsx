@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
+import { agentSandboxNotice } from "@t3tools/client-runtime/agents/sandbox-status";
 import {
   appendTrackedFolders,
   suggestedTrackedFolders,
@@ -57,10 +57,7 @@ export function ProjectRepositoriesSection(props: {
   const canReadT3Files = useEnvironmentScope(member.environmentId, AuthFilesystemReadScope);
   const agentAccess = useAgentAccess(isAgent ? member.environmentId : null);
   const sandbox = useAtomValue(agentSandboxStatusAtom(isAgent ? member.environmentId : null));
-  const sandboxText =
-    sandbox === null || sandbox.state === "awake" || sandbox.state === "unknown"
-      ? null
-      : agentSandboxLabel(sandbox, m).text;
+  const sandboxText = agentSandboxNotice(sandbox, m)?.text ?? null;
   const canReadFiles = isAgent ? agentAccess.canReadFiles : canReadT3Files;
   const target = { environmentId: member.environmentId, input: { projectId: member.id } };
   // Read from disk: the project's own copy of the list can be a moment behind a clone.

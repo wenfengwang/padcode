@@ -1,4 +1,4 @@
-import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
+import { agentSandboxNotice } from "@t3tools/client-runtime/agents/sandbox-status";
 import {
   filterFilesystemBrowseEntries,
   getFilesystemBrowsePath,
@@ -123,10 +123,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
   const gt = useGT();
   const m = useMessages();
   const sandbox = useAtomValue(agentSandboxStatusAtom(isAgent ? environmentId : null));
-  const sandboxText =
-    sandbox === null || sandbox.state === "awake" || sandbox.state === "unknown"
-      ? null
-      : agentSandboxLabel(sandbox, m).text;
+  const sandboxText = agentSandboxNotice(sandbox, m)?.text ?? null;
   const agentStatus =
     !isAgent || listQuery.data !== null
       ? null

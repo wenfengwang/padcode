@@ -46,10 +46,10 @@ describe("agentSandboxLabel", () => {
 });
 
 describe("agentConnectionPhase", () => {
-  it("counts only a failed wake as a T3 error", () => {
+  it("counts a failed wake as a T3 error and a lost sandbox as offline", () => {
     expect(agentConnectionPhase({ state: "awake" })).toBe("connected");
     expect(agentConnectionPhase({ state: "asleep" })).toBe("connected");
-    expect(agentConnectionPhase({ state: "lost" })).toBe("connected");
+    expect(agentConnectionPhase({ state: "lost" })).toBe("offline");
     expect(agentConnectionPhase({ state: "unknown" })).toBe("connected");
     expect(
       agentConnectionPhase({

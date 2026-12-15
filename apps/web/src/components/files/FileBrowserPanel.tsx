@@ -54,7 +54,7 @@ import { type PreviewAction, subscribePreviewAction } from "../preview/previewAc
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { sandboxActivity } from "~/state/sandboxActivity";
 import { agentSandboxStatusAtom } from "~/state/agents";
-import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
+import { agentSandboxNotice } from "@t3tools/client-runtime/agents/sandbox-status";
 
 interface FileBrowserPanelProps {
   environmentId: EnvironmentId;
@@ -195,9 +195,7 @@ export default function FileBrowserPanel({
   const downloadFile = useFileDownload(environmentId);
   const sandboxStatus = useAtomValue(agentSandboxStatusAtom(environmentId));
   const sandboxLabel =
-    sandboxStatus?.state === "wakeFailed" || sandboxStatus?.state === "lost"
-      ? agentSandboxLabel(sandboxStatus, m)
-      : null;
+    sandboxStatus?.state === "asleep" ? null : agentSandboxNotice(sandboxStatus, m);
   const {
     entries: directoryEntries,
     load,

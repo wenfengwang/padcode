@@ -11,12 +11,15 @@ import type {
   TerminalSessionSnapshot,
   TerminalSummary,
 } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+
+import { mFallback, type M } from "gt-i18n";
 
 import { agentSandboxLabel } from "../agents/sandboxStatus.ts";
 import {
@@ -125,17 +128,8 @@ function terminalSnapshot(
   };
 }
 
-function errorMessage(error: unknown): string {
-  const failure = sandboxWakeFailure(error);
-  if (failure !== null) return agentSandboxLabel({ state: "wakeFailed", failure }).text;
+function plainMessage(error: unknown): string {
   return error instanceof Error && error.message.length > 0 ? error.message : String(error);
-}
-
-function toTerminalError(error: unknown): PaddockTerminalError {
-  return new PaddockTerminalError({
-    status: PaddockError.is(error) ? error.status : 0,
-    message: errorMessage(error),
-  });
 }
 
 function isConflict(error: unknown): boolean {
@@ -167,7 +161,20 @@ function isSleeping(cause: unknown): boolean {
 export function createPaddockTerminalAtoms(
   client: () => PaddockClient,
   sandbox?: PaddockSandboxActivity,
+  resolve: M = mFallback,
 ) {
+  // A failed wake reads as the agent's sandbox status, which the tracker keeps.
+  const errorMessage = (agentId: string, error: unknown): string =>
+    sandbox !== undefined && sandboxWakeFailure(error) !== null
+      ? agentSandboxLabel(sandbox.status(agentId as EnvironmentId), resolve).text
+      : plainMessage(error);
+  const toTerminalError =
+    (agentId: string) =>
+    (error: unknown): PaddockTerminalError =>
+      new PaddockTerminalError({
+        status: PaddockError.is(error) ? error.status : 0,
+        message: errorMessage(agentId, error),
+      });
   const live = new Map<string, LiveTerminal>();
   const opening = new Map<string, Promise<unknown>>();
   const liveKey = (agentId: string, id: string) => `${agentId}\n${id}`;
@@ -196,13 +203,13 @@ export function createPaddockTerminalAtoms(
       seenAsleep: refused.has(agentId),
     });
   };
-  const listFailed = (agentId: string, cause: unknown) => {
+  const listFailed = (agentId: string, cause: unknown, at: number) => {
     listed.delete(agentId);
     if (sandbox === undefined) return;
     if (isSleeping(cause)) {
       refused.add(agentId);
-      sandbox.observe(agentId as EnvironmentId, "sleeping");
-    } else sandbox.reportFailure(agentId as EnvironmentId, cause);
+      sandbox.observe(agentId as EnvironmentId, "sleeping", at);
+    } else sandbox.reportFailure(agentId as EnvironmentId, cause, at);
   };
   const pollDelay = (agentId: string) =>
     Effect.sync(() => (focused.has(agentId) ? METADATA_POLL : UNFOCUSED_METADATA_POLL));
@@ -213,7 +220,8 @@ export function createPaddockTerminalAtoms(
     Atom.make(
       Stream.fromEffectSchedule(
         Effect.suspend(() => sandboxGate(agentId)).pipe(
-          Effect.andThen(
+          Effect.andThen(Clock.currentTimeMillis),
+          Effect.flatMap((at) =>
             Effect.tryPromise({
               try: async (signal) => {
                 try {
@@ -222,11 +230,11 @@ export function createPaddockTerminalAtoms(
                   refused.delete(agentId);
                   return terminals;
                 } catch (cause) {
-                  if (!signal.aborted) listFailed(agentId, cause);
+                  if (!signal.aborted) listFailed(agentId, cause, at);
                   throw cause;
                 }
               },
-              catch: toTerminalError,
+              catch: toTerminalError(agentId),
             }),
           ),
           Effect.map((terminals): PaddockTerminalMetadataFeed | null => ({
@@ -260,13 +268,14 @@ export function createPaddockTerminalAtoms(
 
   const openTerminal = (agentId: string, launch: PaddockTerminalLaunch) => {
     sandbox?.userAction(agentId as EnvironmentId);
+    const at = Date.now();
     return openOrGetTerminal(agentId, launch).then(
       (terminal) => {
         refused.delete(agentId);
         return terminal;
       },
       (error: unknown) => {
-        sandbox?.reportFailure(agentId as EnvironmentId, error);
+        sandbox?.reportFailure(agentId as EnvironmentId, error, at);
         throw error;
       },
     );
@@ -345,7 +354,7 @@ export function createPaddockTerminalAtoms(
         (error: unknown) => {
           detach();
           if (signal.aborted) return;
-          apply({ type: "error", ...target, message: errorMessage(error) });
+          apply({ type: "error", ...target, message: errorMessage(agentId, error) });
         },
       );
       get.addFinalizer(() => {
@@ -370,7 +379,7 @@ export function createPaddockTerminalAtoms(
     run: (registry, { environmentId, input }) =>
       Effect.tryPromise({
         try: () => execute(environmentId, input, registry),
-        catch: toTerminalError,
+        catch: toTerminalError(environmentId),
       }),
   });
 

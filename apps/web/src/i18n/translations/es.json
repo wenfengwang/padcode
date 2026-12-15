@@ -2452,9 +2452,9 @@
     " ha fallado: ",
     ["error"]
   ],
-  "00f15881481a736f": "Awake",
-  "841b636f251131b3": "Sleeping",
-  "94a286d343a84460": "Sandbox lost",
+  "00f15881481a736f": "Activo",
+  "841b636f251131b3": "En reposo",
+  "94a286d343a84460": "Sandbox perdido",
   "4a9aafccd5a90045": "Estado desconocido",
   "0b2fa5101f3a84e9": "Bifurcando",
   "5e7b5e0a1d021209": "No se pudo activar",

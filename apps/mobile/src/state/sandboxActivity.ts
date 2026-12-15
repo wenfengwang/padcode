@@ -3,9 +3,12 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { useEffect } from "react";
 
 import { isAppActive } from "../lib/appState";
-import { readPaddockClient } from "./paddockClient";
+import { fetchAgents } from "../padcodeApi";
 
-export const sandboxActivity = createPaddockSandboxActivity(readPaddockClient, () => isAppActive());
+export const sandboxActivity = createPaddockSandboxActivity({
+  readAgents: fetchAgents,
+  isActive: () => isAppActive(),
+});
 
 export function useSandboxUserAction(environmentIds: ReadonlyArray<EnvironmentId>): void {
   const key = environmentIds.join(" ");
