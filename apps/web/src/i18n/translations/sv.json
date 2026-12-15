@@ -5795,6 +5795,7 @@
   "0835c108d19201de": "Kör på",
   "b969a1b480d68ad4": "Arbetsyta",
   "7c2184e604649f63": "Stoppa den aktuella omgången för att byta worktree.",
+  "b2e456c6a0d9b3f2": "Den här tråden stannar i sin egen mapp. Starta en ny tråd för att arbeta i det worktree.",
   "780bf019846f3721": "Urklipps-API:t är inte tillgängligt vid kopiering av grennamnet.",
   "3dad39d8368e9841": "Kunde inte kopiera grennamnet till urklipp.",
   "707019ccc7785f68": "Läser in refs...",

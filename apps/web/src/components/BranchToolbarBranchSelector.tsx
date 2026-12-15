@@ -103,6 +103,9 @@ interface BranchToolbarBranchSelectorProps {
 }
 
 const WORKTREE_CHANGE_BLOCKED_MESSAGE = msg("Stop the current turn to switch worktrees.");
+const THREAD_FOLDER_FIXED_MESSAGE = msg(
+  "This thread stays in its own folder. Start a new thread to work in that worktree.",
+);
 
 // Both branch pickers for a draft share the latest selection.
 const latestDraftPicks = new Map<DraftId, { token: symbol; stop: () => void }>();
@@ -139,9 +142,6 @@ export function BranchToolbarBranchSelector({
     paddockThreadCommands.setBranch,
     "thread branch update",
   );
-  const updateEmptyThreadBranch = useAtomCommand(paddockThreadCommands.setBranch, {
-    reportFailure: false,
-  });
   const switchRef = useAtomCommand(vcsEnvironment.switchRef, {
     reportFailure: false,
   });
@@ -223,8 +223,13 @@ export function BranchToolbarBranchSelector({
       return false;
     }
     if (hasServerThread) {
-      if (worktreePath !== latest.worktreePath) return false;
-      void (automatic ? updateEmptyThreadBranch : updateThreadBranch)({
+      if (worktreePath !== latest.worktreePath) {
+        toastManager.add(
+          stackedThreadToast({ type: "warning", title: messages(THREAD_FOLDER_FIXED_MESSAGE) }),
+        );
+        return false;
+      }
+      void updateThreadBranch({
         environmentId,
         input: { threadId: activeThreadId, branch },
       }).then((result) => {

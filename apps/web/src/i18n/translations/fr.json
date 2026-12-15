@@ -5891,6 +5891,7 @@
   "0835c108d19201de": "Exécuter sur",
   "b969a1b480d68ad4": "Espace de travail",
   "7c2184e604649f63": "Arrêtez le tour en cours pour changer de worktree.",
+  "b2e456c6a0d9b3f2": "Ce fil reste dans son propre dossier. Démarrez un nouveau fil pour travailler dans ce worktree.",
   "780bf019846f3721": "L’API Presse-papiers n’est pas disponible pour copier le nom de la branche.",
   "3dad39d8368e9841": "Impossible de copier le nom de la branche dans le presse-papiers.",
   "707019ccc7785f68": "Chargement des refs...",

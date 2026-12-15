@@ -5834,6 +5834,7 @@
   "0835c108d19201de": "Executar em",
   "b969a1b480d68ad4": "Workspace",
   "7c2184e604649f63": "Pare o turno atual para trocar de worktree.",
+  "b2e456c6a0d9b3f2": "Esta conversa fica na própria pasta. Inicie uma nova conversa para trabalhar nesse worktree.",
   "780bf019846f3721": "A API da área de transferência não está disponível ao copiar o nome do branch.",
   "3dad39d8368e9841": "Falha ao copiar o nome do branch para a área de transferência.",
   "707019ccc7785f68": "Carregando refs...",

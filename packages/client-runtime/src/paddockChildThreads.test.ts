@@ -276,6 +276,24 @@ describe("paddockSubagentStatus", () => {
 describe("paddockChildThreadShell", () => {
   const shell = paddockChildThreadShell(session, thread({}));
 
+  it("has none of the session's pull request or branch", () => {
+    const linked = paddockChildThreadShell(
+      {
+        ...session,
+        metadata: {
+          ...session.metadata,
+          prUrl: "https://github.com/acme/app/pull/7",
+          prLinkedAt: "2026-12-10T09:00:00.000Z",
+          branch: "feature/app",
+        },
+      },
+      thread({}),
+    );
+    expect(linked.branch).toBeNull();
+    expect(linked.linkedPullRequest).toBeNull();
+    expect(linked.pullRequests).toEqual([]);
+  });
+
   it("is a provider's own subagent of its parent, which takes no messages", () => {
     expect(shell.id).toBe("ses_01m9~a8cb82871a275031c");
     expect(shell.lineage).toEqual({

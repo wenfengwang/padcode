@@ -6533,6 +6533,7 @@
   "0835c108d19201de": "Uruchom na",
   "b969a1b480d68ad4": "Workspace",
   "7c2184e604649f63": "Zatrzymaj bieżącą turę, aby przełączyć worktree.",
+  "b2e456c6a0d9b3f2": "Ten wątek pozostaje w swoim folderze. Rozpocznij nowy wątek, aby pracować w tym worktree.",
   "780bf019846f3721": "Clipboard API jest niedostępne podczas kopiowania nazwy gałęzi.",
   "3dad39d8368e9841": "Nie udało się skopiować nazwy gałęzi do schowka.",
   "707019ccc7785f68": "Wczytywanie referencji...",

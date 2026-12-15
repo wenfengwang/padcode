@@ -4,6 +4,7 @@ import {
   type ProjectId,
   type ScopedThreadRef,
   type ThreadLinkedPullRequest,
+  type ThreadPullRequestLink,
   type VcsStatusResult,
 } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -16,18 +17,16 @@ import { useEffect, useRef } from "react";
 import { m } from "~/i18n/messages";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
 import { paddockThreadCommands } from "../../state/paddockThreadCommands";
-import { useAtomCommand } from "../../state/use-atom-command";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { useLinkedThreadPullRequest } from "../ThreadStatusIndicators";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
-/**
- * Links the open request of the thread's checkout when the thread has none, and relinks a closed or
- * merged one to the newer open request on the same branch, moving its panel.
- */
+/** Relink replaced closed/merged requests to the newer open request on the same branch, moving its panel. */
 export function useThreadLinkedPullRequest(input: {
   readonly serverThreadRef: ScopedThreadRef | null;
   readonly environmentId: EnvironmentId | null;
   readonly persisted: ThreadLinkedPullRequest | null;
+  readonly pullRequests: ReadonlyArray<ThreadPullRequestLink>;
   readonly projectId: ProjectId | null;
   readonly projectRepository: string | null;
   readonly threadBranch: string | null;
@@ -35,30 +34,33 @@ export function useThreadLinkedPullRequest(input: {
 }) {
   const { serverThreadRef, persisted, projectId, projectRepository, threadBranch, gitStatus } =
     input;
-  const linkPullRequest = useAtomCommand(paddockThreadCommands.linkPullRequest, {
+  const linkPullRequest = useOrchestrationCommand(paddockThreadCommands.linkPullRequest, {
     reportFailure: false,
   });
-  const persistedStatus = useLinkedThreadPullRequest(input.environmentId, persisted);
+  const persistedStatus = useLinkedThreadPullRequest(
+    input.environmentId,
+    persisted,
+    true,
+    input.pullRequests,
+  );
   const detected = gitStatus?.pr;
-  const checkoutBranch = gitStatus?.refName ?? null;
-  const replaces =
-    persisted === null
-      ? threadBranch === null || threadBranch === checkoutBranch
-      : (persistedStatus?.pr.state === "merged" || persistedStatus?.pr.state === "closed") &&
-        checkoutBranch === threadBranch;
   const replacement: ThreadLinkedPullRequest | null =
-    !replaces ||
-    checkoutBranch === null ||
+    persisted === null ||
+    (persistedStatus?.pr.state !== "merged" && persistedStatus?.pr.state !== "closed") ||
+    gitStatus?.refName !== threadBranch ||
     detected?.state !== "open" ||
-    detected.headRef !== checkoutBranch ||
+    detected.headRef !== threadBranch ||
     projectId === null ||
     projectRepository === null ||
-    (persisted !== null &&
-      persisted.projectId === projectId &&
+    (persisted.projectId === projectId &&
       persisted.repository.toLowerCase() === projectRepository.toLowerCase() &&
       persisted.number === detected.number)
       ? null
       : { projectId, repository: projectRepository, number: detected.number, url: detected.url };
+  const replacementKey =
+    replacement === null
+      ? null
+      : `${replacement.projectId}:${replacement.repository}#${replacement.number}`;
 
   const relinkKeysRef = useRef(new Map<string, string>());
   const relinkWriteRef = useRef(Promise.resolve());
@@ -66,11 +68,11 @@ export function useThreadLinkedPullRequest(input: {
   useEffect(() => {
     if (serverThreadRef === null) return;
     const threadKey = scopedThreadKey(serverThreadRef);
-    if (replacement === null) {
+    if (replacement === null || replacementKey === null) {
       relinkKeysRef.current.delete(threadKey);
       return;
     }
-    const relinkKey = `${replacement.projectId}:${replacement.repository}#${replacement.number}`;
+    const relinkKey = replacementKey;
     if (relinkKeysRef.current.get(threadKey) === relinkKey) return;
     relinkKeysRef.current.set(threadKey, relinkKey);
     const openSurface = selectActiveRightPanelSurface(
@@ -94,9 +96,7 @@ export function useThreadLinkedPullRequest(input: {
         input: { threadId: serverThreadRef.threadId, url: replacement.url },
       });
       if (relinkKeysRef.current.get(threadKey) !== relinkKey) return;
-      if (result._tag !== "Failure") return;
-      relinkKeysRef.current.delete(threadKey);
-      if (isAtomCommandInterrupted(result)) return;
+      if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
       const error = squashAtomCommandFailure(result);
       toastManager.add(
         stackedThreadToast({
@@ -106,7 +106,7 @@ export function useThreadLinkedPullRequest(input: {
         }),
       );
     });
-  }, [persisted, replacement, serverThreadRef, linkPullRequest]);
+  }, [persisted, replacement, replacementKey, serverThreadRef, linkPullRequest]);
 
   const linked = replacement ?? persisted;
   return {

@@ -180,7 +180,8 @@ const SHELL_STATUS: Record<Thread["state"], OrchestrationV2ShellThreadStatus> = 
 /**
  * A child thread as a T3 thread shell: a provider's own subagent of its parent thread, on the
  * session's agent and folder, with its own title, model, state and timing. It has no metadata of
- * its own (title, pins, tags, read state), and no questions: those belong to the session.
+ * its own (title, pins, tags, read state, branch, pull request), and no questions: those belong to
+ * the session.
  */
 export function paddockChildThreadShell(
   session: Session,
@@ -195,6 +196,9 @@ export function paddockChildThreadShell(
   return {
     ...main,
     creationSource: "provider",
+    branch: null,
+    linkedPullRequest: null,
+    pullRequests: [],
     id: paddockChildThreadId({ sessionId: session.id, threadId: thread.id }),
     title: paddockChildThreadTitle(thread),
     modelSelection: {
