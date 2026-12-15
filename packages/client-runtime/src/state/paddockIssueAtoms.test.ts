@@ -1,4 +1,4 @@
-import type { Agent, ExecRequest, ExecResult, PaddockClient } from "@paddockai/client";
+import type { ExecRequest, ExecResult, PaddockClient } from "@paddockai/client";
 import {
   EnvironmentId,
   IssueTrackerKind,
@@ -17,7 +17,7 @@ import {
   dedupeAgentGitHubScopes,
   type IssueTrackerAtoms,
 } from "./paddockIssueAtoms.ts";
-import { createAgentDirectory } from "../agents/directory.ts";
+import { createAgentDirectory, type ListedAgent } from "../agents/directory.ts";
 import { createPaddockSandboxActivity } from "./paddockSandbox.ts";
 import { freshIssueKey } from "../issueList.ts";
 
@@ -127,9 +127,9 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
   const sandbox = createPaddockSandboxActivity(() => client);
   const listed = {
     agents: [
-      { id: "agt_1", metadata: {} },
-      { id: "agt_2", metadata: { name: " Second " } },
-    ] as unknown as ReadonlyArray<Agent>,
+      { id: "agt_1", metadata: {}, grants: [] },
+      { id: "agt_2", metadata: { name: " Second " }, grants: [] },
+    ] as unknown as ReadonlyArray<ListedAgent>,
     failing: false,
   };
   const held = new Map<EnvironmentId, Promise<void>>();
