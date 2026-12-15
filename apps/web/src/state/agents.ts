@@ -1,5 +1,4 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import type { Agent } from "@paddockai/client";
 import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
