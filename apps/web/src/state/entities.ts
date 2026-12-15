@@ -310,7 +310,9 @@ export function readThreadTurnItems(ref: ScopedThreadRef) {
 }
 
 export function readThreadShell(ref: ScopedThreadRef): EnvironmentThreadShell | null {
-  return appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
+  return appAtomRegistry.get(
+    paddockChildShell(ref) ?? environmentThreadShells.threadShellAtom(ref),
+  );
 }
 
 export function waitForThreadShell(ref: ScopedThreadRef, timeoutMs = 5_000): Promise<boolean> {

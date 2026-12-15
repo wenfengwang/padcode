@@ -51,20 +51,41 @@ export function publishPaddockChildShells(
   }
 }
 
-/**
- * The file changes of the child threads open in a view, by `paddockFileChangeKey`, for the diff
- * panel of the thread they open beside: a child thread's tool diff opens in its parent's panel.
- */
-export const paddockChildFileChangeAtom = Atom.family((key: string) =>
-  Atom.make<PaddockFileChange | null>(null).pipe(
-    Atom.keepAlive,
-    Atom.withLabel(`web-paddock-child-file-change:${key}`),
-  ),
+/** The child thread views whose file changes stay readable, most recent last. */
+const FILE_CHANGE_VIEWS = 8;
+const fileChangesByView = new Map<string, ReadonlyMap<string, PaddockFileChange>>();
+const fileChangesRevisionAtom = Atom.make(0).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("web-paddock-child-file-changes"),
 );
 
-export function publishPaddockChildFileChanges(items: ReadonlyMap<string, PaddockFileChange>) {
-  for (const [key, change] of items) {
-    const atom = paddockChildFileChangeAtom(key);
-    if (appAtomRegistry.get(atom) !== change) appAtomRegistry.set(atom, change);
+/**
+ * Publishes the file changes of a child thread view (`view` names it), for the diff panel of the
+ * thread it opens beside: a child thread's tool diffs open in its parent's panel. The latest few
+ * views are kept.
+ */
+export function publishPaddockChildFileChanges(
+  view: string,
+  items: ReadonlyMap<string, PaddockFileChange>,
+) {
+  if (fileChangesByView.get(view) === items) return;
+  fileChangesByView.delete(view);
+  fileChangesByView.set(view, items);
+  for (const oldest of fileChangesByView.keys()) {
+    if (fileChangesByView.size <= FILE_CHANGE_VIEWS) break;
+    fileChangesByView.delete(oldest);
   }
+  appAtomRegistry.update(fileChangesRevisionAtom, (revision) => revision + 1);
 }
+
+/** The change a child thread view published under `key` (`paddockFileChangeKey`), if any. */
+export const paddockChildFileChangeAtom = Atom.family((key: string) =>
+  Atom.make((get): PaddockFileChange | null => {
+    get(fileChangesRevisionAtom);
+    for (const items of fileChangesByView.values()) {
+      const change = items.get(key);
+      if (change !== undefined) return change;
+    }
+    return null;
+  }).pipe(Atom.withLabel(`web-paddock-child-file-change:${key}`)),
+);

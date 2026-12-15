@@ -1499,12 +1499,13 @@ export const BACKGROUND_TASK_KIND = {
   other: "background_task",
 } as const satisfies Record<Task["kind"], OrchestrationV2PendingBackgroundTask["kind"]>;
 
-/** The running tasks of the main thread as the background work a thread waits on. */
+/** The running tasks of one thread (the main thread by default) as the background work it waits on. */
 export function paddockPendingBackgroundTasks(
   tasks: ReadonlyArray<Task>,
+  threadId = "main",
 ): ReadonlyArray<OrchestrationV2PendingBackgroundTask> {
   return tasks.flatMap((task) =>
-    task.threadId === "main" && (task.state === "running" || task.state === "unknown")
+    task.threadId === threadId && (task.state === "running" || task.state === "unknown")
       ? [
           {
             taskId: task.id,

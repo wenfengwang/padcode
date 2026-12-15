@@ -30,8 +30,8 @@ export function parsePaddockChildThreadId(threadId: string): PaddockChildThreadR
 }
 
 /** The session a thread id's view reads: its own, or the one its child thread lives in. */
-export function paddockSessionIdOf(threadId: string): string {
-  return parsePaddockChildThreadId(threadId)?.sessionId ?? threadId;
+export function paddockSessionIdOf(threadId: string): ThreadId {
+  return ThreadId.make(parsePaddockChildThreadId(threadId)?.sessionId ?? threadId);
 }
 
 /** The thread `thread` reports to: the session's main thread, or another of its child threads. */
