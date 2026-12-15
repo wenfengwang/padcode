@@ -294,11 +294,15 @@ it.each(["thread.settle", "thread.pin"] as const)(
   async (command) => {
     setup();
     const unsettle = vi.fn(async () => ({ _tag: "Success", value: undefined }));
-    state.switchRef = unsettle;
     const settleThread = vi.fn(async () => ({ _tag: "Success", value: undefined }));
     const pinThread = vi.fn(async () => ({ _tag: "Success", value: undefined }));
     const confirmAndUnpinThread = vi.fn(async () => ({ _tag: "Success", value: undefined }));
-    state.threadActions = { settleThread, pinThread, confirmAndUnpinThread };
+    state.threadActions = {
+      settleThread,
+      unsettleThread: unsettle,
+      pinThread,
+      confirmAndUnpinThread,
+    };
     const thread = threadInput("thread:a", "main");
     let shortcuts: Shortcuts | undefined;
     const harness = (shell: Partial<EnvironmentThreadShell>) => (
@@ -332,6 +336,37 @@ it.each(["thread.settle", "thread.pin"] as const)(
     expect(confirmAndUnpinThread).not.toHaveBeenCalled();
   },
 );
+
+it("un-settles a settled thread with the settle shortcut", async () => {
+  setup();
+  const unsettleThread = vi.fn(async () => ({ _tag: "Success", value: undefined }));
+  const settleThread = vi.fn(async () => ({ _tag: "Success", value: undefined }));
+  state.threadActions = { settleThread, unsettleThread };
+  const thread = threadInput("thread:a", "main");
+  let shortcuts: Shortcuts | undefined;
+  await using _screen = await render(
+    <RestoreBranchHarness
+      thread={thread}
+      currentRouteThreadKeyRef={{ current: thread.routeThreadKey }}
+      refreshGitStatus={() => undefined}
+      focusComposer={() => undefined}
+      shell={
+        {
+          id: thread.activeThreadId,
+          environmentId,
+          settledOverride: "settled",
+        } as EnvironmentThreadShell
+      }
+      onShortcuts={(latest) => (shortcuts = latest)}
+    />,
+  );
+  shortcuts!["thread.settle"]({
+    event: new KeyboardEvent("keydown", { key: "s", shiftKey: true }),
+    terminalFocusOwner: null,
+  });
+  await vi.waitFor(() => expect(unsettleThread).toHaveBeenCalledWith(thread.activeThreadRef));
+  expect(settleThread).not.toHaveBeenCalled();
+});
 
 it("leaves settle, pin, and regenerate-title shortcuts alone while a menu is open", async () => {
   setup();
