@@ -9,13 +9,18 @@ import { appAtomRegistry } from "./atom-registry";
 import { padcodeAuthAtom } from "./padcodeAuthState";
 import { openRecentPaddockSession, PaddockRecentSessions } from "./paddockRecentSessions";
 
-const appState = vi.hoisted(() => ({ memoryWarning: new Set<() => void>() }));
+const appState = vi.hoisted(() => ({
+  memoryWarning: new Set<() => void>(),
+  change: new Set<(state: string) => void>(),
+}));
 
 vi.mock("react-native", () => ({
   AppState: {
-    addEventListener: (event: string, listener: () => void) => {
-      if (event === "memoryWarning") appState.memoryWarning.add(listener);
-      return { remove: () => appState.memoryWarning.delete(listener) };
+    currentState: "active",
+    addEventListener: (event: string, listener: (state: string) => void) => {
+      const listeners = event === "memoryWarning" ? appState.memoryWarning : appState.change;
+      listeners.add(listener as never);
+      return { remove: () => listeners.delete(listener as never) };
     },
   },
 }));
@@ -31,6 +36,8 @@ let root: ReturnType<typeof createRoot>;
 let users = 0;
 let userId: string;
 let watch: ReturnType<typeof vi.fn<(sessionId: string) => unknown>>;
+let reconnects: string[];
+let failing: Set<string>;
 let client: PaddockClient;
 
 const watches = (sessionId: string) => watch.mock.calls.filter(([id]) => id === sessionId).length;
@@ -59,10 +66,17 @@ beforeEach(() => {
   vi.useFakeTimers();
   userId = `usr_${++users}`;
   appAtomRegistry.set(padcodeAuthAtom, { status: "signedIn", me: { userId } as never });
-  watch = vi.fn((_sessionId: string) => ({
+  reconnects = [];
+  failing = new Set();
+  watch = vi.fn((sessionId: string) => ({
     close: () => {},
-    reconnect: () => {},
-    [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }),
+    reconnect: () => reconnects.push(sessionId),
+    [Symbol.asyncIterator]: () => ({
+      next: () =>
+        failing.has(sessionId)
+          ? Promise.reject(new Error("not found"))
+          : new Promise<never>(() => {}),
+    }),
   }));
   client = {
     session: (sessionId: string) => ({ watch: () => watch(sessionId) }),
@@ -113,4 +127,26 @@ it("keeps only the thread opened last on a memory warning", () => {
   open("ses_c");
   expect(watches("ses_b")).toBe(2);
   expect(watches("ses_c")).toBe(1);
+});
+
+it("lets a session whose watch failed go, so the next visit opens it afresh", async () => {
+  failing.add("ses_gone");
+  open("ses_gone");
+  await act(async () => {});
+  failing.delete("ses_gone");
+  open("ses_b");
+  open("ses_gone");
+  expect(watches("ses_gone")).toBe(2);
+});
+
+it("reconnects the held watches when the app comes back from the background", () => {
+  open("ses_a");
+  open("ses_b");
+  act(() => {
+    for (const listener of appState.change) listener("background");
+  });
+  act(() => {
+    for (const listener of appState.change) listener("active");
+  });
+  expect(reconnects.toSorted()).toEqual(["ses_a", "ses_b"]);
 });
