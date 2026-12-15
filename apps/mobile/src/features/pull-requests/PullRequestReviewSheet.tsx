@@ -97,8 +97,7 @@ export function PullRequestReviewSheet({
       ...(params.mode === "review" ? { summary: body } : { comment: body }),
     }));
   const completions = usePullRequestCompletions({
-    environmentId: params.environmentId,
-    projectId: params.projectId,
+    target: target,
     value: body,
     onChangeValue: setBody,
     support: result.data?.capabilities ?? null,

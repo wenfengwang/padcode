@@ -10,12 +10,15 @@ import { describe, expect, it } from "vite-plus/test";
 import type { GitExec } from "./paddockGit.ts";
 import { PaddockGitHubError } from "./paddockGitHub.ts";
 import {
+  involvedFilterOptions,
   listPullRequests,
   pullRequestSearchQuery,
   pullRequestUrlMatches,
   readPullRequestActivity,
   readPullRequestDetail,
   readPullRequestDiff,
+  readInvolvedPullRequestFacets,
+  readRepositoryFilterOptions,
   runPullRequestAction,
   setPullRequestFilesViewed,
   submitPullRequestReview,
@@ -833,5 +836,110 @@ describe("pullRequestUrlMatches", () => {
     expect(pullRequestUrlMatches(url, { ...reference, number: 8 })).toBe(false);
     expect(pullRequestUrlMatches(url, { ...reference, host: "ghe.example.com" })).toBe(false);
     expect(pullRequestUrlMatches("https://github.com/acme/web/issues/7", reference)).toBe(false);
+  });
+});
+
+describe("filter options", () => {
+  const label = (name: string) => ({ name, color: "ff0000", description: null });
+
+  it("offers the authors and labels of the pull requests the listing covers, ranked by the query", async () => {
+    const { exec, requests } = fakeExec(() =>
+      JSON.stringify({
+        data: {
+          search: {
+            pageInfo: { hasNextPage: true },
+            nodes: [
+              {
+                __typename: "PullRequest",
+                author: { ...actor("alicia"), name: "Al" },
+                labels: { nodes: [label("bug"), label("debug-tools")] },
+              },
+              { __typename: "PullRequest", author: actor("al"), labels: { nodes: [label("bug")] } },
+              { __typename: "PullRequest", author: actor("bob"), labels: { nodes: [] } },
+              { __typename: "Issue" },
+            ],
+          },
+        },
+      }),
+    );
+    const facets = await readInvolvedPullRequestFacets(exec, CWD);
+    expect(graphQlBody(requests[0]!).variables.q).toBe(pullRequestSearchQuery({ state: "all" }));
+
+    const authors = involvedFilterOptions(facets, { kind: "authors", query: "al" });
+    expect(authors.authors.map((author) => author.login)).toEqual(["al", "alicia"]);
+    expect(authors.truncated).toBe(true);
+    const labels = involvedFilterOptions(facets, { kind: "labels", query: "bug" });
+    expect(labels.labels.map((option) => option.name)).toEqual(["bug", "debug-tools"]);
+    expect(involvedFilterOptions(facets, { kind: "references" }).references).toEqual([]);
+  });
+
+  it("reads one repository's mentionable users for @ completion", async () => {
+    const { exec, requests } = fakeExec(() =>
+      JSON.stringify({
+        data: {
+          repository: {
+            mentionableUsers: {
+              pageInfo: { hasNextPage: false },
+              nodes: [actor("octavia"), actor("oct")],
+            },
+          },
+        },
+      }),
+    );
+    const options = await readRepositoryFilterOptions(exec, CWD, {
+      kind: "authors",
+      repository: "acme/web",
+      query: "oct",
+    });
+    expect(graphQlBody(requests[0]!).variables).toEqual({
+      owner: "acme",
+      name: "web",
+      query: "oct",
+    });
+    expect(options.authors.map((author) => author.login)).toEqual(["oct", "octavia"]);
+  });
+
+  it("looks a typed number up beside the search, and searches alone when it is missing", async () => {
+    const node = (number: number) => ({
+      __typename: "PullRequest",
+      number,
+      title: `Change ${number}`,
+      pullRequestState: "MERGED",
+    });
+    const { exec, requests } = fakeExec((request) =>
+      graphQlBody(request).variables.exact === true
+        ? result("", 1, "Could not resolve to an issue or pull request with the number of 12.")
+        : JSON.stringify({
+            data: {
+              search: {
+                pageInfo: { hasNextPage: false },
+                nodes: [
+                  node(120),
+                  { __typename: "Issue", number: 12, title: "Bug", issueState: "OPEN" },
+                ],
+              },
+            },
+          }),
+    );
+    const options = await readRepositoryFilterOptions(exec, CWD, {
+      kind: "references",
+      repository: "acme/web",
+      sigil: "#",
+      query: "12",
+    });
+    expect(requests.map((request) => graphQlBody(request).variables)).toEqual([
+      { owner: "acme", name: "web", q: "repo:acme/web sort:updated-desc", number: 12, exact: true },
+      { owner: "acme", name: "web", q: "repo:acme/web sort:updated-desc", number: 0, exact: false },
+    ]);
+    expect(options.references).toEqual([
+      { reference: "#12", kind: "issue", number: 12, title: "Bug", state: "open" },
+      {
+        reference: "#120",
+        kind: "change-request",
+        number: 120,
+        title: "Change 120",
+        state: "merged",
+      },
+    ]);
   });
 });

@@ -1,3 +1,4 @@
+import { ProjectId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -7,6 +8,7 @@ import {
   narrowPullRequestMentions,
   narrowPullRequestReferences,
   pullRequestCompletionKey,
+  pullRequestCompletionOptionsInput,
   pullRequestCompletions,
 } from "./pullRequestComposerTrigger.ts";
 
@@ -81,6 +83,30 @@ describe("insertPullRequestCompletion", () => {
     const inserted = insertPullRequestCompletion(text, trigger, "#123");
     expect(inserted).toEqual({ text: "#123 please look", cursor: "#123 ".length });
     expect(detectPullRequestComposerTrigger(inserted.text, inserted.cursor, GITLAB)).toBeNull();
+  });
+});
+
+describe("pullRequestCompletionOptionsInput", () => {
+  const reference = { projectId: ProjectId.make("/repo"), repository: "acme/web" };
+
+  it("completes within the pull request's own repository", () => {
+    const mention = detectPullRequestComposerTrigger("cc @ju", 6, GITLAB)!;
+    expect(pullRequestCompletionOptionsInput(reference, mention, "ju")).toEqual({
+      kind: "authors",
+      projectId: "/repo",
+      repository: "acme/web",
+      query: "ju",
+    });
+    const issue = detectPullRequestComposerTrigger("see #", 5, GITLAB)!;
+    expect(
+      pullRequestCompletionOptionsInput({ ...reference, host: "github.com" }, issue, undefined),
+    ).toEqual({
+      kind: "references",
+      projectId: "/repo",
+      host: "github.com",
+      repository: "acme/web",
+      sigil: "#",
+    });
   });
 });
 

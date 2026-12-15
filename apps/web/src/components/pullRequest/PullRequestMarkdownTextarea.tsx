@@ -1,6 +1,5 @@
 import type {
   EnvironmentId,
-  ProjectId,
   PullRequestDetailView,
   PullRequestRef,
   PullRequestReferenceCandidate,
@@ -10,6 +9,7 @@ import {
   detectPullRequestComposerTrigger,
   insertPullRequestCompletion,
   pullRequestCompletionKey,
+  pullRequestCompletionOptionsInput,
   pullRequestCompletions,
   type PullRequestCompletion,
   type PullRequestCompletionSupport,
@@ -33,7 +33,7 @@ import { PullRequestActorAvatar, resolvePullRequestState } from "./pullRequestPr
 /** The repository whose users `@` completes and whose issues and change requests `#` does. */
 export interface PullRequestCompletionScope {
   readonly environmentId: EnvironmentId;
-  readonly projectId: ProjectId;
+  readonly reference: PullRequestRef;
   readonly support: PullRequestCompletionSupport;
 }
 
@@ -45,7 +45,7 @@ export function pullRequestCompletionScope(
 ): PullRequestCompletionScope | null {
   const { mentions, referenceSigils } = detail.capabilities;
   return mentions === true || (referenceSigils?.length ?? 0) > 0
-    ? { environmentId, projectId: reference.projectId, support: { mentions, referenceSigils } }
+    ? { environmentId, reference, support: { mentions, referenceSigils } }
     : null;
 }
 // About a full list of suggestions. The popup fits itself to the space it opens into, so it never
@@ -75,15 +75,7 @@ function useCompletions(
       : [
           {
             environmentId: scope.environmentId,
-            input:
-              trigger.kind === "mention"
-                ? { kind: "authors", projectId: scope.projectId, ...(sent ? { query: sent } : {}) }
-                : {
-                    kind: "references",
-                    projectId: scope.projectId,
-                    sigil: trigger.sigil,
-                    ...(sent ? { query: sent } : {}),
-                  },
+            input: pullRequestCompletionOptionsInput(scope.reference, trigger, sent),
           },
         ],
   );

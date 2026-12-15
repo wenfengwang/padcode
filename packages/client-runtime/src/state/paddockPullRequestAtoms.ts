@@ -33,6 +33,7 @@ import type { GitExec } from "../paddockGit.ts";
 import { paddockArchivedAt, paddockSessionFolder } from "../paddockSessions.ts";
 import {
   commentOnPullRequest,
+  involvedFilterOptions,
   listPullRequests,
   type PullRequestError,
   pullRequestSummaryOf,
@@ -43,11 +44,13 @@ import {
   readPullRequestDiff,
   readPullRequestDiffFileContents,
   readPullRequestFilesViewed,
+  readInvolvedPullRequestFacets,
   readPullRequestLabelCandidates,
   readPullRequestPreview,
   readPullRequestReviewerCandidates,
   readPullRequestStats,
   readPullRequestThreadComments,
+  readRepositoryFilterOptions,
   replyToPullRequestThread,
   requestPullRequestReviewers,
   runPullRequestAction,
@@ -277,13 +280,6 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
     currentHeadSha: null,
   };
 
-  const NO_FILTER_OPTIONS: PullRequestFilterOptions = {
-    labels: [],
-    authors: [],
-    references: [],
-    truncated: false,
-  };
-
   function linkedThreadsOf(
     sessions: ReadonlyArray<Session> | null,
     reference: PullRequestRef,
@@ -361,6 +357,52 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
     read: readPullRequestReviewerCandidates,
   });
 
+  const involvedFacets = ghQuery({
+    label: "involved-facets",
+    normalize: (_input: Readonly<Record<string, never>>) => ({}),
+    revision: byList,
+    read: (exec, cwd) => readInvolvedPullRequestFacets(exec, cwd),
+  });
+
+  const involvedOptions = Atom.family((key: string) => {
+    const [environmentId, input] = JSON.parse(key) as [
+      EnvironmentId,
+      Pick<PullRequestFilterOptionsInput, "kind" | "query">,
+    ];
+    return Atom.make((get) =>
+      AsyncResult.map(get(involvedFacets({ environmentId, input: {} })), (facets) =>
+        involvedFilterOptions(facets, input),
+      ),
+    ).pipe(Atom.withLabel(`paddock-pull-requests:filter-options:${key}`));
+  });
+
+  type RepositoryOptionsInput = PullRequestFilterOptionsInput & { readonly repository: string };
+
+  const repositoryOptions = ghQuery<RepositoryOptionsInput, PullRequestFilterOptions>({
+    label: "repository-filter-options",
+    normalize: (input) => ({
+      kind: input.kind,
+      repository: input.repository,
+      ...(input.host === undefined ? {} : { host: input.host }),
+      ...(input.query === undefined ? {} : { query: input.query }),
+    }),
+    revision: byList,
+    read: readRepositoryFilterOptions,
+  });
+
+  /** One repository's options when the input names it, else those of the account-wide listing. */
+  const filterOptions = (
+    target: PullRequestQueryTarget<PullRequestFilterOptionsInput>,
+  ): Atom.Atom<AsyncResult.AsyncResult<PullRequestFilterOptions, PullRequestError>> => {
+    const { environmentId, input } = target;
+    const { repository, kind, query } = input;
+    return repository === undefined
+      ? involvedOptions(
+          JSON.stringify([environmentId, { kind, ...(query === undefined ? {} : { query }) }]),
+        )
+      : repositoryOptions({ environmentId, input: { ...input, repository } });
+  };
+
   function firstAllowedMergeMethod(detail: PullRequestDetail): PullRequestMergeMethod {
     const { mergeCapabilities } = detail;
     return mergeCapabilities.merge
@@ -397,9 +439,7 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
         readPullRequestStats(exec, cwd, input.refs),
       onAnswer: options.onListStats,
     }),
-    filterOptions: constantQuery("filter-options", NO_FILTER_OPTIONS) as (
-      target: PullRequestQueryTarget<PullRequestFilterOptionsInput>,
-    ) => Atom.Atom<AsyncResult.AsyncResult<PullRequestFilterOptions, PullRequestError>>,
+    filterOptions,
     detail,
     preview: previewQuery,
     previewCard: previewQuery,

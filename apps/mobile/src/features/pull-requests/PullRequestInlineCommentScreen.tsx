@@ -41,8 +41,7 @@ export function PullRequestInlineCommentScreen({ route }: StaticScreenProps<Inli
   const detail = useEnvironmentQuery(composerPullRequests.detail(pullRequestTarget(params)));
   const { refresh: refreshDetail } = detail;
   const completions = usePullRequestCompletions({
-    environmentId: params.environmentId,
-    projectId: params.projectId,
+    target: pullRequestTarget(params),
     value: body,
     onChangeValue: setBody,
     support: detail.data?.capabilities ?? null,
