@@ -13,6 +13,7 @@ import {
 import { environmentUnreachableAtom } from "./presentation";
 import { defaultProjectFallbackReadyAtom } from "./projects";
 import {
+  agentProjectsReadAtom,
   allEnvironmentProjectSnapshotsReadyAtom,
   allEnvironmentShellsBootstrappedAtom,
   liveShellEnvironmentIdsAtom,
@@ -68,6 +69,20 @@ describe("agent readiness", () => {
       expect(registry.get(allEnvironmentProjectSnapshotsReadyAtom)).toBe(true);
       registry.set(agentSessionsErrorAtom(FIRST), "offline");
       expect(registry.get(allEnvironmentProjectSnapshotsReadyAtom)).toBe(false);
+    } finally {
+      registry.dispose();
+    }
+  });
+
+  it("knows an agent's folders only once its whole session list is read without an error", () => {
+    const registry = registryWith(agents(true, [FIRST]));
+    try {
+      registry.set(agentSessionsAtom(FIRST), [] as ReadonlyArray<Session>);
+      expect(registry.get(agentProjectsReadAtom(FIRST))).toBe(false);
+      registry.set(agentSessionsPagedAtom(FIRST), true);
+      expect(registry.get(agentProjectsReadAtom(FIRST))).toBe(true);
+      registry.set(agentSessionsErrorAtom(FIRST), "offline");
+      expect(registry.get(agentProjectsReadAtom(FIRST))).toBe(false);
     } finally {
       registry.dispose();
     }

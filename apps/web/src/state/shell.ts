@@ -20,8 +20,16 @@ export const environmentShell = createEnvironmentShellAtoms(connectionAtomRuntim
 const NO_SHELL_STATUS_ATOM = Atom.make<EnvironmentShellStatus | null>(null).pipe(
   Atom.withLabel("web-environment-shell-status:none"),
 );
-const NO_AGENT_SESSIONS_ATOM = Atom.make<ReadonlyArray<unknown> | null>(null).pipe(
+const NO_PROJECTS_READ_ATOM = Atom.make(false).pipe(
   Atom.withLabel("web-environment-shell-has-snapshot:none"),
+);
+
+export const agentProjectsReadAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(
+    (get) =>
+      get(agentSessionsPagedAtom(environmentId)) &&
+      get(agentSessionsErrorAtom(environmentId)) === null,
+  ).pipe(Atom.withLabel(`web-agent-projects-read:${environmentId}`)),
 );
 
 export function useEnvironmentShellStatus(
@@ -34,8 +42,7 @@ export function useEnvironmentShellStatus(
 
 export function useEnvironmentShellHasSnapshot(environmentId: EnvironmentId | null): boolean {
   return useAtomValue(
-    environmentId === null ? NO_AGENT_SESSIONS_ATOM : agentSessionsAtom(environmentId),
-    (sessions) => sessions !== null,
+    environmentId === null ? NO_PROJECTS_READ_ATOM : agentProjectsReadAtom(environmentId),
   );
 }
 
@@ -73,11 +80,7 @@ export const allEnvironmentProjectSnapshotsReadyAtom = Atom.make((get) => {
   const agents = get(agentListAtom);
   if (!agents.isReady) return false;
   for (const environmentId of agents.entries.keys()) {
-    if (
-      !get(agentSessionsPagedAtom(environmentId)) ||
-      get(agentSessionsErrorAtom(environmentId)) !== null
-    )
-      return false;
+    if (!get(agentProjectsReadAtom(environmentId))) return false;
   }
   return true;
 }).pipe(Atom.withLabel("web-all-environment-project-snapshots-ready"));
