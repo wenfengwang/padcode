@@ -4,6 +4,7 @@ import {
   type ExecutionEnvironmentCapabilities,
   type ServerConfig,
   type ServerProvider,
+  type ServerSettings,
 } from "@t3tools/contracts";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import * as Option from "effect/Option";
@@ -83,8 +84,8 @@ function environmentCapabilities(
 }
 
 /**
- * An agent as the T3 environment config the T3 views read: its machine, its capabilities, and
- * Padcode's defaults for everything T3 configured on its own server.
+ * An agent as the T3 environment config the T3 views read: its machine, its capabilities, and the
+ * user's Padcode settings in place of what T3 configured on its own server.
  */
 export function agentServerConfig(input: {
   readonly agent: Pick<AgentEntry, "environmentId" | "machineLabel">;
@@ -92,6 +93,7 @@ export function agentServerConfig(input: {
   /** Padcode serves every agent, so its version is the app's own. */
   readonly version: string;
   readonly capabilities?: AgentCapabilities;
+  readonly settings?: ServerSettings;
 }): ServerConfig {
   const { agent, capabilities = AGENT_CAPABILITIES } = input;
   return {
@@ -121,7 +123,7 @@ export function agentServerConfig(input: {
       otlpMetricsEnabled: false,
       otlpLogsEnabled: false,
     },
-    settings: DEFAULT_SERVER_SETTINGS,
+    settings: input.settings ?? DEFAULT_SERVER_SETTINGS,
   };
 }
 
@@ -129,6 +131,8 @@ export function agentServerConfig(input: {
 export function createAgentCapabilities<E>(input: {
   readonly directory: Pick<AgentDirectory<E>, "agentEntryAtom">;
   readonly version: string;
+  /** The user's Padcode settings as T3 server settings: every agent's settings. */
+  readonly settingsAtom: Atom.Atom<ServerSettings>;
   readonly label: string;
 }) {
   const agentCapabilitiesAtom = Atom.family((environmentId: EnvironmentId) =>
@@ -141,12 +145,20 @@ export function createAgentCapabilities<E>(input: {
       const entry = get(input.directory.agentEntryAtom(environmentId));
       const capabilities = get(agentCapabilitiesAtom(environmentId));
       if (entry === null || capabilities === null) return null;
+      const settings = get(input.settingsAtom);
       const previous = Option.getOrNull(get.self<ServerConfig | null>());
       return previous !== null &&
         previous.environment.environmentId === entry.environmentId &&
-        previous.environment.label === entry.machineLabel
+        previous.environment.label === entry.machineLabel &&
+        previous.settings === settings
         ? previous
-        : agentServerConfig({ agent: entry, providers: [], version: input.version, capabilities });
+        : agentServerConfig({
+            agent: entry,
+            providers: [],
+            version: input.version,
+            capabilities,
+            settings,
+          });
     }).pipe(Atom.withLabel(`${input.label}:server-config:${environmentId}`)),
   );
   return { agentCapabilitiesAtom, agentServerConfigAtom };

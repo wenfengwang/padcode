@@ -1,10 +1,11 @@
 import type { UsagePriceSettings } from "@t3tools/client-runtime/paddock-usage";
-import { Settings } from "@t3tools/padcode-api/contract/settings";
+import { DEFAULT_SERVER_SETTINGS, ServerSettings } from "@t3tools/contracts";
+import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 
-import { fetchSettings } from "../padcodeApi";
+import { fetchSettings, patchSettings } from "../padcodeApi";
 import { subscribePadcodeEvents } from "../padcodeEvents";
 import { appAtomRegistry } from "./atom-registry";
 
@@ -18,6 +19,12 @@ let revision = 0;
 const userSettingsAtom = Atom.make<Settings>(DEFAULT_USER_SETTINGS).pipe(
   Atom.keepAlive,
   Atom.withLabel("mobile-user-settings"),
+);
+
+/** Whether this session holds the user's saved settings, so a change starts from them. */
+export const userSettingsLoadedAtom = Atom.make(false).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("mobile-user-settings-loaded"),
 );
 
 /** The tags whose threads the lists hide, or null when none are hidden. */
@@ -37,12 +44,41 @@ export const userUsagePriceSettingsAtom = Atom.make((get): UsagePriceSettings =>
     : { usagePriceOverrides, usageModelAliases };
 }).pipe(Atom.withLabel("mobile-user-usage-prices"));
 
+const USER_SERVER_KEYS = Object.keys(ServerSettings.fields).filter((key) =>
+  Object.hasOwn(Settings.fields, key),
+);
+
+/** The server settings an agent's config carries: defaults, with the keys Padcode keeps on top. */
+export const userServerSettingsAtom = Atom.make((get): ServerSettings => {
+  const settings = get(userSettingsAtom) as Record<string, unknown>;
+  return {
+    ...DEFAULT_SERVER_SETTINGS,
+    ...Object.fromEntries(USER_SERVER_KEYS.map((key) => [key, settings[key]])),
+  } as ServerSettings;
+}).pipe(Atom.withLabel("mobile-user-server-settings"));
+
 export const userSnoozePresetsAtom = Atom.make((get) => get(userSettingsAtom).snoozePresets).pipe(
   Atom.withLabel("mobile-user-snooze-presets"),
 );
 
 function publish(settings: Settings): void {
   appAtomRegistry.set(userSettingsAtom, settings);
+}
+
+/** Shows the change at once and saves it; puts the saved settings back when the save fails. */
+export async function updateUserSettings(patch: SettingsPatch): Promise<boolean> {
+  const before = appAtomRegistry.get(userSettingsAtom);
+  publish({ ...before, ...patch } as Settings);
+  revision += 1;
+  const saveRevision = revision;
+  try {
+    const saved = await patchSettings(patch);
+    if (revision === saveRevision) publish(saved);
+    return true;
+  } catch {
+    if (revision === saveRevision) publish(before);
+    return false;
+  }
 }
 
 /** Loads the signed-in user's settings and keeps them current from `/events` until stopped. */
@@ -56,6 +92,7 @@ export function startUserSettingsSync(): () => void {
       (settings) => {
         if (stopped || revision !== loadRevision) return;
         publish(settings);
+        appAtomRegistry.set(userSettingsLoadedAtom, true);
       },
       () => {
         if (!stopped) retry = setTimeout(load, LOAD_RETRY_MS);
@@ -67,6 +104,7 @@ export function startUserSettingsSync(): () => void {
       if (event.type !== "settings.changed") return;
       revision += 1;
       publish(event.settings);
+      appAtomRegistry.set(userSettingsLoadedAtom, true);
     },
     onLoad: load,
   });
@@ -75,5 +113,6 @@ export function startUserSettingsSync(): () => void {
     clearTimeout(retry);
     unsubscribe();
     publish(DEFAULT_USER_SETTINGS);
+    appAtomRegistry.set(userSettingsLoadedAtom, false);
   };
 }

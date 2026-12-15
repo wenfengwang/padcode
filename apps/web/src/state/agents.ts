@@ -27,6 +27,7 @@ import { APP_VERSION } from "../branding";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readPaddockClient } from "./paddockClient";
+import { userServerSettingsAtom } from "./userSettings";
 import { sandboxActivity } from "./sandboxActivity";
 
 export const {
@@ -63,6 +64,7 @@ const NO_CAPABILITIES = Atom.make<AgentCapabilities | null>(null);
 export const { agentCapabilitiesAtom, agentServerConfigAtom } = createAgentCapabilities({
   directory: agentDirectory,
   version: APP_VERSION,
+  settingsAtom: userServerSettingsAtom,
   label: "web-agent-capabilities",
 });
 

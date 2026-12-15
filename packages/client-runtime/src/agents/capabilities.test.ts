@@ -1,4 +1,8 @@
-import { EnvironmentId, resolveEnvironmentMachineKind } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
+  resolveEnvironmentMachineKind,
+} from "@t3tools/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -53,6 +57,7 @@ describe("agent capabilities", () => {
     const atoms = createAgentCapabilities({
       directory: { agentEntryAtom: () => entry },
       version: "1.0.0",
+      settingsAtom: Atom.make(DEFAULT_SERVER_SETTINGS),
       label: "test",
     });
     const registry = AtomRegistry.make();
@@ -65,5 +70,26 @@ describe("agent capabilities", () => {
     expect(registry.get(atoms.agentServerConfigAtom(AGENT))).toBe(first);
     registry.set(entry, { environmentId: AGENT, machineLabel: "other" } as AgentEntry);
     expect(registry.get(atoms.agentServerConfigAtom(AGENT))?.environment.label).toBe("other");
+  });
+
+  it("carries the user's settings as every agent's settings", () => {
+    const entry = Atom.make<AgentEntry | null>({
+      environmentId: AGENT,
+      machineLabel: "box",
+    } as AgentEntry);
+    const settings = Atom.make(DEFAULT_SERVER_SETTINGS);
+    const atoms = createAgentCapabilities({
+      directory: { agentEntryAtom: () => entry },
+      version: "1.0.0",
+      settingsAtom: settings,
+      label: "test",
+    });
+    const registry = AtomRegistry.make();
+    expect(registry.get(atoms.agentServerConfigAtom(AGENT))?.settings).toBe(
+      DEFAULT_SERVER_SETTINGS,
+    );
+    const changed = { ...DEFAULT_SERVER_SETTINGS, favorites: [] };
+    registry.set(settings, changed);
+    expect(registry.get(atoms.agentServerConfigAtom(AGENT))?.settings).toBe(changed);
   });
 });

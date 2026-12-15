@@ -9,6 +9,7 @@ import { useSheetStackOptions } from "../layout/nested-stacks";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
 import {
+  applyServerSettingsPatch,
   modelPreferencesMigrationPatch,
   resolveModelPreferences,
 } from "@t3tools/shared/serverSettings";
@@ -92,6 +93,11 @@ import {
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../../state/queued-run-edit";
 import { selectThreadModel } from "../../state/thread-model-selection";
+import {
+  updateUserSettings,
+  userServerSettingsAtom,
+  userSettingsLoadedAtom,
+} from "../../state/userSettings";
 import {
   isAgentAtom,
   refreshAgentModels,
@@ -391,8 +397,10 @@ function ThreadSettingsSessionProvider(
   const legacyFavorites = AsyncResult.isSuccess(preferences)
     ? (preferences.value.modelFavorites ?? EMPTY_MODEL_FAVORITES)
     : EMPTY_MODEL_FAVORITES;
-  const favoritesLoaded =
-    settings !== undefined && (settings.favorites !== null || AsyncResult.isSuccess(preferences));
+  const userSettingsLoaded = useAtomValue(userSettingsLoadedAtom);
+  const favoritesLoaded = isAgent
+    ? userSettingsLoaded
+    : settings !== undefined && (settings.favorites !== null || AsyncResult.isSuccess(preferences));
   const modelFavorites = resolveModelPreferences(settings ?? DEFAULT_SERVER_SETTINGS, {
     favorites: legacyFavorites,
   }).favorites;
@@ -425,6 +433,21 @@ function ThreadSettingsSessionProvider(
   const toggleFavorite = async (option: ModelOption) => {
     const environmentId = props.environmentId;
     if (!favoritesLoaded || !environmentId) return;
+    if (isAgent) {
+      void Haptics.selectionAsync();
+      const current = registry.get(userServerSettingsAtom);
+      const favorite = !(current.favorites ?? []).some(
+        (entry) =>
+          entry.provider === option.selection.instanceId && entry.model === option.selection.model,
+      );
+      const next = applyServerSettingsPatch(current, {
+        setModelFavorites: [
+          { provider: option.selection.instanceId, model: option.selection.model, favorite },
+        ],
+      });
+      await updateUserSettings({ favorites: next.favorites ?? [] });
+      return;
+    }
     const currentSettings = registry.get(environmentServerConfigsAtom).get(environmentId)?.settings;
     if (!currentSettings) return;
     const favorites = resolveModelPreferences(currentSettings, {
@@ -493,6 +516,25 @@ function ThreadSettingsSessionProvider(
     pendingHidden.current.add(option.key);
     setPendingHiddenKeys(new Set(pendingHidden.current));
     void Haptics.selectionAsync();
+    const settled = () => {
+      pendingHidden.current.delete(option.key);
+      setPendingHiddenKeys(new Set(pendingHidden.current));
+    };
+    if (isAgent) {
+      const next = applyServerSettingsPatch(registry.get(userServerSettingsAtom), {
+        setModelsHidden: [
+          {
+            provider: option.selection.instanceId,
+            model: option.selection.model,
+            hidden: !option.isHidden,
+          },
+        ],
+      });
+      void updateUserSettings({
+        providerModelPreferences: next.providerModelPreferences ?? {},
+      }).then(settled);
+      return;
+    }
     void saveSettings({
       environmentId: props.environmentId,
       input: {
@@ -506,10 +548,7 @@ function ThreadSettingsSessionProvider(
           ],
         },
       },
-    }).then(() => {
-      pendingHidden.current.delete(option.key);
-      setPendingHiddenKeys(new Set(pendingHidden.current));
-    });
+    }).then(settled);
   };
   const [showLegacyToggle, setShowLegacyToggle] = useState(false);
   const [favoritesOnly, setFavoritesOnly] = useState(false);

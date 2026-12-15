@@ -7,7 +7,10 @@ import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react";
 
 import { ModelProvidersSettings } from "../components/settings/ModelProvidersSettings";
-import { ProviderSettingsPanel } from "../components/settings/ProviderSettingsPanel";
+import {
+  AgentHarnessSettings,
+  ProviderSettingsPanel,
+} from "../components/settings/ProviderSettingsPanel";
 import { useSettingsScope } from "../components/settings/SettingsScopeContext";
 import { SettingsPageContainer } from "../components/settings/settingsLayout";
 import { agentDirectoryAtom, isAgentAtom } from "../state/agents";
@@ -23,8 +26,13 @@ function SettingsProvidersRoute() {
   const isAgent = useAtomValue(isAgentAtom(environment?.environmentId ?? null));
   if (environment && isAgent) {
     return (
-      <SettingsPageContainer>
+      <SettingsPageContainer className="@container/providers gap-8">
         <ModelProvidersSettings />
+        <AgentHarnessSettings
+          key={environment.environmentId}
+          agentId={environment.environmentId}
+          targetInstanceId={target.instanceId}
+        />
       </SettingsPageContainer>
     );
   }

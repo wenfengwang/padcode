@@ -85,3 +85,98 @@ test("the model picker offers the deployment's Claude models and their effort le
   await expect(page.locator("body")).not.toContainText(/gpt-6-astra/i);
   expect(await page.content()).not.toMatch(/gpt-6-astra/i);
 });
+
+async function resetModelPreferences(page: Page) {
+  const reset = await page.request.patch(`${stack.apiUrl}/settings`, {
+    data: { favorites: [], providerModelPreferences: {} },
+  });
+  expect(reset.status()).toBe(200);
+}
+
+async function modelPreferences(page: Page) {
+  const response = await page.request.get(`${stack.apiUrl}/settings`);
+  expect(response.status()).toBe(200);
+  return (await response.json()) as {
+    favorites: { provider: string; model: string }[];
+    providerModelPreferences: Record<string, { hiddenModels: string[]; modelOrder: string[] }>;
+  };
+}
+
+test("a model starred in the picker is saved for the user and stays starred after a reload", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await signIn(page);
+  await resetModelPreferences(page);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/draft\//, { timeout: 60_000 });
+  const trigger = page.locator('[data-chat-provider-model-picker="true"]').first();
+  await expect(trigger).toBeVisible({ timeout: 60_000 });
+  await trigger.click();
+  const opus = page.getByRole("option", { name: /claude-opus-5-5/ }).first();
+  await expect(opus).toBeVisible({ timeout: 30_000 });
+  await opus.hover();
+  await opus.getByRole("button", { name: "Add to favorites" }).click();
+  await expect
+    .poll(async () => (await modelPreferences(page)).favorites, { timeout: 30_000 })
+    .toEqual([{ provider: "claude-code", model: "claude-opus-5-5" }]);
+
+  await page.reload();
+  const reloaded = page.locator('[data-chat-provider-model-picker="true"]').first();
+  await expect(reloaded).toBeVisible({ timeout: 60_000 });
+  await reloaded.click();
+  const starred = page.getByRole("option", { name: /claude-opus-5-5/ }).first();
+  await starred.hover();
+  await expect(starred.getByRole("button", { name: "Remove from favorites" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.keyboard.press("Escape");
+  await resetModelPreferences(page);
+});
+
+test("favorites, hidden models and model order from the Providers page persist and reach the picker", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await signIn(page);
+  await resetModelPreferences(page);
+
+  await page.goto("/settings/providers");
+  const detail = page.locator("[data-provider-detail]");
+  await expect(detail.getByText("claude-opus-5-5").first()).toBeVisible({ timeout: 60_000 });
+  await detail.getByRole("button", { name: "Add claude-opus-5-5 to favorites" }).click();
+  await detail.getByRole("switch", { name: "Show claude-haiku-5-5 in the model picker" }).click();
+  await detail
+    .locator('button[aria-label^="Move "][aria-label$=" down"]:not([disabled])')
+    .first()
+    .click();
+  await expect
+    .poll(async () => modelPreferences(page), { timeout: 30_000 })
+    .toMatchObject({
+      favorites: [{ provider: "claude-code", model: "claude-opus-5-5" }],
+      providerModelPreferences: { "claude-code": { hiddenModels: ["claude-haiku-5-5"] } },
+    });
+  const order = (await modelPreferences(page)).providerModelPreferences["claude-code"]?.modelOrder;
+  expect(order?.length ?? 0).toBeGreaterThan(0);
+
+  await page.reload();
+  const reloaded = page.locator("[data-provider-detail]");
+  await expect(
+    reloaded.getByRole("button", { name: "Remove claude-opus-5-5 from favorites" }),
+  ).toBeVisible({ timeout: 60_000 });
+  await expect(
+    reloaded.getByRole("switch", { name: "Show claude-haiku-5-5 in the model picker" }),
+  ).toHaveAttribute("aria-checked", "false");
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/draft\//, { timeout: 60_000 });
+  const trigger = page.locator('[data-chat-provider-model-picker="true"]').first();
+  await expect(trigger).toBeVisible({ timeout: 60_000 });
+  await trigger.click();
+  await expect(page.getByRole("option", { name: /claude-opus-5-5/ }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("option", { name: /claude-haiku-5-5/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await resetModelPreferences(page);
+});

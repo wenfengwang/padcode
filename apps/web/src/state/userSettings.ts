@@ -194,5 +194,7 @@ export function __resetUserSettingsForTests(): void {
 
 export function __setUserSettingsForTests(patch: SettingsPatch): void {
   confirmed = { ...confirmed, ...patch };
+  loaded = Promise.resolve();
+  markLoaded = null;
   publish();
 }

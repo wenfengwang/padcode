@@ -1,9 +1,8 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { useRef, useSyncExternalStore, use } from "react";
+import { useSyncExternalStore } from "react";
 import { useSyncExternalStoreWithSelector } from "use-sync-external-store/with-selector";
-import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
-  DEFAULT_SERVER_SETTINGS,
   type EnvironmentId,
   type ProviderInstanceMutation,
   type ProviderInstanceId,
@@ -16,6 +15,7 @@ import {
   ClientSettingsSchema,
   DEFAULT_CLIENT_SETTINGS,
   type EnvironmentIdentificationMode,
+  type ModelPreferences,
   type UnifiedSettings,
 } from "@t3tools/contracts/settings";
 import type {
@@ -32,13 +32,10 @@ import {
   subscribeToThemePreview,
   themeAllowsSidebarArtwork,
 } from "~/themePalette";
-import {
-  modelPreferencesMigrationPatch,
-  resolveModelPreferences,
-} from "@t3tools/shared/serverSettings";
+import { applyServerSettingsPatch, resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import * as Equal from "effect/Equal";
-import { AsyncResult, Atom } from "effect/reactivity";
 import { toastManager } from "~/components/ui/toast";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
 import {
   __resetUserSettingsForTests,
@@ -47,6 +44,8 @@ import {
   readUserSettings,
   subscribeUserSettings,
   updateUserSettings,
+  userServerSettingsAtom,
+  whenUserSettingsLoaded,
 } from "~/state/userSettings";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useTheme } from "./useTheme";
@@ -385,11 +384,6 @@ export function mergeEnvironmentSettings(
   };
 }
 
-const selectLegacyModelPreferences = (settings: ClientSettings) => ({
-  favorites: settings.favorites,
-  providerModelPreferences: settings.providerModelPreferences,
-});
-
 export function useMergedSettings<T = UnifiedSettings>(
   serverSettings: ServerSettings,
   selector?: (settings: UnifiedSettings) => T,
@@ -432,109 +426,49 @@ export function useEnvironmentIdentificationMode(): EnvironmentIdentificationMod
   });
 }
 
-export async function prepareModelPreferencesPatch(
-  settings: ServerSettings,
-  patch: ServerSettingsPatch,
-): Promise<ServerSettingsPatch> {
-  if (settings.favorites === null || settings.providerModelPreferences === null) {
-    await ensureClientSettingsHydrated();
-  }
-  return { ...modelPreferencesMigrationPatch(settings, getClientSettings()), ...patch };
+type ModelPreferencesPatch = Pick<
+  ServerSettingsPatch,
+  "setModelFavorites" | "setModelsHidden" | "setProviderModelOrder"
+>;
+
+function saveModelPreferences(patch: ModelPreferencesPatch): Promise<boolean> {
+  const next = applyServerSettingsPatch(appAtomRegistry.get(userServerSettingsAtom), patch);
+  return saveUserSettings({
+    ...(patch.setModelFavorites ? { favorites: next.favorites ?? [] } : {}),
+    ...(patch.setModelsHidden || patch.setProviderModelOrder
+      ? { providerModelPreferences: next.providerModelPreferences ?? {} }
+      : {}),
+  });
 }
 
-export function useUpdateEnvironmentModelPreferences(environmentId: EnvironmentId | null) {
-  const settings = useAtomValue(
-    environmentId ? serverEnvironment.settingsValueAtom(environmentId) : noEnvironmentSettingsAtom,
-  );
-  const save = useAtomCommand(serverEnvironment.updateSettings, "model preferences update");
-  return async (patch: ServerSettingsPatch) => {
-    if (!environmentId || !settings) return;
-    let prepared: ServerSettingsPatch;
-    try {
-      prepared = await prepareModelPreferencesPatch(settings, patch);
-    } catch {
-      toastManager.add({
-        type: "error",
-        title: m(msg("Model preferences not saved")),
-        description: m(msg("Could not load saved model preferences. Try again.")),
-      });
-      return;
-    }
-    return save({ environmentId, input: { patch: prepared } });
-  };
+/**
+ * Applies favorite, hidden and order changes to the user's model preferences and saves them, once
+ * this session holds the saved ones.
+ */
+export async function updateModelPreferences(patch: ModelPreferencesPatch): Promise<boolean> {
+  await whenUserSettingsLoaded();
+  return saveModelPreferences(patch);
 }
 
-/** Send the desired state so two clients adding a favorite do not cancel each other. */
-export function useToggleEnvironmentModelFavorite(environmentId: EnvironmentId | null) {
-  const registry = use(RegistryContext);
-  const pendingFavorites = useRef(
-    new Map<string, { favorite: boolean; settings: ServerSettings; pending: boolean }>(),
+/** Stars or unstars a model, against the user's favorites with unsaved changes applied. */
+export async function toggleModelFavorite(
+  provider: ProviderInstanceId,
+  model: string,
+): Promise<boolean> {
+  await whenUserSettingsLoaded();
+  const favorite = !readUserSettings().favorites.some(
+    (entry) => entry.provider === provider && entry.model === model,
   );
-  const save = useUpdateEnvironmentModelPreferences(environmentId);
-  return async (provider: ProviderInstanceId, model: string) => {
-    if (!environmentId) return;
-    const settingsAtom = serverEnvironment.settingsValueAtom(environmentId);
-    const settings = registry.get(settingsAtom);
-    if (!settings) return;
-    if (settings.favorites === null) {
-      try {
-        await ensureClientSettingsHydrated();
-      } catch {
-        toastManager.add({
-          type: "error",
-          title: m(msg("Favorites not saved")),
-          description: m(msg("Could not load saved model preferences. Try again.")),
-        });
-        return;
-      }
-    }
-    const currentSettings = registry.get(settingsAtom) ?? settings;
-    const favorites = resolveModelPreferences(currentSettings, getClientSettings()).favorites;
-    const key = JSON.stringify([environmentId, provider, model]);
-    const previous = pendingFavorites.current.get(key);
-    // Keep the acknowledged choice until the config stream catches up with the RPC reply.
-    const previousFavorite =
-      previous && (previous.pending || previous.settings.favorites === currentSettings.favorites)
-        ? previous.favorite
-        : favorites.some((favorite) => favorite.provider === provider && favorite.model === model);
-    const pending = {
-      favorite: !previousFavorite,
-      settings: currentSettings,
-      pending: true,
-    };
-    pendingFavorites.current.set(key, pending);
-    const result = await save({
-      setModelFavorites: [{ provider, model, favorite: pending.favorite }],
-    });
-    if (
-      result &&
-      AsyncResult.isSuccess(result) &&
-      registry.get(settingsAtom)?.favorites === currentSettings.favorites
-    ) {
-      pending.pending = false;
-    }
-    if (pending.pending && pendingFavorites.current.get(key) === pending) {
-      if (
-        previous &&
-        !previous.pending &&
-        registry.get(settingsAtom)?.favorites === previous.settings.favorites
-      ) {
-        pendingFavorites.current.set(key, previous);
-      } else {
-        pendingFavorites.current.delete(key);
-      }
-    }
-  };
+  return saveModelPreferences({ setModelFavorites: [{ provider, model, favorite }] });
 }
 
-const noEnvironmentSettingsAtom = Atom.make<ServerSettings | null>(null);
+const selectModelPreferences = (settings: UnifiedSettings): ModelPreferences => ({
+  favorites: settings.favorites,
+  providerModelPreferences: settings.providerModelPreferences,
+});
 
-export function useEnvironmentModelPreferences(environmentId: EnvironmentId | null) {
-  const settings = useAtomValue(
-    environmentId ? serverEnvironment.settingsValueAtom(environmentId) : noEnvironmentSettingsAtom,
-  );
-  const legacy = useClientSettings(selectLegacyModelPreferences);
-  return resolveModelPreferences(settings ?? DEFAULT_SERVER_SETTINGS, legacy);
+export function useModelPreferences(): ModelPreferences {
+  return usePrimarySettings(selectModelPreferences);
 }
 
 export function useEnvironmentSettings<T = UnifiedSettings>(

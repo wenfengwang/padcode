@@ -39,6 +39,7 @@ import {
 import * as Arr from "effect/Array";
 import * as Duration from "effect/Duration";
 import * as Result from "effect/Result";
+import { AsyncResult } from "effect/reactivity";
 import { PlusIcon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
@@ -46,13 +47,15 @@ import { m as resolveNow, type MessageResolver } from "../../i18n/messages";
 
 import { isDesktopLocalConnectionTarget } from "../../connection/desktopLocal";
 import {
+  toggleModelFavorite,
+  updateModelPreferences,
   useEnvironmentSettings,
+  useModelPreferences,
   usePersistEnvironmentProviderInstanceMutation,
   useUpdateEnvironmentSettings,
-  useUpdateEnvironmentModelPreferences,
-  useToggleEnvironmentModelFavorite,
 } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { agentModelCatalogAtom, agentProvidersAtom } from "../../state/agents";
 import { ensureLocalApi } from "../../localApi";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { cn } from "../../lib/utils";
@@ -571,8 +574,6 @@ export function EnvironmentProviderSettings({
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const canRefreshProviders = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  const updateModelPreferences = useUpdateEnvironmentModelPreferences(environmentId);
-  const toggleModelFavorite = useToggleEnvironmentModelFavorite(environmentId);
   const persistProviderInstance = usePersistEnvironmentProviderInstanceMutation(environmentId);
   const serverProviders = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
   // Hide overrides on older servers that silently ignore providerInstances patches.
@@ -805,8 +806,6 @@ export function EnvironmentProviderSettings({
     },
   );
 
-  const stableUpdateModelPreferences = useStableCallback(updateModelPreferences);
-  const stableToggleModelFavorite = useStableCallback(toggleModelFavorite);
   const actions: ProviderInstanceRowActions = {
     runProviderUpdate,
     updateInstance,
@@ -814,8 +813,8 @@ export function EnvironmentProviderSettings({
     deleteInstance,
     resetDefaultInstance,
     writeProjectOverride,
-    updateModelPreferences: stableUpdateModelPreferences,
-    toggleModelFavorite: stableToggleModelFavorite,
+    updateModelPreferences,
+    toggleModelFavorite,
     selectInstance: setSelectedInstanceId,
   };
   // resolveModelPreferences falls back to a fresh `[]`; keep it stable for the rows.
@@ -1109,8 +1108,8 @@ interface ProviderInstanceRowActions {
     instanceId: ProviderInstanceId,
     next: boolean | undefined,
   ) => void;
-  readonly updateModelPreferences: ReturnType<typeof useUpdateEnvironmentModelPreferences>;
-  readonly toggleModelFavorite: ReturnType<typeof useToggleEnvironmentModelFavorite>;
+  readonly updateModelPreferences: typeof updateModelPreferences;
+  readonly toggleModelFavorite: typeof toggleModelFavorite;
   readonly selectInstance: (instanceId: ProviderInstanceId) => void;
 }
 
@@ -1266,5 +1265,101 @@ function ProviderInstanceRow({
       }
       isUpdating={isInstanceUpdateRunning}
     />
+  );
+}
+
+const noRowUpdate = async () => {};
+const noRowSave = async () => false;
+
+/**
+ * An agent's harnesses as provider instances, with their models and the user's favorites, hidden
+ * models and order. A harness has no instance settings of its own, so those stay read-only.
+ */
+export function AgentHarnessSettings({
+  agentId,
+  targetInstanceId,
+}: {
+  readonly agentId: EnvironmentId;
+  readonly targetInstanceId?: ProviderInstanceId | undefined;
+}) {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const catalog = useAtomValue(agentModelCatalogAtom(agentId));
+  const providers = useAtomValue(agentProvidersAtom(agentId));
+  const { favorites, providerModelPreferences } = useModelPreferences();
+  const [selectedInstanceId, setSelectedInstanceId] = useState<ProviderInstanceId | null>(
+    targetInstanceId ?? null,
+  );
+  const selectedProvider =
+    providers.find((provider) => provider.instanceId === selectedInstanceId) ?? providers[0];
+  const actions: ProviderInstanceRowActions = {
+    runProviderUpdate: noRowUpdate,
+    updateInstance: noRowSave,
+    enableInstance: noRowSave,
+    deleteInstance: noRowUpdate,
+    resetDefaultInstance: noRowUpdate,
+    writeProjectOverride: () => {},
+    updateModelPreferences,
+    toggleModelFavorite,
+    selectInstance: setSelectedInstanceId,
+  };
+  const renderProvider = (provider: ServerProvider, mode: "list" | "editor") => (
+    <ProviderInstanceRow
+      key={provider.instanceId}
+      environmentId={agentId}
+      instanceId={provider.instanceId}
+      driver={provider.driver}
+      explicitInstance={undefined}
+      isDefault
+      isDirty={false}
+      mode={mode}
+      selected={mode === "list" && selectedProvider?.instanceId === provider.instanceId}
+      readOnly
+      canWriteSettings
+      liveProvider={provider}
+      isUpdateDispatching={false}
+      showProjectOverride={false}
+      projectOverrideValue={undefined}
+      projectOverrideEffectiveEnabled={false}
+      modelPreferences={providerModelPreferences[provider.instanceId]}
+      favorites={favorites.length > 0 ? favorites : NO_FAVORITES}
+      actions={actions}
+    />
+  );
+  return (
+    <SettingsSection {...searchableSetting("providers")} variant="plain">
+      <SettingsGroup
+        divided={false}
+        className={cn(
+          providerCardHeightClassName,
+          "overflow-hidden @min-[48rem]/providers:grid @min-[48rem]/providers:grid-cols-[17rem_minmax(0,1fr)]",
+        )}
+      >
+        <div className="border-b border-border/60 bg-muted/10 @min-[48rem]/providers:flex @min-[48rem]/providers:min-h-0 @min-[48rem]/providers:flex-col @min-[48rem]/providers:border-r @min-[48rem]/providers:border-b-0">
+          <ScrollArea
+            scrollFade
+            chainVerticalScroll
+            className="@min-[48rem]/providers:min-h-0 @min-[48rem]/providers:flex-1"
+          >
+            <div className="divide-y divide-border/50">
+              {providers.map((provider) => renderProvider(provider, "list"))}
+            </div>
+          </ScrollArea>
+        </div>
+        <div data-provider-detail className="min-w-0 @min-[48rem]/providers:min-h-0">
+          {selectedProvider ? (
+            <ScrollArea scrollFade chainVerticalScroll className="@min-[48rem]/providers:h-full">
+              <div className="space-y-6 py-4">{renderProvider(selectedProvider, "editor")}</div>
+            </ScrollArea>
+          ) : (
+            <div className="p-6 text-sm text-muted-foreground">
+              {AsyncResult.isInitial(catalog)
+                ? gt`Reading the agent's models.`
+                : gt`No providers configured.`}
+            </div>
+          )}
+        </div>
+      </SettingsGroup>
+    </SettingsSection>
   );
 }
