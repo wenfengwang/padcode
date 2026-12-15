@@ -29,6 +29,7 @@ import {
   type UserContext,
 } from "./handlers.ts";
 import * as Titles from "./titles.ts";
+import * as CreatedPullRequests from "./createdPullRequests.ts";
 import * as UserMessages from "./userMessages.ts";
 
 export interface ConsumerOptions {
@@ -749,9 +750,14 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
 });
 
 export const layerHandlers = Layer.effect(StreamHandlers)(
-  Effect.all([Titles.make, UserMessages.make, Push.make, Search.make, FollowUps.make]).pipe(
-    Effect.map((handlers) => StreamHandlers.of(handlers)),
-  ),
+  Effect.all([
+    Titles.make,
+    UserMessages.make,
+    Push.make,
+    Search.make,
+    FollowUps.make,
+    CreatedPullRequests.make,
+  ]).pipe(Effect.map((handlers) => StreamHandlers.of(handlers))),
 );
 
 export const layerWith = (options: ConsumerOptions) =>

@@ -631,14 +631,21 @@ describe("GitHub", () => {
         const owner = `acme${run}`;
         const linked = paddock.addSession(agentId, {
           prUrl: `https://github.com/${owner}/app/pull/7`,
+          prLinkedAt: "2026-12-10T00:00:00.000Z",
         });
         paddock.addSession(agentId, {});
-        paddock.addSession(agentId, { prUrl: "https://gitlab.com/acme/app/pull/7" });
+        paddock.addSession(agentId, {
+          prUrl: "https://gitlab.com/acme/app/pull/7",
+          prLinkedAt: "2026-12-10T00:00:00.000Z",
+        });
+        paddock.addSession(agentId, { prUrl: `https://github.com/${owner}/app/pull/8` });
         const gone = paddock.addSession(agentId, {
           prUrl: `https://github.com/${owner}/app/pull/404`,
+          prLinkedAt: "2026-12-10T00:00:00.000Z",
         });
         const forbidden = paddock.addSession(agentId, {
           prUrl: `https://github.com/${owner}/app/pull/403`,
+          prLinkedAt: "2026-12-10T00:00:00.000Z",
         });
         github.pulls.set(`${owner}/app#7`, {
           state: "OPEN",
@@ -741,7 +748,10 @@ describe("GitHub", () => {
         const user = yield* signUp;
         const login = `revoked${run}`;
         const agentId = paddock.addAgent();
-        paddock.addSession(agentId, { prUrl: `https://github.com/r${run}/app/pull/1` });
+        paddock.addSession(agentId, {
+          prUrl: `https://github.com/r${run}/app/pull/1`,
+          prLinkedAt: "2026-12-10T00:00:00.000Z",
+        });
         yield* connectWeb(user, login);
         github.refused.add(`gho_${login}`);
         yield* dueNow(user.userId);

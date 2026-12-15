@@ -569,6 +569,48 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       );
     };
 
+    const shellRun = (
+      sessionId: string,
+      command: string,
+      output: string,
+      threadId: string = "main",
+    ) => {
+      const callId = `msg_${NodeCrypto.randomBytes(6).toString("hex")}`;
+      const agent = { kind: "agent", id: null };
+      append(
+        sessionId,
+        "message.created",
+        {
+          message: {
+            id: callId,
+            kind: "assistant.tool_call",
+            content: { tool: "shell", rawName: "Bash", input: { command } },
+            replyTo: null,
+            metadata: {},
+          },
+        },
+        threadId,
+        undefined,
+        agent,
+      );
+      return append(
+        sessionId,
+        "message.created",
+        {
+          message: {
+            id: `msg_${NodeCrypto.randomBytes(6).toString("hex")}`,
+            kind: "assistant.tool_result",
+            content: { tool: "shell", output: { stdout: output, stderr: "" }, isError: false },
+            replyTo: callId,
+            metadata: {},
+          },
+        },
+        threadId,
+        undefined,
+        agent,
+      );
+    };
+
     const startSession = (
       agentId: string,
       text: string,
@@ -670,6 +712,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       addAgent,
       startSession,
       message,
+      shellRun,
       retitle,
       updateMetadata,
       cancel,
