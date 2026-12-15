@@ -10,10 +10,9 @@ import { useContext, useEffect, useEffectEvent, useState, type ComponentType } f
 
 import { loadLocalAttachmentPreview } from "../../lib/localAttachmentPreview";
 import {
-  downloadAndShareAttachment,
   downloadAttachmentForPreview,
   nativeViewerErrorMessage,
-  shareLocalAttachment,
+  shareAttachmentUrl,
 } from "../../lib/attachmentDownload";
 import { environmentRequestHeaders } from "../../lib/environmentRequestHeaders";
 import { usePreviewPresentation } from "../../lib/previewPresentation";
@@ -226,9 +225,7 @@ function ResolvedFilePreview(
                   },
                   signal: new AbortController().signal,
                 };
-                const sharing = /^(file|content):/.test(uri)
-                  ? shareLocalAttachment({ ...input, uri })
-                  : downloadAndShareAttachment({ ...input, url: uri });
+                const sharing = shareAttachmentUrl({ ...input, url: uri });
                 void sharing.catch(() =>
                   Dialog.alert(gt`Could not share file`, gt`Please try again.`),
                 );

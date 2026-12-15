@@ -110,6 +110,7 @@ describe("image preview groups", () => {
         })),
         [],
         environmentId,
+        null,
       ),
     ];
 

@@ -86,9 +86,8 @@ import {
   threadReadTarget,
   toolArgumentLanguage,
   toolCallLines,
-  turnItemOutputText,
+  turnItemOutputView,
 } from "@t3tools/client-runtime/work-log/item-detail";
-import { toolOutputImageUrls } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { useTurnItemDetail } from "../../state/queries";
 import {
   resolveThreadWorkGroupInitialScroll,
@@ -1071,9 +1070,18 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const notice = row.projectedItem.item;
   const canExpand = row.canExpand && notifiedSubagentThreadId === undefined;
   const reasoning = row.projectedItem.item.type === "reasoning" ? row.projectedItem.item : null;
-  const fetchedItem = fetchedDetail.data?.item ?? null;
+  const output = turnItemOutputView({
+    item: row.projectedItem.item,
+    fetches: expanded && row.fetchesDetail && !streamsOutput,
+    detail: {
+      item: fetchedDetail.data?.item,
+      pending: fetchedDetail.isPending,
+      error: fetchedDetail.error,
+    },
+  });
+  const fetchedItem = output.fetched ? output.item : null;
   const isRead = toolGroupAction(row.workEntry) === "read";
-  const shownItem = fetchedItem ?? row.projectedItem.item;
+  const shownItem = output.item;
   const call =
     expanded && !isRead && shownItem.type === "command_execution"
       ? toolCallLines({ command: shownItem.input })
@@ -1098,31 +1106,31 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         ? formatItemFullDetail(row.projectedItem, fetchedItem)
         : row.getFullDetail()
       : null;
-  const ownOutputItem = call !== null && !row.fetchesDetail ? shownItem : null;
-  const outputItem = fetchedItem ?? ownOutputItem;
-  const outputImages = expanded && outputItem ? toolOutputImageUrls(outputItem) : [];
+  const showsOutput =
+    expanded &&
+    !streamsOutput &&
+    (call !== null ||
+      row.fetchesDetail ||
+      shownItem.type === "file_search" ||
+      shownItem.type === "web_search");
+  const outputImages = showsOutput ? output.images : [];
   const viewedImagePath = workEntryViewedImagePath(row.workEntry);
-  const fetchedOutput =
-    !expanded || streamsOutput
-      ? null
-      : shownItem.type === "file_search" || shownItem.type === "web_search"
-        ? turnItemOutputText(shownItem)
-        : fetchedItem
-          ? (turnItemOutputText(fetchedItem) ??
-            (fetchedItem.type === "notification"
-              ? fetchedItem.summary
-              : outputImages.length > 0 || viewedImagePath
-                ? null
-                : gt`No output.`))
-          : ownOutputItem
-            ? turnItemOutputText(ownOutputItem)
-            : fetchedDetail.error
-              ? gt`Couldn't load output: ${{ error: fetchedDetail.error }}`
-              : row.fetchesDetail
-                ? fetchedDetail.data
-                  ? gt`Output is no longer available.`
-                  : gt`Loading output…`
-                : null;
+  const fetchedOutput = !showsOutput
+    ? null
+    : (output.text ??
+      (output.pending
+        ? gt`Loading output…`
+        : output.error !== null
+          ? gt`Couldn't load output: ${{ error: output.error }}`
+          : output.unavailable
+            ? gt`Output is no longer available.`
+            : output.fetched
+              ? output.item.type === "notification"
+                ? output.item.summary
+                : outputImages.length > 0 || viewedImagePath
+                  ? null
+                  : gt`No output.`
+              : null));
   const exitLine =
     failedExitCode === null ? null : (
       <Text className="mt-1.5 font-mono text-2xs leading-normal text-danger-foreground">

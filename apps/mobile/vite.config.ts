@@ -52,6 +52,7 @@ const reactTests = [
   "src/features/threads/queuedAttachmentImages.test.tsx",
   "src/components/ui/FilePreviewSession.test.tsx",
   "src/components/ComposerContextSheet.test.tsx",
+  "src/components/ComposerContextAttachment.test.tsx",
   "src/features/threads/PendingUserInputCard.test.tsx",
   "src/features/threads/HtmlRenderWebView.test.tsx",
   "src/features/threads/NewTaskDraftRouteScreen.test.tsx",

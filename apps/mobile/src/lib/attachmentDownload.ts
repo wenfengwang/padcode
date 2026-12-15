@@ -170,6 +170,9 @@ export function nativeViewerErrorMessage(cause: unknown): string {
     : m(msg("The file could not be opened. Check the connection and try again."));
 }
 
+/** A `file:` or `content:` URI, read from the device instead of downloaded. */
+export const isLocalAttachmentUri = (uri: string) => /^(file|content):/i.test(uri);
+
 export async function openAttachmentInViewer(input: {
   readonly uri: string;
   readonly attachment: AttachmentFileMetadata;
@@ -180,7 +183,7 @@ export async function openAttachmentInViewer(input: {
   if (input.signal.aborted) return;
   const cached = await createCachedAttachmentFile(input.attachment);
   try {
-    if (/^(file|content):/.test(input.uri)) {
+    if (isLocalAttachmentUri(input.uri)) {
       await new File(input.uri).copy(cached.file);
     } else {
       await File.downloadFileAsync(input.uri, cached.file, { signal: input.signal });
@@ -255,6 +258,31 @@ export async function downloadAndShareAttachment(input: {
   } finally {
     file.dispose();
   }
+}
+
+/** Shares an attachment from its URL: a local file is copied, a remote one downloaded first. */
+export function shareAttachmentUrl(input: {
+  readonly url: string;
+  readonly headers?: RequestHeaders;
+  readonly attachment: AttachmentFileMetadata;
+  readonly signal: AbortSignal;
+  readonly sourceIdentifier?: string;
+}): Promise<void> {
+  return isLocalAttachmentUri(input.url)
+    ? shareLocalAttachment({ ...input, uri: input.url })
+    : downloadAndShareAttachment(input);
+}
+
+/** An attachment as a local file: a local URL as it is, a remote one downloaded. */
+export function localAttachmentFile(input: {
+  readonly url: string;
+  readonly headers?: RequestHeaders;
+  readonly attachment: AttachmentFileMetadata;
+  readonly signal: AbortSignal;
+}): Promise<Pick<AttachmentPreviewFile, "uri" | "dispose"> | null> {
+  return isLocalAttachmentUri(input.url)
+    ? Promise.resolve({ uri: input.url, dispose: () => {} })
+    : downloadAttachmentForPreview(input);
 }
 
 export async function shareLocalAttachment(input: {

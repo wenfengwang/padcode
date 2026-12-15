@@ -6,7 +6,12 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   close: vi.fn(),
 }));
-vi.mock("./attachmentDownload", () => ({ downloadAttachmentForPreview: mocks.download }));
+vi.mock("./attachmentDownload", () => ({
+  localAttachmentFile: (input: { readonly url: string }) =>
+    /^(file|content):/.test(input.url)
+      ? Promise.resolve({ uri: input.url, dispose: () => {} })
+      : mocks.download(input),
+}));
 vi.mock("expo-file-system", () => ({
   File: class {
     open() {

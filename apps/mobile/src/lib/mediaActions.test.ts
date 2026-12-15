@@ -65,9 +65,14 @@ vi.mock("../state/atom-registry", () => ({
   },
 }));
 vi.mock("./attachmentDownload", () => ({
-  downloadAndShareAttachment: state.download,
-  downloadAttachmentForPreview: state.downloadPreview,
-  shareLocalAttachment: state.shareLocal,
+  shareAttachmentUrl: (input: { readonly url: string }) =>
+    /^(file|content):/i.test(input.url)
+      ? state.shareLocal({ ...input, uri: input.url })
+      : state.download(input),
+  localAttachmentFile: (input: { readonly url: string }) =>
+    /^(file|content):/i.test(input.url)
+      ? Promise.resolve({ uri: input.url, dispose: () => {} })
+      : state.downloadPreview(input),
 }));
 vi.mock("./saveToMediaLibrary", () => ({
   mediaLibraryKind: (mimeType: string) =>

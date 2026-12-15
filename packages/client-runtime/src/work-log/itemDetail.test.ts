@@ -7,6 +7,7 @@ import {
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { toolOutputImages } from "@t3tools/shared/toolOutput";
 
 import {
   isJsonToolText,
@@ -14,9 +15,12 @@ import {
   toolArgumentLanguage,
   toolCallLines,
   turnItemHasDetail,
-  turnItemOutputImages,
   turnItemOutputText,
+  turnItemOutputView,
 } from "./itemDetail.ts";
+
+const imageBlocks = (item: OrchestrationV2TurnItem) =>
+  item.type === "dynamic_tool" ? toolOutputImages(item.output) : [];
 
 describe("isJsonToolText", () => {
   it.each([
@@ -166,7 +170,7 @@ describe("tool image output parsing", () => {
       ]) {
         const item = toolItem({ structuredContent, content });
         expect(turnItemOutputText(item)).toBe(JSON.stringify(structuredContent, null, 2));
-        expect(turnItemOutputImages(item)).toHaveLength(1);
+        expect(imageBlocks(item)).toHaveLength(1);
       }
       for (const structuredContent of [null, {}, [], "", undefined]) {
         expect(turnItemOutputText(toolItem({ structuredContent, content }))).toBe(
@@ -211,7 +215,7 @@ describe("tool image output parsing", () => {
       expect(turnItemOutputText(withinLimit)).toBe(
         shape === "structured" ? '{\n  "temp": 21\n}' : null,
       );
-      expect(turnItemOutputImages(withinLimit)).toHaveLength(8);
+      expect(imageBlocks(withinLimit)).toHaveLength(8);
 
       const overflow = toolItem(
         wrap([
@@ -221,7 +225,7 @@ describe("tool image output parsing", () => {
           { type: "image", source: { type: "base64", media_type: "image/jpeg" } },
         ]),
       );
-      expect(turnItemOutputImages(overflow)).toHaveLength(8);
+      expect(imageBlocks(overflow)).toHaveLength(8);
       expect(turnItemOutputText(overflow)).toBe(
         (shape === "structured" ? '{\n  "temp": 21\n}' : "Two additional screenshots:") +
           "\n[image]\n[image]",
@@ -394,5 +398,51 @@ describe("file search output text", () => {
         searchItem([{ fileName: "src/a.ts", line: 3, preview: "needle" }], "failed"),
       ),
     ).toBe("src/a.ts\n3: needle");
+  });
+});
+
+describe("turnItemOutputView", () => {
+  const own = toolItem({
+    content: [
+      { type: "text", text: "Took a screenshot" },
+      { type: "image", mimeType: "image/png", data: "AAAA" },
+    ],
+  });
+  const idle = { item: undefined, pending: false, error: null };
+
+  it("shows a row's own output when it fetches no detail", () => {
+    expect(turnItemOutputView({ item: own, fetches: false, detail: idle })).toEqual({
+      item: own,
+      fetched: false,
+      text: "Took a screenshot",
+      images: [{ index: 0, url: "data:image/png;base64,AAAA" }],
+      pending: false,
+      unavailable: false,
+      error: null,
+    });
+  });
+
+  it("keeps the row's own output while its detail loads or fails, then shows the detail", () => {
+    expect(
+      turnItemOutputView({ item: own, fetches: true, detail: { ...idle, pending: true } }),
+    ).toMatchObject({ item: own, fetched: false, pending: true, images: [{ index: 0 }] });
+    expect(
+      turnItemOutputView({ item: own, fetches: true, detail: { ...idle, error: "offline" } }),
+    ).toMatchObject({ item: own, error: "offline", text: "Took a screenshot" });
+    expect(
+      turnItemOutputView({ item: own, fetches: true, detail: { ...idle, item: null } }),
+    ).toMatchObject({ unavailable: true, fetched: false });
+
+    const detail = toolItem({ content: [{ type: "text", text: "Full output" }] });
+    expect(
+      turnItemOutputView({ item: own, fetches: true, detail: { ...idle, item: detail } }),
+    ).toMatchObject({ item: detail, fetched: true, text: "Full output", images: [] });
+  });
+
+  it("ignores a detail of another item kind", () => {
+    const other = { ...own, type: "reasoning", text: "thinking" } as OrchestrationV2TurnItem;
+    expect(
+      turnItemOutputView({ item: own, fetches: true, detail: { ...idle, item: other } }),
+    ).toMatchObject({ item: own, fetched: false });
   });
 });

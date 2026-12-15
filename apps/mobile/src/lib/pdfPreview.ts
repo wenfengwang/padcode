@@ -1,4 +1,4 @@
-import { downloadAttachmentForPreview } from "./attachmentDownload";
+import { localAttachmentFile } from "./attachmentDownload";
 import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
 
@@ -28,13 +28,11 @@ export function pdfLinkUrl(href: string, sourceUri: string): string | null {
 export async function preparePdfPreview(uri: string, signal: AbortSignal) {
   if (signal.aborted) return null;
   const source = uri.split("#", 1)[0]!;
-  const cached = /^(file|content):/.test(source)
-    ? { uri: source, dispose: () => {} }
-    : await downloadAttachmentForPreview({
-        url: source,
-        attachment: { name: "preview.pdf", mimeType: "application/pdf" },
-        signal,
-      });
+  const cached = await localAttachmentFile({
+    url: source,
+    attachment: { name: "preview.pdf", mimeType: "application/pdf" },
+    signal,
+  });
   if (cached === null) return null;
   try {
     const { File, FileMode } = await import("expo-file-system");

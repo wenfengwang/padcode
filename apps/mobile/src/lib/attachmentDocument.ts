@@ -18,12 +18,10 @@ import { useEffect, useRef, useState } from "react";
 
 import type { FileBackedComposerAttachment } from "./composerImages";
 import { localAttachmentPreviewAtom, localAttachmentPreviewState } from "./localAttachmentPreview";
-import { downloadAndShareAttachment, shareLocalAttachment } from "./attachmentDownload";
+import { isLocalAttachmentUri, shareAttachmentUrl } from "./attachmentDownload";
 import { environmentRequestHeaders } from "./environmentRequestHeaders";
 import { openAssetUrl, useFreshAssetUrl, useRefreshAssetUrl } from "../state/assets";
 import { attachmentDocumentPresentation } from "./attachmentDocumentPresentation";
-
-const isLocalUri = (uri: string) => /^(file|content):/.test(uri);
 
 /** Signed asset URLs live for an hour; treat anything older than this as worth re-minting. */
 const STALE_URL_MS = 5 * 60_000;
@@ -39,7 +37,7 @@ interface AttachmentTextKey {
 }
 
 async function readAttachmentText(key: AttachmentTextKey, signal: AbortSignal) {
-  if (isLocalUri(key.uri)) {
+  if (isLocalAttachmentUri(key.uri)) {
     return readFilePreviewResponse({ ok: true, body: new File(key.uri).readableStream() }, signal);
   }
   // Reauthorize before source reads; the opening URL may have expired.
@@ -179,15 +177,12 @@ export function useAttachmentDocument(input: {
       signal: controller.signal,
     };
     const result = await settlePromise(async () => {
-      if (isLocalUri(uri)) await shareLocalAttachment({ ...request, uri });
-      else {
-        const url = (await refresh()) ?? uri;
-        await downloadAndShareAttachment({
-          ...request,
-          url,
-          headers: environmentId === null ? {} : environmentRequestHeaders(environmentId, url),
-        });
-      }
+      const url = isLocalAttachmentUri(uri) ? uri : ((await refresh()) ?? uri);
+      await shareAttachmentUrl({
+        ...request,
+        url,
+        headers: environmentId === null ? {} : environmentRequestHeaders(environmentId, url),
+      });
     });
     if (shareController.current === controller) shareController.current = null;
     if (controller.signal.aborted) return;
