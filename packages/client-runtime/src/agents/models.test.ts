@@ -178,9 +178,9 @@ describe("agent model catalog", () => {
       await settled(registry, offline.catalog.agentModelCatalogAtom(AGENT_TWO));
       await vi.advanceTimersByTimeAsync(7_500);
       await vi.waitFor(() => expect(offline.harnesses).toHaveBeenCalledTimes(2));
-      await vi.advanceTimersByTimeAsync(7_500);
+      await vi.advanceTimersByTimeAsync(7_000);
       expect(offline.harnesses).toHaveBeenCalledTimes(2);
-      await vi.advanceTimersByTimeAsync(7_500);
+      await vi.advanceTimersByTimeAsync(8_000);
       await vi.waitFor(() => expect(offline.harnesses).toHaveBeenCalledTimes(3));
       registry.dispose();
     } finally {
@@ -204,9 +204,9 @@ describe("agent model catalog", () => {
       });
       const registry = AtomRegistry.make();
       await settled(registry, catalog.agentModelCatalogAtom(AGENT));
-      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.advanceTimersByTimeAsync(19_000);
       expect(harnesses).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(11_000);
       await vi.waitFor(() => expect(harnesses).toHaveBeenCalledTimes(2));
       registry.dispose();
     } finally {
@@ -230,6 +230,83 @@ describe("agent model catalog", () => {
       await vi.waitFor(() => expect(harnesses).toHaveBeenCalledTimes(3));
       await vi.advanceTimersByTimeAsync(7_500);
       await vi.waitFor(() => expect(harnesses).toHaveBeenCalledTimes(4));
+      await vi.advanceTimersByTimeAsync(7_400);
+      expect(harnesses).toHaveBeenCalledTimes(4);
+      registry.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops on an error Paddock marks not retryable, such as a sleeping sandbox", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { catalog, harnesses } = fixture({
+        harnesses: async () => {
+          throw new PaddockError({
+            status: 503,
+            code: "unavailable",
+            reason: "sleeping",
+            message: "asleep",
+            retryable: false,
+          });
+        },
+      });
+      const registry = AtomRegistry.make();
+      await settled(registry, catalog.agentModelCatalogAtom(AGENT));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(harnesses).toHaveBeenCalledTimes(1);
+      registry.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads again after a 4xx Paddock marks retryable", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let attempts = 0;
+      const { catalog, harnesses } = fixture({
+        harnesses: async () => {
+          attempts += 1;
+          if (attempts === 1) {
+            throw new PaddockError({
+              status: 409,
+              code: "conflict",
+              reason: "request_in_progress",
+              message: "busy",
+              retryable: true,
+            });
+          }
+          return { harnesses: [harness("claude-code")] };
+        },
+      });
+      const registry = AtomRegistry.make();
+      await settled(registry, catalog.agentModelCatalogAtom(AGENT));
+      await vi.advanceTimersByTimeAsync(7_500);
+      await vi.waitFor(() => expect(harnesses).toHaveBeenCalledTimes(2));
+      registry.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits until the Padcode API's retry time", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { catalog, fetchAgentConfig } = fixture();
+      fetchAgentConfig.mockImplementation(async () => {
+        throw Object.assign(new Error("unavailable"), {
+          status: 503,
+          retryAt: new Date(Date.now() + 20_000).toISOString(),
+        });
+      });
+      const registry = AtomRegistry.make();
+      await settled(registry, catalog.agentConfigAtom(AGENT));
+      await vi.advanceTimersByTimeAsync(19_000);
+      expect(fetchAgentConfig).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(11_000);
+      await vi.waitFor(() => expect(fetchAgentConfig).toHaveBeenCalledTimes(2));
       registry.dispose();
     } finally {
       vi.useRealTimers();

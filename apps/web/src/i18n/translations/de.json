@@ -15597,7 +15597,6 @@
   "6b841ed86e53896b": "Treiber",
   "2ae162803828606a": "Status",
   "c2beebce85252a36": "Anzeigename",
-  "502e1de56ce98af5": "Instanzbezeichnung",
   "9cd256a649ccf009": "Nutzungszugriff",
   "8b47a54db7cec7b7": ["Nutzungszugriff für ", ["provider"]],
   "35ec87449559ba42": "Einrichtung",
@@ -15626,7 +15625,8 @@
     },
     ", das in diesem Build nicht verfügbar ist. Die Konfiguration bleibt erhalten."
   ],
-  "8e2b9ed46b08e39d": "Favoriten, ausgeblendete Modelle und Reihenfolge werden in deinem Konto gespeichert. Benutzerdefinierte Modelle werden in der ausgewählten Umgebung gespeichert.",
+  "cabc978c9c77acee": "Favoriten, ausgeblendete Modelle und Reihenfolge werden in deinem Konto gespeichert.",
+  "1abc93dae93af054": "Benutzerdefinierte Modelle werden in der ausgewählten Umgebung gespeichert.",
   "7a011c17a2c1423b": "Schnellmodus",
   "5d6fbee1bb17357c": "Kein Reasoning",
   "b04661ee57be5a4b": "Gib einen Modell-Slug ein.",
