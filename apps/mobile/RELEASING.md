@@ -22,7 +22,9 @@ The build has no relay, no Clerk sign-in, no T3 Connect, no push notifications a
 It signs only the App Group, keychain and associated domains entitlements: no push and no Sign in
 with Apple. The Legal page in Settings → About is hidden until a build sets
 `EXPO_PUBLIC_MARKETING_SITE_URL`. That site must serve `/legal`, `/privacy-policy`,
-`/terms-of-service` and `/security-policy`.
+`/terms-of-service` and `/security-policy`. Each EAS profile sets `EXPO_PUBLIC_PADCODE_API_URL`,
+the Padcode API the app calls, and `EXPO_PUBLIC_PADCODE_WEB_URL`, the web app that copied thread
+and prompt links open; the app opens links to that web app in place.
 
 Never put T3's values from the root `.env.example` into `.env` or EAS. These are the Clerk key,
 `T3CODE_RELAY_URL` and the OTLP token. Setting the relay URL and a Clerk key turns accounts, relay
