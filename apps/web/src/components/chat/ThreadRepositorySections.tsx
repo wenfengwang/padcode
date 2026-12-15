@@ -31,6 +31,7 @@ import {
 import { msg, T, useGT } from "gt-react";
 import { memo, useState } from "react";
 
+import { paddockSessionIdOf } from "@t3tools/client-runtime/paddock-child-threads";
 import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { listAgentRepositories, useAgentFilesAccess } from "~/state/agentFiles";
@@ -232,6 +233,8 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
     environmentId: props.environmentId,
     threadId: props.threadId,
   };
+  // A Paddock child thread's repositories and pull requests are its session's.
+  const sessionThreadId = paddockSessionIdOf(props.threadId);
   const structure = useQuietThreadProjection(props.isServerThread ? threadRef : null);
   const pinned = useThreadRepositoryPins(threadRef);
   const pin = useThreadRepositoryPinsStore((state) => state.pin);
@@ -270,7 +273,7 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
     setAddingName(repository.name);
     const result = await addTaskFolderRepository({
       environmentId: props.environmentId,
-      input: { threadId: props.threadId, repositoryPath: repository.repositoryPath },
+      input: { threadId: sessionThreadId, repositoryPath: repository.repositoryPath },
     });
     setAddingName(null);
     if (result._tag === "Failure") {
@@ -290,7 +293,7 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
     setExpandedKey(repository.repositoryPath);
   };
   const owner = props.isServerThread
-    ? { threadId: props.threadId }
+    ? { threadId: sessionThreadId }
     : { projectId: props.projectId };
   const toggle = (key: string) => setExpandedKey((current) => (current === key ? null : key));
   const remove = (key: string) => unpin(threadRef, key);

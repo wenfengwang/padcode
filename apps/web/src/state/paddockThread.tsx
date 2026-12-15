@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { type LiveFacts, PaddockError, type Session, type Thread } from "@paddockai/client";
 import type { Connection } from "@paddockai/react";
 import {
@@ -13,10 +14,11 @@ import {
   type PaddockChildThreadRef,
   type PaddockSubagentStatus,
   paddockChildThreadShell,
-  paddockChildThreadTitle,
+  paddockParentThreadId,
   paddockSubagentStatus,
   parsePaddockChildThreadId,
 } from "@t3tools/client-runtime/paddock-child-threads";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockPendingBackgroundTasks,
@@ -48,6 +50,7 @@ import {
 } from "react";
 import { m } from "../i18n/messages";
 import {
+  paddockChildShellAtom,
   publishPaddockChildFileChanges,
   publishPaddockChildShells,
 } from "./paddockChildThreadAtoms";
@@ -71,10 +74,13 @@ export interface PaddockThread {
   readonly child: PaddockChildThread | null;
 }
 
-/** A child thread on view: the thread the session reports, its parent's title and its state. */
+/**
+ * A child thread on view: the thread the session reports, its parent's title (null for a parent
+ * child thread no open view has published yet) and its state.
+ */
 export interface PaddockChildThread {
   readonly thread: Thread;
-  readonly parentTitle: string;
+  readonly parentTitle: string | null;
   readonly status: PaddockSubagentStatus;
 }
 
@@ -142,8 +148,10 @@ function PaddockTimelineScope({
   }, [environmentId, session, threads]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes a child thread's file changes for the diff panel of the thread it opens beside
   useLayoutEffect(() => {
-    if (threadId !== undefined) publishPaddockChildFileChanges(turnChanges.items);
-  }, [threadId, turnChanges]);
+    if (threadId !== undefined) {
+      publishPaddockChildFileChanges(`${environmentId}:${threadId}`, turnChanges.items);
+    }
+  }, [environmentId, threadId, turnChanges]);
   return (
     <PaddockTimelineContext value={timeline}>
       <PaddockTurnChangesContext value={turnChanges}>
@@ -255,11 +263,15 @@ function PaddockChildThreadGate({
   const { session, connection, error, reconnect, stop } = useSession();
   const { thread, canStop, entries, error: threadError } = useThread(child.threadId);
   const latestTurn = useTurn(entries.findLast((entry) => entry.kind === "turn")?.id ?? "").turn;
-  const parentThreadId =
-    thread?.parentThreadId === null || thread?.parentThreadId === undefined
-      ? "main"
-      : thread.parentThreadId;
-  const parent = useThread(parentThreadId).thread;
+  const parentRef =
+    session === null || thread === undefined
+      ? null
+      : scopeThreadRef(environmentId, paddockParentThreadId(session.id, thread));
+  const parentIsChild =
+    parentRef !== null && parsePaddockChildThreadId(parentRef.threadId) !== null;
+  const childParentShell = useAtomValue(
+    paddockChildShellAtom(parentIsChild ? scopedThreadKey(parentRef) : ""),
+  );
   const live = useLive(child.sessionId);
   const tasks = useTasks({ threadId: child.threadId });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this child thread's shell, for its tab even where no open timeline spawned it
@@ -278,15 +290,14 @@ function PaddockChildThreadGate({
           connection,
           live: live?.facts ?? null,
           canStop,
-          backgroundTasks: paddockPendingBackgroundTasks(tasks),
+          backgroundTasks: paddockPendingBackgroundTasks(tasks, child.threadId),
           stop: (target) => stop(target ?? { threadId: child.threadId }),
           compact: NO_COMPACT,
           child: {
             thread,
-            parentTitle:
-              parentThreadId === "main" || parent === undefined
-                ? paddockThreadShell(session, undefined, null, m).title
-                : paddockChildThreadTitle(parent),
+            parentTitle: parentIsChild
+              ? (childParentShell?.title ?? null)
+              : paddockThreadShell(session, undefined, null, m).title,
             status: paddockSubagentStatus(thread, latestTurn),
           },
         };

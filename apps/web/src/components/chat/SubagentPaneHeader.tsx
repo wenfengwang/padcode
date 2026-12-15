@@ -126,7 +126,12 @@ export function PaddockSubagentPaneHeader() {
       timing={header.status}
       model={header.model}
       totalTokens={header.totalTokens}
-      stop={paddockThread.canStop ? { stopping, onStop: () => void stop() } : null}
+      // A workflow stops as a whole; its agents have no Stop of their own.
+      stop={
+        paddockThread.canStop && paddockThread.child.thread.kind !== "workflow_agent"
+          ? { stopping, onStop: () => void stop() }
+          : null
+      }
     />
   );
 }

@@ -701,6 +701,15 @@ describe("paddockPendingBackgroundTasks", () => {
       { taskId: "task_2", kind: "monitor" },
     ]);
   });
+
+  it("lists a child thread's own tasks for its view", () => {
+    expect(
+      paddockPendingBackgroundTasks(
+        [task({}), task({ id: "task_4", threadId: "thr_child", description: null })],
+        "thr_child",
+      ),
+    ).toEqual([{ taskId: "task_4", kind: "command", command: "npm run dev" }]);
+  });
 });
 
 const decodeMessageContext = Schema.decodeSync(OrchestrationMessageContext);

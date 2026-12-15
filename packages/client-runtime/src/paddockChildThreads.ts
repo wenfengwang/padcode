@@ -35,7 +35,7 @@ export function paddockMainChildThreads(threads: Iterable<Thread>): ReadonlyArra
 }
 
 /** What a child thread is called: its description, else its agent kind, else its prompt. */
-export function paddockChildThreadTitle(thread: Thread): string {
+function paddockChildThreadTitle(thread: Thread): string {
   return (
     thread.description?.trim() ||
     thread.agentType ||
