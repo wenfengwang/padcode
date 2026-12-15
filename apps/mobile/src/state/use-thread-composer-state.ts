@@ -25,10 +25,12 @@ import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/com
 import type { UpgradedLegacyContext } from "@t3tools/shared/composerContextLegacy";
 import * as DateTime from "effect/DateTime";
 import { AsyncResult } from "effect/reactivity";
+import { CommonActions, useNavigation } from "@react-navigation/native";
 import { msg, part, plural, useLocale, useMessages } from "gt-react-native";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import * as Dialog from "../components/ui/Dialog";
+import { submittedThreadParams } from "../features/threads/thread-route-state";
 import { m } from "../i18n/messages";
 import { reidentifyComposerContext } from "../lib/composerContext";
 import type { DraftComposerImageAttachment } from "../lib/composerImages";
@@ -54,6 +56,7 @@ import {
   paddockAttachmentProblemText,
   paddockMessageText,
   sendPaddockDraft,
+  sendPaddockDraftAfterClear,
   uniquelyNamedDraft,
 } from "./paddockSend";
 import type { PaddockThreadTimeline } from "./paddockThread";
@@ -80,6 +83,7 @@ import {
   removeComposerDraftAttachment,
   scheduleUnusedComposerAttachmentCleanup,
   setComposerDraftText,
+  setFreshSessionPending,
   useComposerDraft,
   useComposerDraftSettings,
 } from "./use-composer-drafts";
@@ -210,6 +214,7 @@ export function useThreadComposerState(input: {
   const { session, connection, compact } = useSession();
   const composer = useComposer();
   const client = usePaddock();
+  const navigation = useNavigation();
   const threadKey = scopedThreadKey(thread.environmentId, thread.id);
   const queuedRunEdit = useQueuedRunEdit(threadKey);
   const isSavingQueuedEdit = useQueuedRunEditSaving(threadKey);
@@ -397,9 +402,62 @@ export function useThreadComposerState(input: {
     return edit.messageId;
   };
 
+  const stagedProblem = async (draft: ReturnType<typeof getComposerDraftSnapshot>) => {
+    let awaited: Promise<void>;
+    do {
+      awaited = staging.current;
+      await awaited;
+    } while (awaited !== staging.current);
+    if (stagedAttachmentIds.current !== draft.attachments.map(({ id }) => id).join("\n")) {
+      return m(msg("The attachments changed while sending. Send again."));
+    }
+    return paddockAttachmentProblemText(latestComposer.current.attachmentProblem);
+  };
+
+  const clearDraftAfterSend = (draft: ReturnType<typeof getComposerDraftSnapshot>) => {
+    if (getComposerDraftSnapshot(threadKey).text === draft.text) {
+      clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
+    } else {
+      for (const attachment of draft.attachments) {
+        removeComposerDraftAttachment(threadKey, attachment.id);
+      }
+    }
+    scheduleUnusedComposerAttachmentCleanup(draft.attachments);
+  };
+
+  const sendInFreshSession = async (
+    cleared: NonNullable<typeof session>,
+    draft: ReturnType<typeof getComposerDraftSnapshot>,
+  ): Promise<MessageId | null> => {
+    const sent = uniquelyNamedDraft(draft);
+    const outcome = await sendPaddockDraftAfterClear({
+      draft: sent,
+      cleared,
+      staged: () => stagedProblem(draft),
+      attachments: () =>
+        sent.attachments.map(({ id, name }) => ({ ...readAttachments.current.get(id)!, name })),
+      externalId: uuidv4(),
+      create: (request) => client.agent(thread.environmentId).sessions.create(request),
+    });
+    if (outcome.kind === "empty") return null;
+    if (outcome.kind === "refused") {
+      Dialog.alert(m(msg("Message not sent")), outcome.reason);
+      return null;
+    }
+    setFreshSessionPending(threadKey, false);
+    clearDraftAfterSend(draft);
+    navigation.dispatch(
+      CommonActions.setParams(
+        submittedThreadParams(String(thread.environmentId), outcome.sessionId),
+      ),
+    );
+    return outcome.messageId;
+  };
+
   const onSendMessage = async (
     followUp?: ActiveTurnComposerAction,
     onWillEnqueue?: () => void,
+    startsFreshSession?: boolean,
   ): Promise<MessageId | null> => {
     if (session === null) return null;
     if (connection === "deleted") {
@@ -408,6 +466,7 @@ export function useThreadComposerState(input: {
     }
     if (queuedRunEdit !== null) return saveQueuedEdit(queuedRunEdit);
     const draft = getComposerDraftSnapshot(threadKey);
+    if (startsFreshSession === true) return sendInFreshSession(session, draft);
     const dispatch = resolveComposerFollowUp({
       followUp,
       defaultBehavior: followUpBehavior,
@@ -419,17 +478,7 @@ export function useThreadComposerState(input: {
     const outcome = await sendPaddockDraft({
       draft: sent,
       session,
-      staged: async () => {
-        let awaited: Promise<void>;
-        do {
-          awaited = staging.current;
-          await awaited;
-        } while (awaited !== staging.current);
-        if (stagedAttachmentIds.current !== draft.attachments.map(({ id }) => id).join("\n")) {
-          return m(msg("The attachments changed while sending. Send again."));
-        }
-        return paddockAttachmentProblemText(latestComposer.current.attachmentProblem);
-      },
+      staged: () => stagedProblem(draft),
       updateConfig: async (config) => {
         if (dispatch === "steer") await client.session(thread.id).config.update(config);
       },
@@ -457,14 +506,7 @@ export function useThreadComposerState(input: {
     if (dispatch === "steer" && getFollowUpQueue(thread.id).held) {
       void resumeHeldQueue({ afterSend: true });
     }
-    if (getComposerDraftSnapshot(threadKey).text === draft.text) {
-      clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
-    } else {
-      for (const attachment of draft.attachments) {
-        removeComposerDraftAttachment(threadKey, attachment.id);
-      }
-    }
-    scheduleUnusedComposerAttachmentCleanup(draft.attachments);
+    clearDraftAfterSend(draft);
     return outcome.messageId;
   };
 

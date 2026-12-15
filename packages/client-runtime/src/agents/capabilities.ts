@@ -39,7 +39,7 @@ export const AGENT_CAPABILITIES: AgentCapabilities = {
   pullRequests: true,
   issues: false,
   threadFind: false,
-  freshContext: false,
+  freshContext: true,
   sideChats: false,
   fork: false,
   rollback: false,

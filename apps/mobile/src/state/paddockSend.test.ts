@@ -10,6 +10,7 @@ import {
   paddockMessageText,
   paddockSendConfig,
   sendPaddockDraft,
+  sendPaddockDraftAfterClear,
   uniquelyNamedDraft,
 } from "./paddockSend";
 
@@ -190,5 +191,69 @@ describe("uniquelyNamedDraft", () => {
   it("returns the draft itself when its names are unique", () => {
     const draft = { text: "x", attachments: [file("a")] };
     expect(uniquelyNamedDraft(draft)).toBe(draft);
+  });
+});
+
+describe("sendPaddockDraftAfterClear", () => {
+  const cleared = {
+    id: "ses_old",
+    harness: "claude-code",
+    cwd: "/home/user/workspace/app",
+    config: { ...session.config, smallModel: null, speed: null, askUserTimeout: null },
+  } as Parameters<typeof sendPaddockDraftAfterClear>[0]["cleared"];
+  const file = { name: "notes.txt", data: new Uint8Array([104, 105]), mediaType: "text/plain" };
+  const created = (messageId: string | null) =>
+    ({ session: { id: "ses_new" }, created: true, messageId }) as Awaited<
+      ReturnType<Parameters<typeof sendPaddockDraftAfterClear>[0]["create"]>
+    >;
+
+  it("starts the linked session with the message, the draft's picks over the cleared config", async () => {
+    const create = vi.fn(async () => created("msg_1"));
+    const outcome = await sendPaddockDraftAfterClear({
+      draft: { text: " fresh start ", attachments: [{}], runtimeMode: "auto" },
+      cleared,
+      staged: async () => null,
+      attachments: () => [file],
+      externalId: "ext_1",
+      create,
+    });
+    expect(outcome).toEqual({ kind: "sent", messageId: "msg_1", sessionId: "ses_new" });
+    expect(create).toHaveBeenCalledWith({
+      harness: "claude-code",
+      cwd: "app",
+      externalId: "ext_1",
+      config: { model: "claude-sonnet-5-5", effort: "high", permissionMode: "auto" },
+      metadata: { clearedFrom: "ses_old" },
+      message: { text: "fresh start", attachments: [file], metadata: { text: " fresh start " } },
+    });
+  });
+
+  it("refuses with Paddock's reason when the create fails, and starts nothing for a staging problem", async () => {
+    const failed = await sendPaddockDraftAfterClear({
+      draft: { text: "x", attachments: [] },
+      cleared,
+      staged: async () => null,
+      attachments: () => [],
+      externalId: "ext_2",
+      create: async () => {
+        throw new Error("agent is asleep");
+      },
+    });
+    expect(failed).toEqual({ kind: "refused", reason: "agent is asleep" });
+
+    const create = vi.fn(async () => created(null));
+    const held = await sendPaddockDraftAfterClear({
+      draft: { text: "x", attachments: [{}] },
+      cleared,
+      staged: async () => "The attachments changed while sending. Send again.",
+      attachments: () => [file],
+      externalId: "ext_3",
+      create,
+    });
+    expect(held).toEqual({
+      kind: "refused",
+      reason: "The attachments changed while sending. Send again.",
+    });
+    expect(create).not.toHaveBeenCalled();
   });
 });

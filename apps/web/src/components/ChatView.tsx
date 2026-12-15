@@ -79,7 +79,7 @@ import {
   ProviderInstanceId,
   type ServerProvider,
   type ScopedThreadRef,
-  type ThreadId,
+  ThreadId,
   resolveIdleCompaction,
 } from "@t3tools/contracts";
 import {
@@ -287,6 +287,7 @@ import {
 import {
   paddockAttachmentProblemText,
   paddockSendRefusal,
+  sendPaddockText,
   usePaddockComposer,
   usePaddockPendingMessages,
 } from "../state/paddockComposer";
@@ -723,27 +724,6 @@ export default function ChatView(props: ChatViewProps) {
   const draftSessionCwd = draftThread?.projectId.startsWith("/")
     ? agentSessionCwd(draftThread.projectId)
     : undefined;
-  const agents = useAtomValue(agentDirectoryAtom);
-  const paddockComposer = usePaddockComposer({
-    agentId: environmentId,
-    draftId,
-    draftTarget: paddockChild === null ? composerDraftTarget : null,
-    newSession: {
-      ...(draftId !== null && AsyncResult.isSuccess(agents)
-        ? draftSessionHarness(agents.value, environmentId)
-        : {}),
-      config: draftSessionConfig({
-        modelSelection: composerSelectedModelSelection,
-        runtimeMode: composerRuntimeMode,
-      }),
-      ...(draftSessionCwd === undefined ? {} : { cwd: draftSessionCwd }),
-    },
-  });
-  const optimisticUserMessages = usePaddockPendingMessages(
-    paddockChild === null ? paddockComposer : null,
-    environmentId,
-    agentFolderPath(paddockThread?.session.cwd),
-  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the terminal list of the agent on screen often; the sidebar reads the others rarely
   useEffect(() => terminalEnvironment.focus(appAtomRegistry, environmentId), [environmentId]);
   // Draft ids survive promotion and expire on navigation, keeping the pending resend scoped correctly.
@@ -1511,6 +1491,53 @@ export default function ChatView(props: ChatViewProps) {
     composerRef,
     setThreadError,
   });
+  const freshSessionAvailable =
+    paddockThread !== null &&
+    paddockChild === null &&
+    activeMessageCount > 0 &&
+    serverConfig?.environment.capabilities.freshContext === true;
+  // While a question, approval or queued edit owns the composer, its text belongs to that, not the next send.
+  const freshSessionCommandAvailable =
+    freshSessionAvailable &&
+    activePendingApproval === null &&
+    pendingUserInputs.length === 0 &&
+    !queuedRunEdit.isEditing;
+  const freshSessionArmed = useFreshSessionArmed(routeThreadKey);
+  const freshSessionRouted = freshSessionCommandAvailable && freshSessionArmed;
+  const agents = useAtomValue(agentDirectoryAtom);
+  const paddockDraftTarget = paddockChild === null ? composerDraftTarget : null;
+  const paddockComposers = usePaddockComposer({
+    agentId: environmentId,
+    draftId,
+    draftTarget: paddockDraftTarget,
+    newSession: {
+      ...(draftId !== null && AsyncResult.isSuccess(agents)
+        ? draftSessionHarness(agents.value, environmentId)
+        : {}),
+      config: draftSessionConfig({
+        modelSelection: composerSelectedModelSelection,
+        runtimeMode: composerRuntimeMode,
+      }),
+      ...(draftSessionCwd === undefined ? {} : { cwd: draftSessionCwd }),
+    },
+    clearing: freshSessionRouted ? (paddockThread?.session ?? null) : null,
+    onClearedSessionCreated: (sessionId, clearedFrom) => {
+      disarmFreshSession(
+        scopedThreadKey(scopeThreadRef(environmentId, ThreadId.make(clearedFrom.id))),
+      );
+      void navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(scopeThreadRef(environmentId, ThreadId.make(sessionId))),
+      });
+    },
+  });
+  const { composer: paddockComposer, threadComposer: paddockThreadComposer } = paddockComposers;
+  const optimisticUserMessages = usePaddockPendingMessages(
+    paddockDraftTarget === null ? null : paddockComposers,
+    paddockDraftTarget,
+    environmentId,
+    agentFolderPath(paddockThread?.session.cwd),
+  );
   const [heldApprovalRequestIds, setHeldApprovalRequestIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -2014,8 +2041,7 @@ export default function ChatView(props: ChatViewProps) {
     if (text.trim() === "" || paddockThread?.connection === "deleted") {
       throw new Error(gt`Message not sent`);
     }
-    paddockComposer.setText(text);
-    paddockComposer.send();
+    sendPaddockText(paddockThreadComposer, text);
   };
   const sendAppMessageStable = useStableCallback(sendAppMessage);
   const queuedRunsControlRef = useRef<QueuedRunsControlHandle>(null);
@@ -2517,7 +2543,7 @@ export default function ChatView(props: ChatViewProps) {
     composerDraftTarget,
     setThreadError,
     scrollToEnd,
-    paddockComposer,
+    paddockComposer: paddockThreadComposer,
     paddockThread,
   });
   const activeThreadHasCompactableConversation = hasCompactableConversation({
@@ -2554,9 +2580,6 @@ export default function ChatView(props: ChatViewProps) {
     pendingUserInputs.length > 0;
   // A typed /compact queues behind a running turn, so only the immediate compaction waits for idle.
   const compactDisabled = compactThreadUnavailable || isWorking || missingWorkspace !== null;
-  const freshSessionAvailable =
-    activeMessageCount > 0 && serverConfig?.environment.capabilities.freshContext === true;
-  const freshSessionArmed = useFreshSessionArmed(routeThreadKey);
   const freshSessionPending = freshSessionAvailable && freshSessionArmed;
   // The context window is the current conversation's, so neither a handoff destination nor
   // the fresh session armed by /clear inherits it.
@@ -2595,12 +2618,6 @@ export default function ChatView(props: ChatViewProps) {
       return next;
     });
   };
-  // While a question, approval or queued edit owns the composer, its text belongs to that, not the next send.
-  const freshSessionCommandAvailable =
-    freshSessionAvailable &&
-    activePendingApproval === null &&
-    pendingUserInputs.length === 0 &&
-    !queuedRunEdit.isEditing;
   const composerDraftTargetKey = composerTargetKey(composerDraftTarget);
   const composerSendHeld = useComposerSendHeld(composerDraftTargetKey);
   const cancelHeldSendStable = useStableCallback(() => {
@@ -2710,11 +2727,14 @@ export default function ChatView(props: ChatViewProps) {
     const extensionStatusItems = extensionStatusBanner === null ? [] : [extensionStatusBanner];
     const usageLimitsItems = usageLimitsBanner === null ? [] : [usageLimitsBanner];
     const projectCloneItems = projectCloneBannerItem === null ? [] : [projectCloneBannerItem];
-    // An approval's feedback goes to that approval; the armed session waits for the next message.
-    const freshSessionItems =
-      freshSessionPending && activePendingApproval === null
-        ? [freshSessionBannerItem(() => disarmFreshSession(routeThreadKey), messages)]
-        : [];
+    const freshSessionItems = freshSessionRouted
+      ? [
+          freshSessionBannerItem(
+            paddockComposers.clearSending ? null : () => disarmFreshSession(routeThreadKey),
+            messages,
+          ),
+        ]
+      : [];
     const heldSendItems = composerSendHeld
       ? [
           heldComposerSendBannerItem(
@@ -3035,9 +3055,10 @@ export default function ChatView(props: ChatViewProps) {
     onSideChat: sideChat.available ? sendSideChatStable : undefined,
     sideChatDisabledReason,
     paddockComposer,
+    startsSession: paddockComposers.startsSession,
     paddockSendRefusal: paddockSendRefusal({
       composer: paddockComposer,
-      isDraft: routeKind === "draft",
+      startsSession: paddockComposers.startsSession,
       connection: paddockThread?.connection ?? null,
     }),
     followUpQueue: isServerThread ? followUpQueue : null,

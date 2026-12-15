@@ -1,4 +1,10 @@
-import type { LiveFacts, PaddockClient, Session, Turn } from "@paddockai/client";
+import type {
+  CreateSessionRequest,
+  LiveFacts,
+  PaddockClient,
+  Session,
+  Turn,
+} from "@paddockai/client";
 import {
   ProjectId,
   ProviderInstanceId,
@@ -18,14 +24,14 @@ import * as DateTime from "effect/DateTime";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
-import { agentFolderPath } from "./agentFiles.ts";
+import { agentFolderPath, agentSessionCwd } from "./agentFiles.ts";
 import { BACKGROUND_TASK_KIND, paddockFailureClass, stampTime } from "./paddockTimeline.ts";
 
 /**
  * Thread attributes in session metadata, as strings (a removed key is unset): title; archived as
- * the ISO time of archiving (the legacy "true" carries no time); pinned and settled as ISO times;
- * pinOrder and activeOrder keys; snoozedUntil as an ISO time; tags as a JSON array; prUrl as the
- * linked pull request's web URL (the Padcode API tracks it).
+ * the archive's ISO time (legacy "true" has none); pinned and settled as ISO times; pinOrder and
+ * activeOrder keys; snoozedUntil as an ISO time; tags as a JSON array; prUrl as the linked PR's web
+ * URL (the Padcode API tracks it); clearedFrom as the id of the session whose `/clear` started it.
  */
 export type SessionMetadataPatch = Readonly<Record<string, string | null>>;
 
@@ -48,6 +54,31 @@ export const sessionMetadataPatch = {
   reorderActive: (orderKey: string): SessionMetadataPatch => ({ activeOrder: orderKey }),
   linkPullRequest: (url: string): SessionMetadataPatch => ({ prUrl: url }),
 };
+
+/**
+ * The session `/clear` starts after `session`: same harness, cwd and scalar config, with
+ * metadata.clearedFrom naming it. Rules, lists and the system prompt stay with the agent: Session
+ * exposes only its merged config (agent layers included) and no system prompt.
+ */
+export function clearedSessionRequest(
+  session: Pick<Session, "id" | "harness" | "cwd" | "config">,
+): Omit<CreateSessionRequest, "message"> {
+  const { model, smallModel, effort, speed, permissionMode, askUserTimeout } = session.config;
+  const cwd = session.cwd === null ? undefined : agentSessionCwd(session.cwd);
+  return {
+    harness: session.harness,
+    ...(cwd === undefined ? {} : { cwd }),
+    config: {
+      ...(model === null ? {} : { model }),
+      ...(smallModel === null ? {} : { smallModel }),
+      ...(effort === null ? {} : { effort }),
+      ...(speed === null ? {} : { speed }),
+      ...(permissionMode === null ? {} : { permissionMode }),
+      ...(askUserTimeout === null ? {} : { askUserTimeout }),
+    },
+    metadata: { clearedFrom: session.id },
+  };
+}
 
 function metadataText(session: Session, key: string): string | null {
   const value = session.metadata[key];

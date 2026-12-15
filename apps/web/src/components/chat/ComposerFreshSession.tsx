@@ -7,7 +7,7 @@ import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
 /** Shown while `/clear` is armed; dismissing it keeps the current conversation. */
 export function freshSessionBannerItem(
-  onUndo: () => void,
+  onUndo: (() => void) | null,
   resolve: MessageResolver = m,
 ): ComposerBannerStackItem {
   return {
@@ -16,7 +16,8 @@ export function freshSessionBannerItem(
     icon: <EraserIcon />,
     title: resolve(msg("Your next message starts a fresh session")),
     description: resolve(msg("The agent won't see earlier messages in this thread.")),
-    dismissLabel: resolve(msg("Keep the current session")),
-    onDismiss: onUndo,
+    ...(onUndo === null
+      ? {}
+      : { dismissLabel: resolve(msg("Keep the current session")), onDismiss: onUndo }),
   };
 }

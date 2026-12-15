@@ -4,7 +4,11 @@ import type { Composer } from "@paddockai/react";
 import { withUniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
-import { paddockAttachmentProblemText, type PaddockSendRefusal } from "../../state/paddockComposer";
+import {
+  holdPaddockFirstSend,
+  paddockAttachmentProblemText,
+  type PaddockSendRefusal,
+} from "../../state/paddockComposer";
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
@@ -197,6 +201,7 @@ interface ComposerSendInput {
   /** Refuses `/side` with this reason and keeps the draft. */
   readonly sideChatDisabledReason: string | null;
   readonly paddockComposer: Composer;
+  readonly startsSession: boolean;
   readonly paddockSendRefusal: PaddockSendRefusal | null;
   /** The thread's follow-up queue on the Padcode server; null on a draft. */
   readonly followUpQueue: FollowUpQueue | null;
@@ -252,6 +257,7 @@ export function useComposerSend(input: ComposerSendInput) {
     onSideChat,
     sideChatDisabledReason,
     paddockComposer,
+    startsSession,
     paddockSendRefusal,
     followUpQueue,
     followUpBehavior,
@@ -871,6 +877,7 @@ export function useComposerSend(input: ComposerSendInput) {
       composerRef.current?.resetCursorState();
     }
     const compactFirst =
+      !startsSession &&
       compactBeforeSend &&
       followUpQueue !== null &&
       !COMPACT_COMMAND_PATTERN.test(messageTextForSend);
@@ -882,7 +889,10 @@ export function useComposerSend(input: ComposerSendInput) {
     }
     const followUp = compactFirst
       ? "queue"
-      : followUpQueue === null || dispatchMode === "steer" || dispatchMode === "restart"
+      : startsSession ||
+          followUpQueue === null ||
+          dispatchMode === "steer" ||
+          dispatchMode === "restart"
         ? "steer"
         : dispatchMode === "queue"
           ? "queue"
@@ -917,12 +927,23 @@ export function useComposerSend(input: ComposerSendInput) {
       }
       return;
     }
+    if (startsSession) {
+      holdPaddockFirstSend(composerDraftTarget, () => {
+        restoreComposerDraft(composerDraftTarget, { ...sendSnapshot, draftText: promptAtSend });
+        if (currentRouteThreadKeyRef.current !== routeThreadKey) return;
+        const prompt =
+          useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ??
+          promptAtSend;
+        promptRef.current = prompt;
+        composerRef.current?.resetCursorState({ prompt });
+      });
+    }
     paddockComposer.setText(paddockText);
     paddockComposer.send({
       metadata: paddockMessageMetadata(sentMessage.text, outgoingMessageContext),
     });
     sendInFlightRef.current = false;
-    if (followUpQueue?.held === true) {
+    if (!startsSession && followUpQueue?.held === true) {
       void updateFollowUpQueue(resumeFollowUpQueue(threadIdForSend, { afterSend: true })).catch(
         (error: unknown) =>
           setThreadError(
