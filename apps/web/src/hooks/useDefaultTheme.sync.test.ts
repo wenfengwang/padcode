@@ -108,7 +108,7 @@ async function device(initial: Partial<Settings>) {
   const stopSync = startUserSettingsSync("user_1");
   api.listener?.onLoad?.();
   await loaded;
-  const stopAdoption = startDefaultThemeAdoption();
+  const stopAdoption = startDefaultThemeAdoption("user_1");
   const shown: string[] = [];
   const stopWatching = subscribeUserSettings(() => {
     const { defaultTheme, defaultAppearance } = readUserSettings();
@@ -227,6 +227,44 @@ describe("theme defaults over a real settings store", () => {
     expect(synced.themeWrites.slice(restored)).toEqual([]);
     expect(synced.shown.slice(shownBefore).filter((shown) => shown !== "/system")).toEqual([]);
     expect(look()).toEqual({ theme: "system", appearanceMode: "system" });
+  });
+
+  it("keeps a second pick whose save failed after the first one saved", async () => {
+    using _toast = vi.spyOn(toastManager, "add").mockReturnValue("toast");
+    using synced = await device({
+      defaultTheme: "ocean",
+      defaultThemeSetAt: "2020-01-01T00:00:00.000Z",
+    });
+
+    chooseTheme("grove");
+    chooseTheme("ember");
+    const picked = synced.themeWrites.length;
+    const groveSave = await synced.next();
+    groveSave.resolve(synced.commit(groveSave));
+    (await synced.next()).reject(new Error("offline"));
+    await synced.settled();
+
+    expect(synced.themeWrites.slice(picked)).toEqual([]);
+    expect(look().theme).toBe("ember");
+  });
+
+  it("does not apply again a pick whose save timed out here but landed on the API", async () => {
+    using _toast = vi.spyOn(toastManager, "add").mockReturnValue("toast");
+    using synced = await device({
+      defaultTheme: "ocean",
+      defaultThemeSetAt: "2020-01-01T00:00:00.000Z",
+    });
+
+    chooseTheme("grove");
+    const picked = synced.themeWrites.length;
+    const pickSave = await synced.next();
+    const landed = synced.commit(pickSave);
+    pickSave.reject(new Error("Saving the setting took too long."));
+    await synced.settled();
+    synced.deliver(landed);
+
+    expect(synced.themeWrites.slice(picked)).toEqual([]);
+    expect(look().theme).toBe("grove");
   });
 
   it("takes another device's later pick that lands before this device's own answer", async () => {

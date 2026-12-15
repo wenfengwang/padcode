@@ -4,12 +4,19 @@ import {
   DEFAULT_UNIFIED_SETTINGS,
   type UnifiedSettings,
 } from "@t3tools/contracts/settings";
+import type { Settings } from "@t3tools/padcode-api/contract/settings";
 import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
-import { setTheme } from "~/hooks/useTheme";
-import { isUserSettingKey } from "~/state/userSettings";
+import { startDefaultThemeAdoption } from "~/hooks/useDefaultTheme";
+import { readThemeHalves, refreshTheme, setTheme } from "~/hooks/useTheme";
+import {
+  __resetUserSettingsForTests,
+  __setUserSettingsForTests,
+  isUserSettingKey,
+} from "~/state/userSettings";
+import { THEME_HALVES_STORAGE_KEY } from "~/themePalette";
 import { render } from "../../../test/render";
 import { useSettingsRestore } from "./SettingsPanels";
 
@@ -104,5 +111,31 @@ describe("Restore device defaults", () => {
     await using screen = await render(<RestoreProbe />);
 
     await expect.element(screen.getByRole("button", { name: "Restore: nothing" })).toBeVisible();
+  });
+
+  it("only records the theme it restored when the API confirms it, keeping a mix picked since", async () => {
+    setTheme("grove");
+    state.settings = DEFAULT_UNIFIED_SETTINGS;
+    const stopAdoption = startDefaultThemeAdoption("test");
+    try {
+      await using screen = await render(<RestoreProbe />);
+      await screen.getByRole("button", { name: /Theme/ }).click();
+      await expect.element(screen.getByRole("button", { name: "Restore: nothing" })).toBeVisible();
+
+      localStorage.setItem(THEME_HALVES_STORAGE_KEY, JSON.stringify({ dark: "ember" }));
+      refreshTheme();
+      const confirmed: Partial<Settings> = {
+        defaultTheme: "",
+        defaultThemeSetAt: "2030-01-01T00:00:00.000Z",
+      };
+      __setUserSettingsForTests(confirmed);
+
+      expect(readThemeHalves()).toEqual({ dark: "ember" });
+    } finally {
+      stopAdoption();
+      __resetUserSettingsForTests();
+      localStorage.removeItem(THEME_HALVES_STORAGE_KEY);
+      refreshTheme();
+    }
   });
 });
