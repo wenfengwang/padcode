@@ -15,13 +15,12 @@ import { addThreadLinkAppUrl } from "@t3tools/shared/threadLinks";
 addThreadLinkAppUrl("https://code.paddockai.dev");
 
 const mocks = vi.hoisted(() => ({
-  execute: vi.fn(),
-  download: vi.fn(),
+  open: vi.fn(),
   persist: vi.fn(),
   remove: vi.fn(),
   local: vi.fn(),
   preview: vi.fn(),
-  dispose: vi.fn(),
+  release: vi.fn(),
   sequence: 0,
 }));
 vi.mock("expo", () => ({ requireNativeModule: vi.fn() }));
@@ -31,21 +30,12 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 vi.mock("../state/atom-registry", () => ({
-  appAtomRegistry: {
-    get: (atom: unknown) =>
-      atom === "environments"
-        ? []
-        : { _tag: "Some", value: { httpBaseUrl: "https://source.example" } },
-  },
+  appAtomRegistry: { get: (atom: unknown) => (atom === "environments" ? [] : undefined) },
 }));
 vi.mock("../state/workspace", () => ({
   workspaceConnections: { environmentsAtom: "environments" },
 }));
-vi.mock("./environmentRequestHeaders", () => ({ environmentRequestHeaders: () => ({}) }));
-vi.mock("../state/session", () => ({
-  environmentSession: { preparedConnectionValueAtom: vi.fn() },
-}));
-vi.mock("../state/assets", () => ({ assetEnvironment: { createUrl: (value: unknown) => value } }));
+vi.mock("../state/paddockResourceUrls", () => ({ paddockResourceUrls: { open: mocks.open } }));
 vi.mock("../state/threads", () => ({
   environmentThreadShells: { threadShellAtom: (value: unknown) => value },
 }));
@@ -53,11 +43,6 @@ vi.mock("../state/use-composer-drafts", () => ({
   waitForComposerDraftsLoaded: async () => {},
   findLocalComposerClipboardAttachment: mocks.local,
 }));
-vi.mock("@t3tools/client-runtime/state/runtime", () => ({
-  executeAtomQuery: mocks.execute,
-  squashAtomCommandFailure: () => new Error("offline"),
-}));
-vi.mock("./attachmentDownload", () => ({ downloadAttachmentForPreview: mocks.download }));
 vi.mock("./localAttachmentPreview", () => ({ loadLocalAttachmentPreview: mocks.preview }));
 vi.mock("./composerImages", () => ({
   persistComposerAttachmentFile: mocks.persist,
@@ -100,7 +85,7 @@ const clipboard = {
   text: "![Checkout](t3-context://v1/image/image-source) [Build](t3-context://v1/terminal/terminal-source)",
   fragment: encodeComposerContextFragment({
     version: 1,
-    source: { environmentId: EnvironmentId.make("source") },
+    source: { environmentId: EnvironmentId.make("source"), threadId: ThreadId.make("ses_source") },
     records: [image, terminal],
   })!,
   html: "",
@@ -128,7 +113,7 @@ const mixedClipboard = {
   text: `Compare these findings: ${mixedRecords.map(formatComposerContextReference).join(" ")} before changing anything.`,
   fragment: encodeComposerContextFragment({
     version: 1,
-    source: { environmentId: EnvironmentId.make("source") },
+    source: { environmentId: EnvironmentId.make("source"), threadId: ThreadId.make("ses_source") },
     records: [
       ...mixedRecords,
       {
@@ -146,8 +131,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.sequence = 0;
   mocks.local.mockReturnValue(undefined);
-  mocks.execute.mockResolvedValue({ _tag: "Success", value: { relativeUrl: "/assets/source" } });
-  mocks.download.mockResolvedValue({ uri: "file:///download.png", dispose: mocks.dispose });
+  mocks.open.mockResolvedValue({ url: "file:///download.png", release: mocks.release });
   mocks.persist.mockResolvedValue("file:///owned.png");
   mocks.remove.mockResolvedValue(undefined);
 });
@@ -168,11 +152,52 @@ describe("mobile context clipboard imports", () => {
     });
     expect(result?.context.records[1]).toMatchObject({ text: "Build failed" });
     expect(result?.text).toContain("/image/import-1)");
-    expect(mocks.dispose).toHaveBeenCalledOnce();
+    expect(mocks.open).toHaveBeenCalledWith(
+      EnvironmentId.make("source"),
+      {
+        _tag: "attachment",
+        attachmentId: "source-file",
+        threadId: "ses_source",
+        fileName: "checkout.png",
+        mimeType: "image/png",
+      },
+      { signal },
+    );
+    expect(mocks.persist).toHaveBeenCalledWith(
+      "file:///download.png",
+      "checkout.png",
+      expect.any(Number),
+    );
+    expect(mocks.release).toHaveBeenCalledOnce();
+  });
+
+  it("cannot copy an attachment whose source thread is unknown", async () => {
+    const result = await importComposerContextClipboard(
+      {
+        ...clipboard,
+        fragment: encodeComposerContextFragment({
+          version: 1,
+          source: { environmentId: EnvironmentId.make("source") },
+          records: [image, terminal],
+        })!,
+      },
+      0,
+      new AbortController().signal,
+    );
+    expect(mocks.open).not.toHaveBeenCalled();
+    expect(result?.failures).toEqual(["checkout.png"]);
+    expect(result?.context.records).toEqual([{ ...terminal, contextId: "import-2" }]);
+  });
+
+  it("lets go of the source file when its copy fails", async () => {
+    mocks.persist.mockRejectedValueOnce(new Error("disk full"));
+    const result = await importComposerContextClipboard(clipboard, 0, new AbortController().signal);
+    expect(result?.failures).toEqual(["checkout.png"]);
+    expect(mocks.release).toHaveBeenCalledOnce();
   });
 
   it("reuses an attachment the destination already sends instead of copying it", async () => {
-    mocks.download.mockRejectedValue(new Error("source disconnected"));
+    mocks.open.mockRejectedValue(new Error("source disconnected"));
     const result = await importComposerContextClipboard(
       clipboard,
       0,
@@ -181,14 +206,14 @@ describe("mobile context clipboard imports", () => {
       EnvironmentId.make("source"),
       new Set([image.attachmentId]),
     );
-    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.open).not.toHaveBeenCalled();
     expect(result?.failures).toEqual([]);
     expect(result?.attachments).toEqual([]);
     expect(result?.context.records[0]).toMatchObject({ attachmentId: image.attachmentId });
   });
 
   it("keeps failed attachment references visibly unavailable without dropping text context", async () => {
-    mocks.download.mockRejectedValue(new Error("source disconnected"));
+    mocks.open.mockRejectedValue(new Error("source disconnected"));
     const result = await importComposerContextClipboard(clipboard, 0, new AbortController().signal);
     expect(result?.attachments).toEqual([]);
     expect(result?.failures).toEqual(["checkout.png"]);
@@ -206,17 +231,20 @@ describe("mobile context clipboard imports", () => {
       "cancelled",
     );
     expect(mocks.remove).toHaveBeenCalledWith("file:///owned.png");
-    expect(mocks.dispose).toHaveBeenCalledOnce();
+    expect(mocks.release).toHaveBeenCalledOnce();
   });
 
   it("releases its files if cancelled after the last copy finishes", async () => {
     const controller = new AbortController();
-    mocks.dispose.mockImplementationOnce(() => controller.abort());
+    mocks.release.mockImplementationOnce(() => controller.abort());
     const imageOnly = {
       text: "![Checkout](t3-context://v1/image/image-source)",
       fragment: encodeComposerContextFragment({
         version: 1,
-        source: { environmentId: EnvironmentId.make("source") },
+        source: {
+          environmentId: EnvironmentId.make("source"),
+          threadId: ThreadId.make("ses_source"),
+        },
         records: [image],
       })!,
       html: "",
@@ -242,8 +270,7 @@ describe("mobile context clipboard imports", () => {
       dataUrl: "data:image/png;base64,YWJj",
       uploadedAttachmentId: undefined,
     });
-    expect(mocks.execute).not.toHaveBeenCalled();
-    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.open).not.toHaveBeenCalled();
   });
 
   it("pastes local threads, text context and files at the cap after excluding foreign threads", async () => {
@@ -289,7 +316,7 @@ describe("mobile context clipboard imports", () => {
     });
     expect(restoreHistory(`${result!.text} Next step`, result!.context)).toEqual(result!.context);
 
-    mocks.download.mockClear();
+    mocks.open.mockClear();
     await expect(
       importComposerContextClipboard(
         mixedClipboard,
@@ -299,12 +326,12 @@ describe("mobile context clipboard imports", () => {
         EnvironmentId.make("destination"),
       ),
     ).rejects.toThrow("Remove some context");
-    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.open).not.toHaveBeenCalled();
   });
 
   // regression: #18322 don't send or paste attached threads a machine can't read
   it("reports foreign threads and failed files together while keeping the rest of a paste", async () => {
-    mocks.download.mockRejectedValueOnce(new Error("source disconnected"));
+    mocks.open.mockRejectedValueOnce(new Error("source disconnected"));
     const result = await importComposerContextClipboard(
       mixedClipboard,
       0,

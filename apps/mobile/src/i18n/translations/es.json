@@ -5698,8 +5698,6 @@
   "b62a86a779ee0f28": "Esta selección de contexto es demasiado grande para copiarla. Selecciona menos elementos.",
   "9fbedce24b1cdb36": "Quita algunos elementos de contexto del borrador antes de pegar más.",
   "33daf35a0a576a16": "Se alcanzó el límite de adjuntos",
-  "35bb7e9c0725e9c4": "Vuelve a conectarte al entorno de origen",
-  "f2377bd6fc122a43": "URL del adjunto no disponible",
   "6bf12b3580787d49": "El portapapeles está vacío.",
   "d4e09351930b6f94": ["'", ["name"], "' está vacío o no se pudo leer."],
   "422734bb99eac85f": ["Puedes adjuntar hasta ", ["max"], " archivos por mensaje."],

@@ -5744,8 +5744,6 @@
   "b62a86a779ee0f28": "Cette sélection de contexte est trop volumineuse pour être copiée. Sélectionnez moins d’éléments.",
   "9fbedce24b1cdb36": "Retirez des éléments de contexte du brouillon avant d’en coller d’autres.",
   "33daf35a0a576a16": "Limite de pièces jointes atteinte",
-  "35bb7e9c0725e9c4": "Reconnectez-vous à l’environnement source",
-  "f2377bd6fc122a43": "URL de la pièce jointe indisponible",
   "6bf12b3580787d49": "Le presse-papiers est vide.",
   "d4e09351930b6f94": ["'", ["name"], "' est vide ou illisible."],
   "422734bb99eac85f": ["Vous pouvez joindre jusqu’à ", ["max"], " fichiers par message."],
