@@ -198,6 +198,28 @@ describe("paddockTurnSubagents", () => {
     expect(turn?.latestTurn).toBe(true);
   });
 
+  it("keeps a finished workflow on the pill until a later turn runs without agents", () => {
+    const workflow = thread({
+      id: "wf",
+      kind: "workflow",
+      state: "completed",
+      endedAt: stamp("2026-12-14T10:03:00.000Z"),
+      spawnedBy: { turnId: "run_1", itemId: "itm_1" },
+      result: "Released.",
+    });
+    const done = paddockTurnSubagents("ses_01m9", [workflow], {
+      runs: [run("run_1", 1, "completed")],
+      subagents: [],
+    });
+    expect(done?.subagents).toMatchObject([{ id: "wf", runId: "run_1", result: "Released." }]);
+    expect(resolveSubagentPillSegment(done)?.label).toBe("1 done");
+    const later = paddockTurnSubagents("ses_01m9", [workflow], {
+      runs: [run("run_1", 1, "completed"), run("run_2", 2, "completed")],
+      subagents: [],
+    });
+    expect(resolveSubagentPillSegment(later)).toBeNull();
+  });
+
   it("shows ended agents on the pill until a later turn runs without any", () => {
     const threads = [thread({ id: "a", state: "completed", position: "0001" })];
     const subagents = [row("a", "completed")];

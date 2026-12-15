@@ -19,6 +19,7 @@ import {
   PADDOCK_INSTANCE,
   paddockThreadStatus,
   stampTime,
+  subagentReport,
 } from "./paddockTimeline.ts";
 import { paddockThreadShell } from "./paddockSessions.ts";
 import { promptTitle } from "./state/subagentRuntime.ts";
@@ -112,7 +113,7 @@ function paddockChildSubagent(sessionId: string, thread: Thread): OrchestrationV
   return {
     id: NodeId.make(thread.id),
     threadId: ThreadId.make(sessionId),
-    runId: null,
+    runId: thread.spawnedBy === null ? null : RunId.make(thread.spawnedBy.turnId),
     parentNodeId: NodeId.make(thread.id),
     origin: "provider_native",
     createdBy: "agent",
@@ -126,7 +127,7 @@ function paddockChildSubagent(sessionId: string, thread: Thread): OrchestrationV
     ...(thread.agentType ? { agentType: thread.agentType } : {}),
     model: thread.model,
     status,
-    result: thread.result ?? thread.error,
+    result: thread.result === null ? thread.error : subagentReport(thread.result),
     startedAt,
     completedAt,
     updatedAt: completedAt ?? startedAt ?? DateTime.makeUnsafe(0),
@@ -149,12 +150,13 @@ export function paddockTurnSubagents(
     projection.subagents.map((subagent) => [subagent.id, subagent]),
   );
   const row = (thread: Thread) => rowById.get(thread.id) ?? paddockChildSubagent(sessionId, thread);
-  const turn = deriveThreadTurnSubagents(projection);
+  const subagents = [...running.map(row), ...previous.map(row)];
+  const turn = deriveThreadTurnSubagents({ runs: projection.runs, subagents });
   return {
     runId: turn?.runId ?? null,
     turnActive: turn?.turnActive ?? false,
     latestTurn: turn?.latestTurn ?? running.length > 0,
-    subagents: [...running.map(row), ...previous.map(row)],
+    subagents,
     liveCount: running.length,
     settledCount: previous.length,
   };
