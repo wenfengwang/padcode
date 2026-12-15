@@ -36,6 +36,8 @@ vi.mock("../padcodeApi", () => ({
   sendQueuedMessageNow: api.sendQueuedMessageNow,
   resumeQueue: api.resumeQueue,
   fetchQueuedAttachment: api.fetchQueuedAttachment,
+  queuedAttachmentUrl: (sessionId: string, messageId: string, index: number) =>
+    `https://api.test/sessions/${sessionId}/queue/${messageId}/attachments/${index}`,
 }));
 vi.mock("./queued-run-edit", () => ({ beginQueuedRunEdit: api.beginQueuedRunEdit }));
 
@@ -43,6 +45,7 @@ import { appAtomRegistry } from "./atom-registry";
 import {
   beginFollowUpEdit,
   getFollowUpQueue,
+  queuedEditAttachmentUrl,
   queueFollowUp,
   readQueuedEditAttachments,
   removeFollowUp,
@@ -205,6 +208,14 @@ describe("follow-up queue commands", () => {
     expect(files).toEqual([
       { name: "shot.png", mediaType: "image/png", data: new Uint8Array([1, 2, 3]) },
     ]);
+  });
+});
+
+describe("queuedEditAttachmentUrl", () => {
+  it("loads an edit's attachment from the queued message's copy by its index", () => {
+    expect(queuedEditAttachmentUrl("ses_1", MESSAGE_A, "queued-2")).toBe(
+      `https://api.test/sessions/ses_1/queue/${MESSAGE_A}/attachments/2`,
+    );
   });
 });
 

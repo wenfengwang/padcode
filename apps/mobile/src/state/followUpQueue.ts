@@ -17,6 +17,7 @@ import {
   deleteQueuedMessage,
   fetchQueuedAttachment,
   fetchQueues,
+  queuedAttachmentUrl,
   replaceQueuedMessage,
   resumeQueue,
   sendQueuedMessageNow,
@@ -124,6 +125,9 @@ export async function resumeFollowUpQueue(
 
 const QUEUED_ATTACHMENT_ID_PREFIX = "queued-";
 
+const queuedAttachmentIndex = (attachmentId: string) =>
+  Number(attachmentId.slice(QUEUED_ATTACHMENT_ID_PREFIX.length));
+
 /** A queued message's attachments as an edit shows them; each id names its index on the server. */
 export function queuedEditAttachments(message: QueuedFollowUp): ReadonlyArray<ChatAttachment> {
   return message.attachments.map((attachment, index) => ({
@@ -145,13 +149,18 @@ export function readQueuedEditAttachments(
     attachments.map(async (attachment) => ({
       name: attachment.name,
       mediaType: attachment.mimeType,
-      data: await fetchQueuedAttachment(
-        sessionId,
-        messageId,
-        Number(attachment.id.slice(QUEUED_ATTACHMENT_ID_PREFIX.length)),
-      ),
+      data: await fetchQueuedAttachment(sessionId, messageId, queuedAttachmentIndex(attachment.id)),
     })),
   );
+}
+
+/** Where an edit's attachment loads from: the queued message's copy on the Padcode API. */
+export function queuedEditAttachmentUrl(
+  sessionId: string,
+  messageId: string,
+  attachmentId: string,
+): string {
+  return queuedAttachmentUrl(sessionId, messageId, queuedAttachmentIndex(attachmentId));
 }
 
 const queuedRunsAtom = Atom.family((sessionId: string) =>

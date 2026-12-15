@@ -1,4 +1,10 @@
-import { ThreadId } from "@t3tools/contracts";
+import {
+  createPaddockResourceUrls,
+  isPaddockResource,
+} from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { AtomRegistry } from "effect/reactivity";
+import { mFallback } from "gt-react-native";
 import { describe, expect, it } from "vite-plus/test";
 import { resolveMobileMarkdownMediaSource } from "./markdownMediaSource";
 
@@ -37,5 +43,35 @@ describe("mobile Markdown draft media", () => {
     });
     expect(resolveMobileMarkdownMediaSource("javascript:alert(1)", input)).toBeNull();
     expect(resolveMobileMarkdownMediaSource("image.png", { threadId: undefined })).toBeNull();
+  });
+});
+
+describe("images in a Markdown file preview", () => {
+  const resources = createPaddockResourceUrls({
+    paddock: () => {
+      throw new Error("no reads in this test");
+    },
+    sandbox: {} as never,
+    registry: AtomRegistry.make(),
+    sessionCwd: () => "/home/user/workspace/app",
+    store: { save: async () => "", release: () => {} },
+    maxBytes: 1,
+    m: mFallback,
+  });
+  const agentId = EnvironmentId.make("agt_docs");
+
+  it("reads a relative image from the agent's sandbox, next to the Markdown file", () => {
+    for (const threadId of [ThreadId.make("ses_docs"), undefined]) {
+      const media = resolveMobileMarkdownMediaSource("img/shot.png", {
+        threadId,
+        workspaceRoot: "/home/user/workspace/app/docs",
+        imageEmbed: true,
+      });
+      if (media?.access !== "environment") throw new Error("expected a sandbox file");
+      expect(isPaddockResource(media.resource)).toBe(true);
+      expect(resources.filePath(agentId, media.resource)).toBe(
+        "/home/user/workspace/app/docs/img/shot.png",
+      );
+    }
   });
 });
