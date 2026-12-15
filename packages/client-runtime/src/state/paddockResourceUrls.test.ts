@@ -10,6 +10,7 @@ import {
   createPaddockResourceUrls,
   isGitHubMediaResource,
   isPaddockResource,
+  openActionUrl,
   type PaddockResourceGate,
   STREAMED,
   type PaddockResourceSigner,
@@ -512,6 +513,21 @@ describe("open", () => {
     expect(h.written).toEqual([]);
   });
 
+  it("without wake reads a file at its revision, so a changed file opens with its new bytes", async () => {
+    const { resources } = setup();
+    const first = await resources.open(agentId, file, { wake: false, revision: "1" });
+    h.file = new Uint8Array([9, 9]);
+    const second = await resources.open(agentId, file, { wake: false, revision: "2" });
+    expect(second.url).not.toBe(first.url);
+    expect(h.written.map((entry) => entry.bytes)).toEqual([
+      [1, 2, 3],
+      [9, 9],
+    ]);
+    expect(h.userActions).toBe(0);
+    first.release();
+    second.release();
+  });
+
   it("without wake waits like a view and never counts as the user's action", async () => {
     h.awake = false;
     const { registry, resources } = setup();
@@ -785,5 +801,55 @@ describe("signed URLs", () => {
     expect(h.signedFiles).toEqual([]);
     unmountFile();
     unmountMedia();
+  });
+});
+
+describe("openActionUrl", () => {
+  const opened = (
+    canReadAgentFiles: boolean,
+    resource: Parameters<typeof openActionUrl>[0]["resource"],
+  ) => {
+    const opener = { open: vi.fn(async () => "opened") };
+    const mintServerUrl = vi.fn(async () => "minted");
+    return {
+      opener,
+      mintServerUrl,
+      url: openActionUrl({
+        environmentId: agentId,
+        resource,
+        signing: STREAMED,
+        canReadAgentFiles,
+        opener,
+        mintServerUrl,
+      }),
+    };
+  };
+
+  it("opens an agent's file only while its files can be read, and its attachments always", async () => {
+    const denied = opened(false, file);
+    await expect(denied.url).resolves.toBeNull();
+    expect(denied.opener.open).not.toHaveBeenCalled();
+    expect(denied.mintServerUrl).not.toHaveBeenCalled();
+
+    const allowed = opened(true, file);
+    await expect(allowed.url).resolves.toBe("opened");
+    expect(allowed.opener.open).toHaveBeenCalledWith(agentId, file, STREAMED);
+
+    const attachment = opened(false, image);
+    await expect(attachment.url).resolves.toBe("opened");
+  });
+
+  it("opens GitHub media through the table and mints a URL for anything else", async () => {
+    const media = { _tag: "github-media" as const, cwd: "/w", url: "https://github.com/a.png" };
+    const github = opened(false, media);
+    await expect(github.url).resolves.toBe("opened");
+    expect(github.opener.open).toHaveBeenCalledWith(agentId, media);
+
+    const host = opened(true, {
+      _tag: "native-app-icon",
+      app: { _tag: "app-path", path: "/A.app" },
+    });
+    await expect(host.url).resolves.toBe("minted");
+    expect(host.opener.open).not.toHaveBeenCalled();
   });
 });

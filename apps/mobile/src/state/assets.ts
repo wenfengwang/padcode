@@ -14,6 +14,7 @@ import {
   isGitHubMediaResource,
   isPaddockResource,
   isResolvableResource,
+  openActionUrl,
   type PaddockResource,
   type PaddockResourceError,
   type PaddockResourceUrl,
@@ -89,8 +90,8 @@ function paddockAssetUrlState(
 
 export interface AssetUrlView {
   readonly state: AssetUrlState;
-  /** Reads this view's resource again, at its revision, as the user's action. */
-  readonly retry: () => void;
+  /** Reads this view's resource again, at its revision; as the user's action unless `wake` is false. */
+  readonly retry: (options?: { readonly wake?: boolean }) => void;
 }
 
 /**
@@ -107,12 +108,13 @@ export function useAssetUrlState(
     refresh: true,
     reportFailure: false,
   });
-  const retry = () => {
+  const retry = (options?: { readonly wake?: boolean }) => {
     if (environmentId === null || resource === null) return;
     if (isResolvableResource(resource))
       paddockResourceUrls.retry(environmentId, resource, {
         revision: revision ?? null,
         ...(signing === undefined ? {} : { signing }),
+        ...(options?.wake === undefined ? {} : { wake: options.wake }),
       });
     else void mintServerUrl({ environmentId, input: { resource } });
   };
@@ -200,28 +202,28 @@ export function useAssetUrlOpener(
     refresh: true,
     reportFailure: false,
   });
-  const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
-  const canReadAgent = useAgentAccess(paddockResource === null ? null : environmentId).canReadFiles;
+  const canReadAgentFiles = useAgentAccess(
+    resource !== null && isPaddockResource(resource) ? environmentId : null,
+  ).canReadFiles;
   const opener = usePaddockResourceOpener();
   return async () => {
     if (environmentId === null || resource === null) return null;
-    if (isGitHubMediaResource(resource)) return opener.open(environmentId, resource);
-    if (paddockResource !== null) {
-      if (!canReadPaddockResource(paddockResource, canReadAgent)) return null;
-      return opener.open(environmentId, paddockResource, signing);
-    }
-    if (httpBaseUrl === null) return null;
-    const state = assetUrlStateFromResult(
-      await mintServerUrl({ environmentId, input: { resource } }),
-      httpBaseUrl,
-    );
-    return state._tag === "Success" ? state.url : null;
+    return openActionUrl({
+      environmentId,
+      resource,
+      signing,
+      canReadAgentFiles,
+      opener,
+      mintServerUrl: async () => {
+        if (httpBaseUrl === null) return null;
+        const state = assetUrlStateFromResult(
+          await mintServerUrl({ environmentId, input: { resource } }),
+          httpBaseUrl,
+        );
+        return state._tag === "Success" ? state.url : null;
+      },
+    });
   };
-}
-
-/** The user asks for a resource again; a server URL is minted afresh on its next read anyway. */
-export function retryAssetUrl(environmentId: EnvironmentId, resource: AssetResource): void {
-  if (isPaddockResource(resource)) paddockResourceUrls.retry(environmentId, resource);
 }
 
 /** A URL its holder must `release` once done with it; a server URL holds nothing. */
@@ -350,7 +352,11 @@ export function useFreshAssetUrl(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
   revision: number,
-): AsyncResult.AsyncResult<AuthorizedAssetUrl, Error> {
+): {
+  readonly state: AsyncResult.AsyncResult<AuthorizedAssetUrl, Error>;
+  /** Reads this resource again at this revision, as the user's action. */
+  readonly retry: () => void;
+} {
   const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
   const paddockAccess = useAgentAccess(paddockResource === null ? null : environmentId);
   const t3EnvironmentId = paddockResource === null ? environmentId : null;
@@ -378,5 +384,10 @@ export function useFreshAssetUrl(
   useAtomSubscribe(sessionGeneration, () => {
     if (AsyncResult.isFailure(appAtomRegistry.get(atom))) appAtomRegistry.refresh(atom);
   });
-  return useAtomValue(atom);
+  const retry = () => {
+    if (paddockResource !== null && environmentId !== null)
+      paddockResourceUrls.retry(environmentId, paddockResource, { revision: String(revision) });
+    else appAtomRegistry.refresh(atom);
+  };
+  return { state: useAtomValue(atom), retry };
 }

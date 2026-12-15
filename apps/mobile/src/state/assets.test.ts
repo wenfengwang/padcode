@@ -110,7 +110,7 @@ vi.mock("gt-react-native", async (importOriginal) => {
 
 import { STREAMED } from "@t3tools/client-runtime/state/paddock-resource-urls";
 
-import { openAssetUrl, retryAssetUrl, useAssetUrlOpener, useAssetUrlState } from "./assets";
+import { openAssetUrl, useAssetUrlOpener, useAssetUrlState, useFreshAssetUrl } from "./assets";
 
 const environmentId = EnvironmentId.make("asset-environment");
 const threadId = ThreadId.make("asset-thread");
@@ -241,11 +241,12 @@ it("refuses an agent's file without access to the agent, but reads a thread's at
   expect(state.paddockView).toHaveBeenCalledWith(environmentId, attachment, undefined, undefined);
 });
 
-it("asks Paddock to read a failed resource again, and leaves server URLs to their next read", () => {
+it("reads a fresh URL's resource again at its revision through its own retry", () => {
+  state.paddockViewAtom = state.paddockAtom;
   const attachment = { ...upload, threadId, fileName: "spec.pdf", mimeType: "application/pdf" };
-  retryAssetUrl(environmentId, attachment);
-  retryAssetUrl(environmentId, resource);
-  expect(state.paddockRetry.mock.calls).toEqual([[environmentId, attachment]]);
+  useFreshAssetUrl(environmentId, attachment, 3).retry();
+  expect(state.paddockRetry.mock.calls).toEqual([[environmentId, attachment, { revision: "3" }]]);
+  expect(state.paddockView).toHaveBeenCalledWith(environmentId, attachment, "3");
 });
 
 it("streams an agent's video from a signed URL that expires, opened and refreshed as signed", async () => {
@@ -301,7 +302,14 @@ it("reads a view again once on retry, at the view's revision and signing, openin
   expect(state.openerOpen).not.toHaveBeenCalled();
   expect(state.paddockOpen).not.toHaveBeenCalled();
 
+  useAssetUrlState(environmentId, paddockFile, "rev-2").retry({ wake: false });
+  expect(state.paddockRetry.mock.calls[1]).toEqual([
+    environmentId,
+    paddockFile,
+    { revision: "rev-2", wake: false },
+  ]);
+
   useAssetUrlState(environmentId, resource).retry();
   expect(state.mint).toHaveBeenCalledWith({ environmentId, input: { resource } });
-  expect(state.paddockRetry).toHaveBeenCalledTimes(1);
+  expect(state.paddockRetry).toHaveBeenCalledTimes(2);
 });

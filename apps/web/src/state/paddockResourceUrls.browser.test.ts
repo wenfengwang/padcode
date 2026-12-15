@@ -21,7 +21,7 @@ const client = {
   }),
 } as unknown as PaddockClient;
 
-it("serves SVG as an opaque data: URL and every other type as a Blob URL", async () => {
+it("serves SVG and HTML as opaque data: URLs and only inert types as Blob URLs", async () => {
   const resources = createGuestResourceUrls(client);
   const environmentId = EnvironmentId.make("agt_svg");
   const file = await resources.open(environmentId, {
@@ -36,15 +36,22 @@ it("serves SVG as an opaque data: URL and every other type as a Blob URL", async
     fileName: "chart.svg",
     mimeType: "image/svg+xml",
   });
+  const page = await resources.open(environmentId, {
+    _tag: "draft-workspace-file",
+    cwd: "/w",
+    path: "page.html",
+  });
   const other = await resources.open(environmentId, {
     _tag: "draft-workspace-file",
     cwd: "/w",
-    path: "notes.txt",
+    path: "shot.png",
   });
   for (const lease of [file, attachment]) {
     expect(lease.url.startsWith("data:image/svg+xml;base64,")).toBe(true);
     expect(atob(lease.url.slice(lease.url.indexOf(",") + 1))).toContain("<svg");
   }
+  expect(page.url.startsWith("data:text/html;base64,")).toBe(true);
+  expect(page.url.startsWith("blob:")).toBe(false);
   expect(other.url.startsWith("blob:")).toBe(true);
-  for (const lease of [file, attachment, other]) lease.release();
+  for (const lease of [file, attachment, page, other]) lease.release();
 });
