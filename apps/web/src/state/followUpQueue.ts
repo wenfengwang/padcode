@@ -25,7 +25,11 @@ const followUpQueues = createPadcodeFollowUpQueues({
     }),
 });
 
-export const { startFollowUpQueueSync, applyQueue: applyFollowUpQueue } = followUpQueues;
+export const {
+  startFollowUpQueueSync,
+  applyQueue: applyFollowUpQueue,
+  queuesAtom: followUpQueuesAtom,
+} = followUpQueues;
 
 export function useFollowUpQueue(sessionId: string): FollowUpQueue {
   return useAtomValue(followUpQueues.sessionQueueAtom(sessionId));

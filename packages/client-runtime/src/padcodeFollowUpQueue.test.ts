@@ -5,6 +5,7 @@ import {
   createPadcodeFollowUpQueues,
   type FollowUpQueue,
   type FollowUpQueueEventsListener,
+  followUpsPending,
   resolveFollowUpDispatch,
 } from "./padcodeFollowUpQueue.ts";
 
@@ -121,5 +122,14 @@ describe("resolveFollowUpDispatch", () => {
         resolveFollowUpDispatch({ defaultBehavior, invert: false, running: false, queued: 2 }),
       ).toBe("queue");
     }
+  });
+});
+
+describe("followUpsPending", () => {
+  it("holds alerts only while the server still sends queued follow-ups by itself", () => {
+    expect(followUpsPending(queue("ses_1", ["next"]))).toBe(true);
+    expect(followUpsPending(queue("ses_1", ["next"], true))).toBe(false);
+    expect(followUpsPending(queue("ses_1", []))).toBe(false);
+    expect(followUpsPending(undefined)).toBe(false);
   });
 });

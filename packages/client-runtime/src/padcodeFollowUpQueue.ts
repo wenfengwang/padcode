@@ -108,6 +108,11 @@ export function createPadcodeFollowUpQueues(input: {
   return { queuesAtom, sessionQueueAtom, applyQueue, startFollowUpQueueSync };
 }
 
+/** Whether the server still sends follow-ups by itself, so the thread is not idle for alerts. */
+export function followUpsPending(queue: FollowUpQueue | undefined): boolean {
+  return queue !== undefined && !queue.held && queue.messages.length > 0;
+}
+
 export type FollowUpBehavior = "queue" | "steer";
 
 /**

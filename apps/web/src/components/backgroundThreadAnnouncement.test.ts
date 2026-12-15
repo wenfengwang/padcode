@@ -27,6 +27,7 @@ function thread(
     runStatus: "running",
     activeRunId: null,
     snoozed: false,
+    followUpsPending: false,
     ...state,
   };
 }
@@ -148,6 +149,20 @@ describe("nextBackgroundThreadAnnouncement", () => {
         { threads: [login({ runStatus: "completed" })] },
       ]),
     ).toEqual([]);
+  });
+
+  it("says Done once the queued follow-ups are sent, not after each of their runs", () => {
+    const queued = { followUpsPending: true };
+    expect(
+      speak([
+        { threads: [login(queued)] },
+        { threads: [login({ ...queued, runStatus: "completed" })] },
+        { threads: [login({ runStatus: "completed" })] },
+        { threads: [login({ runId: secondRun })] },
+        { threads: [login({ runId: secondRun, runStatus: "completed" })] },
+        { threads: [login({ ...queued, runId: RunId.make("run-3"), runStatus: "failed" })] },
+      ]),
+    ).toEqual(["Done: Fix login redirect", "Failed: Fix login redirect"]);
   });
 
   it("speaks threads that change together in one announcement", () => {

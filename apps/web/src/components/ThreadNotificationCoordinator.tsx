@@ -1,5 +1,6 @@
 import { msg } from "gt-react";
 import { m } from "../i18n/messages";
+import { followUpsPending } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import {
   type EnvironmentThreadShell,
   type PendingSubagentRequest,
@@ -11,6 +12,7 @@ import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entitie
 import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
 import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { ClientSettings } from "@t3tools/contracts/settings";
+import { threadAlertCopy } from "@t3tools/padcode-api/contract/threadAlerts";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import {
   CircleAlertIcon,
@@ -22,6 +24,7 @@ import {
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { isWindowsPlatform } from "../lib/utils";
 import { agentEnvironmentIdsAtom } from "../state/agents";
+import { followUpQueuesAtom } from "../state/followUpQueue";
 import { agentSessionsPagedAtom } from "../state/paddockSessions";
 import { liveShellEnvironmentIdsAtom } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
@@ -46,6 +49,7 @@ import { toastManager } from "./ui/toast";
 interface NotificationState extends ThreadNotificationObservation {
   readonly raw: OrchestrationV2ThreadShell;
   readonly subagentRequest: PendingSubagentRequest | null;
+  readonly followUpsPending: boolean;
   readonly thread: EnvironmentThreadShell;
   readonly status: SidebarThreadStatus;
 }
@@ -153,18 +157,15 @@ export function startThreadNotifications(
       return;
     const { notificationMode: mode, inAppNotificationsEnabled } = getClientSettings();
     const active = activeThread();
-    const title =
-      kind === "completion"
-        ? m(msg("Thread completed"))
-        : status === "approval"
-          ? m(msg("Approval needed"))
-          : status === "limited"
-            ? m(msg("Usage limit reached"))
-            : status === "failed"
-              ? m(msg("Thread failed"))
-              : status === "request"
-                ? m(msg("Guest request"))
-                : m(msg("Input needed"));
+    const failed = kind === "input" && (status === "failed" || status === "limited");
+    const { title, body } = threadAlertCopy(
+      {
+        kind: kind === "completion" ? "completed" : failed ? "failed" : "question",
+        threadTitle: thread.title,
+        detail: failed ? (thread.runtime?.lastError ?? null) : null,
+      },
+      m,
+    );
     if (hasNotificationSound(mode)) {
       void playNotificationSound(kind, () =>
         hasNotificationSound(getClientSettings().notificationMode),
@@ -181,7 +182,7 @@ export function startThreadNotifications(
         onRemove: (): void => forgetToast(toastKey, toastId),
         type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
         title,
-        description: thread.title,
+        description: body,
         data: {
           hideCopyButton: true,
           leadingIcon:
@@ -220,7 +221,7 @@ export function startThreadNotifications(
       return;
     try {
       const notification = new Notification(title, {
-        body: thread.title,
+        body,
         tag: threadNotificationTag(environmentId, thread.id),
         silent: true,
         // Windows drops clicks after a toast moves into Notification Center.
@@ -253,6 +254,7 @@ export function startThreadNotifications(
       environmentThreadShells.pendingSubagentRequestsAtom(environmentId),
     );
     const delegatedUnderParent = registry.get(environmentThreadShells.delegatedUnderParentAtom);
+    const followUpQueues = registry.get(followUpQueuesAtom);
     const changed: Array<[NotificationState | undefined, NotificationState]> = [];
     for (const rawThread of threads) {
       if (
@@ -266,10 +268,12 @@ export function startThreadNotifications(
       }
       const prior = previous.get(rawThread.id);
       const subagentRequest = subagentRequests.get(rawThread.id) ?? null;
+      const pending = followUpsPending(followUpQueues.get(rawThread.id));
       if (
         !entry.reconnecting &&
         prior?.raw === rawThread &&
-        prior.subagentRequest === subagentRequest
+        prior.subagentRequest === subagentRequest &&
+        prior.followUpsPending === pending
       ) {
         next.set(rawThread.id, prior);
         continue;
@@ -298,6 +302,7 @@ export function startThreadNotifications(
       const state = {
         raw: rawThread,
         subagentRequest,
+        followUpsPending: pending,
         thread,
         status,
         attention,
@@ -318,6 +323,7 @@ export function startThreadNotifications(
         archived: state.thread.archivedAt !== null,
         quiet: state.raw.latestRunStopRequested === true,
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
+        followUpsPending: state.followUpsPending,
       });
     }
   };
@@ -357,10 +363,12 @@ export function startThreadNotifications(
       environmentThreadShells.delegatedUnderParentAtom,
       reobserve,
     );
+    const unsubscribeFollowUps = registry.subscribe(followUpQueuesAtom, reobserve);
     entry.unsubscribe = () => {
       unsubscribeShell();
       unsubscribeRequests();
       unsubscribeDelegated();
+      unsubscribeFollowUps();
       entry.gate.clear();
     };
     return entry;

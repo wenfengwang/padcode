@@ -76,6 +76,22 @@ export const read = Effect.fn("Queue.read")(function* (userId: string, sessionId
   } satisfies SessionQueue;
 });
 
+export const sendsMore = Effect.fn("Queue.sendsMore")(function* (
+  userId: string,
+  sessionId: string,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql`
+    SELECT 1 FROM queue_sessions s
+    WHERE s.user_id = ${userId} AND s.session_id = ${sessionId} AND NOT s.held
+      AND EXISTS (
+        SELECT 1 FROM queued_messages m
+        WHERE m.user_id = s.user_id AND m.session_id = s.session_id
+      )
+  `;
+  return rows.length > 0;
+});
+
 /** Gives the session's queue a new revision and publishes it; call it inside the changing transaction. */
 export const publish = Effect.fn("Queue.publish")(function* (userId: string, sessionId: string) {
   const sql = yield* SqlClient.SqlClient;

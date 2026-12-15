@@ -14,7 +14,8 @@
     "@effect/platform-node": "catalog:",
     "@effect/sql-pg": "catalog:",
     "@paddockai/server": "file:../../vendor/paddockai/paddockai-server-0.1.0.tgz",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "gt-i18n": "2.0.0-samsara.15"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

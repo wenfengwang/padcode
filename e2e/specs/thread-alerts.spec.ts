@@ -125,10 +125,10 @@ test("an agent thread that finishes in the background raises a toast and is anno
     .poll(async () => (await announcer.allTextContents()).join("\n"), { timeout: 240_000 })
     .toContain(backgroundTitle);
   await expect(
-    page.locator("[data-slot=toast-description]").filter({ hasText: backgroundTitle }),
+    page.locator("[data-slot=toast-description]").filter({ hasText: "Finished" }),
   ).toBeVisible({ timeout: 30_000 });
   await expect(
-    page.locator("[data-slot=toast-title]").filter({ hasText: "Thread completed" }),
+    page.locator("[data-slot=toast-title]").filter({ hasText: backgroundTitle }),
   ).toBeVisible();
   await shot(page, "01-completed-toast");
 
@@ -138,10 +138,10 @@ test("an agent thread that finishes in the background raises a toast and is anno
     },
   });
   await expect(
-    page.locator("[data-slot=toast-title]").filter({ hasText: "Input needed" }),
+    page.locator("[data-slot=toast-description]").filter({ hasText: "Waiting for your answer" }),
   ).toBeVisible({ timeout: 240_000 });
   await expect(
-    page.locator("[data-slot=toast-description]").filter({ hasText: backgroundTitle }).last(),
+    page.locator("[data-slot=toast-title]").filter({ hasText: backgroundTitle }).last(),
   ).toBeVisible();
   await shot(page, "02-input-toast");
 });

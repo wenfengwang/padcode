@@ -8,6 +8,7 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import { fakeTimers, stubGlobal } from "../../test/render";
+import { followUpQueuesAtom } from "../state/followUpQueue";
 import { RELEASED_COMPLETION_GRACE_MS } from "./ThreadNotificationCoordinator.logic";
 
 const state = vi.hoisted(() => ({
@@ -296,8 +297,10 @@ it.each(["hasPendingApprovals", "hasPendingUserInput"] as const)(
     state.shells.set("one", waiting("turn-1", "request-1"));
     state.shells.set("one", waiting("turn-2", "request-1"));
     state.shells.set("one", waiting("turn-2", "request-2"));
-    const title = flag === "hasPendingApprovals" ? "Approval needed" : "Input needed";
-    expect(TestNotification.sent.map(({ title }) => title)).toEqual([title, title]);
+    expect(TestNotification.sent.map(({ title, options }) => [title, options.body])).toEqual([
+      ["Test thread", "Waiting for your answer"],
+      ["Test thread", "Waiting for your answer"],
+    ]);
   },
 );
 
@@ -311,7 +314,9 @@ it("presents completion notifications and sound as soon as the shell completes",
       latestTurn: { turnId: "turn", state: "completed", completedAt: "2026-09-13T07:00:01.000Z" },
     }),
   );
-  expect(TestNotification.sent.map((sent) => sent.title)).toEqual(["Thread completed"]);
+  expect(TestNotification.sent.map((sent) => [sent.title, sent.options.body])).toEqual([
+    ["Test thread", "Finished"],
+  ]);
   expect(state.sound).toHaveBeenCalledWith("completion", expect.any(Function));
 });
 
@@ -357,36 +362,36 @@ it.each([false, true])(
       }),
     });
     const monitor = [{ taskId: "watch", kind: "monitor" as const }];
-    const titles = () => TestNotification.sent.map(({ title }) => title);
+    const alerts = () => TestNotification.sent.map(({ options }) => options.body);
     state.shells.set(
       "one",
       watching("turn", "completed", "2026-09-13T07:00:01.000Z", false, monitor),
     );
-    expect(titles()).toEqual(["Thread completed"]);
+    expect(alerts()).toEqual(["Finished"]);
 
     state.shells.set("one", watching("wake", "running", null, true, monitor));
     state.shells.set(
       "one",
       watching("wake", "completed", "2026-09-13T07:00:09.000Z", true, monitor),
     );
-    expect(titles()).toEqual(["Thread completed"]);
+    expect(alerts()).toEqual(["Finished"]);
 
     // The adapter drains the roster before the final wake starts.
     state.shells.set("one", watching("wake", "completed", "2026-09-13T07:00:09.000Z", true, []));
-    expect(titles()).toEqual(["Thread completed"]);
+    expect(alerts()).toEqual(["Finished"]);
     if (disconnect) {
       state.shells.set("one", {
         ...watching("wake", "completed", "2026-09-13T07:00:09.000Z", true, []),
         status: "cached",
       });
       vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS);
-      expect(titles()).toEqual(["Thread completed"]);
+      expect(alerts()).toEqual(["Finished"]);
     }
 
     state.shells.set("one", watching("final", "running", null, false, []));
     vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS);
     state.shells.set("one", watching("final", "completed", "2026-09-13T07:00:11.000Z", false, []));
-    expect(titles()).toEqual(["Thread completed", "Thread completed"]);
+    expect(alerts()).toEqual(["Finished", "Finished"]);
     expect(state.sound).toHaveBeenCalledTimes(2);
   },
 );
@@ -395,8 +400,8 @@ it.each(["hasPendingApprovals", "hasPendingUserInput"] as const)(
   "notifies for offline completion and %s once across reconnects",
   async (flag) => {
     await using app = setup();
-    const asking = { id: "asking", hasPendingApprovals: true };
-    const offline = { id: "offline", [flag]: true };
+    const asking = { id: "asking", title: "Asking", hasPendingApprovals: true };
+    const offline = { id: "offline", title: "Offline", [flag]: true };
     const done = {
       id: "done",
       latestTurn: {
@@ -415,6 +420,7 @@ it.each(["hasPendingApprovals", "hasPendingUserInput"] as const)(
 
     const completed = {
       id: "working",
+      title: "Working",
       latestTurn: { turnId: "turn", state: "completed", completedAt: "2026-09-13T07:05:00.000Z" },
     };
     state.shells.set("one", {
@@ -423,17 +429,17 @@ it.each(["hasPendingApprovals", "hasPendingUserInput"] as const)(
     });
     state.shells.set("one", shell(completed, asking, offline, done));
 
-    expect(TestNotification.sent.map(({ title }) => title)).toEqual([
-      "Approval needed",
-      "Thread completed",
-      flag === "hasPendingApprovals" ? "Approval needed" : "Input needed",
+    expect(TestNotification.sent.map(({ title, options }) => [title, options.body])).toEqual([
+      ["Asking", "Waiting for your answer"],
+      ["Working", "Finished"],
+      ["Offline", "Waiting for your answer"],
     ]);
     state.shells.set("one", { ...shell(completed, asking, offline, done), status: "cached" });
     state.shells.set("one", shell(completed, asking, offline, done));
-    expect(TestNotification.sent.map(({ title }) => title)).toEqual([
-      "Approval needed",
-      "Thread completed",
-      flag === "hasPendingApprovals" ? "Approval needed" : "Input needed",
+    expect(TestNotification.sent.map(({ title, options }) => [title, options.body])).toEqual([
+      ["Asking", "Waiting for your answer"],
+      ["Working", "Finished"],
+      ["Offline", "Waiting for your answer"],
     ]);
   },
 );
@@ -448,9 +454,9 @@ it.each([false, true])(
     });
     state.shells.set("one", completed);
     state.shells.set("one", { ...completed, status: "cached" });
-    expect(TestNotification.sent.map(({ title }) => title)).toEqual(["Thread completed"]);
+    expect(TestNotification.sent.map(({ options }) => options.body)).toEqual(["Finished"]);
     state.shells.set("one", continued ? shell() : completed);
-    expect(TestNotification.sent.map(({ title }) => title)).toEqual(["Thread completed"]);
+    expect(TestNotification.sent.map(({ options }) => options.body)).toEqual(["Finished"]);
   },
 );
 
@@ -542,15 +548,39 @@ function paddockTurn(
   } as NonNullable<Session["summary"]["lastTurn"]>;
 }
 
-it("notifies when an agent's session finishes, asks a question, or fails", async () => {
+it("notifies when an agent's session finishes its queued follow-ups, asks a question, or fails", async () => {
   await using app = setup();
   app.start();
   const agentShell = (summary: Partial<Session["summary"]>) => ({
     status: "live",
     snapshot: Option.some(paddockShellSnapshot([paddockSession(summary)])),
   });
-  const titles = () => TestNotification.sent.map(({ title, options }) => [title, options.body]);
+  const alerts = () => TestNotification.sent.map(({ title, options }) => [title, options.body]);
+  const followUps = (texts: ReadonlyArray<string>) =>
+    registry.set(
+      followUpQueuesAtom,
+      new Map([
+        [
+          "ses_alerts",
+          {
+            sessionId: "ses_alerts",
+            revision: texts.length,
+            held: false,
+            messages: texts.map((text) => ({
+              messageId: `msg_${text}`,
+              text,
+              metadata: {},
+              attachments: [],
+              createdAt: "2026-12-15T10:00:00.000Z",
+              updatedAt: "2026-12-15T10:00:00.000Z",
+              sending: false,
+            })),
+          },
+        ],
+      ]),
+    );
   state.shells.set("one", agentShell({}));
+  followUps(["Then the docs"]);
   state.shells.set(
     "one",
     agentShell({ running: true, lastTurn: paddockTurn("trn_1", "running", null) }),
@@ -559,7 +589,17 @@ it("notifies when an agent's session finishes, asks a question, or fails", async
     "one",
     agentShell({ lastTurn: paddockTurn("trn_1", "completed", "2026-12-15T10:02:00.000Z") }),
   );
-  expect(titles()).toEqual([["Thread completed", "Agent thread"]]);
+  followUps([]);
+  expect(alerts()).toEqual([]);
+  state.shells.set(
+    "one",
+    agentShell({ running: true, lastTurn: paddockTurn("trn_q", "running", null) }),
+  );
+  state.shells.set(
+    "one",
+    agentShell({ lastTurn: paddockTurn("trn_q", "completed", "2026-12-15T10:02:30.000Z") }),
+  );
+  expect(alerts()).toEqual([["Agent thread", "Finished"]]);
 
   state.shells.set(
     "one",
@@ -569,7 +609,7 @@ it("notifies when an agent's session finishes, asks a question, or fails", async
       pendingQuestions: [{ id: "evt_1", threadId: "thr_1", turnId: "trn_2", questions: [] }],
     }),
   );
-  expect(titles().at(-1)).toEqual(["Input needed", "Agent thread"]);
+  expect(alerts().at(-1)).toEqual(["Agent thread", "Waiting for your answer"]);
 
   state.shells.set(
     "one",
@@ -577,8 +617,8 @@ it("notifies when an agent's session finishes, asks a question, or fails", async
       lastTurn: paddockTurn("trn_2", "failed", "2026-12-15T10:03:00.000Z", "harness_failed"),
     }),
   );
-  expect(titles().at(-1)).toEqual(["Thread failed", "Agent thread"]);
-  expect(titles()).toHaveLength(3);
+  expect(alerts().at(-1)).toEqual(["Agent thread", "Failed: Agent failed"]);
+  expect(alerts()).toHaveLength(3);
 });
 
 it("holds an agent's alerts until a recovered session list is read to its last page", async () => {
@@ -601,6 +641,6 @@ it("holds an agent's alerts until a recovered session list is read to its last p
   );
   registry.set(sources.pagedAtom("one"), true);
   expect(TestNotification.sent.map(({ title, options }) => [title, options.body])).toEqual([
-    ["Thread completed", "Test thread"],
+    ["Test thread", "Finished"],
   ]);
 });

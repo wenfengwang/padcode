@@ -26,7 +26,7 @@ const woke = (at: number): ThreadNotificationObservation => ({
   ...completed(at),
   backgroundWake: true,
 });
-const visible = { archived: false, quiet: false, snoozed: false };
+const visible = { archived: false, quiet: false, snoozed: false, followUpsPending: false };
 const snoozed = { ...visible, snoozed: true };
 
 function fakeTimers(): Disposable {
