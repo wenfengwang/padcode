@@ -1,3 +1,4 @@
+import { PaddockConnectionError, PaddockError } from "@paddockai/client";
 import { ComposerContextId, ProviderInstanceId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -206,54 +207,63 @@ describe("sendPaddockDraftAfterClear", () => {
     ({ session: { id: "ses_new" }, created: true, messageId }) as Awaited<
       ReturnType<Parameters<typeof sendPaddockDraftAfterClear>[0]["create"]>
     >;
-
-  it("starts the linked session with the message, the draft's picks over the cleared config", async () => {
-    const create = vi.fn(async () => created("msg_1"));
-    const outcome = await sendPaddockDraftAfterClear({
+  const send = (
+    create: Parameters<typeof sendPaddockDraftAfterClear>[0]["create"],
+    staged: () => Promise<string | null> = async () => null,
+  ) =>
+    sendPaddockDraftAfterClear({
       draft: { text: " fresh start ", attachments: [{}], runtimeMode: "auto" },
       cleared,
-      staged: async () => null,
+      staged,
       attachments: () => [file],
-      externalId: "ext_1",
+      messageId: "msg_attempt",
       create,
     });
-    expect(outcome).toEqual({ kind: "sent", messageId: "msg_1", sessionId: "ses_new" });
+
+  it("starts the linked session with the message, the draft's picks over the cleared config", async () => {
+    const create = vi.fn(async () => created("msg_attempt"));
+    expect(await send(create)).toEqual({
+      kind: "sent",
+      messageId: "msg_attempt",
+      sessionId: "ses_new",
+    });
     expect(create).toHaveBeenCalledWith({
+      externalId: "msg_attempt",
       harness: "claude-code",
       cwd: "app",
-      externalId: "ext_1",
       config: { model: "claude-sonnet-5-5", effort: "high", permissionMode: "auto" },
       metadata: { clearedFrom: "ses_old" },
-      message: { text: "fresh start", attachments: [file], metadata: { text: " fresh start " } },
+      message: {
+        messageId: "msg_attempt",
+        text: "fresh start",
+        attachments: [file],
+        metadata: { text: " fresh start " },
+      },
     });
   });
 
-  it("refuses with Paddock's reason when the create fails, and starts nothing for a staging problem", async () => {
-    const failed = await sendPaddockDraftAfterClear({
-      draft: { text: "x", attachments: [] },
-      cleared,
-      staged: async () => null,
-      attachments: () => [],
-      externalId: "ext_2",
-      create: async () => {
-        throw new Error("agent is asleep");
-      },
+  it("tells a refused create from one whose outcome is unknown, and starts nothing for a staging problem", async () => {
+    const refusal = new PaddockError({
+      status: 400,
+      code: "invalid_request",
+      message: "cwd is outside the workspace",
+      reason: null,
     });
-    expect(failed).toEqual({ kind: "refused", reason: "agent is asleep" });
+    expect(
+      await send(async () => {
+        throw refusal;
+      }),
+    ).toEqual({ kind: "refused", reason: "cwd is outside the workspace" });
+    expect(
+      await send(async () => {
+        throw new PaddockConnectionError("dropped");
+      }),
+    ).toEqual({ kind: "unknown" });
 
     const create = vi.fn(async () => created(null));
-    const held = await sendPaddockDraftAfterClear({
-      draft: { text: "x", attachments: [{}] },
-      cleared,
-      staged: async () => "The attachments changed while sending. Send again.",
-      attachments: () => [file],
-      externalId: "ext_3",
-      create,
-    });
-    expect(held).toEqual({
-      kind: "refused",
-      reason: "The attachments changed while sending. Send again.",
-    });
+    expect(
+      await send(create, async () => "The attachments changed while sending. Send again."),
+    ).toEqual({ kind: "refused", reason: "The attachments changed while sending. Send again." });
     expect(create).not.toHaveBeenCalled();
   });
 });

@@ -6235,6 +6235,8 @@
   "4fb2612d7b539d95": "Kunde inte återuppta kön",
   "3dc87739c7bec663": "Kunde inte redigera meddelandet",
   "040dd4fc20939a29": "Bilagorna ändrades medan meddelandet skickades. Skicka igen.",
+  "8866178faf1a5007": "Meddelandet är inte bekräftat",
+  "5396e0cd4387b9b7": "Skicka igen för att försöka på nytt. Om det redan har kommit fram skickas det inte två gånger.",
   "4ed77e52e0fef492": "Den här tråden har tagits bort.",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",

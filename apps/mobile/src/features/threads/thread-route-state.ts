@@ -27,6 +27,14 @@ export function submittedThreadParams(environmentId: string, threadId: string) {
   return { draft: undefined, environmentId, threadId };
 }
 
+export function routeShowsThread(
+  route: { readonly params?: object } | undefined,
+  threadId: string,
+): boolean {
+  const shown = (route?.params as { threadId?: string | string[] } | undefined)?.threadId;
+  return (Array.isArray(shown) ? shown[0] : shown) === threadId;
+}
+
 export function draftRouteIdentity(draft: NewTaskDraftRouteParams): string {
   const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
   return JSON.stringify([

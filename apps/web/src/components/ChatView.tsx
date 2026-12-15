@@ -56,7 +56,12 @@ import type {
 import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
-import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./chat/freshSessionArms";
+import {
+  armFreshSession,
+  disarmFreshSession,
+  useFreshSessionArmed,
+  useFreshSessionSend,
+} from "./chat/freshSessions";
 import { cancelHeldComposerSend, useComposerSendHeld } from "./chat/preparingComposerImages";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
@@ -81,7 +86,7 @@ import {
   ProviderInstanceId,
   type ServerProvider,
   type ScopedThreadRef,
-  ThreadId,
+  type ThreadId,
   resolveIdleCompaction,
 } from "@t3tools/contracts";
 import {
@@ -288,6 +293,7 @@ import {
 } from "../state/paddockThread";
 import {
   paddockAttachmentProblemText,
+  paddockPendingMessage,
   paddockSendRefusal,
   sendPaddockText,
   usePaddockComposer,
@@ -1526,10 +1532,11 @@ export default function ChatView(props: ChatViewProps) {
     pendingUserInputs.length === 0 &&
     !queuedRunEdit.isEditing;
   const freshSessionArmed = useFreshSessionArmed(routeThreadKey);
+  const freshSessionSend = useFreshSessionSend(routeThreadKey);
   const freshSessionRouted = freshSessionCommandAvailable && freshSessionArmed;
   const agents = useAtomValue(agentDirectoryAtom);
   const paddockDraftTarget = paddockChild === null ? composerDraftTarget : null;
-  const paddockComposers = usePaddockComposer({
+  const paddockComposer = usePaddockComposer({
     agentId: environmentId,
     draftId,
     draftTarget: paddockDraftTarget,
@@ -1543,24 +1550,20 @@ export default function ChatView(props: ChatViewProps) {
       }),
       ...draftCheckout,
     },
-    clearing: freshSessionRouted ? (paddockThread?.session ?? null) : null,
-    onClearedSessionCreated: (sessionId, clearedFrom) => {
-      disarmFreshSession(
-        scopedThreadKey(scopeThreadRef(environmentId, ThreadId.make(clearedFrom.id))),
-      );
-      void navigate({
-        to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(scopeThreadRef(environmentId, ThreadId.make(sessionId))),
-      });
-    },
   });
-  const { composer: paddockComposer, threadComposer: paddockThreadComposer } = paddockComposers;
-  const optimisticUserMessages = usePaddockPendingMessages(
-    paddockDraftTarget === null ? null : paddockComposers,
-    paddockDraftTarget,
+  const paddockPendingMessages = usePaddockPendingMessages(
+    paddockDraftTarget === null ? null : paddockComposer,
+    draftId === null ? null : paddockDraftTarget,
     environmentId,
     agentFolderPath(paddockThread?.session.cwd),
   );
+  const optimisticUserMessages =
+    freshSessionSend === null
+      ? paddockPendingMessages
+      : [
+          ...paddockPendingMessages,
+          paddockPendingMessage({ ...freshSessionSend, createdAt: freshSessionSend.sentAt }),
+        ];
   const [heldApprovalRequestIds, setHeldApprovalRequestIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -2066,7 +2069,7 @@ export default function ChatView(props: ChatViewProps) {
     if (text.trim() === "" || paddockThread?.connection === "deleted") {
       throw new Error(gt`Message not sent`);
     }
-    sendPaddockText(paddockThreadComposer, text);
+    sendPaddockText(paddockComposer, text);
   };
   const sendAppMessageStable = useStableCallback(sendAppMessage);
   const queuedRunsControlRef = useRef<QueuedRunsControlHandle>(null);
@@ -2570,7 +2573,7 @@ export default function ChatView(props: ChatViewProps) {
     composerDraftTarget,
     setThreadError,
     scrollToEnd,
-    paddockComposer: paddockThreadComposer,
+    paddockComposer,
     paddockThread,
   });
   const activeThreadHasCompactableConversation = hasCompactableConversation({
@@ -2757,7 +2760,7 @@ export default function ChatView(props: ChatViewProps) {
     const freshSessionItems = freshSessionRouted
       ? [
           freshSessionBannerItem(
-            paddockComposers.clearSending ? null : () => disarmFreshSession(routeThreadKey),
+            freshSessionSend === null ? () => disarmFreshSession(routeThreadKey) : null,
             messages,
           ),
         ]
@@ -3082,10 +3085,11 @@ export default function ChatView(props: ChatViewProps) {
     onSideChat: sideChat.available ? sendSideChatStable : undefined,
     sideChatDisabledReason,
     paddockComposer,
-    startsSession: paddockComposers.startsSession,
+    freshSession: freshSessionRouted ? (paddockThread?.session ?? null) : null,
     paddockSendRefusal: paddockSendRefusal({
-      composer: paddockComposer,
-      startsSession: paddockComposers.startsSession,
+      firstSendPending:
+        (draftId !== null && paddockComposer.pending.length > 0) ||
+        (freshSessionRouted && freshSessionSend !== null),
       connection: paddockThread?.connection ?? null,
     }),
     followUpQueue: isServerThread ? followUpQueue : null,

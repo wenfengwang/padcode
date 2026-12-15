@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { AttachmentInput } from "@paddockai/client";
+import { type AttachmentInput, newMessageId } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
 import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
@@ -24,14 +24,15 @@ import {
 } from "@t3tools/contracts";
 import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
 import type { UpgradedLegacyContext } from "@t3tools/shared/composerContextLegacy";
+import { isClearComposerCommand } from "@t3tools/shared/composerTrigger";
 import * as DateTime from "effect/DateTime";
 import { AsyncResult } from "effect/reactivity";
-import { CommonActions, useNavigation } from "@react-navigation/native";
+import { CommonActions, useNavigation, useRoute } from "@react-navigation/native";
 import { msg, part, plural, useLocale, useMessages } from "gt-react-native";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import * as Dialog from "../components/ui/Dialog";
-import { submittedThreadParams } from "../features/threads/thread-route-state";
+import { routeShowsThread, submittedThreadParams } from "../features/threads/thread-route-state";
 import { m } from "../i18n/messages";
 import { reidentifyComposerContext } from "../lib/composerContext";
 import type { DraftComposerImageAttachment } from "../lib/composerImages";
@@ -57,9 +58,11 @@ import {
   paddockAttachmentProblemText,
   paddockMessageText,
   sendPaddockDraft,
+  paddockDraftIdentity,
   sendPaddockDraftAfterClear,
   uniquelyNamedDraft,
 } from "./paddockSend";
+import { setFreshSessionSending } from "./freshSessionSends";
 import type { PaddockThreadTimeline } from "./paddockThread";
 import { mobilePreferencesAtom } from "./preferences";
 import {
@@ -84,6 +87,7 @@ import {
   removeComposerDraftAttachment,
   scheduleUnusedComposerAttachmentCleanup,
   setComposerDraftText,
+  isFreshSessionPending,
   setFreshSessionPending,
   useComposerDraft,
   useComposerDraftSettings,
@@ -216,6 +220,7 @@ export function useThreadComposerState(input: {
   const composer = useComposer();
   const client = usePaddock();
   const navigation = useNavigation();
+  const route = useRoute();
   const threadKey = scopedThreadKey(thread.environmentId, thread.id);
   const queuedRunEdit = useQueuedRunEdit(threadKey);
   const isSavingQueuedEdit = useQueuedRunEditSaving(threadKey);
@@ -426,39 +431,57 @@ export function useThreadComposerState(input: {
     scheduleUnusedComposerAttachmentCleanup(draft.attachments);
   };
 
+  const freshAttempt = useRef<{ readonly draft: string; readonly messageId: string } | null>(null);
   const sendInFreshSession = async (
     cleared: NonNullable<typeof session>,
     draft: ReturnType<typeof getComposerDraftSnapshot>,
   ): Promise<MessageId | null> => {
     const sent = uniquelyNamedDraft(draft);
+    const attempt = paddockDraftIdentity(draft);
+    const messageId =
+      freshAttempt.current?.draft === attempt ? freshAttempt.current.messageId : newMessageId();
+    freshAttempt.current = { draft: attempt, messageId };
+    setFreshSessionSending(threadKey, true);
     const outcome = await sendPaddockDraftAfterClear({
       draft: sent,
       cleared,
       staged: () => stagedProblem(draft),
       attachments: () =>
         sent.attachments.map(({ id, name }) => ({ ...readAttachments.current.get(id)!, name })),
-      externalId: uuidv4(),
+      messageId,
       create: (request) => client.agent(thread.environmentId).sessions.create(request),
     });
+    setFreshSessionSending(threadKey, false);
     if (outcome.kind === "empty") return null;
     if (outcome.kind === "refused") {
       Dialog.alert(m(msg("Message not sent")), outcome.reason);
       return null;
     }
+    if (outcome.kind === "unknown") {
+      Dialog.alert(
+        m(msg("Message not confirmed")),
+        m(msg("Send again to retry. If it already went through, it won't be sent twice.")),
+      );
+      return null;
+    }
+    freshAttempt.current = null;
     setFreshSessionPending(threadKey, false);
     clearDraftAfterSend(draft);
-    navigation.dispatch(
-      CommonActions.setParams(
-        submittedThreadParams(String(thread.environmentId), outcome.sessionId),
-      ),
-    );
+    const shown = navigation.getState()?.routes.find((candidate) => candidate.key === route.key);
+    if (routeShowsThread(shown, thread.id)) {
+      navigation.dispatch(
+        CommonActions.setParams(
+          submittedThreadParams(String(thread.environmentId), outcome.sessionId),
+        ),
+      );
+    }
     return outcome.messageId;
   };
 
   const onSendMessage = async (
     followUp?: ActiveTurnComposerAction,
     onWillEnqueue?: () => void,
-    startsFreshSession?: boolean,
+    freshSessionAvailable?: boolean,
   ): Promise<MessageId | null> => {
     if (session === null) return null;
     if (connection === "deleted") {
@@ -467,7 +490,18 @@ export function useThreadComposerState(input: {
     }
     if (queuedRunEdit !== null) return saveQueuedEdit(queuedRunEdit);
     const draft = getComposerDraftSnapshot(threadKey);
-    if (startsFreshSession === true) return sendInFreshSession(session, draft);
+    if (freshSessionAvailable === true) {
+      if (
+        draft.attachments.length === 0 &&
+        draft.context === undefined &&
+        isClearComposerCommand(draft.text)
+      ) {
+        setComposerDraftText(threadKey, "");
+        setFreshSessionPending(threadKey, true);
+        return null;
+      }
+      if (isFreshSessionPending(threadKey)) return sendInFreshSession(session, draft);
+    }
     const dispatch = resolveComposerFollowUp({
       followUp,
       defaultBehavior: followUpBehavior,
