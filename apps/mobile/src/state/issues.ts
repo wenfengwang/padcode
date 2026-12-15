@@ -34,6 +34,10 @@ export function useServesIssues() {
   return useAtomValue(issues.servesIssuesAtom);
 }
 
+export function readServesIssues() {
+  return appAtomRegistry.get(issues.servesIssuesAtom);
+}
+
 /** One listing read across every environment asked. */
 export function useIssueList(targets: ReadonlyArray<IssueListTarget>) {
   const list = issues.issueLists.atom(targets);

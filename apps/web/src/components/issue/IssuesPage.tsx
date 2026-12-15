@@ -117,7 +117,6 @@ import { useProjects } from "~/state/entities";
 import { useEnvironments } from "~/state/environments";
 import {
   issueEnvironment,
-  useAgentIssueEnvironments,
   useIssueList,
   useIssuesAvailable,
   useServesIssues,
@@ -223,16 +222,13 @@ export function IssuesPage() {
   const { environments } = useEnvironments();
   const projects = useProjects();
   const issuesSupported = useIssuesAvailable();
-  const agentEnvironments = useAgentIssueEnvironments();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
 
   const servesIssues = useServesIssues();
-  const capableEnvironments = [...environments, ...agentEnvironments].filter((environment) =>
+  const capableEnvironments = environments.filter((environment) =>
     servesIssues(environment.environmentId),
   );
-  const environmentLabels = new Map(
-    [...environments, ...agentEnvironments].map((e) => [e.environmentId, e.label] as const),
-  );
+  const environmentLabels = new Map(environments.map((e) => [e.environmentId, e.label] as const));
   const filterProjects = issueFilterProjects(
     projects.filter((project) =>
       capableEnvironments.some((e) => e.environmentId === project.environmentId),
@@ -288,10 +284,15 @@ export function IssuesPage() {
     };
   }, [listKey]);
   const loadPage = useAtomCommand(issueEnvironment.listPage, { reportFailure: false });
-  const readPage = async (environmentId: EnvironmentId, cursors: IssueListCursors) => {
+  const rereadPage = useAtomCommand(issueEnvironment.rereadPage, { reportFailure: false });
+  const readPage = async (
+    environmentId: EnvironmentId,
+    cursors: IssueListCursors,
+    load = loadPage,
+  ) => {
     const input = targets.find((target) => target.environmentId === environmentId)?.input;
     if (!input) return { failure: m(msg("The next page failed.")) };
-    const result = await loadPage({ environmentId, input: { ...input, cursors } });
+    const result = await load({ environmentId, input: { ...input, cursors } });
     if (result._tag !== "Failure") return result.value;
     const failure = squashAtomCommandFailure(result);
     return {
@@ -301,8 +302,10 @@ export function IssuesPage() {
   const [rereadPages] = useState(createIssuePageRereader);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A refreshed first page reads the pages "Load more" had reached again from the server, so they show what changed.
   useEffect(() => {
-    rereadPages(held, readPage, (environmentId, next) =>
-      setPages((current) => new Map(current).set(environmentId, next)),
+    rereadPages(
+      held,
+      (environmentId, cursors) => readPage(environmentId, cursors, rereadPage),
+      (environmentId, next) => setPages((current) => new Map(current).set(environmentId, next)),
     );
   });
   const [loadingMore, setLoadingMore] = useState<string | null>(null);

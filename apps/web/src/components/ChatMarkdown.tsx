@@ -137,6 +137,7 @@ import { cn } from "../lib/utils";
 import { rightPanelHostRef, useRightPanelStore } from "../rightPanelStore";
 import { useOpenIssueLink } from "../lib/openIssueLink";
 import { issueTrackerEnvironment } from "../state/issueTrackers";
+import { useServesIssues } from "../state/issues";
 import { useEnvironmentQuery } from "../state/query";
 import { readThreadShell, useProjects } from "../state/entities";
 import { serverEnvironment } from "../state/server";
@@ -155,8 +156,8 @@ import {
 } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { resolvePullRequestPreviewTarget } from "@t3tools/client-runtime/change-request-links";
 import {
-  mayContainStandaloneIssueLink,
   resolveIssueLinkTarget,
+  standaloneIssueTrackerIn,
 } from "@t3tools/client-runtime/issue-links";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
@@ -435,7 +436,6 @@ type MarkdownServerConfigFields = ReturnType<typeof markdownServerConfigFields>;
 function markdownServerConfigFields(config: ServerConfig | null) {
   return {
     pullRequestsEnabled: config !== null,
-    issuesEnabled: config?.environment.capabilities.issues === true,
     isMacOS: config?.environment.platform.os === "darwin",
   };
 }
@@ -445,9 +445,7 @@ function markdownServerConfigFieldsEqual(
   next: MarkdownServerConfigFields,
 ): boolean {
   return (
-    previous.pullRequestsEnabled === next.pullRequestsEnabled &&
-    previous.issuesEnabled === next.issuesEnabled &&
-    previous.isMacOS === next.isMacOS
+    previous.pullRequestsEnabled === next.pullRequestsEnabled && previous.isMacOS === next.isMacOS
   );
 }
 
@@ -660,7 +658,8 @@ function useChatMarkdownState(
       },
     );
   };
-  const { pullRequestsEnabled, issuesEnabled, isMacOS } = useAtomValue(
+  const servesIssues = useServesIssues();
+  const { pullRequestsEnabled, isMacOS } = useAtomValue(
     markdownServerConfigFieldsAtom(environmentId),
   );
   const canPreviewFiles =
@@ -668,9 +667,12 @@ function useChatMarkdownState(
   const projects = useProjects();
   const issueProjects = projects.filter((project) => project.environmentId === environmentId);
   // Only text naming a standalone tracker asks for its bindings, whose read probes the tracker.
+  const standaloneTracker = standaloneIssueTrackerIn(text);
   const issueTrackers =
     useEnvironmentQuery(
-      issuesEnabled && environmentId !== null && mayContainStandaloneIssueLink(text)
+      environmentId !== null &&
+        standaloneTracker !== null &&
+        servesIssues(environmentId, standaloneTracker)
         ? issueTrackerEnvironment.connections({ environmentId, input: {} })
         : null,
     ).data ?? undefined;
@@ -984,7 +986,7 @@ function useChatMarkdownState(
     resolveThreadPullRequest,
     resolvedTheme,
     pullRequestsEnabled,
-    issuesEnabled,
+    servesIssues,
     skills,
     threadRef,
     updateThreadPullRequestLink,
@@ -1186,7 +1188,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       linkedThreadPullRequestFor,
       resolveThreadPullRequest,
       pullRequestsEnabled,
-      issuesEnabled,
+      servesIssues,
       updateThreadPullRequestLink,
       fileLinkChip,
       renderContextReference,
@@ -1251,13 +1253,19 @@ const CHAT_MARKDOWN_COMPONENTS = {
             url: pullRequestCandidateUrl,
           })
         : null;
-      const issueTarget =
-        issuesEnabled && environmentId !== null && href
+      const resolvedIssue =
+        environmentId !== null && href && servesIssues(environmentId)
           ? resolveIssueLinkTarget({
               url: href,
               projects: issueProjects,
               trackers: issueTrackers,
             })
+          : null;
+      const issueTarget =
+        resolvedIssue !== null &&
+        environmentId !== null &&
+        servesIssues(environmentId, resolvedIssue.ref.tracker)
+          ? resolvedIssue
           : null;
       const issuePreviewTarget =
         issueTarget === null || environmentId === null

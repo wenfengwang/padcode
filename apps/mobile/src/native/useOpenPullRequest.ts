@@ -1,5 +1,8 @@
 import { useNavigation, useRoute, StackActions } from "@react-navigation/native";
-import { isStandaloneIssueLink, resolveIssueLinkTarget } from "@t3tools/client-runtime/issue-links";
+import {
+  resolveIssueLinkTarget,
+  standaloneIssueLinkTracker,
+} from "@t3tools/client-runtime/issue-links";
 import {
   nativePullRequestDestination,
   pullRequestCandidateForIssueLink,
@@ -10,6 +13,7 @@ import { useProjects, useThreadShell } from "../state/entities";
 import { tryOpenWebLink } from "../lib/openExternalUrl";
 import { appAtomRegistry } from "../state/atom-registry";
 import { environmentServerConfigsAtom } from "../state/server";
+import { readServesIssues } from "../state/issues";
 import { issueTrackerEnvironment } from "../state/issueTrackers";
 import { composerPullRequests } from "../state/pull-requests";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
@@ -50,23 +54,30 @@ export function useNavigateToPullRequest(options?: { readonly replace?: boolean 
     if (!destination) {
       // An issue link from the same text opens the issue; anything else leaves for the browser.
       const environmentId = context && EnvironmentId.make(context.environmentId);
-      const issuesEnabled =
-        environmentId !== null &&
-        serverConfigs.get(environmentId)?.environment.capabilities.issues === true;
+      const servesIssues = readServesIssues();
       // Only a standalone tracker's link needs the bindings, whose read probes the tracker.
+      const standaloneTracker = standaloneIssueLinkTracker(url);
       const connections =
-        issuesEnabled && isStandaloneIssueLink(url)
+        environmentId !== null &&
+        standaloneTracker !== null &&
+        servesIssues(environmentId, standaloneTracker)
           ? await readTrackerConnections({ environmentId, input: {} })
           : null;
       if (!isLatestPress()) return true;
-      const issue =
-        issuesEnabled && context !== null
+      const resolved =
+        environmentId !== null && servesIssues(environmentId) && context !== null
           ? resolveIssueLinkTarget({
               url,
               projects: projects.filter((project) => project.environmentId === environmentId),
               preferredProjectId: context.projectId,
               trackers: connections?._tag === "Success" ? connections.value : undefined,
             })
+          : null;
+      const issue =
+        resolved !== null &&
+        environmentId !== null &&
+        servesIssues(environmentId, resolved.ref.tracker)
+          ? resolved
           : null;
       if (!issue || !environmentId) return tryOpenWebLink(url, "pull-request");
       const candidate = pullRequestCandidateForIssueLink(url, issue.ref);

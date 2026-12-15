@@ -89,7 +89,7 @@ vi.mock("../../native/native-layout-metrics", () => ({
 vi.mock("../../state/entities", () => ({ useProjects: () => [] }));
 vi.mock("../../state/queries", () => ({ useDebouncedValue: (value: string) => value }));
 vi.mock("../../state/issues", () => ({
-  issueEnvironment: { listPage: { label: "listPage" } },
+  issueEnvironment: { listPage: { label: "listPage" }, rereadPage: { label: "rereadPage" } },
   useServesIssues: () => (environmentId: string) => environmentId === agent,
   useIssueList: (targets: ReadonlyArray<IssueListTarget>) => ({
     answers: targets.map((target) => [target.environmentId, answer] as const),

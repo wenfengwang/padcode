@@ -344,7 +344,7 @@ describe("groupIssues", () => {
       ],
       new Map(),
     );
-    const [group] = groupIssues(held, "", []);
+    const [group] = groupIssues(held, "", [], "updated", new Map());
     expect(group!.rows.map((row) => row.displayKey)).toEqual(["#1", "#2"]);
   });
 
@@ -384,14 +384,14 @@ describe("groupIssues", () => {
       { id: api, environmentId, repositoryIdentity },
       { id: "other", environmentId: other, repositoryIdentity },
     ] as never;
-    const [group] = groupIssues(held, "", projects);
+    const [group] = groupIssues(held, "", projects, "updated", new Map());
     expect(group!.errors.map((error) => `${error.projectTitle}: ${error.message}`)).toEqual([
       "api (me/api): Repository not found.",
       "api (acme/api): Repository not found.",
     ]);
   });
 
-  it("shows what a newer read of an issue says, and the listing once it is as new", () => {
+  it("shows what a newer read of an issue says in any environment, and the listing once it is as new", () => {
     const github = {
       tracker: "github",
       host: "github.com",
@@ -409,7 +409,7 @@ describe("groupIssues", () => {
       labels: [{ name: "bug", color: "d73a4a" }],
       updatedAt: "2026-10-02T00:00:00.000Z",
     });
-    const fresh = new Map([[freshIssueKey(environmentId, read), freshIssueOf(read)]]);
+    const fresh = new Map([[freshIssueKey(read), freshIssueOf(read)]]);
     const rows = (row: IssueListEntry) =>
       groupIssues(
         holdIssuePages(
@@ -435,7 +435,7 @@ describe("groupIssues", () => {
         "updated",
         fresh,
       )[0]!.rows[0]!.title,
-    ).toBe("Crash");
+    ).toBe("Crash on launch");
   });
 
   it("keeps same-keyed issues from two Linear workspaces apart", () => {
@@ -467,7 +467,7 @@ describe("groupIssues", () => {
       ],
       new Map(),
     );
-    const [group] = groupIssues(held, "", []);
+    const [group] = groupIssues(held, "", [], "updated", new Map());
     expect(group!.rows.map((row) => row.url)).toEqual([
       "https://linear.app/acme/issue/ENG-1",
       "https://linear.app/globex/issue/ENG-1",

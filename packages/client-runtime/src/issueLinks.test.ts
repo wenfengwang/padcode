@@ -7,7 +7,11 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { mayContainStandaloneIssueLink, resolveIssueLinkTarget } from "./issueLinks.ts";
+import {
+  resolveIssueLinkTarget,
+  standaloneIssueLinkTracker,
+  standaloneIssueTrackerIn,
+} from "./issueLinks.ts";
 
 const project = (id: string, repository: string, origin?: string) =>
   ({
@@ -168,13 +172,22 @@ describe("resolveIssueLinkTarget", () => {
   });
 });
 
-describe("mayContainStandaloneIssueLink", () => {
+describe("standaloneIssueTrackerIn", () => {
   it.each([
-    ["[issue](https://linear.app/acme/issue/WEB-17)", true],
-    ["[issue](https://LINEAR.APP/acme/issue/WEB-17)", true],
-    ["[issue](https://linear.app:443/acme/issue/WEB-17)", true],
-    ["[issue](https://github.com/acme/web/issues/7)", false],
-  ])("classifies %s as %s", (text, expected) => {
-    expect(mayContainStandaloneIssueLink(text)).toBe(expected);
+    ["[issue](https://linear.app/acme/issue/WEB-17)", "linear"],
+    ["[issue](https://LINEAR.APP/acme/issue/WEB-17)", "linear"],
+    ["[issue](https://linear.app:443/acme/issue/WEB-17)", "linear"],
+    ["[issue](https://github.com/acme/web/issues/7)", null],
+  ])("finds in %s the tracker %s", (text, expected) => {
+    expect(standaloneIssueTrackerIn(text)).toBe(expected);
+  });
+});
+
+describe("standaloneIssueLinkTracker", () => {
+  it.each([
+    ["https://linear.app/acme/issue/WEB-17/crash", "linear"],
+    ["https://github.com/acme/web/issues/7", null],
+  ])("names the tracker of %s as %s", (url, expected) => {
+    expect(standaloneIssueLinkTracker(url)).toBe(expected);
   });
 });

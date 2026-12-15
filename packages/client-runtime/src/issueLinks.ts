@@ -70,9 +70,9 @@ function parseStandaloneIssueLink(url: string) {
   }
 }
 
-/** Whether `url` is a standalone tracker's issue link, which only bindings can resolve. */
-export function isStandaloneIssueLink(url: string): boolean {
-  return parseStandaloneIssueLink(url) !== null;
+/** The standalone tracker whose issue `url` links to, which only bindings can resolve. */
+export function standaloneIssueLinkTracker(url: string): IssueTrackerKind | null {
+  return parseStandaloneIssueLink(url)?.tracker ?? null;
 }
 
 const LINEAR_LINK_HINT_PATTERN = new RegExp(
@@ -80,9 +80,9 @@ const LINEAR_LINK_HINT_PATTERN = new RegExp(
   "i",
 );
 
-/** A cheap pre-check, so text without such a link never asks for the bindings. */
-export function mayContainStandaloneIssueLink(text: string): boolean {
-  return LINEAR_LINK_HINT_PATTERN.test(text);
+/** A cheap pre-check, so text without such a link never asks for the bindings: its tracker. */
+export function standaloneIssueTrackerIn(text: string): IssueTrackerKind | null {
+  return LINEAR_LINK_HINT_PATTERN.test(text) ? LINEAR_KIND : null;
 }
 
 /**

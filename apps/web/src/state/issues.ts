@@ -15,7 +15,6 @@ import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentFilesAccessAtom } from "./agentFiles";
 import { agentDirectoryAtom } from "./agents";
-import { useIssuesSupported } from "./environments";
 import { environmentPresentations } from "./presentation";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query";
 import { agentGitExec } from "./vcs";
@@ -40,14 +39,19 @@ export function useServesIssues() {
   return useAtomValue(issues.servesIssuesAtom);
 }
 
-export function useAgentIssueEnvironments() {
-  return useAtomValue(issues.agentIssueEnvironmentsAtom);
+/** Whether `environmentId` serves issues, of `tracker` when one is named. */
+export function useEnvironmentServesIssues(
+  environmentId: EnvironmentId | null | undefined,
+  tracker?: string,
+): boolean {
+  return useAtomValue(
+    issues.servesIssuesAtom,
+    (servesIssues) => environmentId != null && servesIssues(environmentId, tracker),
+  );
 }
 
 export function useIssuesAvailable(): boolean {
-  const trackerIssuesSupported = useIssuesSupported();
-  const agents = useAgentIssueEnvironments();
-  return trackerIssuesSupported || agents.length > 0;
+  return useAtomValue(issues.issuesAvailableAtom);
 }
 
 const linkedIssueRef = ({ projectId, tracker, host, scope, key }: ThreadIssueLink) => ({
@@ -58,19 +62,14 @@ const linkedIssueRef = ({ projectId, tracker, host, scope, key }: ThreadIssueLin
   key,
 });
 
-function useLinkReadable(environmentId: EnvironmentId) {
-  const servesIssues = useServesIssues();
-  return (link: ThreadIssueLink) => servesIssues(environmentId, link.tracker);
-}
-
 export function useLinkedIssueDetail(
   environmentId: EnvironmentId,
   link: ThreadIssueLink | undefined,
   mountScope?: "sidebar" | "thread-details" | "linked-items" | "sidebar-tooltip",
 ) {
-  const readable = useLinkReadable(environmentId);
+  const readable = useEnvironmentServesIssues(environmentId, link?.tracker);
   return useEnvironmentQuery(
-    link && readable(link)
+    link && readable
       ? issueEnvironment.detail({ environmentId, input: linkedIssueRef(link) }, mountScope)
       : null,
   ).data;
@@ -82,9 +81,13 @@ export function useSidebarLinkedIssueState(
   environmentId: EnvironmentId,
   links: ReadonlyArray<ThreadIssueLink> | undefined,
 ) {
-  const readable = useLinkReadable(environmentId);
+  const readable = useAtomValue(
+    issues.servesIssuesAtom,
+    (servesIssues) =>
+      links !== undefined && links.every((link) => servesIssues(environmentId, link.tracker)),
+  );
   const aggregate =
-    links?.length && links.every(readable)
+    links?.length && readable
       ? Atom.make((get): IssueState | null => {
           const states = links.map(
             (link) =>

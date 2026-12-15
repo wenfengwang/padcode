@@ -18,6 +18,7 @@ vi.mock("../state/atom-registry", () => ({
 }));
 vi.mock("../state/server", () => ({ environmentServerConfigsAtom: {} }));
 vi.mock("../state/issueTrackers", () => ({ issueTrackerEnvironment: {} }));
+vi.mock("../state/issues", () => ({ readServesIssues: () => () => true }));
 vi.mock("../state/pull-requests", () => ({ composerPullRequests: {} }));
 vi.mock("../state/use-thread-pr", () => ({
   withKnownPullRequestSummary: (params: unknown) => params,
@@ -25,7 +26,7 @@ vi.mock("../state/use-thread-pr", () => ({
 vi.mock("../lib/openExternalUrl", () => ({ tryOpenWebLink: vi.fn() }));
 vi.mock("@t3tools/client-runtime/state/runtime", () => ({ isAtomCommandInterrupted: () => false }));
 vi.mock("@t3tools/client-runtime/issue-links", () => ({
-  isStandaloneIssueLink: () => false,
+  standaloneIssueLinkTracker: () => null,
   resolveIssueLinkTarget: () => ({ ref: { projectId: "project" } }),
 }));
 vi.mock("../lib/pullRequestNavigation", () => ({

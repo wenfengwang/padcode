@@ -121,6 +121,7 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { readLocalApi } from "../localApi";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment } from "../state/filesystem";
+import { useIssuesAvailable } from "../state/issues";
 import { agentDirectoryAtom } from "../state/agents";
 import { agentProjectCommands, projectEnvironment } from "../state/projects";
 import { sandboxActivity } from "../state/sandboxActivity";
@@ -453,6 +454,7 @@ function OpenCommandPaletteDialog(props: {
   const pathname = useLocation({ select: (location) => location.pathname });
   const { openChildSearch, setOpen } = props;
   const { environments } = useEnvironments();
+  const issuesAvailable = useIssuesAvailable();
   const [workspaceFolder] = useState(() =>
     props.openIntent?.kind === "change-workspace-folder" ? props.openIntent.target : null,
   );
@@ -1881,11 +1883,7 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  if (
-    environments.some(
-      (environment) => environment.serverConfig?.environment.capabilities.issues === true,
-    )
-  ) {
+  if (issuesAvailable) {
     actionItems.push({
       kind: "action",
       value: "action:issues",

@@ -50,17 +50,17 @@ export type FreshIssue = Pick<
   "title" | "state" | "closedAt" | "updatedAt" | "assignees" | "labels" | "commentCount"
 >;
 
-/** Issues read after the listing that shows them, keyed by {@link freshIssueKey}. */
+/**
+ * Issues read after the listing that shows them, keyed by {@link freshIssueKey}: an issue is the
+ * same wherever it is listed, so a read through one environment freshens its row in another.
+ */
 export type FreshIssues = ReadonlyMap<string, FreshIssue>;
 
-const NO_FRESH_ISSUES: FreshIssues = new Map();
-
 export function freshIssueKey(
-  environmentId: EnvironmentId,
-  issue: Pick<IssueSummary, "host" | "scope" | "key">,
+  issue: Pick<IssueSummary, "tracker" | "host" | "scope" | "key">,
 ): string {
   return JSON.stringify([
-    environmentId,
+    issue.tracker,
     issue.host.toLowerCase(),
     issue.scope.toLowerCase(),
     issue.key,
@@ -255,8 +255,8 @@ export function groupIssues(
   held: ReadonlyMap<EnvironmentId, HeldIssuePage>,
   query: string,
   projects: ReadonlyArray<EnvironmentProject>,
-  sort: IssueListSort = "updated",
-  fresh: FreshIssues = NO_FRESH_ISSUES,
+  sort: IssueListSort,
+  fresh: FreshIssues,
 ) {
   const byTracker = new Map<
     string,
@@ -280,7 +280,7 @@ export function groupIssues(
         group.more.push(environmentId);
     }
     for (const row of page.entries) {
-      const newer = fresh.get(freshIssueKey(environmentId, row));
+      const newer = fresh.get(freshIssueKey(row));
       const entry =
         newer !== undefined && Date.parse(newer.updatedAt) > Date.parse(row.updatedAt)
           ? { ...row, ...newer }

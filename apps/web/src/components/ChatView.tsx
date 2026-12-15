@@ -28,6 +28,7 @@ import { type TerminalLaunchContext, useChatTerminalActions } from "./chat/useCh
 import { useComposerSend } from "./chat/useComposerSend";
 import { useComposerResume } from "./chat/useComposerResume";
 import { useFollowUpQueue } from "../state/followUpQueue";
+import { useEnvironmentServesIssues } from "../state/issues";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFind, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
@@ -1357,6 +1358,7 @@ export default function ChatView(props: ChatViewProps) {
     : (primaryEnvironment?.serverConfig ?? null);
   const providerEnvironmentId = (activeThread ? activeEnvironment : primaryEnvironment)
     ?.environmentId;
+  const issuesServed = useEnvironmentServesIssues(providerEnvironmentId);
   const sessionCwd = paddockThread === null ? null : agentFolderPath(paddockThread.session.cwd);
   const gitCwd =
     sessionCwd ??
@@ -3325,7 +3327,7 @@ export default function ChatView(props: ChatViewProps) {
             ? addPullRequestsSurfaceStable
             : undefined,
       }}
-      issuesSupported={serverConfig?.environment.capabilities.issues === true}
+      issuesSupported={issuesServed}
       files={{
         projectId: activeProject?.id,
         projectName:

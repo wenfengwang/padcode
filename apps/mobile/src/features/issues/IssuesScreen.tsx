@@ -179,8 +179,13 @@ export function IssuesScreen(
     };
   }, [listKey]);
   const loadPage = useAtomCommand(issueEnvironment.listPage, { reportFailure: false });
-  const readPage = async (environmentId: EnvironmentId, cursors: IssueListCursors) => {
-    const result = await loadPage({ environmentId, input: { ...listInput, cursors } });
+  const rereadPage = useAtomCommand(issueEnvironment.rereadPage, { reportFailure: false });
+  const readPage = async (
+    environmentId: EnvironmentId,
+    cursors: IssueListCursors,
+    load = loadPage,
+  ) => {
+    const result = await load({ environmentId, input: { ...listInput, cursors } });
     if (!AsyncResult.isFailure(result)) return result.value;
     const failure = squashAtomCommandFailure(result);
     return {
@@ -190,8 +195,10 @@ export function IssuesScreen(
   const [rereadPages] = useState(createIssuePageRereader);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A refreshed first page reads the pages "Load more" had reached again from the server, so they show what changed.
   useEffect(() => {
-    rereadPages(held, readPage, (environmentId, next) =>
-      setPages((current) => new Map(current).set(environmentId, next)),
+    rereadPages(
+      held,
+      (environmentId, cursors) => readPage(environmentId, cursors, rereadPage),
+      (environmentId, next) => setPages((current) => new Map(current).set(environmentId, next)),
     );
   });
   const [loadingMore, setLoadingMore] = useState(false);
