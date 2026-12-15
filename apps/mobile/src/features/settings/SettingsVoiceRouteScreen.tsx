@@ -163,7 +163,6 @@ function EnvironmentChoice({
   );
 }
 
-/** How the selected environment transcribes with its own model. */
 function EnvironmentMethodSection({
   environment,
   grant,

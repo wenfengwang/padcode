@@ -161,6 +161,16 @@ it("shows the provider saved in the user's Padcode voice config", async () => {
   expect(radio("Cloud provider").getAttribute("aria-description")).toBe("OpenAI");
 });
 
+it("says the config could not be loaded instead of offering a new key", async () => {
+  mocks.fetchVoiceConfig.mockRejectedValue(new Error("offline"));
+  await renderChoice();
+
+  expect(radio("Cloud provider").getAttribute("aria-checked")).toBe("false");
+  expect(radio("Cloud provider").getAttribute("aria-description")).toBe(
+    "Could not load keys · Retry",
+  );
+});
+
 it("saves a new key to the Padcode API with a PUT and shows the result", async () => {
   mocks.fetchVoiceConfig.mockResolvedValueOnce(NOT_CONFIGURED).mockResolvedValue(OPENAI);
   mocks.saveVoiceConfig.mockResolvedValue(OPENAI);
