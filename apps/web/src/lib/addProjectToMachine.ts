@@ -5,21 +5,14 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { scopedProjectKey } from "@t3tools/client-runtime/environment";
-import type {
-  EnvironmentId,
-  ProjectCloneSnapshot,
-  ProjectId,
-  ScopedProjectRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ScopedProjectRef } from "@t3tools/contracts";
 import { msg, plural, part, type Msg } from "gt-react";
 import { create } from "zustand";
 
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { suggestAppAccessForRemote } from "../components/sourceControlAppAccessToast";
-import { environmentProjectClonesAtom } from "../state/projectClones";
 import { projectEnvironment } from "../state/projects";
-import { sourceControlEnvironment } from "../state/sourceControl";
+import { agentWorkspaceCommands } from "../state/workspaceCommands";
 
 /** Matches the server's read cap: a larger file would arrive truncated. */
 export const COPYABLE_FILE_MAX_BYTES = 1024 * 1024;
@@ -40,8 +33,6 @@ export interface AddProjectToMachineInput {
   /** Where the source project sits below its repository root, or "". */
   readonly subdirectory: string;
   readonly target: { readonly environmentId: EnvironmentId; readonly label: string };
-  readonly projectId: ProjectId;
-  readonly title: string;
   readonly remoteUrl: string;
   readonly destinationPath: string;
   readonly files: ReadonlyArray<string>;
@@ -50,37 +41,6 @@ export interface AddProjectToMachineInput {
 function failureMessage(result: Parameters<typeof squashAtomCommandFailure>[0]): string {
   const error = squashAtomCommandFailure(result);
   return thrownErrorMessage(error, m) ?? m(msg("An error occurred."));
-}
-
-/**
- * Resolves when the clone finishes, or null once it is removed. A failed or
- * cancelled clone keeps waiting, since the composer offers a retry.
- */
-function waitForClone(environmentId: EnvironmentId, projectId: ProjectId, stopOnFailure: boolean) {
-  return new Promise<ProjectCloneSnapshot | null>((resolve) => {
-    const atom = environmentProjectClonesAtom(environmentId);
-    let seen = false;
-    let settled = false;
-    let unsubscribe: (() => void) | null = null;
-    const check = (clones: ReadonlyArray<ProjectCloneSnapshot>) => {
-      if (settled) return;
-      const clone = clones.find((candidate) => candidate.projectId === projectId);
-      if (clone) seen = true;
-      const result =
-        clone?.phase === "done" || (stopOnFailure && clone && clone.phase !== "running")
-          ? clone
-          : !clone && seen
-            ? null
-            : undefined;
-      if (result === undefined) return;
-      settled = true;
-      unsubscribe?.();
-      resolve(result);
-    };
-    unsubscribe = appAtomRegistry.subscribe(atom, check);
-    if (settled) unsubscribe();
-    else check(appAtomRegistry.get(atom));
-  });
 }
 
 export type ProjectFileCopy =
@@ -138,48 +98,23 @@ export async function addProjectToMachine(
     }),
   );
 
-  const requestedRef = { environmentId: input.target.environmentId, projectId: input.projectId };
-  const requestedKey = scopedProjectKey(requestedRef);
-  if (reads.length > 0) setFileCopy(requestedKey, { phase: "copying" });
-  const started = await runAtomCommand(
+  const cloned = await runAtomCommand(
     appAtomRegistry,
-    sourceControlEnvironment.startProjectClone,
+    agentWorkspaceCommands.clone,
     {
       environmentId: input.target.environmentId,
-      input: {
-        projectId: input.projectId,
-        title: input.title,
-        createdAt: new Date().toISOString(),
-        remoteUrl: input.remoteUrl,
-        destinationPath: input.destinationPath,
-      },
+      remoteUrl: input.remoteUrl,
+      folder: input.destinationPath,
     },
     { label: "Add project to machine", reportFailure: false },
   );
-  if (started._tag === "Failure") {
-    setFileCopy(requestedKey, null);
-    throw new Error(failureMessage(started));
-  }
-  // The server clones for the existing project when one already owns the empty destination.
-  const { projectId } = started.value;
-  const targetRef = { environmentId: input.target.environmentId, projectId };
-  const copyKey = scopedProjectKey(targetRef);
-  if (projectId !== input.projectId) {
-    if (reads.length > 0) {
-      setFileCopy(copyKey, { phase: "copying" });
-      setFileCopy(requestedKey, null);
-    }
-  }
-  void suggestAppAccessForRemote(input.target.environmentId, input.remoteUrl);
-  if (reads.length === 0 && !options) return projectId;
+  if (cloned._tag === "Failure") throw new Error(failureMessage(cloned));
+  const projectId = cloned.value;
+  if (reads.length === 0) return projectId;
+  const copyKey = scopedProjectKey({ environmentId: input.target.environmentId, projectId });
+  setFileCopy(copyKey, { phase: "copying" });
 
   const finish = async () => {
-    const clone = await waitForClone(input.target.environmentId, projectId, options !== undefined);
-    if (clone?.phase !== "done") {
-      setFileCopy(copyKey, null);
-      if (options) throw new Error(clone?.error ?? m(msg("Could not start the clone.")));
-      return;
-    }
     const failed: Array<string> = [];
     for (const read of reads) {
       if (!("contents" in read)) {
@@ -192,7 +127,7 @@ export async function addProjectToMachine(
         {
           environmentId: input.target.environmentId,
           input: {
-            cwd: started.value.cwd,
+            cwd: projectId,
             relativePath: input.subdirectory
               ? `${input.subdirectory}/${read.relativePath}`
               : read.relativePath,

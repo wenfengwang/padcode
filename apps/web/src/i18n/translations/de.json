@@ -7943,13 +7943,6 @@
   "7c785ec68fc205f5": "Wird gespeichert…",
   "374caa799474ba78": "Änderungen speichern",
   "e075244ca816ebf6": "Aktion speichern",
-  "8775bd380b7c0af6": [["appName"], " Zugriff auf ", ["owner"], " geben"],
-  "2705d52ee06ccf36": [
-    "Dort ist es nicht installiert, daher verwenden GitHub-Anfragen für ",
-    ["repository"],
-    " dein eigenes Login und dessen niedrigeres Rate-Limit."
-  ],
-  "00170ec99e166656": "Installieren",
   "6a8b89b94e69fc3b": "Kopieren",
   "c5fc2d75a8e09dbd": "Pfad",
   "e33e526a47f7ef55": "Branch",
@@ -11895,6 +11888,7 @@
   "d555ef79e7e50037": "T3 Connect prüfen",
   "13cf23e550bff7c3": "T3 Connect ist aktiv, aber die App kann diesen Computer nicht erreichen.",
   "2a87380f9cfca8b4": "Angemeldet. Gib diesen Computer frei, damit die App ihn erreichen kann.",
+  "00170ec99e166656": "Installieren",
   "0ff2465b58b32b0c": "Nicht installiert",
   "cbd74fb932556cd7": "Prüfe den Befehl und drücke dann Enter, um ihn auszuführen.",
   "e0d076c5eb27f9e9": "Das Einrichtungsterminal konnte nicht geöffnet werden.",

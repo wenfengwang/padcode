@@ -138,50 +138,17 @@ const PROJECT = {
   repositoryIdentity: null,
 };
 
-function CloneDialogWithToasts() {
-  return (
-    <ToastProvider>
-      <ProjectCloneToastCoordinator />
-      <AddProjectToMachineDialogHost />
-    </ToastProvider>
-  );
-}
-
 describe("AddProjectToMachineDialog", () => {
-  it("keeps the replacement open after the dismissed clone finishes starting", async () => {
+  it("keeps the replacement open after the dismissed clone finishes", async () => {
     project.setup(PROJECT);
     const reply = Promise.withResolvers<ProjectId>();
-    const requested = Promise.withResolvers<ProjectId>();
-    clone.mockImplementationOnce(({ projectId }: { projectId: ProjectId }) => {
-      requested.resolve(projectId);
-      return reply.promise;
-    });
-    snapshots.mockReturnValue([]);
-    await using screen = await render(<CloneDialogWithToasts />);
+    clone.mockImplementationOnce(() => reply.promise);
+    await using screen = await render(<AddProjectToMachineDialogHost />);
 
     await act(() => openAddProjectToMachine({ projectRef, targetEnvironmentId: null }));
-    const folder = screen.getByRole("textbox", { name: /^Folder on/ });
-    await folder.fill("/checkout");
+    await screen.getByRole("textbox", { name: /^Folder on/ }).fill("/checkout");
     await userEvent.keyboard("{Enter}");
     await expect.element(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
-    const projectId = await requested.promise;
-    snapshots.mockReturnValue([
-      {
-        projectId,
-        remoteUrl: "https://example.com/repo.git",
-        destinationPath: "/checkout",
-        repository: null,
-        phase: "running",
-        stage: "connecting",
-        percent: null,
-        detail: null,
-        error: null,
-        startedAt: "2026-01-01T00:00:00.000Z",
-        endedAt: null,
-        sequence: 1,
-      },
-    ]);
-    await screen.rerender(<CloneDialogWithToasts />);
     await userEvent.keyboard("{Escape}");
 
     await act(() => {
@@ -189,11 +156,39 @@ describe("AddProjectToMachineDialog", () => {
       openAddProjectToMachine({ projectRef: nextProjectRef, targetEnvironmentId: null });
     });
     await expect.element(screen.getByText(/Clone Next repo/)).toBeVisible();
-    const progress = page.getByText("Cloning checkout", { exact: true });
-    await expect.element(progress).not.toBeInTheDocument();
-    reply.resolve(projectId);
-    await expect.element(progress).toBeVisible();
+    await act(() => reply.resolve(ProjectId.make("/checkout")));
     await expect.element(screen.getByText(/Clone Next repo/)).toBeVisible();
+  });
+
+  it("clones into the repository's folder in the other agent's workspace", async () => {
+    project.setup({
+      ...PROJECT,
+      repositoryIdentity: {
+        canonicalKey: "github.com/acme/app",
+        locator: {
+          source: "git-remote",
+          remoteName: "origin",
+          remoteUrl: "https://github.com/acme/app.git",
+        },
+      },
+    });
+    clone.mockResolvedValueOnce(ProjectId.make("/home/user/workspace/app"));
+    await using screen = await render(<AddProjectToMachineDialogHost />);
+
+    await act(() => openAddProjectToMachine({ projectRef, targetEnvironmentId: null }));
+    const folder = screen.getByRole("textbox", { name: /^Folder on/ });
+    await expect.element(folder).toHaveValue("/home/user/workspace/app");
+    await folder.click();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+    expect(clone).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        target: { environmentId: "environment-2", label: "Remote machine" },
+        remoteUrl: "https://github.com/acme/app.git",
+        destinationPath: "/home/user/workspace/app",
+      }),
+      undefined,
+    );
   });
 
   it("drops a clone error once the folder is edited", async () => {

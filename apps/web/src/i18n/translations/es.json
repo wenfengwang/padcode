@@ -7909,13 +7909,6 @@
   "7c785ec68fc205f5": "Guardando…",
   "374caa799474ba78": "Guardar cambios",
   "e075244ca816ebf6": "Guardar acción",
-  "8775bd380b7c0af6": ["Dar a ", ["appName"], " acceso a ", ["owner"]],
-  "2705d52ee06ccf36": [
-    "No está instalada allí, así que las solicitudes a GitHub para ",
-    ["repository"],
-    " usan tu propio inicio de sesión y su límite de frecuencia más bajo."
-  ],
-  "00170ec99e166656": "Instalar",
   "6a8b89b94e69fc3b": "Copiar",
   "c5fc2d75a8e09dbd": "Ruta",
   "e33e526a47f7ef55": "Rama",
@@ -11777,6 +11770,7 @@
   "d555ef79e7e50037": "Comprobar T3 Connect",
   "13cf23e550bff7c3": "T3 Connect está activado, pero la app no puede acceder a este equipo.",
   "2a87380f9cfca8b4": "Sesión iniciada. Comparte este equipo para que la app pueda acceder a él.",
+  "00170ec99e166656": "Instalar",
   "0ff2465b58b32b0c": "No instalado",
   "cbd74fb932556cd7": "Revisa el comando y pulsa Enter para ejecutarlo.",
   "e0d076c5eb27f9e9": "No se pudo abrir la terminal de configuración.",

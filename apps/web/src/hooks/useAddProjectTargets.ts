@@ -1,41 +1,34 @@
-import { canCreateProjectInEnvironment } from "@t3tools/client-runtime/operations/projects";
+import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { AuthSourceControlWriteScope, resolveEnvironmentMachineKind } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 
 import type { EnvironmentOption } from "../components/BranchToolbar.logic";
-import { useEnvironments } from "../state/environments";
-import { useEnvironmentsWithScope } from "../state/session";
+import { agentDirectoryAtom } from "../state/agents";
 
 export type AddProjectTarget = Pick<EnvironmentOption, "environmentId" | "label" | "machine">;
 
 /**
- * Connected machines that do not have the project yet and can clone it.
- * `projectEnvironments` is the project's current machine list, from
- * `useLogicalProjectEnvironments`. Projects without a git remote get none.
+ * The user's other agents, which can clone the project. `projectEnvironments` is the project's
+ * current machine list, from `useLogicalProjectEnvironments`. Projects without a git remote get none.
  */
 export function useAddProjectTargets(
   project: EnvironmentProject | null,
   projectEnvironments: readonly Pick<EnvironmentOption, "environmentId">[] | undefined,
 ): readonly AddProjectTarget[] {
-  const { environments } = useEnvironments();
-  const canClone = useEnvironmentsWithScope(environments, AuthSourceControlWriteScope);
-  if (!project?.repositoryIdentity?.locator.remoteUrl) return [];
+  const directory = useAtomValue(agentDirectoryAtom);
+  if (!project?.repositoryIdentity?.locator.remoteUrl || !AsyncResult.isSuccess(directory)) {
+    return [];
+  }
   const hasProject = new Set([
     project.environmentId,
     ...(projectEnvironments ?? []).map((env) => env.environmentId),
   ]);
-  return environments
-    .filter(
-      (environment) =>
-        !hasProject.has(environment.environmentId) &&
-        canClone.has(environment.environmentId) &&
-        canCreateProjectInEnvironment(environment.connection.phase) &&
-        environment.serverConfig !== null,
-    )
-    .map((environment) => ({
-      environmentId: environment.environmentId,
-      label: environment.label,
-      machine: resolveEnvironmentMachineKind(environment.serverConfig),
+  return directory.value
+    .filter((entry) => !hasProject.has(entry.environmentId))
+    .map((entry): AddProjectTarget => ({
+      environmentId: entry.environmentId,
+      label: entry.displayName,
+      machine: "server",
     }))
     .toSorted((a, b) => a.label.localeCompare(b.label));
 }
