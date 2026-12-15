@@ -108,7 +108,6 @@ interface ProviderModelsSectionProps {
   readonly models: ReadonlyArray<ServerProviderModel>;
   readonly customModels: ReadonlyArray<CustomModelDefinition>;
   readonly canManageCustomModels: boolean;
-  readonly canWritePreferences?: boolean;
   readonly hiddenModels: ReadonlyArray<string>;
   readonly favoriteModels: ReadonlyArray<string>;
   readonly modelOrder: ReadonlyArray<string>;
@@ -129,7 +128,6 @@ export function ProviderModelsSection({
   models,
   customModels,
   canManageCustomModels,
-  canWritePreferences = true,
   hiddenModels,
   favoriteModels,
   modelOrder,
@@ -273,7 +271,7 @@ export function ProviderModelsSection({
   };
 
   const setHidden = (slug: string, hidden: boolean) => {
-    if (!canWritePreferences || hidden === hiddenModelSet.has(slug)) return;
+    if (hidden === hiddenModelSet.has(slug)) return;
     setHeldPlacements((current) =>
       current.has(slug) ? current : new Map(current).set(slug, hiddenModelSet.has(slug)),
     );
@@ -283,11 +281,6 @@ export function ProviderModelsSection({
     );
   };
 
-  const handleToggleFavorite = (slug: string) => {
-    if (!canWritePreferences) return;
-    onToggleFavorite(slug);
-  };
-
   const groupOf = (model: (typeof displayModels)[number]) =>
     favoriteModelSet.has(model.slug)
       ? "favorite"
@@ -295,7 +288,6 @@ export function ProviderModelsSection({
         ? "hidden"
         : "visible";
   const handleMove = (slug: string, direction: -1 | 1) => {
-    if (!canWritePreferences) return;
     const index = displayModels.findIndex((model) => model.slug === slug);
     const nextIndex = index + direction;
     if (index < 0 || nextIndex < 0 || nextIndex >= displayModels.length) return;
@@ -311,7 +303,7 @@ export function ProviderModelsSection({
     setEditingSlug((current) => (current === slug ? null : slug));
   });
   const rowHandlers = {
-    onToggleFavorite: useStableCallback(handleToggleFavorite),
+    onToggleFavorite: useStableCallback(onToggleFavorite),
     onMove: useStableCallback(handleMove),
     onSetHidden: useStableCallback(setHidden),
     onToggleEdit: handleToggleEdit,
@@ -333,7 +325,6 @@ export function ProviderModelsSection({
         canMoveDown={!isFiltering && nextModel !== undefined && groupOf(nextModel) === group}
         isFiltering={isFiltering}
         flagMissingReasoning={flagMissingReasoning}
-        canWritePreferences={canWritePreferences}
         canManageCustomModels={canManageCustomModels}
         {...rowHandlers}
       />
@@ -527,7 +518,6 @@ const ProviderModelRow = memo(function ProviderModelRow({
   canMoveDown,
   isFiltering,
   flagMissingReasoning,
-  canWritePreferences,
   canManageCustomModels,
   onToggleFavorite,
   onMove,
@@ -542,7 +532,6 @@ const ProviderModelRow = memo(function ProviderModelRow({
   readonly canMoveDown: boolean;
   readonly isFiltering: boolean;
   readonly flagMissingReasoning: boolean;
-  readonly canWritePreferences: boolean;
   readonly canManageCustomModels: boolean;
   readonly onToggleFavorite: (slug: string) => void;
   readonly onMove: (slug: string, direction: -1 | 1) => void;
@@ -573,7 +562,6 @@ const ProviderModelRow = memo(function ProviderModelRow({
           <Button
             size="icon-micro"
             variant="ghost-muted"
-            disabled={!canWritePreferences}
             onClick={() => onToggleFavorite(model.slug)}
             aria-label={
               isFavorite
@@ -627,7 +615,7 @@ const ProviderModelRow = memo(function ProviderModelRow({
                 <Button
                   size="icon-micro"
                   variant="ghost-muted"
-                  disabled={!canWritePreferences || !canMoveUp}
+                  disabled={!canMoveUp}
                   onClick={() => onMove(model.slug, -1)}
                   aria-label={gt`Move ${{ name: model.name }} up`}
                 />
@@ -645,7 +633,7 @@ const ProviderModelRow = memo(function ProviderModelRow({
                 <Button
                   size="icon-micro"
                   variant="ghost-muted"
-                  disabled={!canWritePreferences || !canMoveDown}
+                  disabled={!canMoveDown}
                   onClick={() => onMove(model.slug, 1)}
                   aria-label={gt`Move ${{ name: model.name }} down`}
                 />
@@ -709,7 +697,7 @@ const ProviderModelRow = memo(function ProviderModelRow({
         <Switch
           size="sm"
           checked={!isHidden}
-          disabled={!canWritePreferences || model.isCustom}
+          disabled={model.isCustom}
           onCheckedChange={(checked) => onSetHidden(model.slug, !checked)}
           aria-label={gt`Show ${{ name: model.name }} in the model picker`}
         />

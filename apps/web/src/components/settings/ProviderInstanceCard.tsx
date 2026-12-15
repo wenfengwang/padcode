@@ -886,7 +886,10 @@ export function ProviderInstanceCard({
       ? onInstallRecommended
       : onRunUpdate;
   const displayName =
-    instance.displayName?.trim() || driverOption?.label || String(instance.driver);
+    instance.displayName?.trim() ||
+    liveProvider?.displayName ||
+    driverOption?.label ||
+    String(instance.driver);
   const accentColor = normalizeProviderAccentColor(instance.accentColor);
   const managedPolicy = useManagedPolicy(environmentId);
   const instanceLocks = managedInstanceLocks(managedPolicy, instance.driver, m);
@@ -1474,13 +1477,12 @@ export function ProviderInstanceCard({
           <div className="px-3 py-3 sm:px-4">
             <p className="mb-3 text-xs text-muted-foreground">
               <T>
-                Model preferences and custom models are saved on the selected environment and shared
-                across connected devices.
+                Favorites, hidden models and order are saved to your account. Custom models are
+                saved on the selected environment.
               </T>
             </p>
             <ProviderModelsSection
               canManageCustomModels={!readOnly}
-              canWritePreferences={canWriteSettings}
               instanceId={instanceId}
               driverKind={driverKind}
               models={modelsForDisplay}

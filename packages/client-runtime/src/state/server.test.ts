@@ -1894,6 +1894,11 @@ describe("agent environments", () => {
     registry.set(providers, listed);
     expect(registry.get(atoms.configValueAtom(agent))?.providers).toBe(listed);
     expect(registry.get(atoms.providersValueAtom(agent))).toBe(listed);
+
+    const current = registry.get(agentConfig)!;
+    const settings = { ...current.settings, favorites: [] };
+    registry.set(agentConfig, { ...current, settings });
+    expect(registry.get(atoms.configValueAtom(agent))?.settings).toBe(settings);
     registry.dispose();
   });
 });

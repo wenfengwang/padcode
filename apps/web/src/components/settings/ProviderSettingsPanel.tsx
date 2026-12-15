@@ -1355,7 +1355,9 @@ export function AgentHarnessSettings({
             <div className="p-6 text-sm text-muted-foreground">
               {AsyncResult.isInitial(catalog)
                 ? gt`Reading the agent's models.`
-                : gt`No providers configured.`}
+                : AsyncResult.isFailure(catalog)
+                  ? gt`Could not read the agent's models.`
+                  : gt`No providers configured.`}
             </div>
           )}
         </div>

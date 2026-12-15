@@ -9987,6 +9987,7 @@
   ],
   "31c8f30f37ec949b": "Delegiert von einer verknüpften Umgebung. Verbinde dich damit, um den übergeordneten Thread zu öffnen.",
   "a11ac76703e592b9": ["Übergeordneten Agenten auf ", ["label"], " öffnen"],
+  "70072b424c800470": ["Subagent ", ["threadTitle"], " stoppen"],
   "010274c4de338057": ["Abstammung · ", ["runningCount"], " laufen"],
   "205aebd39280171b": "Abstammung",
   "2f1833ad03b2c8e2": "Frühere Agenten",
@@ -9997,7 +9998,6 @@
   "7de8abc5df9004cc": "Schließe einen Lauf in diesem Fork ab, bevor du ihn zurückführst",
   "3e43ba38dc317506": ["Diese Unterhaltung in ", ["parentTitle"], " zurückführen"],
   "74a75caba8d196d3": "Diese Unterhaltung in ihre Quelle zurückführen",
-  "70072b424c800470": ["Subagent ", ["threadTitle"], " stoppen"],
   "e9cc11706d0f04d4": "Weitere Thread-Aktionen",
   "e570baebc968676c": ["Nebenchats · ", ["runningSideChats"], " laufen"],
   "f3867dc4375508d8": "Nebenchats",
@@ -15629,7 +15629,7 @@
     },
     ", das in diesem Build nicht verfügbar ist. Die Konfiguration bleibt erhalten."
   ],
-  "b534d4cd528ede39": "Modelleinstellungen und benutzerdefinierte Modelle werden in der ausgewählten Umgebung gespeichert und mit verbundenen Geräten geteilt.",
+  "8e2b9ed46b08e39d": "Favoriten, ausgeblendete Modelle und Reihenfolge werden in deinem Konto gespeichert. Benutzerdefinierte Modelle werden in der ausgewählten Umgebung gespeichert.",
   "7a011c17a2c1423b": "Schnellmodus",
   "5d6fbee1bb17357c": "Kein Reasoning",
   "b04661ee57be5a4b": "Gib einen Modell-Slug ein.",
@@ -15778,6 +15778,7 @@
   "0992fd545f355637": "Intervall der Anbieter-Zustandsprüfung erhöhen",
   "8692642720160391": ["Anbietereinstellungen für ", ["provider"], " auf Standard zurücksetzen"],
   "929f2a947225ef61": "Die Modelle des Agenten werden gelesen.",
+  "a0c9c837f8cb4d53": "Die Modelle des Agenten konnten nicht gelesen werden.",
   "c40a1eb48fd35be8": "Prüfzeit nicht verfügbar",
   "45b380abd2784dcd": [
     "Vor",

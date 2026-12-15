@@ -87,8 +87,11 @@ describe("agent capabilities", () => {
     expect(registry.get(atoms.agentServerConfigAtom(AGENT))?.settings).toBe(
       DEFAULT_SERVER_SETTINGS,
     );
+    const before = registry.get(atoms.agentServerConfigAtom(AGENT));
     const changed = { ...DEFAULT_SERVER_SETTINGS, favorites: [] };
     registry.set(settings, changed);
-    expect(registry.get(atoms.agentServerConfigAtom(AGENT))?.settings).toBe(changed);
+    const after = registry.get(atoms.agentServerConfigAtom(AGENT));
+    expect(after?.settings).toBe(changed);
+    expect(after?.environment).toBe(before?.environment);
   });
 });

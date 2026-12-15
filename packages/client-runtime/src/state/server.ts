@@ -1071,6 +1071,7 @@ export function createServerEnvironmentAtoms<R, E>(
         const previous = Option.getOrNull(get.self<ServerConfig | null>());
         return previous !== null &&
           previous.environment === agentConfig.environment &&
+          previous.settings === agentConfig.settings &&
           previous.providers === providers
           ? previous
           : { ...agentConfig, providers };

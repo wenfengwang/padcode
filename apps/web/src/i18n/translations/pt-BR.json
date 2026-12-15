@@ -9908,6 +9908,7 @@
   ],
   "31c8f30f37ec949b": "Delegada de um ambiente vinculado. Conecte-se a ele para abrir a thread principal.",
   "a11ac76703e592b9": ["Abrir o agente principal em ", ["label"]],
+  "70072b424c800470": ["Parar o subagente ", ["threadTitle"]],
   "010274c4de338057": ["Linhagem · ", ["runningCount"], " em execução"],
   "205aebd39280171b": "Linhagem",
   "2f1833ad03b2c8e2": "Agentes anteriores",
@@ -9918,7 +9919,6 @@
   "7de8abc5df9004cc": "Conclua uma execução neste fork antes de mesclá-lo de volta",
   "3e43ba38dc317506": ["Mesclar esta conversa de volta em ", ["parentTitle"]],
   "74a75caba8d196d3": "Mesclar esta conversa de volta na origem",
-  "70072b424c800470": ["Parar o subagente ", ["threadTitle"]],
   "e9cc11706d0f04d4": "Mais ações da thread",
   "e570baebc968676c": ["Chats paralelos · ", ["runningSideChats"], " em execução"],
   "f3867dc4375508d8": "Chats paralelos",
@@ -15627,7 +15627,7 @@
     },
     ", que não está disponível nesta build. A configuração dela é preservada."
   ],
-  "b534d4cd528ede39": "As preferências de modelo e os modelos personalizados são salvos no ambiente selecionado e compartilhados entre os dispositivos conectados.",
+  "8e2b9ed46b08e39d": "Favoritos, modelos ocultos e a ordem são salvos na sua conta. Os modelos personalizados são salvos no ambiente selecionado.",
   "7a011c17a2c1423b": "Modo rápido",
   "5d6fbee1bb17357c": "Sem raciocínio",
   "b04661ee57be5a4b": "Informe o slug de um modelo.",
@@ -15776,6 +15776,7 @@
   "0992fd545f355637": "Aumentar o intervalo de verificação dos provedores",
   "8692642720160391": ["Redefinir as configurações do provedor ", ["provider"], " para o padrão"],
   "929f2a947225ef61": "Lendo os modelos do agente.",
+  "a0c9c837f8cb4d53": "Não foi possível ler os modelos do agente.",
   "c40a1eb48fd35be8": "Verificação indisponível",
   "45b380abd2784dcd": [
     "Verificado há",

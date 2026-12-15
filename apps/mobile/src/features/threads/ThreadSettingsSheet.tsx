@@ -329,7 +329,7 @@ type ThreadSettingsSessionValue = {
   readonly providerInstanceId?: ProviderInstanceId;
   readonly providerGroups: ReadonlyArray<ProviderGroup>;
   readonly favoriteKeys: ReadonlySet<string>;
-  readonly favoritesLoaded: boolean;
+  readonly preferencesLoaded: boolean;
   readonly toggleFavorite: (option: ModelOption) => void;
   readonly toggleHidden: (option: ModelOption) => void;
   readonly pendingHiddenKeys: ReadonlySet<string>;
@@ -402,7 +402,7 @@ function ThreadSettingsSessionProvider(
     ? (preferences.value.modelFavorites ?? EMPTY_MODEL_FAVORITES)
     : EMPTY_MODEL_FAVORITES;
   const userSettingsLoaded = useAtomValue(userSettingsLoadedAtom);
-  const favoritesLoaded = isAgent
+  const preferencesLoaded = isAgent
     ? userSettingsLoaded
     : settings !== undefined && (settings.favorites !== null || AsyncResult.isSuccess(preferences));
   const modelFavorites = resolveModelPreferences(settings ?? DEFAULT_SERVER_SETTINGS, {
@@ -436,7 +436,7 @@ function ThreadSettingsSessionProvider(
   );
   const toggleFavorite = async (option: ModelOption) => {
     const environmentId = props.environmentId;
-    if (!favoritesLoaded || !environmentId) return;
+    if (!preferencesLoaded || !environmentId) return;
     if (isAgent) {
       void Haptics.selectionAsync();
       const current = registry.get(userServerSettingsAtom);
@@ -511,6 +511,7 @@ function ThreadSettingsSessionProvider(
   };
   const toggleHidden = (option: ModelOption) => {
     if (
+      !preferencesLoaded ||
       !settings ||
       !props.environmentId ||
       !option.canHide ||
@@ -716,7 +717,7 @@ function ThreadSettingsSessionProvider(
     displayedModelSelection: pendingModel?.selection ?? props.selectedModel,
     reportedModelSelection: pendingModel ? null : (props.reportedModelSelection ?? null),
     favoriteKeys,
-    favoritesLoaded,
+    preferencesLoaded,
     providerExpansionOverrides,
     hasLegacyModels,
     pendingModel,
@@ -840,7 +841,7 @@ function ThreadSettingsModelListRow(props: {
       isLast={props.isLast}
       onPress={onPress}
       isFavorite={session.favoriteKeys.has(props.option.key)}
-      favoritesLoaded={session.favoritesLoaded}
+      preferencesLoaded={session.preferencesLoaded}
       onToggleFavorite={() => session.toggleFavorite(props.option)}
       onToggleHidden={
         session.manageHidden && props.option.canHide
