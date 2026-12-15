@@ -41,21 +41,21 @@ export function toPaddockSessionError(cause: unknown): PaddockSessionError {
 export function createPaddockThreadCommands(input: { readonly client: () => PaddockClient }) {
   const metadataCommand = <I = object>(
     label: string,
-    patch: (command: I, now: string) => SessionMetadataPatch,
+    patch: (command: I, now: string) => SessionMetadataPatch | null,
   ): AtomCommand<ThreadCommandInput<I>, Session, PaddockSessionError> => ({
     label: `paddock:thread:${label}`,
     run: (_registry, { input: command }) =>
       DateTime.now.pipe(
-        Effect.flatMap((now) =>
-          Effect.tryPromise({
-            try: (signal) =>
-              input
-                .client()
-                .session(command.threadId)
-                .update({ metadata: patch(command, DateTime.formatIso(now)) }, { signal }),
-            catch: toPaddockSessionError,
-          }),
-        ),
+        Effect.flatMap((now) => {
+          const metadata = patch(command, DateTime.formatIso(now));
+          return metadata === null
+            ? Effect.fail(toPaddockSessionError(new Error("That is not a pull request link.")))
+            : Effect.tryPromise({
+                try: (signal) =>
+                  input.client().session(command.threadId).update({ metadata }, { signal }),
+                catch: toPaddockSessionError,
+              });
+        }),
       ),
   });
 
@@ -92,8 +92,12 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
     }>("link-pull-request", ({ url, source }, now) =>
       sessionMetadataPatch.linkPullRequest(url, source ?? "manual", now),
     ),
-    unlinkPullRequest: metadataCommand<{ readonly url: string }>("unlink-pull-request", ({ url }) =>
-      sessionMetadataPatch.unlinkPullRequest(url),
+    replacePullRequest: metadataCommand<{ readonly key: string; readonly url: string }>(
+      "replace-pull-request",
+      ({ key, url }, now) => sessionMetadataPatch.replacePullRequest(key, url, now),
+    ),
+    unlinkPullRequest: metadataCommand<{ readonly key: string }>("unlink-pull-request", ({ key }) =>
+      sessionMetadataPatch.unlinkPullRequest(key),
     ),
     setBranch: metadataCommand<{ readonly branch: string | null }>("set-branch", ({ branch }) =>
       sessionMetadataPatch.branch(branch),

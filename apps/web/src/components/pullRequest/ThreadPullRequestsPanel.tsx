@@ -15,6 +15,7 @@ import {
   type PullRequestListLine,
   pullRequestListLines,
   resolveThreadPullRequestChains,
+  threadPullRequestMetadataKey,
   visibleThreadPullRequests,
 } from "@t3tools/client-runtime/thread-pull-requests";
 import { canStartThreadPullRequestWatch } from "@t3tools/client-runtime/thread-pull-request-compatibility";
@@ -521,7 +522,7 @@ function EnabledThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThread
   const handleUnlink = (link: ThreadPullRequestLink) => {
     void unlink({
       environmentId: threadRef.environmentId,
-      input: { threadId: threadRef.threadId, url: link.url },
+      input: { threadId: threadRef.threadId, key: threadPullRequestMetadataKey(link) },
     });
   };
   const handleSetWatching = (link: ThreadPullRequestLink, watching: boolean) => {

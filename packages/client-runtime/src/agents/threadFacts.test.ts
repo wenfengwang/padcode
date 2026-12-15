@@ -387,6 +387,12 @@ describe("createPaddockThreadFacts", () => {
     });
     expect(h.projection().thread).not.toBe(thread);
     expect(h.projection().thread.title).toBe("Renamed");
+    const titled = h.registry.get(factsAtom);
+    view.publish(timeline.sink.snapshot(), {
+      liveModel: "opus",
+      pullRequestStatuses: [],
+    });
+    expect(h.registry.get(factsAtom)).not.toBe(titled);
     view.release();
   });
 

@@ -5,8 +5,8 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { threadPullRequestLinkMode } from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import {
-  threadPullRequestKeysEqual,
-  visibleThreadPullRequests,
+  linkedThreadPullRequest,
+  threadPullRequestMetadataKey,
 } from "@t3tools/client-runtime/thread-pull-requests";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { useAtomValue } from "@effect/atom-react";
@@ -14,6 +14,7 @@ import { Atom } from "effect/reactivity";
 import { msg } from "gt-react";
 
 import { m } from "~/i18n/messages";
+import { readThreadShell } from "~/state/entities";
 import { paddockThreadCommands } from "~/state/paddockThreadCommands";
 import { environmentServerConfigsAtom } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -38,26 +39,25 @@ export function usePullRequestLinking(environmentId: EnvironmentId | null | unde
   const isLinked = (
     thread: { readonly pullRequests?: readonly ThreadPullRequestLink[] } | null,
     url: string,
-  ) => {
-    if (thread === null || mode === "unsupported") return false;
-    const parsed = sourceControlClients.parseChangeRequestUrl(url)?.link;
-    return (
-      parsed !== undefined &&
-      visibleThreadPullRequests(thread.pullRequests ?? []).some((entry) =>
-        threadPullRequestKeysEqual(entry, parsed),
-      )
-    );
-  };
+  ) =>
+    thread !== null &&
+    mode !== "unsupported" &&
+    linkedThreadPullRequest(thread.pullRequests ?? [], url) !== null;
   const changeLink = async (threadRef: ScopedThreadRef, url: string, linked: boolean) => {
     if (threadRef.environmentId !== environmentId || !canLink(url))
       throw new Error(m(msg("The pull request is not available in this environment.")));
+    const existing = linkedThreadPullRequest(readThreadShell(threadRef)?.pullRequests ?? [], url);
+    if (linked === (existing !== null)) return;
     const target = {
       environmentId: threadRef.environmentId,
       input: { threadId: threadRef.threadId },
     };
-    const result = await (linked
+    const result = await (existing === null
       ? link({ ...target, input: { ...target.input, url } })
-      : unlink({ ...target, input: { ...target.input, url } }));
+      : unlink({
+          ...target,
+          input: { ...target.input, key: threadPullRequestMetadataKey(existing) },
+        }));
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) throw new Error(m(msg("Link update interrupted.")));
       throw squashAtomCommandFailure(result);

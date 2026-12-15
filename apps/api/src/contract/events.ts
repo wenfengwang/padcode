@@ -28,11 +28,11 @@ export const PullRequestStatusChanged = Schema.Struct({
   pullRequest: PullRequestStatus,
 });
 
-/** The thread no longer links the pull request at `url`, or it cannot be read: drop its status. */
+/** The thread no longer links the pull request under `key`, or it cannot be read: drop its status. */
 export const PullRequestStatusRemoved = Schema.Struct({
   type: Schema.Literal("github.pr.removed"),
   sessionId: Schema.String,
-  url: Schema.String,
+  key: Schema.String,
 });
 
 /** A thread's follow-up queue changed: the whole queue as it is now. */

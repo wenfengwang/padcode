@@ -20,9 +20,11 @@ import * as Consumer from "../src/streams/consumer.ts";
 import { handler, type StreamHandler, StreamHandlers } from "../src/streams/handlers.ts";
 import * as Titles from "../src/streams/titles.ts";
 import * as CreatedPullRequests from "../src/streams/createdPullRequests.ts";
-import { pullRequestMetadataKey } from "../src/contract/github.ts";
+import { githubPullRequestKey, pullRequestMetadataKey } from "../src/contract/github.ts";
 import * as UserMessages from "../src/streams/userMessages.ts";
 import { fakeSessionsPaddock } from "./fakes.ts";
+
+const prKey = (url: string) => pullRequestMetadataKey(githubPullRequestKey(url) ?? url);
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -728,7 +730,7 @@ describe("agent session watch consumer", () => {
           const fake = yield* FakePaddock;
           const { userId, agentId } = yield* bindUser;
           const pr = (number: number) => `https://github.com/acme/app/pull/${number}`;
-          const key = (number: number) => pullRequestMetadataKey(pr(number))!;
+          const key = (number: number) => prKey(pr(number));
           const session = fake.startSession(agentId, "Open a PR");
           fake.shellRun(session, "gh pr view 7 --json url --jq .url", `${pr(7)}\n`);
           fake.shellRun(session, "gh pr create --fill", `${pr(12)}\n`, "thr_child");
@@ -752,10 +754,17 @@ describe("agent session watch consumer", () => {
           });
           const unlinkedLater = fake.startSession(agentId, "Unlinked by hand after");
           const unlinked = fake.shellRun(unlinkedLater, "gh pr create --fill", `${pr(15)}\n`);
+          for (const title of ["One", "Two", "Three"])
+            fake.updateMetadata(unlinkedLater, { title });
           fake.updateMetadata(unlinkedLater, {
             [key(15)]: { url: pr(15), source: "manual", linkedAt: "2000-01-01T00:00:00.000Z" },
           });
           fake.updateMetadata(unlinkedLater, { [key(15)]: null });
+          const linkedBefore = fake.startSession(agentId, "Linked by hand before");
+          fake.updateMetadata(linkedBefore, {
+            [key(21)]: { url: pr(21), source: "manual", linkedAt: "2000-01-01T00:00:00.000Z" },
+          });
+          const before = fake.shellRun(linkedBefore, "gh pr create --fill", `${pr(21)}\n`);
           const crowded = fake.startSession(agentId, "No room left in its metadata");
           fake.full.add(crowded);
           const skipped = fake.shellRun(crowded, "gh pr create --fill", `${pr(20)}\n`);
@@ -766,6 +775,7 @@ describe("agent session watch consumer", () => {
             [key(16)]: { url: pr(16), source: "manual", linkedAt: "2000-01-01T00:00:00.000Z" },
           });
           const createdPullRequests = yield* CreatedPullRequests.make;
+          fake.paging.limit = 2;
           yield* Effect.scoped(
             Effect.gen(function* () {
               yield* startConsumer("created-prs", [createdPullRequests]);
@@ -782,12 +792,19 @@ describe("agent session watch consumer", () => {
                 [linkedLater, kept],
                 [unlinkedLater, unlinked],
                 [crowded, skipped],
+                [linkedBefore, before],
               ] as const) {
                 yield* Effect.repeat(cursorOf(userId, sessionId), {
                   until: (cursor) => (cursor ?? 0) >= (result.seq ?? 0),
                 });
               }
             }),
+          ).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                fake.paging.limit = undefined;
+              }),
+            ),
           );
           const createdLink = (number: number, linkedAt: string) => ({
             [key(number)]: { url: pr(number), source: "created", linkedAt },

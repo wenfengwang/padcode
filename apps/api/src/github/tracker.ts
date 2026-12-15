@@ -14,12 +14,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { CurrentUser } from "../auth.ts";
 import type { GitHubConfig } from "../config.ts";
-import {
-  linkedPullRequests,
-  PullRequestStatus,
-  parsePullRequestUrl,
-  pullRequestMetadataKey,
-} from "../contract/github.ts";
+import { linkedPullRequests, PullRequestStatus, parsePullRequestUrl } from "../contract/github.ts";
 import { decrypt } from "../crypto.ts";
 import * as Events from "../events.ts";
 import { collect, listPadcodeAgents, userPaddock } from "../paddock.ts";
@@ -91,9 +86,8 @@ const linkedSessions = Effect.gen(function* () {
   const links: Array<Link> = [];
   for (const session of pages.flat() as ReadonlyArray<Session>) {
     if (session.deleted) continue;
-    for (const { url } of linkedPullRequests(session.metadata)) {
-      const key = pullRequestMetadataKey(url);
-      if (key === null || parsePullRequestUrl(url) === undefined) continue;
+    for (const { key, url } of linkedPullRequests(session.metadata)) {
+      if (parsePullRequestUrl(url) === undefined) continue;
       links.push({ sessionId: session.id, agentId: session.agentId, key, url });
     }
   }
@@ -138,7 +132,7 @@ const storeLinks = Effect.fn("GitHubTracker.storeLinks")(function* (
         yield* Events.publish(userId, {
           type: "github.pr.removed",
           sessionId: row.session_id,
-          url: row.url,
+          key: row.pr_key,
         });
       }
     }),
@@ -174,7 +168,7 @@ const readPullRequest = Effect.fn("GitHubTracker.readPullRequest")(function* (
             yield* Events.publish(userId, {
               type: "github.pr.removed",
               sessionId: row.session_id,
-              url: row.url,
+              key: row.pr_key,
             });
           }
         }),
@@ -202,6 +196,7 @@ const readPullRequest = Effect.fn("GitHubTracker.readPullRequest")(function* (
     ...read.success,
     url: row.url,
     sessionId: row.session_id,
+    key: row.pr_key,
     agentId: row.agent_id,
     syncedAt: DateTime.formatIso(DateTime.makeUnsafe(now)),
   };

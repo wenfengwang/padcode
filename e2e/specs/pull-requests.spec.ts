@@ -6,7 +6,11 @@ import * as NodePath from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
 import { readStack, runDir } from "./stack.ts";
-import { linkedPullRequests, pullRequestMetadataKey } from "../../apps/api/src/contract/github.ts";
+import {
+  githubPullRequestKey,
+  linkedPullRequests,
+  pullRequestMetadataKey,
+} from "../../apps/api/src/contract/github.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
@@ -39,7 +43,7 @@ async function paddock<T>(
 }
 
 const linkMetadata = (url: string, linkedAt: string) => ({
-  [pullRequestMetadataKey(url)!]: { url, source: "manual", linkedAt },
+  [pullRequestMetadataKey(githubPullRequestKey(url)!)]: { url, source: "manual", linkedAt },
 });
 
 const linkedUrls = (metadata: Record<string, unknown>) =>

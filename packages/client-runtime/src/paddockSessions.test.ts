@@ -34,7 +34,12 @@ import {
   stopPaddockSession,
 } from "./paddockSessions.ts";
 import { presentThreadShell } from "./state/models.ts";
-import { pullRequestMetadataKey } from "@t3tools/padcode-api/contract/github";
+import { githubPullRequestKey, pullRequestMetadataKey } from "@t3tools/padcode-api/contract/github";
+import { sourceControlClients } from "./sourceControlClients.ts";
+import { threadPullRequestMetadataKey } from "./threadPullRequests.ts";
+
+const keyOf = (url: string) =>
+  threadPullRequestMetadataKey({ ...sourceControlClients.parseChangeRequestUrl(url)!.link, url });
 
 function session(overrides: Partial<Session> = {}): Session {
   return {
@@ -226,10 +231,11 @@ describe("paddockThreadShell linked pull requests and branch", () => {
   const url = "https://github.com/acme/widgets/pull/42";
   const linkedAt = "2026-12-10T09:00:00.000Z";
   const link = (linkUrl: string, at = linkedAt, source: "manual" | "created" = "manual") => ({
-    [pullRequestMetadataKey(linkUrl)!]: { url: linkUrl, source, linkedAt: at },
+    [keyOf(linkUrl)]: { url: linkUrl, source, linkedAt: at },
   });
   const status: PaddockPullRequestStatus = {
     sessionId: "ses_1",
+    key: keyOf(url),
     url,
     title: "Add the thing",
     state: "merged",
@@ -286,7 +292,11 @@ describe("paddockThreadShell linked pull requests and branch", () => {
 
   it("keeps the link without a snapshot when the tracker read another pull request or none", () => {
     const linked = session({ metadata: link(url) });
-    const other = { ...status, url: "https://github.com/acme/widgets/pull/7" };
+    const other = {
+      ...status,
+      key: keyOf("https://github.com/acme/widgets/pull/7"),
+      url: "https://github.com/acme/widgets/pull/7",
+    };
     expect(paddockThreadShell(linked, undefined, null, undefined, [other]).pullRequests).toEqual([
       expect.objectContaining({ number: 42, snapshot: null }),
     ]);
@@ -318,7 +328,7 @@ describe("paddockThreadShell linked pull requests and branch", () => {
   });
 
   it("links nothing without a readable URL and its link time, and has no branch until one is set", () => {
-    const key = pullRequestMetadataKey(url)!;
+    const key = keyOf(url);
     for (const metadata of [
       {},
       { [key]: { url: "not a url", source: "manual", linkedAt } },
@@ -359,7 +369,7 @@ describe("paddockThreadShell linked pull requests and branch", () => {
       metadata: { ...link(second, "2026-12-11T09:00:00.000Z", "created"), ...link(url) },
     });
     const shell = paddockThreadShell(linked, undefined, null, undefined, [
-      { ...status, url: second, state: "open", title: "The follow-up" },
+      { ...status, key: keyOf(second), url: second, state: "open", title: "The follow-up" },
       status,
     ]);
     expect(
@@ -376,13 +386,71 @@ describe("paddockThreadShell linked pull requests and branch", () => {
     expect(shell.linkedPullRequest).toEqual(expect.objectContaining({ number: 43, url: second }));
   });
 
-  it("writes and clears each link under its pull request's own key, and the branch", () => {
-    const key = pullRequestMetadataKey(url)!;
-    expect(sessionMetadataPatch.linkPullRequest(`${url}/files`, "manual", linkedAt)).toEqual({
-      [key]: { url: `${url}/files`, source: "manual", linkedAt },
+  it("keeps the open pull request current wherever it is in link order", () => {
+    const second = "https://github.com/acme/widgets/pull/43";
+    const shell = paddockThreadShell(
+      session({ metadata: { ...link(url), ...link(second, "2026-12-11T09:00:00.000Z") } }),
+      undefined,
+      null,
+      undefined,
+      [
+        { ...status, state: "open" },
+        { ...status, key: keyOf(second), url: second },
+      ],
+    );
+    expect(shell.pullRequests?.map((entry) => entry.number)).toEqual([42, 43]);
+    expect(shell.linkedPullRequest).toEqual(expect.objectContaining({ number: 42 }));
+  });
+
+  it("leaves out a link stored under a key that is not its pull request's", () => {
+    const stray = { [keyOf("https://github.com/acme/widgets/pull/7")]: link(url)[keyOf(url)] };
+    expect(paddockThreadShell(session({ metadata: stray })).pullRequests).toEqual([]);
+  });
+
+  it("keys a pull request by its thread identity, the same as the API keys the agent's", () => {
+    const github = keyOf("https://github.com/acme/widgets/pull/42");
+    for (const same of [
+      "https://github.com/Acme/Widgets/pull/42/files",
+      "https://github.com:443/acme/widgets/pull/42",
+      "https://user@github.com/acme/widgets/pull/42#discussion_r1",
+    ]) {
+      expect(keyOf(same), same).toBe(github);
+    }
+    for (const gh of [
+      "https://github.com/Acme/Widgets/pull/42",
+      "https://github.com/acme/widgets/pull/42/files",
+      "https://www.github.com/acme/widgets/pull/42",
+    ]) {
+      expect(pullRequestMetadataKey(githubPullRequestKey(gh)!), gh).toBe(keyOf(gh));
+    }
+    expect(keyOf("https://acme.visualstudio.com/web/_git/app/pullrequest/7")).toBe(
+      keyOf("https://dev.azure.com/acme/web/_git/app/pullrequest/7"),
+    );
+    expect(keyOf("https://gitlab.com/acme/app/-/merge_requests/7/diffs")).toBe(
+      keyOf("https://gitlab.com/acme/app/-/merge_requests/7"),
+    );
+    const distinct = [
+      github,
+      keyOf("https://github.com/acme/widgets/pull/43"),
+      keyOf("https://github.com/acme/other/pull/42"),
+      keyOf("https://gitlab.com/acme/widgets/-/merge_requests/42"),
+      keyOf("https://ghe.acme.dev/acme/widgets/pull/42"),
+    ];
+    expect(new Set(distinct).size).toBe(distinct.length);
+  });
+
+  it("writes, replaces and clears each link under its pull request's own key, and the branch", () => {
+    const key = keyOf(url);
+    const next = "https://github.com/acme/widgets/pull/43";
+    expect(sessionMetadataPatch.linkPullRequest(`${url}/files`, "created", linkedAt)).toEqual({
+      [key]: { url: `${url}/files`, source: "created", linkedAt },
     });
-    expect(sessionMetadataPatch.unlinkPullRequest(url)).toEqual({ [key]: null });
-    expect(sessionMetadataPatch.unlinkPullRequest("not a url")).toEqual({});
+    expect(sessionMetadataPatch.linkPullRequest("not a url", "manual", linkedAt)).toBeNull();
+    expect(sessionMetadataPatch.replacePullRequest(key, next, linkedAt)).toEqual({
+      [key]: null,
+      [keyOf(next)]: { url: next, source: "manual", linkedAt },
+    });
+    expect(sessionMetadataPatch.unlinkPullRequest(key)).toEqual({ [key]: null });
     expect(sessionMetadataPatch.branch("main")).toEqual({ branch: "main" });
     expect(sessionMetadataPatch.branch(null)).toEqual({ branch: null });
   });
@@ -411,7 +479,7 @@ describe("worktree threads", () => {
       metadata: {
         branch: "t3/1234abcd",
         worktreeOf: "/home/user/workspace/app",
-        [pullRequestMetadataKey("https://github.com/acme/app/pull/7")!]: {
+        [keyOf("https://github.com/acme/app/pull/7")]: {
           url: "https://github.com/acme/app/pull/7",
           source: "manual",
           linkedAt: "2026-12-15T09:00:00Z",
@@ -862,7 +930,7 @@ describe("clearedSessionRequest", () => {
         title: "Old work",
         branch: "t3/1234abcd",
         worktreeOf: "/home/user/workspace/app",
-        [pullRequestMetadataKey("https://github.com/acme/app/pull/7")!]: {
+        [keyOf("https://github.com/acme/app/pull/7")]: {
           url: "https://github.com/acme/app/pull/7",
           source: "manual",
           linkedAt: "2026-12-15T09:00:00Z",

@@ -10,6 +10,7 @@ import {
 function status(sessionId: string, title: string, number = 1): PaddockPullRequestStatus {
   return {
     sessionId,
+    key: `pr:${number}`,
     url: `https://github.com/acme/widgets/pull/${number}`,
     title,
     state: "open",
@@ -79,9 +80,10 @@ describe("createPaddockPullRequestStatuses", () => {
       ]),
     );
     statuses.listener().onStatus(status("ses_1", "Renamed"));
-    statuses.listener().onRemoved("ses_1", "https://github.com/acme/widgets/pull/2/files");
-    statuses.listener().onRemoved("ses_2", "https://github.com/acme/widgets/pull/1");
-    statuses.listener().onRemoved("ses_unknown", "https://github.com/acme/widgets/pull/1");
+    expect(statuses.titles().get("ses_1")).toEqual(["Its other", "Renamed"]);
+    statuses.listener().onRemoved("ses_1", "pr:2");
+    statuses.listener().onRemoved("ses_2", "pr:1");
+    statuses.listener().onRemoved("ses_unknown", "pr:1");
     expect(statuses.titles()).toEqual(new Map([["ses_1", ["Renamed"]]]));
     statuses.unmount();
   });

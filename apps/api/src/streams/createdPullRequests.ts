@@ -1,7 +1,11 @@
 import type { Event } from "@paddockai/server";
 import * as Effect from "effect/Effect";
 
-import { type PullRequestLink, pullRequestMetadataKey } from "../contract/github.ts";
+import {
+  githubPullRequestKey,
+  type PullRequestLink,
+  pullRequestMetadataKey,
+} from "../contract/github.ts";
 import { pullRequestsCreatedBy } from "../github/createdPullRequests.ts";
 import { call } from "../paddock.ts";
 import { handler } from "./handlers.ts";
@@ -68,8 +72,8 @@ export const make = Effect.sync(() =>
       const command = commandText(shellCall);
       if (command === null) return;
       const created = pullRequestsCreatedBy(command, output).flatMap((url) => {
-        const key = pullRequestMetadataKey(url);
-        return key === null ? [] : [{ key, url }];
+        const threadKey = githubPullRequestKey(url);
+        return threadKey === undefined ? [] : [{ key: pullRequestMetadataKey(threadKey), url }];
       });
       if (created.length === 0) return;
       const current = yield* call((signal) => session.get({ signal })).pipe(
@@ -79,18 +83,25 @@ export const make = Effect.sync(() =>
         ),
       );
       if (current === undefined || current.deleted) return;
-      const later = yield* call(
-        async (signal) =>
-          await session.events.list(
-            { after: seq, types: ["session.metadata.updated"], limit: LATER_CHANGES },
-            { signal },
-          ),
-      );
-      const changed = new Set(
-        later.data.flatMap((update) =>
-          update.type === "session.metadata.updated" ? Object.keys(update.data.changes) : [],
-        ),
-      );
+      const changed = new Set<string>();
+      let after = seq;
+      for (;;) {
+        const later = yield* call(
+          async (signal) =>
+            await session.events.list(
+              { after, types: ["session.metadata.updated"], limit: LATER_CHANGES },
+              { signal },
+            ),
+        );
+        for (const update of later.data) {
+          if (update.type === "session.metadata.updated") {
+            for (const key of Object.keys(update.data.changes)) changed.add(key);
+          }
+        }
+        const last = later.data.at(-1)?.seq;
+        if (later.nextCursor === null || last === undefined) break;
+        after = last;
+      }
       const links: Record<string, PullRequestLink> = {};
       for (const { key, url } of created) {
         if (current.metadata[key] != null || changed.has(key)) continue;

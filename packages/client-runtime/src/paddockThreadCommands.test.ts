@@ -98,34 +98,45 @@ describe("createPaddockThreadCommands pull request and branch", () => {
     input: { threadId: ThreadId.make("ses_1"), ...input },
   });
 
-  it.effect("writes the link, the unlink and the branch to the session's metadata", () =>
-    Effect.gen(function* () {
-      const update = vi.fn((_patch: unknown, _options: unknown) => Promise.resolve({}));
-      const session = vi.fn((_id: string) => ({ update }));
-      const commands = createPaddockThreadCommands({
-        client: () => ({ session }) as unknown as PaddockClient,
-      });
-      const registry = AtomRegistry.make();
-      const url = "https://github.com/acme/widgets/pull/42";
+  it.effect(
+    "writes the link, the replacement, the unlink and the branch to the session's metadata",
+    () =>
+      Effect.gen(function* () {
+        const update = vi.fn((_patch: unknown, _options: unknown) => Promise.resolve({}));
+        const session = vi.fn((_id: string) => ({ update }));
+        const commands = createPaddockThreadCommands({
+          client: () => ({ session }) as unknown as PaddockClient,
+        });
+        const registry = AtomRegistry.make();
+        const url = "https://github.com/acme/widgets/pull/42";
+        const next = "https://github.com/acme/widgets/pull/43";
+        const key = pullRequestMetadataKey("github.com/acme/widgets#42");
+        const nextKey = pullRequestMetadataKey("github.com/acme/widgets#43");
 
-      yield* commands.linkPullRequest.run(registry, sessionTarget({ url }));
-      yield* commands.unlinkPullRequest.run(registry, sessionTarget({ url }));
-      yield* commands.setBranch.run(registry, sessionTarget({ branch: "feature/thing" }));
+        yield* commands.linkPullRequest.run(registry, sessionTarget({ url }));
+        yield* commands.linkPullRequest.run(registry, sessionTarget({ url, source: "created" }));
+        yield* commands.replacePullRequest.run(registry, sessionTarget({ key, url: next }));
+        yield* commands.unlinkPullRequest.run(registry, sessionTarget({ key }));
+        yield* commands.setBranch.run(registry, sessionTarget({ branch: "feature/thing" }));
 
-      expect(session.mock.calls.map(([id]) => id)).toEqual(["ses_1", "ses_1", "ses_1"]);
-      expect(update.mock.calls.map(([patch]) => patch)).toEqual([
-        {
-          metadata: {
-            [pullRequestMetadataKey(url)!]: {
-              url,
-              source: "manual",
-              linkedAt: expect.any(String),
-            },
-          },
-        },
-        { metadata: { [pullRequestMetadataKey(url)!]: null } },
-        { metadata: { branch: "feature/thing" } },
-      ]);
-    }),
+        const link = (linkUrl: string, source: string) => ({
+          url: linkUrl,
+          source,
+          linkedAt: expect.any(String),
+        });
+        expect(update.mock.calls.map(([patch]) => patch)).toEqual([
+          { metadata: { [key]: link(url, "manual") } },
+          { metadata: { [key]: link(url, "created") } },
+          { metadata: { [key]: null, [nextKey]: link(next, "manual") } },
+          { metadata: { [key]: null } },
+          { metadata: { branch: "feature/thing" } },
+        ]);
+
+        const refused = yield* Effect.result(
+          commands.linkPullRequest.run(registry, sessionTarget({ url: "https://github.com/acme" })),
+        );
+        expect(refused._tag).toBe("Failure");
+        expect(update).toHaveBeenCalledTimes(5);
+      }),
   );
 });

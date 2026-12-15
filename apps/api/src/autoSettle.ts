@@ -13,11 +13,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
-import {
-  linkedPullRequests,
-  PullRequestStatus,
-  pullRequestMetadataKey,
-} from "./contract/github.ts";
+import { linkedPullRequests, PullRequestStatus } from "./contract/github.ts";
 import { Settings } from "./contract/settings.ts";
 import {
   AUTO_SETTLE_DISABLED_METADATA_KEY,
@@ -98,9 +94,8 @@ function finishedPullRequest(
   let open = false;
   let latest: { readonly status: TrackedPullRequest; readonly at: number } | null = null;
   for (const link of linkedPullRequests(metadata)) {
-    const key = pullRequestMetadataKey(link.url);
-    if (key === null || !tracked.has(key)) continue;
-    const status = tracked.get(key) ?? null;
+    if (!tracked.has(link.key)) continue;
+    const status = tracked.get(link.key) ?? null;
     if (status === null) return "wait";
     if (status.state === "open") {
       open = true;
@@ -256,8 +251,10 @@ const make = Effect.gen(function* () {
       readonly pr_key: string;
       readonly status: unknown;
     }>`
-      SELECT session_id, pr_key, status FROM github_pull_requests
-      WHERE user_id = ${userId} AND NOT missing
+      SELECT p.session_id, p.pr_key, p.status
+      FROM github_pull_requests p JOIN github_accounts a USING (user_id)
+      WHERE p.user_id = ${userId} AND NOT p.missing
+        AND (p.status IS NOT NULL OR NOT a.needs_reconnect)
     `;
     const tracked = new Map<string, Map<string, TrackedPullRequest | null>>();
     for (const row of rows) {

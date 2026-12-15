@@ -16,6 +16,10 @@ import {
   canStartThreadPullRequestWatch,
   threadPullRequestLinkMode,
 } from "@t3tools/client-runtime/thread-pull-request-compatibility";
+import {
+  linkedThreadPullRequest,
+  threadPullRequestMetadataKey,
+} from "@t3tools/client-runtime/thread-pull-requests";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 import { AuthOrchestrationOperateScope, type ThreadPullRequestLink } from "@t3tools/contracts";
@@ -66,6 +70,8 @@ export function useLinkedPullRequestActions(input: {
 
   const setLinked = (reference: { readonly url: string }, linked: boolean) => {
     if (thread === null || !canEdit) return;
+    const existing = linkedThreadPullRequest(thread.pullRequests, reference.url);
+    if (linked === (existing !== null)) return;
     const target = { environmentId: thread.environmentId, input: { threadId: thread.id } };
     void run(
       linked
@@ -85,7 +91,12 @@ export function useLinkedPullRequestActions(input: {
               other: "Couldn't unlink this pull request",
             },
           )}`,
-      (linked ? link : unlink)({ ...target, input: { ...target.input, url: reference.url } }),
+      existing === null
+        ? link({ ...target, input: { ...target.input, url: reference.url } })
+        : unlink({
+            ...target,
+            input: { ...target.input, key: threadPullRequestMetadataKey(existing) },
+          }),
     );
   };
 
