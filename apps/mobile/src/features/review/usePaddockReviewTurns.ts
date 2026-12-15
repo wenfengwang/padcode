@@ -27,13 +27,13 @@ export function usePaddockReviewTurns(childThreadId: string | undefined): {
   const { session, connection, error, reconnect } = useSession();
   const timeline = usePaddockThreadTimeline(childThreadId);
   const changes = usePaddockTurnChanges(timeline, childThreadId);
+  const deleted =
+    connection === "deleted" ||
+    (session === null && error instanceof PaddockError && error.status === 404);
   const presentation = projectThreadContentPresentation({
-    hasDetail:
-      session !== null && connection !== "deleted" && !timeline.loading && timeline.error === null,
+    hasDetail: session !== null && !deleted && !timeline.loading,
     detailError: timeline.error,
-    detailDeleted:
-      connection === "deleted" ||
-      (session === null && error instanceof PaddockError && error.status === 404),
+    detailDeleted: deleted,
     connectionState: paddockConnectionPhase(connection),
     resolve,
   });

@@ -91,11 +91,18 @@ it("reports a deleted session, a lost connection and a timeline error as the thr
 
   harness.session = { cwd: "project" };
   harness.connection = "live";
-  harness.timeline = { loading: false, error: "thread not found" };
+  harness.timeline = { loading: true, error: "thread not found" };
   expect(renderReview("thread-2").turns).toMatchObject({
     isLoading: false,
     error: "thread not found",
   });
+});
+
+it("leaves a failed history page to the thread page once the timeline has loaded", () => {
+  harness.session = { cwd: "project" };
+  harness.timeline = { loading: false, error: "could not load older messages" };
+
+  expect(renderReview().turns).toMatchObject({ isLoading: false, error: null });
 });
 
 it("reports a session deleted while its review is open, with its turns still loaded", () => {
