@@ -14,7 +14,6 @@ import {
   PullRequestInvolvement,
   PullRequestListFilters,
   PullRequestListState,
-  type ProviderInstanceId,
   PullRequestMergeMethod,
   type SidebarProjectGroupingMode,
 } from "@t3tools/contracts";
@@ -181,10 +180,6 @@ export interface Preferences {
   readonly workingShelfEnabled?: boolean;
   readonly useLastProjectForNewThreads?: boolean;
   readonly lastThreadProject?: typeof ThreadProject.Type;
-  readonly modelFavorites?: ReadonlyArray<{
-    readonly provider: ProviderInstanceId;
-    readonly model: string;
-  }>;
   readonly threadListSettledShelfExpanded?: boolean;
   readonly threadListSnoozedShelfExpanded?: boolean;
   readonly threadListWorkingShelfExpanded?: boolean;
@@ -277,7 +272,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     workingShelfEnabled?: boolean;
     useLastProjectForNewThreads?: boolean;
     lastThreadProject?: typeof ThreadProject.Type;
-    modelFavorites?: Preferences["modelFavorites"];
     threadListSettledShelfExpanded?: boolean;
     threadListSnoozedShelfExpanded?: boolean;
     threadListWorkingShelfExpanded?: boolean;
@@ -443,17 +437,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (isThreadProject(parsed.lastThreadProject)) {
     preferences.lastThreadProject = parsed.lastThreadProject;
-  }
-  if (Array.isArray(parsed.modelFavorites)) {
-    preferences.modelFavorites = parsed.modelFavorites.filter(
-      (favorite) =>
-        typeof favorite === "object" &&
-        favorite !== null &&
-        typeof favorite.provider === "string" &&
-        favorite.provider.length > 0 &&
-        typeof favorite.model === "string" &&
-        favorite.model.trim().length > 0,
-    );
   }
   if (typeof parsed.threadListSettledShelfExpanded === "boolean") {
     preferences.threadListSettledShelfExpanded = parsed.threadListSettledShelfExpanded;

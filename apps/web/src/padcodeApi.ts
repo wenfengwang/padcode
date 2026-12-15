@@ -26,7 +26,7 @@ import {
   type WorkspacesPatch,
 } from "@t3tools/padcode-api/contract/settings";
 import { UsagePrices } from "@t3tools/padcode-api/contract/usagePrices";
-import type { SettingsAt } from "@t3tools/client-runtime/user-settings";
+import { parseSettingsCursor, type SettingsAt } from "@t3tools/client-runtime/user-settings";
 import type {
   VoiceConfig,
   VoiceConfigInput,
@@ -189,30 +189,38 @@ export type { SettingsAt };
 
 async function requestSettings(init?: RequestInit, path = "/settings"): Promise<SettingsAt> {
   const response = await send(path, init);
-  return {
-    settings: decodeSettings(await readJson<unknown>(path, response)),
-    cursor: Number(response.headers.get(SETTINGS_CURSOR_HEADER)),
-  };
+  const settings = decodeSettings(await readJson<unknown>(path, response));
+  const cursor = parseSettingsCursor(response.headers.get(SETTINGS_CURSOR_HEADER));
+  if (cursor === null) {
+    throw new PadcodeApiError({
+      status: response.status,
+      code: "invalid_response",
+      message: `${path} answered without its events cursor`,
+    });
+  }
+  return { settings, cursor };
 }
 
 export function fetchSettings(): Promise<SettingsAt> {
   return requestSettings();
 }
 
-export function patchSettings(patch: SettingsPatch): Promise<SettingsAt> {
+export function patchSettings(patch: SettingsPatch, signal: AbortSignal): Promise<SettingsAt> {
   return requestSettings({
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(patch),
+    signal,
   });
 }
 
-export function patchWorkspaces(patch: WorkspacesPatch): Promise<SettingsAt> {
+export function patchWorkspaces(patch: WorkspacesPatch, signal: AbortSignal): Promise<SettingsAt> {
   return requestSettings(
     {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(patch),
+      signal,
     },
     "/settings/workspaces",
   );

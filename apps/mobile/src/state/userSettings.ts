@@ -10,8 +10,8 @@ const store = createUserSettingsStore({
   registry: appAtomRegistry,
   source: {
     fetch: () => fetchSettings(),
-    patch: (patch) => patchSettings(patch),
-    patchWorkspaces: (patch) => patchWorkspaces(patch),
+    patch: (patch, signal) => patchSettings(patch, signal),
+    patchWorkspaces: (patch, signal) => patchWorkspaces(patch, signal),
     subscribe: ({ onChanged, onLoad }) =>
       subscribePadcodeEvents({
         onEvent: (event, cursor) => {
@@ -30,6 +30,7 @@ export const {
   hiddenThreadTagsAtom: userHiddenThreadTagsAtom,
   usagePriceSettingsAtom: userUsagePriceSettingsAtom,
   start: startUserSettingsSync,
+  clear: clearUserSettings,
   updateWorkspaces: updateUserWorkspaces,
 } = store;
 

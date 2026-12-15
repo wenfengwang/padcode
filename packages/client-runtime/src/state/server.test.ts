@@ -1947,4 +1947,37 @@ describe("agent environments", () => {
     expect(registry.get(atoms.configValueAtom(environment))?.settings.favorites).toEqual([]);
     registry.dispose();
   });
+
+  it("a T3 environment keeps its own model preferences while no one is signed in", () => {
+    const environment = EnvironmentId.make("env_t3_signed_out");
+    const own = [{ provider: ProviderInstanceId.make("codex"), model: "gpt-5.5" }];
+    const initial = Atom.make<ServerConfig | null>({
+      ...CONFIG,
+      environment: { ...CONFIG.environment, environmentId: environment },
+      settings: { ...CONFIG.settings, favorites: own },
+    } as ServerConfig);
+    const runtime = Atom.runtime(
+      Layer.merge(
+        Layer.succeed(
+          EnvironmentRegistry.EnvironmentRegistry,
+          {} as EnvironmentRegistry.EnvironmentRegistry["Service"],
+        ),
+        Layer.succeed(
+          Persistence.EnvironmentCacheStore,
+          {} as Persistence.EnvironmentCacheStore["Service"],
+        ),
+      ),
+    );
+    const atoms = createServerEnvironmentAtoms(runtime, {
+      initialConfigValueAtom: (id) => (id === environment ? initial : NO_AGENT_CONFIG),
+      ...NO_AGENTS,
+      modelPreferencesAtom: Atom.make<ModelPreferences | null>(null),
+    });
+    const registry = AtomRegistry.make();
+    registry.mount(atoms.configValueAtom(environment));
+    const config = registry.get(atoms.configValueAtom(environment));
+    expect(config).toBe(registry.get(initial));
+    expect(config?.settings.favorites).toBe(own);
+    registry.dispose();
+  });
 });

@@ -305,7 +305,7 @@ describe("updateSettings", () => {
     expect(onFailed).toHaveBeenCalledOnce();
     await __userSettingsSavedForTests();
     expect(patchSettings).toHaveBeenCalledOnce();
-    expect(patchSettings).toHaveBeenCalledWith({ snoozePresets });
+    expect(patchSettings).toHaveBeenCalledWith({ snoozePresets }, expect.any(AbortSignal));
   });
 });
 
@@ -382,13 +382,16 @@ describe("model preferences", () => {
 
   it("saves favorites as the user's setting and toggles them back", async () => {
     await expect(toggleModelFavorite(provider, "claude-opus-5-5")).resolves.toBe(true);
-    expect(patchSettings).toHaveBeenLastCalledWith({
-      favorites: [{ provider, model: "claude-opus-5-5" }],
-    });
+    expect(patchSettings).toHaveBeenLastCalledWith(
+      {
+        favorites: [{ provider, model: "claude-opus-5-5" }],
+      },
+      expect.any(AbortSignal),
+    );
     expect(readUserSettings().favorites).toEqual([{ provider, model: "claude-opus-5-5" }]);
 
     await toggleModelFavorite(provider, "claude-opus-5-5");
-    expect(patchSettings).toHaveBeenLastCalledWith({ favorites: [] });
+    expect(patchSettings).toHaveBeenLastCalledWith({ favorites: [] }, expect.any(AbortSignal));
     expect(readUserSettings().favorites).toEqual([]);
   });
 
@@ -408,23 +411,29 @@ describe("model preferences", () => {
     finish();
     await Promise.all([first, second]);
     expect(patchSettings).toHaveBeenCalledTimes(2);
-    expect(patchSettings).toHaveBeenLastCalledWith({
-      favorites: [
-        { provider, model: "claude-opus-5-5" },
-        { provider, model: "claude-sonnet-5-5" },
-      ],
-    });
+    expect(patchSettings).toHaveBeenLastCalledWith(
+      {
+        favorites: [
+          { provider, model: "claude-opus-5-5" },
+          { provider, model: "claude-sonnet-5-5" },
+        ],
+      },
+      expect.any(AbortSignal),
+    );
   });
 
   it("saves hidden models and order per harness without touching favorites", async () => {
     await updateModelPreferences({
       setModelsHidden: [{ provider, model: "claude-haiku-5-5", hidden: true }],
     });
-    expect(patchSettings).toHaveBeenLastCalledWith({
-      providerModelPreferences: {
-        [provider]: { hiddenModels: ["claude-haiku-5-5"], modelOrder: [] },
+    expect(patchSettings).toHaveBeenLastCalledWith(
+      {
+        providerModelPreferences: {
+          [provider]: { hiddenModels: ["claude-haiku-5-5"], modelOrder: [] },
+        },
       },
-    });
+      expect.any(AbortSignal),
+    );
     await updateModelPreferences({
       setProviderModelOrder: { provider, modelOrder: ["claude-sonnet-5-5", "claude-opus-5-5"] },
     });
@@ -452,7 +461,7 @@ describe("model preferences", () => {
     expect(readUserSettings().favorites).toEqual([]);
     finish();
     await Promise.all([star, unstar]);
-    expect(patchSettings).toHaveBeenLastCalledWith({ favorites: [] });
+    expect(patchSettings).toHaveBeenLastCalledWith({ favorites: [] }, expect.any(AbortSignal));
     expect(readUserSettings().favorites).toEqual([]);
   });
 

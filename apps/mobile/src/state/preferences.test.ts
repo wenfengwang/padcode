@@ -6,7 +6,6 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { vi } from "vite-plus/test";
-import { ProviderInstanceId } from "@t3tools/contracts";
 import { RegistryContext } from "@effect/atom-react";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -108,70 +107,72 @@ describe("mobile preferences state", () => {
     }),
   );
 
-  it.effect("keeps both favorites when the React command sends updates before a render", () =>
-    Effect.gen(function* () {
-      let persisted: MobilePreferences.Preferences = { modelFavorites: [] };
-      const state = makePreferencesState({
-        load: Effect.succeed(persisted),
-        savePatch: (patch) =>
-          Effect.sync(() => {
-            persisted = { ...persisted, ...patch };
-            return persisted;
-          }),
-        update: (transform) =>
-          Effect.sync(() => {
-            persisted = { ...persisted, ...transform(persisted) };
-            return persisted;
-          }),
-      });
-      const registry = AtomRegistry.make();
-      const unmountPreferences = registry.mount(state.preferencesAtom);
-      yield* AtomRegistry.getResult(registry, state.preferencesAtom, { suspendOnWaiting: true });
+  it.effect(
+    "keeps both collapsed groups when the React command sends updates before a render",
+    () =>
+      Effect.gen(function* () {
+        let persisted: MobilePreferences.Preferences = { collapsedProjectGroups: [] };
+        const state = makePreferencesState({
+          load: Effect.succeed(persisted),
+          savePatch: (patch) =>
+            Effect.sync(() => {
+              persisted = { ...persisted, ...patch };
+              return persisted;
+            }),
+          update: (transform) =>
+            Effect.sync(() => {
+              persisted = { ...persisted, ...transform(persisted) };
+              return persisted;
+            }),
+        });
+        const registry = AtomRegistry.make();
+        const unmountPreferences = registry.mount(state.preferencesAtom);
+        yield* AtomRegistry.getResult(registry, state.preferencesAtom, { suspendOnWaiting: true });
 
-      function useSavePreferences() {
-        return useAtomCommand(state.savePreferences, { reportFailure: false });
-      }
-      const setters: Array<ReturnType<typeof useSavePreferences>> = [];
-      function CaptureSetter() {
-        setters.push(useSavePreferences());
-        return null;
-      }
-      renderToString(
-        createElement(RegistryContext.Provider, { value: registry }, createElement(CaptureSetter)),
-      );
-      const savePreferences = setters[0]!;
-      const provider = ProviderInstanceId.make("codex");
-      const first = savePreferences({
-        transform: (current) => ({
-          modelFavorites: [...(current.modelFavorites ?? []), { provider, model: "astra" }],
-        }),
-      });
-      const second = savePreferences({
-        transform: (current) => ({
-          modelFavorites: [...(current.modelFavorites ?? []), { provider, model: "sol" }],
-        }),
-      });
-      yield* Effect.promise(() => Promise.all([first, second]));
-
-      expect(persisted.modelFavorites).toEqual([
-        { provider, model: "astra" },
-        { provider, model: "sol" },
-      ]);
-
-      yield* Effect.promise(() =>
-        savePreferences({
+        function useSavePreferences() {
+          return useAtomCommand(state.savePreferences, { reportFailure: false });
+        }
+        const setters: Array<ReturnType<typeof useSavePreferences>> = [];
+        function CaptureSetter() {
+          setters.push(useSavePreferences());
+          return null;
+        }
+        renderToString(
+          createElement(
+            RegistryContext.Provider,
+            { value: registry },
+            createElement(CaptureSetter),
+          ),
+        );
+        const savePreferences = setters[0]!;
+        const first = savePreferences({
           transform: (current) => ({
-            modelFavorites: (current.modelFavorites ?? []).filter(
-              (favorite) => favorite.model !== "astra",
-            ),
+            collapsedProjectGroups: [...(current.collapsedProjectGroups ?? []), "astra"],
           }),
-        }),
-      );
-      expect(persisted.modelFavorites).toEqual([{ provider, model: "sol" }]);
+        });
+        const second = savePreferences({
+          transform: (current) => ({
+            collapsedProjectGroups: [...(current.collapsedProjectGroups ?? []), "sol"],
+          }),
+        });
+        yield* Effect.promise(() => Promise.all([first, second]));
 
-      unmountPreferences();
-      registry.dispose();
-    }),
+        expect(persisted.collapsedProjectGroups).toEqual(["astra", "sol"]);
+
+        yield* Effect.promise(() =>
+          savePreferences({
+            transform: (current) => ({
+              collapsedProjectGroups: (current.collapsedProjectGroups ?? []).filter(
+                (group) => group !== "astra",
+              ),
+            }),
+          }),
+        );
+        expect(persisted.collapsedProjectGroups).toEqual(["sol"]);
+
+        unmountPreferences();
+        registry.dispose();
+      }),
   );
 
   it.effect("clears the optimistic patch when a save is interrupted", () =>
