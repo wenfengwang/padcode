@@ -54,9 +54,8 @@ test("previews and saves a sent attachment, and shows an agent's image file", as
   request,
 }) => {
   test.setTimeout(300_000);
-  const agentId = await signIn(page);
+  await signIn(page);
   const marker = `resources-${NodeCrypto.randomUUID().slice(0, 8)}`;
-  await writeFile(request, agentId, `${marker}/logo.png`, RED_PNG);
 
   await page.goto("/");
   await expect(page).toHaveURL(/\/draft\//, { timeout: 60_000 });
@@ -73,6 +72,8 @@ test("previews and saves a sent attachment, and shows an agent's image file", as
   await editor.pressSequentially(" Reply with exactly the word RESOURCES-OK and nothing else.");
   await editor.press("Enter");
   await expect(page).toHaveURL(/\/agt_[^/]+\/ses_/, { timeout: 60_000 });
+  const agentId = /\/(agt_[^/]+)\/ses_/.exec(page.url())![1]!;
+  await writeFile(request, agentId, `${marker}/logo.png`, RED_PNG);
 
   const conversation = page.getByRole("region", { name: "Conversation" });
   const chip = conversation.getByRole("button", { name: /^File attachment, report\.txt/ });

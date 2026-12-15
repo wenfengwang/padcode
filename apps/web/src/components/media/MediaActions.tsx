@@ -18,13 +18,13 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
-import { useId, useRef, useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import { readLocalApi } from "../../localApi";
 import { readAgentFilesAccess, useAgentFilesAccess } from "../../state/agentFiles";
 import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
-import { paddockResourceUrls } from "../../state/paddockResourceUrls";
+import { usePaddockResourceOpener } from "../../state/paddockResourceUrls";
 import { assetEnvironment } from "../../state/assets";
 import { readPreparedConnection } from "../../state/session";
 import { m } from "../../i18n/messages";
@@ -58,7 +58,7 @@ export function useMediaActions(source: MediaActionSource) {
       ? { environmentId: source.asset.environmentId, resource: source.asset.resource }
       : null;
   const agentFileAccess = useAgentFilesAccess(agentFile?.environmentId ?? null);
-  const purpose = useId();
+  const opener = usePaddockResourceOpener();
   const canReadMedia = agentFile === null || agentFileAccess.canReadFiles;
   const assertCanReadMedia = () => {
     if (agentFile !== null && !readAgentFilesAccess(agentFile.environmentId)) {
@@ -69,7 +69,7 @@ export function useMediaActions(source: MediaActionSource) {
     reportFailure: false,
     refresh: true,
   });
-  const actionUrl = async () => {
+  const actionUrl = async (): Promise<string | null> => {
     assertCanReadMedia();
     if (!source.asset) {
       if (!source.src) {
@@ -78,7 +78,7 @@ export function useMediaActions(source: MediaActionSource) {
       return source.src;
     }
     if (agentFile !== null) {
-      return paddockResourceUrls.refreshUrl(agentFile.environmentId, agentFile.resource, purpose);
+      return opener.open(agentFile.environmentId, agentFile.resource);
     }
     const { environmentId, resource } = source.asset;
     const connection = readPreparedConnection(environmentId);
@@ -91,7 +91,8 @@ export function useMediaActions(source: MediaActionSource) {
     return url;
   };
   const save = async () => {
-    await downloadMedia(await actionUrl(), mediaFileName(source));
+    const url = await actionUrl();
+    if (url !== null) await downloadMedia(url, mediaFileName(source));
   };
   const copyImage = async () => {
     assertCanReadMedia();
@@ -102,7 +103,13 @@ export function useMediaActions(source: MediaActionSource) {
     }
     // Start the clipboard write in the user gesture; fetching/decoding may finish later.
     await navigator.clipboard.write([
-      new ClipboardItem({ "image/png": actionUrl().then(readMediaPng) }),
+      new ClipboardItem({
+        "image/png": actionUrl().then((url) => {
+          if (url === null)
+            throw new Error(m(msg("This media is unavailable. Try reopening the preview.")));
+          return readMediaPng(url);
+        }),
+      }),
     ]);
   };
   return { save, copyImage, canReadMedia, assertCanReadMedia };

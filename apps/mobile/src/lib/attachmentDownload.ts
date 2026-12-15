@@ -313,6 +313,58 @@ export async function writeAttachmentFileChunks(input: {
   }
 }
 
+const KEPT_ATTACHMENT_DIRECTORY = "paddock-attachments";
+
+async function keptAttachmentPaths(key: string) {
+  const [{ Directory, File, Paths }, { CryptoDigestAlgorithm, digestStringAsync }] =
+    await Promise.all([import("expo-file-system"), import("expo-crypto")]);
+  const digest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, key);
+  const root = new Directory(Paths.cache, KEPT_ATTACHMENT_DIRECTORY);
+  return {
+    File,
+    root,
+    directory: new Directory(root, digest),
+    partial: new File(root, `${digest}.part`),
+  };
+}
+
+export async function keptAttachmentFile(key: string): Promise<string | null> {
+  const { File, directory } = await keptAttachmentPaths(key);
+  if (!directory.exists) return null;
+  return directory.list().find((entry) => entry instanceof File)?.uri ?? null;
+}
+
+export async function keepAttachmentFile(input: {
+  readonly key: string;
+  readonly name: string;
+  readonly chunks: AsyncIterable<Uint8Array>;
+}): Promise<string> {
+  const { File, root, directory, partial } = await keptAttachmentPaths(input.key);
+  root.create({ idempotent: true, intermediates: true });
+  const kept = new File(directory, downloadFileName(input.name));
+  try {
+    await partial.write(new Uint8Array());
+    for await (const chunk of input.chunks) await partial.write(chunk, { append: true });
+    if (directory.exists) directory.delete();
+    directory.create();
+    await partial.move(kept);
+    return kept.uri;
+  } catch (cause) {
+    if (partial.exists) partial.delete();
+    throw cause;
+  }
+}
+
+export async function forgetKeptAttachmentFile(key: string): Promise<void> {
+  const { directory } = await keptAttachmentPaths(key);
+  removeDownloadDirectory(directory);
+}
+
+export async function clearKeptAttachmentFiles(): Promise<void> {
+  const { Directory, Paths } = await import("expo-file-system");
+  removeDownloadDirectory(new Directory(Paths.cache, KEPT_ATTACHMENT_DIRECTORY));
+}
+
 export async function shareGeneratedAttachment(input: {
   readonly bytes: Uint8Array;
   readonly attachment: AttachmentFileMetadata;

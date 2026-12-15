@@ -565,7 +565,7 @@ export function UserMessageContextReferenceChip(props: {
   onExpandVideo: (file: ChatFileAttachment) => void;
   onOpenFile: (file: ChatFileAttachment) => void;
 }) {
-  const { resolvedTheme, activeThreadEnvironmentId, threadRef } = use(TimelineRowCtx);
+  const { resolvedTheme, activeThreadEnvironmentId, attachmentThreadId } = use(TimelineRowCtx);
   const m = useMessages();
   const locale = useFormattingLocale();
   const copyMarkdown = formatComposerContextReference({
@@ -575,7 +575,7 @@ export function UserMessageContextReferenceChip(props: {
   });
   return userMessageContextPresentationRegistry.render(props.reference.kind, props.record, {
     environmentId: activeThreadEnvironmentId,
-    threadId: threadRef?.threadId ?? null,
+    threadId: attachmentThreadId,
     reference: props.reference,
     annotationImage: props.annotationImage,
     attachment: props.attachment,

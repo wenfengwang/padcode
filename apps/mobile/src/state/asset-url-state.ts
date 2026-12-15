@@ -4,7 +4,11 @@ import type { AssetUrlState as SharedAssetUrlState } from "@t3tools/client-runti
 export type AssetUrlFailureReason = "disconnected" | "failed" | "missing-file-access";
 
 export type AssetUrlState =
-  | { readonly _tag: "Loading" }
+  | {
+      readonly _tag: "Loading";
+      /** A Paddock resource waiting for its agent's sandbox to wake; a retry wakes it. */
+      readonly asleep?: boolean;
+    }
   | { readonly _tag: "Failure"; readonly reason: AssetUrlFailureReason }
   | Extract<SharedAssetUrlState, { readonly _tag: "Success" }>;
 

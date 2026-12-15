@@ -1422,11 +1422,9 @@ describe("ChatMarkdown Windows file links", () => {
 });
 
 describe("ChatMarkdown host media", () => {
-  it("opens a linked image from the agent's sandbox", async () => {
+  it("opens a linked image from the agent's sandbox without reading it on the click", async () => {
     setup();
-    using readUrl = vi
-      .spyOn(paddockResourceUrls, "refreshUrl")
-      .mockResolvedValue("data:image/png;base64,iVBORw0KGgo=");
+    using open = vi.spyOn(paddockResourceUrls, "open");
     using toast = vi.spyOn(toastManager, "add");
     const onImageExpand = vi.fn();
     const threadRef = {
@@ -1438,16 +1436,22 @@ describe("ChatMarkdown host media", () => {
       onImageExpand,
     });
     await screen.getByRole("link", { name: /shot\.png/ }).click();
-    await vi.waitFor(() => expect(onImageExpand).toHaveBeenCalledOnce());
-    expect(readUrl).toHaveBeenCalledWith(
-      threadRef.environmentId,
-      { _tag: "media-file", threadId: threadRef.threadId, path: "/tmp/shots/shot.png" },
-      expect.any(String),
-    );
+    expect(onImageExpand).toHaveBeenCalledOnce();
     expect(onImageExpand.mock.calls[0]?.[0].images[0]).toMatchObject({
-      src: "data:image/png;base64,iVBORw0KGgo=",
+      src: null,
       name: "shot.png",
+      actionsSource: {
+        asset: {
+          environmentId: threadRef.environmentId,
+          resource: {
+            _tag: "media-file",
+            threadId: threadRef.threadId,
+            path: "/tmp/shots/shot.png",
+          },
+        },
+      },
     });
+    expect(open).not.toHaveBeenCalled();
     expect(toast).not.toHaveBeenCalled();
   });
 

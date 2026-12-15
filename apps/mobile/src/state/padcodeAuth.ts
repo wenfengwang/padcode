@@ -2,6 +2,7 @@ import * as SecureStore from "expo-secure-store";
 
 import { releasePushDevice } from "../features/agent-awareness/pushRegistration";
 import { signInWithPaddock, type PaddockSignInResult } from "../features/connection/paddockSignIn";
+import { clearKeptAttachmentFiles } from "../lib/attachmentDownload";
 import {
   fetchMe,
   logout,
@@ -48,6 +49,7 @@ async function clearSession(): Promise<void> {
   forgetPaddockClient();
   setAuth({ status: "signedOut" });
   await Promise.all([
+    clearKeptAttachmentFiles().catch(() => {}),
     SecureStore.deleteItemAsync(TOKEN_KEY, KEYCHAIN).catch(() => {}),
     SecureStore.deleteItemAsync(ME_KEY, KEYCHAIN).catch(() => {}),
   ]);

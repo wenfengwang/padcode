@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { store, signIn } = vi.hoisted(() => ({
+const { store, signIn, clearKept } = vi.hoisted(() => ({
   store: new Map<string, string>(),
   signIn: vi.fn(),
+  clearKept: vi.fn(async () => {}),
 }));
 
 vi.mock("expo-secure-store", () => ({
@@ -18,6 +19,7 @@ vi.mock("expo-secure-store", () => ({
   },
 }));
 vi.mock("../features/connection/paddockSignIn", () => ({ signInWithPaddock: signIn }));
+vi.mock("../lib/attachmentDownload", () => ({ clearKeptAttachmentFiles: clearKept }));
 vi.mock("../features/agent-awareness/pushRegistration", () => ({
   releasePushDevice: () => Promise.resolve(),
 }));
@@ -138,8 +140,10 @@ describe("padcode session", () => {
     uninstall = installPadcodeSession();
     await flush();
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    clearKept.mockClear();
 
     await signOutOfPadcode();
+    expect(clearKept).toHaveBeenCalledOnce();
     const [url, init] = fetchMock.mock.calls.at(-1)!;
     expect(String(url)).toBe("https://api.example.test/auth/logout");
     expect(init?.method).toBe("POST");

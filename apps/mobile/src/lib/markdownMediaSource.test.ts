@@ -1,9 +1,9 @@
 import {
   createPaddockResourceUrls,
+  OPEN_RESOURCE_GATE,
   isPaddockResource,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { AtomRegistry } from "effect/reactivity";
 import { mFallback } from "gt-react-native";
 import { describe, expect, it } from "vite-plus/test";
 import { resolveMobileMarkdownMediaSource } from "./markdownMediaSource";
@@ -51,10 +51,14 @@ describe("images in a Markdown file preview", () => {
     paddock: () => {
       throw new Error("no reads in this test");
     },
-    sandbox: {} as never,
-    registry: AtomRegistry.make(),
+    gate: OPEN_RESOURCE_GATE,
     sessionCwd: () => "/home/user/workspace/app",
-    store: { save: async () => "", release: () => {} },
+    store: {
+      write: async () => ({ url: "", free: () => {} }),
+      kept: async () => null,
+      keep: async () => ({ url: "", free: () => {} }),
+      forget: async () => {},
+    },
     maxBytes: 1,
     m: mFallback,
   });

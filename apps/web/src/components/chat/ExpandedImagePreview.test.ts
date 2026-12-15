@@ -18,12 +18,7 @@ describe("resolveMarkdownMediaPreview", () => {
     async (pageProtocol, mediaProtocol) => {
       vi.stubGlobal("window", { location: { protocol: pageProtocol } });
       const source = "//cdn.example.com/recording.mp4?token=a%2FB&v=1#t=2";
-      const preview = await resolveMarkdownMediaPreview({
-        source,
-        readUrl: async () => {
-          throw new Error("Remote media must not read a sandbox file.");
-        },
-      });
+      const preview = resolveMarkdownMediaPreview({ source });
 
       expect(preview?.images[0]).toMatchObject({
         src: `${mediaProtocol}${source}`,
@@ -43,34 +38,33 @@ describe("resolveMarkdownMediaPreview of a workspace file", () => {
     threadId: ThreadId.make("ses_1"),
   };
 
-  it("reads an image from the agent's sandbox and leaves a video to the viewer", async () => {
-    const readUrl = vi.fn(async () => "blob:shot");
-    const image = await resolveMarkdownMediaPreview({
+  it("leaves an image or video in the agent's sandbox to the viewer to read", () => {
+    const image = resolveMarkdownMediaPreview({
       source: "shots/shot.png#frame",
       cwd: "/home/user/workspace/app",
       threadRef,
-      readUrl,
     });
-    const resource = {
-      _tag: "media-file",
-      threadId: threadRef.threadId,
-      path: "/home/user/workspace/app/shots/shot.png",
-      hostOnly: true,
-    };
-    expect(readUrl).toHaveBeenCalledWith(threadRef.environmentId, resource);
     expect(image?.images[0]).toMatchObject({
-      src: "blob:shot#frame",
-      actionsSource: { asset: { environmentId: threadRef.environmentId, resource } },
+      src: null,
+      srcFragment: "#frame",
+      actionsSource: {
+        asset: {
+          environmentId: threadRef.environmentId,
+          resource: {
+            _tag: "media-file",
+            threadId: threadRef.threadId,
+            path: "/home/user/workspace/app/shots/shot.png",
+            hostOnly: true,
+          },
+        },
+      },
     });
 
-    readUrl.mockClear();
-    const video = await resolveMarkdownMediaPreview({
+    const video = resolveMarkdownMediaPreview({
       source: "demo.mp4#t=2",
       cwd: "/home/user/workspace/app",
       threadRef,
-      readUrl,
     });
-    expect(readUrl).not.toHaveBeenCalled();
     expect(video?.images[0]).toMatchObject({
       src: null,
       type: "video",

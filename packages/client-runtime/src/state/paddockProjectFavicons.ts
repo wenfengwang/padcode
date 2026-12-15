@@ -70,7 +70,7 @@ export function parseProjectFaviconLookup(stdout: string): ProjectFaviconFile | 
 export function createPaddockProjectFavicons(options: {
   readonly exec: (environmentId: EnvironmentId) => GitExec;
   readonly sandbox: PaddockSandboxActivity;
-  readonly resourceUrls: Pick<PaddockResourceUrls, "urlAtom">;
+  readonly resourceUrls: Pick<PaddockResourceUrls, "view" | "retry">;
   readonly imageCache: ProjectFaviconCache;
   readonly registry: AtomRegistry.AtomRegistry;
 }) {
@@ -126,12 +126,10 @@ export function createPaddockProjectFavicons(options: {
     lookupFamily(key).pipe(revalidateOnMount(LOOKUP_STALE_MS)),
   );
 
+  const fileResource = (target: ProjectFaviconTarget, file: ProjectFaviconFile) =>
+    ({ _tag: "draft-workspace-file", cwd: target.cwd, path: file.path }) as const;
   const fileUrlAtom = (target: ProjectFaviconTarget, file: ProjectFaviconFile) =>
-    resourceUrls.urlAtom(
-      target.environmentId,
-      { _tag: "draft-workspace-file", cwd: target.cwd, path: file.path },
-      file.revision,
-    );
+    resourceUrls.view(target.environmentId, fileResource(target, file), file.revision);
 
   const urlFamily = Atom.family((key: string) => {
     const target = targetOf(key);
@@ -170,7 +168,9 @@ export function createPaddockProjectFavicons(options: {
     const lookup = lookupAtom(keyOf(target));
     const found = options.registry.get(lookup);
     if (AsyncResult.isSuccess(found) && found.value !== null) {
-      options.registry.refresh(fileUrlAtom(target, found.value));
+      void resourceUrls.retry(target.environmentId, fileResource(target, found.value), {
+        revision: found.value.revision,
+      });
     }
     options.registry.refresh(lookup);
   };

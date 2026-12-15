@@ -43,15 +43,18 @@ function setup(stored: ReadonlyArray<ProjectFaviconEntry> = []) {
   const sandbox = createPaddockSandboxActivity(() => client);
   const resourceUrls = createPaddockResourceUrls({
     paddock: () => client,
-    sandbox,
-    registry,
+    gate: sandbox,
     sessionCwd: () => null,
     store: {
-      save: async (file, chunks) => {
+      write: async (file, chunks) => {
         for await (const _chunk of chunks);
-        return `mem://${file.name}`;
+        return { url: `mem://${file.name}`, free: () => {} };
       },
-      release: () => {},
+      kept: async () => null,
+      keep: async () => {
+        throw new Error("no attachments here");
+      },
+      forget: async () => {},
     },
     maxBytes: 1024,
     m: mFallback,

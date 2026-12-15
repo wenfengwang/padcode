@@ -84,8 +84,6 @@ import React, {
   use,
   memo,
   useEffect,
-  useId,
-  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -141,7 +139,6 @@ import { useServesIssues } from "../state/issues";
 import { useEnvironmentQuery } from "../state/query";
 import { readThreadShell, useProjects } from "../state/entities";
 import { serverEnvironment } from "../state/server";
-import { paddockResourceUrls } from "../state/paddockResourceUrls";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { searchAgentEntries } from "../state/agentFiles";
@@ -571,7 +568,6 @@ function useChatMarkdownState(
   const resolvedTheme = useRenderedAppearance();
   const diffThemeName = useDiffThemeName(resolvedTheme);
   const markdownRef = useRef<HTMLElement>(null);
-  const mediaRequestId = useRef(0);
   const mediaScopeKey = [
     threadRef?.environmentId,
     threadRef?.threadId,
@@ -579,7 +575,6 @@ function useChatMarkdownState(
     cwd,
     imageBaseDir,
   ].join("\u0000");
-  // Hide requests from an old scope even if they resolve before effect cleanup.
   const [localMedia, setLocalMedia] = useState<{
     scope: string;
     preview: ExpandedImagePreview;
@@ -594,16 +589,6 @@ function useChatMarkdownState(
     setMediaScope(mediaScopeKey);
     setLocalMedia(null);
   }
-  // Layout cleanup blocks stale requests from reaching onImageExpand before paint.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- layout cleanup invalidates media requests still loading for the old scope before paint
-  useLayoutEffect(
-    () => () => {
-      mediaRequestId.current += 1;
-    },
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Leaving the scope invalidates media requests still loading for it.
-    [mediaScopeKey],
-  );
-  const mediaPurpose = useId();
   const searchProjectEntries = useAtomQueryRunner(searchAgentEntries, {
     reportFailure: false,
   });
@@ -621,41 +606,35 @@ function useChatMarkdownState(
     resolvedFilePath?: string,
     clickedImage?: HTMLImageElement | null,
   ) => {
-    const requestId = ++mediaRequestId.current;
-    void resolveMarkdownMediaPreview({
-      source,
-      resolvedFilePath,
-      cwd,
-      threadRef,
-      readUrl: (environmentId, resource) =>
-        paddockResourceUrls.refreshUrl(environmentId, resource, mediaPurpose),
-      onOpenFile: threadRef
-        ? (path) => useRightPanelStore.getState().openFile(threadRef, path)
-        : undefined,
-    }).then(
-      (preview) => {
-        if (preview && mediaRequestId.current === requestId) {
-          const selected = preview.images[preview.index];
-          expandMedia(
-            selected && selected.type !== "video" && markdownRef.current
-              ? markdownImageGallery(clickedImage ?? markdownRef.current, selected)
-              : preview,
-          );
-        }
-      },
-      (error: unknown) => {
-        if (mediaRequestId.current !== requestId) return;
-        const description =
-          thrownErrorMessage(error, m) ??
-          gt`The file could not be loaded. It may have been moved or deleted.`;
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt`Media unavailable`,
-            description,
-          }),
-        );
-      },
+    let preview: ReturnType<typeof resolveMarkdownMediaPreview>;
+    try {
+      preview = resolveMarkdownMediaPreview({
+        source,
+        resolvedFilePath,
+        cwd,
+        threadRef,
+        onOpenFile: threadRef
+          ? (path) => useRightPanelStore.getState().openFile(threadRef, path)
+          : undefined,
+      });
+    } catch (error) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Media unavailable`,
+          description:
+            thrownErrorMessage(error, m) ??
+            gt`The file could not be loaded. It may have been moved or deleted.`,
+        }),
+      );
+      return;
+    }
+    if (preview === null) return;
+    const selected = preview.images[preview.index];
+    expandMedia(
+      selected && selected.type !== "video" && markdownRef.current
+        ? markdownImageGallery(clickedImage ?? markdownRef.current, selected)
+        : preview,
     );
   };
   const servesIssues = useServesIssues();

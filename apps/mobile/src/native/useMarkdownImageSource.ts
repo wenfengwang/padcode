@@ -4,7 +4,10 @@ import { useEnvironmentQuery } from "../state/query";
 import { resolveMobileMarkdownMediaSource } from "../lib/markdownMediaSource";
 import { environmentRequestHeaders } from "../lib/environmentRequestHeaders";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
-import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import {
+  isPaddockFileResource,
+  isPaddockResource,
+} from "@t3tools/client-runtime/state/paddock-resource-urls";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { MarkdownImageSourceResolver } from "./SelectableMarkdownText.types";
 import { normalizeNativeMarkdownUrl } from "../lib/markdownLinks";
@@ -64,13 +67,13 @@ export function useMarkdownImageSource(props: {
       });
       if (media?.access === "direct") return { uri: normalizeNativeMarkdownUrl(media.uri) };
       if (media?.access === "environment" && isPaddockResource(media.resource)) {
-        if (captured || !canReadAgentFiles) throw new Error("Markdown image is unavailable");
+        if (captured || (!canReadAgentFiles && isPaddockFileResource(media.resource)))
+          throw new Error("Markdown image is unavailable");
         const { view, releases } = held.current;
-        const { url, release } = await paddockResourceUrls.awaitUrl(
-          environmentId,
-          media.resource,
-          view.signal,
-        );
+        const { url, release } = await paddockResourceUrls.open(environmentId, media.resource, {
+          signal: view.signal,
+          wake: false,
+        });
         if (view.signal.aborted) {
           release();
           throw view.signal.reason;

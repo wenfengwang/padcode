@@ -233,16 +233,20 @@ it("shows the icon found in an agent's sandbox, and the monogram while the sandb
       sandbox,
       resourceUrls: createPaddockResourceUrls({
         paddock: () => client,
-        sandbox,
-        registry,
+        gate: sandbox,
         sessionCwd: () => null,
         store: {
-          save: async (file, chunks) => {
+          write: async (file, chunks) => {
             const parts: Uint8Array<ArrayBuffer>[] = [];
             for await (const chunk of chunks) parts.push(chunk as Uint8Array<ArrayBuffer>);
-            return URL.createObjectURL(new Blob(parts, { type: file.mimeType }));
+            const url = URL.createObjectURL(new Blob(parts, { type: file.mimeType }));
+            return { url, free: () => URL.revokeObjectURL(url) };
           },
-          release: (url) => URL.revokeObjectURL(url),
+          kept: async () => null,
+          keep: async () => {
+            throw new Error("no attachments here");
+          },
+          forget: async () => {},
         },
         maxBytes: 1024,
         m: mFallback,

@@ -3,7 +3,6 @@ import {
   type Entry,
   useItem,
   useMarker,
-  usePaddock,
   useSession,
   useTasks,
   useThread,
@@ -14,12 +13,10 @@ import type { TurnHead } from "@paddockai/client";
 import {
   paddockQueuedInputs,
   paddockSubagentFacts,
-  paddockTimelineAttachmentRefs,
   PaddockTimelineSink,
   paddockUsageLimitRun,
   paddockVisibleTurnItems,
   stampTime,
-  type PaddockAttachmentRef,
   type PaddockSubagentFacts,
   type PaddockTimelineCache,
 } from "@t3tools/client-runtime/paddock-timeline";
@@ -31,15 +28,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { useLocale, useMessages } from "gt-react";
-import {
-  createContext,
-  use,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { createContext, use, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 const PaddockItemTextContext = createContext<PaddockTimelineSink | null>(null);
 
@@ -113,8 +102,6 @@ function TurnSource({ sink, turnId }: { sink: PaddockTimelineSink; turnId: strin
   return <EntrySources sink={sink} entries={entries} />;
 }
 
-const NO_URLS: ReadonlyMap<string, string> = new Map();
-
 /** The timeline's thread at work: its open turn, and its latest turn as the timeline's run. */
 interface PaddockTimelineRun {
   readonly isWorking: boolean;
@@ -161,68 +148,14 @@ function paddockTimelineRun(
 }
 const NO_SUBAGENTS: ReadonlyMap<string, PaddockSubagentFacts> = new Map();
 
-function useAttachmentUrls(refs: ReadonlyArray<PaddockAttachmentRef>): ReadonlyMap<string, string> {
-  const client = usePaddock();
-  const { session } = useSession();
-  const sessionId = session?.id ?? null;
-  const [loaded, setLoaded] = useState<{
-    readonly sessionId: string | null;
-    readonly urls: ReadonlyMap<string, string>;
-  }>({ sessionId: null, urls: NO_URLS });
-  const created = useRef(new Set<string>());
-  const urls = loaded.sessionId === sessionId ? loaded.urls : NO_URLS;
-  const images = JSON.stringify(
-    refs.filter((ref) => ref.mediaType.toLowerCase().startsWith("image/")),
-  );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads each new image attachment from Paddock once into an object URL for the message previews
-  useEffect(() => {
-    const missing = (JSON.parse(images) as PaddockAttachmentRef[]).filter(
-      (ref) => !urls.has(ref.id),
-    );
-    if (sessionId === null || missing.length === 0) return;
-    const handle = client.session(sessionId);
-    let cancelled = false;
-    void Promise.allSettled(
-      missing.map(async (ref) => {
-        const content = await handle.readAttachment(ref.messageId, ref.name);
-        const blob = new Blob([new Uint8Array(content.data)], { type: ref.mediaType });
-        return [ref.id, URL.createObjectURL(blob)] as const;
-      }),
-    ).then((results) => {
-      const read = results.flatMap((result) =>
-        result.status === "fulfilled" ? [result.value] : [],
-      );
-      if (cancelled) {
-        read.forEach(([, url]) => URL.revokeObjectURL(url));
-        return;
-      }
-      read.forEach(([, url]) => created.current.add(url));
-      if (read.length > 0) setLoaded({ sessionId, urls: new Map([...urls, ...read]) });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [client, sessionId, images, urls]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- revokes the session's object URLs when the timeline leaves it
-  useEffect(() => {
-    const owned = created.current;
-    return () => {
-      owned.forEach((url) => URL.revokeObjectURL(url));
-      owned.clear();
-    };
-  }, []);
-  return urls;
-}
-
 /**
- * The scoped session's main timeline, or one of its child threads, with history paging and image
- * attachment URLs, as T3 rows read them.
+ * The scoped session's main timeline, or one of its child threads, with history paging, as T3 rows
+ * read them.
  */
 export function usePaddockVisibleTurnItems(threadId?: string): {
   readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   readonly subagents: ReadonlyMap<string, PaddockSubagentFacts>;
   readonly usageLimitRun: ReturnType<typeof paddockUsageLimitRun>;
-  readonly attachmentUrlById: ReadonlyMap<string, string>;
   readonly sources: React.ReactNode;
   readonly sink: PaddockTimelineSink;
   readonly run: PaddockTimelineRun;
@@ -266,12 +199,10 @@ export function usePaddockVisibleTurnItems(threadId?: string): {
           resolve,
         };
   const visibleTurnItems = input === null ? [] : paddockVisibleTurnItems(input, cache);
-  const attachmentUrlById = useAttachmentUrls(paddockTimelineAttachmentRefs(nodes));
   return {
     visibleTurnItems,
     subagents: input === null ? NO_SUBAGENTS : paddockSubagentFacts(input),
     usageLimitRun: paddockUsageLimitRun(nodes, visibleTurnItems),
-    attachmentUrlById,
     sources: <EntrySources sink={sink} entries={timeline.entries} />,
     sink,
     run: paddockTimelineRun(child.thread?.openTurnId ?? null, latestTurn),

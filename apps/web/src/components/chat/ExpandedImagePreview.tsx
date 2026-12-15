@@ -6,7 +6,7 @@ import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contract
 import { videoMimeType } from "@t3tools/shared/video";
 import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
-import { type MediaSourceResource, resolveMediaSource } from "@t3tools/client-runtime/media-source";
+import { resolveMediaSource } from "@t3tools/client-runtime/media-source";
 import { resolveExternalWebLinkHost } from "./externalLinkContextMenu";
 import type { MediaActionSource } from "../media/MediaActions";
 import { resolveProtocolRelativeMediaUrl } from "../media/mediaContent";
@@ -35,14 +35,13 @@ export interface ExpandedImagePreview {
   index: number;
 }
 
-export async function resolveMarkdownMediaPreview(input: {
+export function resolveMarkdownMediaPreview(input: {
   source: string;
   resolvedFilePath?: string | undefined;
   cwd?: string | undefined;
   threadRef?: ScopedThreadRef | undefined;
   onOpenFile?: ((relativePath: string) => void) | undefined;
-  readUrl: (environmentId: EnvironmentId, resource: MediaSourceResource) => Promise<string>;
-}): Promise<ExpandedImagePreview | null> {
+}): ExpandedImagePreview | null {
   const media = resolveMediaSource(input.source, {
     threadId: input.threadRef?.threadId,
     workspaceRoot: input.cwd,
@@ -61,10 +60,7 @@ export async function resolveMarkdownMediaPreview(input: {
       throw new Error(m(msg("Reconnect to this environment and open the media again.")));
     }
     asset = { environmentId: input.threadRef.environmentId, resource: media.resource };
-    src =
-      kind === "video"
-        ? null
-        : (await input.readUrl(asset.environmentId, media.resource)) + media.srcFragment;
+    src = null;
   }
   return {
     images: [

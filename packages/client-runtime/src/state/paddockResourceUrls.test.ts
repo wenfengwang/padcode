@@ -1,399 +1,376 @@
 import { PaddockError, type PaddockClient } from "@paddockai/client";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import { MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH } from "@t3tools/shared/toolOutput";
 import { mFallback } from "gt-i18n";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { paddockVisibleTurnItems } from "../paddockTimeline.ts";
 import {
+  createPaddockResourceOpener,
   createPaddockResourceUrls,
   isPaddockResource,
+  type PaddockResourceGate,
   toolOutputImageUrls,
 } from "./paddockResourceUrls.ts";
-import { createPaddockSandboxActivity } from "./paddockSandbox.ts";
 
 const agentId = EnvironmentId.make("agt_files");
+const thread = ThreadId.make("ses_1~thr_2");
 
-const calls = {
-  gets: 0,
-  reads: [] as Array<{ path: string; range: { start: number; end: number } }>,
-  attachments: [] as Array<{ sessionId: string; messageId: string; name: string }>,
-  saved: [] as Array<{ name: string; mimeType: string; bytes: number[] }>,
-  released: [] as string[],
-  file: new Uint8Array() as Uint8Array,
-  failure: null as unknown,
-  state: "awake",
-};
+interface Harness {
+  file: Uint8Array;
+  failure: unknown;
+  awake: boolean;
+  reads: Array<{ readonly path: string; readonly start: number }>;
+  attachmentReads: Array<{ readonly sessionId: string; readonly messageId: string }>;
+  written: Array<{ readonly name: string; readonly mimeType: string; readonly bytes: number[] }>;
+  freed: string[];
+  kept: Map<string, { readonly url: string }>;
+  listeners: Set<() => void>;
+  userActions: number;
+  pendingRead: PromiseWithResolvers<void> | null;
+}
+
+let h: Harness;
 
 function served(range: { start: number; end: number }) {
-  const end = Math.min(range.end, calls.file.length - 1);
-  return { data: calls.file.slice(range.start, end + 1), size: calls.file.length, range };
+  const end = Math.min(range.end, h.file.length - 1);
+  return { data: h.file.slice(range.start, end + 1), size: h.file.length, range };
+}
+
+async function readFile(
+  path: string,
+  { range }: { range: { start: number; end: number } },
+  request: { signal: AbortSignal },
+) {
+  h.reads.push({ path, start: range.start });
+  if (h.pendingRead !== null) await h.pendingRead.promise;
+  request.signal.throwIfAborted();
+  if (h.failure !== null) throw h.failure;
+  return served(range);
 }
 
 const client = {
-  agent: () => ({
-    get: async () => {
-      calls.gets += 1;
-      return { sandbox: { state: calls.state } };
-    },
-    files: {
-      read: async (path: string, p: { range: { start: number; end: number } }) => {
-        calls.reads.push({ path, range: p.range });
-        if (calls.failure !== null) throw calls.failure;
-        return served(p.range);
-      },
-    },
-  }),
+  agent: () => ({ files: { read: readFile } }),
   session: (sessionId: string) => ({
     readAttachment: async (
       messageId: string,
-      name: string,
+      _name: string,
       p: { range: { start: number; end: number } },
+      request: { signal: AbortSignal },
     ) => {
-      calls.attachments.push({ sessionId, messageId, name });
+      h.attachmentReads.push({ sessionId, messageId });
+      request.signal.throwIfAborted();
+      if (h.failure !== null) throw h.failure;
       return served(p.range);
     },
   }),
 } as unknown as PaddockClient;
 
+const gate: PaddockResourceGate = {
+  isAwake: async () => h.awake,
+  onAwake: (_environmentId, listener) => {
+    h.listeners.add(listener);
+    return () => h.listeners.delete(listener);
+  },
+  userAction: () => {
+    h.userActions += 1;
+    h.awake = true;
+    for (const listener of Array.from(h.listeners)) listener();
+  },
+  reportFailure: () => false,
+  wakeFailure: () => null,
+};
+
+let minted = 0;
+async function collect(chunks: AsyncIterable<Uint8Array>) {
+  const bytes: number[] = [];
+  for await (const chunk of chunks) bytes.push(...chunk);
+  return bytes;
+}
+
 function setup() {
-  const registry = AtomRegistry.make();
-  let minted = 0;
-  const sandbox = createPaddockSandboxActivity(() => client);
-  const urls = createPaddockResourceUrls({
+  const resources = createPaddockResourceUrls({
     paddock: () => client,
-    sandbox,
-    registry,
-    sessionCwd: (_environmentId, sessionId) =>
-      sessionId === "ses_1" ? "/home/user/workspace/app" : null,
+    gate,
+    sessionCwd: () => "/home/user/workspace/app",
     store: {
-      save: async (file, chunks) => {
-        const bytes: number[] = [];
-        for await (const chunk of chunks) bytes.push(...chunk);
-        calls.saved.push({ ...file, bytes });
-        minted += 1;
-        return `mem://${minted}`;
+      write: async (file, chunks) => {
+        const bytes = await collect(chunks);
+        h.written.push({ ...file, bytes });
+        const url = `mem://${(minted += 1)}`;
+        return { url, free: () => h.freed.push(url) };
       },
-      release: (url) => calls.released.push(url),
+      kept: async (key) => {
+        const kept = h.kept.get(key);
+        return kept === undefined ? null : { url: kept.url, free: () => {} };
+      },
+      keep: async (key, file, chunks) => {
+        const bytes = await collect(chunks);
+        h.written.push({ ...file, bytes });
+        const url = `kept://${(minted += 1)}`;
+        h.kept.set(key, { url });
+        return { url, free: () => {} };
+      },
+      forget: async (key) => {
+        h.kept.delete(key);
+      },
     },
     maxBytes: 8,
     m: mFallback,
   });
-  return { registry, sandbox, urls };
+  return { registry: AtomRegistry.make(), resources };
 }
 
+const file = { _tag: "draft-workspace-file" as const, cwd: "/w", path: "notes.txt" };
+const image = {
+  _tag: "attachment" as const,
+  attachmentId: "itm-7-0",
+  threadId: thread,
+  fileName: "shot.png",
+};
+
 beforeEach(() => {
-  calls.gets = 0;
-  calls.reads = [];
-  calls.attachments = [];
-  calls.saved = [];
-  calls.released = [];
-  calls.file = new Uint8Array([1, 2, 3]);
-  calls.failure = null;
-  calls.state = "awake";
+  minted = 0;
+  h = {
+    file: new Uint8Array([1, 2, 3]),
+    failure: null,
+    awake: true,
+    reads: [],
+    attachmentReads: [],
+    written: [],
+    freed: [],
+    kept: new Map(),
+    listeners: new Set(),
+    userActions: 0,
+    pendingRead: null,
+  };
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("isPaddockResource", () => {
   it("takes sandbox files and attachments that name their thread", () => {
-    expect(isPaddockResource({ _tag: "draft-workspace-file", cwd: "/w", path: "a" })).toBe(true);
+    expect(isPaddockResource(file)).toBe(true);
     expect(isPaddockResource({ _tag: "attachment", attachmentId: "itm-1-0" })).toBe(false);
-    expect(
-      isPaddockResource({
-        _tag: "attachment",
-        attachmentId: "itm-1-0",
-        threadId: ThreadId.make("ses_1"),
-      }),
-    ).toBe(true);
+    expect(isPaddockResource(image)).toBe(true);
     expect(isPaddockResource({ _tag: "project-favicon", cwd: "/w" })).toBe(false);
   });
 });
 
-describe("filePath", () => {
-  it("resolves a draft file against its folder and a thread file against its session's cwd", () => {
-    const { urls } = setup();
-    expect(
-      urls.filePath(agentId, {
-        _tag: "draft-workspace-file",
-        cwd: "/home/user/workspace",
-        path: "a/b.png",
-      }),
-    ).toBe("/home/user/workspace/a/b.png");
-    expect(
-      urls.filePath(agentId, {
-        _tag: "media-file",
-        threadId: ThreadId.make("ses_1"),
-        path: "x.png",
-      }),
-    ).toBe("/home/user/workspace/app/x.png");
-    expect(
-      urls.filePath(agentId, {
-        _tag: "workspace-file",
-        threadId: ThreadId.make("ses_1~thr_2"),
-        path: "docs/y.md",
-      }),
-    ).toBe("/home/user/workspace/app/docs/y.md");
-    expect(
-      urls.filePath(agentId, {
-        _tag: "media-file",
-        threadId: ThreadId.make("ses_1"),
-        path: "/tmp/x.mp4",
-      }),
-    ).toBe("/tmp/x.mp4");
-  });
-});
-
-describe("urlAtom", () => {
-  it("reads a sandbox file in ranges into the store once the sandbox is awake, and releases it", async () => {
-    const { registry, urls } = setup();
-    const atom = urls.urlAtom(agentId, {
-      _tag: "draft-workspace-file",
-      cwd: "/home/user/workspace",
-      path: "logo.png",
-    });
+describe("view", () => {
+  it("waits without waking a sleeping sandbox, then reads once it is awake", async () => {
+    h.awake = false;
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, file);
     const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(h.listeners.size).toBe(1));
+    const waiting = registry.get(atom);
+    expect(AsyncResult.isInitial(waiting) && !waiting.waiting).toBe(true);
+    expect(h.reads).toEqual([]);
+    expect(h.userActions).toBe(0);
+
+    h.awake = true;
+    for (const listener of Array.from(h.listeners)) listener();
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
-    expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({ url: "mem://1" });
-    expect(calls.saved).toEqual([{ name: "logo.png", mimeType: "image/png", bytes: [1, 2, 3] }]);
-    expect(calls.reads[0]).toMatchObject({
-      path: "/home/user/workspace/logo.png",
-      range: { start: 0 },
-    });
-    vi.useFakeTimers();
-    try {
-      unmount();
-      registry.dispose();
-      expect(calls.released).toEqual([]);
-      vi.advanceTimersByTime(60_000);
-      expect(calls.released).toEqual(["mem://1"]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("reads an attachment from the session its thread names, after the sandbox is awake", async () => {
-    calls.state = "sleeping";
-    const { registry, urls } = setup();
-    const resource = {
-      _tag: "attachment" as const,
-      attachmentId: "itm-7-0",
-      threadId: ThreadId.make("ses_1~thr_2"),
-      fileName: "spec.pdf",
-      mimeType: "application/pdf",
-    };
-    const atom = urls.urlAtom(agentId, resource);
-    const unmount = registry.mount(atom);
-    await vi.waitFor(() => expect(calls.gets).toBe(1));
-    expect(calls.attachments).toEqual([]);
-    expect(AsyncResult.isInitial(registry.get(atom))).toBe(true);
-    await expect(urls.refreshUrl(agentId, resource, "open")).resolves.toBe("mem://1");
-    expect(calls.attachments).toEqual([
-      { sessionId: "ses_1", messageId: "itm-7", name: "spec.pdf" },
-    ]);
-    expect(calls.saved[0]).toMatchObject({ name: "spec.pdf", mimeType: "application/pdf" });
+    expect(h.reads[0]).toMatchObject({ path: "/w/notes.txt", start: 0 });
+    expect(h.listeners.size).toBe(0);
     unmount();
   });
 
-  it("names a failed wake and a file over the size limit", async () => {
-    const { registry, urls } = setup();
-    calls.file = new Uint8Array(16);
-    const tooLarge = urls.urlAtom(agentId, {
-      _tag: "draft-workspace-file",
-      cwd: "/w",
-      path: "big.bin",
-    });
-    const unmountLarge = registry.mount(tooLarge);
-    await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(tooLarge))).toBe(true));
-    const largeResult = registry.get(tooLarge);
-    expect(AsyncResult.isFailure(largeResult) && largeResult.cause).toBeTruthy();
-    unmountLarge();
+  it("shows a kept image attachment while the sandbox sleeps, reading nothing", async () => {
+    h.awake = false;
+    const { registry, resources } = setup();
+    const first = registry.mount(resources.view(agentId, image));
+    gate.userAction(agentId);
+    await vi.waitFor(() => expect(h.kept.size).toBe(1));
+    first();
 
-    calls.failure = new PaddockError({
-      status: 503,
-      code: "unavailable",
-      reason: "wake_failed",
-      message: "sandbox did not start",
-      details: { retryAt: "2999-01-01T00:00:00.000Z" },
-    });
-    await expect(
-      urls.refreshUrl(agentId, { _tag: "draft-workspace-file", cwd: "/w", path: "a.pdf" }, "save"),
-    ).rejects.toThrow(/启动失败 · sandbox did not start/);
-    calls.failure = null;
-    calls.file = new Uint8Array(16);
-    await expect(
-      urls.refreshUrl(agentId, { _tag: "draft-workspace-file", cwd: "/w", path: "b.bin" }, "save"),
-    ).rejects.toThrow("This file is too large to open.");
-  });
-});
-
-describe("refreshUrl", () => {
-  it("rereads a mounted preview and returns its URL, else replaces the URL made for the purpose", async () => {
-    const { registry, urls } = setup();
-    const resource = { _tag: "draft-workspace-file" as const, cwd: "/w", path: "a.png" };
-    await expect(urls.refreshUrl(agentId, resource, "save")).resolves.toBe("mem://1");
-    vi.useFakeTimers();
-    try {
-      await expect(urls.refreshUrl(agentId, resource, "save")).resolves.toBe("mem://2");
-      vi.advanceTimersByTime(60_000);
-      expect(calls.released).toEqual(["mem://1"]);
-    } finally {
-      vi.useRealTimers();
-    }
-    const atom = urls.urlAtom(agentId, resource);
-    const unmount = registry.mount(atom);
-    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
-    await expect(urls.refreshUrl(agentId, resource, "open")).resolves.toBe("mem://4");
+    const fresh = setup();
+    h.awake = false;
+    h.attachmentReads = [];
+    const atom = fresh.resources.view(agentId, { ...image, mimeType: "application/octet-stream" });
+    const unmount = fresh.registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(fresh.registry.get(atom))).toBe(true));
+    expect(h.attachmentReads).toEqual([]);
+    expect(h.listeners.size).toBe(0);
     unmount();
   });
 
-  it("lends a preview's URL, or the purpose's last one, unless asked to read again", async () => {
-    const { registry, urls } = setup();
-    const resource = {
-      _tag: "attachment" as const,
-      attachmentId: "itm-3-0",
-      threadId: ThreadId.make("ses_1"),
-      fileName: "clip.mp4",
-      mimeType: "video/mp4",
-    };
-    const atom = urls.urlAtom(agentId, { ...resource, mimeType: "application/octet-stream" });
-    const unmount = registry.mount(atom);
-    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
-    await expect(urls.refreshUrl(agentId, resource, "play", { reread: false })).resolves.toBe(
-      "mem://1",
-    );
-    expect(calls.attachments).toHaveLength(1);
-    expect(calls.saved[0]).toMatchObject({ name: "clip.mp4", mimeType: "video/mp4" });
+  it("stops waiting and leaves no listener or read behind when it is dropped", async () => {
+    h.awake = false;
+    const { registry, resources } = setup();
+    const unmount = registry.mount(resources.view(agentId, file));
+    await vi.waitFor(() => expect(h.listeners.size).toBe(1));
     unmount();
-
-    const file = { _tag: "draft-workspace-file" as const, cwd: "/w", path: "a.pdf" };
-    const first = await urls.refreshUrl(agentId, file, "share", { reread: false });
-    await expect(urls.refreshUrl(agentId, file, "share", { reread: false })).resolves.toBe(first);
-    expect(calls.reads).toHaveLength(1);
-    vi.useFakeTimers();
-    try {
-      urls.releasePurpose(agentId, file, "share");
-      vi.advanceTimersByTime(60_000);
-      expect(calls.released).toContain(first);
-    } finally {
-      vi.useRealTimers();
-    }
+    registry.dispose();
+    await vi.waitFor(() => expect(h.listeners.size).toBe(0));
+    h.awake = true;
+    gate.userAction(agentId);
+    await Promise.resolve();
+    expect(h.reads).toEqual([]);
   });
 
-  it("names a failed read to a caller that waits on a mounted preview", async () => {
-    const { registry, urls } = setup();
-    calls.file = new Uint8Array(16);
-    const resource = { _tag: "draft-workspace-file" as const, cwd: "/w", path: "big.bin" };
-    const atom = urls.urlAtom(agentId, resource);
+  it("frees a read a grace period after the last view lets go", async () => {
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, file, "rev-1");
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    vi.useFakeTimers();
+    unmount();
+    registry.dispose();
+    expect(h.freed).toEqual([]);
+    vi.advanceTimersByTime(60_000);
+    expect(h.freed).toEqual(["mem://1"]);
+  });
+
+  it("does not keep a failed read: the next view reads again", async () => {
+    h.failure = new PaddockError({ status: 404, code: "not_found", message: "gone" });
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, file);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(atom))).toBe(true));
-    await expect(urls.refreshUrl(agentId, resource, "open")).rejects.toThrow(
-      "This file is too large to open.",
+    const failed = registry.get(atom);
+    expect(AsyncResult.isFailure(failed) && String(failed.cause)).toContain(
+      "This file is no longer there.",
     );
+    unmount();
+    registry.dispose();
+    h.failure = null;
+    const next = AtomRegistry.make();
+    const unmountNext = next.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(next.get(atom))).toBe(true));
+    expect(h.reads).toHaveLength(2);
+    unmountNext();
+  });
+
+  it("starts a waiting or failed view over when the user retries", async () => {
+    h.awake = false;
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, file);
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(h.listeners.size).toBe(1));
+    await resources.retry(agentId, file);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    expect(h.userActions).toBe(1);
     unmount();
   });
 });
 
-describe("awaitUrl", () => {
-  it("holds a URL for a view outside atoms without waking the sandbox, until released", async () => {
-    calls.state = "sleeping";
-    const { registry, sandbox, urls } = setup();
-    const resource = { _tag: "draft-workspace-file" as const, cwd: "/w", path: "shot.png" };
-    const pending = urls.awaitUrl(agentId, resource, new AbortController().signal);
-    await vi.waitFor(() => expect(calls.gets).toBe(1));
-    expect(calls.reads).toEqual([]);
-    sandbox.userAction(agentId);
-    const { url, release } = await pending;
-    expect(url).toBe("mem://1");
-    vi.useFakeTimers();
-    try {
-      release();
-      registry.dispose();
-      vi.advanceTimersByTime(60_000);
-      expect(calls.released).toEqual(["mem://1"]);
-    } finally {
-      vi.useRealTimers();
-    }
+describe("open", () => {
+  it("reads a workspace file afresh for every open, so a changed file opens with its new bytes", async () => {
+    const { resources } = setup();
+    const first = await resources.open(agentId, file);
+    h.file = new Uint8Array([9, 9]);
+    const second = await resources.open(agentId, file);
+    expect(second.url).not.toBe(first.url);
+    expect(h.written.map((entry) => entry.bytes)).toEqual([
+      [1, 2, 3],
+      [9, 9],
+    ]);
+    expect(h.userActions).toBe(2);
+    first.release();
+    second.release();
   });
 
-  it("stops waiting and lets go of the mount when the view goes away first", async () => {
-    calls.state = "sleeping";
-    const { registry, sandbox, urls } = setup();
-    const resource = { _tag: "draft-workspace-file" as const, cwd: "/w", path: "shot.png" };
-    const view = new AbortController();
-    const pending = urls.awaitUrl(agentId, resource, view.signal);
-    await vi.waitFor(() => expect(calls.gets).toBe(1));
-    view.abort(new Error("unmounted"));
-    await expect(pending).rejects.toThrow("unmounted");
-    sandbox.userAction(agentId);
-    expect(registry.get(urls.urlAtom(agentId, resource))._tag).toBe("Initial");
-    expect(calls.reads).toEqual([]);
+  it("shares an attachment's one read between views and opens, named and typed by its file name", async () => {
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, { ...image, mimeType: "image/jpeg" });
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    const lease = await resources.open(agentId, image);
+    expect(h.attachmentReads).toEqual([{ sessionId: "ses_1", messageId: "itm-7" }]);
+    expect(h.written).toEqual([{ name: "shot.png", mimeType: "image/png", bytes: [1, 2, 3] }]);
+    lease.release();
+    lease.release();
+    unmount();
+  });
+
+  it("stops the read and lets go when the caller aborts", async () => {
+    const { resources } = setup();
+    h.pendingRead = Promise.withResolvers();
+    const request = new AbortController();
+    const pending = resources.open(agentId, file, { signal: request.signal });
+    await vi.waitFor(() => expect(h.reads).toHaveLength(1));
+    request.abort(new Error("closed"));
+    await expect(pending).rejects.toThrow("closed");
+    h.pendingRead.resolve();
+    await Promise.resolve();
+    expect(h.written).toEqual([]);
+  });
+
+  it("without wake waits like a view and never counts as the user's action", async () => {
+    h.awake = false;
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, file);
+    const unmount = registry.mount(atom);
+    const pending = resources.open(agentId, file, { wake: false });
+    await vi.waitFor(() => expect(h.listeners.size).toBe(1));
+    expect(h.userActions).toBe(0);
+    h.awake = true;
+    for (const listener of Array.from(h.listeners)) listener();
+    const lease = await pending;
+    expect(h.reads).toHaveLength(1);
+    lease.release();
+    unmount();
+  });
+
+  it("names the failure in the user's words", async () => {
+    const { resources } = setup();
+    h.file = new Uint8Array(16);
+    await expect(resources.open(agentId, file)).rejects.toThrow("This file is too large to open.");
+    h.file = new Uint8Array(1);
+    h.failure = new PaddockError({ status: 403, code: "forbidden", message: "raw sdk text" });
+    await expect(resources.open(agentId, file)).rejects.toThrow(
+      "You don't have access to this file.",
+    );
+    h.failure = new Error("socket hang up");
+    await expect(resources.open(agentId, file)).rejects.toThrow(
+      "The file could not be loaded. Try again.",
+    );
+  });
+});
+
+describe("createPaddockResourceOpener", () => {
+  it("holds one lease: a newer open supersedes and releases the last, and dispose stops the rest", async () => {
+    const { resources } = setup();
+    const opener = createPaddockResourceOpener(resources);
+    h.pendingRead = Promise.withResolvers();
+    const first = opener.open(agentId, file);
+    await vi.waitFor(() => expect(h.reads).toHaveLength(1));
+    const pendingRead = h.pendingRead;
+    h.pendingRead = null;
+    const second = opener.open(agentId, file);
+    pendingRead.resolve();
+    await expect(first).resolves.toBeNull();
+    const url = await second;
+    expect(url).toMatch(/^mem:\/\//);
+
+    vi.useFakeTimers();
+    opener.dispose();
+    vi.advanceTimersByTime(60_000);
+    expect(h.freed).toEqual([url]);
   });
 });
 
 describe("toolOutputImageUrls", () => {
-  it("makes a URL of each image a Paddock tool result carries inline", () => {
-    const stamp = { occurredAt: "2026-12-15T10:00:00.000Z", recordedAt: null };
-    const png = "iVBORw0KGgo=";
-    const toolCall = (id: string, tool: string, output: unknown) => ({
-      id,
-      threadId: "main",
-      turnId: "trn_1",
-      at: stamp,
-      position: id,
-      kind: "tool_call",
-      tool,
-      rawName: tool === "shell" ? "Bash" : "mcp__playwright__browser_take_screenshot",
-      input: {},
-      state: "done",
-      result: { messageId: `${id}_out`, output, isError: false, at: stamp },
-      progress: null,
-      spawnedThreadId: null,
-      continuedThreadId: null,
-    });
-    const items = paddockVisibleTurnItems({
-      sessionId: "ses_1",
-      nodes: [
-        {
-          kind: "turn",
-          turn: {
-            id: "trn_1",
-            threadId: "main",
-            generation: 1,
-            index: 1,
-            origin: "user",
-            triggers: null,
-            harnessTurnId: null,
-            state: "completed",
-            reason: null,
-            error: null,
-            stats: null,
-            results: [],
-            stoppedBy: null,
-            startedAt: stamp,
-            endedAt: stamp,
-            position: "0000000001",
-          } as never,
-          entries: [
-            toolCall("itm_mcp", "mcp", [
-              { type: "text", text: "Took a screenshot" },
-              { type: "image", data: png, mimeType: "image/png" },
-              { type: "image", source: { type: "base64", media_type: "image/JPEG", data: png } },
-              { type: "image", data: png, mimeType: "image/svg+xml" },
-            ]),
-            toolCall("itm_shell", "shell", "ok"),
-          ].map((item) => ({ kind: "item" as const, item: item as never })),
-        },
-      ],
-      threads: new Map(),
-      tasks: new Map(),
-      resolve: mFallback,
-    }).map((projected) => projected.item);
-
-    expect(items.map(toolOutputImageUrls)).toEqual([
-      [
-        { index: 0, url: `data:image/png;base64,${png}` },
-        { index: 1, url: `data:image/jpeg;base64,${png}` },
-      ],
-      [],
-    ]);
+  it("builds each tool image's URL once and skips oversized data", () => {
+    const item = {
+      type: "dynamic_tool",
+      output: {
+        content: [
+          { type: "image", mimeType: "image/png", data: "AAAA" },
+          {
+            type: "image",
+            mimeType: "image/png",
+            data: "A".repeat(MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH + 4),
+          },
+        ],
+      },
+    } as never;
+    const urls = toolOutputImageUrls(item);
+    expect(urls).toEqual([{ index: 0, url: "data:image/png;base64,AAAA" }]);
+    expect(toolOutputImageUrls(item)).toBe(urls);
   });
 });

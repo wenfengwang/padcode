@@ -132,17 +132,38 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
     imageCount > 0 ? (((preview.index + imageOffset) % imageCount) + imageCount) % imageCount : 0;
   const previewItem = preview.images[index];
   const editedImage = editedImages[index];
-  const item =
-    previewItem && editedImage
+  const previewAsset =
+    previewItem && previewItem.type !== "video" && previewItem.actionsSource?.asset
+      ? previewItem.actionsSource.asset
+      : null;
+  const paddockAsset =
+    previewAsset && isPaddockResource(previewAsset.resource) ? previewAsset : null;
+  useSandboxUserAction(paddockAsset ? [paddockAsset.environmentId] : []);
+  const paddockImage = useAssetUrlState(
+    paddockAsset?.environmentId ?? null,
+    paddockAsset?.resource ?? null,
+  );
+  const shownItem =
+    previewItem && paddockAsset
       ? {
           ...previewItem,
+          src:
+            paddockImage._tag === "Success"
+              ? paddockImage.url + (previewItem.srcFragment ?? "")
+              : null,
+        }
+      : previewItem;
+  const item =
+    shownItem && editedImage
+      ? {
+          ...shownItem,
           src: editedImage.src,
           name: editedImage.file.name,
           mimeType: editedImage.file.type,
-          ...(previewItem.edit
+          ...(shownItem.edit
             ? {
                 edit: {
-                  ...previewItem.edit,
+                  ...shownItem.edit,
                   file: editedImage.file,
                   name: editedImage.file.name,
                   mimeType: editedImage.file.type,
@@ -150,7 +171,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
               }
             : {}),
         }
-      : previewItem;
+      : shownItem;
   const source: MediaActionSource = item?.actionsSource ?? {
     kind: item?.type === "video" ? "video" : "image",
     name: item?.name ?? gt`Media`,
@@ -310,6 +331,8 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                   className="h-[min(var(--media-height),40rem)] w-[min(var(--media-width),42rem)] transition-opacity duration-140 ease-out starting:opacity-0 rounded-lg border border-border/70 bg-background p-4 text-xs leading-5 shadow-2xl motion-reduce:transition-none"
                 />
               ) : null
+            ) : paddockAsset && paddockImage._tag === "Loading" ? (
+              <div className="size-12" />
             ) : item.src === null || failedImageSrc === item.src ? (
               <ExpandedMediaFailure>
                 <p>

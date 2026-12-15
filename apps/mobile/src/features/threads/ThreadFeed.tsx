@@ -290,10 +290,12 @@ import { ThreadMcpApp } from "./McpAppWebView";
 import { agentCapabilitiesAtom } from "../../state/agents";
 import {
   assetEnvironment,
-  refreshAssetUrl,
-  useAssetUrl,
+  openAssetUrl,
+  useAssetUrlState,
   useRefreshAssetUrl,
 } from "../../state/assets";
+import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { paddockResourceUrls } from "../../state/paddockResourceUrls";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { usePreparedConnection } from "../../state/session";
 import {
@@ -662,9 +664,15 @@ function MessageAttachmentImage(props: {
   );
   const { resource } = previewSource;
   const sourceIdentifier = filePreviewSourceIdentifier(previewSource);
-  const uri = useAssetUrl(props.environmentId, resource);
+  const asset = useAssetUrlState(props.environmentId, resource);
+  const uri = asset._tag === "Success" ? asset.url : null;
   const headers = useEnvironmentRequestHeaders(props.environmentId, uri);
-  const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource, { reread: true });
+  const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource);
+  const reload = (evict: boolean) => {
+    if (isPaddockResource(resource))
+      void paddockResourceUrls.retry(props.environmentId, resource, { evict });
+    else void refreshAssetUrl();
+  };
   const retriedImage = useRef(false);
   const { handoff } = props;
   const source =
@@ -673,6 +681,28 @@ function MessageAttachmentImage(props: {
       : handoff !== undefined
         ? { uri: handoff.uri }
         : null;
+
+  if (source === null && asset._tag === "Loading" && asset.asleep) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Load ${{ name: props.name }}`}
+        className={`${props.className} items-center justify-center px-2`}
+        style={
+          props.maxWidth !== undefined
+            ? { width: Math.min(props.maxWidth, MARKDOWN_IMAGE_MAX_WIDTH), aspectRatio: 1.3 }
+            : props.height !== undefined
+              ? { height: props.height }
+              : undefined
+        }
+        onPress={() => reload(false)}
+      >
+        <Text className="text-center text-xs text-foreground-muted" numberOfLines={2}>
+          {props.name}
+        </Text>
+      </Pressable>
+    );
+  }
 
   if (source === null) {
     return (
@@ -710,7 +740,7 @@ function MessageAttachmentImage(props: {
         onError={() => {
           if (retriedImage.current) return;
           retriedImage.current = true;
-          void refreshAssetUrl();
+          reload(true);
         }}
       />
     </PresentationSource>
@@ -803,20 +833,15 @@ function MessageAttachmentFile(props: {
     void (async () => {
       if (threadId !== null) {
         const shared = await settlePromise(async () => {
-          const uri = await refreshAssetUrl(
-            props.environmentId,
-            resource,
-            controller.signal,
-            sourceIdentifier ?? "share",
-          );
-          if (uri === null) throw new Error(gt`The attachment is unavailable.`);
-          if (controller.signal.aborted) return;
+          const lease = await openAssetUrl(props.environmentId, resource, controller.signal);
+          if (lease === null) throw new Error(gt`The attachment is unavailable.`);
+          if (controller.signal.aborted) return lease.release();
           await shareLocalAttachment({
-            uri,
+            uri: lease.url,
             attachment,
             signal: controller.signal,
             ...(sourceIdentifier ? { sourceIdentifier } : {}),
-          });
+          }).finally(lease.release);
         });
         if (controller.signal.aborted) return finish(null);
         if (shared._tag === "Failure") {

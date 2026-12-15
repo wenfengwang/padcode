@@ -1729,7 +1729,7 @@ describe("work-log failure policy (#7999/#7893)", () => {
 });
 
 describe("incremental v2 timeline entries", () => {
-  it("retains history and attachment previews through decoded streaming updates", () => {
+  it("retains history and attachments through decoded streaming updates", () => {
     const fixture = makeStreamingTimelineFixture("Partial");
     const attachment = {
       type: "image" as const,
@@ -1743,11 +1743,7 @@ describe("incremental v2 timeline entries", () => {
         ? { ...row, item: { ...row.item, attachments: [attachment] } }
         : row,
     );
-    const input = {
-      visibleTurnItems,
-      optimisticMessages: [],
-      attachmentUrlById: new Map([[attachment.id, "https://server.test/image"]]),
-    };
+    const input = { visibleTurnItems, optimisticMessages: [] };
     const previous = deriveTimelineEntriesFromVisibleTurnItemsWithState(input);
     Object.freeze(previous.entries);
     for (const entry of previous.entries) Object.freeze(entry);
@@ -1766,7 +1762,6 @@ describe("incremental v2 timeline entries", () => {
     const nextInput = {
       ...input,
       visibleTurnItems: [...visibleTurnItems.slice(0, -1), nextItem],
-      attachmentUrlById: new Map(input.attachmentUrlById),
     };
     const next = deriveTimelineEntriesFromVisibleTurnItemsWithState(nextInput, previous);
     expect(next.entries).toEqual(deriveTimelineEntriesFromVisibleTurnItems(nextInput));
@@ -1782,25 +1777,6 @@ describe("incremental v2 timeline entries", () => {
     expect(nextMessage.projectedItem).toBe(nextItem);
     expect(nextMessage.message.text).toBe("Next token");
     expect(beforeMessage.message.text).toBe("Partial");
-
-    const renewedInput = {
-      ...nextInput,
-      attachmentUrlById: new Map([[attachment.id, "https://renewed.test/image"]]),
-    };
-    const renewed = deriveTimelineEntriesFromVisibleTurnItemsWithState(renewedInput, next);
-    expect(renewed.entries).toEqual(deriveTimelineEntriesFromVisibleTurnItems(renewedInput));
-    expect(renewed.entries.at(-1)).toMatchObject({
-      message: { attachments: [{ previewUrl: "https://renewed.test/image" }] },
-    });
-    expect(nextMessage.message.attachments?.[0]).toMatchObject({
-      previewUrl: "https://server.test/image",
-    });
-    const restoredInput = { ...renewedInput, attachmentUrlById: new Map<string, string>() };
-    const restored = deriveTimelineEntriesFromVisibleTurnItemsWithState(restoredInput, renewed);
-    expect(restored.entries.at(-1)).toMatchObject({ message: { attachments: [attachment] } });
-    const restoredMessage = restored.entries.at(-1)!;
-    if (restoredMessage.kind !== "message") throw new Error("Expected assistant entry");
-    expect(restoredMessage.message.attachments?.[0]).not.toHaveProperty("previewUrl");
   });
 
   it("appends committed items in canonical order even when their timestamps go backwards", () => {
@@ -2051,11 +2027,23 @@ describe("image asset requests", () => {
       image,
     ]);
 
-    expect(selectMessageImageResources(attachments)).toEqual([
+    expect(selectMessageImageResources(attachments, null)).toEqual([
       { _tag: "attachment", attachmentId: "image" },
       { _tag: "attachment", attachmentId: "second" },
       { _tag: "attachment", attachmentId: "crop" },
       { _tag: "attachment", attachmentId: "provided" },
+    ]);
+  });
+
+  it("reads a Paddock thread's images from that thread's inputs", () => {
+    expect(selectMessageImageResources([image], ThreadId.make("ses_1~thr_child"))).toEqual([
+      {
+        _tag: "attachment",
+        attachmentId: image.id,
+        threadId: "ses_1~thr_child",
+        fileName: image.name,
+        mimeType: image.mimeType,
+      },
     ]);
   });
 
@@ -2102,17 +2090,17 @@ describe("image asset requests", () => {
       server(message, () => undefined),
       () => "blob:pending",
     );
-    expect(selectMessageImageResources(pending.attachments)).toEqual([]);
+    expect(selectMessageImageResources(pending.attachments, null)).toEqual([]);
     expect(selectHandoffImageResources([message], { [message.id]: ["blob:pending"] })).toEqual([
       { _tag: "attachment", attachmentId: image.id },
     ]);
 
     const ready = server(message, () => "https://server.test/image");
-    expect(selectMessageImageResources(handoff(ready, () => "blob:pending").attachments)).toEqual(
-      [],
-    );
+    expect(
+      selectMessageImageResources(handoff(ready, () => "blob:pending").attachments, null),
+    ).toEqual([]);
     const released = server(message, () => undefined);
-    expect(selectMessageImageResources(released.attachments)).toEqual([
+    expect(selectMessageImageResources(released.attachments, null)).toEqual([
       { _tag: "attachment", attachmentId: image.id },
     ]);
     const displayed = row(released, () => "https://server.test/image");

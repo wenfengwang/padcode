@@ -20,14 +20,18 @@ const state = vi.hoisted(() => ({
   preparedConnectionAtom: null as unknown,
   agentReadable: true,
   paddockAtom: {},
-  paddockUrlAtom: vi.fn(),
-  paddockRefresh: vi.fn(),
+  paddockAsleepAtom: {},
+  paddockReadingAtom: {},
+  paddockViewAtom: null as unknown,
+  paddockView: vi.fn(),
+  paddockOpen: vi.fn(),
+  paddockRetry: vi.fn(),
+  openerOpen: vi.fn(),
 }));
 
 vi.mock("react", () => ({
   useCallback: <A>(callback: A) => callback,
   useEffect: () => {},
-  useId: () => "purpose",
   useRef: <A>(current: A) => ({ current }),
 }));
 vi.mock("@effect/atom-react", () => ({
@@ -37,8 +41,10 @@ vi.mock("@effect/atom-react", () => ({
     atom === state.assetAtom
       ? AsyncResult.success({ relativeUrl: "/api/assets/image.png", expiresAt: 1 })
       : atom === state.paddockAtom
-        ? AsyncResult.success({ url: "file:///cache/image.png", expiresAt: 2 })
-        : AsyncResult.initial(false),
+        ? AsyncResult.success({ url: "file:///cache/image.png", readAt: 2 })
+        : atom === state.paddockReadingAtom
+          ? AsyncResult.initial(true)
+          : AsyncResult.initial(false),
 }));
 vi.mock("./session", () => ({
   environmentSession: {
@@ -80,12 +86,14 @@ vi.mock("./agentFiles", () => ({
 }));
 vi.mock("./paddockResourceUrls", () => ({
   paddockResourceUrls: {
-    urlAtom: (...args: unknown[]) => {
-      state.paddockUrlAtom(...args);
-      return state.paddockAtom;
+    view: (...args: unknown[]) => {
+      state.paddockView(...args);
+      return state.paddockViewAtom;
     },
-    refreshUrl: state.paddockRefresh,
+    open: state.paddockOpen,
+    retry: state.paddockRetry,
   },
+  usePaddockResourceOpener: () => ({ open: state.openerOpen }),
 }));
 vi.mock("./vcs", () => ({ agentGitExec: () => async () => ({ exitCode: 0, stdout: "" }) }));
 vi.mock("./sandboxActivity", () => ({ sandboxActivity: {} }));
@@ -94,7 +102,7 @@ vi.mock("gt-react-native", async (importOriginal) => {
   return { ...gt, useMessages: () => gt.mFallback };
 });
 
-import { refreshAssetUrl, useRefreshAssetUrl, useAssetUrlState } from "./assets";
+import { openAssetUrl, useRefreshAssetUrl, useAssetUrlState } from "./assets";
 
 const environmentId = EnvironmentId.make("asset-environment");
 const threadId = ThreadId.make("asset-thread");
@@ -107,8 +115,13 @@ const paddockFile = { _tag: "media-file", threadId, path: "shots/image.png" } as
 
 beforeEach(() => {
   state.agentReadable = true;
-  state.paddockUrlAtom.mockReset();
-  state.paddockRefresh.mockReset().mockResolvedValue("file:///cache/fresh.png");
+  state.paddockViewAtom = state.paddockAtom;
+  state.paddockView.mockReset();
+  state.paddockRetry.mockReset();
+  state.paddockOpen
+    .mockReset()
+    .mockResolvedValue({ url: "file:///cache/fresh.png", release: () => {} });
+  state.openerOpen.mockReset().mockResolvedValue("file:///cache/fresh.png");
   state.session = null;
   state.phase = "connected";
   state.assetQuery.mockReset().mockReturnValue(state.assetAtom);
@@ -148,7 +161,7 @@ it("lets the server authorize an explicit refresh before the client grant loads"
     "https://host.test/api/assets/image.png",
   );
   expect(state.mint).toHaveBeenCalledWith({ environmentId, input: { resource } });
-  expect(state.paddockRefresh).not.toHaveBeenCalled();
+  expect(state.openerOpen).not.toHaveBeenCalled();
 
   const denied = new EnvironmentAuthorizationError({
     message: "This connection cannot read host files.",
@@ -168,43 +181,51 @@ it("rejects with the server's error and resolves null only without a connection"
     _tag: "Some",
     value: { httpBaseUrl: "https://host.test" },
   });
-  await expect(refreshAssetUrl(environmentId, resource)).rejects.toBe(missing);
+  await expect(openAssetUrl(environmentId, resource)).rejects.toBe(missing);
 
   state.preparedConnectionAtom = Atom.make({ _tag: "None" });
-  await expect(refreshAssetUrl(environmentId, resource)).resolves.toBeNull();
+  await expect(openAssetUrl(environmentId, resource)).resolves.toBeNull();
 });
 
 it("reads an agent's file and a thread's attachment from Paddock, not the T3 server", async () => {
   expect(useAssetUrlState(environmentId, paddockFile, "rev-1")).toEqual({
     _tag: "Success",
-    expiresAt: 2,
+    expiresAt: Number.MAX_SAFE_INTEGER,
     url: "file:///cache/image.png",
   });
-  expect(state.paddockUrlAtom).toHaveBeenCalledWith(environmentId, paddockFile, "rev-1");
+  expect(state.paddockView).toHaveBeenCalledWith(environmentId, paddockFile, "rev-1");
   expect(state.assetQuery).not.toHaveBeenCalled();
 
   const attachment = { ...upload, threadId, fileName: "spec.pdf" };
   await expect(useRefreshAssetUrl(environmentId, attachment)()).resolves.toBe(
     "file:///cache/fresh.png",
   );
-  expect(state.paddockRefresh).toHaveBeenCalledWith(environmentId, attachment, "purpose", {
-    reread: false,
+  expect(state.paddockRetry).toHaveBeenCalledWith(environmentId, attachment);
+  expect(state.openerOpen).toHaveBeenCalledWith(environmentId, attachment);
+  await expect(openAssetUrl(environmentId, attachment)).resolves.toMatchObject({
+    url: "file:///cache/fresh.png",
   });
-  await expect(refreshAssetUrl(environmentId, attachment, undefined, "preview")).resolves.toBe(
-    "file:///cache/fresh.png",
-  );
-  expect(state.paddockRefresh).toHaveBeenLastCalledWith(environmentId, attachment, "preview", {
-    reread: false,
-  });
+  expect(state.paddockOpen).toHaveBeenLastCalledWith(environmentId, attachment, {});
   expect(state.mint).not.toHaveBeenCalled();
 });
 
-it("refuses an agent's file without access to the agent", async () => {
+it("tells a resource waiting for its sleeping agent from one being read", () => {
+  state.paddockViewAtom = state.paddockAsleepAtom;
+  expect(useAssetUrlState(environmentId, paddockFile)).toEqual({ _tag: "Loading", asleep: true });
+  state.paddockViewAtom = state.paddockReadingAtom;
+  expect(useAssetUrlState(environmentId, paddockFile)).toEqual({ _tag: "Loading" });
+});
+
+it("refuses an agent's file without access to the agent, but reads a thread's attachment", async () => {
   state.agentReadable = false;
   expect(useAssetUrlState(environmentId, paddockFile)).toEqual({
     _tag: "Failure",
     reason: "missing-file-access",
   });
-  expect(state.paddockUrlAtom).not.toHaveBeenCalled();
-  await expect(refreshAssetUrl(environmentId, paddockFile)).resolves.toBeNull();
+  expect(state.paddockView).not.toHaveBeenCalled();
+  await expect(openAssetUrl(environmentId, paddockFile)).resolves.toBeNull();
+
+  const attachment = { ...upload, threadId, fileName: "shot.png" };
+  expect(useAssetUrlState(environmentId, attachment)).toMatchObject({ _tag: "Success" });
+  expect(state.paddockView).toHaveBeenCalledWith(environmentId, attachment, undefined);
 });

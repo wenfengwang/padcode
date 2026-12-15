@@ -57,10 +57,6 @@ function PaddockTimelineView({
 }: ThreadTimelineProps & { timeline: PaddockThreadTimeline }) {
   const entries = useIncrementalTimelineEntries(timelineProps.activeThreadKey, {
     ...entriesInput,
-    attachmentUrlById: new Map([
-      ...(entriesInput.attachmentUrlById ?? []),
-      ...timeline.attachmentUrlById,
-    ]),
     visibleTurnItems: timeline.visibleTurnItems,
   });
   return (

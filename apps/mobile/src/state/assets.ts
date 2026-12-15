@@ -10,6 +10,7 @@ import {
 } from "@t3tools/client-runtime/state/assets";
 import { createPaddockProjectFavicons } from "@t3tools/client-runtime/state/paddock-project-favicons";
 import {
+  isPaddockFileResource,
   isPaddockResource,
   type PaddockResource,
   type PaddockResourceError,
@@ -17,7 +18,6 @@ import {
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { msg, useMessages } from "gt-react-native";
-import { useEffect, useId, useRef } from "react";
 import { m } from "../i18n/messages";
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -32,7 +32,7 @@ import { projectFaviconDatabaseCache } from "../lib/projectFaviconDatabaseCache"
 import { readAgentAccess, useAgentAccess } from "./agentFiles";
 import { type AssetUrlState, deriveAssetUrlState } from "./asset-url-state";
 import { appAtomRegistry } from "./atom-registry";
-import { paddockResourceUrls } from "./paddockResourceUrls";
+import { paddockResourceUrls, usePaddockResourceOpener } from "./paddockResourceUrls";
 import { sandboxActivity } from "./sandboxActivity";
 import { environmentSession, usePreparedConnection } from "./session";
 import { useEnvironmentPresentation } from "./presentation";
@@ -54,11 +54,18 @@ export const projectFaviconUrlAtom = createPaddockProjectFavicons({
 
 const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createUrl);
 
+const NEVER_EXPIRES = Number.MAX_SAFE_INTEGER;
+
+function paddockReadable(resource: PaddockResource, canReadAgentFiles: boolean): boolean {
+  return canReadAgentFiles || !isPaddockFileResource(resource);
+}
+
 function paddockAssetUrlState(
   access: AgentAccess,
+  resource: PaddockResource,
   result: AsyncResult.AsyncResult<PaddockResourceUrl, PaddockResourceError>,
 ): AssetUrlState {
-  if (!access.canReadFiles) {
+  if (!paddockReadable(resource, access.canReadFiles)) {
     if (access.isPending) return { _tag: "Loading" };
     return {
       _tag: "Failure",
@@ -66,8 +73,9 @@ function paddockAssetUrlState(
     };
   }
   if (AsyncResult.isFailure(result)) return { _tag: "Failure", reason: "failed" };
-  if (!AsyncResult.isSuccess(result)) return { _tag: "Loading" };
-  return { _tag: "Success", ...result.value };
+  if (!AsyncResult.isSuccess(result))
+    return result.waiting ? { _tag: "Loading" } : { _tag: "Loading", asleep: true };
+  return { _tag: "Success", url: result.value.url, expiresAt: NEVER_EXPIRES };
 }
 
 /**
@@ -82,9 +90,11 @@ export function useAssetUrlState(
   const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
   const paddockAccess = useAgentAccess(paddockResource === null ? null : environmentId);
   const paddockResult = useAtomValue(
-    paddockResource === null || environmentId === null || !paddockAccess.canReadFiles
+    paddockResource === null ||
+      environmentId === null ||
+      !paddockReadable(paddockResource, paddockAccess.canReadFiles)
       ? EMPTY_ASSET_URL_ATOM
-      : paddockResourceUrls.urlAtom(environmentId, paddockResource, revision),
+      : paddockResourceUrls.view(environmentId, paddockResource, revision),
   );
   const t3EnvironmentId = paddockResource === null ? environmentId : null;
   const fileAccessSession = useEnvironmentQuery(
@@ -111,7 +121,8 @@ export function useAssetUrlState(
         ? assetEnvironment.createUrl({ environmentId: t3EnvironmentId, input: { resource } })
         : revisionedAssetUrl({ environmentId: t3EnvironmentId, input: { resource }, revision }),
   );
-  if (paddockResource !== null) return paddockAssetUrlState(paddockAccess, paddockResult);
+  if (paddockResource !== null)
+    return paddockAssetUrlState(paddockAccess, paddockResource, paddockResult);
   const shared =
     blocked ??
     assetUrlStateFromResult(
@@ -132,11 +143,10 @@ export function useAssetUrl(
   return state._tag === "Success" ? state.url : null;
 }
 
-/** Explicit playback and sharing must reauthorize files that may have been replaced on disk. */
+/** Explicit playback and sharing read the file again; the URL stays held until the next call or unmount. */
 export function useRefreshAssetUrl(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
-  options: { readonly reread?: boolean } = {},
 ): () => Promise<string | null> {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
@@ -144,30 +154,15 @@ export function useRefreshAssetUrl(
     refresh: true,
     reportFailure: false,
   });
-  const purpose = useId();
   const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
   const canReadAgent = useAgentAccess(paddockResource === null ? null : environmentId).canReadFiles;
-  const minted = useRef<{ environmentId: EnvironmentId; resource: PaddockResource } | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets go of the file this view had read for its purpose once it unmounts
-  useEffect(
-    () => () => {
-      if (minted.current === null) return;
-      paddockResourceUrls.releasePurpose(
-        minted.current.environmentId,
-        minted.current.resource,
-        purpose,
-      );
-    },
-    [purpose],
-  );
+  const opener = usePaddockResourceOpener();
   return async () => {
     if (environmentId === null || resource === null) return null;
     if (paddockResource !== null) {
-      if (!canReadAgent) return null;
-      minted.current = { environmentId, resource: paddockResource };
-      return paddockResourceUrls.refreshUrl(environmentId, paddockResource, purpose, {
-        reread: options.reread ?? false,
-      });
+      if (!paddockReadable(paddockResource, canReadAgent)) return null;
+      void paddockResourceUrls.retry(environmentId, paddockResource);
+      return opener.open(environmentId, paddockResource);
     }
     if (httpBaseUrl === null) return null;
     const state = assetUrlStateFromResult(
@@ -178,23 +173,19 @@ export function useRefreshAssetUrl(
   };
 }
 
-/**
- * {@link useRefreshAssetUrl} for async tasks that resolve several resources at once. Resolves
- * null without a connection and rejects with the server's error when it refuses the URL.
- */
-export async function refreshAssetUrl(
+/** A URL its holder must `release` once done with it; a server URL holds nothing. */
+export interface AssetUrlLease {
+  readonly url: string;
+  readonly release: () => void;
+}
+
+const HOLDS_NOTHING = () => {};
+
+async function serverAssetUrl(
   environmentId: EnvironmentId,
   resource: AssetResource,
   signal?: AbortSignal,
-  purpose = "refresh",
 ): Promise<string | null> {
-  if (isPaddockResource(resource)) {
-    if (!readAgentAccess(environmentId).canReadFiles) return null;
-    return paddockResourceUrls.refreshUrl(environmentId, resource, purpose, {
-      reread: false,
-      ...(signal ? { signal } : {}),
-    });
-  }
   const connectionAtom = environmentSession.preparedConnectionValueAtom(environmentId);
   if (appAtomRegistry.get(connectionAtom)._tag === "None") return null;
   const atom = assetEnvironment.createUrl({ environmentId, input: { resource } });
@@ -210,6 +201,23 @@ export async function refreshAssetUrl(
   if (connection._tag === "None") return null;
   const state = assetUrlStateFromResult(result, connection.value.httpBaseUrl);
   return state._tag === "Success" ? state.url : null;
+}
+
+/**
+ * {@link useRefreshAssetUrl} for tasks outside a component. Resolves null without a connection
+ * and rejects with the server's error when it refuses the URL.
+ */
+export async function openAssetUrl(
+  environmentId: EnvironmentId,
+  resource: AssetResource,
+  signal?: AbortSignal,
+): Promise<AssetUrlLease | null> {
+  if (isPaddockResource(resource)) {
+    if (!paddockReadable(resource, readAgentAccess(environmentId).canReadFiles)) return null;
+    return paddockResourceUrls.open(environmentId, resource, signal ? { signal } : {});
+  }
+  const url = await serverAssetUrl(environmentId, resource, signal);
+  return url === null ? null : { url, release: HOLDS_NOTHING };
 }
 
 export interface AuthorizedAssetUrl {
@@ -241,7 +249,7 @@ const freshAssetUrlFamily = Atom.family((key: FreshAssetUrlKey) =>
       try: async (signal) =>
         key.environmentId === null
           ? null
-          : await refreshAssetUrl(key.environmentId, key.resource, signal).catch(() => null),
+          : await serverAssetUrl(key.environmentId, key.resource, signal).catch(() => null),
       catch: (cause) =>
         new AssetUrlUnavailableError({
           message: errorDisplayMessage(cause, m) ?? m(msg("The attachment is unavailable.")),
@@ -295,10 +303,10 @@ export function useFreshAssetUrl(
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
   const atom: Atom.Atom<AsyncResult.AsyncResult<AuthorizedAssetUrl, Error>> =
     paddockResource !== null
-      ? environmentId === null || !paddockAccess.canReadFiles
+      ? environmentId === null || !paddockReadable(paddockResource, paddockAccess.canReadFiles)
         ? noFreshAssetUrl
         : paddockFreshAssetUrlFamily(
-            paddockResourceUrls.urlAtom(environmentId, paddockResource, String(revision)),
+            paddockResourceUrls.view(environmentId, paddockResource, String(revision)),
           )
       : resource === null
         ? noFreshAssetUrl

@@ -3,6 +3,7 @@ import { PaddockProvider, usePaddock } from "@paddockai/react";
 import {
   EnvironmentId,
   GUEST_MESSAGE_MAX_LENGTH,
+  ThreadId,
   type GuestThreadModel,
   type ThreadGuestMessage,
   type ThreadGuestMessageStatus,
@@ -29,17 +30,13 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { useTheme } from "~/hooks/useTheme";
 import { cn } from "~/lib/utils";
 import { fetchGuestToken, isPadcodeApiError, type GuestToken } from "~/padcodeApi";
-import {
-  PaddockThreadScope,
-  usePaddockThread,
-  usePaddockThreadTimeline,
-} from "~/state/paddockThread";
+import { PaddockThreadScope, usePaddockThread } from "~/state/paddockThread";
 import { ComposerControl, ComposerControlIcon } from "../chat/ComposerControl";
 import type { ExpandedImagePreview } from "../chat/ExpandedImagePreview";
 import { GuestMessageAttachments } from "../chat/GuestMessageAttachments";
 import { PierreEntryIcon } from "../chat/PierreEntryIcon";
 import { GuestMessageName, guestBubbleClassName } from "../chat/guestMessageStyle";
-import { ReadOnlyThreadTimeline } from "../chat/ReadOnlyThreadTimeline";
+import { READ_ONLY_ENVIRONMENT_ID, ReadOnlyThreadTimeline } from "../chat/ReadOnlyThreadTimeline";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getDisplayModelName, getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import type { TimelineRow } from "../chat/timelineRowContext";
@@ -47,6 +44,13 @@ import { GuestHtmlRender } from "./GuestHtmlRender";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { formatGuestExpiry, guestAttachmentUrl, guestFilesProblem } from "./guestStream.logic";
+import {
+  createGuestResourceUrls,
+  PaddockResourcesContext,
+  usePaddockResourceOpener,
+} from "~/state/paddockResourceUrls";
+import type { PaddockResourceUrls } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import type { ChatFileAttachment } from "~/types";
 
 function readShareId(): string | null {
   try {
@@ -162,6 +166,7 @@ type Session =
       readonly status: "open";
       readonly share: GuestShare;
       readonly paddock: PaddockClient;
+      readonly resources: PaddockResourceUrls;
     };
 
 function GuestSession({ shareId, joined }: { readonly shareId: string; readonly joined: Joined }) {
@@ -197,13 +202,12 @@ function GuestSession({ shareId, joined }: { readonly shareId: string; readonly 
         if (!live) return;
         unused = first.token;
         sessionId = first.share.sessionId;
+        const paddock = new PaddockClient({ baseUrl: first.share.paddockBaseUrl, token: mint });
         setSession({
           status: "open",
           share: first.share,
-          paddock: new PaddockClient({
-            baseUrl: first.share.paddockBaseUrl,
-            token: mint,
-          }),
+          paddock,
+          resources: createGuestResourceUrls(paddock),
         });
       })
       .catch((error: unknown) => {
@@ -227,13 +231,15 @@ function GuestSession({ shareId, joined }: { readonly shareId: string; readonly 
   if (session.status === "failed") return <Notice title={session.message} />;
   return (
     <PaddockProvider client={session.paddock}>
-      <PaddockThreadScope
-        environmentId={EnvironmentId.make(session.share.agentId)}
-        threadId={session.share.sessionId}
-        missing={<EndedNotice />}
-      >
-        <GuestThread share={session.share} />
-      </PaddockThreadScope>
+      <PaddockResourcesContext value={session.resources}>
+        <PaddockThreadScope
+          environmentId={EnvironmentId.make(session.share.agentId)}
+          threadId={session.share.sessionId}
+          missing={<EndedNotice />}
+        >
+          <GuestThread share={session.share} />
+        </PaddockThreadScope>
+      </PaddockResourcesContext>
     </PaddockProvider>
   );
 }
@@ -313,16 +319,25 @@ function NameForm({
 function GuestThread({ share }: { readonly share: GuestShare }) {
   const gt = useGT();
   const thread = usePaddockThread();
-  const timeline = usePaddockThreadTimeline();
   const title = thread?.shell.title ?? gt`Shared thread`;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sets document.title to the shared thread's title
   useEffect(() => {
     document.title = title;
   }, [title]);
-  const attachmentUrlById = timeline?.attachmentUrlById;
-  const openFile = useStableCallback((file: { readonly id: string }) => {
-    const url = attachmentUrlById?.get(file.id);
-    if (url) openInNewTab(url);
+  const threadId = ThreadId.make(share.sessionId);
+  const opener = usePaddockResourceOpener();
+  const openFile = useStableCallback((file: ChatFileAttachment) => {
+    void opener
+      .open(READ_ONLY_ENVIRONMENT_ID, {
+        _tag: "attachment",
+        attachmentId: file.id,
+        threadId,
+        fileName: file.name,
+        mimeType: file.mimeType,
+      })
+      .then((url) => {
+        if (url !== null) openInNewTab(url);
+      });
   });
   const renderHtmlRender = useStableCallback(
     (row: Extract<TimelineRow, { kind: "html-render" }>) => (
@@ -342,6 +357,7 @@ function GuestThread({ share }: { readonly share: GuestShare }) {
       <ReadOnlyThreadTimeline
         // No ":" so the timeline finds no environment thread behind the key.
         threadKey={`guest-${share.sessionId}`}
+        attachmentThreadId={threadId}
         onImageExpand={openExpandedImage}
         onFileOpen={openFile}
         renderHtmlRender={renderHtmlRender}

@@ -46,8 +46,8 @@ vi.mock("../../state/use-atom-command", async (importOriginal) => ({
 }));
 
 const savedResources = vi
-  .spyOn(paddockResourceUrls, "saveResource")
-  .mockResolvedValue("blob:source-attachment");
+  .spyOn(paddockResourceUrls, "open")
+  .mockResolvedValue({ url: "blob:source-attachment", release: () => {} });
 const sourceThreadId = ThreadId.make("clipboard-source-thread");
 
 type ImportInput = Parameters<typeof useComposerContextImport>[0];

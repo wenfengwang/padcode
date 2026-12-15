@@ -49,6 +49,7 @@ import {
 import {
   isImageAttachment,
   type ChatAttachment,
+  type ChatImageAttachment,
   type ChatMessage,
   type ProposedPlan,
   type SessionPhase,
@@ -565,7 +566,6 @@ export interface TimelineEntriesInput {
   readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   readonly optimisticMessages: ReadonlyArray<ChatMessage>;
   readonly anchoredMessages?: ReadonlyArray<ChatMessage>;
-  readonly attachmentUrlById?: ReadonlyMap<string, string>;
   readonly attempts?: ReadonlyArray<OrchestrationV2RunAttempt>;
   readonly nodes?: ReadonlyArray<OrchestrationV2ExecutionNode>;
   readonly plans?: ReadonlyArray<OrchestrationV2PlanArtifact>;
@@ -663,14 +663,7 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
         role: item.type === "user_message" ? "user" : "assistant",
         text: item.text,
         ...(item.type === "user_message" && item.context ? { context: item.context } : {}),
-        ...((item.attachments?.length ?? 0) > 0
-          ? {
-              attachments: (item.attachments ?? []).map((attachment) => {
-                const previewUrl = input.attachmentUrlById?.get(attachment.id);
-                return previewUrl ? { ...attachment, previewUrl } : attachment;
-              }),
-            }
-          : {}),
+        ...((item.attachments?.length ?? 0) > 0 ? { attachments: item.attachments } : {}),
         runId: item.runId,
         streaming: item.type === "assistant_message" && item.streaming,
         ...(item.type === "user_message"
@@ -835,17 +828,22 @@ const EMPTY_IMAGE_RESOURCES = Object.freeze<ReadonlyArray<AttachmentResource>>([
 
 export function selectMessageImageResources(
   attachments: ChatMessage["attachments"],
+  threadId: ThreadId | null,
 ): ReadonlyArray<AttachmentResource> {
-  const attachmentIds = new Set<string>();
+  const images = new Map<string, ChatImageAttachment>();
   for (const attachment of attachments ?? []) {
     if (!isImageAttachment(attachment)) continue;
     const previewUrl = attachment.previewUrl;
     if (previewUrl?.startsWith("blob:") || previewUrl?.startsWith("data:")) continue;
-    attachmentIds.add(attachment.id);
+    if (!images.has(attachment.id)) images.set(attachment.id, attachment);
   }
-  return attachmentIds.size === 0
+  return images.size === 0
     ? EMPTY_IMAGE_RESOURCES
-    : Array.from(attachmentIds, (attachmentId) => ({ _tag: "attachment", attachmentId }));
+    : Array.from(images.values(), (image) => ({
+        _tag: "attachment",
+        attachmentId: image.id,
+        ...(threadId === null ? {} : { threadId, fileName: image.name, mimeType: image.mimeType }),
+      }));
 }
 
 export function selectHandoffImageResources(
@@ -1004,7 +1002,6 @@ function reuseTimelineEntries(
     input.visibleTurnItems.length < before.visibleTurnItems.length ||
     !shallow(input.optimisticMessages, before.optimisticMessages) ||
     !shallow(input.anchoredMessages, before.anchoredMessages) ||
-    !shallow(input.attachmentUrlById, before.attachmentUrlById) ||
     !shallow(input.attempts, before.attempts) ||
     !shallow(input.nodes, before.nodes) ||
     !samePlanStatuses(input.plans, before.plans) ||
@@ -1113,9 +1110,7 @@ export function deriveTimelineEntriesFromVisibleTurnItemsWithState(
   const reused = previous === null ? null : reuseTimelineEntries(input, previous);
   if (reused !== null) return { input, entries: reused };
   const entries = deriveTimelineEntriesFromVisibleTurnItems(input);
-  if (previous === null || !shallow(input.attachmentUrlById, previous.input.attachmentUrlById)) {
-    return { input, entries };
-  }
+  if (previous === null) return { input, entries };
   const previousMessages = new Map(
     previous.entries.flatMap((entry) =>
       entry.kind === "message" ? [[entry.id, entry] as const] : [],

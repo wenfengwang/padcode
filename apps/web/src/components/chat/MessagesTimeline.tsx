@@ -295,6 +295,8 @@ interface MessagesTimelineProps {
   ) => void;
   renderHtmlRender?: TimelineRowSharedState["renderHtmlRender"];
   turnItemSource?: TimelineRowSharedState["turnItemSource"];
+  /** Read attachments from this thread when `routeThreadKey` names no environment thread. */
+  attachmentThreadId?: ThreadId;
   /**
    * The thread this one is a subagent or side chat of; `open` is absent when it cannot be
    * opened from here.
@@ -415,6 +417,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onOpenThread,
   renderHtmlRender,
   turnItemSource,
+  attachmentThreadId,
   parentThreadLink = null,
   workflowOpening = null,
   onForkFromRun,
@@ -1087,6 +1090,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     timestampFormat,
     routeThreadKey,
     threadRef: citationThreadRef,
+    attachmentThreadId: citationThreadRef?.threadId ?? attachmentThreadId ?? null,
     markdownCwd,
     resolvedTheme,
     workspaceRoot,
