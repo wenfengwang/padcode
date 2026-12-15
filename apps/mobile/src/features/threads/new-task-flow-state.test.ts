@@ -123,35 +123,17 @@ describe("resolveRouteDraft", () => {
 });
 
 describe("stampedEnvironmentProjectsLoading", () => {
-  const settled = {
-    connectionsReady: true,
-    connectionState: "connected" as const,
-    shellCacheRead: true,
-    shellStatus: "live" as const,
-    shellHasError: false,
-  };
+  const settled = { agentsReady: true, listed: true, projectsReady: true };
 
-  it("waits while the environment is still delivering its first project list", () => {
-    expect(stampedEnvironmentProjectsLoading({ ...settled, connectionsReady: false })).toBe(true);
-    expect(stampedEnvironmentProjectsLoading({ ...settled, shellCacheRead: false })).toBe(true);
-    expect(stampedEnvironmentProjectsLoading({ ...settled, connectionState: "connecting" })).toBe(
-      true,
-    );
-    expect(stampedEnvironmentProjectsLoading({ ...settled, shellStatus: "synchronizing" })).toBe(
-      true,
-    );
+  it("waits for the agents, then for the stamped agent's session list", () => {
+    expect(stampedEnvironmentProjectsLoading({ ...settled, agentsReady: false })).toBe(true);
+    expect(stampedEnvironmentProjectsLoading({ ...settled, projectsReady: false })).toBe(true);
   });
 
-  it("settles once the list is live, or when nothing more will arrive", () => {
+  it("settles once the agent's list answered, or for an agent that is not listed", () => {
     expect(stampedEnvironmentProjectsLoading(settled)).toBe(false);
-    expect(stampedEnvironmentProjectsLoading({ ...settled, connectionState: null })).toBe(false);
     expect(
-      stampedEnvironmentProjectsLoading({
-        ...settled,
-        connectionState: "reconnecting",
-        shellStatus: "synchronizing",
-      }),
+      stampedEnvironmentProjectsLoading({ ...settled, listed: false, projectsReady: false }),
     ).toBe(false);
-    expect(stampedEnvironmentProjectsLoading({ ...settled, shellHasError: true })).toBe(false);
   });
 });

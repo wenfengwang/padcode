@@ -74,7 +74,6 @@ import { type QueuedThreadMessage } from "../../state/thread-outbox";
 import {
   setPendingConnectionError,
   useRemoteConnectionStatus,
-  useSavedRemoteConnections,
 } from "../../state/use-remote-environment-registry";
 import { availableScratchWorkspaceRoot } from "@t3tools/client-runtime/operations/projects";
 import {
@@ -113,7 +112,6 @@ import {
   updateNewTaskFlowState,
 } from "./new-task-flow-state";
 import { usePrepareTriage } from "../triage/usePrepareTriage";
-import { useEnvironmentShellReadiness } from "../../state/shell";
 import { useWorktreeRepositoryChoices } from "../../state/use-worktree-repository-choices";
 import {
   resolveWorktreeRepositorySelection,
@@ -251,7 +249,6 @@ export function NewTaskFlowProvider(
   const projects = useAgentProjects();
   const messages = useMessages();
   const threads = useThreadShells();
-  const { savedConnectionsById } = useSavedRemoteConnections();
   const groupingSettings = useMobileProjectGroupingSettings();
 
   const projectScopes = sortHomeProjectScopes({
@@ -279,18 +276,15 @@ export function NewTaskFlowProvider(
   // Readiness of the environment the route's draft is stamped to; another
   // environment's projects loading first says nothing about it.
   const stampedEnvironmentId = routeDraft.project?.environmentId ?? null;
-  const connectionsReady = useConnectionsReady();
-  const stampedEnvironmentConnection =
-    useWorkspaceEnvironments().find(
-      (environment) => environment.environmentId === stampedEnvironmentId,
-    )?.connectionState ?? null;
-  const stampedEnvironmentShell = useEnvironmentShellReadiness(stampedEnvironmentId);
+  const workspaceEnvironments = useWorkspaceEnvironments();
+  const agentsReady = useConnectionsReady();
+  const stampedProjectsReady = useAgentProjectsReady(stampedEnvironmentId);
   const stampedEnvironmentLoading = stampedEnvironmentProjectsLoading({
-    connectionsReady,
-    connectionState: stampedEnvironmentConnection,
-    shellCacheRead: stampedEnvironmentShell.cacheRead,
-    shellStatus: stampedEnvironmentShell.status,
-    shellHasError: stampedEnvironmentShell.hasError,
+    agentsReady,
+    listed: workspaceEnvironments.some(
+      (environment) => environment.environmentId === stampedEnvironmentId,
+    ),
+    projectsReady: stampedProjectsReady,
   });
   const resolveRoute = (
     flow: NewTaskFlowState,
@@ -906,7 +900,9 @@ export function NewTaskFlowProvider(
       if (seen.has(project.environmentId)) {
         continue;
       }
-      const environment = savedConnectionsById[project.environmentId];
+      const environment = workspaceEnvironments.find(
+        (candidate) => candidate.environmentId === project.environmentId,
+      );
       if (!environment) {
         continue;
       }
