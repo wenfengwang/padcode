@@ -301,6 +301,26 @@ describe("paddockThreadShell linked pull request and branch", () => {
     ]);
   });
 
+  it("shows the tracked state of a link pasted as the PR's files tab, published under that link", () => {
+    const files = `${url}/files`;
+    const linked = session({ metadata: { prUrl: files, prLinkedAt: linkedAt } });
+    const shell = paddockThreadShell(linked, undefined, null, undefined, { ...status, url: files });
+    expect(shell.linkedPullRequest).toEqual(
+      expect.objectContaining({ repository: "acme/widgets", number: 42, url: files }),
+    );
+    expect(shell.pullRequests).toEqual([
+      expect.objectContaining({
+        number: 42,
+        url: files,
+        snapshot: expect.objectContaining({
+          state: "merged",
+          title: "Add the thing",
+          checksState: "passing",
+        }),
+      }),
+    ]);
+  });
+
   it("links nothing without a readable URL and its link time, and has no branch until one is set", () => {
     for (const metadata of [
       {},
