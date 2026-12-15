@@ -8159,8 +8159,6 @@
     " Aparecerá en la barra lateral cuando este cliente se ponga al día."
   ],
   "9eed19c155eb88a5": "Padcode no pudo añadir el espacio de trabajo.",
-  "fb68ae7ea4686b5e": "Conecta el entorno seleccionado y vuelve a intentarlo.",
-  "12c17fc60b42a941": ["Conecta ", ["environment"], " y vuelve a intentarlo."],
   "03a98c96b3759e56": [["title"], " en el entorno actual"],
   "efebda9f5ae6d428": [["title"], " en ", ["environment"]],
   "62bd0f18b723af40": "No se pudo fijar el espacio de trabajo",

@@ -8120,8 +8120,6 @@
   "6c638f0038c173ed": [["error"], " Arbetsytan finns i ", ["path"], "."],
   "6d9a543832f6486a": [["error"], " Det visas i sidofältet när den här klienten har kommit ikapp."],
   "9eed19c155eb88a5": "Padcode kunde inte lägga till arbetsytan.",
-  "fb68ae7ea4686b5e": "Anslut den valda miljön och försök igen.",
-  "12c17fc60b42a941": ["Anslut ", ["environment"], " och försök igen."],
   "03a98c96b3759e56": [["title"], " i den aktuella miljön"],
   "efebda9f5ae6d428": [["title"], " på ", ["environment"]],
   "62bd0f18b723af40": "Det gick inte att fästa arbetsytan",

@@ -8211,8 +8211,6 @@
     " Il apparaîtra dans la barre latérale une fois ce client synchronisé."
   ],
   "9eed19c155eb88a5": "Padcode n’a pas pu ajouter l’espace de travail.",
-  "fb68ae7ea4686b5e": "Connectez l’environnement sélectionné et réessayez.",
-  "12c17fc60b42a941": ["Connectez ", ["environment"], " et réessayez."],
   "03a98c96b3759e56": [["title"], " sur l’environnement actuel"],
   "efebda9f5ae6d428": [["title"], " sur ", ["environment"]],
   "62bd0f18b723af40": "Échec de l’épinglage de l’espace de travail",
