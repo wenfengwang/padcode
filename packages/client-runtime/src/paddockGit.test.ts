@@ -18,6 +18,7 @@ import {
   readGitDiffFileContents,
   readGitDiffPreview,
   readGitStatus,
+  discardGitWorktree,
   removeGitWorktree,
   runGitStackedAction,
   switchGitRef,
@@ -342,5 +343,15 @@ describe("paddockGit", () => {
 
     await removeGitWorktree(exec, { cwd: repo, path: created.worktree.path, force: true });
     expect(await git(repo, "worktree", "list", "--porcelain")).not.toContain(created.worktree.path);
+    expect(await git(repo, "branch", "--list", flat)).not.toBe("");
+
+    await NodeFSP.writeFile(NodePath.join(nested.worktree.path, "draft.txt"), "draft\n");
+    await discardGitWorktree(exec, {
+      cwd: repo,
+      path: nested.worktree.path,
+      branch: nested.worktree.refName,
+    });
+    expect(await git(repo, "worktree", "list", "--porcelain")).not.toContain(nested.worktree.path);
+    expect(await git(repo, "branch", "--list", nested.worktree.refName)).toBe("");
   });
 });

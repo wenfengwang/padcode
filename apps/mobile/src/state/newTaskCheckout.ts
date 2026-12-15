@@ -4,15 +4,24 @@ import {
   type AtomCommandResult,
   mapAtomCommandResult,
   runAtomCommand,
+  settlePromise,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 
 import { appAtomRegistry } from "./atom-registry";
+import { readPaddockClient } from "./paddockClient";
 import type { QueuedThreadMessage } from "./thread-outbox";
 import { vcsEnvironment } from "./vcs";
 
-type NewTaskCheckout = ReturnType<typeof newSessionCheckout>;
+interface NewTaskCheckout {
+  readonly session: ReturnType<typeof newSessionCheckout>;
+  readonly createdWorktree: {
+    readonly folder: string;
+    readonly path: string;
+    readonly branch: string;
+  } | null;
+}
 
 export async function prepareNewTaskCheckout(
   environmentId: EnvironmentId,
@@ -24,13 +33,14 @@ export async function prepareNewTaskCheckout(
   const folder = agentFolderPath(input.folder);
   const creation = input.creation;
   if (creation === null || creation.workspaceMode !== "worktree") {
-    return AsyncResult.success(
-      newSessionCheckout({
+    return AsyncResult.success({
+      session: newSessionCheckout({
         folder,
         worktreePath: creation?.worktreePath ?? null,
         branch: creation?.branch ?? null,
       }),
-    );
+      createdWorktree: null,
+    });
   }
   if (creation.pullRequestReference !== undefined) {
     const prepared = await runAtomCommand(
@@ -41,14 +51,15 @@ export async function prepareNewTaskCheckout(
         input: { cwd: folder, reference: creation.pullRequestReference, mode: "worktree" },
       },
     );
-    return mapAtomCommandResult(prepared, (result) =>
-      newSessionCheckout({
+    return mapAtomCommandResult(prepared, (result) => ({
+      session: newSessionCheckout({
         folder,
         worktreePath: result.worktreePath,
         branch: result.branch,
         pullRequestUrl: result.pullRequest.url,
       }),
-    );
+      createdWorktree: null,
+    }));
   }
   const created = await runAtomCommand(appAtomRegistry, vcsEnvironment.createSessionWorktree, {
     environmentId,
@@ -58,7 +69,31 @@ export async function prepareNewTaskCheckout(
       startFromRemote: creation.startFromOrigin === true,
     },
   });
-  return mapAtomCommandResult(created, ({ worktree }) =>
-    newSessionCheckout({ folder, worktreePath: worktree.path, branch: worktree.refName }),
-  );
+  return mapAtomCommandResult(created, ({ worktree }) => ({
+    session: newSessionCheckout({ folder, worktreePath: worktree.path, branch: worktree.refName }),
+    createdWorktree: { folder, path: worktree.path, branch: worktree.refName },
+  }));
+}
+
+/**
+ * After a create with `externalId` failed: removes the worktree the checkout made, unless the agent
+ * has a session with that externalId (the create landed after all) or that could not be read.
+ */
+export async function releaseNewTaskCheckout(
+  environmentId: EnvironmentId,
+  checkout: NewTaskCheckout,
+  externalId: string,
+): Promise<void> {
+  const worktree = checkout.createdWorktree;
+  if (worktree === null) return;
+  const created = await settlePromise(async () => {
+    const sessions = readPaddockClient().agent(environmentId).sessions.list({ limit: 200 });
+    for await (const session of sessions) if (session.externalId === externalId) return true;
+    return false;
+  });
+  if (!AsyncResult.isSuccess(created) || created.value) return;
+  await runAtomCommand(appAtomRegistry, vcsEnvironment.discardSessionWorktree, {
+    environmentId,
+    input: { cwd: worktree.folder, path: worktree.path, branch: worktree.branch },
+  });
 }
