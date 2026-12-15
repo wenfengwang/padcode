@@ -335,6 +335,32 @@ describe("backgroundRead", () => {
     unmount();
   });
 
+  it("builds each waiting read once when the first check sees the sandbox awake", async () => {
+    const { sandbox } = fakeAgents("awake");
+    const builds = { count: 0 };
+    const reads = { count: 0 };
+    const atoms = ["first", "second"].map((key) =>
+      Atom.make((get) => {
+        builds.count += 1;
+        return backgroundRead(
+          sandbox,
+          get,
+          agentId,
+          key,
+          Effect.sync(() => {
+            reads.count += 1;
+            return reads.count;
+          }),
+        );
+      }),
+    );
+    const registry = AtomRegistry.make();
+    const unmounts = atoms.map((atom) => registry.mount(atom));
+    await expect.poll(() => reads.count).toBe(2);
+    expect(builds.count).toBe(2);
+    for (const unmount of unmounts) unmount();
+  });
+
   it("reads when the user acts while the sandbox state is still being asked for", async () => {
     const answer = Promise.withResolvers<void>();
     let gets = 0;
