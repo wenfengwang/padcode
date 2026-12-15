@@ -12,7 +12,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 import { createContext, use, useEffect, useState } from "react";
 
-import { archiveBytesUrl } from "../components/files/archiveImageUrl";
+import { displayableBytesUrl } from "../lib/displayableBytesUrl";
 import { saveBlob } from "../lib/saveFile";
 import { m } from "../i18n/messages";
 import { signAgentFileUrl, signGitHubMediaUrl } from "../padcodeApi";
@@ -41,7 +41,7 @@ async function bytesOf(chunks: AsyncIterable<Uint8Array>): Promise<Uint8Array<Ar
 }
 
 function served(bytes: Uint8Array<ArrayBuffer>, mimeType: string): PaddockStoredFile {
-  const url = archiveBytesUrl(bytes, mimeType);
+  const url = displayableBytesUrl(bytes, mimeType);
   return { url, free: () => URL.revokeObjectURL(url) };
 }
 
