@@ -25,6 +25,7 @@ import * as SearchRoutes from "./search/routes.ts";
 import * as SettingsRoutes from "./settingsRoutes.ts";
 import * as Shares from "./shares.ts";
 import * as Streams from "./streams/consumer.ts";
+import * as UsagePrices from "./usagePrices.ts";
 import * as Voice from "./voice/routes.ts";
 
 const layerHttpServer = Layer.unwrap(
@@ -48,7 +49,12 @@ export const layerRoutes = Layer.mergeAll(
   SearchRoutes.layer,
   Shares.layer,
   QueueRoutes.layer,
-).pipe(Layer.provide(GitHubApi.layer), Layer.provideMerge(Http.layerRoutes));
+  UsagePrices.layerRoutes,
+).pipe(
+  Layer.provide(GitHubApi.layer),
+  Layer.provide(UsagePrices.layer),
+  Layer.provideMerge(Http.layerRoutes),
+);
 
 export const layer = HttpRouter.serve(layerRoutes).pipe(
   Layer.merge(GitHubTracker.layer.pipe(Layer.provide(GitHubApi.layer))),
