@@ -150,15 +150,19 @@ const makeFakePaddock = Effect.gen(function* () {
         const input = json() as { command: Array<string>; cwd?: string };
         if (input.command[0] === "refused")
           return send(res, 403, paddockError("forbidden", "the plan runs 2", "sandbox_refused"));
-        if (input.command[0] === "wake-failed")
-          return send(res, 503, {
-            error: {
-              code: "unavailable",
-              message: "the sandbox did not wake",
-              reason: "wake_failed",
-              details: { retryAt: "2030-01-01T00:00:30.000Z" },
-            },
-          });
+        if (input.command[0] === "wake-failed") {
+          res.writeHead(503, { "content-type": "application/json", "retry-after": "30" });
+          return res.end(
+            JSON.stringify({
+              error: {
+                code: "unavailable",
+                message: "the sandbox did not wake",
+                reason: "wake_failed",
+                details: { retryAt: "2030-01-01T00:00:30.000Z" },
+              },
+            }),
+          );
+        }
         if (input.command[0] === "asleep")
           return send(
             res,
@@ -688,8 +692,13 @@ describe("Paddock endpoints", () => {
         );
         const wakeFailed = yield* request(token, "POST", path, { command: ["wake-failed"] });
         assert.deepStrictEqual(
-          [wakeFailed.status, wakeFailed.body.error.code, wakeFailed.body.error.retryAt],
-          [503, "wake_failed", "2030-01-01T00:00:30.000Z"],
+          [
+            wakeFailed.status,
+            wakeFailed.body.error.code,
+            wakeFailed.body.error.retryAt,
+            wakeFailed.body.error.retryAfterMs,
+          ],
+          [503, "wake_failed", "2030-01-01T00:00:30.000Z", 30_000],
         );
         const gone = yield* request(token, "POST", path, { command: ["git"], cwd: "gone" });
         assert.deepStrictEqual([gone.status, gone.body.error.code], [404, "not_found"]);

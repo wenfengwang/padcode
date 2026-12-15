@@ -18,8 +18,9 @@ import * as Web from "./web.ts";
 
 /**
  * A failure the client should see. Every error response has the body
- * `{"error": {"code": string, "message": string, "retryAt"?: string}}`; `code` is stable,
- * `message` is for people, `retryAt` (RFC 3339) is when a retry may succeed.
+ * `{"error": {"code": string, "message": string, "retryAt"?: string, "retryAfterMs"?: number}}`;
+ * `code` is stable, `message` is for people, `retryAt` (RFC 3339) is when a retry may succeed and
+ * `retryAfterMs` how long to wait before one.
  */
 export class ApiError extends Schema.TaggedError<ApiError>()("ApiError", {
   status: Schema.Int,
@@ -31,13 +32,16 @@ export class ApiError extends Schema.TaggedError<ApiError>()("ApiError", {
 
 const isApiError = Schema.is(ApiError);
 
-const errorResponse = (error: Pick<ApiError, "status" | "code" | "message" | "retryAt">) =>
+const errorResponse = (
+  error: Pick<ApiError, "status" | "code" | "message" | "retryAt" | "retryAfterMs">,
+) =>
   HttpServerResponse.jsonUnsafe(
     {
       error: {
         code: error.code,
         message: error.message,
         ...(error.retryAt === undefined ? {} : { retryAt: error.retryAt }),
+        ...(error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs }),
       },
     },
     { status: error.status, headers: { "cache-control": "no-store" } },
