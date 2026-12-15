@@ -3,12 +3,15 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import {
   EnvironmentId,
   USAGE_CONTRACT_VERSION,
-  type UsageAccessRequest,
   type UsageProviderKind,
-  type UsageSummary as EnvironmentUsageSummary,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
 import { type RouteProp, useIsFocused, useRoute } from "@react-navigation/native";
+import {
+  AGENT_LIST_ONLY,
+  mergeAnsweredUsage,
+  type EnvironmentUsageStatus,
+} from "@t3tools/client-runtime/paddock-usage";
 import {
   updatingProvidersLabel,
   usageEnvironmentProgress,
@@ -17,7 +20,6 @@ import {
 import {
   isCompatibleUsageContractVersion,
   isModelCostUnknown,
-  mergeUsage,
   type DailyTotals,
   type MergedUsage,
 } from "@t3tools/shared/usageMerge";
@@ -56,6 +58,8 @@ import { cn } from "../../lib/cn";
 import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
+import { paddockUsageStatusesAtom, refreshPaddockUsage } from "../../state/paddockUsage";
+import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { usageAxisDayLabel, usageAxisHourLabel } from "./usageAxisLabels";
 import { UsageAccessCard, type UsageAccessPrompt } from "./UsageAccessCard";
@@ -68,19 +72,7 @@ import { PROVIDER_LABEL, useProviderColors, useUsageMixColors } from "./usagePro
 
 type UsageView = UsageChartMetric | "limits";
 
-interface EnvironmentUsageStatus {
-  readonly environmentId: EnvironmentId;
-  readonly label: string;
-  readonly isPending: boolean;
-  readonly isConnected: boolean;
-  readonly canReadDiagnostics: boolean;
-  readonly accessRequests: readonly UsageAccessRequest[];
-  readonly error: string | null;
-  readonly summary: EnvironmentUsageSummary | null;
-}
-
-const NO_USAGE_ENVIRONMENTS: readonly EnvironmentUsageStatus[] = [];
-const EMPTY_USAGE = mergeUsage([], USAGE_CONTRACT_VERSION);
+const openingView = (tab: string | undefined): UsageView => (tab === "limits" ? "limits" : "cost");
 const VIEW_OPTIONS = [
   { value: "cost", label: msg({ context: "usage view tab" })`Cost` },
   { value: "tokens", label: msg({ context: "usage view tab" })`Tokens` },
@@ -135,16 +127,14 @@ function UsageScreen(props: {
     accessibilityLabel: m(option.accessibilityLabel),
   }));
   const insets = useSafeAreaInsets();
-  const headerOnly = use(NativeWorkspaceTabActivityContext)?.headerOnly === true;
+  const tabActivity = use(NativeWorkspaceTabActivityContext);
+  const headerOnly = tabActivity?.headerOnly === true;
   const [selection, setSelection] = useState(() => ({
     params: props.tabParam,
-    view: (props.tabParam === "usage" ? "cost" : "limits") as UsageView,
+    view: openingView(props.tabParam),
   }));
   if (selection.params !== props.tabParam) {
-    setSelection({
-      params: props.tabParam,
-      view: props.tabParam === "usage" ? "cost" : "limits",
-    });
+    setSelection({ params: props.tabParam, view: openingView(props.tabParam) });
   }
   const { view } = selection;
   const setView = (view: UsageView) => setSelection({ params: props.tabParam, view });
@@ -160,11 +150,25 @@ function UsageScreen(props: {
   const isPast24Hours = windowDays === 1;
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
-  const merged = EMPTY_USAGE;
-  const environments = NO_USAGE_ENVIRONMENTS;
-  const selectedEnvironments = NO_USAGE_ENVIRONMENTS;
-  const isPending = false;
-  const refresh = (_input: UsageSummaryInput) => Promise.resolve();
+  const windowKey = JSON.stringify(window);
+  const usage = useAtomValueWhileVisible(
+    paddockUsageStatusesAtom(headerOnly || view === "limits" ? AGENT_LIST_ONLY : windowKey),
+    tabActivity?.active ?? true,
+  );
+  const environments = usage.environments;
+  const selectedEnvironments =
+    selectedEnvironmentIds === null
+      ? environments
+      : environments.filter((environment) => selectedEnvironmentIds.has(environment.environmentId));
+  const merged = mergeAnsweredUsage(selectedEnvironments);
+  const isPending =
+    usage.agentsLoading ||
+    (selectedEnvironments.every((environment) => environment.summary === null) &&
+      selectedEnvironments.some((environment) => environment.isPending));
+  const refresh = (nextWindow: UsageSummaryInput) => {
+    if (JSON.stringify(nextWindow) === windowKey) refreshPaddockUsage(windowKey);
+    return Promise.resolve();
+  };
   const isFocused = useIsFocused();
   const limits = useRefreshLimits(
     selectedEnvironmentIds,
@@ -368,9 +372,10 @@ function UsageScreen(props: {
                     </Text>
                   ) : selectedEnvironments.length === 0 ? (
                     <Text className="py-16 text-center text-base text-foreground-muted">
-                      {environments.length === 0
-                        ? gt`Connect an environment to see usage.`
-                        : gt`Select an environment to see usage.`}
+                      {usage.agentsError ??
+                        (environments.length === 0
+                          ? gt`Connect an environment to see usage.`
+                          : gt`Select an environment to see usage.`)}
                     </Text>
                   ) : !canReadDiagnostics ? (
                     <View className="gap-2 py-16">

@@ -10,7 +10,7 @@ import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { environmentSession } from "../../state/session";
-import type { EnvironmentUsageStatus } from "./usageStatus";
+import type { EnvironmentUsageStatus } from "@t3tools/client-runtime/paddock-usage";
 import { Button } from "../ui/button";
 import {
   Dialog,

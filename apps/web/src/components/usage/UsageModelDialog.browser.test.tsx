@@ -4,7 +4,10 @@ import { describe, expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
-import { mergeAnsweredUsage, type EnvironmentUsageStatus } from "./usageStatus";
+import {
+  mergeAnsweredUsage,
+  type EnvironmentUsageStatus,
+} from "@t3tools/client-runtime/paddock-usage";
 import { UsageModelDialog } from "./UsageModelDialog";
 
 const decodeSummary = Schema.decodeSync(UsageSummary);

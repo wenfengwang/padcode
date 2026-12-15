@@ -33,12 +33,12 @@ import { primaryServerKeybindingsAtom } from "../../state/server";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { shortcutLabelForCommand } from "../../keybindings";
-import { mergeAnsweredUsage, type EnvironmentUsageStatus } from "./usageStatus";
 import {
   AGENT_LIST_ONLY,
-  paddockUsageStatusesAtom,
-  refreshPaddockUsage,
-} from "../../state/paddockUsage";
+  mergeAnsweredUsage,
+  type EnvironmentUsageStatus,
+} from "@t3tools/client-runtime/paddock-usage";
+import { paddockUsageStatusesAtom, refreshPaddockUsage } from "../../state/paddockUsage";
 import {
   enumerateDays,
   enumerateHourStarts,
