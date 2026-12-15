@@ -1,4 +1,3 @@
-import type { EnvironmentId } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { msg } from "gt-react";
 import {
@@ -10,21 +9,19 @@ import {
 
 import { m, type MessageResolver } from "../i18n/messages";
 import { getFormattingLocale } from "../i18n/runtime";
-import { appAtomRegistry } from "../rpc/atomRegistry";
-import { serverEnvironment } from "../state/server";
+import { readUserSettings } from "../state/userSettings";
 import { formatShortTimestamp } from "../timestampFormat";
 import { toastManager } from "./ui/toast";
 
 export { snoozeWakeLabel, type SnoozePreset };
 
-/** The snooze menu for a thread, from its environment's presets, read when the menu opens. */
+/** The snooze menu for a thread, from the user's presets, read when the menu opens. */
 export function resolveSnoozePresets(
   now: Date,
   timestampFormat: TimestampFormat,
-  environmentId: EnvironmentId,
   resolve: MessageResolver = m,
 ): ReadonlyArray<SnoozePreset> {
-  return resolveSharedSnoozePresets(now, snoozeOptions(timestampFormat, environmentId), resolve);
+  return resolveSharedSnoozePresets(now, snoozeOptions(timestampFormat), resolve);
 }
 
 /** A shown menu choice as picked; see the shared `pickSnoozePreset`. */
@@ -32,14 +29,13 @@ export function pickSnoozePreset(
   shown: ReadonlyArray<SnoozePreset>,
   id: string,
   timestampFormat: TimestampFormat,
-  environmentId: EnvironmentId,
   resolve: MessageResolver = m,
 ): SnoozePreset | undefined {
   const picked = pickSharedSnoozePreset({
     shown,
     id,
     now: new Date(),
-    ...snoozeOptions(timestampFormat, environmentId),
+    ...snoozeOptions(timestampFormat),
     resolve,
   });
   if (!picked) {
@@ -52,13 +48,10 @@ export function pickSnoozePreset(
   return picked;
 }
 
-function snoozeOptions(timestampFormat: TimestampFormat, environmentId: EnvironmentId) {
+function snoozeOptions(timestampFormat: TimestampFormat) {
   const locale = getFormattingLocale();
-  const presets = appAtomRegistry.get(
-    serverEnvironment.settingsValueAtom(environmentId),
-  )?.snoozePresets;
   return {
-    ...(presets ? { presets } : {}),
+    presets: readUserSettings().snoozePresets,
     formatTime: (date: Date) => formatShortTimestamp(date.toISOString(), timestampFormat, locale),
     locale,
   };

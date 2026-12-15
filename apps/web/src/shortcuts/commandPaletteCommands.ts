@@ -10,7 +10,8 @@ import { overlayModeForCommand } from "../components/CommandPalette.logic";
 import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "../components/CommandPaletteThemeItems";
 import { toggleThemeEditorForTheme } from "../components/settings/themeEditorStore";
 import { toastManager } from "../components/ui/toast";
-import { getThemeSnapshot, setAppearanceMode } from "../hooks/useTheme";
+import { chooseAppearanceMode } from "../hooks/useDefaultTheme";
+import { getThemeSnapshot } from "../hooks/useTheme";
 import { m } from "../i18n/messages";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
@@ -79,7 +80,7 @@ export function installCommandPaletteCommands(
         const { appearanceMode } = getThemeSnapshot();
         const index = APPEARANCE_OPTIONS.findIndex((option) => option.mode === appearanceMode);
         const nextMode = APPEARANCE_OPTIONS[(index + 1) % APPEARANCE_OPTIONS.length]!.mode;
-        if (!setAppearanceMode(nextMode)) {
+        if (!chooseAppearanceMode(nextMode)) {
           notifyThemeSaveFailure();
           return;
         }

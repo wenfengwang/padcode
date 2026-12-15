@@ -1,6 +1,7 @@
 import { msg } from "gt-react";
 import { lazy, Suspense, useSyncExternalStore } from "react";
 
+import { chooseTheme } from "../../hooks/useDefaultTheme";
 import { useTheme } from "../../hooks/useTheme";
 import { m } from "../../i18n/messages";
 import {
@@ -27,7 +28,7 @@ function useThemeDefinition(id: string | null | undefined) {
 export function ThemeEditorHost() {
   const session = useThemeEditorStore((store) => store.session);
   const closeThemeEditor = useThemeEditorStore((store) => store.closeThemeEditor);
-  const { theme, setTheme, themeHalves, refreshTheme } = useTheme();
+  const { theme, themeHalves, refreshTheme } = useTheme();
   const editingTheme = useThemeDefinition(session?.editingThemeId);
   const seedTheme = useThemeDefinition(session?.seedThemeId);
 
@@ -36,7 +37,7 @@ export function ThemeEditorHost() {
     { created, mergedAppearance }: { created: boolean; mergedAppearance?: ThemeAppearance },
   ) => {
     if (mergedAppearance) {
-      if (!setTheme(savedTheme.id)) {
+      if (!chooseTheme(savedTheme.id)) {
         toastManager.add(
           stackedThreadToast({
             type: "error",
@@ -58,7 +59,7 @@ export function ThemeEditorHost() {
       return true;
     }
 
-    if (!setTheme(savedTheme.id)) {
+    if (!chooseTheme(savedTheme.id)) {
       toastManager.add(
         stackedThreadToast({
           type: "error",

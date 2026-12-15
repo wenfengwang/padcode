@@ -11,6 +11,9 @@ vi.mock("~/localApi", () => ({
   ensureLocalApi: () => ({ persistence: persistenceMocks }),
 }));
 
+const patchSettings = vi.hoisted(() => vi.fn(() => new Promise<never>(() => {})));
+vi.mock(import("~/padcodeApi"), async (original) => ({ ...(await original()), patchSettings }));
+
 import {
   __resetClientSettingsPersistenceForTests,
   __setClientSettingsForTests,
@@ -20,7 +23,10 @@ import {
   persistClientSettingsPatch,
   persistClientSettingsUpdate,
   prepareModelPreferencesPatch,
+  updateSettings,
 } from "./useSettings";
+import { toastManager } from "~/components/ui/toast";
+import { readUserSettings } from "~/state/userSettings";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 
 beforeEach(() => {
@@ -302,6 +308,30 @@ describe("mergeEnvironmentSettings", () => {
 
     expect(settings.sidebarAutoSettleAfterDays).toBe(14);
     expect(settings.sidebarAutoSettleOnMerge).toBe(false);
+  });
+});
+
+describe("updateSettings", () => {
+  it("saves the keys Padcode keeps and reports the ones it does not", () => {
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    patchSettings.mockClear();
+    const toast = vi.spyOn(toastManager, "add").mockReturnValue("toast");
+    const onFailed = vi.fn();
+    const snoozePresets = [{ kind: "after", minutes: 30 }] as const;
+
+    updateSettings(
+      { snoozePresets, browserLinkTarget: "app", autoResumeLimitedThreads: false },
+      { onFailed },
+    );
+    expect(patchSettings).toHaveBeenCalledWith({ snoozePresets });
+    expect(readUserSettings().snoozePresets).toEqual(snoozePresets);
+    expect(getClientSettings().browserLinkTarget).toBe("app");
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ type: "warning" }));
+    expect(onFailed).not.toHaveBeenCalled();
+
+    updateSettings({ autoResumeLimitedThreads: false }, { onFailed });
+    expect(onFailed).toHaveBeenCalledOnce();
+    expect(patchSettings).toHaveBeenCalledOnce();
   });
 });
 

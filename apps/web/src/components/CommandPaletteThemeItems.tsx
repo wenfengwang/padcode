@@ -5,6 +5,7 @@ import { MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react";
 import { m } from "../i18n/messages";
 import { useCustomThemes } from "../hooks/useCustomThemes";
 import { useEnvironmentThemeDefinitions } from "../hooks/useEnvironmentTheme";
+import { chooseAppearanceMode, chooseTheme } from "../hooks/useDefaultTheme";
 import { useTheme } from "../hooks/useTheme";
 import { getThemeDefinition } from "../themePalette";
 import {
@@ -56,15 +57,7 @@ function useThemeCards() {
 }
 
 export function useCommandPaletteThemeItems() {
-  const {
-    theme,
-    themeHalves,
-    resolvedTheme,
-    appearanceMode,
-    setAppearanceMode,
-    setTheme,
-    setThemeHalf,
-  } = useTheme();
+  const { theme, themeHalves, resolvedTheme, appearanceMode, setThemeHalf } = useTheme();
   const themeCards = useThemeCards();
   const gt = useGT();
   const messages = useMessages();
@@ -116,7 +109,7 @@ export function useCommandPaletteThemeItems() {
             const saved =
               previews.length === 1 && id !== null
                 ? setThemeHalf(previews[0]!.mode, id)
-                : setTheme(id ?? appearanceMode);
+                : chooseTheme(id ?? appearanceMode);
             if (!saved) notifyThemeSaveFailure();
           },
         })),
@@ -149,7 +142,7 @@ export function useCommandPaletteThemeItems() {
               </span>
             ) : undefined,
           run: async () => {
-            if (!setAppearanceMode(mode)) notifyThemeSaveFailure();
+            if (!chooseAppearanceMode(mode)) notifyThemeSaveFailure();
           },
         })),
       },

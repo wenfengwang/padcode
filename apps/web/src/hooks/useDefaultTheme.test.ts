@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 const server = vi.hoisted(() => ({
   settings: null as unknown as import("effect/reactivity").Atom.Writable<ServerSettings>,
+  updateSettings: vi.fn(),
 }));
 vi.mock(import("../state/server"), async () => {
   const { Atom } = await import("effect/reactivity");
@@ -20,14 +21,12 @@ vi.mock(import("../state/server"), async () => {
     themeServerEnvironmentThemesAtom: Atom.make([nightfall]),
   } as never;
 });
-vi.mock(import("../state/primaryEnvironment"), async () => {
-  const { Atom } = await import("effect/reactivity");
-  return { localEnvironmentIdAtom: Atom.make("env-1") } as never;
-});
+vi.mock(import("./useSettings"), () => ({ updateSettings: server.updateSettings }) as never);
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { THEME_APPEARANCE_MODE_STORAGE_KEY } from "../themePalette";
 import {
+  chooseTheme,
   defaultThemeGeneration,
   defaultThemeToApply,
   startDefaultThemeAdoption,
@@ -36,7 +35,6 @@ import {
 import { getThemeSnapshot, refreshTheme } from "./useTheme";
 
 const BASE = {
-  environmentId: "env-1",
   defaultTheme: "nightfall",
   defaultThemeSetAt: "2026-08-28T00:00:00.000Z",
   appliedGeneration: null,
@@ -49,7 +47,7 @@ describe("default theme adoption", () => {
     expect(defaultThemeToApply({ ...BASE, appliedGeneration: generation })).toBe(null);
   });
 
-  it("applies the same theme again when the environment re-sets it", () => {
+  it("applies the same theme again when the user re-sets it", () => {
     const applied = defaultThemeGeneration(BASE.defaultTheme, "2026-08-28T00:00:00.000Z");
     const next = defaultThemeToApply({
       ...BASE,
@@ -60,7 +58,7 @@ describe("default theme adoption", () => {
     expect(next).not.toBe(applied);
   });
 
-  it("applies the stock theme only when the environment set it", () => {
+  it("applies the stock theme only when the user set it", () => {
     expect(defaultThemeToApply({ ...BASE, defaultTheme: "", defaultThemeSetAt: "" })).toBe(null);
     expect(defaultThemeToApply({ ...BASE, defaultTheme: "" })).not.toBe(null);
   });
@@ -131,10 +129,28 @@ describe("adopting both defaults together", () => {
     expect(adopt({ ...defaults, defaultThemeSetAt: "2026-11-13T10:00:00.000Z" })).toEqual(expected);
   });
 
+  it("saves a picked theme as the user's default without adopting it again here", () => {
+    stubWindowStorage();
+    try {
+      expect(chooseTheme("system")).toBe(true);
+      const saved = server.updateSettings.mock.lastCall?.[0];
+      expect(saved).toEqual({ defaultTheme: "", defaultThemeSetAt: expect.any(String) });
+      appAtomRegistry.set(server.settings, { ...DEFAULT_SERVER_SETTINGS, ...saved });
+      const stop = startDefaultThemeAdoption();
+      try {
+        expect(getThemeSnapshot().theme).toBe("system");
+      } finally {
+        stop();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("defers theme adoption when persisting the mode generation fails", () => {
     let failOnce = true;
     stubWindowStorage((store, key, value) => {
-      if (failOnce && key.startsWith("t3code:default-appearance-applied:v1:")) {
+      if (failOnce && key === "t3code:default-appearance-applied:v1") {
         failOnce = false;
         throw new Error("storage write failed");
       }

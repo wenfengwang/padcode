@@ -125,10 +125,17 @@ describe("user data", () => {
         const usagePriceOverrides = {
           "claude-sonnet-4-5": { inputCostPerMillionTokens: 3, outputCostPerMillionTokens: 15 },
         };
+        const themeDefaults = {
+          defaultTheme: "nightfall",
+          defaultThemeSetAt: "2026-12-15T10:00:00.000Z",
+          defaultAppearance: "dark",
+          defaultAppearanceSetAt: "2026-12-15T09:00:00.000Z",
+        };
         const patched = yield* call("PATCH", "/settings", headers, {
           chatWidth: "wide",
           keybindings,
           usagePriceOverrides,
+          ...themeDefaults,
         });
         assert.strictEqual(patched.status, 200);
         assert.deepStrictEqual(patched.body, {
@@ -136,6 +143,7 @@ describe("user data", () => {
           chatWidth: "wide",
           keybindings,
           usagePriceOverrides,
+          ...themeDefaults,
         });
 
         const reset = yield* call("PATCH", "/settings", headers, {
@@ -146,6 +154,7 @@ describe("user data", () => {
           ...DEFAULTS,
           keybindings,
           usagePriceOverrides,
+          ...themeDefaults,
           sidebarAutoSettleAfterDays: null,
         });
         assert.deepStrictEqual((yield* call("GET", "/settings", headers)).body, reset.body);
@@ -165,6 +174,7 @@ describe("user data", () => {
           },
           { usageModelAliases: { m: "" } },
           { usageModelAliases: { " m": "n" } },
+          { defaultThemeSetAt: "x".repeat(65) },
         ]) {
           const refused = yield* call("PATCH", "/settings", headers, body);
           assert.strictEqual(refused.status, 400);
