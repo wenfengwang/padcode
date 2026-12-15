@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { SnapShotSource } from "./chatAttachment.ts";
+import { PastedTextAttachmentSource, SnapShotSource } from "./chatAttachment.ts";
 
 import { AssistantCitation } from "./assistantCitations.ts";
 import {
@@ -115,6 +115,7 @@ export const FileContextRecord = Schema.Struct({
   ...recordBase,
   kind: Schema.Literal("file"),
   ...attachmentBinding,
+  source: Schema.optional(PastedTextAttachmentSource),
 });
 export type FileContextRecord = typeof FileContextRecord.Type;
 

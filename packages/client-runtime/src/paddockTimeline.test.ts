@@ -781,6 +781,239 @@ describe("user message chips", () => {
   });
 });
 
+describe("search results and attachment sources", () => {
+  const shell = recordedClaudeSession.turns[0]!.items.find(
+    (item) => item.kind === "tool_call" && item.tool === "shell",
+  ) as Extract<Item, { kind: "tool_call" }>;
+  const searchRow = (call: {
+    readonly tool: string;
+    readonly rawName: string;
+    readonly input: unknown;
+    readonly output: unknown;
+    readonly isError?: boolean;
+  }) => {
+    const item = {
+      ...shell,
+      id: "msg_search",
+      tool: call.tool,
+      rawName: call.rawName,
+      input: call.input,
+      result: { ...shell.result!, output: call.output, isError: call.isError ?? false },
+    } as Item;
+    const [row] = paddockVisibleTurnItems({
+      ...inputOf({ ...recordedClaudeSession, turns: [] }),
+      nodes: [{ kind: "item", item }],
+    });
+    return row!.item;
+  };
+
+  it("lists the files of a Claude Code Glob and a files-with-matches Grep", () => {
+    expect(
+      searchRow({
+        tool: "glob",
+        rawName: "Glob",
+        input: { pattern: "**/*.ts" },
+        output:
+          "/w/a.ts\n/w/b.ts\n(Results are truncated. Consider using a more specific path or pattern.)",
+      }),
+    ).toMatchObject({
+      type: "file_search",
+      pattern: "**/*.ts",
+      results: [{ fileName: "/w/a.ts" }, { fileName: "/w/b.ts" }],
+    });
+    expect(
+      searchRow({
+        tool: "grep",
+        rawName: "Grep",
+        input: { pattern: "needle" },
+        output: "Found 2 files limit: 100, offset: 0\nsrc/a.ts\nsrc/b.ts",
+      }),
+    ).toMatchObject({ results: [{ fileName: "src/a.ts" }, { fileName: "src/b.ts" }] });
+  });
+
+  it("reads matches and context lines of a content Grep, in a folder or one file", () => {
+    expect(
+      searchRow({
+        tool: "grep",
+        rawName: "Grep",
+        input: { pattern: "x", output_mode: "content", "-n": true, "-A": 1 },
+        output: "src/a-1.ts:3:const x = 1\nsrc/a-1.ts-4-// next\n--\nsrc/b.ts:10:x()",
+      }),
+    ).toMatchObject({
+      results: [
+        { fileName: "src/a-1.ts", line: 3, preview: "const x = 1" },
+        { fileName: "src/a-1.ts", line: 4, preview: "// next" },
+        { fileName: "src/b.ts", line: 10, preview: "x()" },
+      ],
+    });
+    expect(
+      searchRow({
+        tool: "grep",
+        rawName: "Grep",
+        input: { pattern: "x", path: "src/a.ts", output_mode: "content" },
+        output: "3:const x: number = 1\n4-// next",
+      }),
+    ).toMatchObject({
+      results: [
+        { fileName: "src/a.ts", line: 3, preview: "const x: number = 1" },
+        { fileName: "src/a.ts", line: 4, preview: "// next" },
+      ],
+    });
+    expect(
+      searchRow({
+        tool: "grep",
+        rawName: "grep",
+        input: { pattern: "foo" },
+        output: "a.ts:1: foo",
+      }),
+    ).toMatchObject({ results: [{ fileName: "a.ts", line: 1, preview: "foo" }] });
+  });
+
+  it("keeps output it cannot read, and a failure, whole under the searched path", () => {
+    const counted = "src/a.ts:2\n\nFound 2 total occurrences across 1 file.";
+    expect(
+      searchRow({
+        tool: "grep",
+        rawName: "Grep",
+        input: { pattern: "x", path: "src", output_mode: "count" },
+        output: counted,
+      }),
+    ).toMatchObject({ results: [{ fileName: "src", preview: counted }] });
+    expect(
+      searchRow({
+        tool: "grep",
+        rawName: "Grep",
+        input: { pattern: "(" },
+        output: "regex parse error",
+        isError: true,
+      }),
+    ).toMatchObject({
+      status: "failed",
+      results: [{ fileName: ".", preview: "regex parse error" }],
+    });
+    expect(
+      searchRow({
+        tool: "glob",
+        rawName: "Glob",
+        input: { pattern: "*.x" },
+        output: "No files found",
+      }),
+    ).not.toHaveProperty("results");
+  });
+
+  it("lists the pages of a Claude Code WebSearch once each, and Codex's results", () => {
+    const links = (entries: unknown) => `Links: ${JSON.stringify(entries)}`;
+    expect(
+      searchRow({
+        tool: "web_search",
+        rawName: "WebSearch",
+        input: { query: "effect schema" },
+        output: [
+          'Web search results for query: "effect schema"',
+          "",
+          links([
+            { title: "Schema", url: "https://effect.website/docs/schema" },
+            { title: "Repo", url: "https://github.com/Effect-TS/effect" },
+          ]),
+          links([{ title: "Schema again", url: "https://effect.website/docs/schema" }]),
+          "",
+          "A summary of the pages.",
+        ].join("\n"),
+      }),
+    ).toMatchObject({
+      type: "web_search",
+      patterns: ["effect schema"],
+      results: [
+        { title: "Schema", url: "https://effect.website/docs/schema" },
+        { title: "Repo", url: "https://github.com/Effect-TS/effect" },
+      ],
+    });
+    expect(
+      searchRow({
+        tool: "web_search",
+        rawName: "webSearch",
+        input: { query: "q" },
+        output: { results: [{ title: "T", url: "https://t.example", snippet: "S" }] },
+      }),
+    ).toMatchObject({ results: [{ title: "T", url: "https://t.example", snippet: "S" }] });
+    expect(
+      searchRow({
+        tool: "web_search",
+        rawName: "webSearch",
+        input: { query: "q" },
+        output: { results: null },
+      }),
+    ).not.toHaveProperty("results");
+    expect(
+      searchRow({
+        tool: "web_search",
+        rawName: "WebSearch",
+        input: { query: "q" },
+        output: "Search is unavailable here.",
+      }),
+    ).toMatchObject({ results: [{ snippet: "Search is unavailable here." }] });
+  });
+
+  it("gives a message's attachments the source its chips carry", () => {
+    const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
+    const snapShot = {
+      kind: "snap-shot",
+      capturedAt: "2026-12-15T00:00:00.000Z",
+      appName: "Safari",
+      windowTitle: "Docs",
+    };
+    const record = (id: string, kind: "image" | "file", name: string, mimeType: string) => ({
+      version: 1,
+      contextId: `ctx_${id}`,
+      kind,
+      label: name,
+      attachmentId: id,
+      name,
+      mimeType,
+      sizeBytes: 5,
+      ...(kind === "image" ? { source: snapShot } : { source: { _tag: "pasted-text" } }),
+    });
+    const context = decodeMessageContext({
+      version: 1,
+      records: [
+        record("local-1", "image", "shot.png", "image/png"),
+        record("local-2", "file", "pasted-text.txt", "text/plain"),
+      ],
+    });
+    const attachment = (name: string, mediaType: string) => ({
+      name,
+      path: `/tmp/${name}`,
+      mediaType,
+      size: 5,
+      sha256: "0",
+      delivery: "native",
+    });
+    const input = {
+      ...(sent as Extract<Item, { kind: "input" }>),
+      id: "msg_s",
+      message: {
+        ...(sent as Extract<Item, { kind: "input" }>).message,
+        metadata: paddockMessageMetadata("see these", context),
+      },
+      attachments: [
+        attachment("shot.png", "image/png"),
+        attachment("pasted-text.txt", "text/plain"),
+      ],
+    } as Item;
+    const [row] = paddockVisibleTurnItems({
+      ...inputOf({ ...recordedClaudeSession, turns: [] }),
+      nodes: [{ kind: "item", item: input }],
+    });
+    expect(row!.item).toMatchObject({
+      type: "user_message",
+      attachments: [
+        { type: "image", id: "msg_s-0", source: snapShot },
+        { type: "file", id: "msg_s-1", source: { _tag: "pasted-text" } },
+      ],
+    });
+  });
+});
+
 describe("Paddock message metadata", () => {
   const context = decodeMessageContext({
     version: 1,

@@ -595,7 +595,11 @@ export function attachmentContextRecord(
         kind: "image",
         ...(attachment.source !== undefined ? { source: attachment.source } : {}),
       }
-    : { ...base, kind: "file" };
+    : {
+        ...base,
+        kind: "file",
+        ...(attachment.source !== undefined ? { source: attachment.source } : {}),
+      };
 }
 
 export function buildMessageContext(input: {

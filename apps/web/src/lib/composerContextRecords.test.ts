@@ -117,6 +117,29 @@ describe("composerContextRecords", () => {
       ),
     ).toMatchObject({ attachmentId: "persisted-file", contextId: "file_local-file" });
   });
+  it("keeps a pasted text file's source on its chip", () => {
+    const file = {
+      type: "file" as const,
+      id: "local-paste",
+      name: "pasted-text.txt",
+      mimeType: "text/plain",
+      sizeBytes: 9,
+      file: new File(["long text"], "pasted-text.txt"),
+      source: { _tag: "pasted-text" as const },
+    };
+    const context = buildMessageContext({
+      terminalContexts: [],
+      reviewComments: [],
+      previewAnnotations: [],
+      attachments: [{ attachment: file, attachmentId: "local-paste" }],
+    });
+    expect(context?.records).toEqual([
+      expect.objectContaining({ kind: "file", source: { _tag: "pasted-text" } }),
+    ]);
+    expect(decodeMessageContext(context).records[0]).toMatchObject({
+      source: { _tag: "pasted-text" },
+    });
+  });
   it("does not bind an annotation screenshot to a same-ID file", () => {
     const context = buildMessageContext({
       terminalContexts: [],

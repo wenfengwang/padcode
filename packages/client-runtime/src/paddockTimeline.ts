@@ -33,6 +33,8 @@ import {
   ThreadId,
   TurnItemId,
   type ChatAttachment,
+  type FileContextRecord,
+  type ImageContextRecord,
   type OrchestrationV2FileChangeDetail,
   type OrchestrationV2Notification,
   type OrchestrationV2PendingBackgroundTask,
@@ -51,6 +53,7 @@ import {
 } from "@t3tools/provider-core/server/notification";
 import { AGENT_WORKSPACE_PATH } from "./agentFiles.ts";
 import { paddockChildThreadId } from "./paddockChildThreadRef.ts";
+import { paddockFileSearchResults, paddockWebSearchResults } from "./paddockSearchResults.ts";
 import { restoreAssistantCitationsFromProvider } from "@t3tools/shared/assistantCitations";
 import * as DateTime from "effect/DateTime";
 import { mFallback, msg, type M, type Msg } from "gt-i18n";
@@ -314,23 +317,33 @@ function failureOf(error: {
 function attachmentOf(
   ref: PaddockAttachmentRef,
   attachment: InputItem["attachments"][number],
+  context: OrchestrationMessageContext | undefined,
 ): ChatAttachment {
   const id = ChatAttachmentId.make(ref.id);
-  return attachment.mediaType.toLowerCase().startsWith("image/")
-    ? {
-        type: "image",
-        id,
-        name: attachment.name,
-        mimeType: attachment.mediaType,
-        sizeBytes: attachment.size,
-      }
-    : {
-        type: "file",
-        id,
-        name: attachment.name,
-        mimeType: attachment.mediaType,
-        sizeBytes: Math.max(attachment.size, 1),
-      };
+  const record = context?.records.find(
+    (candidate): candidate is ImageContextRecord | FileContextRecord =>
+      "attachmentId" in candidate && candidate.attachmentId === ref.id,
+  );
+  if (attachment.mediaType.toLowerCase().startsWith("image/")) {
+    const source = record?.kind === "image" ? record.source : undefined;
+    return {
+      type: "image",
+      id,
+      name: attachment.name,
+      mimeType: attachment.mediaType,
+      sizeBytes: attachment.size,
+      ...(source === undefined ? {} : { source }),
+    };
+  }
+  const source = record?.kind === "file" ? record.source : undefined;
+  return {
+    type: "file",
+    id,
+    name: attachment.name,
+    mimeType: attachment.mediaType,
+    sizeBytes: Math.max(attachment.size, 1),
+    ...(source === undefined ? {} : { source }),
+  };
 }
 
 type AssistantPhase = "commentary" | "partial_answer" | "final_answer";
@@ -440,6 +453,7 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
   if (item.message.kind === "system") return systemInputItem(item, ctx);
   if (item.message.kind !== "user.text") return null;
   const refs = paddockAttachmentRefs(item);
+  const view = guestMessageView(item, refs, ctx.resolve);
   const status: OrchestrationV2TurnItemStatus =
     item.state === "accepted"
       ? "completed"
@@ -461,8 +475,10 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
         : item.turnId !== null && item.turnId === item.queuedDuringTurn
           ? "steer"
           : "turn_start",
-    ...guestMessageView(item, refs, ctx.resolve),
-    attachments: refs.map((ref, index) => attachmentOf(ref, item.attachments[index]!)),
+    ...view,
+    attachments: refs.map((ref, index) =>
+      attachmentOf(ref, item.attachments[index]!, view.context),
+    ),
   };
 }
 
@@ -785,14 +801,29 @@ function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem
     case "glob":
     case "grep": {
       const pattern = text(args.pattern) ?? text(args.query);
-      return { ...common, type: "file_search", ...(pattern === undefined ? {} : { pattern }) };
+      const results = item.result
+        ? paddockFileSearchResults(
+            { tool: item.tool, rawName: item.rawName, args, isError: item.result.isError },
+            output ?? "",
+          )
+        : [];
+      return {
+        ...common,
+        type: "file_search",
+        ...(pattern === undefined ? {} : { pattern }),
+        ...(results.length === 0 ? {} : { results }),
+      };
     }
     case "web_search": {
       const query = text(args.query) ?? text(args.q);
+      const results = item.result
+        ? paddockWebSearchResults(item.result.output, output ?? "", item.result.isError)
+        : [];
       return {
         ...common,
         type: "web_search",
         ...(query === undefined ? {} : { patterns: [query] }),
+        ...(results.length === 0 ? {} : { results }),
       };
     }
     case "subagent":
