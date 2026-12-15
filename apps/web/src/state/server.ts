@@ -20,7 +20,11 @@ import { environmentAtomList } from "./environmentAtomList";
 import { primaryEnvironmentIdAtom, localEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentSession } from "./session";
 import { reuseProvidersIgnoringCheckedAt } from "./serverProviders.logic";
-import { userKeybindingsAtom, userServerSettingsAtom } from "./userSettings";
+import {
+  userKeybindingsAtom,
+  userModelPreferencesAtom,
+  userServerSettingsAtom,
+} from "./userSettings";
 
 // Subscribe to every environment's themes; primary can change without reconnecting or updating the subscription.
 export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRuntime, {
@@ -28,6 +32,7 @@ export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRunt
   environmentThemes: true,
   agentServerConfigAtom,
   agentProvidersAtom,
+  modelPreferencesAtom: userModelPreferencesAtom,
 });
 export const environmentUpdateStatesAtom = environmentAtomList(
   "web-environment-update-states",

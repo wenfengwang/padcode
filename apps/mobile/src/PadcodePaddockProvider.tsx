@@ -39,7 +39,7 @@ function SignedInPaddockProvider({
   const client = paddockClientFor(me, fetchAgentToken);
   useAtomMount(agentDirectoryAtom);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the signed-in user's settings in step with the API and /events while the shell is mounted
-  useEffect(() => startUserSettingsSync(), []);
+  useEffect(() => startUserSettingsSync(me.userId), [me.userId]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's read state (unread markers) in step with the API and /events while the shell is mounted
   useEffect(() => startReadStateSync(), []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's follow-up queues in step with the API and /events while the shell is mounted

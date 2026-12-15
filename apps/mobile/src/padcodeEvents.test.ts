@@ -80,10 +80,13 @@ describe("subscribePadcodeEvents", () => {
       'id: 5\ndata: {"type":"readState.changed","readState":{"sessionId":"ses_1","lastVisitedAt":null,"markedUnread":true}}\n\n',
     );
     await flush();
-    expect(onEvent).toHaveBeenCalledWith({
-      type: "readState.changed",
-      readState: { sessionId: "ses_1", lastVisitedAt: null, markedUnread: true },
-    });
+    expect(onEvent).toHaveBeenCalledWith(
+      {
+        type: "readState.changed",
+        readState: { sessionId: "ses_1", lastVisitedAt: null, markedUnread: true },
+      },
+      5,
+    );
     stop();
     expect(expoFetch.mock.calls[0]![1].signal.aborted).toBe(true);
   });

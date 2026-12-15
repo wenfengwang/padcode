@@ -25,6 +25,7 @@ import {
   type SettingsPatch,
 } from "@t3tools/padcode-api/contract/settings";
 import { UsagePrices } from "@t3tools/padcode-api/contract/usagePrices";
+import type { SettingsAt } from "@t3tools/client-runtime/user-settings";
 import type {
   VoiceConfig,
   VoiceConfigInput,
@@ -183,10 +184,7 @@ export function searchSessions(query: string, limit: number): Promise<SessionSea
 const decodeSettings = Schema.decodeUnknownSync(Settings);
 
 /** The user's settings and the `/events` cursor they are current as of. */
-export interface SettingsAt {
-  readonly settings: Settings;
-  readonly cursor: number;
-}
+export type { SettingsAt };
 
 async function requestSettings(init?: RequestInit): Promise<SettingsAt> {
   const response = await send("/settings", init);

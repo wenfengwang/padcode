@@ -5,6 +5,7 @@ import {
   ProviderInstanceId,
   ServerObservability,
   EnvironmentThemeId,
+  type ModelPreferences,
   type ServerConfig,
   type ServerConfigStreamEvent,
   type ServerProvider,
@@ -75,9 +76,14 @@ import { applyServerConfigProjection } from "./serverConfigProjection.ts";
 
 const NO_AGENT_CONFIG = Atom.make<ServerConfig | null>(null);
 const NO_AGENT_PROVIDERS = Atom.make<ReadonlyArray<ServerProvider>>([]);
+const NO_MODEL_PREFERENCES = Atom.make<ModelPreferences>({
+  favorites: [],
+  providerModelPreferences: {},
+});
 const NO_AGENTS = {
   agentServerConfigAtom: () => NO_AGENT_CONFIG,
   agentProvidersAtom: () => NO_AGENT_PROVIDERS,
+  modelPreferencesAtom: NO_MODEL_PREFERENCES,
 };
 
 const CONFIG = {
@@ -1882,6 +1888,7 @@ describe("agent environments", () => {
       initialConfigValueAtom: () => NO_AGENT_CONFIG,
       agentServerConfigAtom: (id) => (id === agent ? agentConfig : NO_AGENT_CONFIG),
       agentProvidersAtom: (id) => (id === agent ? providers : NO_AGENT_PROVIDERS),
+      modelPreferencesAtom: NO_MODEL_PREFERENCES,
     });
     const registry = AtomRegistry.make();
     registry.mount(atoms.configValueAtom(agent));
@@ -1899,6 +1906,45 @@ describe("agent environments", () => {
     const settings = { ...current.settings, favorites: [] };
     registry.set(agentConfig, { ...current, settings });
     expect(registry.get(atoms.configValueAtom(agent))?.settings).toBe(settings);
+    registry.dispose();
+  });
+
+  it("a T3 environment's config carries the user's model preferences", () => {
+    const environment = EnvironmentId.make("env_t3");
+    const initial = Atom.make<ServerConfig | null>({
+      ...CONFIG,
+      environment: { ...CONFIG.environment, environmentId: environment },
+      settings: { ...CONFIG.settings, favorites: null },
+    } as ServerConfig);
+    const preferences = Atom.make<ModelPreferences>({
+      favorites: [{ provider: ProviderInstanceId.make("codex"), model: "gpt-5.5" }],
+      providerModelPreferences: {},
+    });
+    const runtime = Atom.runtime(
+      Layer.merge(
+        Layer.succeed(
+          EnvironmentRegistry.EnvironmentRegistry,
+          {} as EnvironmentRegistry.EnvironmentRegistry["Service"],
+        ),
+        Layer.succeed(
+          Persistence.EnvironmentCacheStore,
+          {} as Persistence.EnvironmentCacheStore["Service"],
+        ),
+      ),
+    );
+    const atoms = createServerEnvironmentAtoms(runtime, {
+      initialConfigValueAtom: (id) => (id === environment ? initial : NO_AGENT_CONFIG),
+      ...NO_AGENTS,
+      modelPreferencesAtom: preferences,
+    });
+    const registry = AtomRegistry.make();
+    registry.mount(atoms.configValueAtom(environment));
+    const first = registry.get(atoms.configValueAtom(environment));
+    expect(first?.settings.favorites).toEqual([{ provider: "codex", model: "gpt-5.5" }]);
+    expect(registry.get(atoms.configValueAtom(environment))).toBe(first);
+
+    registry.set(preferences, { favorites: [], providerModelPreferences: {} });
+    expect(registry.get(atoms.configValueAtom(environment))?.settings.favorites).toEqual([]);
     registry.dispose();
   });
 });

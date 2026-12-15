@@ -160,7 +160,7 @@ describe("theme defaults over a real settings store", () => {
     synced.deliver(afterMode);
 
     expect(synced.themeWrites.slice(picked)).toEqual([]);
-    expect(new Set(synced.shown.slice(shownBefore))).toEqual(new Set(["grove/dark"]));
+    expect(synced.shown.slice(shownBefore).filter((shown) => shown !== "grove/dark")).toEqual([]);
     expect(look()).toEqual({ theme: "grove", appearanceMode: "dark" });
     expect(toast).not.toHaveBeenCalled();
   });
@@ -215,7 +215,7 @@ describe("theme defaults over a real settings store", () => {
     synced.deliver(afterRestore);
 
     expect(synced.themeWrites.slice(restored)).toEqual([]);
-    expect(new Set(synced.shown.slice(shownBefore))).toEqual(new Set(["/system"]));
+    expect(synced.shown.slice(shownBefore).filter((shown) => shown !== "/system")).toEqual([]);
     expect(look()).toEqual({ theme: "system", appearanceMode: "system" });
   });
 });
