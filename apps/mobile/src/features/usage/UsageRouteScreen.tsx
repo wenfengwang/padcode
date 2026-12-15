@@ -341,6 +341,13 @@ function UsageScreen(props: {
             >
               {accessPrompts.length > 0 ? (
                 <UsageAccessCard prompts={accessPrompts} />
+              ) : environments.length === 0 && !usage.agentsLoading ? (
+                <Text className="py-16 text-center text-base text-foreground-muted">
+                  {usage.agentsError ??
+                    (showingLimits
+                      ? gt`Add an agent to see limits.`
+                      : gt`Add an agent to see usage.`)}
+                </Text>
               ) : showingLimits ? (
                 <UsageLimitsSection
                   now={limits.now}
@@ -372,10 +379,7 @@ function UsageScreen(props: {
                     </Text>
                   ) : selectedEnvironments.length === 0 ? (
                     <Text className="py-16 text-center text-base text-foreground-muted">
-                      {usage.agentsError ??
-                        (environments.length === 0
-                          ? gt`Connect an environment to see usage.`
-                          : gt`Select an environment to see usage.`)}
+                      {gt`Select an environment to see usage.`}
                     </Text>
                   ) : !canReadDiagnostics ? (
                     <View className="gap-2 py-16">

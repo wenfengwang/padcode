@@ -7,6 +7,7 @@ import {
   updateClientSettings,
 } from "~/hooks/useSettings";
 import type { MessageResolver } from "~/i18n/messages";
+import { loadBalancingAvailable } from "~/hooks/useLoadBalancedEnvironment";
 import type { EnvironmentPresentation } from "~/state/environments";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
@@ -60,6 +61,7 @@ export function LoadBalancingSettings({
     loadBalancingWeights: current.loadBalancingWeights,
   }));
   const settingsHydrated = useClientSettingsHydrated();
+  const enabled = loadBalancingAvailable && settings.loadBalancingEnabled;
   const gt = useGT();
   const m = useMessages();
   const items = preferences.map((entry) => ({ ...entry, label: m(entry.label) }));
@@ -72,15 +74,15 @@ export function LoadBalancingSettings({
       id={id}
       title={title}
       summary={
-        settings.loadBalancingEnabled
+        enabled
           ? summarizeLoadPreferences(environments, settings.loadBalancingWeights, m)
           : gt({ context: "load balancing is turned off" })`Off`
       }
       control={
         <Switch
           aria-label={gt`Automatically balance load`}
-          checked={settings.loadBalancingEnabled}
-          disabled={!settingsHydrated}
+          checked={enabled}
+          disabled={!loadBalancingAvailable || !settingsHydrated}
           onCheckedChange={(loadBalancingEnabled) => updateClientSettings({ loadBalancingEnabled })}
         />
       }
@@ -103,7 +105,7 @@ export function LoadBalancingSettings({
             value={loadPreferenceForWeight(
               settings.loadBalancingWeights[environment.environmentId],
             )}
-            disabled={!settingsHydrated || !settings.loadBalancingEnabled}
+            disabled={!settingsHydrated || !enabled}
             onValueChange={(value) => {
               if (value === null) return;
               updateClientSettings({

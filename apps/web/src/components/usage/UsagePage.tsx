@@ -493,8 +493,8 @@ export function UsagePage() {
               <p className="text-sm text-muted-foreground">
                 {environments.length === 0
                   ? showingLimits
-                    ? gt`Connect an environment to see limits.`
-                    : gt`Connect an environment to see usage.`
+                    ? gt`Add an agent to see limits.`
+                    : gt`Add an agent to see usage.`
                   : showingLimits
                     ? gt`Select an environment to see limits.`
                     : gt`Select an environment to see usage.`}
