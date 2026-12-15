@@ -91,12 +91,12 @@ export interface PaddockTimelineInput {
   readonly tasks: ReadonlyMap<string, Task>;
   readonly cwd?: string;
   /** The session's harness: the provider its subagents run on. */
-  readonly harness?: string;
+  readonly harness: string;
   readonly resolve?: M;
 }
 
+/** The driver of every agent harness's provider. */
 export const PADDOCK_DRIVER = ProviderDriverKind.make("paddock");
-export const PADDOCK_INSTANCE = ProviderInstanceId.make("paddock");
 const EPOCH = DateTime.makeUnsafe(0);
 
 // Paddock reports the question itself as a question item.
@@ -1351,8 +1351,7 @@ export function paddockVisibleTurnItems(
     count: number;
     readonly ctx: Context;
   } | null = null;
-  const provider =
-    input.harness === undefined ? PADDOCK_INSTANCE : ProviderInstanceId.make(input.harness);
+  const provider = ProviderInstanceId.make(input.harness);
   const context = (runId: RunId | null, phases: ReadonlyMap<string, AssistantPhase>): Context => ({
     sessionId,
     provider,

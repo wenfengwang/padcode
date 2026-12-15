@@ -172,6 +172,7 @@ describe("paddockTurnSubagents", () => {
   it("orders the timeline's subagent rows as Lineage does and counts the running ones", () => {
     const turn = paddockTurnSubagents(
       "ses_01m9",
+      "claude-code",
       [
         thread({ id: "a", state: "completed", position: "0001" }),
         thread({ id: "b", state: "running", position: "0002" }),
@@ -189,6 +190,7 @@ describe("paddockTurnSubagents", () => {
   it("gives a child thread whose spawn has no subagent row a row of its own", () => {
     const turn = paddockTurnSubagents(
       "ses_01m9",
+      "claude-code",
       [thread({ id: "wf", kind: "workflow", agentType: null, description: "Release" })],
       { runs: [], subagents: [] },
     );
@@ -214,13 +216,13 @@ describe("paddockTurnSubagents", () => {
       spawnedBy: { turnId: "run_1", itemId: "itm_1" },
       result: "Released.",
     });
-    const done = paddockTurnSubagents("ses_01m9", [workflow], {
+    const done = paddockTurnSubagents("ses_01m9", "claude-code", [workflow], {
       runs: [run("run_1", 1, "completed")],
       subagents: [],
     });
     expect(done?.subagents).toMatchObject([{ id: "wf", runId: "run_1", result: "Released." }]);
     expect(resolveSubagentPillSegment(done)?.label).toBe("1 done");
-    const later = paddockTurnSubagents("ses_01m9", [workflow], {
+    const later = paddockTurnSubagents("ses_01m9", "claude-code", [workflow], {
       runs: [run("run_1", 1, "completed"), run("run_2", 2, "completed")],
       subagents: [],
     });
@@ -230,12 +232,12 @@ describe("paddockTurnSubagents", () => {
   it("shows ended agents on the pill until a later turn runs without any", () => {
     const threads = [thread({ id: "a", state: "completed", position: "0001" })];
     const subagents = [row("a", "completed")];
-    const done = paddockTurnSubagents("ses_01m9", threads, {
+    const done = paddockTurnSubagents("ses_01m9", "claude-code", threads, {
       runs: [run("run_1", 1, "completed")],
       subagents,
     });
     expect(resolveSubagentPillSegment(done)?.label).toBe("1 done");
-    const later = paddockTurnSubagents("ses_01m9", threads, {
+    const later = paddockTurnSubagents("ses_01m9", "claude-code", threads, {
       runs: [run("run_1", 1, "completed"), run("run_2", 2, "completed")],
       subagents,
     });
@@ -244,7 +246,9 @@ describe("paddockTurnSubagents", () => {
   });
 
   it("is empty without a child thread", () => {
-    expect(paddockTurnSubagents("ses_01m9", [], { runs: [], subagents: [] })).toBeNull();
+    expect(
+      paddockTurnSubagents("ses_01m9", "claude-code", [], { runs: [], subagents: [] }),
+    ).toBeNull();
   });
 });
 

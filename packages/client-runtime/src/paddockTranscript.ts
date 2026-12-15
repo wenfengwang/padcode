@@ -42,6 +42,7 @@ export function paddockThreadTranscript(
       threads: new Map(),
       tasks: new Map(),
       cwd: agentFolderPath(session.cwd),
+      harness: session.harness,
     }),
   };
 }

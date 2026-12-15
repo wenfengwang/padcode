@@ -118,6 +118,7 @@ const stamp = { occurredAt: "2026-12-15T10:00:00.000Z", recordedAt: null };
 function paddockToolRow() {
   const items = paddockVisibleTurnItems({
     sessionId: "ses_1",
+    harness: "claude-code",
     nodes: [
       {
         kind: "turn",

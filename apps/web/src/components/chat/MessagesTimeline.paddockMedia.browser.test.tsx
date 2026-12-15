@@ -167,6 +167,7 @@ function sessionEntries(sessionItems: Item[]) {
   return deriveTimelineEntriesFromVisibleTurnItems({
     visibleTurnItems: paddockVisibleTurnItems({
       sessionId: "ses_media",
+      harness: "claude-code",
       nodes: [
         { kind: "turn", turn, entries: sessionItems.map((item) => ({ kind: "item", item })) },
       ],

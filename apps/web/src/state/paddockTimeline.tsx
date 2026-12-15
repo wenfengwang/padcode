@@ -143,18 +143,17 @@ export function usePaddockVisibleTurnItems(threadId?: string): {
   useLayoutEffect(() => sink.setOrder(timeline.entries), [sink, timeline.entries]);
   const nodes = useSyncExternalStore(sink.subscribe, sink.nodes);
   const threads = useSyncExternalStore(sink.subscribe, sink.threads);
-  const sessionId = session?.id ?? null;
-  const input =
-    sessionId === null
-      ? null
-      : {
-          sessionId,
-          nodes,
-          threads,
-          tasks: new Map(tasks.map((task) => [task.id, task])),
-          ...(session ? { cwd: agentFolderPath(session.cwd), harness: session.harness } : {}),
-          resolve,
-        };
+  const input = session
+    ? {
+        sessionId: session.id,
+        nodes,
+        threads,
+        tasks: new Map(tasks.map((task) => [task.id, task])),
+        cwd: agentFolderPath(session.cwd),
+        harness: session.harness,
+        resolve,
+      }
+    : null;
   const visibleTurnItems = input === null ? [] : paddockVisibleTurnItems(input, cache);
   const openTurnId = child.thread?.openTurnId ?? null;
   return {

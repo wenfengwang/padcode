@@ -4060,6 +4060,7 @@ describe("MessagesTimeline on a Paddock session", () => {
     deriveTimelineEntriesFromVisibleTurnItems({
       visibleTurnItems: paddockVisibleTurnItems({
         sessionId: "ses_1",
+        harness: "claude-code",
         nodes: [
           {
             kind: "turn",

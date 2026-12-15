@@ -21,15 +21,13 @@ import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
 import { AGENT_CAPABILITIES } from "./agents/capabilities.ts";
 import { PADDOCK_EFFORT_OPTION_ID, paddockModelIsDefault } from "./paddockSessions.ts";
+import { PADDOCK_DRIVER } from "./paddockTimeline.ts";
 
 export type PaddockEffort = NonNullable<LayerConfigInput["effort"]>;
 export type PaddockPermissionMode = NonNullable<LayerConfigInput["permissionMode"]>;
 
 /** The harness of Padcode's template (apps/api/src/template.ts): a new thread runs on it. */
 export const PADCODE_HARNESS = "claude-code";
-
-/** The driver of every agent harness's provider. */
-export const PADDOCK_DRIVER = ProviderDriverKind.make("paddock");
 
 const PADDOCK_EFFORTS: ReadonlyArray<{ readonly id: PaddockEffort; readonly label: string | Msg }> =
   [

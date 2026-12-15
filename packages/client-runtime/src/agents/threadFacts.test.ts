@@ -47,6 +47,7 @@ function recordedTimeline(cache: PaddockTimelineCache): PaddockThreadTimelineFac
   }));
   const input = {
     sessionId: session.id,
+    harness: session.harness,
     nodes,
     threads: new Map(session.threads.map((thread) => [thread.id, thread])),
     tasks: new Map(session.tasks.map((task) => [task.id, task])),
