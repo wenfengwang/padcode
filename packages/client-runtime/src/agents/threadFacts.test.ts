@@ -159,10 +159,12 @@ it("publishes only a change", () => {
   atoms.publish(registry, "key", {
     ...facts,
     subagents: new Map([
-      ["thr_child", { agentType: "Explore", model: "sonnet", requestedModel: "opus" }],
+      ["thr_child", { agentType: "Explore", model: "haiku", requestedModel: "sonnet" }],
     ]),
   });
-  expect(registry.get(atoms.factsAtom("key"))?.subagents.get("thr_child")?.model).toBe("sonnet");
+  expect(registry.get(atoms.factsAtom("key"))?.subagents.get("thr_child")?.requestedModel).toBe(
+    "sonnet",
+  );
   const ended = { ...facts.tasks[0], state: "completed" } as Task;
   atoms.publish(registry, "key", { ...facts, tasks: [ended] });
   expect(registry.get(atoms.factsAtom("key"))?.tasks).toEqual([ended]);
