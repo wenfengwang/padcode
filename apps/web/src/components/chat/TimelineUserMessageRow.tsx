@@ -709,7 +709,11 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       throw new Error(gt`Snapshot is no longer available.`);
     const fragment = encodeComposerContextFragment({
       version: 1,
-      source: { environmentId: ctx.activeThreadEnvironmentId, messageId: row.message.id },
+      source: {
+        environmentId: ctx.activeThreadEnvironmentId,
+        ...(ctx.threadRef ? { threadId: ctx.threadRef.threadId } : {}),
+        messageId: row.message.id,
+      },
       records: [{ ...record, ...(image.source ? { source: image.source } : {}) }],
     });
     if (!fragment) throw new Error(gt`The snapshot is too large to copy.`);
