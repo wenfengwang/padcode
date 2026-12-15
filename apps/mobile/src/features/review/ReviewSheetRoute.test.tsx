@@ -19,7 +19,7 @@ const turns = {
   changes: paddockTurnChanges([], null),
   isLoading: false,
   error: null,
-  reconnect: () => {},
+  reconnect: null,
 };
 
 vi.mock("@paddockai/react", () => ({
@@ -29,9 +29,6 @@ vi.mock("@paddockai/react", () => ({
   },
 }));
 vi.mock("../../state/agents", () => ({ isAgentEnvironmentAtom: () => harness.isAgent }));
-vi.mock("../../state/use-selected-thread-worktree", () => ({
-  useSelectedThreadWorktree: () => ({ selectedThreadCwd: "/listed" }),
-}));
 vi.mock("../../components/LoadingScreen", () => ({
   LoadingScreen: () => {
     harness.loading += 1;
@@ -85,9 +82,9 @@ it("reviews a child thread in its session, with the session's folder for every s
   expect(harness.sheets).toEqual([{ cwd: "/home/user/workspace/project", paddockTurns: turns }]);
 });
 
-it("reviews a thread outside the agents in its selected worktree, without Paddock turns", () => {
+it("reviews a thread outside the agents with no folder and no Paddock turns", () => {
   renderRoute(false, "thread");
 
   expect(harness.scopes).toEqual([]);
-  expect(harness.sheets).toEqual([{ cwd: "/listed", paddockTurns: null }]);
+  expect(harness.sheets).toEqual([{ cwd: null, paddockTurns: null }]);
 });

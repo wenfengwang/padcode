@@ -52,17 +52,11 @@ beforeEach(() => {
 
 it("reviews a child thread in its session's folder", () => {
   harness.session = { cwd: "/home/user/workspace/project" };
-  harness.reconnect = vi.fn();
 
   const { cwd, turns } = renderReview("thread-2");
 
   expect(cwd).toBe("/home/user/workspace/project");
-  expect(turns).toEqual({
-    changes,
-    isLoading: false,
-    error: null,
-    reconnect: harness.reconnect,
-  });
+  expect(turns).toEqual({ changes, isLoading: false, error: null, reconnect: null });
   expect(harness.timelineThreadIds).toEqual(["thread-2"]);
 });
 
@@ -88,9 +82,11 @@ it("reports a deleted session, a lost connection and a timeline error as the thr
 
   harness.error = null;
   harness.connection = "error";
+  harness.reconnect = vi.fn();
   expect(renderReview().turns).toMatchObject({
     isLoading: false,
     error: "Reconnect to load the conversation.",
+    reconnect: harness.reconnect,
   });
 
   harness.session = { cwd: "project" };
@@ -99,5 +95,16 @@ it("reports a deleted session, a lost connection and a timeline error as the thr
   expect(renderReview("thread-2").turns).toMatchObject({
     isLoading: false,
     error: "thread not found",
+  });
+});
+
+it("reports a session deleted while its review is open, with its turns still loaded", () => {
+  harness.session = { cwd: "project" };
+  harness.connection = "deleted";
+
+  expect(renderReview().turns).toMatchObject({
+    isLoading: false,
+    error: "This thread was deleted or is no longer available.",
+    reconnect: null,
   });
 });
