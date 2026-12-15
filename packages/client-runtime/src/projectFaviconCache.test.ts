@@ -115,7 +115,7 @@ describe("persistent project favicon cache", () => {
     load.mockResolvedValueOnce(
       `data:image/png;base64,${"a".repeat(PROJECT_FAVICON_MAX_DATA_URL_LENGTH)}`,
     );
-    expect(await cache.resolve(target, source, signal())).toBe(url);
+    expect(await cache.resolve(target, source, signal())).toBeNull();
     expect(cache.peek(target)).toBeNull();
     const large = `data:image/png;base64,${"a".repeat(PROJECT_FAVICON_MAX_DATA_URL_LENGTH - 32)}`;
     load.mockResolvedValue(large);

@@ -6,11 +6,7 @@ import { memo, useLayoutEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId, ProjectIconOverride } from "@t3tools/contracts";
-import {
-  getProjectFaviconCacheKey,
-  getProjectFaviconResourceKey,
-  isProjectFaviconFallbackUrl,
-} from "@t3tools/shared/projectFavicon";
+import { getProjectFaviconResourceKey } from "@t3tools/shared/projectFavicon";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
@@ -59,13 +55,9 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
           faviconPath: props.faviconPath,
         }),
   );
-  const renderableFaviconUrl = isProjectFaviconFallbackUrl(faviconUrl) ? null : faviconUrl;
-  // Key remote images by revision so token rotation reuses the cache while changed icons reload.
   const cacheKey =
-    renderableFaviconUrl && props.workspaceRoot
-      ? renderableFaviconUrl.startsWith("data:")
-        ? getProjectFaviconResourceKey(props.environmentId, props.workspaceRoot, props.faviconPath)
-        : getProjectFaviconCacheKey(props.environmentId, props.workspaceRoot, renderableFaviconUrl)
+    faviconUrl && props.workspaceRoot
+      ? getProjectFaviconResourceKey(props.environmentId, props.workspaceRoot, props.faviconPath)
       : null;
 
   if (symbol !== null) {
@@ -83,7 +75,7 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
     return <ProjectIconGlyphView glyph={glyph} size={size} />;
   }
 
-  if (renderableFaviconUrl === null && props.fallbackProjects?.length) {
+  if (faviconUrl === null && props.fallbackProjects?.length) {
     return (
       <FallbackProjectFavicon
         projects={props.fallbackProjects}
@@ -99,7 +91,7 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
       key={cacheKey}
       environmentId={props.environmentId}
       cacheKey={cacheKey}
-      faviconUrl={renderableFaviconUrl}
+      faviconUrl={faviconUrl}
       open={props.open}
       projectTitle={props.projectTitle}
       size={size}

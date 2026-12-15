@@ -1,14 +1,19 @@
+// @effect-diagnostics globalTimers:off - The lookup is repeated on a timer while it is mounted.
 import { EnvironmentId } from "@t3tools/contracts";
 import { getProjectFaviconResourceKey } from "@t3tools/shared/projectFavicon";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import type { GitExec } from "../paddockGit.ts";
-import type { ProjectFaviconCache, ProjectFaviconTarget } from "../projectFaviconCache.ts";
+import {
+  PROJECT_FAVICON_MAX_SOURCE_BYTES,
+  type ProjectFaviconCache,
+  type ProjectFaviconTarget,
+} from "../projectFaviconCache.ts";
 import type { PaddockResourceUrls } from "./paddockResourceUrls.ts";
 import { backgroundRead, type PaddockSandboxActivity } from "./paddockSandbox.ts";
-import { revalidateOnMount } from "./runtime.ts";
 
 /** Where a project keeps its icon, best first; Flutter's default icon ranks last. */
 export const PROJECT_FAVICON_CANDIDATES = [
@@ -38,9 +43,10 @@ export const PROJECT_FAVICON_CANDIDATES = [
   "web/favicon.png",
 ] as const;
 
-const LOOKUP_SCRIPT = 'for f in "$@"; do if [ -f "$f" ]; then cksum "$f"; exit 0; fi; done';
+const LOOKUP_SCRIPT = 'for f in "$@"; do if [ -f "$f" ]; then cksum -- "$f"; exit 0; fi; done';
 const LOOKUP_TIMEOUT_SECONDS = 30;
-const LOOKUP_STALE_MS = 5 * 60_000;
+const FOUND_TTL_MS = 15 * 60_000;
+const MISSING_TTL_MS = 2 * 60_000;
 const IDLE_TTL_MS = 5 * 60_000;
 
 export class ProjectFaviconLookupError extends Schema.TaggedError<ProjectFaviconLookupError>()(
@@ -53,13 +59,16 @@ const isLookupError = Schema.is(ProjectFaviconLookupError);
 /** A project's icon file, with a revision that changes with its contents. */
 export interface ProjectFaviconFile {
   readonly path: string;
+  readonly size: number;
   readonly revision: string;
 }
 
 /** The file the lookup found, from the `cksum` line it printed: checksum, size and path. */
 export function parseProjectFaviconLookup(stdout: string): ProjectFaviconFile | null {
   const match = /^(\d+) (\d+) (.+)$/.exec(stdout.split("\n", 1)[0] ?? "");
-  return match === null ? null : { path: match[3]!, revision: `${match[1]}-${match[2]}` };
+  return match === null
+    ? null
+    : { path: match[3]!, size: Number(match[2]), revision: `${match[1]}-${match[2]}` };
 }
 
 /**
@@ -91,8 +100,12 @@ export function createPaddockProjectFavicons(options: {
       ...(target.faviconPath ? [target.faviconPath] : []),
       ...PROJECT_FAVICON_CANDIDATES,
     ];
-    return Atom.make((get) =>
-      backgroundRead(
+    return Atom.make((get) => {
+      const lookAgain = (afterMs: number) => {
+        const again = setTimeout(() => get.refreshSelf(), afterMs);
+        get.addFinalizer(() => clearTimeout(again));
+      };
+      return backgroundRead(
         options.sandbox,
         get,
         target.environmentId,
@@ -119,12 +132,17 @@ export function createPaddockProjectFavicons(options: {
                   cause,
                 }),
         }),
-      ),
-    ).pipe(Atom.setIdleTTL(IDLE_TTL_MS), Atom.withLabel(`project-favicon:lookup:${key}`));
+      ).pipe(
+        Effect.onExit((exit) =>
+          Effect.sync(() => {
+            if (Exit.hasInterrupts(exit)) return;
+            lookAgain(Exit.isSuccess(exit) && exit.value !== null ? FOUND_TTL_MS : MISSING_TTL_MS);
+          }),
+        ),
+      );
+    }).pipe(Atom.setIdleTTL(IDLE_TTL_MS), Atom.withLabel(`project-favicon:lookup:${key}`));
   });
-  const lookupAtom = Atom.family((key: string) =>
-    lookupFamily(key).pipe(revalidateOnMount(LOOKUP_STALE_MS)),
-  );
+  const unloadable = new Set<string>();
 
   const fileResource = (target: ProjectFaviconTarget, file: ProjectFaviconFile) =>
     ({ _tag: "draft-workspace-file", cwd: target.cwd, path: file.path }) as const;
@@ -135,16 +153,22 @@ export function createPaddockProjectFavicons(options: {
     const target = targetOf(key);
     const image = Atom.make((get) =>
       Effect.gen(function* () {
-        const file = yield* get.result(lookupAtom(key));
+        const file = yield* get.result(lookupFamily(key));
         if (file === null) {
           return yield* Effect.promise((signal) => imageCache.resolve(target, null, signal));
         }
         const cached = yield* Effect.promise(() => imageCache.cached(target, file.revision));
         if (cached !== null) return cached;
+        const unloadableKey = `${key}@${file.revision}`;
+        if (file.size > PROJECT_FAVICON_MAX_SOURCE_BYTES || unloadable.has(unloadableKey)) {
+          return null;
+        }
         const { url } = yield* get.result(fileUrlAtom(target, file));
-        return yield* Effect.promise((signal) =>
+        const image = yield* Effect.promise((signal) =>
           imageCache.resolve(target, { url, revision: file.revision }, signal),
         );
+        if (image === null) unloadable.add(unloadableKey);
+        return image;
       }),
     ).pipe(Atom.setIdleTTL(IDLE_TTL_MS), Atom.withLabel(`project-favicon:image:${key}`));
     const stored = Atom.make(
@@ -165,7 +189,7 @@ export function createPaddockProjectFavicons(options: {
 
   /** Looks for the project's icon again and reads the file it found again. */
   const refresh = (target: ProjectFaviconTarget) => {
-    const lookup = lookupAtom(keyOf(target));
+    const lookup = lookupFamily(keyOf(target));
     const found = options.registry.get(lookup);
     if (AsyncResult.isSuccess(found) && found.value !== null) {
       void resourceUrls.retry(target.environmentId, fileResource(target, found.value), {
