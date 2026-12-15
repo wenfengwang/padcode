@@ -1,5 +1,4 @@
 import { useMessages } from "gt-react";
-import { useId } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   type AssetUrlState as RuntimeAssetUrlState,
@@ -13,9 +12,13 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult, type Atom } from "effect/reactivity";
 
-import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import {
+  isPaddockFileResource,
+  isPaddockResource,
+  type PaddockResource,
+} from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { useAgentFilesAccess } from "~/state/agentFiles";
-import { paddockResourceUrls } from "~/state/paddockResourceUrls";
+import { usePaddockResourceOpener, usePaddockResources } from "~/state/paddockResourceUrls";
 import { assetEnvironment } from "~/state/assets";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { usePreparedConnection } from "~/state/session";
@@ -23,7 +26,13 @@ import { useAtomQueryRunner } from "~/state/use-atom-query-runner";
 
 export { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 
-export type AssetUrlState = RuntimeAssetUrlState & { readonly waiting?: boolean };
+export type AssetUrlState = RuntimeAssetUrlState & {
+  readonly waiting?: boolean;
+  /** A Paddock resource that waits for its agent's sandbox to wake; `retry` wakes it. */
+  readonly asleep?: boolean;
+};
+
+const NEVER_EXPIRES = Number.MAX_SAFE_INTEGER;
 
 const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createUrl);
 
@@ -42,15 +51,18 @@ export function useAssetUrlState(
   resource: AssetResource | null,
   revision?: string | null,
 ): AssetUrlState {
+  const resources = usePaddockResources();
   const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
   const t3Resource = paddockResource === null ? resource : null;
   const paddockAccess = useAgentFilesAccess(paddockResource === null ? null : environmentId);
   const paddockAtom: Atom.Atom<
-    AsyncResult.AsyncResult<{ readonly url: string; readonly expiresAt: number }, unknown>
+    AsyncResult.AsyncResult<{ readonly url: string; readonly readAt: number }, unknown>
   > =
-    paddockResource === null || environmentId === null || !paddockAccess.canReadFiles
+    paddockResource === null ||
+    environmentId === null ||
+    !paddockReadable(paddockResource, paddockAccess.canReadFiles)
       ? EMPTY_ASSET_URL_ATOM
-      : paddockResourceUrls.urlAtom(environmentId, paddockResource, revision);
+      : resources.view(environmentId, paddockResource, revision);
   const paddockResult = useAtomValue(paddockAtom);
   const blocked = blockedAssetUrlState(
     t3Resource,
@@ -68,8 +80,9 @@ export function useAssetUrlState(
     const paddockBlocked = blockedAssetUrlState(paddockResource, paddockAccess);
     if (paddockBlocked !== null) return paddockBlocked;
     if (AsyncResult.isFailure(paddockResult)) return { _tag: "Failure" };
-    if (!AsyncResult.isSuccess(paddockResult)) return { _tag: "Loading" };
-    return { _tag: "Success", ...paddockResult.value };
+    if (!AsyncResult.isSuccess(paddockResult))
+      return paddockResult.waiting ? { _tag: "Loading" } : { _tag: "Loading", asleep: true };
+    return { _tag: "Success", url: paddockResult.value.url, expiresAt: NEVER_EXPIRES };
   }
   if (blocked !== null) return blocked;
   return {
@@ -91,11 +104,13 @@ export function useAssetUrlRefresh(
     reportFailure: false,
     refresh: true,
   });
-  const purpose = useId();
+  const resources = usePaddockResources();
+  const opener = usePaddockResourceOpener();
   return async () => {
     if (environmentId === null || resource === null) return null;
     if (isPaddockResource(resource)) {
-      return paddockResourceUrls.refreshUrl(environmentId, resource, purpose);
+      void resources.retry(environmentId, resource);
+      return opener.open(environmentId, resource);
     }
     if (httpBaseUrl === null) return null;
     const result = await refresh({ environmentId, input: { resource } });
@@ -111,10 +126,12 @@ export function useAssetUrls(
   const preparedConnection = usePreparedConnection(environmentId);
   const { canReadFiles } = useFilesystemReadAccess(environmentId);
   const paddockAccess = useAgentFilesAccess(environmentId);
+  const readable = (resource: AssetResource) =>
+    isPaddockResource(resource) && paddockReadable(resource, paddockAccess.canReadFiles);
   const paddockUrls = useAtomValue(
-    paddockResourceUrls.urlListAtom(
+    usePaddockResources().views(
       environmentId,
-      paddockAccess.canReadFiles ? resources.filter(isPaddockResource) : [],
+      resources.filter((resource): resource is PaddockResource => readable(resource)),
     ),
   );
   const allowedResources = resources.filter(
@@ -131,7 +148,7 @@ export function useAssetUrls(
   let paddockIndex = 0;
   for (const resource of resources) {
     if (isPaddockResource(resource)) {
-      urls.push(paddockAccess.canReadFiles ? (paddockUrls[paddockIndex++] ?? null) : null);
+      urls.push(readable(resource) ? (paddockUrls[paddockIndex++] ?? null) : null);
       continue;
     }
     if (!canReadFiles && isFileResource(resource)) {
@@ -147,6 +164,10 @@ export function useAssetUrls(
     );
   }
   return urls;
+}
+
+function paddockReadable(resource: PaddockResource, canReadAgentFiles: boolean): boolean {
+  return canReadAgentFiles || !isPaddockFileResource(resource);
 }
 
 function isFileResource(resource: AssetResource): boolean {

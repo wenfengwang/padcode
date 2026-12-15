@@ -60,6 +60,8 @@ export interface TimelineRowSharedState {
   timestampFormat: TimestampFormat;
   routeThreadKey: string;
   threadRef: ScopedThreadRef | null;
+  /** The Paddock thread whose attachments rows read; a guest's view has one but no `threadRef`. */
+  attachmentThreadId: ThreadId | null;
   markdownCwd: string | undefined;
   resolvedTheme: "light" | "dark";
   workspaceRoot: string | undefined;

@@ -51,6 +51,8 @@ import { Button, InlineButton } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { FreshSessionRow, ModelSwitchRow } from "./V2LifecycleRow";
 import { useAssetUrlRefresh, useAssetUrls, useAssetUrlState } from "../../assets/assetUrls";
+import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { usePaddockResources } from "../../state/paddockResourceUrls";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
 import {
@@ -210,11 +212,7 @@ function UserVideoAttachment({
   const asset =
     downloadable === false
       ? null
-      : buildAttachmentVideoAsset(
-          environmentId,
-          { id, mimeType, name },
-          ctx.threadRef?.threadId ?? null,
-        );
+      : buildAttachmentVideoAsset(environmentId, { id, mimeType, name }, ctx.attachmentThreadId);
   const resource = asset?.resource ?? null;
   const assetUrl = useAssetUrlState(ctx.activeThreadEnvironmentId, resource);
   const refreshAssetUrl = useAssetUrlRefresh(ctx.activeThreadEnvironmentId, resource);
@@ -247,7 +245,7 @@ function UserVideoAttachment({
         const preview = buildAttachmentVideoPreview(
           ctx.activeThreadEnvironmentId,
           file,
-          ctx.threadRef?.threadId ?? null,
+          ctx.attachmentThreadId,
         );
         if (preview) ctx.onImageExpand(preview);
       }}
@@ -526,8 +524,14 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     (row.message.senderThreadId === undefined
       ? null
       : scopeThreadRef(ctx.activeThreadEnvironmentId, row.message.senderThreadId));
-  const resources = selectMessageImageResources(row.message.attachments);
+  const resources = selectMessageImageResources(row.message.attachments, ctx.attachmentThreadId);
   const previewUrls = useAssetUrls(ctx.activeThreadEnvironmentId, resources);
+  const paddockResources = usePaddockResources();
+  const loadImage = (attachmentId: string) => {
+    const resource = resources.find((candidate) => candidate.attachmentId === attachmentId);
+    if (resource !== undefined && isPaddockResource(resource))
+      void paddockResources.retry(ctx.activeThreadEnvironmentId, resource);
+  };
   const [projectPreviews] = useState(createMessageAttachmentPreviewProjector);
   const previewUrlsById = new Map(
     resources.flatMap((resource, index) => {
@@ -789,7 +793,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             const preview = buildAttachmentVideoPreview(
               ctx.activeThreadEnvironmentId,
               file,
-              ctx.threadRef?.threadId ?? null,
+              ctx.attachmentThreadId,
             );
             if (preview) onImageExpand(preview);
           }}
@@ -885,15 +889,18 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                 />
               </button>
             ) : (
-              <div
+              <button
+                type="button"
                 className={cn(
-                  "flex min-h-[72px] items-center justify-center px-2 py-3 text-center text-2xs text-muted-foreground/70",
+                  "flex min-h-[72px] w-full items-center justify-center px-2 py-3 text-center text-2xs text-muted-foreground/70",
                   loneImage && "h-48 w-64 max-w-full",
                   collage && "h-full",
                 )}
+                aria-label={gt`Load ${{ label: image.name }}`}
+                onClick={() => loadImage(image.id)}
               >
                 {image.name}
-              </div>
+              </button>
             )}
             {image.previewUrl && image.source?.kind === "snap-shot" ? (
               <SnapShotAttachmentDetails
@@ -1067,7 +1074,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                     resource={{
                       _tag: "attachment",
                       attachmentId: file.id,
-                      ...(ctx.threadRef ? { threadId: ctx.threadRef.threadId } : {}),
+                      ...(ctx.attachmentThreadId ? { threadId: ctx.attachmentThreadId } : {}),
                       fileName: file.name,
                       mimeType: file.mimeType,
                       disposition: "inline",

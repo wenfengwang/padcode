@@ -36,9 +36,9 @@ vi.mock("./ui/FilePreviewModal", async () => {
   };
 });
 vi.mock("../state/assets", () => ({
-  refreshAssetUrl: async (_environmentId: unknown, resource: unknown) => {
+  openAssetUrl: async (_environmentId: unknown, resource: unknown) => {
     harness.resolved.push(resource);
-    return "https://signed.test/image.png";
+    return { url: "https://signed.test/image.png", release: () => {} };
   },
   useRefreshAssetUrl: () => async () => "https://signed.test/image.png",
 }));

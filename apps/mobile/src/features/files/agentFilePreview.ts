@@ -88,7 +88,7 @@ export function useAgentFileCopy(target: AgentFileTarget) {
   const result = useAtomValue(
     target.environmentId === null || target.path === null
       ? noFileCopy
-      : paddockResourceUrls.urlAtom(
+      : paddockResourceUrls.view(
           target.environmentId,
           {
             _tag: "draft-workspace-file",

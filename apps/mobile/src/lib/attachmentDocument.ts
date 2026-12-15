@@ -20,7 +20,7 @@ import type { FileBackedComposerAttachment } from "./composerImages";
 import { localAttachmentPreviewAtom, localAttachmentPreviewState } from "./localAttachmentPreview";
 import { downloadAndShareAttachment, shareLocalAttachment } from "./attachmentDownload";
 import { environmentRequestHeaders } from "./environmentRequestHeaders";
-import { refreshAssetUrl, useFreshAssetUrl, useRefreshAssetUrl } from "../state/assets";
+import { openAssetUrl, useFreshAssetUrl, useRefreshAssetUrl } from "../state/assets";
 import { attachmentDocumentPresentation } from "./attachmentDocumentPresentation";
 
 const isLocalUri = (uri: string) => /^(file|content):/.test(uri);
@@ -43,24 +43,28 @@ async function readAttachmentText(key: AttachmentTextKey, signal: AbortSignal) {
     return readFilePreviewResponse({ ok: true, body: new File(key.uri).readableStream() }, signal);
   }
   // Reauthorize before source reads; the opening URL may have expired.
-  let target = key.uri;
-  if (key.authorizedAt === null || Date.now() - key.authorizedAt > STALE_URL_MS) {
-    const refreshed =
-      key.environmentId === null
+  const lease =
+    key.authorizedAt !== null && Date.now() - key.authorizedAt <= STALE_URL_MS
+      ? { url: key.uri, release: () => {} }
+      : key.environmentId === null
         ? null
-        : await refreshAssetUrl(key.environmentId, key.resource, signal).catch(() => null);
-    if (!refreshed) throw new Error(m(msg("Reconnect and try again.")));
-    target = refreshed;
+        : await openAssetUrl(key.environmentId, key.resource, signal).catch(() => null);
+  if (!lease) throw new Error(m(msg("Reconnect and try again.")));
+  try {
+    const response = await fetch(lease.url, {
+      signal,
+      headers: {
+        ...(key.environmentId === null
+          ? {}
+          : environmentRequestHeaders(key.environmentId, lease.url)),
+        ...(key.sizeBytes > 0 ? { Range: `bytes=0-${FILE_TEXT_PREVIEW_MAX_BYTES}` } : {}),
+        ...(key.revision > 0 ? { "Cache-Control": "no-cache" } : {}),
+      },
+    });
+    return await readFilePreviewResponse(response, signal);
+  } finally {
+    lease.release();
   }
-  const response = await fetch(target, {
-    signal,
-    headers: {
-      ...(key.environmentId === null ? {} : environmentRequestHeaders(key.environmentId, target)),
-      ...(key.sizeBytes > 0 ? { Range: `bytes=0-${FILE_TEXT_PREVIEW_MAX_BYTES}` } : {}),
-      ...(key.revision > 0 ? { "Cache-Control": "no-cache" } : {}),
-    },
-  });
-  return readFilePreviewResponse(response, signal);
 }
 
 class AttachmentTextReadError extends Schema.TaggedError<AttachmentTextReadError>()(

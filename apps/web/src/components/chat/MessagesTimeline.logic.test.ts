@@ -4117,8 +4117,8 @@ describe("streaming v2 row projection", () => {
     }
   });
 
-  it.each(["file", "image", "handoff", "streaming-image"] as const)(
-    "keeps history references with %s previews through the v2 materializer",
+  it.each(["file", "image", "streaming-image"] as const)(
+    "keeps history references with %s attachments through the v2 materializer",
     (kind) => {
       const initial = fixture("Partial");
       const image = {
@@ -4148,9 +4148,6 @@ describe("streaming v2 row projection", () => {
               }
             : row,
         ),
-        attachmentUrlById: new Map([
-          [image.id, kind === "handoff" ? "blob:handoff" : "https://server.test/image"],
-        ]),
       };
       const timeline = deriveTimelineEntriesFromVisibleTurnItemsWithState(timelineInput);
       const input = { ...initial.input, timelineEntries: timeline.entries };
@@ -4158,7 +4155,6 @@ describe("streaming v2 row projection", () => {
       const nextTimelineInput = {
         ...timelineInput,
         visibleTurnItems: updateText(timelineInput.visibleTurnItems, "Next token"),
-        attachmentUrlById: new Map(timelineInput.attachmentUrlById),
       };
       const nextTimeline = deriveTimelineEntriesFromVisibleTurnItemsWithState(
         nextTimelineInput,
@@ -4174,22 +4170,6 @@ describe("streaming v2 row projection", () => {
         )
           continue;
         expect(next.rows[index]).toBe(row);
-      }
-      const renewedInput = {
-        ...nextTimelineInput,
-        attachmentUrlById: new Map([[image.id, "https://renewed.test/image"]]),
-      };
-      const renewedTimeline = deriveTimelineEntriesFromVisibleTurnItemsWithState(
-        renewedInput,
-        nextTimeline,
-      );
-      const renewedRowsInput = { ...input, timelineEntries: renewedTimeline.entries };
-      const renewed = deriveMessagesTimelineRowsWithState(renewedRowsInput, next);
-      expect(renewed.rows).toEqual(deriveMessagesTimelineRows(renewedRowsInput));
-      if (kind !== "file") {
-        expect(renewed.rows.find((row) => row.id === "history-user")).toMatchObject({
-          message: { attachments: [{ previewUrl: "https://renewed.test/image" }, file] },
-        });
       }
     },
   );

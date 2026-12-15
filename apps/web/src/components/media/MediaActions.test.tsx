@@ -25,7 +25,6 @@ const state = vi.hoisted(() => ({
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   useCallback: <A,>(callback: A) => callback,
-  useId: () => "media-actions",
   useRef: <A,>(current: A) => ({ current }),
   useState: <A,>(initial: A) => [initial, () => {}],
 }));
@@ -43,7 +42,7 @@ vi.mock("../../state/agentFiles", () => ({
   readAgentFilesAccess: (environmentId: string) => state.canRead.get(environmentId) === true,
 }));
 vi.mock("../../state/paddockResourceUrls", () => ({
-  paddockResourceUrls: { refreshUrl: state.mint },
+  usePaddockResourceOpener: () => ({ open: state.mint }),
 }));
 vi.mock("./mediaContent", () => ({ downloadMedia: state.download, readMediaPng: state.png }));
 vi.mock("../ui/tooltip", () => ({
@@ -167,11 +166,11 @@ it.each(["save", "copy-image", "open-file"])(
 it("saves a readable sandbox file through its Paddock Blob URL", async () => {
   state.canRead.set(environmentId, true);
   await useMediaActions(hostSource()).save();
-  expect(state.mint).toHaveBeenCalledWith(
-    environmentId,
-    { _tag: "media-file", threadId, path: "/repo/image.png" },
-    "media-actions",
-  );
+  expect(state.mint).toHaveBeenCalledWith(environmentId, {
+    _tag: "media-file",
+    threadId,
+    path: "/repo/image.png",
+  });
   expect(state.download).toHaveBeenCalledWith("blob:media", "image.png");
 });
 

@@ -1,37 +1,57 @@
-import { createPaddockResourceUrls } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import {
+  createPaddockResourceOpener,
+  createPaddockResourceUrls,
+} from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { useEffect, useState } from "react";
 
 import { m } from "../i18n/messages";
-import { type AttachmentPreviewFile, writeAttachmentFileChunks } from "../lib/attachmentDownload";
+import {
+  forgetKeptAttachmentFile,
+  keepAttachmentFile,
+  keptAttachmentFile,
+  writeAttachmentFileChunks,
+} from "../lib/attachmentDownload";
 import { appAtomRegistry } from "./atom-registry";
 import { readPaddockClient } from "./paddockClient";
 import { agentSessionsAtom } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
 
 const MAX_BYTES = 512 * 1024 * 1024;
-const files = new Map<string, AttachmentPreviewFile>();
+const KEEP = () => {};
 
 export const paddockResourceUrls = createPaddockResourceUrls({
   paddock: readPaddockClient,
-  sandbox: sandboxActivity,
-  registry: appAtomRegistry,
+  gate: sandboxActivity,
   sessionCwd: (environmentId, sessionId) =>
     appAtomRegistry
       .get(agentSessionsAtom(environmentId))
       ?.find((session) => session.id === sessionId)?.cwd,
   store: {
-    save: async (file, chunks) => {
+    write: async (file, chunks) => {
       const saved = await writeAttachmentFileChunks({
         chunks,
         attachment: { name: file.name, mimeType: file.mimeType || "application/octet-stream" },
       });
-      files.set(saved.uri, saved);
-      return saved.uri;
+      return { url: saved.uri, free: saved.dispose };
     },
-    release: (url) => {
-      files.get(url)?.dispose();
-      files.delete(url);
+    kept: async (key) => {
+      const url = await keptAttachmentFile(key);
+      return url === null ? null : { url, free: KEEP };
     },
+    keep: async (key, file, chunks) => ({
+      url: await keepAttachmentFile({ key, name: file.name, chunks }),
+      free: KEEP,
+    }),
+    forget: (key) => forgetKeptAttachmentFile(key),
   },
   maxBytes: MAX_BYTES,
   m,
 });
+
+/** One lease at a time for this component, let go when it opens again or goes away. */
+export function usePaddockResourceOpener() {
+  const [opener] = useState(() => createPaddockResourceOpener(paddockResourceUrls));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets go of this component's lease when it goes away
+  useEffect(() => () => opener.dispose(), [opener]);
+  return opener;
+}

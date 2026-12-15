@@ -32,14 +32,33 @@ it("reads a thread's file under its session's cwd into a Blob URL typed by its e
   appAtomRegistry.set(agentSessionsAtom(agentId), [
     { id: "ses_1", cwd: "app" } as unknown as Session,
   ]);
-  const url = await paddockResourceUrls.refreshUrl(
-    agentId,
-    { _tag: "media-file", threadId: ThreadId.make("ses_1"), path: "docs/logo.png" },
-    "test",
-  );
+  const lease = await paddockResourceUrls.open(agentId, {
+    _tag: "media-file",
+    threadId: ThreadId.make("ses_1"),
+    path: "docs/logo.png",
+  });
   expect(reads).toEqual(["/home/user/workspace/app/docs/logo.png"]);
-  expect(url).toMatch(/^blob:/);
-  const blob = await (await fetch(url)).blob();
+  expect(lease.url).toMatch(/^blob:/);
+  const blob = await (await fetch(lease.url)).blob();
+  lease.release();
   expect(blob.type).toBe("image/png");
   expect(Array.from(new Uint8Array(await blob.arrayBuffer()))).toEqual([137, 80, 78, 71]);
+});
+
+it("revokes a released Blob URL once the grace period has passed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const agentId = EnvironmentId.make("agt_files");
+    const lease = await paddockResourceUrls.open(agentId, {
+      _tag: "media-file",
+      threadId: ThreadId.make("ses_1"),
+      path: "/home/user/workspace/app/docs/logo.png",
+    });
+    lease.release();
+    expect((await fetch(lease.url)).ok).toBe(true);
+    vi.advanceTimersByTime(60_000);
+    await expect(fetch(lease.url)).rejects.toThrow();
+  } finally {
+    vi.useRealTimers();
+  }
 });

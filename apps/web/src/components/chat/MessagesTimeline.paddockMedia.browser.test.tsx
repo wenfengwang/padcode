@@ -1,6 +1,6 @@
 import type { Item, TurnHead } from "@paddockai/client";
 import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
-import { ComposerContextId, EnvironmentId } from "@t3tools/contracts";
+import { ComposerContextId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { createRef, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
@@ -9,6 +9,7 @@ import "~/index.css";
 
 import { render } from "../../../test/render";
 import { deriveTimelineEntriesFromVisibleTurnItems } from "../../session-logic";
+import { createGuestResourceUrls, PaddockResourcesContext } from "../../state/paddockResourceUrls";
 import { MessagesTimeline } from "./MessagesTimeline";
 
 const reads = vi.hoisted(() => [] as Array<{ sessionId: string; messageId: string; name: string }>);
@@ -34,25 +35,35 @@ const BYTES = vi.hoisted(() => {
     "logo.svg": new TextEncoder().encode(
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>',
     ),
+    "shot.png": Uint8Array.from(
+      atob(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+      ),
+      (char) => char.charCodeAt(0),
+    ),
   };
 });
+
+function readerOf(log: Array<{ sessionId: string; messageId: string; name: string }>) {
+  return (sessionId: string) => ({
+    readAttachment: async (
+      messageId: string,
+      name: keyof typeof BYTES,
+      p: { range: { start: number; end: number } },
+    ) => {
+      log.push({ sessionId, messageId, name });
+      const data = BYTES[name].slice(p.range.start, p.range.end + 1);
+      return { data, size: BYTES[name].length, range: p.range };
+    },
+  });
+}
 
 vi.mock(import("~/state/paddockClient"), async (original) => ({
   ...(await original()),
   readPaddockClient: () =>
     ({
       agent: () => ({ get: async () => ({ sandbox: { state: "awake" } }) }),
-      session: (sessionId: string) => ({
-        readAttachment: async (
-          messageId: string,
-          name: keyof typeof BYTES,
-          p: { range: { start: number; end: number } },
-        ) => {
-          reads.push({ sessionId, messageId, name });
-          const data = BYTES[name].slice(p.range.start, p.range.end + 1);
-          return { data, size: BYTES[name].length, range: p.range };
-        },
-      }),
+      session: readerOf(reads),
     }) as never,
 }));
 vi.mock(import("~/state/agentFiles"), async (original) => ({
@@ -166,14 +177,16 @@ function renderSession({
   timelineEntries = sessionEntries(items),
   threadId = "ses_media",
   onImageExpand = () => {},
+  guest,
 }: {
   readonly timelineEntries?: TimelineProps["timelineEntries"];
   readonly threadId?: string;
   readonly onImageExpand?: TimelineProps["onImageExpand"];
+  readonly guest?: ReturnType<typeof createGuestResourceUrls>;
 } = {}) {
   const container = document.createElement("div");
   container.style.cssText = "height: 1200px; width: 900px; display: flex; flex-direction: column;";
-  return render(
+  const timeline = (
     <MessagesTimeline
       timelineEntries={timelineEntries}
       isWorking
@@ -181,7 +194,8 @@ function renderSession({
       latestRun={null}
       turnDiffSummaries={[]}
       runs={[]}
-      routeThreadKey={`${ENVIRONMENT_ID}:${threadId}`}
+      routeThreadKey={guest ? `guest-${threadId}` : `${ENVIRONMENT_ID}:${threadId}`}
+      {...(guest ? { attachmentThreadId: ThreadId.make(threadId) } : {})}
       onOpenThread={() => {}}
       onForkFromRun={async () => {}}
       supportsConversationRollback={false}
@@ -200,7 +214,10 @@ function renderSession({
       emptyPlaceholderInset={0}
       liveFollowEnabled
       onIsAtEndChange={() => {}}
-    />,
+    />
+  );
+  return render(
+    guest ? <PaddockResourcesContext value={guest}>{timeline}</PaddockResourcesContext> : timeline,
     { container },
   );
 }
@@ -230,6 +247,39 @@ it("plays the video and audio the user sent, read from the session's input", asy
     { sessionId: "ses_media", messageId: "msg_in", name: "clip.mp4" },
     { sessionId: "ses_media", messageId: "msg_in", name: "note.wav" },
   ]);
+});
+
+it("shows an image the user sent, read by its own row from the session's input", async () => {
+  reads.length = 0;
+  const [input] = items;
+  const sent = { ...input, id: "msg_shot", attachments: [attachment("shot.png", "image/png")] };
+  await using screen = await renderSession({ timelineEntries: sessionEntries([sent as Item]) });
+  const image = await vi.waitFor(() => {
+    const element = screen.container.querySelector<HTMLImageElement>('img[alt="shot.png"]');
+    expect(element?.getAttribute("src")).toMatch(/^blob:/);
+    return element!;
+  });
+  expect(await bytesOf(image.src)).toEqual(Array.from(BYTES["shot.png"]));
+  expect(reads).toEqual([{ sessionId: "ses_media", messageId: "msg_shot", name: "shot.png" }]);
+});
+
+it("reads a guest's images through the guest's own client", async () => {
+  reads.length = 0;
+  const guestReads: typeof reads = [];
+  const guest = createGuestResourceUrls({ session: readerOf(guestReads) } as never);
+  const [input] = items;
+  const sent = { ...input, id: "msg_shot", attachments: [attachment("shot.png", "image/png")] };
+  await using screen = await renderSession({
+    timelineEntries: sessionEntries([sent as Item]),
+    guest,
+  });
+  await vi.waitFor(() =>
+    expect(screen.container.querySelector('img[alt="shot.png"]')?.getAttribute("src")).toMatch(
+      /^blob:/,
+    ),
+  );
+  expect(guestReads).toEqual([{ sessionId: "ses_media", messageId: "msg_shot", name: "shot.png" }]);
+  expect(reads).toEqual([]);
 });
 
 it("reads an attachment shown under a child thread from the session that holds it", async () => {

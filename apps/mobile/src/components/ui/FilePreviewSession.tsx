@@ -18,7 +18,7 @@ import {
 import { environmentRequestHeaders } from "../../lib/environmentRequestHeaders";
 import { usePreviewPresentation } from "../../lib/previewPresentation";
 import { m } from "../../i18n/messages";
-import { refreshAssetUrl } from "../../state/assets";
+import { openAssetUrl } from "../../state/assets";
 import {
   filePreviewGallery,
   filePreviewKey,
@@ -80,7 +80,7 @@ async function resolvePreviewUri(
     });
   }
   // Refresh expired URLs before handing them to Quick Look or ACTION_VIEW, which retain them.
-  const url = await refreshAssetUrl(item.environmentId, item.resource, signal)
+  const lease = await openAssetUrl(item.environmentId, item.resource, signal)
     .then((value) => {
       if (!value) throw new Error(m(msg("Reconnect and try again.")));
       return value;
@@ -89,30 +89,33 @@ async function resolvePreviewUri(
       // The server cannot fetch this host (an older release, or the host turned off), so the
       // inline image loaded it directly; the preview does the same.
       if (item.resource._tag === SOURCE_CONTROL_MEDIA_ASSET && isUnproxiedMediaError(error)) {
-        return item.resource.url;
+        return { url: item.resource.url, release: () => {} };
       }
       throw new PreviewResolutionError({
         cause: error,
         fallbackMessage: remotePreviewFailureMessage(error),
       });
     });
-  const headers = environmentRequestHeaders(item.environmentId, url);
-  if (Object.keys(headers).length === 0) return { uri: url + (item.srcFragment ?? "") };
+  const headers = environmentRequestHeaders(item.environmentId, lease.url);
+  if (Object.keys(headers).length === 0)
+    return { uri: lease.url + (item.srcFragment ?? ""), dispose: lease.release };
   // Native viewers download URLs without our headers, so they get a local copy instead.
   const file = await downloadAttachmentForPreview({
-    url,
+    url: lease.url,
     headers,
     attachment: {
       name: filePreviewName(item),
       mimeType: item.mimeType ?? "application/octet-stream",
     },
     signal,
-  }).catch((error: unknown) => {
-    throw new PreviewResolutionError({
-      cause: error,
-      fallbackMessage: error instanceof Error ? error.message : m(msg("Try again.")),
-    });
-  });
+  })
+    .catch((error: unknown) => {
+      throw new PreviewResolutionError({
+        cause: error,
+        fallbackMessage: error instanceof Error ? error.message : m(msg("Try again.")),
+      });
+    })
+    .finally(lease.release);
   return file && { uri: file.uri, dispose: file.dispose };
 }
 

@@ -433,7 +433,6 @@ const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 
 const EMPTY_FEEDBACK_SUBMISSIONS: ReadonlyArray<CodexFeedbackSubmission> = [];
-const NO_ATTACHMENT_URLS: ReadonlyMap<string, string> = new Map();
 const NO_BACKGROUND_TASKS: ReadonlyArray<OrchestrationV2PendingBackgroundTask> = [];
 const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 const EMPTY_TURN_ITEMS: ThreadStructure["turnItems"] = [];
@@ -1678,7 +1677,6 @@ export default function ChatView(props: ChatViewProps) {
   const timelineEntriesInput = {
     optimisticMessages: optimisticUserMessages,
     anchoredMessages: anchoredTimelineMessages,
-    attachmentUrlById: NO_ATTACHMENT_URLS,
     ...(serverProjection === null
       ? {}
       : {

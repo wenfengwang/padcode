@@ -1,5 +1,9 @@
 import type { LegendListRef } from "@legendapp/list/react";
-import { EnvironmentId, type OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  type OrchestrationV2ProjectedTurnItem,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { useRef, type ReactNode } from "react";
 
 import { useIncrementalTimelineEntries } from "~/hooks/useIncrementalTimelineEntries";
@@ -17,12 +21,11 @@ import { useTimelineFollow } from "./useTimelineFollow";
 
 // The timeline needs an environment id to key its rows. No environment answers to this one, so a
 // row that would ask the thread's environment for something gets nothing.
-const NO_ENVIRONMENT_ID = EnvironmentId.make("guest");
+export const READ_ONLY_ENVIRONMENT_ID = EnvironmentId.make("guest");
 const NO_TURN_DIFFS: ReadonlyArray<never> = [];
 const NO_OPTIMISTIC_MESSAGES: ReadonlyArray<never> = [];
 const NO_RUNS: ReadonlyArray<never> = [];
 const NO_ITEMS: ReadonlyArray<OrchestrationV2ProjectedTurnItem> = [];
-const NO_URLS: ReadonlyMap<string, string> = new Map();
 const ignore = () => {};
 
 /**
@@ -33,6 +36,8 @@ const ignore = () => {};
 export function ReadOnlyThreadTimeline(props: {
   /** Keys the list. It holds no ":" so the timeline finds no environment thread behind it. */
   readonly threadKey: string;
+  /** The Paddock thread whose attachments the rows read. */
+  readonly attachmentThreadId?: ThreadId;
   readonly onImageExpand: (preview: ExpandedImagePreview) => void;
   readonly onFileOpen: (file: ChatFileAttachment) => void;
   readonly renderHtmlRender: (row: Extract<TimelineRow, { kind: "html-render" }>) => ReactNode;
@@ -48,7 +53,6 @@ export function ReadOnlyThreadTimeline(props: {
   const entries = useIncrementalTimelineEntries(threadKey, {
     visibleTurnItems: items,
     optimisticMessages: NO_OPTIMISTIC_MESSAGES,
-    attachmentUrlById: timeline?.attachmentUrlById ?? NO_URLS,
   });
   const run = timeline?.run ?? null;
   const historyControls: MessagesTimelineHistoryControls | undefined =
@@ -91,6 +95,9 @@ export function ReadOnlyThreadTimeline(props: {
               turnDiffSummaries={NO_TURN_DIFFS}
               runs={NO_RUNS}
               routeThreadKey={threadKey}
+              {...(props.attachmentThreadId === undefined
+                ? {}
+                : { attachmentThreadId: props.attachmentThreadId })}
               onOpenThread={ignore}
               supportsConversationRollback={false}
               onRevertToTurnCount={ignore}
@@ -100,7 +107,7 @@ export function ReadOnlyThreadTimeline(props: {
               onFileDownload={props.onFileOpen}
               renderHtmlRender={props.renderHtmlRender}
               historyControls={historyControls}
-              activeThreadEnvironmentId={NO_ENVIRONMENT_ID}
+              activeThreadEnvironmentId={READ_ONLY_ENVIRONMENT_ID}
               markdownCwd={undefined}
               resolvedTheme={resolvedTheme}
               timestampFormat="locale"
