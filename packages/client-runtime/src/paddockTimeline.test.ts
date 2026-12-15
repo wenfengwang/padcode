@@ -819,7 +819,14 @@ describe("search results and attachment sources", () => {
     ).toMatchObject({
       type: "file_search",
       pattern: "**/*.ts",
-      results: [{ fileName: "/w/a.ts" }, { fileName: "/w/b.ts" }],
+      results: [
+        { fileName: "/w/a.ts" },
+        { fileName: "/w/b.ts" },
+        {
+          fileName: ".",
+          preview: "(Results are truncated. Consider using a more specific path or pattern.)",
+        },
+      ],
     });
     expect(
       searchRow({
@@ -831,42 +838,72 @@ describe("search results and attachment sources", () => {
     ).toMatchObject({ results: [{ fileName: "src/a.ts" }, { fileName: "src/b.ts" }] });
   });
 
-  it("reads matches and context lines of a content Grep, in a folder or one file", () => {
+  it("reads the matches of a content Grep and keeps context or one-file output whole", () => {
     expect(
       searchRow({
         tool: "grep",
         rawName: "Grep",
-        input: { pattern: "x", output_mode: "content", "-n": true, "-A": 1 },
-        output: "src/a-1.ts:3:const x = 1\nsrc/a-1.ts-4-// next\n--\nsrc/b.ts:10:x()",
+        input: { pattern: "x", output_mode: "content", "-n": true },
+        output: "src/a-1.ts:3:const x = 1\nsrc/b.ts:10:x()",
       }),
     ).toMatchObject({
       results: [
         { fileName: "src/a-1.ts", line: 3, preview: "const x = 1" },
-        { fileName: "src/a-1.ts", line: 4, preview: "// next" },
         { fileName: "src/b.ts", line: 10, preview: "x()" },
       ],
     });
+    const withContext = 'src/t.ts:10:at()\nsrc/t.ts-11-const t = "10:30:00";';
+    expect(
+      searchRow({
+        tool: "grep",
+        rawName: "Grep",
+        input: { pattern: "at", path: "src", output_mode: "content", "-C": 1 },
+        output: withContext,
+      }),
+    ).toMatchObject({ results: [{ fileName: "src", preview: withContext }] });
     expect(
       searchRow({
         tool: "grep",
         rawName: "Grep",
         input: { pattern: "x", path: "src/a.ts", output_mode: "content" },
-        output: "3:const x: number = 1\n4-// next",
+        output: "3:const x: number = 1",
+      }),
+    ).toMatchObject({ results: [{ fileName: "src/a.ts", preview: "3:const x: number = 1" }] });
+    expect(
+      searchRow({ tool: "grep", rawName: "grep", input: { pattern: "foo" }, output: "a.ts:1:foo" }),
+    ).toMatchObject({ results: [{ fileName: "a.ts", line: 1, preview: "foo" }] });
+  });
+
+  it("keeps listing notes as one note and drops the summaries", () => {
+    expect(
+      searchRow({
+        tool: "glob",
+        rawName: "Glob",
+        input: { pattern: "**/*.ts", path: "/w" },
+        output: "/w/a.ts\n(Showing 1 of 523 matching files; use a narrower pattern.)",
       }),
     ).toMatchObject({
       results: [
-        { fileName: "src/a.ts", line: 3, preview: "const x: number = 1" },
-        { fileName: "src/a.ts", line: 4, preview: "// next" },
+        { fileName: "/w/a.ts" },
+        { fileName: "/w", preview: "(Showing 1 of 523 matching files; use a narrower pattern.)" },
       ],
     });
+    for (const output of [
+      "No files found matching pattern",
+      "No entries at this offset. [Showing results with pagination = limit: 10, offset: 50]",
+    ]) {
+      expect(
+        searchRow({ tool: "glob", rawName: "find", input: { pattern: "*.x" }, output }),
+      ).not.toHaveProperty("results");
+    }
     expect(
       searchRow({
         tool: "grep",
-        rawName: "grep",
-        input: { pattern: "foo" },
-        output: "a.ts:1: foo",
+        rawName: "Grep",
+        input: { pattern: "x", "-c": true },
+        output: "src/a.ts:3",
       }),
-    ).toMatchObject({ results: [{ fileName: "a.ts", line: 1, preview: "foo" }] });
+    ).toMatchObject({ results: [{ fileName: ".", preview: "src/a.ts:3" }] });
   });
 
   it("keeps output it cannot read, and a failure, whole under the searched path", () => {
@@ -944,6 +981,31 @@ describe("search results and attachment sources", () => {
         output: { results: null },
       }),
     ).not.toHaveProperty("results");
+    expect(
+      searchRow({
+        tool: "web_search",
+        rawName: "webSearch",
+        input: { query: "q" },
+        output: { results: null },
+        isError: true,
+      }),
+    ).not.toHaveProperty("results");
+    expect(
+      searchRow({
+        tool: "web_search",
+        rawName: "web_search",
+        input: { query: "q" },
+        output: [
+          { type: "web_search_result", title: "A", url: "https://a.example", page_age: null },
+          { type: "search_result", title: "B", source: "https://b.example", content: [] },
+        ],
+      }),
+    ).toMatchObject({
+      results: [
+        { title: "A", url: "https://a.example" },
+        { title: "B", url: "https://b.example" },
+      ],
+    });
     expect(
       searchRow({
         tool: "web_search",
