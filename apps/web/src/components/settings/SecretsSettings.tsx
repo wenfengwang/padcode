@@ -2,8 +2,10 @@ import type { EnvironmentId, SecretProviderConfig, SecretProviderId } from "@t3t
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
+import { useAtomValue } from "@effect/atom-react";
 
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
+import { isAgentAtom } from "../../state/agents";
 import type { EnvironmentPresentation } from "../../state/environments";
 import { useEnvironmentSessionState } from "../../state/session";
 import { OnePasswordIcon, type Icon } from "../Icons";
@@ -39,7 +41,15 @@ const SECRET_PROVIDER_KINDS: Readonly<
 export function SecretsSettingsPanel() {
   const setting = useSearchableSetting();
   const { scope, environment } = useSettingsScope();
+  const isAgent = useAtomValue(isAgentAtom(environment?.environmentId ?? null));
   const connected = environment?.connection.phase === "connected";
+  if (environment && isAgent) {
+    return (
+      <SettingsPageContainer>
+        <AgentSecretsSettings agentId={environment.environmentId} />
+      </SettingsPageContainer>
+    );
+  }
   return (
     <SettingsPageContainer>
       <AgentSecretsSettings />

@@ -364,18 +364,20 @@ export function SettingsRow({
           )?.organization;
   const clearOverrides = useClearScopedSettings();
   const clearProjectOverrides = useClearProjectOverrides();
+  const userLevel = settingKeys.length > 0 && settingKeys.every(isUserSettingKey);
   const isProjectScope =
-    context !== null && (context.scope.kind === "project" || context.scope.kind === "checkout");
+    !userLevel &&
+    context !== null &&
+    (context.scope.kind === "project" || context.scope.kind === "checkout");
   const scopedKeys = settingKeys.filter(isProjectScopedSettingKey);
   const environmentWide = isProjectScope && serverScoped && scopedKeys.length === 0;
   const deviceReadOnly = isProjectScope && devicePreference;
   const mixed =
-    mixedOverride ?? (context !== null && scopedSettingsAreMixed(context.targets, settingKeys));
+    mixedOverride ??
+    (!userLevel && context !== null && scopedSettingsAreMixed(context.targets, settingKeys));
   const source =
     context && isProjectScope ? scopedSettingsSource(context.targets, scopedKeys) : null;
-  const unavailable =
-    serverScoped &&
-    (isProjectScope || !(settingKeys.length > 0 && settingKeys.every(isUserSettingKey)));
+  const unavailable = serverScoped && !userLevel;
   const inheritedFrom =
     source === "environment" && context?.scope.environmentIds.length === 1
       ? (context.environments.find(
@@ -468,7 +470,7 @@ export function SettingsRow({
             ? { state: "environment", summary: gt`Set on the environment` }
             : { state: "default", summary: gt`Built-in default` };
   const renderedInheritance =
-    context && serverScoped && settingKeys.length > 0 ? (
+    context && serverScoped && settingKeys.length > 0 && !userLevel ? (
       <SettingInheritance
         state={inheritance.state}
         summary={inheritance.summary}

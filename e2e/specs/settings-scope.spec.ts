@@ -1,0 +1,62 @@
+import { expect, type Page, test } from "@playwright/test";
+
+import { readStack } from "./stack.ts";
+
+const stack = readStack();
+const agentName = "rb-e2e-settings-scope";
+
+test.use({ baseURL: stack.webUrl });
+
+async function signIn(page: Page): Promise<string> {
+  await page.goto(`${stack.apiUrl}/auth/dev`);
+  await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
+  const listed = await page.request.get(`${stack.apiUrl}/paddock/agents`);
+  expect(listed.status()).toBe(200);
+  const { data } = (await listed.json()) as {
+    data: { id: string; metadata: Record<string, unknown> }[];
+  };
+  const existing = data.find((agent) => agent.metadata.name === agentName);
+  if (existing) return existing.id;
+  const created = await page.request.post(`${stack.apiUrl}/paddock/agents`, {
+    data: { name: agentName },
+  });
+  expect(created.status()).toBe(200);
+  return ((await created.json()) as { id: string }).id;
+}
+
+test("settings pages scope to the user's agent", async ({ page }) => {
+  test.setTimeout(300_000);
+  await signIn(page);
+
+  await page.goto("/settings/threads");
+  const environmentScope = page.getByRole("button", { name: /^Environment scope:/ });
+  await expect(environmentScope).toBeVisible({ timeout: 60_000 });
+  await environmentScope.click();
+  await expect(page.getByRole("menuitemradio", { name: new RegExp(agentName) })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const modelRow = page.locator("#default-model");
+  await expect(modelRow).toContainText(/claude-(opus|sonnet|haiku)-5-5/, { timeout: 60_000 });
+  await expect(modelRow).not.toContainText("No providers available");
+
+  await page.goto("/settings/providers");
+  await expect(page.getByRole("button", { name: `Environment scope: ${agentName}` })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByText(/to set up its providers/)).toHaveCount(0);
+
+  await page.goto("/settings/source-control");
+  await expect(page.getByRole("button", { name: /^Environment scope:/ })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByText(/Connect an environment to inspect/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Rescan server environment" })).toHaveCount(0);
+
+  await page.goto("/settings/secrets");
+  await expect(page.getByRole("button", { name: `Environment scope: ${agentName}` })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByText(/Connect an environment to manage the secret providers/)).toHaveCount(
+    0,
+  );
+});

@@ -687,9 +687,9 @@ function PreviewWidthHandle(props: {
 function PreviewSidebar(props: { layout: SidebarRowLayout }) {
   const gt = useGT();
   const m = useMessages();
-  const environmentId = usePrimaryEnvironmentId();
-  const multiplePullRequestsSupported = useSupportsMultiplePullRequests(environmentId);
   const environments = useEnvironmentIdentities();
+  const environmentId = usePrimaryEnvironmentId() ?? environments[0]?.environmentId ?? null;
+  const multiplePullRequestsSupported = useSupportsMultiplePullRequests(environmentId);
   const machines = useEnvironmentMachines();
   const providerEntries = useAtomValue(sidebarProviderEntriesAtom);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
