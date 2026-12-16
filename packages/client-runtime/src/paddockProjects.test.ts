@@ -166,6 +166,7 @@ describe("createAgentProjectAtoms", () => {
     onAwake: () => () => undefined,
     userAction: () => undefined,
     observe: () => undefined,
+    listing: async (fetch) => fetch(),
     reportFailure: () => false,
     status: () => (awake ? { state: "awake" } : { state: "asleep" }),
     watchStatus: () => () => undefined,

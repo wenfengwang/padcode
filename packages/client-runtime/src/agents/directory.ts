@@ -1,7 +1,6 @@
 import type { Agent } from "@paddockai/client";
 import type { ListedAgentGrants } from "@t3tools/padcode-api/contract/agents";
 import { EnvironmentId } from "@t3tools/contracts";
-import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -30,6 +29,11 @@ export interface AgentEntry {
 }
 
 const RETRY = Duration.seconds(5);
+/** A failing read backs off to the tracker's pace: every agent is read at most once a minute. */
+const RETRY_MAX = Duration.minutes(1);
+
+const retryDelay = (failures: number) =>
+  Duration.min(Duration.times(RETRY, 2 ** Math.min(failures, 4)), RETRY_MAX);
 
 function trimmedText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -62,24 +66,22 @@ export function createAgentDirectory<E>(input: {
   readonly toError: (cause: unknown) => E;
   readonly sandbox: Pick<
     PaddockSandboxActivity,
-    "observe" | "status" | "watchStatus" | "subscribe"
+    "listing" | "status" | "watchStatus" | "subscribe"
   >;
   /** The signed-in user: undefined while sign-in is unknown, null when signed out. Absent: signed in. */
   readonly userIdAtom?: Atom.Atom<string | null | undefined>;
   readonly label: string;
 }) {
-  const agentsAtom = Atom.family((userId: string) =>
-    Atom.make((get) => {
-      const read = Effect.flatMap(Clock.currentTimeMillis, (at) =>
-        Effect.tryPromise({ try: input.fetchAgents, catch: input.toError }).pipe(
-          Effect.tap((agents) =>
-            Effect.sync(() => {
-              for (const agent of agents) {
-                input.sandbox.observe(EnvironmentId.make(agent.id), agent.sandbox.state, at);
-              }
-            }),
-          ),
-        ),
+  const agentsAtom = Atom.family((userId: string) => {
+    let failures = 0;
+    return Atom.make((get) => {
+      // The tracker makes the request, so it counts as its read of every agent's state.
+      const read = Effect.tryPromise({
+        try: () => input.sandbox.listing(input.fetchAgents),
+        catch: input.toError,
+      }).pipe(
+        Effect.tap(() => Effect.sync(() => (failures = 0))),
+        Effect.tapError(() => Effect.sync(() => (failures += 1))),
       );
       if (
         Option.exists(
@@ -87,18 +89,24 @@ export function createAgentDirectory<E>(input: {
           AsyncResult.isSuccess,
         )
       ) {
-        return read.pipe(Effect.retry(Schedule.spaced(RETRY)));
+        return read.pipe(
+          Effect.retry(
+            Schedule.spaced(RETRY).pipe(
+              Schedule.modifyDelay(() => Effect.succeed(retryDelay(failures - 1))),
+            ),
+          ),
+        );
       }
       return read.pipe(
         Effect.tapError(() =>
-          Effect.sleep(RETRY).pipe(
+          Effect.sleep(retryDelay(failures - 1)).pipe(
             Effect.andThen(Effect.sync(() => get.refreshSelf())),
             Effect.forkScoped,
           ),
         ),
       );
-    }).pipe(Atom.withLabel(`${input.label}:agents:${userId}`)),
-  );
+    }).pipe(Atom.withLabel(`${input.label}:agents:${userId}`));
+  });
   const unknownUser = AsyncResult.initial<ReadonlyArray<ListedAgent>, E>();
   const signedOut = AsyncResult.success<ReadonlyArray<ListedAgent>, E>([]);
 
