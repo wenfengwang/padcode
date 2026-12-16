@@ -14,6 +14,7 @@ import {
   isBinaryContent,
   isRgPatternError,
   readAgentFileChunks,
+  AgentFileReadMismatchError,
   searchAgentFilePaths,
 } from "./agentFiles.ts";
 
@@ -275,6 +276,35 @@ describe("readAgentFileChunks", () => {
       AgentFileTooLargeError,
     );
     expect(ranges).toHaveLength(1);
+  });
+
+  it("stops at a range whose bytes are not the length the server declared", async () => {
+    const size = 187_115;
+    const ranges: Array<{ start: number; end: number }> = [];
+    const short = async (range: { readonly start: number; readonly end: number }) => {
+      ranges.push({ ...range });
+      return { data: new Uint8Array(23), size, range: { start: range.start, end: size - 1 } };
+    };
+    await expect(readAgentFileChunks(short, { maxBytes: 1_000_000 })).rejects.toEqual(
+      new AgentFileReadMismatchError({ start: 0, expected: size, received: 23 }),
+    );
+    expect(ranges).toHaveLength(1);
+  });
+
+  it("stops at a range that starts elsewhere or a whole file sent for a later range", async () => {
+    const { read } = reader(file);
+    const elsewhere = async (range: { readonly start: number; readonly end: number }) =>
+      read(range.start === 0 ? range : { start: 0, end: range.end - range.start });
+    await expect(
+      readAgentFileChunks(elsewhere, { maxBytes: 100, chunkBytes: 4 }),
+    ).rejects.toBeInstanceOf(AgentFileReadMismatchError);
+    const ignoresRange = async () => ({ data: file, size: file.length, range: null });
+    await expect(
+      readAgentFileChunks((range) => (range.start === 0 ? read(range) : ignoresRange()), {
+        maxBytes: 100,
+        chunkBytes: 4,
+      }),
+    ).rejects.toBeInstanceOf(AgentFileReadMismatchError);
   });
 
   it("passes other read failures on", async () => {
