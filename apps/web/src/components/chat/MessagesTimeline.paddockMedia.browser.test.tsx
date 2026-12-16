@@ -53,7 +53,11 @@ function readerOf(log: Array<{ sessionId: string; messageId: string; name: strin
     ) => {
       log.push({ sessionId, messageId, name });
       const data = BYTES[name].slice(p.range.start, p.range.end + 1);
-      return { data, size: BYTES[name].length, range: p.range };
+      return {
+        data,
+        size: BYTES[name].length,
+        range: { start: p.range.start, end: p.range.start + data.length - 1 },
+      };
     },
   });
 }

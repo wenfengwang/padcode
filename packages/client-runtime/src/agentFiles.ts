@@ -297,9 +297,16 @@ export class AgentFileTooLargeError extends Schema.TaggedError<AgentFileTooLarge
   { size: Schema.Number, maxBytes: Schema.Number },
 ) {}
 
+/** A range read whose bytes are not the ones the server said it sent. */
+export class AgentFileReadMismatchError extends Schema.TaggedError<AgentFileReadMismatchError>()(
+  "AgentFileReadMismatchError",
+  { start: Schema.Number, expected: Schema.Number, received: Schema.Number },
+) {}
+
 /**
  * Reads a whole sandbox file in byte ranges, so no single response holds a large file, and
- * refuses one over `maxBytes` after its first range.
+ * refuses one over `maxBytes` after its first range. A range whose bytes are not the length the
+ * server declared for it, or that would run past the file's size, stops the read.
  */
 export async function* agentFileChunks(
   read: (range: { readonly start: number; readonly end: number }) => Promise<FileContent>,
@@ -320,9 +327,19 @@ export async function* agentFileChunks(
       throw new AgentFileTooLargeError({ size: content.size, maxBytes: options.maxBytes });
     }
     size = content.size;
-    if (content.data.length === 0) return;
+    const expected =
+      content.range === null ? size - start : content.range.end - content.range.start + 1;
+    const received = content.data.length;
+    if (
+      (content.range !== null && content.range.start !== start) ||
+      received !== expected ||
+      start + received > size
+    ) {
+      throw new AgentFileReadMismatchError({ start, expected, received });
+    }
+    if (received === 0) return;
     yield content.data;
-    start += content.data.length;
+    start += received;
   }
 }
 

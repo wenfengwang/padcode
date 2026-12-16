@@ -112,3 +112,54 @@ export function loadReactNativeBlob(): ReactNativeBlob {
     },
   };
 }
+
+class BlobReader {
+  result: ArrayBuffer | string | null = null;
+  error: Error | null = null;
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  readAsArrayBuffer(blob: Blob) {
+    void blob.arrayBuffer().then((bytes) => {
+      this.result = bytes;
+      this.onload?.();
+    });
+  }
+  readAsText(blob: Blob) {
+    void blob.text().then((text) => {
+      this.result = text;
+      this.onload?.();
+    });
+  }
+}
+
+/**
+ * whatwg-fetch's Response and Headers, which React Native installs as its globals, loaded with a
+ * FileReader as on a phone.
+ */
+export function loadReactNativeResponse(): {
+  readonly Headers: typeof globalThis.Headers;
+  readonly asGlobals: () => Disposable;
+} {
+  const original = {
+    Response: globalThis.Response,
+    Headers: globalThis.Headers,
+    FileReader: (globalThis as { FileReader?: unknown }).FileReader,
+  };
+  Object.assign(globalThis, { FileReader: BlobReader });
+  const reactNative = NodePath.dirname(require.resolve("react-native/package.json"));
+  const whatwg = NodeModule.createRequire(NodePath.join(reactNative, "package.json"))(
+    "whatwg-fetch",
+  ) as { Response: typeof globalThis.Response; Headers: typeof globalThis.Headers };
+  Object.assign(globalThis, { FileReader: original.FileReader });
+  return {
+    Headers: whatwg.Headers,
+    asGlobals: () => {
+      Object.assign(globalThis, {
+        Response: whatwg.Response,
+        Headers: whatwg.Headers,
+        FileReader: BlobReader,
+      });
+      return { [Symbol.dispose]: () => Object.assign(globalThis, original) };
+    },
+  };
+}

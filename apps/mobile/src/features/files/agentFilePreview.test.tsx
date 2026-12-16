@@ -113,7 +113,7 @@ const served =
     return Promise.resolve({
       data: data.slice(p.range.start, end + 1),
       size: data.length,
-      range: p.range,
+      range: { start: p.range.start, end },
     });
   };
 
