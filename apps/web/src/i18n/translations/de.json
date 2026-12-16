@@ -165,10 +165,10 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " an"],
   "c3ebf54d06929c29": [["label"], " aus"],
-  "055bca78ff4f9f1e": "Deine Agenten werden noch geladen. Versuche es erneut.",
   "39a1bd316c5cea3a": "Padcode führt noch keine Webhook-Aufgaben aus.",
   "b1fc778288e1a823": "Padcode führt geplante Aufgaben im Workspace-Checkout aus.",
   "151c342d587d346a": "Diese Aufgabe existiert nicht mehr.",
+  "055bca78ff4f9f1e": "Deine Agenten werden noch geladen. Versuche es erneut.",
   "818f78b094bb9fcd": "Feature-Branch wird vorbereitet...",
   "dc533af7f0eb96c0": "Commit wird erstellt...",
   "a6bef233b30bb10c": "Wird gepusht...",
@@ -10075,6 +10075,7 @@
   "d4d2f97413f16c3f": "Zielarbeitsbereich",
   "5f75a54d3e70acba": "Arbeitsbereich-Sandbox gelöscht",
   "0ee67c40e79362f8": "Arbeitsordner fehlt",
+  "ec8caa57e68c1ecb": "Die Sandbox des Agenten ist verloren gegangen, mit den Dateien in diesem Ordner.",
   "427c61bc141e7732": "Die Sandbox mit diesem Ordner wurde samt ihren Dateien gelöscht. Wähle einen anderen Ordner oder fahre ohne Arbeitsbereich fort.",
   "7c64878aee2d397d": "Arbeitsbereichsordner ändern",
   "23e7449cfd05fb45": "Ordner auswählen",
@@ -15397,6 +15398,8 @@
   "fccf8a01b9edab46": "Die Standards unterscheiden sich. Wähle eine Umgebung oder ein gemeinsames Modell, um den Aufwand zu bearbeiten.",
   "e3423ee388bf3849": "Standardmodell auf Standard zurücksetzen",
   "0f9de8001f153304": "Automatisch (gemischt)",
+  "929f2a947225ef61": "Die Modelle des Agenten werden gelesen.",
+  "a0c9c837f8cb4d53": "Die Modelle des Agenten konnten nicht gelesen werden.",
   "3ce0179b0a9e5c69": "Keine Anbieter verfügbar",
   "d314385a5199cafc": "Wo neue Threads in diesem Arbeitsbereich starten.",
   "109402261950d650": "Wo neue Threads starten. Arbeitsbereiche und ihre t3.json können das überschreiben.",
@@ -15430,7 +15433,6 @@
   "d27d6e2a6dfa84c0": "Wie neue Worktrees Git-Submodule befüllen. Arbeitsbereiche und ihre t3.json können das überschreiben.",
   "cd0d6666e9f8a577": "Worktree-Submodule auf Standard zurücksetzen",
   "c6cf90f7bf8cd51f": "Worktree-Submodule",
-  "2c2b437431e4cd1d": "Keine Anbieter verfügbar",
   "561c7b30cbf698ec": "Zuletzt ausgewählt",
   "de9855441857d0f2": "Keine passenden Bilddateien.",
   "41524f325a00f8b4": "Keine Bilddateien gefunden.",
@@ -15789,8 +15791,6 @@
   "a36126c542953a4f": "Intervall der Anbieter-Zustandsprüfung in Sekunden",
   "0992fd545f355637": "Intervall der Anbieter-Zustandsprüfung erhöhen",
   "8692642720160391": ["Anbietereinstellungen für ", ["provider"], " auf Standard zurücksetzen"],
-  "929f2a947225ef61": "Die Modelle des Agenten werden gelesen.",
-  "a0c9c837f8cb4d53": "Die Modelle des Agenten konnten nicht gelesen werden.",
   "c40a1eb48fd35be8": "Prüfzeit nicht verfügbar",
   "45b380abd2784dcd": [
     "Vor",
@@ -19109,6 +19109,7 @@
   "3988b485968a0018": "Füge einen Agent hinzu, um die Nutzung zu sehen.",
   "748868c96e771b99": "Wähle eine Umgebung, um Limits zu sehen.",
   "9f69134e21a5865e": "Wähle eine Umgebung, um die Nutzung zu sehen.",
+  "05f49787026122b2": "Sie haben keinen Zugriff auf die Nutzung dieses Agenten.",
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "fb8d1b27c581abb5": [
     [
@@ -19165,6 +19166,7 @@
     ]
   ],
   "05df841368f3c7ec": "Einige Umgebungen konnten keine Nutzung melden",
+  "9cb4a965278b7816": "Kein Zugriff",
   "4a5322248e3eb6a1": "Update erforderlich",
   "d66fb5526257009b": "Wird gescannt…",
   "9e0cde6ba449c59f": "Bereit",
@@ -19425,8 +19427,5 @@
   "8a7fde7c3ead39fc": "Review-Leitfaden bereit",
   "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
   "3c0251c48f1b09b1": "Leitfaden öffnen",
-  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
-  "ec8caa57e68c1ecb": "Die Sandbox des Agenten ist verloren gegangen, mit den Dateien in diesem Ordner.",
-  "05f49787026122b2": "Sie haben keinen Zugriff auf die Nutzung dieses Agenten.",
-  "9cb4a965278b7816": "Kein Zugriff"
+  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden"
 }

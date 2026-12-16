@@ -165,10 +165,10 @@
   "ecc6d3027eee509d": "Normalny",
   "4d4fa2e9cff279f9": [["label"], ": włączone"],
   "c3ebf54d06929c29": [["label"], ": wyłączone"],
-  "055bca78ff4f9f1e": "Twoi agenci wciąż się ładują. Spróbuj ponownie.",
   "39a1bd316c5cea3a": "Padcode nie uruchamia jeszcze zadań webhook.",
   "b1fc778288e1a823": "Padcode uruchamia zaplanowane zadania w checkoucie obszaru roboczego.",
   "151c342d587d346a": "To zadanie już nie istnieje.",
+  "055bca78ff4f9f1e": "Twoi agenci wciąż się ładują. Spróbuj ponownie.",
   "818f78b094bb9fcd": "Przygotowywanie gałęzi funkcji...",
   "dc533af7f0eb96c0": "Tworzenie commita...",
   "a6bef233b30bb10c": "Wypychanie...",
@@ -10928,6 +10928,7 @@
   "d4d2f97413f16c3f": "Docelowy obszar roboczy",
   "5f75a54d3e70acba": "Usunięto piaskownicę obszaru roboczego",
   "0ee67c40e79362f8": "Brak folderu roboczego",
+  "ec8caa57e68c1ecb": "Piaskownica agenta została utracona wraz z plikami w tym folderze.",
   "427c61bc141e7732": "Piaskownica z tym folderem została usunięta razem z plikami. Wybierz inny folder lub kontynuuj bez obszaru roboczego.",
   "7c64878aee2d397d": "Zmień folder obszaru roboczego",
   "23e7449cfd05fb45": "Wybierz folder",
@@ -16668,6 +16669,8 @@
   "fccf8a01b9edab46": "Domyślne się różnią. Wybierz jedno środowisko albo wspólny model, aby edytować wysiłek.",
   "e3423ee388bf3849": "Resetuj domyślny model do wartości domyślnej",
   "0f9de8001f153304": "Automatycznie (mieszane)",
+  "929f2a947225ef61": "Odczytywanie modeli agenta.",
+  "a0c9c837f8cb4d53": "Nie udało się odczytać modeli agenta.",
   "3ce0179b0a9e5c69": "Brak dostępnych dostawców",
   "d314385a5199cafc": "Gdzie zaczynają się nowe wątki w tym obszarze roboczym.",
   "109402261950d650": "Gdzie zaczynają się nowe wątki. Obszary robocze i ich t3.json mogą to nadpisać.",
@@ -16701,7 +16704,6 @@
   "d27d6e2a6dfa84c0": "Jak nowe worktree wypełniają submoduły gita. Obszary robocze i ich t3.json mogą to nadpisać.",
   "cd0d6666e9f8a577": "Resetuj submoduły worktree do wartości domyślnej",
   "c6cf90f7bf8cd51f": "Submoduły worktree",
-  "2c2b437431e4cd1d": "Brak dostępnych dostawców",
   "561c7b30cbf698ec": "Ostatnio wybrane",
   "de9855441857d0f2": "Brak pasujących plików obrazów.",
   "41524f325a00f8b4": "Nie znaleziono plików obrazów.",
@@ -17058,8 +17060,6 @@
   "a36126c542953a4f": "Interwał sprawdzania kondycji dostawcy w sekundach",
   "0992fd545f355637": "Zwiększ interwał sprawdzania kondycji dostawcy",
   "8692642720160391": ["Przywróć domyślne ustawienia dostawcy ", ["provider"]],
-  "929f2a947225ef61": "Odczytywanie modeli agenta.",
-  "a0c9c837f8cb4d53": "Nie udało się odczytać modeli agenta.",
   "c40a1eb48fd35be8": "Sprawdzono: niedostępne",
   "45b380abd2784dcd": [
     "Sprawdzono",
@@ -20489,6 +20489,7 @@
   "3988b485968a0018": "Dodaj agenta, aby zobaczyć użycie.",
   "748868c96e771b99": "Wybierz środowisko, aby zobaczyć limity.",
   "9f69134e21a5865e": "Wybierz środowisko, aby zobaczyć użycie.",
+  "05f49787026122b2": "Nie masz dostępu do użycia tego agenta.",
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "fb8d1b27c581abb5": [
     [
@@ -20551,6 +20552,7 @@
     ]
   ],
   "05df841368f3c7ec": "Niektóre środowiska nie mogły raportować użycia",
+  "9cb4a965278b7816": "Brak dostępu",
   "4a5322248e3eb6a1": "Wymagana aktualizacja",
   "d66fb5526257009b": "Skanowanie…",
   "9e0cde6ba449c59f": "Gotowe",
@@ -20824,8 +20826,5 @@
   "8a7fde7c3ead39fc": "Przewodnik przeglądu gotowy",
   "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
   "3c0251c48f1b09b1": "Otwórz przewodnik",
-  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
-  "ec8caa57e68c1ecb": "Piaskownica agenta została utracona wraz z plikami w tym folderze.",
-  "05f49787026122b2": "Nie masz dostępu do użycia tego agenta.",
-  "9cb4a965278b7816": "Brak dostępu"
+  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu"
 }

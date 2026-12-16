@@ -156,10 +156,10 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " ativado"],
   "c3ebf54d06929c29": [["label"], " desativado"],
-  "055bca78ff4f9f1e": "Seus agentes ainda estão carregando. Tente novamente.",
   "39a1bd316c5cea3a": "O Padcode ainda não executa tarefas de webhook.",
   "b1fc778288e1a823": "O Padcode executa tarefas agendadas no checkout do workspace.",
   "151c342d587d346a": "Esta tarefa não existe mais.",
+  "055bca78ff4f9f1e": "Seus agentes ainda estão carregando. Tente novamente.",
   "818f78b094bb9fcd": "Preparando a branch de funcionalidade...",
   "dc533af7f0eb96c0": "Fazendo commit...",
   "a6bef233b30bb10c": "Enviando...",
@@ -9996,6 +9996,7 @@
   "d4d2f97413f16c3f": "Espaço de trabalho de destino",
   "5f75a54d3e70acba": "Sandbox do espaço de trabalho excluído",
   "0ee67c40e79362f8": "Pasta de trabalho ausente",
+  "ec8caa57e68c1ecb": "O sandbox do agente foi perdido, junto com os arquivos desta pasta.",
   "427c61bc141e7732": "O sandbox que continha esta pasta foi excluído, junto com seus arquivos. Escolha outra pasta ou continue sem espaço de trabalho.",
   "7c64878aee2d397d": "Alterar pasta do espaço de trabalho",
   "23e7449cfd05fb45": "Escolher pasta",
@@ -15398,6 +15399,8 @@
   "fccf8a01b9edab46": "Os padrões diferem. Selecione um ambiente ou escolha um modelo compartilhado para editar o esforço.",
   "e3423ee388bf3849": "Redefinir o modelo padrão para o padrão",
   "0f9de8001f153304": "Automático (misto)",
+  "929f2a947225ef61": "Lendo os modelos do agente.",
+  "a0c9c837f8cb4d53": "Não foi possível ler os modelos do agente.",
   "3ce0179b0a9e5c69": "Nenhum provedor disponível",
   "d314385a5199cafc": "Onde as novas threads deste espaço de trabalho começam.",
   "109402261950d650": "Onde as novas threads começam. Os espaços de trabalho e o t3.json deles podem substituir isso.",
@@ -15431,7 +15434,6 @@
   "d27d6e2a6dfa84c0": "Como os novos worktrees preenchem os submódulos git. Os espaços de trabalho e o t3.json deles podem substituir isso.",
   "cd0d6666e9f8a577": "Redefinir os submódulos de worktrees para o padrão",
   "c6cf90f7bf8cd51f": "Submódulos do worktree",
-  "2c2b437431e4cd1d": "Nenhum provedor disponível",
   "561c7b30cbf698ec": "Último selecionado",
   "de9855441857d0f2": "Nenhum arquivo de imagem correspondente.",
   "41524f325a00f8b4": "Nenhum arquivo de imagem encontrado.",
@@ -15787,8 +15789,6 @@
   "a36126c542953a4f": "Intervalo de verificação dos provedores em segundos",
   "0992fd545f355637": "Aumentar o intervalo de verificação dos provedores",
   "8692642720160391": ["Redefinir as configurações do provedor ", ["provider"], " para o padrão"],
-  "929f2a947225ef61": "Lendo os modelos do agente.",
-  "a0c9c837f8cb4d53": "Não foi possível ler os modelos do agente.",
   "c40a1eb48fd35be8": "Verificação indisponível",
   "45b380abd2784dcd": [
     "Verificado há",
@@ -19081,6 +19081,7 @@
   "3988b485968a0018": "Adicione um agente para ver o uso.",
   "748868c96e771b99": "Selecione um ambiente para ver os limites.",
   "9f69134e21a5865e": "Selecione um ambiente para ver o uso.",
+  "05f49787026122b2": "Você não tem acesso ao uso deste agente.",
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "fb8d1b27c581abb5": [
     [
@@ -19137,6 +19138,7 @@
     ]
   ],
   "05df841368f3c7ec": "Alguns ambientes não conseguiram informar o uso",
+  "9cb4a965278b7816": "Sem acesso",
   "4a5322248e3eb6a1": "Atualização necessária",
   "d66fb5526257009b": "Verificando…",
   "9e0cde6ba449c59f": "Pronto",
@@ -19399,8 +19401,5 @@
   "8a7fde7c3ead39fc": "Guia de revisão pronto",
   "6d7f7e9d1c304fbf": "O guia de revisão falhou",
   "3c0251c48f1b09b1": "Abrir guia",
-  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
-  "ec8caa57e68c1ecb": "O sandbox do agente foi perdido, junto com os arquivos desta pasta.",
-  "05f49787026122b2": "Você não tem acesso ao uso deste agente.",
-  "9cb4a965278b7816": "Sem acesso"
+  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão"
 }

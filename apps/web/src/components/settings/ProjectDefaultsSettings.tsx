@@ -9,12 +9,16 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 
+import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult, Atom } from "effect/reactivity";
+
 import { useClientSettings } from "../../hooks/useSettings";
 import {
   defaultModelSelectionsAreMixed,
   getCustomModelOptionsByInstance,
 } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
+import { agentModelCatalogAtom, isAgentAtom } from "../../state/agents";
 import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
 import { firstManagedDenial } from "../../state/managedPolicy";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
@@ -54,6 +58,10 @@ function isWorktreeSubmodules(value: string | null): value is WorktreeSubmodules
 }
 
 /** The targets a model setting compares, and the model choices of the one that represents them. */
+const NO_AGENT_CATALOG = Atom.make<AsyncResult.AsyncResult<unknown, unknown>>(
+  AsyncResult.success(null),
+);
+
 function useModelSettingScope(key: "defaultModelSelection" | "fallbackModelSelection") {
   const settings = useScopedSettings();
   const { environments } = useEnvironments();
@@ -68,12 +76,20 @@ function useModelSettingScope(key: "defaultModelSelection" | "fallbackModelSelec
       ? providersByEnvironment.get(representative.environmentId)
       : undefined) ?? EMPTY_SERVER_PROVIDERS;
   const projectId = target?.projectId ?? null;
+  const agentId = useAtomValue(isAgentAtom(representative?.environmentId ?? null))
+    ? (representative?.environmentId ?? null)
+    : null;
+  const catalog = useAtomValue(
+    agentId === null ? NO_AGENT_CATALOG : agentModelCatalogAtom(agentId),
+  );
   return {
     ...compared,
     representative,
     providers,
     projectId,
     entries: providerInstanceEntriesFor(providers, settings, projectId),
+    catalogReading: AsyncResult.isInitial(catalog),
+    catalogFailed: AsyncResult.isFailure(catalog),
   };
 }
 
@@ -220,7 +236,11 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
           <span className="text-sm text-muted-foreground">
             {mixedModel
               ? gt({ context: "values differ across targets" })`Mixed`
-              : gt`No providers available`}
+              : defaultScope.catalogReading
+                ? gt`Reading the agent's models.`
+                : defaultScope.catalogFailed
+                  ? gt`Could not read the agent's models.`
+                  : gt`No providers available`}
           </span>
         )
       }
@@ -343,9 +363,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             ) : null}
           </div>
         ) : (
-          <span className="text-sm text-muted-foreground">
-            <T>No providers available</T>
-          </span>
+          <span className="text-sm text-muted-foreground">{noValue}</span>
         )
       }
     />
