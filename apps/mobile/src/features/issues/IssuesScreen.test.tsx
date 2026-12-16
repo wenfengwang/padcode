@@ -100,7 +100,10 @@ vi.mock("../../state/issues", () => ({
     refresh: () => {},
   }),
 }));
-vi.mock("../../state/paddockClient", () => ({ readPaddockClient: vi.fn() }));
+vi.mock("../../state/paddockClient", () => ({
+  whenPaddockClient: () => new Promise(() => {}),
+  readPaddockClient: vi.fn(),
+}));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => async () => null }));
 vi.mock("../../state/workspace", () => ({
   useWorkspaceState: () => ({

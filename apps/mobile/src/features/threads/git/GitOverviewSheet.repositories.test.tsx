@@ -196,6 +196,8 @@ vi.mock("../../../state/agents", async () => {
   };
 });
 vi.mock("../../../state/paddockClient", () => ({
+  whenPaddockClient: () => new Promise(() => {}),
+
   readPaddockClient: () => ({
     agent: (environmentId: string) => ({
       get: async () => {

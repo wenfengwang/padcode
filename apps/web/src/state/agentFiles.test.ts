@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 const fake = vi.hoisted(() => ({ read: vi.fn(), run: vi.fn() }));
 
 vi.mock("./paddockClient", () => ({
+  whenPaddockClient: () => new Promise(() => {}),
+
   readPaddockClient: () => ({
     agent: () => ({
       get: async () => ({ sandbox: { state: "awake" } }),

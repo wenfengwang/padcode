@@ -4,6 +4,7 @@ import { fetch as expoFetch } from "expo/fetch";
 import type { fetchPaddockToken, Me } from "../padcodeApi";
 
 let current: { readonly me: Me; readonly paddock: PaddockClient } | null = null;
+let waiting: Array<(client: PaddockClient) => void> = [];
 
 /**
  * The signed-in user's Paddock client. Watches stream through `expo/fetch` (React Native's own
@@ -20,12 +21,22 @@ export function paddockClientFor(me: Me, token: typeof fetchPaddockToken): Paddo
       }),
     };
   }
+  for (const resolve of waiting) resolve(current.paddock);
+  waiting = [];
   return current.paddock;
 }
 
 /** Drops the signed-out user's client. */
 export function forgetPaddockClient(): void {
   current = null;
+}
+
+/** The signed-in user's client, once the signed-in shell has made it. */
+export function whenPaddockClient(): Promise<PaddockClient> {
+  if (current !== null) return Promise.resolve(current.paddock);
+  return new Promise((resolve) => {
+    waiting.push(resolve);
+  });
 }
 
 /** The signed-in shell's client, for calls made outside React. */

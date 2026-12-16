@@ -18,7 +18,7 @@ import {
   getCustomModelOptionsByInstance,
 } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
-import { agentModelCatalogAtom, isAgentAtom } from "../../state/agents";
+import { agentDirectoryAtom, agentModelCatalogAtom, isAgentAtom } from "../../state/agents";
 import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
 import { firstManagedDenial } from "../../state/managedPolicy";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
@@ -79,6 +79,7 @@ function useModelSettingScope(key: "defaultModelSelection" | "fallbackModelSelec
   const agentId = useAtomValue(isAgentAtom(representative?.environmentId ?? null))
     ? (representative?.environmentId ?? null)
     : null;
+  const directory = useAtomValue(agentDirectoryAtom);
   const catalog = useAtomValue(
     agentId === null ? NO_AGENT_CATALOG : agentModelCatalogAtom(agentId),
   );
@@ -88,8 +89,8 @@ function useModelSettingScope(key: "defaultModelSelection" | "fallbackModelSelec
     providers,
     projectId,
     entries: providerInstanceEntriesFor(providers, settings, projectId),
-    catalogReading: AsyncResult.isInitial(catalog),
-    catalogFailed: AsyncResult.isFailure(catalog),
+    catalogReading: AsyncResult.isInitial(directory) || AsyncResult.isInitial(catalog),
+    catalogFailed: AsyncResult.isFailure(directory) || AsyncResult.isFailure(catalog),
   };
 }
 

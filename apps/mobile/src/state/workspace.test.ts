@@ -25,7 +25,10 @@ vi.mock("./agents", async () => {
     ),
   };
 });
-vi.mock("./paddockClient", () => ({ readPaddockClient: vi.fn() }));
+vi.mock("./paddockClient", () => ({
+  whenPaddockClient: () => new Promise(() => {}),
+  readPaddockClient: vi.fn(),
+}));
 vi.mock("../connection/catalog", async () => {
   const { Atom } = await import("effect/reactivity");
   return { environmentCatalog: { networkStatusValueAtom: Atom.make("online") } };

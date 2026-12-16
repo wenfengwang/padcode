@@ -87,7 +87,11 @@ vi.mock(import("~/state/paddockClient"), async () => {
       };
     },
   } as unknown as typeof base;
-  return { paddockClientFor: () => client, readPaddockClient: () => client };
+  return {
+    paddockClientFor: () => client,
+    readPaddockClient: () => client,
+    whenPaddockClient: async () => client,
+  };
 });
 
 function setup() {

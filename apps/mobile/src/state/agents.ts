@@ -28,7 +28,7 @@ import {
 } from "../padcodeApi";
 import { appAtomRegistry } from "./atom-registry";
 import { padcodeAuthAtom, padcodeUserIdAtom } from "./padcodeAuthState";
-import { readPaddockClient } from "./paddockClient";
+import { whenPaddockClient } from "./paddockClient";
 import { sandboxActivity } from "./sandboxActivity";
 import { userServerSettingsAtom } from "./userSettings";
 
@@ -91,7 +91,7 @@ export const {
   reloadAgentModels,
   refreshAgentModels,
 } = createAgentModelCatalog({
-  client: readPaddockClient,
+  client: whenPaddockClient,
   fetchAgentConfig,
   fetchModelProviders,
   toConfigError: toPadcodeApiError,

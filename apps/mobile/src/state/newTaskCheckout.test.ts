@@ -7,6 +7,8 @@ const list = vi.fn();
 const discarded: Array<unknown> = [];
 
 vi.mock("./paddockClient", () => ({
+  whenPaddockClient: () => new Promise(() => {}),
+
   readPaddockClient: () => ({ agent: () => ({ sessions: { list } }) }),
 }));
 vi.mock("./vcs", () => ({

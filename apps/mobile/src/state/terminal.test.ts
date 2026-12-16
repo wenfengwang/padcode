@@ -1,7 +1,10 @@
 import { ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
-vi.mock("./paddockClient", () => ({ readPaddockClient: () => ({}) }));
+vi.mock("./paddockClient", () => ({
+  whenPaddockClient: () => new Promise(() => {}),
+  readPaddockClient: () => ({}),
+}));
 vi.mock("./sandboxActivity", () => ({ sandboxActivity: undefined }));
 
 import { paddockTerminalLaunch } from "./terminal";

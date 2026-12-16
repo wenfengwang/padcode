@@ -14,6 +14,8 @@ const paddock = vi.hoisted(() => ({
 }));
 
 vi.mock("./paddockClient", () => ({
+  whenPaddockClient: () => new Promise(() => {}),
+
   readPaddockClient: () => ({
     session: (sessionId: string) => ({
       update: (request: unknown) => paddock.update(sessionId, request),
