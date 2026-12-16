@@ -1,7 +1,18 @@
 import { RegistryContext } from "@effect/atom-react";
 import { PaddockConnectionError, PaddockError } from "@paddockai/client";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  ComposerContextId,
+  EnvironmentId,
+  OrchestrationMessageContext,
+  ThreadId,
+} from "@t3tools/contracts";
+import {
+  collectComposerContextReferences,
+  formatComposerContextReference,
+} from "@t3tools/shared/composerContextReferences";
+import * as Schema from "effect/Schema";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
@@ -11,6 +22,8 @@ const harness = vi.hoisted(() => ({
   dispatch: vi.fn(),
   shownThreadId: "ses_old",
   pending: [] as unknown[],
+  queue: [] as unknown[],
+  followUps: [] as unknown[],
 }));
 
 vi.mock("@paddockai/react", () => {
@@ -101,7 +114,7 @@ vi.mock("./followUpQueue", () => ({
   readQueuedEditAttachments: vi.fn(),
   replaceFollowUp: vi.fn(),
   resumeFollowUpQueue: vi.fn(),
-  useFollowUpQueue: () => ({ messages: [], held: false }),
+  useFollowUpQueue: () => ({ messages: harness.followUps, held: false }),
 }));
 vi.mock("./preferences", async () => {
   const { Atom, AsyncResult } = await import("effect/reactivity");
@@ -141,6 +154,7 @@ import {
 } from "./use-composer-drafts";
 import { useThreadComposerState } from "./use-thread-composer-state";
 
+const decodeMessageContext = Schema.decodeSync(OrchestrationMessageContext);
 const environmentId = EnvironmentId.make("agt_1");
 const thread = {
   environmentId,
@@ -159,7 +173,7 @@ async function renderComposerState() {
   function Probe() {
     state = useThreadComposerState({
       thread,
-      timeline: { visibleTurnItems: [], queue: [] } as never,
+      timeline: { visibleTurnItems: [], queue: harness.queue } as never,
       serverConfig: null,
     });
     return null;
@@ -173,6 +187,7 @@ async function renderComposerState() {
     ),
   );
   return {
+    state: () => state!,
     send: () => act(() => state!.onSendMessage(undefined, undefined, true)),
     start: () => state!.onSendMessage(undefined, undefined, true),
     [Symbol.dispose]: () => {
@@ -186,6 +201,8 @@ function setup() {
   harness.dispatch.mockReset();
   harness.shownThreadId = "ses_old";
   harness.pending = [];
+  harness.queue = [];
+  harness.followUps = [];
   vi.mocked(alert).mockReset();
   vi.mocked(confirm).mockReset();
   setFreshSessionPending(threadKey, false);
@@ -335,4 +352,73 @@ it("a failed send says whether Paddock refused it or its outcome is unknown", as
     ],
     ["Message not sent", "too long"],
   ]);
+});
+
+it("a queued message keeps its context and the attachments Paddock holds with it", async () => {
+  setup();
+  const context = decodeMessageContext({
+    version: 1,
+    records: [
+      {
+        version: 1,
+        contextId: "ctx_shot",
+        kind: "image",
+        label: "shot.png",
+        attachmentId: "local-shot",
+        name: "shot.png",
+        mimeType: "image/png",
+        sizeBytes: 3,
+      },
+    ],
+  });
+  const written = `see ${formatComposerContextReference({
+    kind: "image",
+    contextId: ComposerContextId.make("ctx_shot"),
+    label: "shot.png",
+  })}`;
+  const at = { occurredAt: "2026-12-16T10:00:00.000Z", recordedAt: "2026-12-16T10:00:00.000Z" };
+  const queued = (id: string, text: string, metadata: Record<string, unknown>) => ({
+    id,
+    kind: "input",
+    state: "queued",
+    actor: { kind: "user", id: "usr_1", name: null },
+    message: { kind: "user.text", text, metadata, reason: null },
+    attachments: [{ name: "shot.png", mediaType: "image/png", size: 3 }],
+    at,
+  });
+  harness.queue = [
+    queued("msg_image", "", {}),
+    queued("msg_chip", written, paddockMessageMetadata(written, context)),
+  ];
+  harness.followUps = [
+    {
+      messageId: "msg_follow",
+      text: written,
+      metadata: paddockMessageMetadata(written, context),
+      attachments: [{ name: "shot.png", mediaType: "image/png", size: 3 }],
+      createdAt: "2026-12-16T10:01:00.000Z",
+      updatedAt: "2026-12-16T10:01:00.000Z",
+      sending: false,
+    },
+  ];
+  using composerState = await renderComposerState();
+  const [imageOnly, withChip, followUp] = composerState.state().selectedThreadQueuedMessages;
+  expect(imageOnly).toMatchObject({
+    messageId: "msg_image",
+    text: "",
+    sentAttachments: [{ type: "image", id: "msg_image-0", name: "shot.png" }],
+  });
+  expect(withChip).toMatchObject({
+    text: written,
+    sentAttachments: [{ type: "image", id: "msg_chip-0", name: "shot.png" }],
+  });
+  expect(withChip?.context?.records).toEqual([
+    expect.objectContaining({ contextId: "ctx_shot", attachmentId: "msg_chip-0" }),
+  ]);
+  for (const message of [withChip, followUp]) {
+    const [reference] = collectComposerContextReferences(message?.text ?? "");
+    expect(reference?.contextId).toBe("ctx_shot");
+    expect(message?.context?.records.map((record) => record.contextId)).toEqual(["ctx_shot"]);
+  }
+  expect(followUp?.sentAttachments).toBeUndefined();
 });

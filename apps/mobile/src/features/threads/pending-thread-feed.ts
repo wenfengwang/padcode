@@ -157,7 +157,7 @@ export function appendPendingThreadMessages(
         id: pendingMessage.messageId,
         role: "user",
         text: pendingMessage.text,
-        attachments: [],
+        attachments: pendingMessage.sentAttachments ?? [],
         context: pendingMessage.context,
         createdAt: pendingMessage.createdAt,
         updatedAt: pendingMessage.createdAt,

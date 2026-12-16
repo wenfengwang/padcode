@@ -1,6 +1,7 @@
 import type { InputItem } from "@paddockai/client";
 import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
-import { OrchestrationMessageContext } from "@t3tools/contracts";
+import { ComposerContextId, OrchestrationMessageContext } from "@t3tools/contracts";
+import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import * as Schema from "effect/Schema";
 import { createRef, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
@@ -16,6 +17,20 @@ vi.mock(import("../../padcodeApi"), async (importOriginal) => ({
   sendFollowUpNow: api.sendFollowUpNow as never,
   removeFollowUp: api.removeFollowUp as never,
 }));
+
+const assets = vi.hoisted(() => ({ resources: [] as unknown[] }));
+const IMAGE_URL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+vi.mock(import("../../assets/assetUrls"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useAssetUrls: ((_environmentId, resources) => {
+      assets.resources = [...resources];
+      return resources.map(() => IMAGE_URL);
+    }) as typeof actual.useAssetUrls,
+  };
+});
 
 vi.mock(import("../../state/entities"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -34,16 +49,25 @@ import { QueuedRunsControl, type QueuedRunsControlHandle } from "./QueuedRunsCon
 
 const decodeMessageContext = Schema.decodeSync(OrchestrationMessageContext);
 
-function queuedInput(id: string, text: string): InputItem {
+function queuedInput(
+  id: string,
+  text: string,
+  options: {
+    readonly metadata?: Record<string, unknown>;
+    readonly attachments?: ReadonlyArray<{ readonly name: string; readonly mediaType: string }>;
+    readonly actor?: { readonly kind: "user"; readonly id: string; readonly name: string | null };
+  } = {},
+): InputItem {
   return {
     id,
     threadId: "main",
     turnId: null,
     kind: "input",
-    message: { text },
+    actor: options.actor ?? { kind: "user", id: "usr_1", name: null },
+    message: { kind: "user.text", text, metadata: options.metadata ?? {}, reason: null },
     state: "queued",
     queuedDuringTurn: "turn_1",
-    attachments: [],
+    attachments: (options.attachments ?? []).map((attachment) => ({ ...attachment, size: 3 })),
   } as unknown as InputItem;
 }
 
@@ -235,4 +259,86 @@ it("offers to move a queued command to the front only when it carries no attachm
     .toBeVisible();
   await userEvent.hover(items.nth(1).getByRole("button", { name: "Send now" }));
   await expect.element(page.getByText("Send into the current turn", { exact: true })).toBeVisible();
+});
+
+it("shows a queued input's images through the attachment resolver, with no words when it had none", async () => {
+  await using _screen = await render(
+    <QueuedRunsControl
+      {...baseProps}
+      queue={[
+        queuedInput("msg_img", "", { attachments: [{ name: "shot.png", mediaType: "image/png" }] }),
+      ]}
+    />,
+  );
+  const preview = page.getByRole("button", { name: "Preview shot.png" });
+  await expect.element(preview).toBeEnabled();
+  await expect
+    .element(preview.getByRole("img", { name: "shot.png" }))
+    .toHaveAttribute("src", IMAGE_URL);
+  expect(assets.resources).toEqual([
+    {
+      _tag: "attachment",
+      attachmentId: "msg_img-0",
+      threadId: "ses_test",
+      fileName: "shot.png",
+      mimeType: "image/png",
+    },
+  ]);
+  await expect.element(page.getByText("Queued message", { exact: true })).not.toBeInTheDocument();
+});
+
+it("keeps a queued input's text beside its images and reads its image chip as the label", async () => {
+  const context = decodeMessageContext({
+    version: 1,
+    records: [
+      {
+        version: 1,
+        contextId: "ctx_shot",
+        kind: "image",
+        label: "shot.png",
+        attachmentId: "local-shot",
+        name: "shot.png",
+        mimeType: "image/png",
+        sizeBytes: 3,
+      },
+    ],
+  });
+  const written = `look at ${formatComposerContextReference({
+    kind: "image",
+    contextId: ComposerContextId.make("ctx_shot"),
+    label: "shot.png",
+  })}`;
+  await using _screen = await render(
+    <QueuedRunsControl
+      {...baseProps}
+      queue={[
+        queuedInput("msg_chip", written, {
+          metadata: paddockMessageMetadata(written, context),
+          attachments: [
+            { name: "shot.png", mediaType: "image/png" },
+            { name: "b.png", mediaType: "image/png" },
+          ],
+        }),
+      ]}
+    />,
+  );
+  await expect.element(page.getByText("look at shot.png", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Preview shot.png" })).toBeEnabled();
+  await expect.element(page.getByRole("button", { name: "Preview b.png" })).toBeEnabled();
+  await expect.element(page.getByText("unavailable")).not.toBeInTheDocument();
+});
+
+it("names the guest who wrote a queued input", async () => {
+  await using _screen = await render(
+    <QueuedRunsControl
+      {...baseProps}
+      queue={[
+        queuedInput("msg_guest", "hello from a guest", {
+          actor: { kind: "user", id: "guest_0123abcd", name: "Ada" },
+        }),
+      ]}
+    />,
+  );
+  await expect.element(page.getByText("hello from a guest", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Ada (guest)", { exact: true })).toBeVisible();
 });

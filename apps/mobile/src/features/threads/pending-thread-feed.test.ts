@@ -189,6 +189,54 @@ describe("pending timeline messages", () => {
     expect(entry.message.context).toEqual(context);
   });
 
+  it("shows the attachments a queued message was sent with, beside its context", () => {
+    const shot = {
+      type: "image" as const,
+      id: "msg_q-0",
+      name: "shot.png",
+      mimeType: "image/png",
+      sizeBytes: 3,
+    };
+    const context = {
+      version: 1 as const,
+      records: [
+        {
+          version: 1 as const,
+          kind: "image" as const,
+          contextId: ComposerContextId.make("ctx_shot"),
+          label: "shot.png",
+          attachmentId: "msg_q-0",
+          name: "shot.png",
+          mimeType: "image/png",
+          sizeBytes: 3,
+        },
+      ],
+    };
+    const [imageOnly, withChip] = appendPendingThreadMessages(
+      [],
+      [],
+      [
+        { ...pending("msg_image"), text: "", sentAttachments: [{ ...shot, id: "msg_image-0" }] },
+        {
+          ...pending("msg_q"),
+          text: "see ![shot.png](t3-context://v1/image/ctx_shot)",
+          context,
+          sentAttachments: [shot],
+        },
+      ],
+    );
+    expect(imageOnly?.type === "message" && imageOnly.message.attachments).toEqual([
+      { ...shot, id: "msg_image-0" },
+    ]);
+    expect(withChip?.type === "message" && withChip.message).toMatchObject({
+      attachments: [shot],
+      context,
+    });
+    expect(appendPendingThreadMessages([], [], [pending("plain")])[0]).toMatchObject({
+      message: { attachments: [] },
+    });
+  });
+
   it("keeps pending messages after newer agent activity in queue order", () => {
     const activity = {
       type: "thinking",

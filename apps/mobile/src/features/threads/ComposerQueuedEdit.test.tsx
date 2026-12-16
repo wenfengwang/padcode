@@ -40,6 +40,10 @@ vi.mock("../../components/ui/AppSymbol", () => ({
   },
 }));
 vi.mock("../../components/ui/Button", () => ({ Button: () => null }));
+vi.mock("../../state/assets", () => ({ useAssetUrlState: () => null }));
+vi.mock("../../lib/environmentRequestHeaders", () => ({
+  useEnvironmentRequestHeaders: () => ({}),
+}));
 vi.mock("../../padcodeEvents", () => ({ subscribePadcodeEvents: () => () => {} }));
 vi.mock("../../state/queued-run-edit", () => ({ beginQueuedRunEdit: () => {} }));
 vi.mock("../../padcodeApi", () => ({

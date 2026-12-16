@@ -59,7 +59,22 @@ vi.mock("../../state/followUpQueue", () => ({
 vi.mock("../../state/queued-run-edit", () => ({ useQueuedRunEdit: () => null }));
 vi.mock("../../state/entities", () => ({ useQuietThreadShell: () => null }));
 vi.mock("./useThreadWorkspace", () => ({ useMissingWorkspace: () => null }));
-vi.mock("./queuedAttachmentImages", () => ({ QueueAttachmentThumbnails: () => null }));
+vi.mock("./queuedAttachmentImages", () => ({
+  QueueAttachmentThumbnails: (props: {
+    readonly attachments: ReadonlyArray<{ readonly name: string }>;
+  }) => <i data-follow-up-thumbnails={props.attachments.map(({ name }) => name).join(",")} />,
+  PaddockQueueAttachmentThumbnails: (props: {
+    readonly environmentId: string;
+    readonly threadId: string;
+    readonly attachments: ReadonlyArray<{ readonly id: string }>;
+  }) => (
+    <i
+      data-paddock-thumbnails={`${props.environmentId}/${props.threadId}:${props.attachments
+        .map(({ id }) => id)
+        .join(",")}`}
+    />
+  ),
+}));
 vi.mock("../../padcodeApi", () => ({ toPadcodeApiError: (cause: unknown) => cause }));
 vi.mock("../../components/ui/Button", () => ({ Button: () => null }));
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
@@ -78,15 +93,35 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { ThreadQueueSheet } from "./ThreadQueueControl";
 
 const stamp = { occurredAt: "2026-12-15T10:00:00.000Z", recordedAt: "2026-12-15T10:00:00.000Z" };
-const paddockInput = (id: string, text: string) => ({
+const shot = { name: "shot.png", mediaType: "image/png", size: 3 };
+const paddockInput = (
+  id: string,
+  text: string,
+  options: {
+    readonly attachments?: ReadonlyArray<typeof shot>;
+    readonly actor?: { readonly kind: "user"; readonly id: string; readonly name: string };
+  } = {},
+) => ({
   kind: "item",
-  item: { id, kind: "input", state: "queued", message: { text, metadata: {} }, at: stamp },
+  item: {
+    id,
+    kind: "input",
+    state: "queued",
+    actor: options.actor ?? { kind: "user", id: "usr_1", name: null },
+    message: { kind: "user.text", text, metadata: {}, reason: null },
+    attachments: options.attachments ?? [],
+    at: stamp,
+  },
 });
-const followUp = (messageId: string, text: string) => ({
+const followUp = (
+  messageId: string,
+  text: string,
+  attachments: ReadonlyArray<typeof shot> = [],
+) => ({
   messageId,
   text,
   metadata: {},
-  attachments: [],
+  attachments,
   sending: false,
   createdAt: "2026-12-15T10:01:00.000Z",
   updatedAt: "2026-12-15T10:01:00.000Z",
@@ -183,4 +218,39 @@ it("reads the T3 requests for a thread without published facts", () => {
   render();
   expect(container.textContent).toContain("Answer the question to edit queued messages");
   expect(container.textContent).not.toContain("Queued by Paddock");
+});
+
+it("titles an input sent with only images as its attachments and shows them as a follow-up row does", () => {
+  harness.facts = {
+    nodes: [paddockInput("in_image", "", { attachments: [shot] })],
+    session: { summary: { pendingQuestions: [] } },
+  };
+  harness.followUps = {
+    sessionId: "ses_1",
+    held: false,
+    messages: [followUp("msg_image", "", [shot])],
+  };
+  render();
+  const row = container.querySelector('[aria-label="Attachments"]');
+  expect(row).not.toBeNull();
+  expect(
+    row?.querySelector("[data-paddock-thumbnails]")?.getAttribute("data-paddock-thumbnails"),
+  ).toBe("agt_1/ses_1:in_image-0");
+  expect(buttons().map((button) => button.getAttribute("aria-label"))).toContain("Attachments");
+  expect(container.textContent).not.toContain("Queued message");
+});
+
+it("names the guest who wrote an input Paddock queued", () => {
+  harness.facts = {
+    nodes: [
+      paddockInput("in_guest", "hello from a guest", {
+        actor: { kind: "user", id: "guest_0123abcd", name: "Ada" },
+      }),
+    ],
+    session: { summary: { pendingQuestions: [] } },
+  };
+  render();
+  expect(container.querySelector('[aria-label="hello from a guest"]')?.textContent).toBe(
+    "Ada  hello from a guest",
+  );
 });

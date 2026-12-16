@@ -33,6 +33,7 @@ import {
   ScheduledTaskId,
   ThreadId,
   TurnItemId,
+  type ChatAttachment,
   type ComposerContextRecord,
   type OrchestrationV2FileChangeDetail,
   type OrchestrationV2Notification,
@@ -430,13 +431,32 @@ function scheduledTaskOf(item: InputItem) {
     : {};
 }
 
-function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {
-  if (item.message.kind === "system") return systemInputItem(item, ctx);
-  if (item.message.kind !== "user.text") return null;
+/**
+ * A user's input as people read it, sent or still queued: the written text, the context with each
+ * chip bound to the attachment it was sent with, and those attachments.
+ */
+export function paddockInputMessage(
+  item: InputItem,
+  resolve: M,
+): {
+  readonly text: string;
+  readonly context?: OrchestrationMessageContext;
+  readonly attachments: ReadonlyArray<ChatAttachment>;
+} {
   const refs = paddockAttachmentRefs(item);
   const written = paddockMessageView(item.message.text ?? "", item.message.metadata);
   const records = attachmentRecords(written.context?.records ?? [], item.attachments);
-  const view = guestMessageView(item, attachmentBoundView(written, records, refs), ctx.resolve);
+  return {
+    ...guestMessageView(item, attachmentBoundView(written, records, refs), resolve),
+    attachments: refs.map((ref, index) =>
+      sentChatAttachment(ChatAttachmentId.make(ref.id), item.attachments[index]!, records[index]),
+    ),
+  };
+}
+
+function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {
+  if (item.message.kind === "system") return systemInputItem(item, ctx);
+  if (item.message.kind !== "user.text") return null;
   const status: OrchestrationV2TurnItemStatus =
     item.state === "accepted"
       ? "completed"
@@ -459,10 +479,7 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
         : item.turnId !== null && item.turnId === item.queuedDuringTurn
           ? "steer"
           : "turn_start",
-    ...view,
-    attachments: refs.map((ref, index) =>
-      sentChatAttachment(ChatAttachmentId.make(ref.id), item.attachments[index]!, records[index]),
-    ),
+    ...paddockInputMessage(item, ctx.resolve),
   };
 }
 

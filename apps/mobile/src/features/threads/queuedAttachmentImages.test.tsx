@@ -1,4 +1,4 @@
-import type { ChatAttachment } from "@t3tools/contracts";
+import { type ChatAttachment, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
@@ -10,6 +10,11 @@ const rendered = vi.hoisted(() => ({
   symbols: [] as string[],
   failures: [] as Array<() => void>,
   presses: new Map<string, () => void>(),
+}));
+const assets = vi.hoisted(() => ({
+  resources: [] as Array<{ readonly attachmentId: string }>,
+  states: new Map<string, { readonly _tag: string; readonly url?: string }>(),
+  retried: [] as string[],
 }));
 
 vi.mock("react-native", () => ({
@@ -42,6 +47,19 @@ vi.mock("../../components/ui/AppSymbol", () => ({
     return null;
   },
 }));
+vi.mock("../../state/assets", () => ({
+  useAssetUrlState: (_environmentId: string, resource: { readonly attachmentId: string }) => {
+    assets.resources.push(resource);
+    return {
+      state: assets.states.get(resource.attachmentId) ?? { _tag: "Loading" },
+      retry: () => assets.retried.push(resource.attachmentId),
+    };
+  },
+}));
+vi.mock("../../lib/environmentRequestHeaders", () => ({
+  useEnvironmentRequestHeaders: (_environmentId: string, url: string | null) =>
+    url === null ? {} : { authorization: "Bearer agent-token" },
+}));
 vi.mock("../../padcodeEvents", () => ({ subscribePadcodeEvents: () => () => {} }));
 vi.mock("../../state/queued-run-edit", () => ({ beginQueuedRunEdit: () => {} }));
 vi.mock("../../padcodeApi", () => ({
@@ -59,7 +77,10 @@ vi.mock("../../padcodeApi", () => ({
     `https://api.test/sessions/${sessionId}/queue/${messageId}/attachments/${index}`,
 }));
 
-import { QueueAttachmentThumbnails } from "./queuedAttachmentImages";
+import {
+  PaddockQueueAttachmentThumbnails,
+  QueueAttachmentThumbnails,
+} from "./queuedAttachmentImages";
 
 const attachment = (type: "image" | "file", name: string, mimeType: string): ChatAttachment => ({
   type,
@@ -76,6 +97,9 @@ beforeEach(() => {
   rendered.symbols = [];
   rendered.failures = [];
   rendered.presses = new Map();
+  assets.resources = [];
+  assets.states = new Map();
+  assets.retried = [];
 });
 
 function renderThumbnails(
@@ -164,5 +188,95 @@ it("leaves out an attachment the chat shows as a file, whatever its type", () =>
   ]);
   expect(rendered.images.map((source) => source.uri)).toEqual([url(1)]);
   expect(list.container.textContent).toBe("+1");
+  list.unmount();
+});
+
+function renderPaddockThumbnails(
+  attachments: ReadonlyArray<ChatAttachment>,
+  onPressPreview: (source: FilePreviewSource) => void = () => {},
+) {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const render = () =>
+    act(() =>
+      root.render(
+        <PaddockQueueAttachmentThumbnails
+          environmentId={EnvironmentId.make("agt_1")}
+          threadId={ThreadId.make("ses_1")}
+          attachments={attachments}
+          onPressPreview={onPressPreview}
+        />,
+      ),
+    );
+  render();
+  return { container, render, unmount: () => act(() => root.unmount()) };
+}
+
+const paddockImage = (index: number, name: string): ChatAttachment => ({
+  type: "image",
+  id: `in_1-${index}`,
+  name,
+  mimeType: "image/png",
+  sizeBytes: 3,
+});
+
+it("reads a Paddock-queued input's images through the attachment resolver, as its sent copy does", () => {
+  assets.states.set("in_1-0", { _tag: "Success", url: "https://agent.test/a.png" });
+  const previews: FilePreviewSource[] = [];
+  const list = renderPaddockThumbnails(
+    [
+      paddockImage(0, "a.png"),
+      { type: "file", id: "in_1-1", name: "notes.pdf", mimeType: "application/pdf", sizeBytes: 3 },
+      paddockImage(2, "b.png"),
+    ],
+    (source) => previews.push(source),
+  );
+  expect(assets.resources).toEqual([
+    {
+      _tag: "attachment",
+      attachmentId: "in_1-0",
+      threadId: "ses_1",
+      fileName: "a.png",
+      mimeType: "image/png",
+    },
+    {
+      _tag: "attachment",
+      attachmentId: "in_1-2",
+      threadId: "ses_1",
+      fileName: "b.png",
+      mimeType: "image/png",
+    },
+  ]);
+  expect(rendered.images).toEqual([
+    expect.objectContaining({
+      uri: "https://agent.test/a.png",
+      headers: { authorization: "Bearer agent-token" },
+    }),
+  ]);
+  expect(list.container.textContent).toBe("+1");
+  act(() => rendered.presses.get("Open a.png")?.());
+  expect(previews.at(-1)).toMatchObject({
+    kind: "image",
+    name: "a.png",
+    resource: { _tag: "attachment", attachmentId: "in_1-0", threadId: "ses_1" },
+    gallery: [
+      { kind: "image", name: "a.png", resource: { attachmentId: "in_1-0" } },
+      { kind: "image", name: "b.png", resource: { attachmentId: "in_1-2" } },
+    ],
+  });
+  list.unmount();
+});
+
+it("shows the photo placeholder for a Paddock-queued image it cannot read, and retries on press", () => {
+  assets.states.set("in_1-0", { _tag: "Failure" });
+  const list = renderPaddockThumbnails([paddockImage(0, "a.png")]);
+  expect(rendered.symbols).toEqual(["photo"]);
+  expect(rendered.images).toEqual([]);
+  expect([...list.container.querySelectorAll("button")].map((button) => button.ariaLabel)).toEqual([
+    "Retry",
+  ]);
+  act(() => rendered.presses.get("Retry")?.());
+  expect(assets.retried).toEqual(["in_1-0"]);
   list.unmount();
 });
