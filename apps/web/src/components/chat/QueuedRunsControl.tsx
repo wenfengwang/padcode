@@ -1,4 +1,4 @@
-import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
+import { paddockInputMessage, paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
 import type { InputItem } from "@paddockai/client";
 import {
   type FollowUpQueue,
@@ -22,6 +22,7 @@ import {
   type ChatAttachment as ContractChatAttachment,
   type EnvironmentId,
   type MessageId,
+  type OrchestrationMessageContext,
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -37,7 +38,7 @@ import {
   XIcon,
 } from "lucide-react";
 import * as DateTime from "effect/DateTime";
-import { msg, T, useGT, plural, part } from "gt-react";
+import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { m } from "../../i18n/messages";
@@ -49,6 +50,8 @@ import {
 } from "../../state/followUpQueue";
 import { toastManager } from "../ui/toast";
 
+import { useAssetUrls } from "../../assets/assetUrls";
+import { selectMessageImageResources } from "../../session-logic";
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
 import { type ChatImageAttachment, isImageAttachment } from "../../types";
@@ -103,6 +106,7 @@ export function QueuedRunsControl({
   readonly onImageExpand: (preview: ExpandedImagePreview) => void;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const [showAll, setShowAll] = useState(false);
   const queueListId = useId();
   const [busyRunId, setBusyRunId] = useState<RunId | null>(null);
@@ -133,17 +137,38 @@ export function QueuedRunsControl({
     sessionId,
     queued.flatMap(({ images }) => images.map(({ image }) => image)),
   );
+  const inputs = props.queue.map((input) => ({
+    input,
+    view: paddockInputMessage(input, messages),
+  }));
+  const inputImageResources = selectMessageImageResources(
+    inputs.flatMap(({ view }) => view.attachments),
+    props.threadId,
+  );
+  const inputImageUrls = useAssetUrls(props.environmentId, inputImageResources);
+  const inputImageUrlById = new Map(
+    inputImageResources.flatMap((resource, index) => {
+      const url = inputImageUrls[index];
+      return url ? [[resource.attachmentId, url] as const] : [];
+    }),
+  );
   const items = [
-    ...props.queue.map((input) => ({
+    ...inputs.map(({ input, view }) => ({
       key: input.id,
       message: undefined as QueuedRunMessage | undefined,
       runId: null as RunId | null,
       messageId: null as MessageId | null,
       serverIndex: null as number | null,
-      text: paddockMessageView(input.message.text ?? "", input.message.metadata).text,
+      text: view.text,
+      context: view.context,
       editable: false,
-      attachments: [] as ReadonlyArray<ContractChatAttachment>,
-      thumbnails: [] as ReadonlyArray<ChatImageAttachment>,
+      attachments: view.attachments,
+      thumbnails: view.attachments
+        .filter(isImageAttachment)
+        .map((attachment): ChatImageAttachment => ({
+          ...attachment,
+          previewUrl: inputImageUrlById.get(attachment.id) ?? "",
+        })),
       pending: false,
       updatedAt: "",
     })),
@@ -153,7 +178,7 @@ export function QueuedRunsControl({
       runId: message.messageId as RunId,
       messageId: message.messageId as MessageId,
       serverIndex: index,
-      text: paddockMessageView(message.text, message.metadata).text,
+      ...paddockMessageView(message.text, message.metadata),
       editable: !message.sending,
       updatedAt: message.updatedAt,
       attachments,
@@ -267,6 +292,7 @@ export function QueuedRunsControl({
               <QueuedMessage
                 environmentId={props.environmentId}
                 message={item.message}
+                context={item.context}
                 previewText={previewText}
                 thumbnails={item.thumbnails}
                 isEditing={isEditing}
@@ -446,6 +472,7 @@ function QueuedMessageText({ text }: { readonly text: string }) {
 function QueuedMessage(props: {
   readonly environmentId: EnvironmentId;
   readonly message: QueuedRunMessage | undefined;
+  readonly context: OrchestrationMessageContext | undefined;
   readonly previewText: string;
   readonly thumbnails: ReadonlyArray<ChatImageAttachment>;
   readonly isEditing: boolean;
@@ -455,8 +482,10 @@ function QueuedMessage(props: {
   readonly onImageExpand: (preview: ExpandedImagePreview) => void;
 }) {
   const gt = useGT();
-  const presentation = props.message ? resolveUserMessagePresentation(props.message) : null;
-  const attribution = presentation?.attribution ?? null;
+  const presentation = resolveUserMessagePresentation(
+    props.message ?? { role: "user", text: props.previewText, context: props.context },
+  );
+  const attribution = presentation.attribution;
   const scheduledTaskId = props.message?.scheduledTaskId;
   const senderThreadId = props.message?.senderThreadId;
   // A linked environment's agent sent it from a thread there.
@@ -501,7 +530,7 @@ function QueuedMessage(props: {
           <T>Sent by Padcode</T>
         </p>
       ) : null}
-      {presentation?.guestName === undefined ? null : (
+      {presentation.guestName === undefined ? null : (
         <GuestMessageName name={presentation.guestName} />
       )}
       {/* Dashed and unfilled: a turn that has not been sent yet. */}

@@ -13,6 +13,7 @@ import type {
   TurnHead,
 } from "@paddockai/client";
 import {
+  ComposerContextId,
   EnvironmentId,
   MessageId,
   OrchestrationMessageContext,
@@ -25,7 +26,10 @@ import {
   expandAssistantCitationsForProvider,
   serializeAssistantCitation,
 } from "@t3tools/shared/assistantCitations";
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import {
+  formatComposerContextReference,
+  projectComposerContextForProvider,
+} from "@t3tools/shared/composerContextReferences";
 
 import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
 import { turnItemNeedsDetailFetch } from "./work-log/itemDetail.ts";
@@ -49,6 +53,7 @@ import {
   type PaddockTimelineInput,
   type PaddockTimelineNode,
   type PaddockTimelineView,
+  paddockInputMessage,
   paddockMessageMetadata,
   paddockMessageView,
   subagentReport,
@@ -782,6 +787,104 @@ describe("user message chips", () => {
         "attachmentId" in record ? record.attachmentId : null,
       ),
     ).toEqual(["msg_f-1", "msg_f-0", "local-3"]);
+  });
+});
+
+describe("paddockInputMessage", () => {
+  const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
+  const attachment = (name: string, mediaType: string) => ({
+    name,
+    path: `/tmp/${name}`,
+    mediaType,
+    size: 3,
+    sha256: "0",
+    delivery: "native" as const,
+  });
+  const queued = (
+    message: { readonly text: string; readonly metadata: Record<string, unknown> },
+    attachments: ReadonlyArray<ReturnType<typeof attachment>>,
+  ): InputItem => {
+    const input = sent as InputItem;
+    return {
+      ...input,
+      id: "msg_q",
+      state: "queued",
+      message: { ...input.message, ...message },
+      attachments: [...attachments],
+    };
+  };
+
+  it("keeps the attachments of an input sent with no words", () => {
+    expect(
+      paddockInputMessage(
+        queued({ text: "", metadata: {} }, [attachment("shot.png", "image/png")]),
+        mFallback,
+      ),
+    ).toEqual({
+      text: "",
+      attachments: [
+        { type: "image", id: "msg_q-0", name: "shot.png", mimeType: "image/png", sizeBytes: 3 },
+      ],
+    });
+  });
+
+  it("keeps the written text beside the attachments", () => {
+    const view = paddockInputMessage(
+      queued({ text: "look at this", metadata: {} }, [
+        attachment("shot.png", "image/png"),
+        attachment("notes.pdf", "application/pdf"),
+      ]),
+      mFallback,
+    );
+    expect(view.text).toBe("look at this");
+    expect(view.context).toBeUndefined();
+    expect(view.attachments).toMatchObject([
+      { type: "image", id: "msg_q-0", name: "shot.png" },
+      { type: "file", id: "msg_q-1", name: "notes.pdf" },
+    ]);
+  });
+
+  it("keeps an image chip's context, bound to the attachment it was sent with", () => {
+    const context = decodeMessageContext({
+      version: 1,
+      records: [
+        {
+          version: 1,
+          contextId: "ctx_shot",
+          kind: "image",
+          label: "shot.png",
+          attachmentId: "local-shot",
+          name: "shot.png",
+          mimeType: "image/png",
+          sizeBytes: 3,
+        },
+      ],
+    });
+    const written = `see ${formatComposerContextReference({
+      kind: "image",
+      contextId: ComposerContextId.make("ctx_shot"),
+      label: "shot.png",
+    })}`;
+    const view = paddockInputMessage(
+      queued({ text: written, metadata: paddockMessageMetadata(written, context) }, [
+        attachment("shot.png", "image/png"),
+      ]),
+      mFallback,
+    );
+    expect(view.text).toBe(written);
+    expect(view.context?.records).toEqual([
+      expect.objectContaining({ contextId: "ctx_shot", kind: "image", attachmentId: "msg_q-0" }),
+    ]);
+    expect(view.attachments).toMatchObject([{ type: "image", id: "msg_q-0", name: "shot.png" }]);
+  });
+
+  it("names a guest as the author of the guest's queued input", () => {
+    const input = queued({ text: "hi from a guest", metadata: {} }, []);
+    const view = paddockInputMessage(
+      { ...input, actor: { kind: "user", id: "guest_0123abcd", name: "Ada" } },
+      mFallback,
+    );
+    expect(view.context?.guest).toMatchObject({ name: "Ada", text: "hi from a guest" });
   });
 });
 

@@ -9,6 +9,7 @@ import {
   paddockSendRefused,
 } from "@t3tools/client-runtime/paddock-sessions";
 import {
+  paddockInputMessage,
   paddockMessageMetadata,
   paddockMessageView,
   paddockSendFailureMessage,
@@ -18,6 +19,7 @@ import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/mod
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
+  type ChatAttachment,
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
@@ -339,33 +341,33 @@ export function useThreadComposerState(input: {
   const isCompacting = timeline.visibleTurnItems.some(
     ({ item }) => item.type === "compaction" && item.status === "running",
   );
-  const queuedMessage = (input: {
-    readonly id: string;
-    readonly text: string;
-    readonly createdAt: string;
-  }): QueuedThreadMessage => ({
+  const queuedMessage = (
+    id: string,
+    createdAt: string,
+    view: ReturnType<typeof paddockMessageView> & {
+      readonly attachments?: ReadonlyArray<ChatAttachment>;
+    },
+  ): QueuedThreadMessage => ({
     environmentId: thread.environmentId,
     threadId: thread.id,
-    messageId: MessageId.make(input.id),
-    commandId: CommandId.make(input.id),
-    text: input.text,
+    messageId: MessageId.make(id),
+    commandId: CommandId.make(id),
+    text: view.text,
+    ...(view.context ? { context: view.context } : {}),
     attachments: [],
-    createdAt: input.createdAt,
+    ...(view.attachments ? { sentAttachments: view.attachments } : {}),
+    createdAt,
   });
   const selectedThreadQueuedMessages: ReadonlyArray<QueuedThreadMessage> = [
     ...timeline.queue.map((item) =>
-      queuedMessage({
-        id: item.id,
-        text: paddockMessageView(item.message.text ?? "", item.message.metadata).text,
-        createdAt: DateTime.formatIso(stampTime(item.at)),
-      }),
+      queuedMessage(
+        item.id,
+        DateTime.formatIso(stampTime(item.at)),
+        paddockInputMessage(item, resolve),
+      ),
     ),
     ...followUpQueue.messages.map((item) =>
-      queuedMessage({
-        id: item.messageId,
-        text: paddockMessageView(item.text, item.metadata).text,
-        createdAt: item.createdAt,
-      }),
+      queuedMessage(item.messageId, item.createdAt, paddockMessageView(item.text, item.metadata)),
     ),
   ];
   const dispatchingQueuedMessageId =

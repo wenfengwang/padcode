@@ -2,13 +2,17 @@ import { type StaticScreenProps, useNavigation } from "@react-navigation/native"
 import { useAtomValue } from "@effect/atom-react";
 import type { InputItem } from "@paddockai/client";
 import { paddockQuestionsByThread } from "@t3tools/client-runtime/paddock-child-threads";
-import { paddockMessageView, paddockQueuedInputs } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  paddockInputMessage,
+  paddockMessageView,
+  paddockQueuedInputs,
+} from "@t3tools/client-runtime/paddock-timeline";
 import { queuedChatAttachments } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { threadKey as paddockThreadKey } from "@t3tools/client-runtime/state/entities";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ChatAttachment, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -40,7 +44,10 @@ import {
   useFollowUpQueue,
 } from "../../state/followUpQueue";
 import { useQueuedRunEdit } from "../../state/queued-run-edit";
-import { QueueAttachmentThumbnails } from "./queuedAttachmentImages";
+import {
+  PaddockQueueAttachmentThumbnails,
+  QueueAttachmentThumbnails,
+} from "./queuedAttachmentImages";
 import { environmentThreadDetails, paddockThreadFacts } from "../../state/threads";
 import {
   REMOVE_QUEUED_MESSAGE_ACCESSIBILITY_LABEL,
@@ -142,6 +149,8 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
   const busyRef = useRef(false);
   const queuedMessages = queue.messages;
   const queuedCount = paddockInputs.length + queuedMessages.length;
+  const rowTitle = (text: string, attachmentCount: number) =>
+    text || (attachmentCount > 0 ? gt`Attachments` : gt`Queued message`);
 
   const hadQueuedMessages = useRef(queuedCount > 0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pops the navigator once the server-side queue empties after it had messages
@@ -227,9 +236,27 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           <T>No messages waiting in this queue.</T>
         </Text>
       ) : null}
-      {paddockInputs.map((input) => (
-        <PaddockQueuedRow key={input.id} environmentId={target.environmentId} input={input} />
-      ))}
+      {paddockInputs.map((input) => {
+        const { text, context, attachments } = paddockInputMessage(input, m);
+        return (
+          <PaddockQueuedRow
+            key={input.id}
+            target={target}
+            message={{ role: "user", text, ...(context ? { context } : {}) }}
+            attachments={attachments}
+            title={rowTitle(
+              resolveThreadQueueRowControls({
+                busy: true,
+                canPromoteToSteer: false,
+                canSendNow: false,
+                text,
+              }).displayText,
+              attachments.length,
+            )}
+            onPressPreview={setPreviewFile}
+          />
+        );
+      })}
       {queuedMessages.map(({ messageId, attachments, sending, ...queued }, queueIndex) => {
         const index = paddockInputs.length + queueIndex;
         const { text, context } = paddockMessageView(queued.text, queued.metadata);
@@ -243,8 +270,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           isGuestMessage: message.context?.guest !== undefined,
           text,
         });
-        const title =
-          controls.displayText || (attachments.length > 0 ? gt`Attachments` : gt`Queued message`);
+        const title = rowTitle(controls.displayText, attachments.length);
         return (
           <View key={messageId} className="flex-row items-center border-b border-border bg-sheet">
             <QueueRowSwipeable
@@ -299,24 +325,12 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                       attachments={queuedChatAttachments({ messageId, attachments, ...queued })}
                       onPressPreview={setPreviewFile}
                     />
-                    <View className="min-w-0 flex-1 gap-0.5">
-                      <QueuedRunSender environmentId={target.environmentId} message={message} />
-                      <Text
-                        className={
-                          controls.isEditing
-                            ? "text-sm text-foreground-muted"
-                            : "text-sm text-foreground"
-                        }
-                        numberOfLines={1}
-                      >
-                        {message.context?.guest === undefined ? null : (
-                          <Text className="font-t3-medium text-adaptive-fuchsia-600-300">
-                            {`${message.context.guest.name}  `}
-                          </Text>
-                        )}
-                        {title}
-                      </Text>
-                    </View>
+                    <QueuedRunSummary
+                      environmentId={target.environmentId}
+                      message={message}
+                      title={title}
+                      muted={controls.isEditing}
+                    />
                     {controls.isEditing ? (
                       <Text className="shrink-0 text-2xs uppercase tracking-wide text-primary">
                         {gt({
@@ -367,37 +381,56 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
   );
 }
 
+function QueuedRunSummary(props: {
+  readonly environmentId: EnvironmentId;
+  readonly message: QueuedRunMessage;
+  readonly title: string;
+  readonly muted: boolean;
+}) {
+  return (
+    <View className="min-w-0 flex-1 gap-0.5">
+      <QueuedRunSender environmentId={props.environmentId} message={props.message} />
+      <Text
+        className={props.muted ? "text-sm text-foreground-muted" : "text-sm text-foreground"}
+        numberOfLines={1}
+      >
+        {props.message.context?.guest === undefined ? null : (
+          <Text className="font-t3-medium text-adaptive-fuchsia-600-300">
+            {`${props.message.context.guest.name}  `}
+          </Text>
+        )}
+        {props.title}
+      </Text>
+    </View>
+  );
+}
+
 /** An input Paddock itself holds until the running turn ends: listed, with nothing to act on. */
 function PaddockQueuedRow(props: {
-  readonly environmentId: EnvironmentId;
-  readonly input: InputItem;
+  readonly target: QueueTarget;
+  readonly message: QueuedRunMessage;
+  readonly attachments: ReadonlyArray<ChatAttachment>;
+  readonly title: string;
+  readonly onPressPreview: (source: FilePreviewSource) => void;
 }) {
-  const gt = useGT();
-  const { text, context } = paddockMessageView(
-    props.input.message.text ?? "",
-    props.input.message.metadata,
-  );
-  const message: QueuedRunMessage = { role: "user", text, ...(context ? { context } : {}) };
-  const title =
-    resolveThreadQueueRowControls({ busy: true, canPromoteToSteer: false, canSendNow: false, text })
-      .displayText || gt`Queued message`;
   return (
     <View
       accessible
-      accessibilityLabel={title}
+      accessibilityLabel={props.title}
       className="min-h-14 flex-row items-center gap-2.5 border-b border-border bg-sheet py-2.5"
     >
-      <View className="min-w-0 flex-1 gap-0.5">
-        <QueuedRunSender environmentId={props.environmentId} message={message} />
-        <Text className="text-sm text-foreground" numberOfLines={1}>
-          {message.context?.guest === undefined ? null : (
-            <Text className="font-t3-medium text-adaptive-fuchsia-600-300">
-              {`${message.context.guest.name}  `}
-            </Text>
-          )}
-          {title}
-        </Text>
-      </View>
+      <PaddockQueueAttachmentThumbnails
+        environmentId={props.target.environmentId}
+        threadId={props.target.threadId}
+        attachments={props.attachments}
+        onPressPreview={props.onPressPreview}
+      />
+      <QueuedRunSummary
+        environmentId={props.target.environmentId}
+        message={props.message}
+        title={props.title}
+        muted={false}
+      />
     </View>
   );
 }
