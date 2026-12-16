@@ -509,13 +509,18 @@ export function UsagePage() {
               <UsageSkeleton />
             ) : !canReadDiagnostics ? (
               <div className="space-y-2 py-12 text-center text-sm text-muted-foreground">
-                {selectedEnvironments.map((environment) => (
-                  <p key={environment.environmentId}>
-                    {selectedEnvironments.length > 1
-                      ? gt`${{ environment: environment.label }}: ${{ error: environment.error }}`
-                      : environment.error}
-                  </p>
-                ))}
+                {selectedEnvironments.map((environment) => {
+                  const reason = environment.canReadUsage
+                    ? environment.error
+                    : gt`You don't have access to this agent's usage.`;
+                  return (
+                    <p key={environment.environmentId}>
+                      {selectedEnvironments.length > 1
+                        ? gt`${{ environment: environment.label }}: ${{ error: reason }}`
+                        : reason}
+                    </p>
+                  );
+                })}
               </div>
             ) : (
               <UsageOverview
@@ -1224,8 +1229,9 @@ function UsageEnvironmentFilter({
             selectedEnvironmentIds === null ||
             selectedEnvironmentIds.has(environment.environmentId);
           const progress = usageEnvironmentProgress(environment, refreshing);
-          const status =
-            environment.error !== null
+          const status = !environment.canReadUsage
+            ? gt({ context: "environment usage status" })`No access`
+            : environment.error !== null
               ? gt`Unavailable`
               : environment.summary !== null &&
                   !isCompatibleUsageContractVersion(

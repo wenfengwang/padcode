@@ -23,6 +23,8 @@ export interface AgentAccess {
   readonly canWriteFiles: boolean;
   readonly canOperateThreads: boolean;
   readonly canUseTerminal: boolean;
+  /** The agent's usage, which Paddock answers only with `usage:read`. */
+  readonly canReadUsage: boolean;
   readonly isPending: boolean;
   readonly error: string | null;
 }
@@ -59,6 +61,7 @@ function accessFromGrants(grants: ReadonlyArray<Grant>): AgentAccess {
     canWriteFiles: grants.includes("files:write"),
     canOperateThreads: grants.includes("sessions:manage"),
     canUseTerminal: grants.includes("terminal"),
+    canReadUsage: grants.includes("usage:read"),
     isPending: false,
     error: null,
   };
@@ -69,6 +72,7 @@ const denied = (error: string | null, isPending = false): AgentAccess => ({
   canWriteFiles: false,
   canOperateThreads: false,
   canUseTerminal: false,
+  canReadUsage: false,
   isPending,
   error,
 });

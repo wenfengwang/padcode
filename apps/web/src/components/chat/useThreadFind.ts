@@ -1,10 +1,20 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { InlineSkill } from "@t3tools/shared/inlineSkills";
-import type { OrchestrationV2SearchThreadResult, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  OrchestrationV2SearchThreadResult,
+  OrchestrationV2ThreadProjection,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
+import { findInAgentThread } from "@t3tools/client-runtime/agents/thread-find";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { Atom } from "effect/reactivity";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useRenderedAppearance } from "~/hooks/useTheme";
+import { isAgentAtom } from "~/state/agents";
 import { useThreadProjection } from "~/state/entities";
+import { environmentThreadDetails, loadEarlierThreadHistory } from "~/state/threads";
 import { useEnvironmentQuery } from "~/state/query";
 import { useDebouncedValue } from "~/state/queries";
 import type { ThemeAppearance } from "~/themePalette";
@@ -20,17 +30,21 @@ import {
 } from "./threadFindStore";
 
 const EMPTY_SKILLS: readonly InlineSkill[] = [];
+const NO_HISTORY = Atom.make(null);
 
 export function useThreadFind({
   thread,
   enabled,
   progressive = false,
   skills = EMPTY_SKILLS,
+  cwd,
 }: {
   thread: ScopedThreadRef | null;
   enabled: boolean;
   progressive?: boolean;
   skills?: readonly InlineSkill[];
+  /** The folder the timeline resolves file links against, for an agent thread's own find. */
+  cwd?: string | undefined;
 }) {
   // Read here rather than passed in: a streamed delta re-renders only the find
   // provider, which refreshes open results from it.
@@ -52,8 +66,9 @@ export function useThreadFind({
       previous.threadKey === threadKey ? update(previous) : previous,
     );
 
-  const remote = useServerResults(
-    isOpen ? thread : null,
+  const agentThread = useAtomValue(isAgentAtom(thread?.environmentId ?? null));
+  const server = useServerResults(
+    isOpen && !agentThread ? thread : null,
     state.query,
     state.offset,
     requestId,
@@ -62,6 +77,18 @@ export function useThreadFind({
     progressive,
     theme,
   );
+  const agent = useAgentResults(
+    isOpen && agentThread ? thread : null,
+    content,
+    state.query,
+    state.offset,
+    requestId,
+    state.start,
+    skills,
+    theme,
+    cwd,
+  );
+  const remote = agentThread ? agent : server;
   const status: "loading" | "error" | null = remote.error
     ? "error"
     : remote.isPending && remote.data === null
@@ -233,7 +260,7 @@ export function useThreadFind({
       settled:
         status === "error" || (status === null && !counting && navigationId === state.navigationId),
       focusRequestId: state.focusRequestId,
-      onRetry: remote.refresh,
+      onRetry: agentThread ? agent.retry : remote.refresh,
       onQueryChange: (query: string) => {
         if (threadKey !== null) setThreadFindQuery(threadKey, query);
       },
@@ -353,6 +380,70 @@ function useServerResults(
       thread !== null &&
       normalizedQuery.length > 0 &&
       (normalizedQuery !== debouncedQuery || result.isPending),
+  };
+}
+
+/**
+ * Find in an agent thread over the rows its view has read. While a query is searched, history is
+ * read further back one page at a time, and the result says it is incomplete until all of it is.
+ */
+function useAgentResults(
+  thread: ScopedThreadRef | null,
+  content: OrchestrationV2ThreadProjection | undefined,
+  query: string,
+  offset: number,
+  navigationId: number,
+  start: ThreadFindStart | undefined,
+  skills: readonly InlineSkill[],
+  theme: ThemeAppearance,
+  cwd: string | undefined,
+) {
+  const normalizedQuery = query.trim();
+  const debouncedQuery = useDebouncedValue(normalizedQuery, 100);
+  const history = useAtomValue(
+    thread === null ? NO_HISTORY : environmentThreadDetails.historyAtom(thread),
+  );
+  const [failure, setFailure] = useState<{ readonly key: string; readonly message: string } | null>(
+    null,
+  );
+  const threadKey = thread ? scopedThreadKey(thread) : null;
+  const searching = thread !== null && debouncedQuery.length > 0;
+  const hasMore = history?.hasMoreHistory === true;
+  const error = failure !== null && failure.key === threadKey ? failure.message : null;
+  const pageBack = useEffectEvent(() => {
+    if (thread === null) return;
+    const key = scopedThreadKey(thread);
+    void loadEarlierThreadHistory(appAtomRegistry, thread, {}).then((result) => {
+      if (result._tag === "error") setFailure({ key, message: result.message });
+    });
+  });
+  const cursor = hasMore ? (history?.historyCursor ?? null) : null;
+  const pageLoading = history?.loading === true;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the page before the oldest loaded one while find searches an agent thread whose history is not all read
+  useEffect(() => {
+    if (!searching || cursor === null || pageLoading || error !== null) return;
+    pageBack();
+  }, [searching, cursor, pageLoading, error]);
+  const data =
+    searching && content !== undefined && normalizedQuery === debouncedQuery && error === null
+      ? findInAgentThread(content.visibleTurnItems, {
+          query: debouncedQuery,
+          ...(start === undefined ? {} : { start }),
+          offset,
+          skills: skills.map(({ name, displayName }) => ({ name, displayName })),
+          theme,
+          cwd,
+          complete: !hasMore,
+        })
+      : null;
+  return {
+    data,
+    error,
+    isPending: thread !== null && normalizedQuery.length > 0 && normalizedQuery !== debouncedQuery,
+    navigationId,
+    // Results follow the rows as they change; only a failed page needs a retry.
+    refresh: () => {},
+    retry: () => setFailure(null),
   };
 }
 

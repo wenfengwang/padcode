@@ -23,6 +23,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
+import type { AgentAccess } from "./agents/access.ts";
 import type { AgentEntry } from "./agents/directory.ts";
 import { toPaddockSessionError } from "./paddockThreadCommands.ts";
 
@@ -456,6 +457,8 @@ export interface EnvironmentUsageStatus {
   readonly canReadDiagnostics: boolean;
   readonly accessRequests: readonly UsageAccessRequest[];
   readonly isConnected: boolean;
+  /** False when the agent's grants leave out `usage:read`: its usage is not read at all. */
+  readonly canReadUsage: boolean;
   readonly error: string | null;
   readonly summary: UsageSummary | null;
 }
@@ -510,6 +513,9 @@ function errorMessage(error: unknown): string {
 export function createPaddockUsage<E>(input: {
   readonly client: () => PaddockClient;
   readonly agentDirectoryAtom: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<AgentEntry>, E>>;
+  readonly agentAccessAtom: (
+    environmentId: EnvironmentId,
+  ) => Atom.Atom<Pick<AgentAccess, "canReadUsage" | "isPending">>;
   readonly agentSessionsAtom: (
     environmentId: EnvironmentId,
   ) => Atom.Atom<ReadonlyArray<
@@ -643,12 +649,23 @@ export function createPaddockUsage<E>(input: {
       const settings = windowKey === AGENT_LIST_ONLY ? null : get(input.priceSettingsAtom);
       const environments = agents.value.map(
         ({ environmentId, agent, displayName }): EnvironmentUsageStatus => {
+          const access = get(input.agentAccessAtom(environmentId));
           const base = {
             environmentId,
             label: displayName,
             accessRequests: [],
             isConnected: true,
+            canReadUsage: access.canReadUsage || access.isPending,
           };
+          if (!access.canReadUsage) {
+            return {
+              ...base,
+              isPending: access.isPending,
+              canReadDiagnostics: access.isPending,
+              error: null,
+              summary: null,
+            };
+          }
           if (settings === null) {
             return {
               ...base,

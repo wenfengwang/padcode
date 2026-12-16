@@ -97,6 +97,7 @@ vi.mock("~/state/queries", () => ({
   useDebouncedValue: <A,>(value: A) => value,
 }));
 vi.mock("~/state/agentFiles", () => ({
+  listAgentRepositories: () => null,
   useAgentFilesAccess: () => ({
     canReadFiles: true,
     canWriteFiles: true,

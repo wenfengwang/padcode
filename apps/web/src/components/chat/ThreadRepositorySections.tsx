@@ -1,6 +1,10 @@
 import {
+  agentChangedRepositories,
+  agentEditedFiles,
+  mergeChangedRepositories,
   repositorySectionSummary,
   THREAD_REPOSITORY_SECTIONS_VISIBLE,
+  threadChangedRepositories,
   threadRepositoryChoices,
   threadRepositoryList,
   type ThreadRepositorySection,
@@ -252,6 +256,29 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
   const gt = useGT();
 
   const { taskFolder } = props;
+  // An agent records no checkpoints: the repositories it changed hold the files its turns edited.
+  const editedFiles =
+    props.isAgentThread && structure !== null
+      ? agentEditedFiles(structure.projection.visibleTurnItems, props.threadCwd)
+      : [];
+  const agentFolders = useEnvironmentQuery(
+    editedFiles.length > 0 && canReadFiles
+      ? listAgentRepositories({
+          environmentId: props.environmentId,
+          input: { projectId: props.projectId },
+        })
+      : null,
+  );
+  const changed =
+    structure === null
+      ? []
+      : mergeChangedRepositories(
+          threadChangedRepositories(structure.projection),
+          agentChangedRepositories({
+            files: editedFiles,
+            folders: agentFolders.data?.folders ?? [],
+          }),
+        );
   const sections = threadRepositoryList({
     isAgentThread: props.isAgentThread,
     tracksFolders: props.tracksFolders,
@@ -259,7 +286,7 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
     taskFolder,
     threadCwd: props.threadCwd,
     folderIsRepo: props.folderIsRepo,
-    projection: structure?.projection ?? null,
+    changed,
     pinned,
     showAll,
     canReadFiles,

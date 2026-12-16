@@ -33,6 +33,7 @@ import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 
 export function MissingWorkspaceWarning({
   thread,
+  agent,
   path,
   sandboxDeleted,
   changeProject,
@@ -41,6 +42,8 @@ export function MissingWorkspaceWarning({
   onCheck,
 }: {
   readonly thread: ScopedThreadRef;
+  /** An agent's thread, whose sandbox the agent keeps: it cannot move to another folder. */
+  readonly agent: boolean;
   readonly path: string;
   readonly sandboxDeleted: boolean;
   readonly changeProject: boolean;
@@ -57,7 +60,11 @@ export function MissingWorkspaceWarning({
           {sandboxDeleted ? <T>Workspace sandbox deleted</T> : <T>Workspace folder missing</T>}
         </AlertTitle>
         <AlertDescription>
-          {sandboxDeleted ? (
+          {agent ? (
+            <p>
+              <T>The agent's sandbox was lost, with the files in this folder.</T>
+            </p>
+          ) : sandboxDeleted ? (
             <p>
               <T>
                 The sandbox that held this folder was deleted, with its files. Choose another folder

@@ -7,6 +7,7 @@ import {
   ThreadId,
   type OrchestrationV2Checkpoint,
   type OrchestrationV2CheckpointScope,
+  type OrchestrationV2ProjectedTurnItem,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
@@ -35,6 +36,8 @@ import {
   turnDiffSections,
   turnHasChanges,
   worktreeRepositoryChoices,
+  agentChangedRepositories,
+  agentEditedFiles,
 } from "./threadRepositories.ts";
 
 const now = DateTime.makeUnsafe("2026-11-10T00:00:00.000Z");
@@ -168,19 +171,16 @@ describe("threadRepositorySections", () => {
     const sections = threadRepositorySections({
       changed: [
         {
-          scopeId: CheckpointScopeId.make("scope-sibling"),
           name: "api",
           cwd: sibling,
           repositoryPath: sibling,
         },
         {
-          scopeId: CheckpointScopeId.make("scope-child"),
           name: "api",
           cwd: child,
           repositoryPath: child,
         },
         {
-          scopeId: CheckpointScopeId.make("scope-literal-child"),
           name: "repo",
           cwd: literalChild,
           repositoryPath: literalChild,
@@ -396,7 +396,7 @@ describe("threadRepositoryList", () => {
     taskFolder: null,
     threadCwd: "/work/wrapper",
     folderIsRepo: false,
-    projection: null,
+    changed: [],
     pinned: [],
     showAll: false,
     canReadFiles: true,
@@ -426,11 +426,19 @@ describe("threadRepositoryList", () => {
     });
     expect(threadRepositoryList({ ...thread, folderIsRepo: true }).emptyNote).toBe(null);
     expect(
-      threadRepositoryList({ ...thread, projection }).visible.map((section) => section.origin),
+      threadRepositoryList({
+        ...thread,
+        changed: threadChangedRepositories(projection),
+      }).visible.map((section) => section.origin),
     ).toEqual(["changed", "changed", "changed"]);
     // A project that tracks nothing lists what the thread changed, and no pin or picker.
     expect(
-      threadRepositoryList({ ...thread, tracksFolders: false, pinned: [docs], projection }),
+      threadRepositoryList({
+        ...thread,
+        tracksFolders: false,
+        pinned: [docs],
+        changed: threadChangedRepositories(projection),
+      }),
     ).toMatchObject({ offersPicker: false, emptyNote: null });
     expect(
       threadRepositoryList({ ...thread, tracksFolders: false, pinned: [docs] }).visible,
@@ -801,5 +809,55 @@ describe("turnDiffSections", () => {
     expect(repositorySectionForPath(sections, "../shared/x.ts")?.path).toBe("x.ts");
     expect(repositorySectionForPath(sections, "README.md")).toBeNull();
     expect(repositorySectionForPath(sections, "apiary/x.ts")).toBeNull();
+  });
+});
+
+describe("agent changed repositories", () => {
+  const fileChange = (
+    id: string,
+    status: string,
+    paths: ReadonlyArray<string>,
+  ): OrchestrationV2ProjectedTurnItem =>
+    ({
+      item: {
+        id,
+        type: "file_change",
+        status,
+        changes: paths.map((path) => ({ operation: "update", path })),
+      },
+    }) as unknown as OrchestrationV2ProjectedTurnItem;
+  const folders = [
+    { path: "/w/app", name: "app", state: "git" as const },
+    { path: "/w/app/vendor/lib", name: "lib", state: "git" as const },
+    { path: "/w/notes", name: "notes", state: "plain" as const },
+    { path: "/w/api", name: "api", state: "git" as const },
+  ];
+
+  it("lists the files edited by applied changes, the latest first, a relative one in the thread folder", () => {
+    const items = [
+      fileChange("a", "completed", ["/w/app/one.ts"]),
+      fileChange("b", "failed", ["/w/api/skipped.ts"]),
+      fileChange("c", "completed", ["src/two.ts", "/w/app/one.ts"]),
+    ];
+    expect(agentEditedFiles(items, "/w/api/")).toEqual(["/w/api/src/two.ts", "/w/app/one.ts"]);
+  });
+
+  it("puts each file in the innermost Git folder around it, the latest edited repository first", () => {
+    expect(
+      agentChangedRepositories({
+        files: [
+          "/w/app/vendor/lib/x.ts",
+          "/w/notes/a.md",
+          "/w/api/b.ts",
+          "/w/app/c.ts",
+          "/w/apps/d",
+        ],
+        folders,
+      }),
+    ).toEqual([
+      { repositoryPath: "/w/app/vendor/lib", name: "lib", cwd: "/w/app/vendor/lib" },
+      { repositoryPath: "/w/api", name: "api", cwd: "/w/api" },
+      { repositoryPath: "/w/app", name: "app", cwd: "/w/app" },
+    ]);
   });
 });

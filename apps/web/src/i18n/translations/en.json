@@ -19138,5 +19138,8 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide"
+  "f105ebba00bd4f07": "Could not start a review guide",
+  "ec8caa57e68c1ecb": "The agent's sandbox was lost, with the files in this folder.",
+  "05f49787026122b2": "You don't have access to this agent's usage.",
+  "9cb4a965278b7816": "No access"
 }

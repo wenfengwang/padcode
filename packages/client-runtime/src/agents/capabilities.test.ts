@@ -42,6 +42,7 @@ describe("agent capabilities", () => {
       workspaceOrganization: true,
       issueThreadLinking: false,
       guestSharing: true,
+      threadFind: true,
     });
   });
 
@@ -62,6 +63,7 @@ describe("agent capabilities", () => {
     expect(capabilities.threadAutoSettleOptOut).toBe(true);
     expect(capabilities.fileAttachments?.maxUploadBytes).toBe(AGENT_MAX_ATTACHMENT_BYTES);
     expect(threadPullRequestLinkMode(capabilities)).toBe("multiple");
+    expect(config.threadFind).toBe(true);
     expect(config.keybindings.length).toBeGreaterThan(0);
   });
 

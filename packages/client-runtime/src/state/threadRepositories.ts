@@ -18,6 +18,8 @@ import type {
 } from "@t3tools/contracts";
 import { fileBasename, isAbsolutePath } from "@t3tools/shared/path";
 
+import type { ThreadStructureVisibleTurnItem } from "./models.ts";
+
 type ChangedFiles = OrchestrationV2Checkpoint["files"];
 
 /** One tracked Git repository a thread reaches. */
@@ -446,6 +448,68 @@ export function threadChangedRepositories(
 /** A repository whose uncommitted and branch changes a thread can show. */
 export type ThreadGitRepository = Pick<ThreadRepositoryScope, "repositoryPath" | "name" | "cwd">;
 
+const UNAPPLIED_FILE_CHANGES: ReadonlySet<string> = new Set(["failed", "cancelled", "interrupted"]);
+
+/**
+ * The files an agent thread's loaded turns edited, the latest edit first. An agent records no
+ * checkpoints; its file changes say what it touched. A relative path is the thread folder's.
+ */
+export function agentEditedFiles(
+  items: ReadonlyArray<ThreadStructureVisibleTurnItem>,
+  threadCwd: string | null,
+): ReadonlyArray<string> {
+  const files = new Set<string>();
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const { item } = items[index]!;
+    if (item.type !== "file_change" || UNAPPLIED_FILE_CHANGES.has(item.status)) continue;
+    for (const change of item.changes ?? []) {
+      files.add(
+        isAbsolutePath(change.path) || threadCwd === null
+          ? change.path
+          : `${threadCwd.replace(/\/+$/, "")}/${change.path}`,
+      );
+    }
+  }
+  return [...files];
+}
+
+/**
+ * The repositories of an agent's workspace that hold a file its thread edited, the latest edited
+ * first: each file belongs to the innermost Git folder around it.
+ */
+export function agentChangedRepositories(input: {
+  readonly files: ReadonlyArray<string>;
+  readonly folders: ReadonlyArray<Pick<WorkspaceFolder, "path" | "name" | "state">>;
+}): ReadonlyArray<ThreadGitRepository> {
+  const repositories = input.folders
+    .filter((folder) => folder.state === "git")
+    .sort((left, right) => right.path.length - left.path.length);
+  const changed = new Map<string, ThreadGitRepository>();
+  for (const file of input.files) {
+    const folder = repositories.find(
+      (candidate) => file === candidate.path || file.startsWith(`${candidate.path}/`),
+    );
+    if (folder !== undefined && !changed.has(folder.path)) {
+      changed.set(folder.path, {
+        repositoryPath: folder.path,
+        name: folder.name,
+        cwd: folder.path,
+      });
+    }
+  }
+  return [...changed.values()];
+}
+
+/** The repositories of `first`, then those of `second` it does not hold yet. */
+export function mergeChangedRepositories(
+  first: ReadonlyArray<ThreadGitRepository>,
+  second: ReadonlyArray<ThreadGitRepository>,
+): ReadonlyArray<ThreadGitRepository> {
+  if (second.length === 0) return first;
+  const listed = new Set(first.map((repository) => repository.repositoryPath));
+  return [...first, ...second.filter((repository) => !listed.has(repository.repositoryPath))];
+}
+
 /**
  * Every repository a thread can read Git changes of: the ones it changed first, then the rest of
  * its task folder's worktrees, or of the project's tracked repositories when it runs in place.
@@ -489,7 +553,7 @@ export function threadGitRepositories(input: {
  */
 function taskFolderSections(
   taskFolder: Pick<TaskFolder, "repositories" | "root">,
-  changed: ReadonlyArray<ThreadRepositoryScope>,
+  changed: ReadonlyArray<ThreadGitRepository>,
 ): ThreadRepositorySection[] {
   const byPath = new Map(
     taskFolder.repositories.map((repository) => [repository.repositoryPath, repository]),
@@ -534,7 +598,7 @@ function taskFolderSections(
  * never a pin or a changed repository outside it: those would be someone else's checkout.
  */
 export function threadRepositorySections(input: {
-  readonly changed: ReadonlyArray<ThreadRepositoryScope>;
+  readonly changed: ReadonlyArray<ThreadGitRepository>;
   readonly pinned: ReadonlyArray<PinnedThreadRepository>;
   readonly threadCwd: string | null;
   readonly showAll: boolean;
@@ -589,8 +653,8 @@ export interface ThreadRepositoryList extends ThreadRepositorySections {
  */
 export function threadRepositoryList(input: {
   /**
-   * A Paddock agent thread reaches every repository in its folder. It records no changes, so an
-   * empty list gets no note: the picker is how a repository gets listed.
+   * A Paddock agent thread reaches every repository in its folder. An empty list gets no note:
+   * the picker is how a repository it did not change gets listed.
    */
   readonly isAgentThread: boolean;
   readonly tracksFolders: boolean;
@@ -598,10 +662,8 @@ export function threadRepositoryList(input: {
   readonly taskFolder: Pick<TaskFolder, "repositories" | "root"> | null;
   readonly threadCwd: string | null;
   readonly folderIsRepo: boolean;
-  readonly projection: Pick<
-    OrchestrationV2ThreadProjection,
-    "checkpoints" | "checkpointScopes"
-  > | null;
+  /** The repositories the thread changed, most recently changed first. */
+  readonly changed: ReadonlyArray<ThreadGitRepository>;
   readonly pinned: ReadonlyArray<PinnedThreadRepository>;
   readonly showAll: boolean;
   readonly canReadFiles: boolean;
@@ -612,7 +674,7 @@ export function threadRepositoryList(input: {
       ? input.isAgentThread || input.tracksFolders
       : input.taskFolder !== null;
   const sections = threadRepositorySections({
-    changed: input.projection === null ? [] : threadChangedRepositories(input.projection),
+    changed: input.changed,
     pinned: input.pinned,
     threadCwd: input.threadCwd,
     showAll: input.showAll,

@@ -306,6 +306,7 @@ import { downloadPaddockResource } from "../state/paddockResourceUrls";
 import {
   agentAccessAtom,
   agentDirectoryAtom,
+  agentSandboxStatusAtom,
   isAgentAtom,
   useAgentSessionProviders,
 } from "../state/agents";
@@ -1185,14 +1186,22 @@ export default function ChatView(props: ChatViewProps) {
   const activeProject = useProject(activeProjectRef);
   const canMoveWorkspace = useAtomValue(canMoveThreadWorkspaceAtom(environmentId));
   const workspacePath = activeThread?.worktreePath ?? activeProject?.workspaceRoot;
-  const missingPath = missingWorkspacePath(serverRuntime?.lastError);
-  const deletedSandboxPath = deletedSandboxWorkspacePath(serverRuntime?.lastError);
+  // An agent's workspace is gone when the sandbox tracker says its sandbox is lost.
+  const agentWorkspace = useAtomValue(isAgentAtom(isServerThread ? environmentId : null));
+  const agentSandbox = useAtomValue(agentSandboxStatusAtom(agentWorkspace ? environmentId : null));
+  const missingPath = agentWorkspace ? undefined : missingWorkspacePath(serverRuntime?.lastError);
+  const deletedSandboxPath = agentWorkspace
+    ? undefined
+    : deletedSandboxWorkspacePath(serverRuntime?.lastError);
   const workspaceError =
-    missingPath !== undefined ||
-    deletedSandboxPath !== undefined ||
-    serverRuntime?.lastErrorCode === WORKSPACE_MISSING_ERROR_CODE ||
-    serverRuntime?.lastErrorCode === WORKSPACE_SANDBOX_DELETED_ERROR_CODE;
-  const sandboxDeleted = deletedSandboxPath !== undefined && deletedSandboxPath === workspacePath;
+    !agentWorkspace &&
+    (missingPath !== undefined ||
+      deletedSandboxPath !== undefined ||
+      serverRuntime?.lastErrorCode === WORKSPACE_MISSING_ERROR_CODE ||
+      serverRuntime?.lastErrorCode === WORKSPACE_SANDBOX_DELETED_ERROR_CODE);
+  const sandboxDeleted = agentWorkspace
+    ? agentSandbox?.state === "lost"
+    : deletedSandboxPath !== undefined && deletedSandboxPath === workspacePath;
   const workspaceRecovery = useEnvironmentQuery(
     isServerThread && workspacePath !== undefined && missingPath === workspacePath
       ? filesystemEnvironment.workspaceRecovery({
@@ -1217,6 +1226,7 @@ export default function ChatView(props: ChatViewProps) {
           sandboxDeleted,
           changeProject: !activeThread?.worktreePath && activeProject?.isScratch !== true,
           canMove:
+            !agentWorkspace &&
             canMoveWorkspace &&
             canOperateThread &&
             activeThreadShell?.archivedAt === null &&
@@ -3278,6 +3288,7 @@ export default function ChatView(props: ChatViewProps) {
         {missingWorkspace !== null && activeThreadRef !== null ? (
           <MissingWorkspaceWarning
             thread={activeThreadRef}
+            agent={agentWorkspace}
             {...missingWorkspace}
             checking={workspaceRecovery.isPending}
             onCheck={workspaceRecovery.refresh}
@@ -3523,6 +3534,7 @@ export default function ChatView(props: ChatViewProps) {
               progressive: serverConfig?.threadFindProgressive === true,
               thread: activeThreadRef,
               enabled: threadFindEnabled,
+              cwd: sessionCwd ?? undefined,
             }}
             store={chatCanvasStore}
             rightPanelOpen={rightPanelOpen}
