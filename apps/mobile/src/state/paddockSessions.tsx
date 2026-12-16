@@ -18,6 +18,7 @@ import { agentEntryAtom, agentListAtom } from "./agents";
 import { pullRequestStatusesAtom } from "./github";
 import { readPaddockClient } from "./paddockClient";
 import { readStateAtom } from "./readState";
+import { sandboxActivity } from "./sandboxActivity";
 
 export const paddockQuestionTimes = createPaddockQuestionTimes(readPaddockClient);
 
@@ -36,6 +37,7 @@ export const {
   client: readPaddockClient,
   directory: { agentListAtom, agentEntryAtom },
   onSessions: paddockQuestionTimes.read,
+  sandbox: sandboxActivity,
   label: "mobile-agent-sessions",
 });
 

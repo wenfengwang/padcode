@@ -51,7 +51,7 @@ import {
   isRgPatternError,
   searchAgentFilePaths,
 } from "../agentFiles.ts";
-import { backgroundRead, type PaddockSandboxActivity } from "./paddockSandbox.ts";
+import { backgroundRead, inAwakeSandbox, type PaddockSandboxActivity } from "./paddockSandbox.ts";
 import type { OptimisticProjectFile } from "./projectCommands.ts";
 import { type AtomCommand, createAtomCommandScheduler, revalidateOnMount } from "./runtime.ts";
 
@@ -386,14 +386,18 @@ export function createPaddockAgentFileAtoms(
     signal: AbortSignal,
   ): Promise<ProjectReadFileResult> {
     const path = agentSandboxPath(input.cwd, input.relativePath);
-    const content = await agent(environmentId)
-      .files.read(path, { range: { start: 0, end: AGENT_FILE_READ_MAX_BYTES - 1 } }, { signal })
-      .catch((cause: unknown) => {
-        if (PaddockError.is(cause) && cause.status === 416)
-          return { data: new Uint8Array(), size: 0, range: null };
-        if (PaddockError.is(cause) && cause.status === 404 && input.allowMissing) return null;
-        throw cause;
-      });
+    const content = await inAwakeSandbox(sandbox, environmentId, () =>
+      agent(environmentId).files.read(
+        path,
+        { range: { start: 0, end: AGENT_FILE_READ_MAX_BYTES - 1 } },
+        { signal },
+      ),
+    ).catch((cause: unknown) => {
+      if (PaddockError.is(cause) && cause.status === 416)
+        return { data: new Uint8Array(), size: 0, range: null };
+      if (PaddockError.is(cause) && cause.status === 404 && input.allowMissing) return null;
+      throw cause;
+    });
     if (content === null)
       return {
         relativePath: input.relativePath,
@@ -550,10 +554,12 @@ export function createPaddockAgentFileAtoms(
         { environmentId, input },
         Effect.tryPromise({
           try: (signal) =>
-            agent(environmentId).files.write(
-              agentSandboxPath(input.cwd, input.relativePath),
-              input.contents,
-              { signal },
+            inAwakeSandbox(sandbox, environmentId, () =>
+              agent(environmentId).files.write(
+                agentSandboxPath(input.cwd, input.relativePath),
+                input.contents,
+                { signal },
+              ),
             ),
           catch: (cause) =>
             new ProjectWriteFileError({

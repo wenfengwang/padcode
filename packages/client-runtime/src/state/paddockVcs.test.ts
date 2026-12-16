@@ -89,7 +89,7 @@ describe("a thread page's reads of every agent's state", () => {
       registry.mount(vcs.vcsEnvironment.status({ environmentId: AGENT, input: { cwd: "/w" } })),
       registry.mount(directory.agentSandboxStatusAtom(AGENT)),
     ];
-    return { sandboxState, listings, execs, open };
+    return { sandboxState, sandbox, listings, execs, open };
   }
 
   const gaps = (times: ReadonlyArray<number>) =>
@@ -102,6 +102,22 @@ describe("a thread page's reads of every agent's state", () => {
     expect(page.listings.length).toBeLessThanOrEqual(6);
     expect(Math.min(...gaps(page.listings))).toBeGreaterThanOrEqual(60_000);
     expect(page.execs.length).toBeGreaterThanOrEqual(5 * 4);
+    for (const stop of stops) stop();
+  });
+
+  it("shows the sandbox awake as soon as a git status the user's action let run answers, with no extra read", async () => {
+    const page = threadPage("sleeping");
+    const stops = page.open();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(page.sandbox.status(AGENT)).toEqual({ state: "asleep" });
+    expect(page.execs).toEqual([]);
+    const listings = page.listings.length;
+
+    page.sandbox.userAction(AGENT);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(page.execs.length).toBeGreaterThan(0);
+    expect(page.sandbox.status(AGENT)).toEqual({ state: "awake" });
+    expect(page.listings.length).toBe(listings);
     for (const stop of stops) stop();
   });
 

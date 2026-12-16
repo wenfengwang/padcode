@@ -25,6 +25,7 @@ vi.mock("./agents", async () => {
     ),
   };
 });
+vi.mock("./sandboxActivity", () => ({ sandboxActivity: { observe: () => {} } }));
 vi.mock("./paddockClient", () => ({
   whenPaddockClient: () => new Promise(() => {}),
   readPaddockClient: vi.fn(),

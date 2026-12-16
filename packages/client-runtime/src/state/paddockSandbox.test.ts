@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   backgroundRead,
   createPaddockSandboxActivity,
+  inAwakeSandbox,
   type SandboxState,
   sandboxWakeFailure,
 } from "./paddockSandbox.ts";
@@ -404,6 +405,46 @@ describe("wake failures", () => {
   });
 });
 
+describe("inAwakeSandbox", () => {
+  it("reports the sandbox awake as of the request's start once an exec answers, asking nothing", async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const { state, sandbox } = fakeAgents("sleeping");
+    const stop = sandbox.watchStatus(agentId);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.gets).toBe(1);
+    expect(sandbox.status(agentId)).toEqual({ state: "asleep" });
+
+    const startedAt = 1_000_000;
+    const answer = Promise.withResolvers<{ readonly exitCode: number }>();
+    const exec = inAwakeSandbox(sandbox, agentId, () => answer.promise);
+    vi.advanceTimersByTime(2_000);
+    answer.resolve({ exitCode: 0 });
+    await exec;
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+    expect(await sandbox.isAwake(agentId)).toBe(true);
+    expect(state.gets).toBe(1);
+    // A read that started before the exec does not undo it; one after it does.
+    sandbox.observe(agentId, "sleeping", startedAt - 1);
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+    sandbox.observe(agentId, "sleeping", startedAt + 1);
+    expect(sandbox.status(agentId)).toEqual({ state: "asleep" });
+    stop();
+  });
+
+  it("records a failed wake for the request, and reports nothing for another failure", async () => {
+    const { state, sandbox } = fakeAgents("sleeping");
+    await expect(
+      inAwakeSandbox(sandbox, agentId, () => Promise.reject(new Error("boom"))),
+    ).rejects.toThrow("boom");
+    expect(sandbox.status(agentId)).toEqual({ state: "unknown" });
+    await expect(
+      inAwakeSandbox(sandbox, agentId, () => Promise.reject(wakeFailed())),
+    ).rejects.toMatchObject({ reason: "wake_failed" });
+    expect(sandbox.status(agentId).state).toBe("wakeFailed");
+    expect(state.gets).toBe(0);
+  });
+});
+
 describe("backgroundRead", () => {
   function failingRead(sandbox: ReturnType<typeof fakeAgents>["sandbox"], fail: { on: boolean }) {
     const reads = { count: 0 };
@@ -497,6 +538,19 @@ describe("backgroundRead", () => {
 
     sandbox.userAction(agentId);
     await expect.poll(() => AsyncResult.getOrElse(registry.get(atom), () => 0)).toBe(2);
+    unmount();
+  });
+
+  it("reports the sandbox awake once a read the user's action let run answers", async () => {
+    const { state, sandbox } = fakeAgents("sleeping");
+    const { atom, reads } = countingRead(sandbox);
+    const registry = AtomRegistry.make();
+    const unmount = registry.mount(atom);
+    await expect.poll(() => sandbox.status(agentId)).toEqual({ state: "asleep" });
+    sandbox.userAction(agentId);
+    await expect.poll(() => reads.count).toBe(1);
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+    expect(state.gets).toBe(1);
     unmount();
   });
 

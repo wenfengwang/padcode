@@ -30,6 +30,7 @@ vi.mock("../../state/paddockSessions", async () => {
 });
 vi.mock("../../state/sandboxActivity", () => ({
   sandboxActivity: {
+    observe: () => {},
     isAwake: async () => true,
     onAwake: () => () => {},
     userAction: () => {},

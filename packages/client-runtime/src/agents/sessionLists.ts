@@ -5,6 +5,7 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { sessionsRetryDelayMs } from "../paddockSessions.ts";
+import type { PaddockSandboxActivity } from "../state/paddockSandbox.ts";
 import type { AgentDirectory } from "./directory.ts";
 
 /** How far one agent's session list has been read. */
@@ -248,6 +249,8 @@ export function createAgentSessionLists<E>(input: {
     registry: AtomRegistry.AtomRegistry,
     sessions: ReadonlyArray<Session>,
   ) => void;
+  /** A session running a turn reports its agent's sandbox awake: a turn runs only in one. */
+  readonly sandbox: Pick<PaddockSandboxActivity, "observe">;
   readonly label: string;
 }) {
   const listFamily = Atom.family((environmentId: EnvironmentId) =>
@@ -266,7 +269,12 @@ export function createAgentSessionLists<E>(input: {
       const driver = driveSessionList({
         open: () => input.client().agent(environmentId).sessions.follow({ order: "createdAt" }),
         publish: (list) => registry.set(listFamily(environmentId), list),
-        onSessions: (sessions) => input.onSessions(registry, sessions),
+        onSessions: (sessions) => {
+          input.onSessions(registry, sessions);
+          if (sessions.some((session) => !session.deleted && session.summary.running)) {
+            input.sandbox.observe(environmentId, "awake");
+          }
+        },
       });
       drivers.set(environmentId, driver);
       get.addFinalizer(() => {

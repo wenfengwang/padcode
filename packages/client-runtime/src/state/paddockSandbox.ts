@@ -400,6 +400,29 @@ export function createPaddockSandboxActivity(input: {
 }
 
 /**
+ * Runs an operation that needs the agent's sandbox awake, such as an exec or a file read: its
+ * success is Paddock's report that the sandbox is awake, as of the request's start, and a failed
+ * wake is recorded. It asks for nothing more.
+ */
+export function inAwakeSandbox<A>(
+  sandbox: Pick<PaddockSandboxActivity, "observe" | "reportFailure">,
+  environmentId: EnvironmentId,
+  operation: () => Promise<A>,
+): Promise<A> {
+  const at = Date.now();
+  return operation().then(
+    (value) => {
+      sandbox.observe(environmentId, "awake", at);
+      return value;
+    },
+    (cause: unknown) => {
+      sandbox.reportFailure(environmentId, cause, at);
+      throw cause;
+    },
+  );
+}
+
+/**
  * Completes once the sandbox is known to be awake (a failed state check counts as not awake, as
  * for backgroundRead): at once when it is, else when it is next seen awake or the user acts.
  * With `seenAsleep` (a read was just refused because it sleeps) only a new sighting or user
@@ -456,7 +479,13 @@ export function backgroundRead<A, E>(
   let noticed = false;
   const run = Effect.flatMap(Clock.currentTimeMillis, (startedAt) =>
     read.pipe(
-      Effect.tap((value) => Effect.sync(() => sandbox.keepValue(key, value))),
+      // Every background read runs in the sandbox, so its answer reports it awake.
+      Effect.tap((value) =>
+        Effect.sync(() => {
+          sandbox.keepValue(key, value);
+          sandbox.observe(environmentId, "awake", startedAt);
+        }),
+      ),
       Effect.catch((error) => {
         if (!sandbox.reportFailure(environmentId, error, startedAt)) return Effect.fail(error);
         phase = "skipped";
