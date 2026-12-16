@@ -165,10 +165,10 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " activé"],
   "c3ebf54d06929c29": [["label"], " désactivé"],
-  "055bca78ff4f9f1e": "Vos agents sont encore en cours de chargement. Réessayez.",
   "39a1bd316c5cea3a": "Padcode n'exécute pas encore de tâches webhook.",
   "b1fc778288e1a823": "Padcode exécute les tâches planifiées dans le checkout de l'espace de travail.",
   "151c342d587d346a": "Cette tâche n'existe plus.",
+  "055bca78ff4f9f1e": "Vos agents sont encore en cours de chargement. Réessayez.",
   "818f78b094bb9fcd": "Préparation de la branche de fonctionnalité...",
   "dc533af7f0eb96c0": "Commit en cours...",
   "a6bef233b30bb10c": "Envoi en cours...",
@@ -10039,6 +10039,7 @@
   "d4d2f97413f16c3f": "Espace de travail de destination",
   "5f75a54d3e70acba": "Bac à sable de l’espace de travail supprimé",
   "0ee67c40e79362f8": "Dossier de travail introuvable",
+  "ec8caa57e68c1ecb": "La sandbox de l’agent a été perdue, avec les fichiers de ce dossier.",
   "427c61bc141e7732": "Le bac à sable qui contenait ce dossier a été supprimé, avec ses fichiers. Choisissez un autre dossier ou continuez sans espace de travail.",
   "7c64878aee2d397d": "Changer le dossier de l’espace de travail",
   "23e7449cfd05fb45": "Choisir un dossier",
@@ -15442,6 +15443,8 @@
   "fccf8a01b9edab46": "Les valeurs par défaut diffèrent. Sélectionnez un environnement ou choisissez un modèle commun pour modifier l’effort.",
   "e3423ee388bf3849": "Réinitialiser le modèle par défaut à la valeur par défaut",
   "0f9de8001f153304": "Automatique (mixte)",
+  "929f2a947225ef61": "Lecture des modèles de l’agent.",
+  "a0c9c837f8cb4d53": "Impossible de lire les modèles de l’agent.",
   "3ce0179b0a9e5c69": "Aucun fournisseur disponible",
   "d314385a5199cafc": "Où démarrent les nouveaux fils de cet espace de travail.",
   "109402261950d650": "Où démarrent les nouveaux fils. Les espaces de travail et leur t3.json peuvent le remplacer.",
@@ -15475,7 +15478,6 @@
   "d27d6e2a6dfa84c0": "Comment les nouveaux worktrees remplissent les sous-modules git. Les espaces de travail et leur t3.json peuvent le remplacer.",
   "cd0d6666e9f8a577": "Réinitialiser les sous-modules des worktrees à la valeur par défaut",
   "c6cf90f7bf8cd51f": "Sous-modules des worktrees",
-  "2c2b437431e4cd1d": "Aucun fournisseur disponible",
   "561c7b30cbf698ec": "Dernière sélection",
   "de9855441857d0f2": "Aucun fichier image correspondant.",
   "41524f325a00f8b4": "Aucun fichier image trouvé.",
@@ -15842,8 +15844,6 @@
     ["provider"],
     " à la valeur par défaut"
   ],
-  "929f2a947225ef61": "Lecture des modèles de l’agent.",
-  "a0c9c837f8cb4d53": "Impossible de lire les modèles de l’agent.",
   "c40a1eb48fd35be8": "Vérification indisponible",
   "45b380abd2784dcd": [
     "Vérifié il y a",
@@ -19167,6 +19167,7 @@
   "3988b485968a0018": "Ajoutez un agent pour voir l’utilisation.",
   "748868c96e771b99": "Sélectionnez un environnement pour voir les limites.",
   "9f69134e21a5865e": "Sélectionnez un environnement pour voir l’utilisation.",
+  "05f49787026122b2": "Vous n’avez pas accès à l’utilisation de cet agent.",
   "451292eabe8e5d5a": [["environment"], " : ", ["error"]],
   "fb8d1b27c581abb5": [
     [
@@ -19223,6 +19224,7 @@
     ]
   ],
   "05df841368f3c7ec": "Certains environnements n’ont pas pu signaler leur utilisation",
+  "9cb4a965278b7816": "Pas d’accès",
   "4a5322248e3eb6a1": "Mise à jour requise",
   "d66fb5526257009b": "Analyse…",
   "9e0cde6ba449c59f": "Prêt",
@@ -19489,8 +19491,5 @@
   "8a7fde7c3ead39fc": "Guide de revue prêt",
   "6d7f7e9d1c304fbf": "Échec du guide de revue",
   "3c0251c48f1b09b1": "Ouvrir le guide",
-  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
-  "ec8caa57e68c1ecb": "La sandbox de l’agent a été perdue, avec les fichiers de ce dossier.",
-  "05f49787026122b2": "Vous n’avez pas accès à l’utilisation de cet agent.",
-  "9cb4a965278b7816": "Pas d’accès"
+  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue"
 }

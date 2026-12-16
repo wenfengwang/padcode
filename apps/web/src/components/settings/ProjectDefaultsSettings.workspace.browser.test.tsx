@@ -81,6 +81,7 @@ const projects: Project[] = [
   },
 ];
 const saved = vi.hoisted(() => [] as unknown[]);
+const catalog = vi.hoisted(() => ({ state: "loaded" as "reading" | "failed" | "loaded" }));
 
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
@@ -101,10 +102,21 @@ vi.mock(import("../../state/environments"), async (original) => ({
   readEnvironment: () => environments[0]!,
 }));
 vi.mock(import("../../state/agents"), async (original) => {
-  const { Atom } = await import("effect/reactivity");
+  const { Atom, AsyncResult } = await import("effect/reactivity");
+  const Cause = await import("effect/Cause");
+  const agent = EnvironmentId.make("agt_workspace_defaults");
   return {
     ...(await original()),
-    agentEnvironmentIdsAtom: Atom.make(new Set([EnvironmentId.make("agt_workspace_defaults")])),
+    agentEnvironmentIdsAtom: Atom.make(new Set([agent])),
+    isAgentAtom: ((id: EnvironmentId | null) => Atom.make(id === agent)) as never,
+    agentModelCatalogAtom: (() =>
+      Atom.make(
+        catalog.state === "reading"
+          ? AsyncResult.initial(true)
+          : catalog.state === "failed"
+            ? AsyncResult.failure(Cause.fail(new Error("Paddock is unreachable")))
+            : AsyncResult.success(null),
+      )) as never,
   };
 });
 vi.mock(import("../../state/entities"), async (original) => ({
@@ -257,4 +269,28 @@ it("keeps the settings Padcode does not keep inert and without a value", async (
     expect(toggle.element().closest("[inert]")).not.toBeNull();
   }
   expect(screen.container.textContent).not.toContain("Mixed");
+});
+
+it("says the agent's models are being read, or could not be read, instead of No providers available", async () => {
+  await ensureClientSettingsHydrated();
+  const modelRow = async (state: typeof catalog.state) => {
+    catalog.state = state;
+    await using screen = await render(
+      <SettingsScopeProvider search={{}} onChange={() => {}}>
+        <ProjectDefaultsSettings category="general" />
+      </SettingsScopeProvider>,
+      { router: "/settings/general" },
+    );
+    const row = [...screen.container.querySelectorAll('[data-slot="settings-row"]')].find(
+      (element) => element.textContent?.startsWith("Model"),
+    );
+    return row?.textContent ?? "";
+  };
+
+  expect(await modelRow("reading")).toContain("Reading the agent's models.");
+  expect(await modelRow("failed")).toContain("Could not read the agent's models.");
+  const loaded = await modelRow("loaded");
+  expect(loaded).toContain("No providers available");
+  expect(loaded).not.toContain("Reading the agent's models.");
+  catalog.state = "loaded";
 });

@@ -161,10 +161,10 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " på"],
   "c3ebf54d06929c29": [["label"], " av"],
-  "055bca78ff4f9f1e": "Dina agenter läses fortfarande in. Försök igen.",
   "39a1bd316c5cea3a": "Padcode kör inte webhook-uppgifter än.",
   "b1fc778288e1a823": "Padcode kör schemalagda uppgifter i arbetsytans checkout.",
   "151c342d587d346a": "Den här uppgiften finns inte längre.",
+  "055bca78ff4f9f1e": "Dina agenter läses fortfarande in. Försök igen.",
   "818f78b094bb9fcd": "Förbereder funktionsgren...",
   "dc533af7f0eb96c0": "Committar...",
   "a6bef233b30bb10c": "Pushar...",
@@ -9930,6 +9930,7 @@
   "d4d2f97413f16c3f": "Målarbetsyta",
   "5f75a54d3e70acba": "Arbetsytans sandlåda har tagits bort",
   "0ee67c40e79362f8": "Arbetsmappen saknas",
+  "ec8caa57e68c1ecb": "Agentens sandlåda har gått förlorad, med filerna i den här mappen.",
   "427c61bc141e7732": "Sandlådan som innehöll den här mappen har tagits bort, med sina filer. Välj en annan mapp eller fortsätt utan arbetsyta.",
   "7c64878aee2d397d": "Byt arbetsytemapp",
   "23e7449cfd05fb45": "Välj mapp",
@@ -15287,6 +15288,8 @@
   "fccf8a01b9edab46": "Standardvärdena skiljer sig åt. Välj en miljö eller en gemensam modell för att redigera ansträngning.",
   "e3423ee388bf3849": "Återställ standardmodell till standard",
   "0f9de8001f153304": "Automatisk (blandad)",
+  "929f2a947225ef61": "Läser agentens modeller.",
+  "a0c9c837f8cb4d53": "Det gick inte att läsa agentens modeller.",
   "3ce0179b0a9e5c69": "Inga leverantörer tillgängliga",
   "d314385a5199cafc": "Var nya trådar i den här arbetsytan startar.",
   "109402261950d650": "Var nya trådar startar. Arbetsytor och deras t3.json kan åsidosätta det.",
@@ -15320,7 +15323,6 @@
   "d27d6e2a6dfa84c0": "Hur nya worktrees fyller i Git-submoduler. Arbetsytor och deras t3.json kan åsidosätta det.",
   "cd0d6666e9f8a577": "Återställ submoduler i worktrees till standard",
   "c6cf90f7bf8cd51f": "Worktree-submoduler",
-  "2c2b437431e4cd1d": "Inga leverantörer tillgängliga",
   "561c7b30cbf698ec": "Senast vald",
   "de9855441857d0f2": "Inga matchande bildfiler.",
   "41524f325a00f8b4": "Inga bildfiler hittades.",
@@ -15679,8 +15681,6 @@
   "a36126c542953a4f": "Intervall för leverantörens hälsokontroll i sekunder",
   "0992fd545f355637": "Öka intervall för leverantörens hälsokontroll",
   "8692642720160391": ["Återställ leverantörsinställningar för ", ["provider"], " till standard"],
-  "929f2a947225ef61": "Läser agentens modeller.",
-  "a0c9c837f8cb4d53": "Det gick inte att läsa agentens modeller.",
   "c40a1eb48fd35be8": "Kontrolltid inte tillgänglig",
   "45b380abd2784dcd": [
     "Kontrollerades för",
@@ -18956,6 +18956,7 @@
   "3988b485968a0018": "Lägg till en agent för att se användningen.",
   "748868c96e771b99": "Välj en miljö för att se gränser.",
   "9f69134e21a5865e": "Välj en miljö för att se användning.",
+  "05f49787026122b2": "Du har inte åtkomst till den här agentens användning.",
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "fb8d1b27c581abb5": [
     [
@@ -18996,6 +18997,7 @@
     ]
   ],
   "05df841368f3c7ec": "Vissa miljöer kunde inte rapportera användning",
+  "9cb4a965278b7816": "Ingen åtkomst",
   "4a5322248e3eb6a1": "Uppdatering krävs",
   "d66fb5526257009b": "Genomsöker…",
   "9e0cde6ba449c59f": "Klar",
@@ -19257,8 +19259,5 @@
   "8a7fde7c3ead39fc": "Granskningsguiden är klar",
   "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
   "3c0251c48f1b09b1": "Öppna guiden",
-  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
-  "ec8caa57e68c1ecb": "Agentens sandlåda har gått förlorad, med filerna i den här mappen.",
-  "05f49787026122b2": "Du har inte åtkomst till den här agentens användning.",
-  "9cb4a965278b7816": "Ingen åtkomst"
+  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide"
 }

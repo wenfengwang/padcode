@@ -146,10 +146,10 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " On"],
   "c3ebf54d06929c29": [["label"], " Off"],
-  "055bca78ff4f9f1e": "Your agents are still loading. Try again.",
   "39a1bd316c5cea3a": "Padcode does not run webhook tasks yet.",
   "b1fc778288e1a823": "Padcode runs scheduled tasks in the workspace checkout.",
   "151c342d587d346a": "This task no longer exists.",
+  "055bca78ff4f9f1e": "Your agents are still loading. Try again.",
   "818f78b094bb9fcd": "Preparing feature branch...",
   "dc533af7f0eb96c0": "Committing...",
   "a6bef233b30bb10c": "Pushing...",
@@ -9817,6 +9817,7 @@
   "d4d2f97413f16c3f": "Destination workspace",
   "5f75a54d3e70acba": "Workspace sandbox deleted",
   "0ee67c40e79362f8": "Workspace folder missing",
+  "ec8caa57e68c1ecb": "The agent's sandbox was lost, with the files in this folder.",
   "427c61bc141e7732": "The sandbox that held this folder was deleted, with its files. Choose another folder or continue without a workspace.",
   "7c64878aee2d397d": "Change workspace folder",
   "23e7449cfd05fb45": "Choose folder",
@@ -15189,6 +15190,8 @@
   "fccf8a01b9edab46": "Defaults differ. Select one environment or choose a shared model to edit effort.",
   "e3423ee388bf3849": "Reset default model to default",
   "0f9de8001f153304": "Automatic (mixed)",
+  "929f2a947225ef61": "Reading the agent's models.",
+  "a0c9c837f8cb4d53": "Could not read the agent's models.",
   "3ce0179b0a9e5c69": "No providers available",
   "d314385a5199cafc": "Where new threads in this workspace start.",
   "109402261950d650": "Where new threads start. Workspaces and their t3.json can override it.",
@@ -15222,7 +15225,6 @@
   "d27d6e2a6dfa84c0": "How new worktrees populate git submodules. Workspaces and their t3.json can override it.",
   "cd0d6666e9f8a577": "Reset worktree submodules to default",
   "c6cf90f7bf8cd51f": "Worktree submodules",
-  "2c2b437431e4cd1d": "No providers available",
   "561c7b30cbf698ec": "Last selected",
   "de9855441857d0f2": "No matching image files.",
   "41524f325a00f8b4": "No image files found.",
@@ -15575,8 +15577,6 @@
   "a36126c542953a4f": "Provider health check interval in seconds",
   "0992fd545f355637": "Increase provider health check interval",
   "8692642720160391": ["Reset ", ["provider"], " provider settings to default"],
-  "929f2a947225ef61": "Reading the agent's models.",
-  "a0c9c837f8cb4d53": "Could not read the agent's models.",
   "c40a1eb48fd35be8": "Checked unavailable",
   "45b380abd2784dcd": [
     "Checked",
@@ -18821,6 +18821,7 @@
   "3988b485968a0018": "Add an agent to see usage.",
   "748868c96e771b99": "Select an environment to see limits.",
   "9f69134e21a5865e": "Select an environment to see usage.",
+  "05f49787026122b2": "You don't have access to this agent's usage.",
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "fb8d1b27c581abb5": [
     [
@@ -18877,6 +18878,7 @@
     ]
   ],
   "05df841368f3c7ec": "Some environments could not report usage",
+  "9cb4a965278b7816": "No access",
   "4a5322248e3eb6a1": "Update required",
   "d66fb5526257009b": "Scanning…",
   "9e0cde6ba449c59f": "Ready",
@@ -19138,8 +19140,5 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide",
-  "ec8caa57e68c1ecb": "The agent's sandbox was lost, with the files in this folder.",
-  "05f49787026122b2": "You don't have access to this agent's usage.",
-  "9cb4a965278b7816": "No access"
+  "f105ebba00bd4f07": "Could not start a review guide"
 }

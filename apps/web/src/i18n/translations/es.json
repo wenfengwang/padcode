@@ -156,10 +156,10 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " activado"],
   "c3ebf54d06929c29": [["label"], " desactivado"],
-  "055bca78ff4f9f1e": "Tus agentes todavía se están cargando. Inténtalo de nuevo.",
   "39a1bd316c5cea3a": "Padcode todavía no ejecuta tareas de webhook.",
   "b1fc778288e1a823": "Padcode ejecuta las tareas programadas en el checkout del espacio de trabajo.",
   "151c342d587d346a": "Esta tarea ya no existe.",
+  "055bca78ff4f9f1e": "Tus agentes todavía se están cargando. Inténtalo de nuevo.",
   "818f78b094bb9fcd": "Preparando la rama de funcionalidad...",
   "dc533af7f0eb96c0": "Haciendo commit...",
   "a6bef233b30bb10c": "Enviando...",
@@ -9965,6 +9965,7 @@
   "d4d2f97413f16c3f": "Espacio de trabajo de destino",
   "5f75a54d3e70acba": "Se eliminó el sandbox del espacio de trabajo",
   "0ee67c40e79362f8": "Falta la carpeta de trabajo",
+  "ec8caa57e68c1ecb": "Se perdió el sandbox del agente, con los archivos de esta carpeta.",
   "427c61bc141e7732": "Se eliminó el sandbox que contenía esta carpeta, junto con sus archivos. Elige otra carpeta o continúa sin espacio de trabajo.",
   "7c64878aee2d397d": "Cambiar la carpeta del espacio de trabajo",
   "23e7449cfd05fb45": "Elegir carpeta",
@@ -15346,6 +15347,8 @@
   "fccf8a01b9edab46": "Los valores predeterminados difieren. Selecciona un entorno o elige un modelo compartido para editar el esfuerzo.",
   "e3423ee388bf3849": "Restablecer el modelo predeterminado al valor predeterminado",
   "0f9de8001f153304": "Automático (mixto)",
+  "929f2a947225ef61": "Leyendo los modelos del agente.",
+  "a0c9c837f8cb4d53": "No se pudieron leer los modelos del agente.",
   "3ce0179b0a9e5c69": "No hay proveedores disponibles",
   "d314385a5199cafc": "Dónde empiezan los nuevos hilos de este espacio de trabajo.",
   "109402261950d650": "Dónde empiezan los nuevos hilos. Los espacios de trabajo y su t3.json pueden anularlo.",
@@ -15379,7 +15382,6 @@
   "d27d6e2a6dfa84c0": "Cómo rellenan los submódulos de git los nuevos worktrees. Los espacios de trabajo y su t3.json pueden anularlo.",
   "cd0d6666e9f8a577": "Restablecer los submódulos del worktree al valor predeterminado",
   "c6cf90f7bf8cd51f": "Submódulos de worktrees",
-  "2c2b437431e4cd1d": "No hay proveedores disponibles",
   "561c7b30cbf698ec": "Última selección",
   "de9855441857d0f2": "No hay archivos de imagen coincidentes.",
   "41524f325a00f8b4": "No se encontraron archivos de imagen.",
@@ -15742,8 +15744,6 @@
     ["provider"],
     " al valor predeterminado"
   ],
-  "929f2a947225ef61": "Leyendo los modelos del agente.",
-  "a0c9c837f8cb4d53": "No se pudieron leer los modelos del agente.",
   "c40a1eb48fd35be8": "Comprobación no disponible",
   "45b380abd2784dcd": [
     "Comprobado hace",
@@ -19036,6 +19036,7 @@
   "3988b485968a0018": "Añade un agente para ver el uso.",
   "748868c96e771b99": "Selecciona un entorno para ver los límites.",
   "9f69134e21a5865e": "Selecciona un entorno para ver el uso.",
+  "05f49787026122b2": "No tienes acceso al uso de este agente.",
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "fb8d1b27c581abb5": [
     [
@@ -19092,6 +19093,7 @@
     ]
   ],
   "05df841368f3c7ec": "Algunos entornos no pudieron informar del uso",
+  "9cb4a965278b7816": "Sin acceso",
   "4a5322248e3eb6a1": "Actualización necesaria",
   "d66fb5526257009b": "Escaneando…",
   "9e0cde6ba449c59f": "Listo",
@@ -19364,8 +19366,5 @@
   "8a7fde7c3ead39fc": "Guía de revisión lista",
   "6d7f7e9d1c304fbf": "Falló la guía de revisión",
   "3c0251c48f1b09b1": "Abrir guía",
-  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
-  "ec8caa57e68c1ecb": "Se perdió el sandbox del agente, con los archivos de esta carpeta.",
-  "05f49787026122b2": "No tienes acceso al uso de este agente.",
-  "9cb4a965278b7816": "Sin acceso"
+  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión"
 }
