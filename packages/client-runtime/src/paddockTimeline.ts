@@ -34,7 +34,6 @@ import {
   ThreadId,
   TurnItemId,
   type ChatAttachment,
-  type ComposerContextRecord,
   type OrchestrationV2FileChangeDetail,
   type OrchestrationV2Notification,
   type OrchestrationV2PendingBackgroundTask,
@@ -66,7 +65,7 @@ import * as Schema from "effect/Schema";
 
 import type { PendingUserInputDraftAnswer } from "./state/pendingUserInput.ts";
 import type { ThreadPendingUserInput, ThreadUserInputQuestion } from "./state/threadRequests.ts";
-import { attachmentRecords, sentChatAttachment } from "./sentAttachment.ts";
+import { sentMessageView } from "./sentAttachment.ts";
 
 /**
  * One entry of a Paddock thread timeline as the React SDK lists it: a turn with its items and
@@ -443,15 +442,12 @@ export function paddockInputMessage(
   readonly context?: OrchestrationMessageContext;
   readonly attachments: ReadonlyArray<ChatAttachment>;
 } {
-  const refs = paddockAttachmentRefs(item);
-  const written = paddockMessageView(item.message.text ?? "", item.message.metadata);
-  const records = attachmentRecords(written.context?.records ?? [], item.attachments);
-  return {
-    ...guestMessageView(item, attachmentBoundView(written, records, refs), resolve),
-    attachments: refs.map((ref, index) =>
-      sentChatAttachment(ChatAttachmentId.make(ref.id), item.attachments[index]!, records[index]),
-    ),
-  };
+  const sent = sentMessageView(
+    paddockMessageView(item.message.text ?? "", item.message.metadata),
+    item.attachments,
+    paddockAttachmentRefs(item).map((ref) => ChatAttachmentId.make(ref.id)),
+  );
+  return { ...guestMessageView(item, sent, resolve), attachments: sent.attachments };
 }
 
 function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {
@@ -481,22 +477,6 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
           : "turn_start",
     ...paddockInputMessage(item, ctx.resolve),
   };
-}
-
-function attachmentBoundView(
-  view: ReturnType<typeof paddockMessageView>,
-  claimed: ReturnType<typeof attachmentRecords>,
-  refs: ReadonlyArray<PaddockAttachmentRef>,
-): ReturnType<typeof paddockMessageView> {
-  if (view.context === undefined) return view;
-  const ids = new Map<ComposerContextRecord, string>(
-    claimed.flatMap((record, index) => (record === undefined ? [] : [[record, refs[index]!.id]])),
-  );
-  const records = view.context.records.map((record) => {
-    const id = ids.get(record);
-    return id === undefined ? record : { ...record, attachmentId: id };
-  });
-  return { ...view, context: { ...view.context, records } };
 }
 
 function guestMessageView(

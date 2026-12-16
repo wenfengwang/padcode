@@ -20,6 +20,15 @@ const api = vi.hoisted(() => ({
   resumeQueue: vi.fn(),
   fetchQueuedAttachment: vi.fn(),
   beginQueuedRunEdit: vi.fn(),
+  download:
+    vi.fn<
+      (input: {
+        readonly url: string;
+        readonly headers?: Record<string, string>;
+        readonly attachment: { readonly name: string; readonly mimeType: string };
+        readonly signal: AbortSignal;
+      }) => Promise<{ uri: string; dispose: () => void } | null>
+    >(),
 }));
 
 vi.mock("../padcodeEvents", () => ({
@@ -43,12 +52,19 @@ vi.mock("../padcodeApi", () => ({
     `https://api.test/sessions/${sessionId}/queue/${messageId}/attachments/${index}`,
 }));
 vi.mock("./queued-run-edit", () => ({ beginQueuedRunEdit: api.beginQueuedRunEdit }));
+vi.mock("../lib/attachmentDownload", () => ({ downloadAttachmentForPreview: api.download }));
+
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 
 import { appAtomRegistry } from "./atom-registry";
 import {
   beginFollowUpEdit,
+  createQueuedAttachmentOpener,
   getFollowUpQueue,
+  openQueuedAttachment,
   queuedAttachmentImageSource,
+  useQueuedAttachmentFile,
   queueFollowUp,
   queuedAttachmentUploads,
   readQueuedEditAttachments,
@@ -231,6 +247,110 @@ describe("queued attachment images", () => {
       cacheKey: `https://api.test/sessions/ses_1/queue/${MESSAGE_A}/attachments/2@2026-12-10T00:00:00.000Z`,
       headers: { authorization: "Bearer padcode-token" },
     });
+  });
+});
+
+describe("queued attachment files", () => {
+  const video = { id: `${MESSAGE_A}:1`, name: "clip.mp4", mimeType: "video/mp4" };
+  const url = (index: number) =>
+    `https://api.test/sessions/ses_1/queue/${MESSAGE_A}/attachments/${index}`;
+  const downloaded = (uri: string) => {
+    const dispose = vi.fn();
+    return { file: { uri, dispose }, dispose };
+  };
+
+  beforeEach(() => api.download.mockReset());
+
+  it("reads a queued attachment into a local file from the URL its image reads, with the app's token", async () => {
+    const { file, dispose } = downloaded("file:///cache/clip.mp4");
+    api.download.mockResolvedValueOnce(file);
+    const signal = new AbortController().signal;
+    const lease = await openQueuedAttachment("ses_1", MESSAGE_A, video, signal);
+    expect(api.download).toHaveBeenCalledWith({
+      url: url(1),
+      headers: { authorization: "Bearer padcode-token" },
+      attachment: video,
+      signal,
+    });
+    expect(lease?.url).toBe("file:///cache/clip.mp4");
+    lease?.release();
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the file it opened last, letting go of it on the next open and on dispose", async () => {
+    const first = downloaded("file:///cache/first");
+    const second = downloaded("file:///cache/second");
+    api.download.mockResolvedValueOnce(first.file).mockResolvedValueOnce(second.file);
+    const opener = createQueuedAttachmentOpener();
+    expect(await opener.open("ses_1", MESSAGE_A, video)).toBe("file:///cache/first");
+    expect(await opener.open("ses_1", MESSAGE_A, video)).toBe("file:///cache/second");
+    expect(first.dispose).toHaveBeenCalledTimes(1);
+    expect(second.dispose).not.toHaveBeenCalled();
+    opener.dispose();
+    expect(second.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets go of a file that arrives after the opener moved on", async () => {
+    let resolve: (file: { uri: string; dispose: () => void }) => void = () => {};
+    api.download.mockImplementationOnce(
+      () =>
+        new Promise((settle) => {
+          resolve = settle;
+        }),
+    );
+    const late = downloaded("file:///cache/late");
+    const opener = createQueuedAttachmentOpener();
+    const opening = opener.open("ses_1", MESSAGE_A, video);
+    opener.dispose();
+    resolve(late.file);
+    expect(await opening).toBeNull();
+    expect(late.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a shown video's file while it is shown, and reads it again for a new revision", async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const first = downloaded("file:///cache/first");
+    const second = downloaded("file:///cache/second");
+    api.download.mockResolvedValueOnce(first.file).mockResolvedValueOnce(second.file);
+    const seen: Array<string | null> = [];
+    function Probe(props: { readonly updatedAt: string }) {
+      const file = useQueuedAttachmentFile({
+        sessionId: "ses_1",
+        messageId: MESSAGE_A,
+        updatedAt: props.updatedAt,
+        attachment: video,
+      });
+      seen.push(file.uri);
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(<Probe updatedAt="2026-12-10T00:00:00.000Z" />));
+    expect(seen.at(-1)).toBe("file:///cache/first");
+    await act(async () => root.render(<Probe updatedAt="2026-12-10T01:00:00.000Z" />));
+    expect(seen.at(-1)).toBe("file:///cache/second");
+    expect(first.dispose).toHaveBeenCalledTimes(1);
+    expect(api.download).toHaveBeenCalledTimes(2);
+    act(() => root.unmount());
+    expect(second.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a queued file it could not read", async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    api.download.mockRejectedValueOnce(new Error("Could not download the attachment."));
+    let error: Error | null = null;
+    function Probe() {
+      error = useQueuedAttachmentFile({
+        sessionId: "ses_1",
+        messageId: MESSAGE_A,
+        updatedAt: "2026-12-10T00:00:00.000Z",
+        attachment: video,
+      }).error;
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(<Probe />));
+    expect(error).toEqual(new Error("Could not download the attachment."));
+    act(() => root.unmount());
   });
 });
 

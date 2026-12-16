@@ -44,6 +44,7 @@ vi.mock("../../state/assets", () => ({ useAssetUrlState: () => null }));
 vi.mock("../../lib/environmentRequestHeaders", () => ({
   useEnvironmentRequestHeaders: () => ({}),
 }));
+vi.mock("../../lib/attachmentDownload", () => ({ downloadAttachmentForPreview: vi.fn() }));
 vi.mock("../../padcodeEvents", () => ({ subscribePadcodeEvents: () => () => {} }));
 vi.mock("../../state/queued-run-edit", () => ({ beginQueuedRunEdit: () => {} }));
 vi.mock("../../padcodeApi", () => ({

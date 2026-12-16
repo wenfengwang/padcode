@@ -2,7 +2,7 @@
 import type { ChatAttachment } from "@t3tools/contracts";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
-import { attachmentRecords, sentChatAttachment } from "./sentAttachment.ts";
+import { sentMessageView } from "./sentAttachment.ts";
 import { paddockMessageView } from "./paddockTimeline.ts";
 
 export interface QueuedFollowUpAttachment {
@@ -41,17 +41,25 @@ const queuedAttachmentId = (messageId: string, index: number) => `${messageId}:$
 export const queuedAttachmentIndex = (attachmentId: string) =>
   Number(attachmentId.slice(attachmentId.lastIndexOf(":") + 1));
 
+/**
+ * A queued follow-up as people read it: its written text, its context with each chip bound to the
+ * attachment it claimed, and those attachments; each id names the attachment's index on the server.
+ */
+export function queuedFollowUpMessage(
+  message: Pick<QueuedFollowUp, "messageId" | "text" | "metadata" | "attachments">,
+) {
+  return sentMessageView(
+    paddockMessageView(message.text, message.metadata),
+    message.attachments,
+    message.attachments.map((_, index) => queuedAttachmentId(message.messageId, index)),
+  );
+}
+
 /** A queued message's attachments as chat attachments; each id names the attachment's index on the server. */
 export function queuedChatAttachments(
   message: Pick<QueuedFollowUp, "messageId" | "text" | "metadata" | "attachments">,
 ): ReadonlyArray<ChatAttachment> {
-  const records = attachmentRecords(
-    paddockMessageView(message.text, message.metadata).context?.records ?? [],
-    message.attachments,
-  );
-  return message.attachments.map((attachment, index) =>
-    sentChatAttachment(queuedAttachmentId(message.messageId, index), attachment, records[index]),
-  );
+  return queuedFollowUpMessage(message).attachments;
 }
 
 const LOAD_RETRY_MS = 5_000;

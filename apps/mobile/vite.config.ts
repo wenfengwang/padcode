@@ -91,6 +91,7 @@ const reactTests = [
   "src/features/settings/SettingsProjectOverviewRouteScreen.test.tsx",
   "src/state/use-remote-environment-registry.test.tsx",
   "src/state/use-thread-composer-state.test.tsx",
+  "src/state/followUpQueue.test.tsx",
   "src/features/keyboard/keyboardControllerState.test.tsx",
   "src/features/voice-input/useVoiceInputController.test.tsx",
   "src/features/usage/UsageRouteScreen.test.tsx",

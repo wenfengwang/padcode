@@ -60,6 +60,7 @@ vi.mock("../../lib/environmentRequestHeaders", () => ({
   useEnvironmentRequestHeaders: (_environmentId: string, url: string | null) =>
     url === null ? {} : { authorization: "Bearer agent-token" },
 }));
+vi.mock("../../lib/attachmentDownload", () => ({ downloadAttachmentForPreview: vi.fn() }));
 vi.mock("../../padcodeEvents", () => ({ subscribePadcodeEvents: () => () => {} }));
 vi.mock("../../state/queued-run-edit", () => ({ beginQueuedRunEdit: () => {} }));
 vi.mock("../../padcodeApi", () => ({

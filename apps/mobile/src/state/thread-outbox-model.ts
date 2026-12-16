@@ -105,8 +105,10 @@ export interface QueuedThreadMessage {
   readonly restoreToDraft?: boolean;
   readonly context?: OrchestrationMessageContext;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
-  /** The attachments of an input Paddock holds in its queue, as its sent copy will show them. */
+  /** The attachments of a message waiting in Paddock's queue or the follow-up queue. */
   readonly sentAttachments?: ReadonlyArray<ChatAttachment>;
+  /** Set on a follow-up: its attachments are read from the Padcode API at this revision. */
+  readonly followUpUpdatedAt?: string;
   readonly modelSelection?: ModelSelectionType;
   readonly runtimeMode?: RuntimeModeType;
   readonly interactionMode?: ProviderInteractionModeType;
