@@ -434,6 +434,12 @@ const taskInput = (agentId: string, overrides: Record<string, unknown> = {}) => 
 
 const runDueFor = (...userIds: Array<string>) => Runner.runDue({ users: userIds });
 
+/** The wall clock of `zone` at `at` as a fixed time's "HH:MM". */
+const wallClock = (zone: string, at: number) => {
+  const { hour, minute } = DateTime.toParts(DateTime.makeZonedUnsafe(at, { timeZone: zone }));
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+};
+
 const makeDue = (taskId: string, ago = "1 minute") =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -651,12 +657,12 @@ describe("scheduled tasks", () => {
           owner.token,
           "POST",
           "/scheduled-tasks",
-          taskInput(agentId, { schedule: daily, timeZone: "America/New_York" }),
+          taskInput(agentId, { schedule: daily, timeZone: "Asia/Kolkata" }),
         );
         const listed = yield* request(owner.token, "GET", "/scheduled-tasks");
-        assert.strictEqual(listed.body.timeZone, "America/New_York");
+        assert.strictEqual(listed.body.timeZone, "Asia/Kolkata");
         const moved = listed.body.tasks.find((task: { id: string }) => task.id === tokyo.body.id);
-        assert.match(moved.nextRunAt, /T14:00:00\.000Z$/);
+        assert.match(moved.nextRunAt, /T03:30:00\.000Z$/, "09:00 in Kolkata, which has no DST");
         assert.isNull((yield* taskRow(tokyo.body.id))!.claim, "a zone move ends the claim");
       }),
     );
@@ -1004,11 +1010,13 @@ describe("scheduled tasks", () => {
         `;
         assert.isTrue(parked!.waiting_sign_in);
 
+        // Two hours from now in Tokyo, so no slot of it is still within the 10-minute grace.
+        const timeOfDay = wallClock("Asia/Tokyo", (yield* Clock.currentTimeMillis) + 2 * 3_600_000);
         const daily = yield* request(
           owner.token,
           "POST",
           "/scheduled-tasks",
-          taskInput(agentId, { schedule: { type: "fixed_time", timeOfDay: "09:00" } }),
+          taskInput(agentId, { schedule: { type: "fixed_time", timeOfDay } }),
         );
         yield* makeDue(daily.body.id, "2 days");
         yield* runDueFor(owner.userId);
