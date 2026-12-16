@@ -5,8 +5,10 @@ import {
   type T3ProjectFileScript,
 } from "@t3tools/contracts";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
+import { useAtomValue } from "@effect/atom-react";
 
 import { useProjectFileQuery } from "~/components/files/projectFilesQueryState";
+import { isAgentAtom } from "~/state/agents";
 
 const NO_SCRIPTS: ReadonlyArray<T3ProjectFileScript> = [];
 
@@ -17,13 +19,16 @@ export interface T3ProjectFileState {
   refresh: () => void;
 }
 
+/** The workspace's t3.json; agents keep no t3.json, so for an agent it is never read. */
 export function useT3ProjectFileState(
   environmentId: EnvironmentId,
   cwd: string | null,
 ): T3ProjectFileState {
-  const query = useProjectFileQuery(environmentId, cwd ?? "", T3_PROJECT_FILE_NAME, cwd !== null);
-  const contents = query.data && !query.data.truncated ? query.data.contents : null;
-  const isPending = query.isPending;
+  const isAgent = useAtomValue(isAgentAtom(environmentId));
+  const reads = cwd !== null && !isAgent;
+  const query = useProjectFileQuery(environmentId, cwd ?? "", T3_PROJECT_FILE_NAME, reads);
+  const contents = reads && query.data && !query.data.truncated ? query.data.contents : null;
+  const isPending = reads && query.isPending;
   const refresh = query.refresh;
   if (contents === null) {
     return {
