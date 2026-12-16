@@ -202,12 +202,12 @@ function readAgain<A, E>(
 }
 
 /**
- * The one model catalog of each agent: its harnesses (`agent.harnesses()`), each harness's models
- * (`agent.models({ harness })`) and the agent config's model. Reading it never wakes the sandbox.
- * A failed read is read again after a growing pause, unless the error says retrying cannot help.
+ * Each agent's model catalog: harnesses, their models and the agent config's model; never wakes
+ * the sandbox. Reads wait for `client` (the signed-in user's), so it is loading, not failed, before
+ * sign-in. A failed read is read again after a growing pause unless retrying cannot help.
  */
 export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input: {
-  readonly client: () => Pick<PaddockClient, "agent">;
+  readonly client: () => Promise<Pick<PaddockClient, "agent">>;
   readonly fetchAgentConfig: (agentId: string) => Promise<ConfigLayers>;
   readonly fetchModelProviders: () => Promise<ReadonlyArray<P>>;
   readonly toConfigError: (cause: unknown) => E;
@@ -255,7 +255,7 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
         get,
         backoff,
         Effect.tryPromise({
-          try: () => input.client().agent(agentId).harnesses(),
+          try: async () => (await input.client()).agent(agentId).harnesses(),
           catch: toPaddockSessionError,
         }).pipe(Effect.map(({ harnesses }): ReadonlyArray<AgentHarness> => harnesses)),
         paddockRetryAfter,
@@ -271,7 +271,7 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
         get,
         backoff,
         Effect.tryPromise({
-          try: () => input.client().agent(agentId).models({ harness }).all(),
+          try: async () => (await input.client()).agent(agentId).models({ harness }).all(),
           catch: toPaddockSessionError,
         }).pipe(Effect.map((models): ReadonlyArray<Model> => models)),
         paddockRetryAfter,

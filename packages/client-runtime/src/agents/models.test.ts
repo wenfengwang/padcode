@@ -37,6 +37,7 @@ const CODEX_MODELS: ReadonlyArray<Model> = [
 ];
 
 function fixture(options?: {
+  readonly client?: (client: PaddockClient) => Promise<PaddockClient>;
   readonly harnesses?: () => Promise<{ readonly harnesses: ReadonlyArray<AgentHarness> }>;
   readonly providers?: ReadonlyArray<ModelProviderHealth>;
   readonly defaultModel?: string | null;
@@ -69,7 +70,7 @@ function fixture(options?: {
       }) as unknown as ConfigLayers,
   );
   const catalog = createAgentModelCatalog({
-    client: () => client,
+    client: () => options?.client?.(client) ?? Promise.resolve(client),
     fetchAgentConfig,
     fetchModelProviders: async () => options?.providers ?? [],
     toConfigError: (cause: unknown) => cause,
@@ -126,30 +127,23 @@ describe("agent model catalog", () => {
     registry.dispose();
   });
 
-  it("reads the harnesses again after a failed read, such as one made before sign-in", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      let attempts = 0;
-      const { catalog } = fixture({
-        harnesses: async () => {
-          attempts += 1;
-          if (attempts === 1) throw new Error("The Paddock client is not ready before sign-in.");
-          return { harnesses: [harness("claude-code")] };
-        },
-      });
-      const registry = AtomRegistry.make();
-      const first = await settled(registry, catalog.agentModelCatalogAtom(AGENT));
-      expect(AsyncResult.isFailure(first)).toBe(true);
-      await vi.advanceTimersByTimeAsync(7_500);
-      await vi.waitFor(() =>
-        expect(registry.get(catalog.agentProvidersAtom(AGENT)).map((p) => p.instanceId)).toEqual([
-          "claude-code",
-        ]),
-      );
-      registry.dispose();
-    } finally {
-      vi.useRealTimers();
-    }
+  it("is still loading, not failed, while the signed-in client does not exist yet", async () => {
+    const signedIn = Promise.withResolvers<void>();
+    const { catalog, harnesses } = fixture({
+      client: (client) => signedIn.promise.then(() => client),
+    });
+    const registry = AtomRegistry.make();
+    registry.mount(catalog.agentModelCatalogAtom(AGENT));
+    for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+    expect(AsyncResult.isInitial(registry.get(catalog.agentModelCatalogAtom(AGENT)))).toBe(true);
+    expect(harnesses).not.toHaveBeenCalled();
+
+    signedIn.resolve();
+    await vi.waitFor(() =>
+      expect(AsyncResult.isSuccess(registry.get(catalog.agentModelCatalogAtom(AGENT)))).toBe(true),
+    );
+    expect(harnesses).toHaveBeenCalledOnce();
+    registry.dispose();
   });
 
   it("stops reading again after an error Paddock does not retry, and waits longer after each failure", async () => {

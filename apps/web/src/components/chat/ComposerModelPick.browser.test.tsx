@@ -27,23 +27,24 @@ const listModels = vi.hoisted(() =>
   vi.fn<(params: { harness: string }) => { all: () => Promise<ReadonlyArray<Model>> }>(),
 );
 const agentIds = vi.hoisted(() => [] as string[]);
-vi.mock(import("../../state/paddockClient"), async (original) => ({
-  ...(await original()),
-  readPaddockClient: () =>
-    ({
-      agent: (id: string) => {
-        agentIds.push(id);
-        return {
-          models: listModels,
-          harnesses: async () => ({
-            harnesses: [
-              { harness: "claude-code", commands: null, subagents: null, checkedAt: null },
-            ],
-          }),
-        };
-      },
-    }) as unknown as PaddockClient,
-}));
+vi.mock(import("../../state/paddockClient"), async (original) => {
+  const client = {
+    agent: (id: string) => {
+      agentIds.push(id);
+      return {
+        models: listModels,
+        harnesses: async () => ({
+          harnesses: [{ harness: "claude-code", commands: null, subagents: null, checkedAt: null }],
+        }),
+      };
+    },
+  } as unknown as PaddockClient;
+  return {
+    ...(await original()),
+    readPaddockClient: () => client,
+    whenPaddockClient: async () => client,
+  };
+});
 vi.mock(import("../../padcodeApi"), async (original) => {
   const { paddockAgent } = await import("../../../test/paddockApp");
   return {

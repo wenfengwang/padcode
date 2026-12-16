@@ -1,3 +1,4 @@
+import { RegistryProvider } from "@effect/atom-react";
 import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
 import { EnvironmentId, ProjectId, ServerConfig } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
@@ -81,7 +82,10 @@ const projects: Project[] = [
   },
 ];
 const saved = vi.hoisted(() => [] as unknown[]);
-const catalog = vi.hoisted(() => ({ state: "loaded" as "reading" | "failed" | "loaded" }));
+const catalog = vi.hoisted(() => ({
+  state: "loaded" as "reading" | "failed" | "loaded",
+  directory: "loaded" as "reading" | "loaded",
+}));
 
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
@@ -108,6 +112,9 @@ vi.mock(import("../../state/agents"), async (original) => {
   return {
     ...(await original()),
     agentEnvironmentIdsAtom: Atom.make(new Set([agent])),
+    agentDirectoryAtom: Atom.make(() =>
+      catalog.directory === "reading" ? AsyncResult.initial(true) : AsyncResult.success([]),
+    ) as never,
     isAgentAtom: ((id: EnvironmentId | null) => Atom.make(id === agent)) as never,
     agentModelCatalogAtom: (() =>
       Atom.make(
@@ -293,4 +300,28 @@ it("says the agent's models are being read, or could not be read, instead of No 
   expect(loaded).toContain("No providers available");
   expect(loaded).not.toContain("Reading the agent's models.");
   catalog.state = "loaded";
+});
+
+it("reads on a cold page load until the agent list arrives, never saying No providers available", async () => {
+  await ensureClientSettingsHydrated();
+  catalog.directory = "reading";
+  catalog.state = "loaded";
+  try {
+    await using screen = await render(
+      <RegistryProvider>
+        <SettingsScopeProvider search={{}} onChange={() => {}}>
+          <ProjectDefaultsSettings category="general" />
+        </SettingsScopeProvider>
+      </RegistryProvider>,
+      { router: "/settings/threads" },
+    );
+    const row = [...screen.container.querySelectorAll('[data-slot="settings-row"]')].find(
+      (element) => element.textContent?.startsWith("Model"),
+    );
+    expect(row?.textContent).toContain("Reading the agent's models.");
+    expect(row?.textContent).not.toContain("No providers available");
+    expect(row?.textContent).not.toContain("Could not read the agent's models.");
+  } finally {
+    catalog.directory = "loaded";
+  }
 });

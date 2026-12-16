@@ -27,7 +27,11 @@ vi.mock(import("~/padcodeApi"), async (original) => {
 vi.mock(import("~/state/paddockClient"), async () => {
   const { fakePaddockClient } = await import("../../../test/paddockApp");
   const client = fakePaddockClient();
-  return { paddockClientFor: () => client, readPaddockClient: () => client };
+  return {
+    whenPaddockClient: async () => client,
+    paddockClientFor: () => client,
+    readPaddockClient: () => client,
+  };
 });
 
 // An agent without threads has one project: its sandbox workspace.

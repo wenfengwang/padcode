@@ -13,6 +13,8 @@ const fake = vi.hoisted(() => ({
 }));
 
 vi.mock("../../state/paddockClient", () => ({
+  whenPaddockClient: () => new Promise(() => {}),
+
   readPaddockClient: () => ({
     agent: (environmentId: string) => ({
       files: {

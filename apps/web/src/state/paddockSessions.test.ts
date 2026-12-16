@@ -14,6 +14,8 @@ const listOf = (environmentId: EnvironmentId) =>
 
 const list = vi.fn();
 vi.mock("./paddockClient", () => ({
+  whenPaddockClient: () => new Promise(() => {}),
+
   readPaddockClient: () => ({ agent: () => ({ sessions: { list } }) }),
 }));
 vi.mock("./agents", async (importOriginal) => {

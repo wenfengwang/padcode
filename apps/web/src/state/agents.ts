@@ -35,7 +35,7 @@ import {
 import { APP_VERSION } from "../branding";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { readPaddockClient } from "./paddockClient";
+import { whenPaddockClient } from "./paddockClient";
 import { userKeybindingsAtom, userServerSettingsAtom } from "./userSettings";
 import { sandboxActivity } from "./sandboxActivity";
 
@@ -142,7 +142,7 @@ export const {
   reloadAgentModels,
   refreshAgentModels,
 } = createAgentModelCatalog({
-  client: readPaddockClient,
+  client: whenPaddockClient,
   fetchAgentConfig,
   fetchModelProviders,
   toConfigError: toPadcodeApiError,
