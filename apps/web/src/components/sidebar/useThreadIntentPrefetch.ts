@@ -1,7 +1,10 @@
+import { paddockSessionIdOf } from "@t3tools/client-runtime/paddock-child-threads";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useRef } from "react";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { isAgentAtom } from "~/state/agents";
+import { warmPaddockSession } from "~/state/paddockRecentSessions";
 import { environmentThreadStateAtom } from "~/state/threads";
 
 const INTENT_DELAY_MS = 150;
@@ -10,8 +13,9 @@ const RELEASE_DELAY_MS = 1_000;
 
 /**
  * Loads a thread's detail once the pointer rests on its row, or at pointerdown, so the click
- * renders the timeline in its first frame instead of an empty one. The opened thread holds its own
- * subscription, so the row lets go soon after the pointer leaves.
+ * renders the timeline in its first frame instead of an empty one: a T3 thread's detail, or an
+ * agent thread's Paddock session. The opened thread holds its own subscription, so the row lets go
+ * soon after the pointer leaves.
  */
 export function useThreadIntentPrefetch(threadRef: ScopedThreadRef) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -24,9 +28,12 @@ export function useThreadIntentPrefetch(threadRef: ScopedThreadRef) {
   const start = () => {
     clearTimeout(timer.current);
     if (release.current !== null) return;
-    release.current = appAtomRegistry.mount(
-      environmentThreadStateAtom(threadRef.environmentId, threadRef.threadId),
-    );
+    // An agent's thread reads its Paddock session, which the warm hold keeps open.
+    release.current = appAtomRegistry.get(isAgentAtom(threadRef.environmentId))
+      ? warmPaddockSession(paddockSessionIdOf(threadRef.threadId))
+      : appAtomRegistry.mount(
+          environmentThreadStateAtom(threadRef.environmentId, threadRef.threadId),
+        );
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases a held thread subscription when the row unmounts
   useEffect(

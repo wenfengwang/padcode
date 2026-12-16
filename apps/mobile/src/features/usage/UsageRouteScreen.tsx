@@ -389,7 +389,9 @@ function UsageScreen(props: {
                           className="text-center text-base text-foreground-muted"
                         >
                           {selectedEnvironments.length > 1 ? `${environment.label}: ` : null}
-                          {environment.error}
+                          {environment.canReadUsage
+                            ? environment.error
+                            : gt`You don't have access to this agent's usage.`}
                         </Text>
                       ))}
                     </View>
@@ -977,6 +979,8 @@ function usageEnvironmentStatus(
       resolve,
     );
   }
+  if (!environment.canReadUsage)
+    return resolve(msg("You don't have access to this agent's usage."));
   if (environment.error)
     return environment.summary
       ? resolve(msg`${{ error: environment.error }} Showing saved totals.`)

@@ -707,6 +707,10 @@
       "types": "./src/agents/threadFacts.ts",
       "default": "./src/agents/threadFacts.ts"
     },
+    "./agents/thread-find": {
+      "types": "./src/agents/threadFind.ts",
+      "default": "./src/agents/threadFind.ts"
+    },
     "./agents/session-lists": {
       "types": "./src/agents/sessionLists.ts",
       "default": "./src/agents/sessionLists.ts"

@@ -66,6 +66,7 @@ function environmentWithCost(costUsd: number): EnvironmentUsageStatus {
     canReadDiagnostics: true,
     accessRequests: [],
     isConnected: true,
+    canReadUsage: true,
     error: null,
     summary: summary("2026-11-01", costUsd),
   };

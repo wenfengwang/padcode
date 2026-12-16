@@ -73,6 +73,7 @@ describe("agent access", () => {
       canWriteFiles: true,
       canOperateThreads: true,
       canUseTerminal: true,
+      canReadUsage: true,
       isPending: false,
       error: null,
     });
@@ -81,6 +82,7 @@ describe("agent access", () => {
       canReadFiles: true,
       canWriteFiles: false,
       canOperateThreads: false,
+      canReadUsage: false,
     });
   });
 
@@ -187,6 +189,7 @@ it("grants T3 scopes only for grants with a Paddock path", () => {
     canWriteFiles: false,
     canOperateThreads: false,
     canUseTerminal: true,
+    canReadUsage: true,
     isPending: false,
     error: null,
   });

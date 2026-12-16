@@ -44,6 +44,8 @@ export interface AgentCapabilities {
   readonly issueThreadLinking: boolean;
   /** A read-only guest link to a session, through the Padcode API's `/shares`. */
   readonly guestSharing: boolean;
+  /** Find in thread: for an agent, over the timeline the view has read, paging back as it searches. */
+  readonly threadFind: boolean;
 }
 
 export const AGENT_CAPABILITIES: AgentCapabilities = {
@@ -65,6 +67,7 @@ export const AGENT_CAPABILITIES: AgentCapabilities = {
   workspaceOrganization: true,
   issueThreadLinking: false,
   guestSharing: true,
+  threadFind: true,
 };
 
 /**
@@ -90,6 +93,7 @@ const T3_ENVIRONMENT_CAPABILITIES: AgentCapabilities = {
   workspaceOrganization: true,
   issueThreadLinking: true,
   guestSharing: false,
+  threadFind: true,
 };
 
 function environmentCapabilities(
@@ -157,6 +161,7 @@ export function agentServerConfig(input: {
       otlpLogsEnabled: false,
     },
     settings: input.settings ?? DEFAULT_SERVER_SETTINGS,
+    threadFind: capabilities.threadFind,
   };
 }
 

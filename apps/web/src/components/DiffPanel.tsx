@@ -27,7 +27,7 @@ import { memo, type MouseEvent, useEffect, useRef, useState } from "react";
 import { useCodeViewFileReveal } from "./diffs/useCodeViewFileReveal";
 import { useCodeViewScrollRestore } from "./diffs/useCodeViewScrollRestore";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
-import { useAgentFilesAccess } from "~/state/agentFiles";
+import { listAgentRepositories, useAgentFilesAccess } from "~/state/agentFiles";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import {
   joinDiffFilePath,
@@ -133,6 +133,9 @@ import { projectCommitUrl } from "@t3tools/client-runtime/change-request-links";
 import {
   isRelativePathInsideFolder,
   repositorySectionForPath,
+  agentChangedRepositories,
+  agentEditedFiles,
+  mergeChangedRepositories,
   threadChangedRepositories,
   threadGitRepositories,
   type TurnDiffSection,
@@ -336,13 +339,32 @@ export default function DiffPanel({
         })
       : null,
   );
+  // An agent's workspace, which tracks no folders, lists its own repositories; its turns' edits
+  // say which of them it changed.
+  const agentFoldersQuery = useEnvironmentQuery(
+    visible && paddockThread !== null && !tracksFolders && activeThread != null && canReadFiles
+      ? listAgentRepositories({
+          environmentId: activeThread.environmentId,
+          input: { projectId: activeThread.projectId },
+        })
+      : null,
+  );
   const gitRepositories = threadGitRepositories({
     changed:
       repositoryStructure === null
         ? NO_GIT_REPOSITORIES
-        : threadChangedRepositories(repositoryStructure.projection),
+        : mergeChangedRepositories(
+            threadChangedRepositories(repositoryStructure.projection),
+            agentChangedRepositories({
+              files: agentEditedFiles(
+                repositoryStructure.projection.visibleTurnItems,
+                activeCwd ?? null,
+              ),
+              folders: agentFoldersQuery.data?.folders ?? [],
+            }),
+          ),
     taskFolder: taskFolderQuery.data?.taskFolder ?? null,
-    folders: projectFoldersQuery.data?.folders ?? null,
+    folders: projectFoldersQuery.data?.folders ?? agentFoldersQuery.data?.folders ?? null,
     threadCwd: activeCwd ?? null,
   });
   const gitRepositoryPath = useDiffPanelStore((state) =>
@@ -355,7 +377,7 @@ export default function DiffPanel({
   const gitRepositoryResolving =
     gitRepositoryPath !== null &&
     savedGitRepository === undefined &&
-    (taskFolderQuery.isPending || projectFoldersQuery.isPending);
+    (taskFolderQuery.isPending || projectFoldersQuery.isPending || agentFoldersQuery.isPending);
   const gitRepository =
     savedGitRepository ?? (threadFolderIsRepo ? null : (gitRepositories[0] ?? null));
   const gitCwd = gitRepositoryResolving ? null : (gitRepository?.cwd ?? activeCwd);

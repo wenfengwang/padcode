@@ -11,7 +11,8 @@ import {
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, fakeTimers, render } from "../../test/render";
-import { PaddockRecentSessions } from "./paddockRecentSessions";
+import { AppAtomRegistryProvider } from "../rpc/atomRegistry";
+import { PaddockRecentSessions, warmPaddockSession } from "./paddockRecentSessions";
 
 const STORE_CLOSED_MS = 1_200;
 
@@ -64,9 +65,11 @@ async function renderThreads() {
   const router = testRouter();
   await router.load();
   const screen = await render(
-    <PaddockProvider client={fake.client}>
-      <RouterProvider router={router} />
-    </PaddockProvider>,
+    <AppAtomRegistryProvider>
+      <PaddockProvider client={fake.client}>
+        <RouterProvider router={router} />
+      </PaddockProvider>
+    </AppAtomRegistryProvider>,
     { router: false },
   );
   const open = async (threadId: string) => {
@@ -102,4 +105,19 @@ it("closes the least recently opened thread beyond the five it keeps", async () 
   expect(watches("ses_2")).toBe(1);
   await open("ses_1");
   expect(watches("ses_1")).toBe(2);
+});
+
+it("holds a warmed session open until its last hold lets go, so opening it reuses the watch", async () => {
+  using _timers = fakeTimers();
+  const { screen: rendered, open, watches } = await renderThreads();
+  await using _screen = rendered;
+  const release = await act(() => warmPaddockSession("ses_warm"));
+  const second = await act(() => warmPaddockSession("ses_warm"));
+  expect(watches("ses_warm")).toBe(1);
+  await act(() => release());
+  await act(() => release());
+  await act(() => vi.advanceTimersByTime(STORE_CLOSED_MS));
+  await open("ses_warm");
+  expect(watches("ses_warm")).toBe(1);
+  await act(() => second());
 });

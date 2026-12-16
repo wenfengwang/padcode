@@ -19364,5 +19364,8 @@
   "8a7fde7c3ead39fc": "Guía de revisión lista",
   "6d7f7e9d1c304fbf": "Falló la guía de revisión",
   "3c0251c48f1b09b1": "Abrir guía",
-  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión"
+  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
+  "ec8caa57e68c1ecb": "Se perdió el sandbox del agente, con los archivos de esta carpeta.",
+  "05f49787026122b2": "No tienes acceso al uso de este agente.",
+  "9cb4a965278b7816": "Sin acceso"
 }

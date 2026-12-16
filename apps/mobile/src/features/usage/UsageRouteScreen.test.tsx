@@ -136,6 +136,7 @@ function agentUsage(windowKey: string): PaddockUsageStatuses {
     canReadDiagnostics: true,
     accessRequests: [],
     isConnected: true,
+    canReadUsage: true,
     error: null,
     summary: null,
   });

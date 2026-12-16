@@ -427,7 +427,7 @@ describe("createPaddockUsage", () => {
     };
   }
 
-  function setup(read: typeof usageOf = usageOf) {
+  function setup(read: typeof usageOf = usageOf, withoutUsage: ReadonlySet<string> = new Set()) {
     const usage = vi.fn(read);
     const fetchPrices = vi.fn(async (models: ReadonlyArray<string>) => ({
       fetchedAt: "2026-01-03T00:00:00.000Z" as string | null,
@@ -456,6 +456,8 @@ describe("createPaddockUsage", () => {
       agentDirectoryAtom: Atom.make(
         AsyncResult.success([entry("agt_a", "Alpha"), entry("agt_b", "Beta")]),
       ),
+      agentAccessAtom: (environmentId) =>
+        Atom.make({ canReadUsage: !withoutUsage.has(environmentId), isPending: false }),
       agentSessionsAtom: () => Atom.make(null),
       fetchPrices,
       priceSettingsAtom,
@@ -497,6 +499,24 @@ describe("createPaddockUsage", () => {
     );
     expect(mergeAnsweredUsage([alpha!, beta!]).totalTokens).toBe(20);
     expect(mergeAnsweredUsage([alpha!, beta!]).costUsd).toBeCloseTo(20e-6, 12);
+    release();
+  });
+
+  it("reads no usage of an agent whose grants leave out usage:read, and says so without an error", async () => {
+    const { usage, registry, usageStatusesAtom, settled } = setup(usageOf, new Set(["agt_b"]));
+    const key = JSON.stringify(window);
+    const release = registry.mount(usageStatusesAtom(key));
+    const [alpha, beta] = (await settled(key)).environments;
+    expect(alpha).toMatchObject({ label: "Alpha", canReadUsage: true, error: null });
+    expect(beta).toMatchObject({
+      label: "Beta",
+      canReadUsage: false,
+      canReadDiagnostics: false,
+      isPending: false,
+      error: null,
+      summary: null,
+    });
+    expect(usage.mock.calls.every(([agentId]) => agentId === "agt_a")).toBe(true);
     release();
   });
 
