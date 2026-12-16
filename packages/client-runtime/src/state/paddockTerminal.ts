@@ -228,6 +228,8 @@ export function createPaddockTerminalAtoms(
                   const terminals = await client().agent(agentId).terminals.list({ signal });
                   listed.add(agentId);
                   refused.delete(agentId);
+                  // Paddock lists terminals only from an awake sandbox.
+                  sandbox?.observe(agentId as EnvironmentId, "awake", at);
                   return terminals;
                 } catch (cause) {
                   if (!signal.aborted) listFailed(agentId, cause, at);
@@ -272,6 +274,7 @@ export function createPaddockTerminalAtoms(
     return openOrGetTerminal(agentId, launch).then(
       (terminal) => {
         refused.delete(agentId);
+        sandbox?.observe(agentId as EnvironmentId, "awake", at);
         return terminal;
       },
       (error: unknown) => {

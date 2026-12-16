@@ -12,6 +12,7 @@ vi.mock("@t3tools/client-runtime/paddock-git", async (importOriginal) => ({
 }));
 vi.mock("./sandboxActivity", () => ({
   sandboxActivity: {
+    observe: () => {},
     isAwake: async () => true,
     onAwake: () => () => {},
     reportFailure: () => false,

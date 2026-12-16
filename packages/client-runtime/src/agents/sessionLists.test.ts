@@ -134,10 +134,16 @@ function harness(agents: Record<string, ReturnType<typeof fakeAgent>>) {
     Atom.make({ displayName: `Agent ${id}` } as AgentEntry | null),
   );
   const seen: Array<ReadonlyArray<Session>> = [];
+  const awake: Array<EnvironmentId> = [];
   const lists = createAgentSessionLists({
     client: () => client,
     directory: { agentListAtom, agentEntryAtom },
     onSessions: (_registry, sessions) => seen.push(sessions),
+    sandbox: {
+      observe: (environmentId, state) => {
+        if (state === "awake") awake.push(environmentId);
+      },
+    },
     label: "test",
   });
   const registry = AtomRegistry.make();
@@ -146,7 +152,7 @@ function harness(agents: Record<string, ReturnType<typeof fakeAgent>>) {
       isReady: true,
       entries: new Map(ids.map((id) => [id, { enabled: true }])),
     });
-  return { lists, registry, listAgents, seen };
+  return { lists, registry, listAgents, seen, awake };
 }
 
 afterEach(() => {
@@ -154,6 +160,24 @@ afterEach(() => {
 });
 
 describe("agent session lists", () => {
+  it("reports an agent's sandbox awake while one of its sessions runs a turn, asking nothing", async () => {
+    const one = fakeAgent(1);
+    const two = fakeAgent(1);
+    one.all[3] = { ...one.all[3]!, summary: { running: true } } as unknown as Session;
+    const h = harness({ [ONE]: one, [TWO]: two });
+    h.listAgents(ONE, TWO);
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(TWO)).read.state).toBe("read"),
+    );
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("read"),
+    );
+    expect(new Set(h.awake)).toEqual(new Set([ONE]));
+    expect(one.reads).toEqual(["first"]);
+    unmount();
+  });
+
   it("reads every page in turn and only then counts as read", async () => {
     const one = fakeAgent(5);
     const h = harness({ [ONE]: one });
@@ -198,6 +222,7 @@ describe("agent session lists", () => {
         }) as unknown as PaddockClient,
       directory: { agentListAtom, agentEntryAtom: () => Atom.make(null) },
       onSessions: () => {},
+      sandbox: { observe: () => {} },
       label: "test",
     });
     const registry = AtomRegistry.make();

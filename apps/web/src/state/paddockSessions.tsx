@@ -20,6 +20,7 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentEntryAtom, agentListAtom } from "./agents";
 import { pullRequestStatusesAtom } from "./github";
 import { readPaddockClient } from "./paddockClient";
+import { sandboxActivity } from "./sandboxActivity";
 
 export const paddockQuestionTimes = createPaddockQuestionTimes(readPaddockClient);
 
@@ -38,6 +39,7 @@ export const {
   client: readPaddockClient,
   directory: { agentListAtom, agentEntryAtom },
   onSessions: paddockQuestionTimes.read,
+  sandbox: sandboxActivity,
   label: "web-agent-sessions",
 });
 
