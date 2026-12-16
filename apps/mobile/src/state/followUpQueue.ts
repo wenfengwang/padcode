@@ -13,6 +13,7 @@ import { type ChatAttachment, MessageId, RunId } from "@t3tools/contracts";
 import * as Base64 from "effect/encoding/Base64";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-react-native";
+import { useEffect, useState } from "react";
 
 import {
   appendQueuedMessage,
@@ -27,6 +28,7 @@ import {
   sendQueuedMessageNow,
 } from "../padcodeApi";
 import { m } from "../i18n/messages";
+import { downloadAttachmentForPreview } from "../lib/attachmentDownload";
 import { subscribePadcodeEvents } from "../padcodeEvents";
 import { appAtomRegistry } from "./atom-registry";
 import { beginQueuedRunEdit, type QueuedRunEdit } from "./queued-run-edit";
@@ -157,21 +159,135 @@ export function readQueuedEditAttachments(
   );
 }
 
+function queuedAttachmentRequest(sessionId: string, messageId: string, index: number) {
+  return {
+    url: queuedAttachmentUrl(sessionId, messageId, index),
+    headers: authorizationHeaders(padcodeBearerToken()),
+  };
+}
+
 export function queuedAttachmentImageSource(
   sessionId: string,
   messageId: string,
   index: number,
   updatedAt: string,
 ) {
-  const uri = queuedAttachmentUrl(sessionId, messageId, index);
-  return {
-    uri,
-    cacheKey: `${uri}@${updatedAt}`,
-    headers: authorizationHeaders(padcodeBearerToken()),
-  };
+  const { url, headers } = queuedAttachmentRequest(sessionId, messageId, index);
+  return { uri: url, cacheKey: `${url}@${updatedAt}`, headers };
 }
 
 export type QueuedAttachmentImageSource = ReturnType<typeof queuedAttachmentImageSource>;
+
+type QueuedAttachmentFile = Pick<ChatAttachment, "id" | "name" | "mimeType">;
+
+/**
+ * A queued attachment as a local file for a viewer, a player or the share sheet, read from the
+ * URL its image source reads; `release` deletes the file.
+ */
+export async function openQueuedAttachment(
+  sessionId: string,
+  messageId: string,
+  attachment: QueuedAttachmentFile,
+  signal: AbortSignal,
+): Promise<{ readonly url: string; readonly release: () => void } | null> {
+  const file = await downloadAttachmentForPreview({
+    ...queuedAttachmentRequest(sessionId, messageId, queuedAttachmentIndex(attachment.id)),
+    attachment,
+    signal,
+  });
+  return file === null ? null : { url: file.uri, release: file.dispose };
+}
+
+/** Holds the file it opened last, until it opens another or is disposed. */
+export function createQueuedAttachmentOpener() {
+  let current: { readonly abort: AbortController; release: (() => void) | null } | null = null;
+  const dispose = () => {
+    current?.abort.abort();
+    current?.release?.();
+    current = null;
+  };
+  const open = async (
+    sessionId: string,
+    messageId: string,
+    attachment: QueuedAttachmentFile,
+  ): Promise<string | null> => {
+    dispose();
+    const slot = { abort: new AbortController(), release: null as (() => void) | null };
+    current = slot;
+    try {
+      const lease = await openQueuedAttachment(sessionId, messageId, attachment, slot.abort.signal);
+      if (current !== slot || lease === null) {
+        lease?.release();
+        return null;
+      }
+      slot.release = lease.release;
+      return lease.url;
+    } catch (cause) {
+      if (current !== slot) return null;
+      current = null;
+      throw cause;
+    }
+  };
+  return { open, dispose };
+}
+
+/** One queued attachment file at a time for this component, let go when it opens another or goes away. */
+export function useQueuedAttachmentOpener() {
+  const [opener] = useState(createQueuedAttachmentOpener);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets go of this component's file when it goes away
+  useEffect(() => () => opener.dispose(), [opener]);
+  return opener.open;
+}
+
+/** A queued attachment's local file while this component shows it; a new revision reads it again. */
+export function useQueuedAttachmentFile(
+  queued: {
+    readonly sessionId: string;
+    readonly messageId: string;
+    readonly updatedAt: string;
+    readonly attachment: QueuedAttachmentFile;
+  } | null,
+): { readonly uri: string | null; readonly error: Error | null } {
+  const open = useQueuedAttachmentOpener();
+  const key =
+    queued === null
+      ? null
+      : JSON.stringify([
+          queued.sessionId,
+          queued.messageId,
+          queued.updatedAt,
+          queued.attachment.id,
+        ]);
+  const [file, setFile] = useState<{
+    readonly key: string;
+    readonly uri: string | null;
+    readonly error: Error | null;
+  } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the queued file once per revision and holds it while shown
+  useEffect(() => {
+    if (queued === null || key === null) return;
+    let current = true;
+    open(queued.sessionId, queued.messageId, queued.attachment).then(
+      (uri) => {
+        if (current) setFile({ key, uri, error: null });
+      },
+      (error: unknown) => {
+        if (current) {
+          setFile({
+            key,
+            uri: null,
+            error: error instanceof Error ? error : new Error(String(error)),
+          });
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the key names the file; a new revision reads it again
+  }, [key]);
+  return file !== null && file.key === key ? file : { uri: null, error: null };
+}
 
 const queuedRunsAtom = Atom.family((sessionId: string) =>
   Atom.make((get): ReadonlyArray<QueuedRunStatus> =>

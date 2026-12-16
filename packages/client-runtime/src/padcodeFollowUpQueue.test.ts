@@ -10,6 +10,7 @@ import {
   followUpAlertState,
   queuedAttachmentIndex,
   queuedChatAttachments,
+  queuedFollowUpMessage,
   resolveFollowUpDispatch,
 } from "./padcodeFollowUpQueue.ts";
 import { paddockMessageMetadata } from "./paddockTimeline.ts";
@@ -195,6 +196,43 @@ describe("queuedChatAttachments", () => {
       { type: "file", name: "scan.png", mimeType: "image/png" },
       { type: "image", name: "photo.jpg", mimeType: "image/jpeg" },
       { type: "image", name: "shot.png", mimeType: "image/png" },
+    ]);
+  });
+});
+
+describe("queuedFollowUpMessage", () => {
+  it("binds each chip to the queued attachment it claimed, as a sent message binds its chips", () => {
+    const context = decodeMessageContext({
+      version: 1,
+      records: [
+        {
+          version: 1,
+          contextId: "ctx_notes",
+          kind: "file",
+          label: "notes.pdf",
+          attachmentId: "local-notes",
+          name: "notes.pdf",
+          mimeType: "application/pdf",
+          sizeBytes: 5,
+        },
+      ],
+    });
+    const view = queuedFollowUpMessage({
+      messageId: "msg_1",
+      text: "read this",
+      metadata: paddockMessageMetadata("read this", context),
+      attachments: [
+        { name: "shot.png", mediaType: "image/png", size: 3 },
+        { name: "notes.pdf", mediaType: "application/pdf", size: 5 },
+      ],
+    });
+    expect(view.text).toBe("read this");
+    expect(view.context?.records).toEqual([
+      expect.objectContaining({ contextId: "ctx_notes", attachmentId: "msg_1:1" }),
+    ]);
+    expect(view.attachments).toMatchObject([
+      { type: "image", id: "msg_1:0", name: "shot.png" },
+      { type: "file", id: "msg_1:1", name: "notes.pdf" },
     ]);
   });
 });

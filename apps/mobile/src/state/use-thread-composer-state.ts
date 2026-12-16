@@ -3,7 +3,10 @@ import type { AttachmentInput } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
 import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
-import { followUpAlertState } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import {
+  followUpAlertState,
+  queuedFollowUpMessage,
+} from "@t3tools/client-runtime/padcode-follow-up-queue";
 import {
   PADDOCK_SEND_FAILURE_COPY,
   paddockSendRefused,
@@ -345,8 +348,9 @@ export function useThreadComposerState(input: {
     id: string,
     createdAt: string,
     view: ReturnType<typeof paddockMessageView> & {
-      readonly attachments?: ReadonlyArray<ChatAttachment>;
+      readonly attachments: ReadonlyArray<ChatAttachment>;
     },
+    followUpUpdatedAt?: string,
   ): QueuedThreadMessage => ({
     environmentId: thread.environmentId,
     threadId: thread.id,
@@ -355,7 +359,8 @@ export function useThreadComposerState(input: {
     text: view.text,
     ...(view.context ? { context: view.context } : {}),
     attachments: [],
-    ...(view.attachments ? { sentAttachments: view.attachments } : {}),
+    sentAttachments: view.attachments,
+    ...(followUpUpdatedAt === undefined ? {} : { followUpUpdatedAt }),
     createdAt,
   });
   const selectedThreadQueuedMessages: ReadonlyArray<QueuedThreadMessage> = [
@@ -367,7 +372,7 @@ export function useThreadComposerState(input: {
       ),
     ),
     ...followUpQueue.messages.map((item) =>
-      queuedMessage(item.messageId, item.createdAt, paddockMessageView(item.text, item.metadata)),
+      queuedMessage(item.messageId, item.createdAt, queuedFollowUpMessage(item), item.updatedAt),
     ),
   ];
   const dispatchingQueuedMessageId =

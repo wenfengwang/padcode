@@ -176,6 +176,13 @@ import {
   type SentImageHandoff,
 } from "../../lib/sentImageHandoff";
 import { messageImageGallery } from "./messageImageGallery";
+import { queuedAttachmentIndex } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import {
+  openQueuedAttachment,
+  queuedAttachmentImageSource,
+  useQueuedAttachmentFile,
+  useQueuedAttachmentOpener,
+} from "../../state/followUpQueue";
 import { MARKDOWN_IMAGE_MAX_WIDTH, resolveMarkdownImageDisplaySize } from "./markdownImageSize";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { inlineFilePreviewKind, isPdfFile } from "../../lib/filePreview";
@@ -614,6 +621,9 @@ function MessageImage(props: {
   );
 }
 
+/** A follow-up waiting in Padcode's queue: its bubble reads its attachments from the Padcode API. */
+type PendingFollowUp = { readonly messageId: string; readonly updatedAt: string };
+
 function MessageAttachmentImage(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -624,11 +634,13 @@ function MessageAttachmentImage(props: {
   readonly maxWidth?: number;
   readonly height?: number;
   readonly handoff?: SentImageHandoff;
+  readonly followUp?: PendingFollowUp;
   readonly onImageLoad?: (image: SentImageHandoff) => void;
   readonly onPressPreview: (source: FilePreviewSource) => void;
 }) {
   const gt = useGT();
   const withGallery = useFilePreviewGallery();
+  const openQueued = useQueuedAttachmentOpener();
   const previewSource = remoteAttachmentImageSource(
     props.environmentId,
     props.attachmentId,
@@ -637,18 +649,58 @@ function MessageAttachmentImage(props: {
   );
   const { resource } = previewSource;
   const sourceIdentifier = filePreviewSourceIdentifier(previewSource);
-  const { state: asset, retry: retryAsset } = useAssetUrlState(props.environmentId, resource);
+  const { followUp } = props;
+  const queued =
+    followUp === undefined
+      ? null
+      : queuedAttachmentImageSource(
+          props.threadId,
+          followUp.messageId,
+          queuedAttachmentIndex(props.attachmentId),
+          followUp.updatedAt,
+        );
+  const { state: asset, retry: retryAsset } = useAssetUrlState(
+    queued === null ? props.environmentId : null,
+    queued === null ? resource : null,
+  );
   const uri = asset._tag === "Success" ? asset.url : null;
   const headers = useEnvironmentRequestHeaders(props.environmentId, uri);
   const reload = (afterLoadError: boolean) => retryAsset({ wake: !afterLoadError });
   const retriedImage = useRef(false);
   const { handoff } = props;
   const source =
-    uri !== null
+    queued ??
+    (uri !== null
       ? assetImageSource(props.environmentId, resource, uri, { headers })
       : handoff !== undefined
         ? { uri: handoff.uri }
-        : null;
+        : null);
+  const openPreview = () => {
+    if (followUp === undefined) {
+      props.onPressPreview(withGallery({ ...previewSource, sourceIdentifier }));
+      return;
+    }
+    const image = { id: props.attachmentId, name: props.name, mimeType: props.mimeType };
+    void openQueued(props.threadId, followUp.messageId, image).then(
+      (local) => {
+        if (local !== null)
+          props.onPressPreview(
+            withGallery({
+              kind: "image",
+              name: props.name,
+              mimeType: props.mimeType,
+              uri: local,
+              sourceIdentifier,
+            }),
+          );
+      },
+      (error: unknown) =>
+        Dialog.alert(
+          gt`Could not open attachment`,
+          error instanceof Error ? error.message : gt`Try again.`,
+        ),
+    );
+  };
 
   if (source === null && asset._tag === "Loading" && asset.asleep) {
     return (
@@ -699,7 +751,7 @@ function MessageAttachmentImage(props: {
         height={props.height}
         accessibilityLabel={gt`Open ${{ name: props.name }}`}
         {...handoffProps(handoff)}
-        onPress={() => props.onPressPreview(withGallery({ ...previewSource, sourceIdentifier }))}
+        onPress={openPreview}
         onLoad={(size) => {
           retriedImage.current = false;
           if (handoff)
@@ -734,6 +786,7 @@ function MessageAttachmentFile(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly attachment: ChatFileAttachment;
+  readonly followUp?: PendingFollowUp;
   readonly onPressPreview: (source: FilePreviewSource) => void;
   readonly onPlaybackStart: () => void;
   readonly standaloneFile?: boolean;
@@ -744,7 +797,8 @@ function MessageAttachmentFile(props: {
   const locale = useFormattingLocale();
   const sourceIdentifier = useId();
   const navigation = useNavigation();
-  const { attachment, threadId } = props;
+  const { attachment, threadId, followUp } = props;
+  const openQueued = useQueuedAttachmentOpener();
   const resource = {
     _tag: "attachment" as const,
     attachmentId: attachment.id,
@@ -789,7 +843,15 @@ function MessageAttachmentFile(props: {
     };
     void (async () => {
       const shared = await settlePromise(async () => {
-        const lease = await openAssetUrl(props.environmentId, resource, controller.signal);
+        const lease =
+          followUp === undefined
+            ? await openAssetUrl(props.environmentId, resource, controller.signal)
+            : await openQueuedAttachment(
+                threadId,
+                followUp.messageId,
+                attachment,
+                controller.signal,
+              );
         if (lease === null) throw new Error(gt`The attachment is unavailable.`);
         if (controller.signal.aborted) return lease.release();
         await shareAttachmentUrl({
@@ -808,24 +870,58 @@ function MessageAttachmentFile(props: {
     })();
   };
 
+  const openQueuedAttachmentPreview = (queued: PendingFollowUp) => {
+    if (openingRef.current) return;
+    const controller = new AbortController();
+    openingRef.current = controller;
+    setOpening(true);
+    void openQueued(threadId, queued.messageId, attachment)
+      .then(
+        (uri) => {
+          if (uri === null || controller.signal.aborted) return;
+          props.onPressPreview({
+            kind: isPdf ? "pdf" : "document",
+            name: attachment.name,
+            mimeType: attachment.mimeType,
+            uri,
+            sourceIdentifier,
+          });
+        },
+        (error: unknown) => {
+          if (controller.signal.aborted) return;
+          Dialog.alert(
+            gt`Could not open attachment`,
+            error instanceof Error ? error.message : gt`The attachment is unavailable.`,
+          );
+        },
+      )
+      .finally(() => {
+        if (openingRef.current !== controller) return;
+        openingRef.current = null;
+        setOpening(false);
+      });
+  };
+
   const openAttachment = () =>
-    isPdf
-      ? props.onPressPreview({
-          kind: "pdf",
-          name: attachment.name,
-          environmentId: props.environmentId,
-          resource: { ...resource, mimeType: "application/pdf" },
-          sourceIdentifier,
-        })
-      : navigation.navigate("ThreadAttachment", {
-          environmentId: String(props.environmentId),
-          threadId: String(threadId),
-          attachmentId: attachment.id,
-          name: attachment.name,
-          mimeType: attachment.mimeType,
-          sizeBytes: String(attachment.sizeBytes),
-        });
-  const inlineKind = inlineFilePreviewKind(attachment);
+    followUp !== undefined
+      ? openQueuedAttachmentPreview(followUp)
+      : isPdf
+        ? props.onPressPreview({
+            kind: "pdf",
+            name: attachment.name,
+            environmentId: props.environmentId,
+            resource: { ...resource, mimeType: "application/pdf" },
+            sourceIdentifier,
+          })
+        : navigation.navigate("ThreadAttachment", {
+            environmentId: String(props.environmentId),
+            threadId: String(threadId),
+            attachmentId: attachment.id,
+            name: attachment.name,
+            mimeType: attachment.mimeType,
+            sizeBytes: String(attachment.sizeBytes),
+          });
+  const inlineKind = followUp === undefined ? inlineFilePreviewKind(attachment) : null;
   if (inlineKind) {
     return (
       <PresentationSource identifier={sourceIdentifier}>
@@ -847,7 +943,7 @@ function MessageAttachmentFile(props: {
     );
   }
 
-  if (videoType !== null) {
+  if (videoType !== null && followUp === undefined) {
     return (
       <View className="my-1" style={{ width: 224, maxWidth: "100%" }}>
         <ThreadMarkdownVideo
@@ -925,6 +1021,7 @@ const handoffProps = (handoff: SentImageHandoff | undefined) => (handoff ? { han
 function UserMessageMedia(props: {
   readonly messageId: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
+  readonly followUp?: PendingFollowUp;
   readonly pendingAttachments: QueuedThreadMessage["attachments"];
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -999,6 +1096,7 @@ function UserMessageMedia(props: {
           mimeType={attachment.mimeType}
           {...imageProps(props.pendingAttachments.length + index)}
           {...handoffProps(sentImageHandoff(props.messageId, index))}
+          {...(props.followUp === undefined ? {} : { followUp: props.followUp })}
           onPressPreview={props.onPressPreview}
         />
       ) : isFileAttachment(attachment) ? (
@@ -1009,6 +1107,7 @@ function UserMessageMedia(props: {
           index={index}
           local={null}
           uploaded={attachment}
+          {...(props.followUp === undefined ? {} : { followUp: props.followUp })}
           onPlaybackStart={props.onPlaybackStart}
         />
       ) : null,
@@ -1113,10 +1212,17 @@ function UserMessageVideo(props: {
   readonly index: number;
   readonly local: FileBackedComposerAttachment | null;
   readonly uploaded: ChatFileAttachment | null;
+  readonly followUp?: PendingFollowUp;
   readonly onPlaybackStart: () => void;
 }) {
   const sourceIdentifier = useId();
   const preview = useLocalAttachmentPreview(props.local);
+  const { uploaded, followUp } = props;
+  const queued = useQueuedAttachmentFile(
+    uploaded === null || followUp === undefined
+      ? null
+      : { sessionId: props.threadId, ...followUp, attachment: uploaded },
+  );
   const current: MediaVideoPreviewSource | null =
     props.local !== null && preview.uri !== null
       ? {
@@ -1125,14 +1231,24 @@ function UserMessageVideo(props: {
           mimeType: props.local.mimeType,
           uri: preview.uri,
         }
-      : props.uploaded !== null
-        ? attachmentVideoPreviewSource(
-            props.environmentId,
-            props.uploaded,
-            props.threadId,
-            sourceIdentifier,
-          )
-        : null;
+      : uploaded !== null && followUp !== undefined
+        ? queued.uri === null
+          ? null
+          : {
+              type: "media",
+              name: uploaded.name,
+              mimeType: videoMimeType(uploaded) ?? uploaded.mimeType,
+              sourceIdentifier,
+              uri: queued.uri,
+            }
+        : uploaded !== null
+          ? attachmentVideoPreviewSource(
+              props.environmentId,
+              uploaded,
+              props.threadId,
+              sourceIdentifier,
+            )
+          : null;
   // Each copy of a message reopens its local file; keep the last source while the next one loads.
   const [shown, setShown] = useState(current);
   if (
@@ -1142,11 +1258,12 @@ function UserMessageVideo(props: {
     setShown(current);
   }
   const source = current ?? shown;
+  const failure = preview.error ?? queued.error;
   if (source === null) {
     return (
       <View className="aspect-video items-center justify-center bg-black">
-        {preview.error ? (
-          <Text className="p-3 text-center text-xs text-white/70">{preview.error.message}</Text>
+        {failure ? (
+          <Text className="p-3 text-center text-xs text-white/70">{failure.message}</Text>
         ) : (
           <AppActivityIndicator />
         )}
@@ -2348,6 +2465,15 @@ function renderFeedEntry(
       const bubbleBodyVisible = foldRowId === null || foldExpanded;
       const notSentMessage =
         entry.pendingMessage?.notSent === true && !entry.acknowledged ? entry.pendingMessage : null;
+      const followUpProps =
+        entry.pendingMessage?.followUpUpdatedAt === undefined
+          ? {}
+          : {
+              followUp: {
+                messageId: entry.pendingMessage.messageId,
+                updatedAt: entry.pendingMessage.followUpUpdatedAt,
+              },
+            };
       const intentBadge = props.userMessageGrouping.continuesSteer
         ? null
         : resolveUserMessageIntentBadge(
@@ -2416,6 +2542,7 @@ function renderFeedEntry(
               <UserMessageMedia
                 messageId={message.id}
                 attachments={mediaAttachments}
+                {...followUpProps}
                 pendingAttachments={pendingMedia}
                 environmentId={props.environmentId}
                 threadId={props.threadId}
@@ -2439,6 +2566,7 @@ function renderFeedEntry(
                     key={file.id}
                     environmentId={props.environmentId}
                     threadId={props.threadId}
+                    {...followUpProps}
                     attachment={
                       pendingFile?.uploadedAttachmentId
                         ? { ...file, id: pendingFile.uploadedAttachmentId }
@@ -2538,6 +2666,7 @@ function renderFeedEntry(
                             key={attachment.id}
                             environmentId={props.environmentId}
                             threadId={props.threadId}
+                            {...followUpProps}
                             attachmentId={attachment.id}
                             name={attachment.name}
                             mimeType={attachment.mimeType}
@@ -2553,6 +2682,7 @@ function renderFeedEntry(
                             key={attachment.id}
                             environmentId={props.environmentId}
                             threadId={props.threadId}
+                            {...followUpProps}
                             attachment={attachment}
                             onPressPreview={props.onPressPreview}
                             onPlaybackStart={props.onPlaybackStart}
@@ -4653,7 +4783,9 @@ function MessageImageGalleryScope(props: {
   const images =
     entry.type === "message"
       ? [
-          ...messageImageGallery(entry.message, { environmentId, threadId, workspaceRoot }),
+          ...(entry.pendingMessage?.followUpUpdatedAt === undefined
+            ? messageImageGallery(entry.message, { environmentId, threadId, workspaceRoot })
+            : []),
           ...composerImageGallery(entry.pendingMessage?.attachments ?? [], environmentId),
         ]
       : [];

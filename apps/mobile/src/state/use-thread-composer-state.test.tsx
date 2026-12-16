@@ -354,7 +354,7 @@ it("a failed send says whether Paddock refused it or its outcome is unknown", as
   ]);
 });
 
-it("a queued message keeps its context and the attachments Paddock holds with it", async () => {
+it("a queued message keeps its context and attachments, read from Paddock or from the follow-up queue", async () => {
   setup();
   const context = decodeMessageContext({
     version: 1,
@@ -420,5 +420,13 @@ it("a queued message keeps its context and the attachments Paddock holds with it
     expect(reference?.contextId).toBe("ctx_shot");
     expect(message?.context?.records.map((record) => record.contextId)).toEqual(["ctx_shot"]);
   }
-  expect(followUp?.sentAttachments).toBeUndefined();
+  expect(imageOnly?.followUpUpdatedAt).toBeUndefined();
+  expect(followUp).toMatchObject({
+    messageId: "msg_follow",
+    followUpUpdatedAt: "2026-12-16T10:01:00.000Z",
+    sentAttachments: [{ type: "image", id: "msg_follow:0", name: "shot.png" }],
+  });
+  expect(followUp?.context?.records).toEqual([
+    expect.objectContaining({ contextId: "ctx_shot", attachmentId: "msg_follow:0" }),
+  ]);
 });

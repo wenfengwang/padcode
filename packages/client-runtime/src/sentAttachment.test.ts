@@ -2,7 +2,7 @@ import { OrchestrationMessageContext } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { attachmentRecords, sentChatAttachment } from "./sentAttachment.ts";
+import { attachmentRecords, sentChatAttachment, sentMessageView } from "./sentAttachment.ts";
 
 const decodeContext = Schema.decodeSync(OrchestrationMessageContext);
 
@@ -121,5 +121,50 @@ describe("attachmentRecords", () => {
       { name: "b.png", size: 3 },
     ]);
     expect(claimed.map((record) => record?.kind)).toEqual(["image", "file", undefined]);
+  });
+});
+
+describe("sentMessageView", () => {
+  it("binds each chip to the attachment it claimed and keeps every other record", () => {
+    const records = recordsOf(
+      chip("file", "a.txt"),
+      chip("terminal", "log"),
+      chip("image", "gone.png"),
+    );
+    const view = sentMessageView(
+      { text: "see", context: { version: 1, records } },
+      [
+        { name: "shot.png", mediaType: "image/png", size: 3 },
+        { name: "a.txt", mediaType: "text/plain", size: 3 },
+      ],
+      ["msg-0", "msg-1"],
+    );
+    expect(view.context?.records.map((record) => record.contextId)).toEqual(
+      records.map((record) => record.contextId),
+    );
+    expect(
+      view.context?.records.map((record) =>
+        "attachmentId" in record ? record.attachmentId : null,
+      ),
+    ).toEqual(["msg-1", null, "local-gone-png-3"]);
+    expect(view.attachments).toMatchObject([
+      { type: "image", id: "msg-0", name: "shot.png" },
+      { type: "file", id: "msg-1", name: "a.txt" },
+    ]);
+  });
+
+  it("gives a message without context its attachments alone", () => {
+    expect(
+      sentMessageView(
+        { text: "" },
+        [{ name: "shot.png", mediaType: "image/png", size: 3 }],
+        ["msg-0"],
+      ),
+    ).toEqual({
+      text: "",
+      attachments: [
+        { type: "image", id: "msg-0", name: "shot.png", mimeType: "image/png", sizeBytes: 3 },
+      ],
+    });
   });
 });

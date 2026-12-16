@@ -4,6 +4,7 @@ import {
   type FileContextRecord,
   type ImageContextRecord,
   isProviderSendTurnSupportedImageMimeType,
+  type OrchestrationMessageContext,
 } from "@t3tools/contracts";
 import { effectiveMediaType } from "@t3tools/shared/filePreview";
 
@@ -73,4 +74,32 @@ export function attachmentRecords(
     if (index !== undefined) claimed[index] = record;
   }
   return claimed;
+}
+
+/**
+ * A sent message as people read it: its written text, its context with each image or file chip
+ * bound to the attachment it claimed, and those attachments under `ids`.
+ */
+export function sentMessageView(
+  view: { readonly text: string; readonly context?: OrchestrationMessageContext },
+  attachments: ReadonlyArray<SentAttachment>,
+  ids: ReadonlyArray<string>,
+): {
+  readonly text: string;
+  readonly context?: OrchestrationMessageContext;
+  readonly attachments: ReadonlyArray<ChatAttachment>;
+} {
+  const claimed = attachmentRecords(view.context?.records ?? [], attachments);
+  const sent = attachments.map((attachment, index) =>
+    sentChatAttachment(ids[index]!, attachment, claimed[index]),
+  );
+  if (view.context === undefined) return { ...view, attachments: sent };
+  const bound = new Map<ComposerContextRecord, string>(
+    claimed.flatMap((record, index) => (record === undefined ? [] : [[record, ids[index]!]])),
+  );
+  const records = view.context.records.map((record) => {
+    const id = bound.get(record);
+    return id === undefined ? record : { ...record, attachmentId: id };
+  });
+  return { ...view, context: { ...view.context, records }, attachments: sent };
 }
