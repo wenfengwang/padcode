@@ -75,6 +75,7 @@ const reactTests = [
   "src/features/threads/SubagentRow.test.tsx",
   "src/features/threads/thread-subagent-group.test.tsx",
   "src/features/threads/ThreadBackgroundWorkSheet.test.tsx",
+  "src/features/threads/ThreadQueueControl.test.tsx",
   "src/features/threads/SubagentStopButton.test.tsx",
   "src/state/paddockRecentSessions.test.tsx",
   "src/features/threads/useThreadListV2.test.tsx",

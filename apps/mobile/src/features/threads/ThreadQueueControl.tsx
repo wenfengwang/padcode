@@ -1,9 +1,12 @@
 import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import { useAtomValue } from "@effect/atom-react";
-import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
+import type { InputItem } from "@paddockai/client";
+import { paddockQuestionsByThread } from "@t3tools/client-runtime/paddock-child-threads";
+import { paddockMessageView, paddockQueuedInputs } from "@t3tools/client-runtime/paddock-timeline";
 import { queuedChatAttachments } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { threadKey as paddockThreadKey } from "@t3tools/client-runtime/state/entities";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
@@ -38,13 +41,14 @@ import {
 } from "../../state/followUpQueue";
 import { useQueuedRunEdit } from "../../state/queued-run-edit";
 import { QueueAttachmentThumbnails } from "./queuedAttachmentImages";
-import { environmentThreadDetails } from "../../state/threads";
+import { environmentThreadDetails, paddockThreadFacts } from "../../state/threads";
 import {
   REMOVE_QUEUED_MESSAGE_ACCESSIBILITY_LABEL,
   resolveThreadQueueRowControls,
 } from "./threadQueueControlPresentation";
 
 const REMOVE_ACTION_WIDTH = 76;
+const NO_INPUTS: ReadonlyArray<InputItem> = [];
 
 type QueueTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 type QueueAction = "steer" | "edit" | "remove";
@@ -119,9 +123,16 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
   const threadKey = scopedThreadKey(target.environmentId, target.threadId);
   const editing = useQueuedRunEdit(threadKey);
   const pendingRequests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(target));
+  // An open agent thread's questions and Paddock's own queue come from its timeline, as on the thread screen.
+  const facts = useAtomValue(paddockThreadFacts.factsAtom(paddockThreadKey(target)));
+  const paddockInputs = facts === null ? NO_INPUTS : paddockQueuedInputs(facts.nodes);
   const editBlockedReason = queuedRunEditBlockedReason(
     {
-      openQuestionCount: pendingRequests?.userInputs.length ?? 0,
+      openQuestionCount:
+        facts?.session != null
+          ? (paddockQuestionsByThread(facts.session.summary.pendingQuestions).get("main")?.length ??
+            0)
+          : (pendingRequests?.userInputs.length ?? 0),
     },
     m,
   );
@@ -130,16 +141,17 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
   const [previewFile, setPreviewFile] = useState<FilePreviewSource | null>(null);
   const busyRef = useRef(false);
   const queuedMessages = queue.messages;
+  const queuedCount = paddockInputs.length + queuedMessages.length;
 
-  const hadQueuedMessages = useRef(queuedMessages.length > 0);
+  const hadQueuedMessages = useRef(queuedCount > 0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pops the navigator once the server-side queue empties after it had messages
   useEffect(() => {
-    if (queuedMessages.length > 0) {
+    if (queuedCount > 0) {
       hadQueuedMessages.current = true;
       return;
     }
     if (hadQueuedMessages.current) navigation.goBack();
-  }, [navigation, queuedMessages.length]);
+  }, [navigation, queuedCount]);
 
   const act = async (messageId: string, action: QueueAction) => {
     if (busyRef.current) return;
@@ -210,12 +222,16 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
       {editBlockedReason !== null && queuedMessages.length > 0 ? (
         <Text className="py-3 text-sm text-foreground-muted">{editBlockedReason}</Text>
       ) : null}
-      {queuedMessages.length === 0 ? (
+      {queuedCount === 0 ? (
         <Text className="pt-6 text-center text-sm text-foreground-muted">
           <T>No messages waiting in this queue.</T>
         </Text>
       ) : null}
-      {queuedMessages.map(({ messageId, attachments, sending, ...queued }, index) => {
+      {paddockInputs.map((input) => (
+        <PaddockQueuedRow key={input.id} environmentId={target.environmentId} input={input} />
+      ))}
+      {queuedMessages.map(({ messageId, attachments, sending, ...queued }, queueIndex) => {
+        const index = paddockInputs.length + queueIndex;
         const { text, context } = paddockMessageView(queued.text, queued.metadata);
         const message: QueuedRunMessage = { role: "user", text, ...(context ? { context } : {}) };
         const controls = resolveThreadQueueRowControls({
@@ -348,6 +364,41 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
       </View>
       <FilePreviewModal source={previewFile} onRequestClose={() => setPreviewFile(null)} />
     </GestureHandlerRootView>
+  );
+}
+
+/** An input Paddock itself holds until the running turn ends: listed, with nothing to act on. */
+function PaddockQueuedRow(props: {
+  readonly environmentId: EnvironmentId;
+  readonly input: InputItem;
+}) {
+  const gt = useGT();
+  const { text, context } = paddockMessageView(
+    props.input.message.text ?? "",
+    props.input.message.metadata,
+  );
+  const message: QueuedRunMessage = { role: "user", text, ...(context ? { context } : {}) };
+  const title =
+    resolveThreadQueueRowControls({ busy: true, canPromoteToSteer: false, canSendNow: false, text })
+      .displayText || gt`Queued message`;
+  return (
+    <View
+      accessible
+      accessibilityLabel={title}
+      className="min-h-14 flex-row items-center gap-2.5 border-b border-border bg-sheet py-2.5"
+    >
+      <View className="min-w-0 flex-1 gap-0.5">
+        <QueuedRunSender environmentId={props.environmentId} message={message} />
+        <Text className="text-sm text-foreground" numberOfLines={1}>
+          {message.context?.guest === undefined ? null : (
+            <Text className="font-t3-medium text-adaptive-fuchsia-600-300">
+              {`${message.context.guest.name}  `}
+            </Text>
+          )}
+          {title}
+        </Text>
+      </View>
+    </View>
   );
 }
 
