@@ -12,6 +12,7 @@ import type { QueuedAttachmentUpload } from "@t3tools/padcode-api/contract/queue
 import { type ChatAttachment, MessageId, RunId } from "@t3tools/contracts";
 import * as Base64 from "effect/encoding/Base64";
 import { Atom } from "effect/reactivity";
+import { msg } from "gt-react-native";
 
 import {
   appendQueuedMessage,
@@ -25,6 +26,7 @@ import {
   resumeQueue,
   sendQueuedMessageNow,
 } from "../padcodeApi";
+import { m } from "../i18n/messages";
 import { subscribePadcodeEvents } from "../padcodeEvents";
 import { appAtomRegistry } from "./atom-registry";
 import { beginQueuedRunEdit, type QueuedRunEdit } from "./queued-run-edit";
@@ -57,6 +59,7 @@ const applied = (queue: FollowUpQueue): FollowUpQueue => {
   return queue;
 };
 
+/** The files of a follow-up as the Padcode API takes them: base64, read from bytes or a Blob. */
 export async function queuedAttachmentUploads(
   files: ReadonlyArray<AttachmentInput>,
 ): Promise<QueuedAttachmentUpload[]> {
@@ -64,11 +67,25 @@ export async function queuedAttachmentUploads(
     files.map(async (file) => ({
       name: file.name,
       mediaType: file.mediaType ?? "application/octet-stream",
-      data: Base64.encode(
-        file.data instanceof Uint8Array ? file.data : new Uint8Array(await file.data.arrayBuffer()),
-      ),
+      data:
+        file.data instanceof Uint8Array
+          ? Base64.encode(file.data)
+          : await blobBase64(file.name, file.data),
     })),
   );
+}
+
+function blobBase64(name: string, blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = typeof reader.result === "string" ? reader.result : "";
+      resolve(url.slice(url.indexOf(",") + 1));
+    };
+    reader.onerror = () =>
+      reject(new Error(m(msg`Could not read '${{ name }}'.`), { cause: reader.error }));
+    reader.readAsDataURL(blob);
+  });
 }
 
 /** Queues a follow-up on the Padcode API; the server sends it when the running turn ends. */

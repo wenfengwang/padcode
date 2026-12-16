@@ -63,7 +63,11 @@ export const isPadcodeApiError = Schema.is(PadcodeApiError);
 export function toPadcodeApiError(cause: unknown): PadcodeApiError {
   return isPadcodeApiError(cause)
     ? cause
-    : new PadcodeApiError({ status: 0, code: "network_error", message: String(cause) });
+    : new PadcodeApiError({
+        status: 0,
+        code: "network_error",
+        message: cause instanceof Error ? cause.message : String(cause),
+      });
 }
 
 /** The Padcode API base URL the build was made for (`EXPO_PUBLIC_PADCODE_API_URL`). */

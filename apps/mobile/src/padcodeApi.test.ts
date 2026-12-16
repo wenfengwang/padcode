@@ -3,6 +3,7 @@ import { hostedThreadLink } from "@t3tools/shared/threadLinks";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import {
+  toPadcodeApiError,
   deleteVoiceConfig,
   fetchQueuedAttachment,
   fetchVoiceConfig,
@@ -31,6 +32,14 @@ const lastRequest = () => {
   const [url, init] = fetchMock.mock.lastCall!;
   return { url, method: init?.method ?? "GET", headers: init?.headers, body: init?.body };
 };
+
+it("words a failure that never reached the API by its own message", () => {
+  expect(toPadcodeApiError(new Error("Could not read 'shot.png'."))).toMatchObject({
+    status: 0,
+    code: "network_error",
+    message: "Could not read 'shot.png'.",
+  });
+});
 
 it("reads a queued attachment with the type the server stored for it", async () => {
   fetchMock.mockResolvedValueOnce(

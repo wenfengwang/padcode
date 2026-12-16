@@ -1,0 +1,114 @@
+import * as NodeFS from "node:fs";
+import * as NodeModule from "node:module";
+import * as NodePath from "node:path";
+import * as NodeVM from "node:vm";
+
+interface FormDataPart {
+  readonly fieldName: string;
+  readonly string?: string;
+  readonly headers: Readonly<Record<string, string>>;
+}
+
+interface ReactNativeFormData {
+  append(name: string, value: unknown, fileName?: string): void;
+  getParts(): ReadonlyArray<FormDataPart>;
+}
+
+interface ReactNativeBlob {
+  readonly Blob: typeof globalThis.Blob;
+  readonly FormData: new () => ReactNativeFormData;
+  /** A Blob held in the native store, as `expo/fetch` returns one on a phone. */
+  readonly nativeBlob: (blobId: string, size: number, type: string) => Blob;
+  /** The parts each Blob built in JS was made of, in the order the native module got them. */
+  readonly nativeParts: ReadonlyArray<ReadonlyArray<{ readonly type: string }>>;
+  /** Makes these the global Blob and FormData, as on React Native, until disposed. */
+  readonly asGlobals: () => Disposable;
+}
+
+const require = NodeModule.createRequire(__filename);
+
+/**
+ * React Native's own Blob, BlobManager and FormData, with Expo's FormData patch, loaded from their
+ * sources with the app's Babel preset. Only the native blob module is a stub.
+ */
+export function loadReactNativeBlob(): ReactNativeBlob {
+  const babel = require("@babel/core") as {
+    transformSync: (code: string, options: Record<string, unknown>) => { code?: string | null };
+  };
+  const preset = require.resolve("babel-preset-expo");
+  const reactNative = NodePath.dirname(require.resolve("react-native/package.json"));
+  const expo = NodePath.dirname(require.resolve("expo/package.json"));
+  const nativeParts: Array<ReadonlyArray<{ readonly type: string }>> = [];
+  const blobModule = {
+    getConstants: () => ({ BLOB_URI_SCHEME: "blob", BLOB_URI_HOST: null }),
+    addNetworkingHandler: () => {},
+    addWebSocketHandler: () => {},
+    removeWebSocketHandler: () => {},
+    sendOverSocket: () => {},
+    createFromParts: (parts: ReadonlyArray<{ readonly type: string }>) => {
+      nativeParts.push(parts);
+    },
+    release: () => {},
+  };
+  const stubs = new Map<string, unknown>([
+    [
+      NodePath.join(reactNative, "Libraries/TurboModule/TurboModuleRegistry.js"),
+      { get: () => blobModule, getEnforcing: () => blobModule },
+    ],
+  ]);
+  const loaded = new Map<string, { exports: Record<string, unknown> }>();
+  const load = (file: string): Record<string, unknown> => {
+    const stub = stubs.get(file);
+    if (stub !== undefined) return stub as Record<string, unknown>;
+    const known = loaded.get(file);
+    if (known !== undefined) return known.exports;
+    const { code } = babel.transformSync(NodeFS.readFileSync(file, "utf8"), {
+      filename: file,
+      babelrc: false,
+      configFile: false,
+      presets: [[preset, { enableBabelRuntime: false }]],
+      caller: { name: "metro", bundler: "metro", platform: "ios", supportsStaticESM: false },
+    });
+    const module = { exports: {} as Record<string, unknown> };
+    loaded.set(file, module);
+    const localRequire = (specifier: string) => {
+      if (specifier === "invariant") {
+        return (condition: unknown, message: string) => {
+          if (!condition) throw new Error(message);
+        };
+      }
+      const path = NodePath.resolve(NodePath.dirname(file), specifier);
+      return load(NodeFS.existsSync(path) && NodeFS.statSync(path).isFile() ? path : `${path}.js`);
+    };
+    const run = NodeVM.runInThisContext(
+      `(function (require, module, exports, __DEV__) {${code ?? ""}\n})`,
+      { filename: file },
+    ) as (...args: ReadonlyArray<unknown>) => void;
+    run(localRequire, module, module.exports, false);
+    return module.exports;
+  };
+  const Blob = load(NodePath.join(reactNative, "Libraries/Blob/Blob.js"))
+    .default as typeof globalThis.Blob;
+  const BlobManager = load(NodePath.join(reactNative, "Libraries/Blob/BlobManager.js")).default as {
+    createFromOptions: (options: Record<string, unknown>) => Blob;
+  };
+  const FormData = load(NodePath.join(reactNative, "Libraries/Network/FormData.js"))
+    .default as new () => ReactNativeFormData;
+  (
+    load(NodePath.join(expo, "build/winter/FormData.js")).installFormDataPatch as (
+      formData: unknown,
+    ) => void
+  )(FormData);
+  return {
+    Blob,
+    FormData,
+    nativeBlob: (blobId, size, type) =>
+      BlobManager.createFromOptions({ blobId, offset: 0, size, type, lastModified: 0 }),
+    nativeParts,
+    asGlobals: () => {
+      const original = { Blob: globalThis.Blob, FormData: globalThis.FormData };
+      Object.assign(globalThis, { Blob, FormData });
+      return { [Symbol.dispose]: () => Object.assign(globalThis, original) };
+    },
+  };
+}

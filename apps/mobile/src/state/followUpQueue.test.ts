@@ -50,6 +50,7 @@ import {
   getFollowUpQueue,
   queuedAttachmentImageSource,
   queueFollowUp,
+  queuedAttachmentUploads,
   readQueuedEditAttachments,
   removeFollowUp,
   replaceFollowUp,
@@ -307,5 +308,61 @@ describe("beginFollowUpEdit", () => {
     expect(beginFollowUpEdit("env:ses_7", "ses_7", MESSAGE_B)).toBe(false);
     expect(beginFollowUpEdit("env:ses_7", "ses_7", "msg_01jz00000000000000000000zz")).toBe(false);
     expect(api.beginQueuedRunEdit).not.toHaveBeenCalled();
+  });
+});
+
+describe("queued attachment uploads", () => {
+  class DataUrlReader {
+    result: string | null = null;
+    error: Error | null = null;
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    readAsDataURL(blob: Blob) {
+      if (blob.size === 0) {
+        this.error = new Error("gone");
+        queueMicrotask(() => this.onerror?.());
+        return;
+      }
+      void Blob.prototype.arrayBuffer.call(blob).then((bytes) => {
+        this.result = `data:${blob.type};base64,${Buffer.from(bytes).toString("base64")}`;
+        this.onload?.();
+      });
+    }
+  }
+
+  // React Native's Blob has no arrayBuffer().
+  const reactNativeBlob = (bytes: ReadonlyArray<number>, type: string) =>
+    Object.defineProperty(new Blob([new Uint8Array(bytes)], { type }), "arrayBuffer", {
+      value: () => {
+        throw new TypeError("arrayBuffer is not a function");
+      },
+    });
+
+  it("sends bytes and Blobs as base64, reading a Blob through FileReader", async () => {
+    vi.stubGlobal("FileReader", DataUrlReader);
+    try {
+      await expect(
+        queuedAttachmentUploads([
+          { name: "a.bin", data: new Uint8Array([1, 2, 3]) },
+          { name: "shot.png", mediaType: "image/png", data: reactNativeBlob([4, 5, 6], "") },
+        ]),
+      ).resolves.toEqual([
+        { name: "a.bin", mediaType: "application/octet-stream", data: "AQID" },
+        { name: "shot.png", mediaType: "image/png", data: "BAUG" },
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("names the file it could not read", async () => {
+    vi.stubGlobal("FileReader", DataUrlReader);
+    try {
+      await expect(
+        queuedAttachmentUploads([{ name: "gone.png", data: reactNativeBlob([], "image/png") }]),
+      ).rejects.toThrow("Could not read 'gone.png'.");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
