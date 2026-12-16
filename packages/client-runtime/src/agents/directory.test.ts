@@ -134,7 +134,9 @@ describe("agent directory", () => {
     expect(h.reads.count).toBe(0);
 
     for (const id of ids) stops.push(h.registry.mount(h.directory.agentSandboxStatusAtom(id)));
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.reads.count).toBe(1);
+    await vi.advanceTimersByTimeAsync(59_000);
     expect(h.reads.count).toBe(1);
     await vi.advanceTimersByTimeAsync(4 * 60_000);
     expect(h.reads.count).toBeLessThanOrEqual(5);
@@ -209,10 +211,43 @@ describe("agent directory", () => {
     expect(AsyncResult.isSuccess(h.registry.get(h.directory.agentDirectoryAtom))).toBe(true);
     down = false;
     await vi.advanceTimersByTimeAsync(5_000);
+    expect(calls).toBe(3);
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(calls).toBe(4);
     const settled = h.registry.get(h.directory.agentDirectoryAtom);
     expect(AsyncResult.isSuccess(settled) && !settled.waiting).toBe(true);
     expect(h.registry.get(h.directory.agentListAtom)).toBe(list);
+    stop();
+  });
+
+  it("backs a failing read off to once a minute, and counts its listing as the tracker's read", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    let down = true;
+    const h = harness(async () => {
+      calls += 1;
+      if (down) throw new Error("down");
+      return [agent("agt_1")];
+    });
+    const stop = h.registry.mount(h.directory.agentDirectoryAtom);
+    await vi.advanceTimersByTimeAsync(0);
+    const times: number[] = [];
+    for (let second = 1; second <= 300; second += 1) {
+      const before = calls;
+      await vi.advanceTimersByTimeAsync(1_000);
+      if (calls > before) times.push(second);
+    }
+    expect(times).toEqual([5, 15, 35, 75, 135, 195, 255]);
+
+    down = false;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(AsyncResult.isSuccess(h.registry.get(h.directory.agentDirectoryAtom))).toBe(true);
+    const watch = h.registry.mount(h.directory.agentSandboxStatusAtom(EnvironmentId.make("agt_1")));
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(h.reads.count).toBe(0);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h.reads.count).toBe(1);
+    watch();
     stop();
   });
 

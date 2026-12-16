@@ -523,7 +523,7 @@ describe("a sleeping agent", () => {
     const registry = AtomRegistry.make();
     const unmountAgents = registry.mount(agents.agentDirectoryAtom);
     await expect.poll(() => sandbox.status(agent).state).toBe("asleep");
-    vi.setSystemTime(6_000);
+    vi.setSystemTime(60_000);
     const list = issues.issueEnvironment.list({ environmentId: agent, input: listing });
     const unmount = registry.mount(list);
     await expect.poll(() => asked).toBe(1);

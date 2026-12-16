@@ -43,6 +43,7 @@ vi.mock("./sandboxActivity", () => ({
     keepValue: () => undefined,
     reportFailure: () => false,
     observe: () => undefined,
+    listing: (fetch: () => Promise<unknown>) => fetch(),
     status: () => ({ state: "awake" }),
     watchStatus: () => () => undefined,
     subscribe: () => () => undefined,

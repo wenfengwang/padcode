@@ -6,12 +6,16 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, type Atom } from "effect/reactivity";
 
-const STATE_FRESH_MS = 5_000;
 const USER_ACTION_MS = 60_000;
+/** Every agent's state is read at most once in this long, whatever asks for it. */
 const STATUS_FRESH_MS = 60_000;
 const FRESHNESS_TICK_MS = 15_000;
-const READ_RETRY_BASE_MS = 1_000;
-const READ_RETRY_MAX_MS = 60_000;
+/**
+ * How long an awake report lets background reads run. The tracker reads again once a report is a
+ * minute old while anything waits on the agent, so a watched report is never older; it stays well
+ * under the shortest idle sleep (300 s), so a sandbox that slept since is not woken by a read.
+ */
+const AWAKE_TRUSTED_MS = STATUS_FRESH_MS + 2 * FRESHNESS_TICK_MS;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** The state Paddock reports for an agent's sandbox. */
@@ -98,7 +102,10 @@ export function sandboxWakeFailure(cause: unknown): SandboxWakeFailure | null {
  * and never wake it; only an explicit user action does. Reading the sandbox states never wakes one.
  */
 export interface PaddockSandboxActivity {
-  /** True when the user acted on the agent within the last minute, or Paddock reported it awake in the last seconds. */
+  /**
+   * True when the user acted on the agent within the last minute, or the last report (after any
+   * failed wake) says awake and is recent. It answers from what is known and never reads.
+   */
   readonly isAwake: (environmentId: EnvironmentId) => Promise<boolean>;
   /** Calls `listener` each time reads may run again: the sandbox was seen awake when it was not known to be, the user acted, or a failed wake's retry time passed. */
   readonly onAwake: (environmentId: EnvironmentId, listener: () => void) => () => void;
@@ -106,6 +113,14 @@ export interface PaddockSandboxActivity {
   readonly userAction: (environmentId: EnvironmentId) => void;
   /** Paddock reported the sandbox's state for a request started at `at` (epoch ms); an older report than the last one is ignored. */
   readonly observe: (environmentId: EnvironmentId, state: SandboxState, at?: number) => void;
+  /**
+   * Lists every agent now with `fetch` (the same `GET /paddock/agents`), for one who needs the
+   * list, such as the agent directory: its states are reported, and it counts as the tracker's
+   * read, so the tracker waits for it and then a minute before reading on its own.
+   */
+  readonly listing: <A extends SandboxReport>(
+    fetch: () => Promise<ReadonlyArray<A>>,
+  ) => Promise<ReadonlyArray<A>>;
   /**
    * Records a failed wake for a request started at `at` when `cause` is one, and ends the user's
    * minute: reads stop waking the sandbox, and run again (without waking it) at its retryAt.
@@ -152,8 +167,6 @@ export function createPaddockSandboxActivity(input: {
   const watchers = new Set<() => void>();
   let reading: Promise<void> | null = null;
   let readStartedAt = -Infinity;
-  let readFailures = 0;
-  let readAfter = 0;
   let freshness: ReturnType<typeof setInterval> | undefined;
 
   const changed = () => {
@@ -168,7 +181,12 @@ export function createPaddockSandboxActivity(input: {
   const acted = (environmentId: string) =>
     Date.now() - (actedAt.get(environmentId) ?? -Infinity) < USER_ACTION_MS;
 
-  const isKnownAwake = (environmentId: string) => known.get(environmentId)?.state === "awake";
+  const trustedAwake = (
+    report: { readonly state: SandboxState; readonly at: number } | undefined,
+  ) =>
+    report !== undefined && report.state === "awake" && Date.now() - report.at < AWAKE_TRUSTED_MS;
+
+  const isKnownAwake = (environmentId: string) => trustedAwake(known.get(environmentId));
 
   const clearFailure = (environmentId: string) => {
     const entry = failures.get(environmentId);
@@ -176,11 +194,6 @@ export function createPaddockSandboxActivity(input: {
     clearTimeout(entry.timer);
     failures.delete(environmentId);
     return true;
-  };
-
-  const blockedByFailure = (environmentId: string) => {
-    const retryAt = failures.get(environmentId)?.failure.retryAt;
-    return retryAt != null && retryAt > Date.now();
   };
 
   const observe = (environmentId: EnvironmentId, state: SandboxState, at = Date.now()) => {
@@ -193,35 +206,43 @@ export function createPaddockSandboxActivity(input: {
       endsWakeFailure(state, at, failed.at, failed.failure) &&
       clearFailure(environmentId);
     if (before?.state !== state || cleared) changed();
-    if (state === "awake" && before?.state !== "awake") notify(environmentId);
+    if (state === "awake" && !trustedAwake(before)) notify(environmentId);
   };
 
-  /** Reads every agent's state in one request; one at a time, backing off after a failure. */
-  const read = (): Promise<void> => {
-    if (reading !== null) return reading;
-    if (Date.now() < readAfter) return Promise.resolve();
+  const observeListing = (agents: ReadonlyArray<SandboxReport>, at: number) => {
+    readStartedAt = Math.max(readStartedAt, at);
+    for (const agent of agents) observe(agent.id as EnvironmentId, agent.sandbox.state, at);
+  };
+
+  const listing = <A extends SandboxReport>(
+    fetch: () => Promise<ReadonlyArray<A>>,
+  ): Promise<ReadonlyArray<A>> => {
     const at = Date.now();
     readStartedAt = at;
-    const request = Promise.resolve()
-      .then(input.readAgents)
+    const request = new Promise<ReadonlyArray<A>>((resolve) => resolve(fetch()));
+    const tracked: Promise<void> = request
       .then(
-        (agents) => {
-          readFailures = 0;
-          for (const agent of agents) {
-            observe(agent.id as EnvironmentId, agent.sandbox.state, at);
-          }
-        },
-        () => {
-          readAfter =
-            Date.now() + Math.min(READ_RETRY_MAX_MS, READ_RETRY_BASE_MS * 2 ** readFailures);
-          readFailures += 1;
-        },
+        (agents) => observeListing(agents, at),
+        () => undefined,
       )
       .finally(() => {
-        reading = null;
+        if (reading === tracked) reading = null;
       });
-    reading = request;
+    reading = tracked;
     return request;
+  };
+
+  /**
+   * Reads every agent's state in one request: one at a time, and at most once a minute, counting
+   * others' listings and failed reads.
+   */
+  const read = (): Promise<void> => {
+    if (reading !== null) return reading;
+    if (Date.now() - readStartedAt < STATUS_FRESH_MS) return Promise.resolve();
+    return listing(input.readAgents).then(
+      () => undefined,
+      () => undefined,
+    );
   };
 
   const stale = (environmentId: string) => {
@@ -230,33 +251,29 @@ export function createPaddockSandboxActivity(input: {
   };
 
   const refreshStale = () => {
-    if (!isActive() || Date.now() - readStartedAt < STATUS_FRESH_MS) return;
+    if (!isActive()) return;
     const due = [...watched.keys(), ...listeners.keys()].some(
       (environmentId) => !acted(environmentId) && stale(environmentId),
     );
     if (due) void read();
   };
 
+  /** Keeps what views show and what reads wait on fresh: at once for a new one, then on a tick. */
   const keepFresh = () => {
     if (watched.size === 0 && listeners.size === 0) {
       clearInterval(freshness);
       freshness = undefined;
-    } else freshness ??= setInterval(refreshStale, FRESHNESS_TICK_MS);
+      return;
+    }
+    freshness ??= setInterval(refreshStale, FRESHNESS_TICK_MS);
+    refreshStale();
   };
 
   const isAwake = async (environmentId: EnvironmentId) => {
-    if (acted(environmentId)) return true;
-    if (blockedByFailure(environmentId)) return false;
-    // A failed wake stands until a newer report ends it, so only a report after it counts.
-    const fresh = () => {
-      const last = known.get(environmentId);
-      const failedAt = failures.get(environmentId)?.at ?? -Infinity;
-      return last !== undefined && Date.now() - last.at < STATE_FRESH_MS && last.at > failedAt
-        ? last
-        : undefined;
-    };
-    if (fresh() === undefined) await read();
-    return !failures.has(environmentId) && fresh()?.state === "awake";
+    // A read the tracker already started answers first; asking never starts one.
+    if (!acted(environmentId) && !isKnownAwake(environmentId) && reading !== null) await reading;
+    // A failed wake stands until a newer report ends it, which also clears it.
+    return acted(environmentId) || (!failures.has(environmentId) && isKnownAwake(environmentId));
   };
 
   const onAwake = (environmentId: EnvironmentId, listener: () => void) => {
@@ -270,7 +287,7 @@ export function createPaddockSandboxActivity(input: {
     return () => {
       set.delete(listener);
       if (set.size === 0) listeners.delete(environmentId);
-      keepFresh();
+      if (listeners.size === 0 && watched.size === 0) keepFresh();
     };
   };
 
@@ -356,7 +373,7 @@ export function createPaddockSandboxActivity(input: {
       const left = (watched.get(environmentId) ?? 1) - 1;
       if (left > 0) watched.set(environmentId, left);
       else watched.delete(environmentId);
-      keepFresh();
+      if (listeners.size === 0 && watched.size === 0) keepFresh();
     };
   };
 
@@ -365,6 +382,7 @@ export function createPaddockSandboxActivity(input: {
     onAwake,
     userAction,
     observe,
+    listing,
     reportFailure,
     status,
     watchStatus,

@@ -110,19 +110,23 @@ function forking(message = "agent is forking") {
 }
 
 describe("createPaddockSandboxActivity", () => {
-  it("treats only an awake sandbox as awake, and caches the answer for a few seconds", async () => {
+  it("answers from the last report without reading: awake only while a recent report says so", async () => {
     vi.useFakeTimers();
-    const { state, sandbox } = fakeAgents("lost");
+    const { state, sandbox } = fakeAgents("awake");
     expect(await sandbox.isAwake(agentId)).toBe(false);
-    state.value = "awake";
+    sandbox.observe(agentId, "lost");
     expect(await sandbox.isAwake(agentId)).toBe(false);
-    expect(state.gets).toBe(1);
-    vi.advanceTimersByTime(5_000);
+    sandbox.observe(agentId, "awake");
     expect(await sandbox.isAwake(agentId)).toBe(true);
-    expect(state.gets).toBe(2);
+    vi.advanceTimersByTime(89_000);
+    expect(await sandbox.isAwake(agentId)).toBe(true);
+    vi.advanceTimersByTime(1_000);
+    expect(await sandbox.isAwake(agentId)).toBe(false);
+    expect(state.gets).toBe(0);
   });
 
-  it("reads every agent's state in one request, one request at a time", async () => {
+  it("reads every agent's state in one request, and at most once a minute whatever asks", async () => {
+    vi.useFakeTimers();
     const other = EnvironmentId.make("agt_2");
     let reads = 0;
     const sandbox = createPaddockSandboxActivity({
@@ -134,12 +138,35 @@ describe("createPaddockSandboxActivity", () => {
         ];
       },
     });
+    const stops = [sandbox.watchStatus(agentId), sandbox.watchStatus(other)];
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads).toBe(1);
     expect(await Promise.all([sandbox.isAwake(agentId), sandbox.isAwake(other)])).toEqual([
       true,
       false,
     ]);
-    expect(reads).toBe(1);
     expect(sandbox.status(other)).toEqual({ state: "asleep" });
+    stops.push(sandbox.onAwake(other, () => {}));
+    sandbox.userAction(other);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(reads).toBe(1);
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(reads).toBeLessThanOrEqual(5);
+    for (const stop of stops) stop();
+  });
+
+  it("counts a listing someone else read as its own read", async () => {
+    vi.useFakeTimers();
+    const { state, sandbox } = fakeAgents("sleeping");
+    await sandbox.listing(async () => [{ id: agentId, sandbox: { state: "awake" as const } }]);
+    const stop = sandbox.watchStatus(agentId);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(state.gets).toBe(0);
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(state.gets).toBe(1);
+    expect(sandbox.status(agentId)).toEqual({ state: "asleep" });
+    stop();
   });
 
   it("lets reads run for one minute after a user action, then reads the states once", async () => {
@@ -159,36 +186,35 @@ describe("createPaddockSandboxActivity", () => {
     const { state, sandbox } = fakeAgents();
     const woken = vi.fn();
     const stop = sandbox.onAwake(agentId, woken);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.gets).toBe(1);
     sandbox.userAction(agentId);
     expect(woken).toHaveBeenCalledTimes(1);
     stop();
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(state.gets).toBe(1);
+    expect(state.gets).toBe(2);
     await vi.advanceTimersByTimeAsync(300_000);
-    expect(state.gets).toBe(1);
+    expect(state.gets).toBe(2);
   });
 
-  it("backs off after a failed read, and keeps the last report for the status", async () => {
+  it("reads again a minute after a failed read, and keeps the last report for the status", async () => {
     vi.useFakeTimers();
     const { state, sandbox } = fakeAgents("awake");
+    const stop = sandbox.watchStatus(agentId);
+    await vi.advanceTimersByTimeAsync(0);
     expect(await sandbox.isAwake(agentId)).toBe(true);
     state.fails = true;
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(await sandbox.isAwake(agentId)).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(state.gets).toBe(2);
     expect(sandbox.status(agentId)).toEqual({ state: "awake" });
-    expect(await sandbox.isAwake(agentId)).toBe(false);
+    await vi.advanceTimersByTimeAsync(45_000);
     expect(state.gets).toBe(2);
-    await vi.advanceTimersByTimeAsync(1_000);
     expect(await sandbox.isAwake(agentId)).toBe(false);
-    expect(state.gets).toBe(3);
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(await sandbox.isAwake(agentId)).toBe(false);
-    expect(state.gets).toBe(3);
     state.fails = false;
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(state.gets).toBe(3);
     expect(await sandbox.isAwake(agentId)).toBe(true);
-    expect(state.gets).toBe(4);
+    stop();
   });
 });
 
@@ -214,11 +240,12 @@ describe("status", () => {
           answers.push((state) => resolve([{ id: agentId, sandbox: { state } }])),
         ),
     });
-    const slow = sandbox.isAwake(agentId);
+    const stop = sandbox.watchStatus(agentId);
     await vi.advanceTimersByTimeAsync(0);
     sandbox.observe(agentId, "awake", 10_001);
     answers[0]!("sleeping");
-    await slow;
+    await vi.advanceTimersByTimeAsync(0);
+    stop();
     expect(sandbox.status(agentId)).toEqual({ state: "awake" });
     sandbox.observe(agentId, "sleeping", 0);
     expect(sandbox.status(agentId)).toEqual({ state: "awake" });
@@ -354,11 +381,16 @@ describe("wake failures", () => {
     expect(sandbox.reportFailure(agentId, wakeFailed())).toBe(true);
     expect(changes).toHaveBeenCalled();
     expect(await sandbox.isAwake(agentId)).toBe(false);
-    expect(state.gets).toBe(0);
+    expect(state.gets).toBe(1);
 
     state.value = "awake";
     await vi.advanceTimersByTimeAsync(30_000);
     expect(woken).toHaveBeenCalledTimes(1);
+    expect(await sandbox.isAwake(agentId)).toBe(false);
+    expect(state.gets).toBe(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(state.gets).toBe(2);
+    expect(woken).toHaveBeenCalledTimes(2);
     expect(await sandbox.isAwake(agentId)).toBe(true);
     expect(sandbox.status(agentId)).toEqual({ state: "awake" });
   });
@@ -456,11 +488,10 @@ describe("backgroundRead", () => {
     const unmount = registry.mount(atom);
     await expect.poll(() => AsyncResult.getOrElse(registry.get(atom), () => 0)).toBe(1);
 
-    state.value = "sleeping";
-    vi.setSystemTime(Date.now() + 6_000);
+    sandbox.observe(agentId, "sleeping");
     registry.refresh(atom);
-    await expect.poll(() => state.gets).toBe(2);
     await expect.poll(() => AsyncResult.isWaiting(registry.get(atom))).toBe(false);
+    expect(state.gets).toBe(1);
     expect(AsyncResult.getOrElse(registry.get(atom), () => 0)).toBe(1);
     expect(reads.count).toBe(1);
 
@@ -573,7 +604,7 @@ describe("backgroundRead", () => {
     await vi.waitFor(() => expect(first.reads.count).toBe(1));
 
     state.fails = true;
-    vi.setSystemTime(Date.now() + 6_000);
+    vi.setSystemTime(Date.now() + 90_000);
     const second = countingRead(sandbox, "second");
     const unmountSecond = registry.mount(second.atom);
     await vi.advanceTimersByTimeAsync(60_000);
@@ -601,7 +632,7 @@ describe("backgroundRead", () => {
     unmount();
 
     state.value = "sleeping";
-    vi.setSystemTime(Date.now() + 6_000);
+    vi.setSystemTime(Date.now() + 90_000);
     const second = countingRead(sandbox, "shared");
     const unmountSecond = registry.mount(second.atom);
     await expect.poll(() => AsyncResult.getOrElse(registry.get(second.atom), () => 0)).toBe(1);
