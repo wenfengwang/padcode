@@ -75,7 +75,7 @@ describe("a draft's attachments on React Native", () => {
         session: null,
         grants: ["sessions:send"],
         author: { kind: "user", id: "usr_1", name: null },
-        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        expiresAt: "2999-01-01T00:00:00.000Z",
       }),
     });
 
