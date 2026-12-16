@@ -33,7 +33,11 @@ const client = {
       read: async (path: string, p: { range: { start: number; end: number } }) => {
         calls.reads.push(path);
         const end = Math.min(p.range.end, icon.length - 1);
-        return { data: icon.slice(p.range.start, end + 1), size: icon.length, range: p.range };
+        return {
+          data: icon.slice(p.range.start, end + 1),
+          size: icon.length,
+          range: { start: p.range.start, end },
+        };
       },
     },
   }),

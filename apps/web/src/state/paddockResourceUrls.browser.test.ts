@@ -8,11 +8,14 @@ const SVG = new TextEncoder().encode(
   '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(document.domain)</script></svg>',
 );
 
-const served = ({ range }: { range: { start: number; end: number } }) => ({
-  data: SVG.slice(range.start, range.end + 1),
-  size: SVG.length,
-  range,
-});
+const served = ({ range }: { range: { start: number; end: number } }) => {
+  const data = SVG.slice(range.start, range.end + 1);
+  return {
+    data,
+    size: SVG.length,
+    range: { start: range.start, end: range.start + data.length - 1 },
+  };
+};
 
 const client = {
   agent: () => ({ files: { read: async (_path: string, request: never) => served(request) } }),

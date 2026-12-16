@@ -42,7 +42,11 @@ let h: Harness;
 
 function served(range: { start: number; end: number }) {
   const end = Math.min(range.end, h.file.length - 1);
-  return { data: h.file.slice(range.start, end + 1), size: h.file.length, range };
+  return {
+    data: h.file.slice(range.start, end + 1),
+    size: h.file.length,
+    range: { start: range.start, end },
+  };
 }
 
 async function readFile(
