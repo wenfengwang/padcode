@@ -1,5 +1,5 @@
-import type { InputItem } from "@paddockai/client";
 import {
+  type PaddockQueuedInput,
   paddockQueuedInputs,
   type PaddockTimelineSink,
   type PaddockTimelineSnapshot,
@@ -24,7 +24,7 @@ import { paddockThreadFacts } from "./threads";
 
 export interface PaddockThreadTimeline extends PaddockTimelineSnapshot {
   readonly sink: PaddockTimelineSink;
-  readonly queue: ReadonlyArray<InputItem>;
+  readonly queue: ReadonlyArray<PaddockQueuedInput>;
   /**
    * The SDK hooks that feed the timeline. Mount them inside the component that calls
    * `usePaddockThreadTimeline`, so their layout effects run before the one handing the sink its view.
@@ -49,7 +49,7 @@ export function usePaddockThreadTimeline(threadId?: string): PaddockThreadTimeli
   return {
     ...snapshot,
     sink,
-    queue: paddockQueuedInputs(snapshot.nodes),
+    queue: paddockQueuedInputs(snapshot),
     sources,
     notFound: threadId !== undefined && paddockThreadNotFound(thread.thread, thread.error),
   };

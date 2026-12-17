@@ -1,5 +1,8 @@
 import type { InputItem } from "@paddockai/client";
-import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  paddockMessageMetadata,
+  type PaddockQueuedInput,
+} from "@t3tools/client-runtime/paddock-timeline";
 import { ComposerContextId, OrchestrationMessageContext } from "@t3tools/contracts";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import * as Schema from "effect/Schema";
@@ -56,9 +59,10 @@ function queuedInput(
     readonly metadata?: Record<string, unknown>;
     readonly attachments?: ReadonlyArray<{ readonly name: string; readonly mediaType: string }>;
     readonly actor?: { readonly kind: "user"; readonly id: string; readonly name: string | null };
+    readonly delivery?: PaddockQueuedInput["delivery"];
   } = {},
-): InputItem {
-  return {
+): PaddockQueuedInput {
+  const input = {
     id,
     threadId: "main",
     turnId: null,
@@ -69,6 +73,7 @@ function queuedInput(
     queuedDuringTurn: "turn_1",
     attachments: (options.attachments ?? []).map((attachment) => ({ ...attachment, size: 3 })),
   } as unknown as InputItem;
+  return { input, delivery: options.delivery ?? "next_turn" };
 }
 
 const baseProps = {
@@ -104,6 +109,63 @@ it("keeps Send now, Edit and Remove mounted but disabled for a queued input", as
   );
   await expect.element(page.getByRole("button", { name: "Send now" })).toBeDisabled();
   await expect.element(page.getByRole("button", { name: "Edit queued message" })).toBeDisabled();
+});
+
+// Paddock has no send-now, and a message it holds never changes (paddock#566; spec 264 appendix A #16).
+it("labels a steer waiting to be read and says why its Send now, Edit and Remove do nothing", async () => {
+  api.sendFollowUpNow.mockReset();
+  api.removeFollowUp.mockReset();
+  await using _screen = await render(
+    <QueuedRunsControl
+      {...baseProps}
+      queue={[queuedInput("msg_1", "steered text", { delivery: "steer" })]}
+      followUps={followUps}
+    />,
+  );
+  const steer = page.getByRole("listitem", { name: "Queued message 1 of 3, waiting to be read" });
+  await expect.element(steer.getByText("Steer · waiting to be read")).toBeVisible();
+  const sendNow = steer.getByRole("button", { name: "Send now" });
+  const edit = steer.getByRole("button", { name: "Edit queued message" });
+  const remove = steer.getByRole("button", { name: "Remove queued message" });
+  for (const button of [sendNow, edit, remove]) await expect.element(button).toBeDisabled();
+
+  await userEvent.hover(sendNow.element().parentElement!);
+  await expect
+    .element(
+      page.getByText(
+        "Already sent into the current turn. The agent reads it after the running command finishes.",
+      ),
+    )
+    .toBeVisible();
+  await userEvent.hover(remove.element().parentElement!);
+  await expect
+    .element(page.getByText("Already sent, so it can't be edited or removed."))
+    .toBeVisible();
+  for (const button of [sendNow, remove]) {
+    (button.element() as HTMLButtonElement).click();
+  }
+  expect(api.sendFollowUpNow).not.toHaveBeenCalled();
+  expect(api.removeFollowUp).not.toHaveBeenCalled();
+
+  const followUp = page.getByRole("listitem", { name: "Queued message 2 of 3, not sent" });
+  await expect.element(followUp.getByText("Steer · waiting to be read")).not.toBeInTheDocument();
+  await expect.element(followUp.getByRole("button", { name: "Send now" })).toBeEnabled();
+  await expect
+    .element(followUp.getByRole("button", { name: "Remove queued message" }))
+    .toBeEnabled();
+});
+
+it("says an input Paddock holds for the next turn waits for that turn, with no steer label", async () => {
+  await using _screen = await render(
+    <QueuedRunsControl {...baseProps} queue={[queuedInput("msg_1", "next turn text")]} />,
+  );
+  const item = page.getByRole("listitem", { name: "Queued message 1 of 1, not sent" });
+  await expect.element(item.getByText("next turn text", { exact: true })).toBeVisible();
+  await expect.element(item.getByText("Steer · waiting to be read")).not.toBeInTheDocument();
+  await userEvent.hover(item.getByRole("button", { name: "Send now" }).element().parentElement!);
+  await expect
+    .element(page.getByText("Already sent. The agent reads it when its next turn starts."))
+    .toBeVisible();
 });
 
 it("leaves the steer and edit shortcuts to the composer", async () => {

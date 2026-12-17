@@ -197,6 +197,9 @@
   "5396e0cd4387b9b7": "もう一度送信して再試行してください。すでに届いている場合でも、二重には送信されません。",
   "0402a1eb52686023": "ターンが失敗しました",
   "eeecd0f13be9b467": "ターンが中断されました",
+  "1129a4b34c4128fa": "現在のターンに送信済みです。実行中のコマンドが終わった後にエージェントが読み取ります。",
+  "3721ac15378aba15": "送信済みです。エージェントは次のターンの開始時に読み取ります。",
+  "3a6341c08141b390": "送信済みのため、編集や削除はできません。",
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -8926,6 +8929,7 @@
       }
     ]
   ],
+  "06fa1b022c1be449": ["キュー内のメッセージ ", ["position"], "/", ["total"], "、読み取り待ち"],
   "6b837ae5c11a4055": ["キュー内のメッセージ ", ["position"], "/", ["total"], "、未送信"],
   "bba3fea528c14d4f": ["このコマンドをキューの先頭に移動 (", ["shortcut"], ")"],
   "a2ec16acb81847b5": ["現在のターンに送信 (", ["shortcut"], ")"],

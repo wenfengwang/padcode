@@ -195,6 +195,9 @@
   "5396e0cd4387b9b7": "Wyślij ponownie, aby spróbować jeszcze raz. Jeśli już dotarła, nie zostanie wysłana dwa razy.",
   "0402a1eb52686023": "Tura nie powiodła się",
   "eeecd0f13be9b467": "Tura przerwana",
+  "1129a4b34c4128fa": "Już wysłana do bieżącej tury. Agent odczyta ją po zakończeniu działającego polecenia.",
+  "3721ac15378aba15": "Już wysłana. Agent odczyta ją na początku swojej następnej tury.",
+  "3a6341c08141b390": "Już wysłana, więc nie można jej edytować ani usunąć.",
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -10377,6 +10380,13 @@
         "other": [["count"], " wiadomości w kolejce"]
       }
     ]
+  ],
+  "06fa1b022c1be449": [
+    "Wiadomość w kolejce ",
+    ["position"],
+    " z ",
+    ["total"],
+    ", czeka na odczytanie"
   ],
   "6b837ae5c11a4055": ["Wiadomość w kolejce ", ["position"], " z ", ["total"], ", niewysłana"],
   "bba3fea528c14d4f": ["Przenieś to polecenie na początek kolejki (", ["shortcut"], ")"],

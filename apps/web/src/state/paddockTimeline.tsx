@@ -1,6 +1,6 @@
-import type { InputItem } from "@paddockai/client";
 import { useSession } from "@paddockai/react";
 import {
+  type PaddockQueuedInput,
   paddockQueuedInputs,
   paddockTimelineRun,
   type PaddockTimelineSink,
@@ -40,7 +40,7 @@ export function usePaddockVisibleTurnItems(
   readonly sources: React.ReactNode;
   readonly sink: PaddockTimelineSink;
   readonly run: PaddockTimelineRun;
-  readonly queue: ReadonlyArray<InputItem>;
+  readonly queue: ReadonlyArray<PaddockQueuedInput>;
 } {
   const resolve = useMessages();
   const locale = useLocale();
@@ -59,6 +59,6 @@ export function usePaddockVisibleTurnItems(
     sources,
     sink,
     run: paddockTimelineRun(snapshot.openTurnId, latest?.kind === "turn" ? latest.turn : undefined),
-    queue: paddockQueuedInputs(snapshot.nodes),
+    queue: paddockQueuedInputs(snapshot),
   };
 }

@@ -100,6 +100,7 @@ const paddockInput = (
   options: {
     readonly attachments?: ReadonlyArray<typeof shot>;
     readonly actor?: { readonly kind: "user"; readonly id: string; readonly name: string };
+    readonly queuedDuringTurn?: string;
   } = {},
 ) => ({
   kind: "item",
@@ -107,6 +108,7 @@ const paddockInput = (
     id,
     kind: "input",
     state: "queued",
+    queuedDuringTurn: options.queuedDuringTurn ?? null,
     actor: options.actor ?? { kind: "user", id: "usr_1", name: null },
     message: { kind: "user.text", text, metadata: {}, reason: null },
     attachments: options.attachments ?? [],
@@ -159,6 +161,7 @@ beforeEach(() => {
   harness.facts = {
     nodes: [paddockInput("in_paddock", "Queued by Paddock")],
     session: { summary: { pendingQuestions: [] } },
+    openTurnId: null,
   };
 });
 
@@ -183,10 +186,34 @@ it("lists the inputs Paddock queued before the follow-ups, without actions on th
   expect(text).not.toContain("No messages waiting in this queue.");
 });
 
+it("labels an input steered into the running turn as waiting to be read, still without actions", () => {
+  harness.facts = {
+    nodes: [
+      { kind: "turn", turn: { id: "turn_1" }, entries: [] },
+      paddockInput("in_steer", "Steered by Paddock", { queuedDuringTurn: "turn_1" }),
+      paddockInput("in_idle", "Queued while idle"),
+    ],
+    session: { summary: { pendingQuestions: [] } },
+    openTurnId: "turn_1",
+  };
+  render();
+  expect(container.querySelector('[aria-label="Steered by Paddock"]')?.textContent).toBe(
+    "Steer · waiting to be readSteered by Paddock",
+  );
+  expect(container.querySelector('[aria-label="Queued while idle"]')?.textContent).toBe(
+    "Queued while idle",
+  );
+  expect(buttons().map((button) => button.getAttribute("aria-label"))).toEqual([
+    "Follow-up from Padcode",
+    "Send now, queued message 3",
+  ]);
+});
+
 it("blocks editing queued messages while the thread's question is open, as the thread screen does", () => {
   harness.facts = {
     nodes: [],
     session: { summary: { pendingQuestions: [question("main")] } },
+    openTurnId: null,
   };
   render();
   expect(container.textContent).toContain("Answer the question to edit queued messages");
@@ -202,6 +229,7 @@ it("leaves editing open when only a child thread asks", () => {
   harness.facts = {
     nodes: [],
     session: { summary: { pendingQuestions: [question("agent_1")] } },
+    openTurnId: null,
   };
   render();
   expect(container.textContent).not.toContain("Answer the question to edit queued messages");
@@ -224,6 +252,7 @@ it("titles an input sent with only images as its attachments and shows them as a
   harness.facts = {
     nodes: [paddockInput("in_image", "", { attachments: [shot] })],
     session: { summary: { pendingQuestions: [] } },
+    openTurnId: null,
   };
   harness.followUps = {
     sessionId: "ses_1",
@@ -248,6 +277,7 @@ it("names the guest who wrote an input Paddock queued", () => {
       }),
     ],
     session: { summary: { pendingQuestions: [] } },
+    openTurnId: null,
   };
   render();
   expect(container.querySelector('[aria-label="hello from a guest"]')?.textContent).toBe(

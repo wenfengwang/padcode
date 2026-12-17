@@ -350,7 +350,7 @@ export function useThreadComposerState(input: {
     view: ReturnType<typeof paddockMessageView> & {
       readonly attachments: ReadonlyArray<ChatAttachment>;
     },
-    followUpUpdatedAt?: string,
+    held: Pick<QueuedThreadMessage, "followUpUpdatedAt" | "paddockDelivery">,
   ): QueuedThreadMessage => ({
     environmentId: thread.environmentId,
     threadId: thread.id,
@@ -360,19 +360,22 @@ export function useThreadComposerState(input: {
     ...(view.context ? { context: view.context } : {}),
     attachments: [],
     sentAttachments: view.attachments,
-    ...(followUpUpdatedAt === undefined ? {} : { followUpUpdatedAt }),
+    ...held,
     createdAt,
   });
   const selectedThreadQueuedMessages: ReadonlyArray<QueuedThreadMessage> = [
-    ...timeline.queue.map((item) =>
+    ...timeline.queue.map(({ input, delivery }) =>
       queuedMessage(
-        item.id,
-        DateTime.formatIso(stampTime(item.at)),
-        paddockInputMessage(item, resolve),
+        input.id,
+        DateTime.formatIso(stampTime(input.at)),
+        paddockInputMessage(input, resolve),
+        { paddockDelivery: delivery },
       ),
     ),
     ...followUpQueue.messages.map((item) =>
-      queuedMessage(item.messageId, item.createdAt, queuedFollowUpMessage(item), item.updatedAt),
+      queuedMessage(item.messageId, item.createdAt, queuedFollowUpMessage(item), {
+        followUpUpdatedAt: item.updatedAt,
+      }),
     ),
   ];
   const dispatchingQueuedMessageId =

@@ -1,5 +1,9 @@
-import { paddockInputMessage, paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
-import type { InputItem } from "@paddockai/client";
+import {
+  paddockInputMessage,
+  paddockMessageView,
+  paddockQueuedInputBlockedReasons,
+  type PaddockQueuedInput,
+} from "@t3tools/client-runtime/paddock-timeline";
 import {
   type FollowUpQueue,
   queuedChatAttachments,
@@ -63,7 +67,11 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { AssistantCitationChip } from "./AssistantCitationChip";
 import { GuestMessageName } from "./guestMessageStyle";
 import { TimelineRowTimestamp } from "./TimelineRowParts";
-import { FoldedMessageHeader, useScheduledTaskTitle } from "./TimelineUserMessageRow";
+import {
+  FoldedMessageHeader,
+  UserMessageIntentMarker,
+  useScheduledTaskTitle,
+} from "./TimelineUserMessageRow";
 import { buildExpandedImagePreview, type ExpandedImagePreview } from "./ExpandedImagePreview";
 
 export interface EditQueuedRunRequest {
@@ -93,7 +101,7 @@ export function QueuedRunsControl({
   readonly editShortcutLabel?: string | null;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
-  readonly queue: ReadonlyArray<InputItem>;
+  readonly queue: ReadonlyArray<PaddockQueuedInput>;
   readonly followUps: FollowUpQueue;
   readonly editingRunId: RunId | null;
   /** Set while something else holds the composer, such as an open question. */
@@ -137,8 +145,9 @@ export function QueuedRunsControl({
     sessionId,
     queued.flatMap(({ images }) => images.map(({ image }) => image)),
   );
-  const inputs = props.queue.map((input) => ({
+  const inputs = props.queue.map(({ input, delivery }) => ({
     input,
+    delivery,
     view: paddockInputMessage(input, messages),
   }));
   const inputImageResources = selectMessageImageResources(
@@ -153,8 +162,10 @@ export function QueuedRunsControl({
     }),
   );
   const items = [
-    ...inputs.map(({ input, view }) => ({
+    ...inputs.map(({ input, delivery, view }) => ({
       key: input.id,
+      steer: delivery === "steer",
+      blocked: paddockQueuedInputBlockedReasons(delivery, messages),
       message: undefined as QueuedRunMessage | undefined,
       runId: null as RunId | null,
       messageId: null as MessageId | null,
@@ -174,6 +185,8 @@ export function QueuedRunsControl({
     })),
     ...queued.map(({ message, attachments, images }, index) => ({
       key: message.messageId,
+      steer: false,
+      blocked: null,
       message: undefined as QueuedRunMessage | undefined,
       runId: message.messageId as RunId,
       messageId: message.messageId as MessageId,
@@ -283,7 +296,11 @@ export function QueuedRunsControl({
           return (
             <li
               key={item.key}
-              aria-label={gt`Queued message ${{ position: position + 1 }} of ${{ total: items.length }}, not sent`}
+              aria-label={
+                item.steer
+                  ? gt`Queued message ${{ position: position + 1 }} of ${{ total: items.length }}, waiting to be read`
+                  : gt`Queued message ${{ position: position + 1 }} of ${{ total: items.length }}, not sent`
+              }
               aria-posinset={position + 1}
               aria-setsize={items.length}
               aria-current={isEditing ? "true" : undefined}
@@ -293,6 +310,7 @@ export function QueuedRunsControl({
                 environmentId={props.environmentId}
                 message={item.message}
                 context={item.context}
+                steer={item.steer}
                 previewText={previewText}
                 thumbnails={item.thumbnails}
                 isEditing={isEditing}
@@ -305,13 +323,14 @@ export function QueuedRunsControl({
                     <SharedTooltipTrigger
                       render={<span className="flex shrink-0" />}
                       label={
-                        item.serverIndex === 0 && props.steerShortcutLabel
+                        item.blocked?.sendNow ??
+                        (item.serverIndex === 0 && props.steerShortcutLabel
                           ? movesCommandFirst
                             ? gt`Move this command to the front of the queue (${{ shortcut: props.steerShortcutLabel }})`
                             : gt`Send into the current turn (${{ shortcut: props.steerShortcutLabel }})`
                           : movesCommandFirst
                             ? gt`Move this command to the front of the queue`
-                            : gt`Send into the current turn`
+                            : gt`Send into the current turn`)
                       }
                     >
                       <Button
@@ -356,6 +375,7 @@ export function QueuedRunsControl({
                     <SharedTooltipTrigger
                       render={<span className="flex shrink-0" />}
                       label={
+                        item.blocked?.change ??
                         props.editBlockedReason ??
                         (item.serverIndex === followUps.length - 1 && props.editShortcutLabel
                           ? gt`Edit in the composer (${{ shortcut: props.editShortcutLabel }})`
@@ -388,24 +408,20 @@ export function QueuedRunsControl({
                       </Button>
                     </SharedTooltipTrigger>
                     <SharedTooltipTrigger
-                      render={
-                        <Button
-                          size="icon-xs"
-                          variant="ghost-muted"
-                          aria-label={gt`Remove queued message`}
-                          disabled={item.runId === null || busyRunId !== null}
-                          onClick={() => {
-                            if (item.runId !== null) void remove(item.runId);
-                          }}
-                        />
-                      }
-                      label={
-                        <>
-                          <T>Remove from queue</T>
-                        </>
-                      }
+                      render={<span className="flex shrink-0" />}
+                      label={item.blocked?.change ?? <T>Remove from queue</T>}
                     >
-                      <XIcon />
+                      <Button
+                        size="icon-xs"
+                        variant="ghost-muted"
+                        aria-label={gt`Remove queued message`}
+                        disabled={item.runId === null || busyRunId !== null}
+                        onClick={() => {
+                          if (item.runId !== null) void remove(item.runId);
+                        }}
+                      >
+                        <XIcon />
+                      </Button>
                     </SharedTooltipTrigger>
                   </>
                 )}
@@ -473,6 +489,7 @@ function QueuedMessage(props: {
   readonly environmentId: EnvironmentId;
   readonly message: QueuedRunMessage | undefined;
   readonly context: OrchestrationMessageContext | undefined;
+  readonly steer: boolean;
   readonly previewText: string;
   readonly thumbnails: ReadonlyArray<ChatImageAttachment>;
   readonly isEditing: boolean;
@@ -533,6 +550,7 @@ function QueuedMessage(props: {
       {presentation.guestName === undefined ? null : (
         <GuestMessageName name={presentation.guestName} />
       )}
+      {props.steer ? <UserMessageIntentMarker intent="steer" unread /> : null}
       {/* Dashed and unfilled: a turn that has not been sent yet. */}
       <div
         className={cn(

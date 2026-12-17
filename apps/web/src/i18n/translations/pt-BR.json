@@ -186,6 +186,9 @@
   "5396e0cd4387b9b7": "Envie novamente para tentar de novo. Se ela já tiver chegado, não será enviada duas vezes.",
   "0402a1eb52686023": "O turno falhou",
   "eeecd0f13be9b467": "Turno interrompido",
+  "1129a4b34c4128fa": "Já enviada para o turno atual. O agente vai lê-la depois que o comando em execução terminar.",
+  "3721ac15378aba15": "Já enviada. O agente vai lê-la quando o próximo turno começar.",
+  "3a6341c08141b390": "Já enviada, então não pode ser editada nem removida.",
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -9456,6 +9459,13 @@
         "other": [["count"], " mensagens na fila"]
       }
     ]
+  ],
+  "06fa1b022c1be449": [
+    "Mensagem ",
+    ["position"],
+    " de ",
+    ["total"],
+    " na fila, aguardando leitura"
   ],
   "6b837ae5c11a4055": ["Mensagem ", ["position"], " de ", ["total"], " na fila, não enviada"],
   "bba3fea528c14d4f": ["Mover este comando para o início da fila (", ["shortcut"], ")"],

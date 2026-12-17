@@ -176,6 +176,9 @@
   "5396e0cd4387b9b7": "Send again to retry. If it already went through, it won't be sent twice.",
   "0402a1eb52686023": "Turn failed",
   "eeecd0f13be9b467": "Turn interrupted",
+  "1129a4b34c4128fa": "Already sent into the current turn. The agent reads it after the running command finishes.",
+  "3721ac15378aba15": "Already sent. The agent reads it when its next turn starts.",
+  "3a6341c08141b390": "Already sent, so it can't be edited or removed.",
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -9281,6 +9284,7 @@
       }
     ]
   ],
+  "06fa1b022c1be449": ["Queued message ", ["position"], " of ", ["total"], ", waiting to be read"],
   "6b837ae5c11a4055": ["Queued message ", ["position"], " of ", ["total"], ", not sent"],
   "bba3fea528c14d4f": ["Move this command to the front of the queue (", ["shortcut"], ")"],
   "a2ec16acb81847b5": ["Send into the current turn (", ["shortcut"], ")"],

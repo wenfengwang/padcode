@@ -177,6 +177,7 @@ import {
 } from "../../lib/sentImageHandoff";
 import { messageImageGallery } from "./messageImageGallery";
 import { queuedAttachmentIndex } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { paddockQueuedInputBlockedReasons } from "@t3tools/client-runtime/paddock-timeline";
 import {
   openQueuedAttachment,
   queuedAttachmentImageSource,
@@ -2474,13 +2475,18 @@ function renderFeedEntry(
                 updatedAt: entry.pendingMessage.followUpUpdatedAt,
               },
             };
+      const paddockDelivery = entry.acknowledged
+        ? undefined
+        : entry.pendingMessage?.paddockDelivery;
       const intentBadge = props.userMessageGrouping.continuesSteer
         ? null
-        : resolveUserMessageIntentBadge(
-            message.inputIntent,
-            message.projectedItem?.item.status,
-            props.m,
-          );
+        : paddockDelivery === "steer"
+          ? resolveUserMessageIntentBadge("steer", "pending", props.m)
+          : resolveUserMessageIntentBadge(
+              message.inputIntent,
+              message.projectedItem?.item.status,
+              props.m,
+            );
       const referenceIds = new Set(
         collectComposerContextReferences(message.text).map((reference) => reference.contextId),
       );
@@ -2764,7 +2770,8 @@ function renderFeedEntry(
                 <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
                   {entry.pendingMessage &&
                   !entry.acknowledged &&
-                  entry.id !== props.pendingFoldMessageId
+                  entry.id !== props.pendingFoldMessageId &&
+                  paddockDelivery !== "steer"
                     ? m(msg({ context: "message not yet sent" })`Pending`)
                     : props.formatMessageTime(message.createdAt)}
                 </Text>
@@ -2778,8 +2785,15 @@ function renderFeedEntry(
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={m(msg("Edit pending message"))}
+                  {...(paddockDelivery === undefined
+                    ? {}
+                    : {
+                        accessibilityHint: paddockQueuedInputBlockedReasons(paddockDelivery, m)
+                          .change,
+                      })}
+                  disabled={paddockDelivery !== undefined}
                   hitSlop={8}
-                  className="size-7 items-center justify-center"
+                  className="size-7 items-center justify-center disabled:opacity-40"
                   onPress={() => {
                     if (entry.pendingMessage && props.onEditPendingMessage) {
                       props.onEditPendingMessage(entry.pendingMessage);
