@@ -171,6 +171,9 @@
   "5396e0cd4387b9b7": "다시 보내서 재시도하세요. 이미 전달되었다면 두 번 보내지지 않습니다.",
   "0402a1eb52686023": "턴 실패",
   "eeecd0f13be9b467": "턴 중단됨",
+  "1129a4b34c4128fa": "현재 턴에 이미 보냈습니다. 에이전트는 실행 중인 명령이 끝난 후 이 메시지를 읽습니다.",
+  "3721ac15378aba15": "이미 보냈습니다. 에이전트는 다음 턴이 시작될 때 이 메시지를 읽습니다.",
+  "3a6341c08141b390": "이미 보낸 메시지라 편집하거나 제거할 수 없습니다.",
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -8854,6 +8857,7 @@
       }
     ]
   ],
+  "06fa1b022c1be449": ["대기열 메시지 ", ["total"], "개 중 ", ["position"], "번째, 읽기 대기 중"],
   "6b837ae5c11a4055": ["대기열 메시지 ", ["total"], "개 중 ", ["position"], "번째, 보내지 않음"],
   "bba3fea528c14d4f": ["이 명령을 대기열 맨 앞으로 이동 (", ["shortcut"], ")"],
   "a2ec16acb81847b5": ["현재 턴에 보내기(", ["shortcut"], ")"],

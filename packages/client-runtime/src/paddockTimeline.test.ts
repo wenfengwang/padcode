@@ -43,6 +43,8 @@ import {
   paddockPendingUserInput,
   paddockQuestionAnswer,
   paddockQuestionDraftAnswers,
+  paddockQueuedInputBlockedReasons,
+  paddockQueuedInputs,
   paddockAttachmentMessageId,
   paddockAttachmentRefs,
   paddockTokenUsage,
@@ -1846,6 +1848,77 @@ describe("Paddock facts on the timeline", () => {
     expect(sink.snapshot().nodes).toEqual([{ kind: "marker", marker }]);
     const nodes = inputOf(recordedClaudeSession).nodes;
     expect(paddockTimelineAttachmentRefs([...nodes, { kind: "marker", marker }])).toEqual([]);
+  });
+});
+
+describe("paddockQueuedInputs", () => {
+  const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
+  const input = (
+    id: string,
+    edit: Partial<InputItem>,
+    kind: InputItem["message"]["kind"] = "user.text",
+  ): InputItem => ({
+    ...(sent as InputItem),
+    id,
+    message: { ...(sent as InputItem).message, kind },
+    ...edit,
+  });
+  const queued = (id: string, queuedDuringTurn: string | null): PaddockTimelineNode => ({
+    kind: "item",
+    item: input(id, { state: "queued", turnId: null, queuedDuringTurn }),
+  });
+  const openTurn = (id: string, first?: InputItem): PaddockTimelineNode => ({
+    kind: "turn",
+    turn: { ...recordedClaudeSession.turns[0]!, id, state: "running" } as TurnHead,
+    entries: first === undefined ? [] : [{ kind: "item", item: first }],
+  });
+  const deliveries = (view: Parameters<typeof paddockQueuedInputs>[0]) =>
+    paddockQueuedInputs(view).map(({ input, delivery }) => [input.id, delivery]);
+
+  it("tells a steer the running turn still reads from an input the next turn takes", () => {
+    expect(
+      deliveries({
+        nodes: [
+          openTurn("turn_running"),
+          queued("steered", "turn_running"),
+          queued("from an ended turn", "turn_ended"),
+          queued("while idle", null),
+          { kind: "item", item: input("taken", { state: "accepted", turnId: "turn_running" }) },
+        ],
+        openTurnId: "turn_running",
+      }),
+    ).toEqual([
+      ["steered", "steer"],
+      ["from an ended turn", "next_turn"],
+      ["while idle", "next_turn"],
+    ]);
+  });
+
+  it("leaves an input queued during a compact turn to the next turn", () => {
+    const compact = input("compact", { state: "accepted", turnId: "turn_compact" }, "user.compact");
+    expect(
+      deliveries({
+        nodes: [openTurn("turn_compact", compact), queued("held", "turn_compact")],
+        openTurnId: "turn_compact",
+      }),
+    ).toEqual([["held", "next_turn"]]);
+  });
+
+  it("waits for the next turn once the turn it was steered into ends", () => {
+    expect(deliveries({ nodes: [queued("late", "turn_done")], openTurnId: null })).toEqual([
+      ["late", "next_turn"],
+    ]);
+  });
+
+  it("says why Send now, Edit and Remove do nothing for an input Paddock holds", () => {
+    expect(paddockQueuedInputBlockedReasons("steer")).toEqual({
+      sendNow:
+        "Already sent into the current turn. The agent reads it after the running command finishes.",
+      change: "Already sent, so it can't be edited or removed.",
+    });
+    expect(paddockQueuedInputBlockedReasons("next_turn").sendNow).toBe(
+      "Already sent. The agent reads it when its next turn starts.",
+    );
   });
 });
 

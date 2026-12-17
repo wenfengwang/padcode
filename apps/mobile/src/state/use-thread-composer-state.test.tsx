@@ -387,8 +387,11 @@ it("a queued message keeps its context and attachments, read from Paddock or fro
     at,
   });
   harness.queue = [
-    queued("msg_image", "", {}),
-    queued("msg_chip", written, paddockMessageMetadata(written, context)),
+    { input: queued("msg_image", "", {}), delivery: "steer" },
+    {
+      input: queued("msg_chip", written, paddockMessageMetadata(written, context)),
+      delivery: "next_turn",
+    },
   ];
   harness.followUps = [
     {
@@ -405,10 +408,12 @@ it("a queued message keeps its context and attachments, read from Paddock or fro
   const [imageOnly, withChip, followUp] = composerState.state().selectedThreadQueuedMessages;
   expect(imageOnly).toMatchObject({
     messageId: "msg_image",
+    paddockDelivery: "steer",
     text: "",
     sentAttachments: [{ type: "image", id: "msg_image-0", name: "shot.png" }],
   });
   expect(withChip).toMatchObject({
+    paddockDelivery: "next_turn",
     text: written,
     sentAttachments: [{ type: "image", id: "msg_chip-0", name: "shot.png" }],
   });
@@ -421,6 +426,7 @@ it("a queued message keeps its context and attachments, read from Paddock or fro
     expect(message?.context?.records.map((record) => record.contextId)).toEqual(["ctx_shot"]);
   }
   expect(imageOnly?.followUpUpdatedAt).toBeUndefined();
+  expect(followUp?.paddockDelivery).toBeUndefined();
   expect(followUp).toMatchObject({
     messageId: "msg_follow",
     followUpUpdatedAt: "2026-12-16T10:01:00.000Z",

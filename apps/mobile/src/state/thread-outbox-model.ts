@@ -32,6 +32,7 @@ import * as Schema from "effect/Schema";
 import { DraftComposerAttachmentSchema } from "../lib/composer-image-schema";
 import { withImplicitFastModeSelection } from "../lib/providerOptions";
 import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import type { PaddockQueuedInput } from "@t3tools/client-runtime/paddock-timeline";
 import type { DraftComposerAttachment } from "../lib/composerImages";
 import { scopedThreadKey } from "../lib/scopedEntities";
 
@@ -109,6 +110,8 @@ export interface QueuedThreadMessage {
   readonly sentAttachments?: ReadonlyArray<ChatAttachment>;
   /** Set on a follow-up: its attachments are read from the Padcode API at this revision. */
   readonly followUpUpdatedAt?: string;
+  /** Set on an input Paddock holds: when the agent reads it. */
+  readonly paddockDelivery?: PaddockQueuedInput["delivery"];
   readonly modelSelection?: ModelSelectionType;
   readonly runtimeMode?: RuntimeModeType;
   readonly interactionMode?: ProviderInteractionModeType;

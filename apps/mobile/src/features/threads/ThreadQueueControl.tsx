@@ -1,10 +1,11 @@
 import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import { useAtomValue } from "@effect/atom-react";
-import type { InputItem } from "@paddockai/client";
 import { paddockQuestionsByThread } from "@t3tools/client-runtime/paddock-child-threads";
 import {
   paddockInputMessage,
   paddockMessageView,
+  paddockQueuedInputBlockedReasons,
+  type PaddockQueuedInput,
   paddockQueuedInputs,
 } from "@t3tools/client-runtime/paddock-timeline";
 import { queuedChatAttachments } from "@t3tools/client-runtime/padcode-follow-up-queue";
@@ -53,9 +54,10 @@ import {
   REMOVE_QUEUED_MESSAGE_ACCESSIBILITY_LABEL,
   resolveThreadQueueRowControls,
 } from "./threadQueueControlPresentation";
+import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
 
 const REMOVE_ACTION_WIDTH = 76;
-const NO_INPUTS: ReadonlyArray<InputItem> = [];
+const NO_INPUTS: ReadonlyArray<PaddockQueuedInput> = [];
 
 type QueueTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 type QueueAction = "steer" | "edit" | "remove";
@@ -132,7 +134,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
   const pendingRequests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(target));
   // An open agent thread's questions and Paddock's own queue come from its timeline, as on the thread screen.
   const facts = useAtomValue(paddockThreadFacts.factsAtom(paddockThreadKey(target)));
-  const paddockInputs = facts === null ? NO_INPUTS : paddockQueuedInputs(facts.nodes);
+  const paddockInputs = facts === null ? NO_INPUTS : paddockQueuedInputs(facts);
   const editBlockedReason = queuedRunEditBlockedReason(
     {
       openQuestionCount:
@@ -236,13 +238,17 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           <T>No messages waiting in this queue.</T>
         </Text>
       ) : null}
-      {paddockInputs.map((input) => {
+      {paddockInputs.map(({ input, delivery }) => {
         const { text, context, attachments } = paddockInputMessage(input, m);
         return (
           <PaddockQueuedRow
             key={input.id}
             target={target}
             message={{ role: "user", text, ...(context ? { context } : {}) }}
+            badge={
+              delivery === "steer" ? resolveUserMessageIntentBadge("steer", "pending", m) : null
+            }
+            hint={paddockQueuedInputBlockedReasons(delivery, m).sendNow}
             attachments={attachments}
             title={rowTitle(
               resolveThreadQueueRowControls({
@@ -386,9 +392,27 @@ function QueuedRunSummary(props: {
   readonly message: QueuedRunMessage;
   readonly title: string;
   readonly muted: boolean;
+  readonly badge?: string;
 }) {
   return (
     <View className="min-w-0 flex-1 gap-0.5">
+      {props.badge === undefined ? null : (
+        <View className="flex-row items-center gap-1">
+          <SymbolView
+            name="arrow.uturn.forward"
+            size={11}
+            weight="medium"
+            tintColorClassName="accent-foreground-muted"
+            type="monochrome"
+          />
+          <Text
+            numberOfLines={1}
+            className="min-w-0 shrink font-t3-medium text-2xs text-foreground-muted"
+          >
+            {props.badge}
+          </Text>
+        </View>
+      )}
       <QueuedRunSender environmentId={props.environmentId} message={props.message} />
       <Text
         className={props.muted ? "text-sm text-foreground-muted" : "text-sm text-foreground"}
@@ -405,10 +429,12 @@ function QueuedRunSummary(props: {
   );
 }
 
-/** An input Paddock itself holds until the running turn ends: listed, with nothing to act on. */
+/** An input Paddock itself holds: listed, with nothing to act on. */
 function PaddockQueuedRow(props: {
   readonly target: QueueTarget;
   readonly message: QueuedRunMessage;
+  readonly badge: ReturnType<typeof resolveUserMessageIntentBadge>;
+  readonly hint: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly title: string;
   readonly onPressPreview: (source: FilePreviewSource) => void;
@@ -417,6 +443,7 @@ function PaddockQueuedRow(props: {
     <View
       accessible
       accessibilityLabel={props.title}
+      accessibilityHint={props.badge?.accessibilityLabel ?? props.hint}
       className="min-h-14 flex-row items-center gap-2.5 border-b border-border bg-sheet py-2.5"
     >
       <PaddockQueueAttachmentThumbnails
@@ -430,6 +457,7 @@ function PaddockQueuedRow(props: {
         message={props.message}
         title={props.title}
         muted={false}
+        {...(props.badge === null ? {} : { badge: props.badge.label })}
       />
     </View>
   );

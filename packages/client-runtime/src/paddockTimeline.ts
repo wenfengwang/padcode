@@ -154,15 +154,60 @@ export function paddockSendFailureMessage(
   return error.reason === "sandbox_lost" ? deletedSandboxWorkspaceMessage(cwd) : error.message;
 }
 
-/** The main timeline's queued inputs, in queue order. */
-export function paddockQueuedInputs(
-  nodes: ReadonlyArray<PaddockTimelineNode>,
-): ReadonlyArray<InputItem> {
-  return nodes.flatMap((node) =>
-    node.kind === "item" && node.item.kind === "input" && node.item.state === "queued"
-      ? [node.item as InputItem]
-      : [],
+/**
+ * An input Paddock holds and when the agent reads it. `steer`: steered into the running turn, which
+ * reads it at its next step, after the running command. `next_turn`: the next turn takes it, as it
+ * does one queued while no turn ran or during a compact turn, which takes no other input.
+ */
+export interface PaddockQueuedInput {
+  readonly input: InputItem;
+  readonly delivery: "steer" | "next_turn";
+}
+
+function isCompactInput(entry: PaddockTimelineEntry): boolean {
+  return (
+    entry.kind === "item" &&
+    entry.item.kind === "input" &&
+    (entry.item as InputItem).message.kind === "user.compact"
   );
+}
+
+/** The main timeline's queued inputs, in queue order. */
+export function paddockQueuedInputs(view: {
+  readonly nodes: ReadonlyArray<PaddockTimelineNode>;
+  readonly openTurnId: string | null;
+}): ReadonlyArray<PaddockQueuedInput> {
+  const open = view.nodes.findLast(
+    (node) => node.kind === "turn" && node.turn.id === view.openTurnId,
+  );
+  const steeringTurnId =
+    open?.kind === "turn" && open.entries.some(isCompactInput) ? null : view.openTurnId;
+  return view.nodes.flatMap((node) => {
+    if (node.kind !== "item" || node.item.kind !== "input" || node.item.state !== "queued") {
+      return [];
+    }
+    const input = node.item as InputItem;
+    const steers = steeringTurnId !== null && input.queuedDuringTurn === steeringTurnId;
+    return [{ input, delivery: steers ? "steer" : "next_turn" }];
+  });
+}
+
+/** Why Send now, Edit and Remove do nothing for an input Paddock holds. */
+export function paddockQueuedInputBlockedReasons(
+  delivery: PaddockQueuedInput["delivery"],
+  resolve: M = mFallback,
+): { readonly sendNow: string; readonly change: string } {
+  return {
+    sendNow:
+      delivery === "steer"
+        ? resolve(
+            msg(
+              "Already sent into the current turn. The agent reads it after the running command finishes.",
+            ),
+          )
+        : resolve(msg("Already sent. The agent reads it when its next turn starts.")),
+    change: resolve(msg("Already sent, so it can't be edited or removed.")),
+  };
 }
 
 export function stampTime(stamp: {
