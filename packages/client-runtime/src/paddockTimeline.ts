@@ -156,9 +156,10 @@ export function paddockSendFailureMessage(
 }
 
 /**
- * An input Paddock holds and when the agent reads it. `steer`: steered into the running turn, which
- * reads it at its next step, after the running command. `next_turn`: the next turn takes it, as it
- * does one queued while no turn ran or during a compact turn, which takes no other input.
+ * An input Paddock holds behind work and when the agent reads it. `steer`: steered into the running
+ * turn, which reads it at its next step, after the running command. `next_turn`: the next turn
+ * takes it, as it does one queued during or behind a compact turn, which takes no other input, or
+ * one the turn it was queued during ended without reading.
  */
 export interface PaddockQueuedInput {
   readonly input: InputItem;
@@ -173,7 +174,28 @@ function isCompactInput(entry: PaddockTimelineEntry): boolean {
   );
 }
 
-/** The main timeline's queued inputs, in queue order. */
+/**
+ * The main timeline's queued inputs that wait behind work, in queue order: those queued while a
+ * turn ran, and those behind a compact request. A new turn takes every other queued input at once
+ * (264 §4.1), so one queued while the thread was idle is already sent.
+ */
+function heldInputs(nodes: ReadonlyArray<PaddockTimelineNode>): ReadonlyArray<InputItem> {
+  const latest = nodes.findLast((node) => node.kind === "turn");
+  let behindCompact =
+    latest?.kind === "turn" && latest.turn.endedAt === null && latest.entries.some(isCompactInput);
+  const held: InputItem[] = [];
+  for (const node of nodes) {
+    if (node.kind !== "item" || node.item.kind !== "input" || node.item.state !== "queued") {
+      continue;
+    }
+    const input = node.item as InputItem;
+    if (input.queuedDuringTurn !== null || behindCompact) held.push(input);
+    if (input.message.kind === "user.compact") behindCompact = true;
+  }
+  return held;
+}
+
+/** The main timeline's inputs Paddock holds behind work, in queue order. */
 export function paddockQueuedInputs(view: {
   readonly nodes: ReadonlyArray<PaddockTimelineNode>;
   readonly openTurnId: string | null;
@@ -183,14 +205,11 @@ export function paddockQueuedInputs(view: {
   );
   const steeringTurnId =
     open?.kind === "turn" && open.entries.some(isCompactInput) ? null : view.openTurnId;
-  return view.nodes.flatMap((node) => {
-    if (node.kind !== "item" || node.item.kind !== "input" || node.item.state !== "queued") {
-      return [];
-    }
-    const input = node.item as InputItem;
-    const steers = steeringTurnId !== null && input.queuedDuringTurn === steeringTurnId;
-    return [{ input, delivery: steers ? "steer" : "next_turn" }];
-  });
+  return heldInputs(view.nodes).map((input) => ({
+    input,
+    delivery:
+      steeringTurnId !== null && input.queuedDuringTurn === steeringTurnId ? "steer" : "next_turn",
+  }));
 }
 
 /** Why Send now, Edit and Remove do nothing for an input Paddock holds. */
@@ -496,7 +515,7 @@ export function paddockInputMessage(
   return { ...guestMessageView(item, sent, resolve), attachments: sent.attachments };
 }
 
-function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {
+function inputItem(item: InputItem, ctx: Context, held: boolean): OrchestrationV2TurnItem | null {
   if (item.message.kind === "system") return systemInputItem(item, ctx);
   if (item.message.kind !== "user.text") return null;
   const status: OrchestrationV2TurnItemStatus =
@@ -516,7 +535,7 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
     messageId: MessageId.make(item.id),
     ...scheduledTaskOf(item),
     inputIntent:
-      item.state === "queued" || item.state === "cancelled"
+      held || item.state === "cancelled"
         ? "queued_turn"
         : item.turnId !== null && item.turnId === item.queuedDuringTurn
           ? "steer"
@@ -1079,10 +1098,11 @@ function itemOf(
   item: Item,
   ctx: Context,
   spawnedByToolCall: ReadonlyMap<string, unknown>,
+  held: ReadonlySet<string>,
 ): OrchestrationV2TurnItem | null {
   switch (item.kind) {
     case "input":
-      return inputItem(item, ctx);
+      return inputItem(item, ctx, held.has(item.id));
     case "text":
       return textItem(item, ctx);
     case "reasoning":
@@ -1529,6 +1549,7 @@ function paddockTimelineRows(
     }
   }
   const spawnedByToolCall = spawnCalls(input.nodes);
+  const held = new Set(heldInputs(input.nodes).map((item) => item.id));
   const out: OrchestrationV2ProjectedTurnItem[] = [];
   let retries: {
     readonly index: number;
@@ -1612,12 +1633,12 @@ function paddockTimelineRows(
     const projected = cachedRow(
       cache?.rows,
       source,
-      [position, runId, phases.get(source.id), ...deps(entryReads(entry))],
+      [position, runId, phases.get(source.id), held.has(source.id), ...deps(entryReads(entry))],
       () => {
         const built =
           entry.kind === "marker"
             ? markerItem(entry.marker, ctx, cwd)
-            : itemOf(entry.item, ctx, spawnedByToolCall);
+            : itemOf(entry.item, ctx, spawnedByToolCall, held);
         return built === null ? null : row(built, position);
       },
     );

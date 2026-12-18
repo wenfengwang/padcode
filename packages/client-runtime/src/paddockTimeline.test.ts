@@ -409,6 +409,8 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
       ...(queued as Extract<Item, { kind: "input" }>),
       id: "msg_q",
       state: "queued",
+      turnId: null,
+      queuedDuringTurn: "turn_running",
       attachments: [
         {
           name: "shot.png",
@@ -499,7 +501,14 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
             queuedDuringTurn: "turn_running",
           }),
         },
-        { kind: "item", item: input("queued", { state: "queued", turnId: null }) },
+        {
+          kind: "item",
+          item: input("queued", {
+            state: "queued",
+            turnId: null,
+            queuedDuringTurn: "turn_running",
+          }),
+        },
         { kind: "item", item: input("cancelled", { state: "cancelled", turnId: null }) },
       ],
     }).map((row) => row.item);
@@ -1931,9 +1940,14 @@ describe("paddockQueuedInputs", () => {
   });
   const openTurn = (id: string, first?: InputItem): PaddockTimelineNode => ({
     kind: "turn",
-    turn: { ...recordedClaudeSession.turns[0]!, id, state: "running" } as TurnHead,
+    turn: { ...recordedClaudeSession.turns[0]!, id, state: "running", endedAt: null } as TurnHead,
     entries: first === undefined ? [] : [{ kind: "item", item: first }],
   });
+  const endedTurn: PaddockTimelineNode = {
+    kind: "turn",
+    turn: { ...recordedClaudeSession.turns[0]!, id: "turn_done" } as TurnHead,
+    entries: [],
+  };
   const deliveries = (view: Parameters<typeof paddockQueuedInputs>[0]) =>
     paddockQueuedInputs(view).map(({ input, delivery }) => [input.id, delivery]);
 
@@ -1944,7 +1958,6 @@ describe("paddockQueuedInputs", () => {
           openTurn("turn_running"),
           queued("steered", "turn_running"),
           queued("from an ended turn", "turn_ended"),
-          queued("while idle", null),
           { kind: "item", item: input("taken", { state: "accepted", turnId: "turn_running" }) },
         ],
         openTurnId: "turn_running",
@@ -1952,8 +1965,17 @@ describe("paddockQueuedInputs", () => {
     ).toEqual([
       ["steered", "steer"],
       ["from an ended turn", "next_turn"],
-      ["while idle", "next_turn"],
     ]);
+  });
+
+  it("leaves out an input sent while the thread was idle, which the next turn takes at once", () => {
+    expect(deliveries({ nodes: [endedTurn, queued("idle", null)], openTurnId: null })).toEqual([]);
+    expect(
+      deliveries({
+        nodes: [endedTurn, openTurn("turn_new"), queued("idle", null)],
+        openTurnId: "turn_new",
+      }),
+    ).toEqual([]);
   });
 
   it("leaves an input queued during a compact turn to the next turn", () => {
@@ -1966,10 +1988,109 @@ describe("paddockQueuedInputs", () => {
     ).toEqual([["held", "next_turn"]]);
   });
 
+  it("holds an input sent while idle behind a compact request until the compact turn ends", () => {
+    const request = (state: Partial<InputItem>) =>
+      input("compact", { queuedDuringTurn: null, ...state }, "user.compact");
+    expect(
+      deliveries({
+        nodes: [
+          endedTurn,
+          { kind: "item", item: request({ state: "queued", turnId: null }) },
+          queued("behind", null),
+        ],
+        openTurnId: null,
+      }),
+    ).toEqual([["behind", "next_turn"]]);
+    expect(
+      deliveries({
+        nodes: [
+          endedTurn,
+          openTurn("turn_compact", request({ state: "accepted", turnId: "turn_compact" })),
+          queued("behind", null),
+        ],
+        openTurnId: "turn_compact",
+      }),
+    ).toEqual([["behind", "next_turn"]]);
+  });
+
   it("waits for the next turn once the turn it was steered into ends", () => {
     expect(deliveries({ nodes: [queued("late", "turn_done")], openTurnId: null })).toEqual([
       ["late", "next_turn"],
     ]);
+  });
+
+  describe("a message sent to an idle session, frame by frame", () => {
+    const previous = inputOf(recordedClaudeSession).nodes[0]!;
+    const base = inputOf({ ...recordedClaudeSession, turns: [] });
+    const message = (edit: Partial<InputItem>) =>
+      input("msg_idle", { message: { ...(sent as InputItem).message, text: "hello" }, ...edit });
+    const frame = (nodes: PaddockTimelineNode[], openTurnId: string | null) => ({
+      nodes,
+      openTurnId,
+    });
+    const queuedMessage = message({ state: "queued", turnId: null, queuedDuringTurn: null });
+
+    it("stays a sent message at the end of the timeline from queued to accepted", () => {
+      const cache = paddockTimelineCache();
+      const frames = [
+        frame([previous, { kind: "item", item: queuedMessage }], null),
+        frame([previous, openTurn("turn_new"), { kind: "item", item: queuedMessage }], "turn_new"),
+        frame(
+          [previous, openTurn("turn_new", message({ state: "accepted", turnId: "turn_new" }))],
+          "turn_new",
+        ),
+      ];
+      const shown = frames.map((view) => {
+        expect(paddockQueuedInputs(view)).toEqual([]);
+        const rows = paddockVisibleTurnItems({ ...base, nodes: view.nodes }, cache);
+        const mine = rows.filter((row) => row.item.id === "msg_idle");
+        expect(mine).toHaveLength(1);
+        expect(rows.at(-1)).toBe(mine[0]);
+        return mine[0]!.item;
+      });
+      expect(shown).toMatchObject([
+        { type: "user_message", text: "hello", inputIntent: "turn_start", runId: null },
+        { type: "user_message", text: "hello", inputIntent: "turn_start", runId: null },
+        { type: "user_message", text: "hello", inputIntent: "turn_start", runId: "turn_new" },
+      ]);
+    });
+
+    it("is a queued turn while a compact request is ahead of it, and sent once that turn ends", () => {
+      const cache = paddockTimelineCache();
+      const request = (edit: Partial<InputItem>) =>
+        input("compact", { queuedDuringTurn: null, ...edit }, "user.compact");
+      const accepted = request({ state: "accepted", turnId: "turn_compact" });
+      const compactTurn = openTurn("turn_compact", accepted);
+      const ended: PaddockTimelineNode = {
+        kind: "turn",
+        turn: { ...recordedClaudeSession.turns[0]!, id: "turn_compact" } as TurnHead,
+        entries: [{ kind: "item", item: accepted }],
+      };
+      const frames = [
+        frame(
+          [
+            previous,
+            { kind: "item", item: request({ state: "queued", turnId: null }) },
+            { kind: "item", item: queuedMessage },
+          ],
+          null,
+        ),
+        frame([previous, compactTurn, { kind: "item", item: queuedMessage }], "turn_compact"),
+        frame([previous, ended, { kind: "item", item: queuedMessage }], null),
+      ];
+      expect(
+        frames.map((view) => [
+          paddockQueuedInputs(view).map(({ input }) => input.id),
+          paddockVisibleTurnItems({ ...base, nodes: view.nodes }, cache).find(
+            (row) => row.item.id === "msg_idle",
+          )?.item,
+        ]),
+      ).toMatchObject([
+        [["msg_idle"], { type: "user_message", inputIntent: "queued_turn" }],
+        [["msg_idle"], { type: "user_message", inputIntent: "queued_turn" }],
+        [[], { type: "user_message", inputIntent: "turn_start" }],
+      ]);
+    });
   });
 
   it("says why Send now, Edit and Remove do nothing for an input Paddock holds", () => {

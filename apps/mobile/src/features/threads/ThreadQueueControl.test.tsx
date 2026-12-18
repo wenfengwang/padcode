@@ -100,7 +100,7 @@ const paddockInput = (
   options: {
     readonly attachments?: ReadonlyArray<typeof shot>;
     readonly actor?: { readonly kind: "user"; readonly id: string; readonly name: string };
-    readonly queuedDuringTurn?: string;
+    readonly queuedDuringTurn?: string | null;
   } = {},
 ) => ({
   kind: "item",
@@ -108,7 +108,7 @@ const paddockInput = (
     id,
     kind: "input",
     state: "queued",
-    queuedDuringTurn: options.queuedDuringTurn ?? null,
+    queuedDuringTurn: options.queuedDuringTurn === undefined ? "turn_0" : options.queuedDuringTurn,
     actor: options.actor ?? { kind: "user", id: "usr_1", name: null },
     message: { kind: "user.text", text, metadata: {}, reason: null },
     attachments: options.attachments ?? [],
@@ -191,7 +191,7 @@ it("labels an input steered into the running turn as waiting to be read, still w
     nodes: [
       { kind: "turn", turn: { id: "turn_1" }, entries: [] },
       paddockInput("in_steer", "Steered by Paddock", { queuedDuringTurn: "turn_1" }),
-      paddockInput("in_idle", "Queued while idle"),
+      paddockInput("in_late", "Left for the next turn"),
     ],
     session: { summary: { pendingQuestions: [] } },
     openTurnId: "turn_1",
@@ -200,12 +200,26 @@ it("labels an input steered into the running turn as waiting to be read, still w
   expect(container.querySelector('[aria-label="Steered by Paddock"]')?.textContent).toBe(
     "Steer · waiting to be readSteered by Paddock",
   );
-  expect(container.querySelector('[aria-label="Queued while idle"]')?.textContent).toBe(
-    "Queued while idle",
+  expect(container.querySelector('[aria-label="Left for the next turn"]')?.textContent).toBe(
+    "Left for the next turn",
   );
   expect(buttons().map((button) => button.getAttribute("aria-label"))).toEqual([
     "Follow-up from Padcode",
     "Send now, queued message 3",
+  ]);
+});
+
+it("leaves out an input sent while the thread was idle: the thread shows it as sent", () => {
+  harness.facts = {
+    nodes: [paddockInput("in_idle", "Sent while idle", { queuedDuringTurn: null })],
+    session: { summary: { pendingQuestions: [] } },
+    openTurnId: null,
+  };
+  render();
+  expect(container.textContent).not.toContain("Sent while idle");
+  expect(buttons().map((button) => button.getAttribute("aria-label"))).toEqual([
+    "Follow-up from Padcode",
+    "Send now, queued message 1",
   ]);
 });
 
