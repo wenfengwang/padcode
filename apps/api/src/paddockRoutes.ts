@@ -138,7 +138,8 @@ const ExecBody = Schema.Struct({
 /**
  * `POST /paddock/agents/:agentId/exec`: runs a command in one of the user's Padcode agents as the
  * user (the client SDK has no exec, paddock#571). Paddock bounds the output at 1 MiB; a program
- * the sandbox lacks answers 404 `command_not_found`.
+ * the sandbox lacks answers 404 `command_not_found`, and 404 `not_found` means the agent is not
+ * the user's.
  */
 const execInAgent = Effect.gen(function* () {
   const agentId = yield* pathParam("agentId");
@@ -150,9 +151,7 @@ const execInAgent = Effect.gen(function* () {
       .agent(agentId)
       .exec.run({ command: [...command], ...rest }, { signal })
       .catch((error: unknown) => {
-        if (PaddockError.is(error) && error.status === 404 && error.details.field === "command") {
-          return null;
-        }
+        if (PaddockError.is(error) && error.status === 404) return null;
         throw error;
       }),
   );

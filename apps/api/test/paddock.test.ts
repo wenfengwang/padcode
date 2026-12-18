@@ -169,16 +169,19 @@ const makeFakePaddock = Effect.gen(function* () {
             503,
             paddockError("unavailable", "did not wake", "provider_unreachable"),
           );
-        const missing =
-          input.command[0] === "missing" ? "command" : input.cwd === "gone" ? "cwd" : null;
-        if (missing !== null) {
-          return send(res, 404, {
+        if (input.cwd === "gone") {
+          return send(res, 400, {
             error: {
-              code: "not_found",
-              message: "no such command",
+              code: "invalid_request",
+              message: "exec: the working directory /home/user/workspace/gone does not exist",
               reason: null,
-              details: { field: missing },
+              details: { field: "cwd" },
             },
+          });
+        }
+        if (input.command[0] === "missing") {
+          return send(res, 404, {
+            error: { code: "not_found", message: "no such command", reason: null, details: null },
           });
         }
         return send(res, 200, {
@@ -701,7 +704,7 @@ describe("Paddock endpoints", () => {
           [503, "wake_failed", "2030-01-01T00:00:30.000Z", 30_000],
         );
         const gone = yield* request(token, "POST", path, { command: ["git"], cwd: "gone" });
-        assert.deepStrictEqual([gone.status, gone.body.error.code], [404, "not_found"]);
+        assert.deepStrictEqual([gone.status, gone.body.error.code], [400, "invalid_request"]);
         const empty = yield* request(token, "POST", path, { command: [] });
         const tooLong = yield* request(token, "POST", path, {
           command: ["git"],
