@@ -366,6 +366,7 @@ function paddockSession(threadId: ThreadId, config: Partial<Session["config"]>):
       queued: 0,
       pendingQuestions: [],
       background: { threads: [], tasks: [] },
+      children: { threads: [], tasks: [] },
       turns: 0,
       turnsDurationMs: 0,
       lastActivityAt: "2026-12-15T10:00:00.000Z",

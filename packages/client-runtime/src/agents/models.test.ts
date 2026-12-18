@@ -29,12 +29,14 @@ const harness = (name: string, commands: AgentHarness["commands"] = null): Agent
 });
 
 const CLAUDE_MODELS: ReadonlyArray<Model> = [
-  { name: "claude-opus-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
-  { name: "acme/claude-sonnet-5-5", harness: "claude-code", provider: "acme", scope: "project" },
+  { name: "claude-opus-5-5", provider: "anthropic", scope: "deployment" },
+  { name: "acme/claude-sonnet-5-5", provider: "acme", scope: "project" },
 ];
 const CODEX_MODELS: ReadonlyArray<Model> = [
-  { name: "gpt-5.5", harness: "codex", provider: "openai", scope: "deployment" },
+  { name: "gpt-5.5", provider: "openai", scope: "deployment" },
 ];
+const CATALOG: ReadonlyArray<Model> = [...CLAUDE_MODELS, ...CODEX_MODELS];
+const CATALOG_NAMES = CATALOG.map((model) => model.name);
 
 function fixture(options?: {
   readonly client?: (client: PaddockClient) => Promise<PaddockClient>;
@@ -53,8 +55,8 @@ function fixture(options?: {
         ],
       })),
   );
-  const models = vi.fn((params: { readonly harness: string }) => ({
-    all: async () => (params.harness === "codex" ? CODEX_MODELS : CLAUDE_MODELS),
+  const models = vi.fn((..._params: ReadonlyArray<unknown>) => ({
+    all: async (): Promise<ReadonlyArray<Model>> => CATALOG,
   }));
   const agentIds: Array<string> = [];
   const client = {
@@ -89,7 +91,7 @@ async function settled<A, E>(
 }
 
 describe("agent model catalog", () => {
-  it("lists each harness of the agent with the models it runs", async () => {
+  it("lists each harness of the agent with the whole catalog, read once", async () => {
     const { catalog, models, agentIds } = fixture();
     const registry = AtomRegistry.make();
     const result = await settled(registry, catalog.agentModelCatalogAtom(AGENT));
@@ -99,17 +101,11 @@ describe("agent model catalog", () => {
       ["claude-code", true],
       ["codex", true],
     ]);
-    expect(providers[0]?.models.map((model) => model.slug)).toEqual([
-      "claude-opus-5-5",
-      "acme/claude-sonnet-5-5",
-    ]);
+    expect(providers[0]?.models.map((model) => model.slug)).toEqual(CATALOG_NAMES);
     expect(providers[0]?.models.find((model) => model.isDefault)?.slug).toBe("claude-opus-5-5");
     expect(providers[0]?.slashCommands).toEqual([{ name: "review" }]);
-    expect(providers[1]?.models.map((model) => model.slug)).toEqual(["gpt-5.5"]);
-    expect(models.mock.calls.map(([params]) => params.harness).toSorted()).toEqual([
-      "claude-code",
-      "codex",
-    ]);
+    expect(providers[1]?.models.map((model) => model.slug)).toEqual(CATALOG_NAMES);
+    expect(models.mock.calls).toEqual([[]]);
     expect(new Set(agentIds)).toEqual(new Set([AGENT]));
     registry.dispose();
   });
@@ -366,89 +362,80 @@ describe("agent model catalog", () => {
     }
   });
 
-  it("keeps the catalog while a harness that showed up reads its models", async () => {
+  it("keeps the catalog while the harnesses and the models are read again", async () => {
     let listed: ReadonlyArray<AgentHarness> = [harness("claude-code")];
-    let releaseCodex!: () => void;
+    let release!: () => void;
     const { catalog, models } = fixture({
       harnesses: async () => ({ harnesses: listed }),
     });
-    models.mockImplementation((params: { readonly harness: string }) => ({
-      all: () =>
-        params.harness === "codex"
-          ? new Promise<ReadonlyArray<Model>>((resolve) => {
-              releaseCodex = () => resolve(CODEX_MODELS);
-            })
-          : Promise.resolve(CLAUDE_MODELS),
-    }));
     const registry = AtomRegistry.make();
-    const first = await settled(registry, catalog.agentModelCatalogAtom(AGENT));
+    await settled(registry, catalog.agentModelCatalogAtom(AGENT));
     listed = [harness("claude-code"), harness("codex")];
+    models.mockImplementation(() => ({
+      all: () =>
+        new Promise<ReadonlyArray<Model>>((resolve) => {
+          release = () => resolve(CATALOG);
+        }),
+    }));
     catalog.reloadAgentModels(registry, AGENT);
+    await vi.waitFor(() => expect(models).toHaveBeenCalledTimes(2));
+    expect(AsyncResult.isSuccess(registry.get(catalog.agentModelCatalogAtom(AGENT)))).toBe(true);
+    release();
     await vi.waitFor(() =>
-      expect(models.mock.calls.some(([params]) => params.harness === "codex")).toBe(true),
-    );
-    expect(registry.get(catalog.agentModelCatalogAtom(AGENT))).toBe(first);
-    releaseCodex();
-    await vi.waitFor(() =>
-      expect(registry.get(catalog.agentProvidersAtom(AGENT)).map((p) => p.instanceId)).toEqual([
-        "claude-code",
-        "codex",
+      expect(
+        registry
+          .get(catalog.agentProvidersAtom(AGENT))
+          .map((p) => [p.instanceId, p.models.map((model) => model.slug)]),
+      ).toEqual([
+        ["claude-code", CATALOG_NAMES],
+        ["codex", CATALOG_NAMES],
       ]),
     );
     registry.dispose();
   });
 
-  it("settles a session's harness without waiting for the agent's other harnesses", async () => {
+  it("settles a session's harness with the whole catalog, its harness listed or not", async () => {
     const { catalog, models } = fixture();
-    let releaseCodex!: () => void;
-    models.mockImplementation((params: { readonly harness: string }) => ({
-      all: () =>
-        params.harness === "codex"
-          ? new Promise<ReadonlyArray<Model>>((resolve) => {
-              releaseCodex = () => resolve(CODEX_MODELS);
-            })
-          : Promise.resolve(CLAUDE_MODELS),
-    }));
     const registry = AtomRegistry.make();
-    const atom = catalog.agentSessionCatalogAtom(AGENT, "claude-code");
+    const atom = catalog.agentSessionCatalogAtom(AGENT, "pi");
     const result = await settled(registry, atom);
     expect(AsyncResult.isSuccess(result)).toBe(true);
     if (AsyncResult.isSuccess(result)) {
-      expect(result.value.harnesses.map((entry) => entry.harness)).toEqual(["claude-code"]);
-      expect(result.value.harnesses[0]?.probe?.commands?.map((command) => command.name)).toEqual([
-        "review",
-      ]);
-      const [provider] = agentSessionProviders(result.value, {
-        harness: "claude-code",
-        live: null,
-        sessionModel: null,
-      });
-      expect(provider?.models.find((model) => model.isDefault)?.slug).toBe("claude-opus-5-5");
-    }
-    expect(AsyncResult.isInitial(registry.get(catalog.agentModelCatalogAtom(AGENT)))).toBe(true);
-    releaseCodex();
-    await vi.waitFor(() => {
-      const next = registry.get(atom);
       expect(
-        AsyncResult.isSuccess(next) && next.value.harnesses.map((entry) => entry.harness),
-      ).toEqual(["claude-code", "codex"]);
-    });
+        result.value.harnesses.map((entry) => [
+          entry.harness,
+          entry.probe?.harness ?? null,
+          entry.models?.map((model) => model.name),
+        ]),
+      ).toEqual([
+        ["claude-code", "claude-code", CATALOG_NAMES],
+        ["codex", "codex", CATALOG_NAMES],
+        ["pi", null, CATALOG_NAMES],
+      ]);
+      const providers = agentSessionProviders(result.value, {
+        harness: "pi",
+        live: null,
+        sessionModel: "gpt-5.5",
+      });
+      expect(providers[2]?.models.find((model) => model.isDefault)?.slug).toBe("gpt-5.5");
+      expect(providers[0]?.models.find((model) => model.isDefault)?.slug).toBe("claude-opus-5-5");
+    }
+    expect(models).toHaveBeenCalledOnce();
     registry.dispose();
   });
 
-  it("settles a session on another harness without waiting for the template harness", async () => {
-    const { catalog, models } = fixture();
-    models.mockImplementation((params: { readonly harness: string }) => ({
-      all: () =>
-        params.harness === "codex"
-          ? Promise.resolve(CODEX_MODELS)
-          : new Promise<ReadonlyArray<Model>>(() => {}),
-    }));
+  it("settles a session on another harness without waiting for the agent config", async () => {
+    const { catalog, fetchAgentConfig } = fixture();
+    fetchAgentConfig.mockImplementation(() => new Promise<ConfigLayers>(() => {}));
     const registry = AtomRegistry.make();
     const result = await settled(registry, catalog.agentSessionCatalogAtom(AGENT, "codex"));
     expect(AsyncResult.isSuccess(result)).toBe(true);
     if (AsyncResult.isSuccess(result)) {
-      expect(result.value.harnesses.map((entry) => entry.harness)).toEqual(["codex"]);
+      expect(result.value.harnesses.map((entry) => entry.harness)).toEqual([
+        "claude-code",
+        "codex",
+      ]);
+      expect(result.value.defaultModel).toBeNull();
     }
     registry.dispose();
   });
@@ -462,7 +449,7 @@ describe("agent model catalog", () => {
     });
     expect(AsyncResult.isSuccess(result)).toBe(true);
     expect(harnesses).toHaveBeenCalledTimes(2);
-    expect(models).toHaveBeenCalledTimes(4);
+    expect(models).toHaveBeenCalledTimes(2);
     expect(fetchAgentConfig).toHaveBeenCalledTimes(2);
     if (AsyncResult.isSuccess(result)) {
       expect(result.value.providers.map((provider) => provider.instanceId)).toEqual([

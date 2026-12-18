@@ -1,4 +1,9 @@
-import type { PaddockClient, SessionSnapshot } from "@paddockai/client";
+import {
+  PaddockError,
+  type PaddockClient,
+  type SessionSnapshot,
+  type Task,
+} from "@paddockai/client";
 import { PaddockProvider } from "@paddockai/react";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -129,6 +134,7 @@ function sessionSnapshot(
       queued: 0,
       pendingQuestions: [],
       background: { threads: [], tasks: [] },
+      children: { threads: [], tasks: [] },
       turns: turns.length,
       turnsDurationMs: 0,
       lastActivityAt: stamp(0).occurredAt,
@@ -152,6 +158,8 @@ function fakeClient(
     {
       readonly snapshot: SessionSnapshot;
       readonly history?: (params: { threadId: string; cursor?: string }) => Promise<Page>;
+      /** The tasks `getTask` reads by id: those the snapshot and the pages leave out. */
+      readonly tasks?: ReadonlyArray<Task>;
     }
   >,
 ) {
@@ -167,10 +175,22 @@ function fakeClient(
     }),
     history: async (params: { threadId: string; cursor?: string }) => {
       const page = (await sessions[id]!.history?.(params)) ?? { turns: [], nextCursor: null };
-      return { items: [], markers: [], ...page };
+      return { items: [], markers: [], threads: [], tasks: [], ...page };
+    },
+    getTask: async (taskId: string) => {
+      reads.push(taskId);
+      const task = sessions[id]!.tasks?.find((candidate) => candidate.id === taskId);
+      if (task !== undefined) return task;
+      throw new PaddockError({
+        status: 404,
+        code: "not_found",
+        message: "no such task",
+        retryable: false,
+      });
     },
   });
-  return { session } as unknown as PaddockClient;
+  const reads: string[] = [];
+  return Object.assign({ session } as unknown as PaddockClient, { reads });
 }
 
 const keyOf = (id: string) => threadKey({ environmentId, threadId: ThreadId.make(id) });
@@ -387,4 +407,58 @@ it("gives up a page whose view leaves before it lands", async () => {
   const page = paddockThreadFacts.loadEarlier(appAtomRegistry, environmentId, threadId);
   await screen.unmount();
   await expect(page).resolves.toEqual({ _tag: "noop" });
+});
+
+it("shows a child thread's task that started on a page of the main thread not loaded", async () => {
+  const kid = turnOf("kid_t", "trn_kt", 1, "kid");
+  const at = stamp(1);
+  const withTask = {
+    ...kid,
+    items: [
+      ...kid.items,
+      {
+        id: "trn_kt_task",
+        threadId: "kid_t",
+        turnId: "trn_kt",
+        at,
+        position: "0000013",
+        kind: "task",
+        taskId: "tsk_old",
+      },
+    ],
+  } as unknown as ReturnType<typeof turnOf>;
+  const task = {
+    id: "tsk_old",
+    threadId: "kid_t",
+    startedBy: null,
+    kind: "shell",
+    command: "make old-step",
+    description: null,
+    state: "completed",
+    reason: null,
+    exitCode: 0,
+    output: { text: "done\n", totalBytes: 5, truncated: false },
+    startedAt: at,
+    endedAt: at,
+    position: "0000013",
+  } as Task;
+  const client = fakeClient({
+    ses_t: {
+      snapshot: sessionSnapshot("ses_t", [], null, [childThread("kid_t")]),
+      history: async ({ threadId }) => ({
+        turns: threadId === "kid_t" ? [withTask] : [],
+        nextCursor: null,
+      }),
+      tasks: [task],
+    },
+  });
+  await using screen = await render(
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId="ses_t~kid_t" missing={null}>
+        <TimelineRows />
+      </PaddockThreadScope>
+    </PaddockProvider>,
+  );
+  await shows(screen, "trn_kt_task");
+  expect(client.reads).toEqual(["tsk_old"]);
 });

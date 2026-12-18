@@ -18,11 +18,12 @@ interface ReactNativeFormData {
 interface ReactNativeBlob {
   readonly Blob: typeof globalThis.Blob;
   readonly FormData: new () => ReactNativeFormData;
-  /** A Blob held in the native store, as `expo/fetch` returns one on a phone. */
-  readonly nativeBlob: (blobId: string, size: number, type: string) => Blob;
-  /** The parts each Blob built in JS was made of, in the order the native module got them. */
-  readonly nativeParts: ReadonlyArray<ReadonlyArray<{ readonly type: string }>>;
-  /** Makes these the global Blob and FormData, as on React Native, until disposed. */
+  /** A Blob of `bytes` held in the native store, as `expo/fetch` returns one on a phone. */
+  readonly nativeBlob: (blobId: string, bytes: Uint8Array, type: string) => Blob;
+  /**
+   * Makes these the global Blob and FormData, and a FileReader that reads a native Blob's bytes
+   * as React Native's does through its native module, until disposed.
+   */
   readonly asGlobals: () => Disposable;
 }
 
@@ -39,16 +40,14 @@ export function loadReactNativeBlob(): ReactNativeBlob {
   const preset = require.resolve("babel-preset-expo");
   const reactNative = NodePath.dirname(require.resolve("react-native/package.json"));
   const expo = NodePath.dirname(require.resolve("expo/package.json"));
-  const nativeParts: Array<ReadonlyArray<{ readonly type: string }>> = [];
+  const nativeBytes = new Map<string, Uint8Array>();
   const blobModule = {
     getConstants: () => ({ BLOB_URI_SCHEME: "blob", BLOB_URI_HOST: null }),
     addNetworkingHandler: () => {},
     addWebSocketHandler: () => {},
     removeWebSocketHandler: () => {},
     sendOverSocket: () => {},
-    createFromParts: (parts: ReadonlyArray<{ readonly type: string }>) => {
-      nativeParts.push(parts);
-    },
+    createFromParts: () => {},
     release: () => {},
   };
   const stubs = new Map<string, unknown>([
@@ -100,15 +99,45 @@ export function loadReactNativeBlob(): ReactNativeBlob {
       formData: unknown,
     ) => void
   )(FormData);
+  class NativeFileReader {
+    result: ArrayBuffer | null = null;
+    error: Error | null = null;
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    readAsArrayBuffer(blob: Blob) {
+      const { blobId, offset, size } = (blob as unknown as { data: Record<string, number> }).data;
+      const bytes = nativeBytes.get(String(blobId));
+      queueMicrotask(() => {
+        if (bytes === undefined) {
+          this.error = new Error(`no native blob ${String(blobId)}`);
+          this.onerror?.();
+          return;
+        }
+        this.result = bytes.slice(offset, (offset ?? 0) + (size ?? 0)).buffer;
+        this.onload?.();
+      });
+    }
+  }
   return {
     Blob,
     FormData,
-    nativeBlob: (blobId, size, type) =>
-      BlobManager.createFromOptions({ blobId, offset: 0, size, type, lastModified: 0 }),
-    nativeParts,
+    nativeBlob: (blobId, bytes, type) => {
+      nativeBytes.set(blobId, bytes);
+      return BlobManager.createFromOptions({
+        blobId,
+        offset: 0,
+        size: bytes.byteLength,
+        type,
+        lastModified: 0,
+      });
+    },
     asGlobals: () => {
-      const original = { Blob: globalThis.Blob, FormData: globalThis.FormData };
-      Object.assign(globalThis, { Blob, FormData });
+      const original = {
+        Blob: globalThis.Blob,
+        FormData: globalThis.FormData,
+        FileReader: (globalThis as { FileReader?: unknown }).FileReader,
+      };
+      Object.assign(globalThis, { Blob, FormData, FileReader: NativeFileReader });
       return { [Symbol.dispose]: () => Object.assign(globalThis, original) };
     },
   };
@@ -166,9 +195,9 @@ export function loadReactNativeResponse(): {
 }
 
 /**
- * A Paddock client whose fetch answers as `expo/fetch` does on a phone, with a body stream and
- * `Headers`: a range read of `file` is a 206 with its Content-Range. `ranges` lists the Range
- * headers sent.
+ * A Paddock client whose fetch answers as `expo/fetch` does on a phone, with its own body stream,
+ * `arrayBuffer()` and `Headers`: a range read of `file` is a 206 with its Content-Range. `ranges`
+ * lists the Range headers sent.
  */
 export function expoFetchPaddockClient(
   Headers: typeof globalThis.Headers,
@@ -193,9 +222,10 @@ export function expoFetchPaddockClient(
       const [, start = "0", end = ""] = /^bytes=(\d+)-(\d*)$/.exec(range ?? "") ?? [];
       const first = Number(start);
       const last = Math.min(end === "" ? Infinity : Number(end), file.length - 1);
+      const bytes = file.slice(first, last + 1);
       const streamed = new ReadableStream({
         start(controller) {
-          controller.enqueue(file.slice(first, last + 1));
+          controller.enqueue(bytes);
           controller.close();
         },
       });
@@ -205,6 +235,8 @@ export function expoFetchPaddockClient(
         statusText: "",
         headers: new Headers({ "Content-Range": `bytes ${first}-${last}/${file.length}` }),
         body: streamed,
+        arrayBuffer: async () => bytes.buffer,
+        text: async () => new TextDecoder().decode(bytes),
       } as unknown as Response;
     },
   });

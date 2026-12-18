@@ -15,12 +15,7 @@ const harnessEntry = (name: string): AgentHarness => ({
   subagents: null,
   checkedAt: null,
 });
-const model = (name: string): Model => ({
-  name,
-  harness: "claude-code",
-  provider: "anthropic",
-  scope: "deployment",
-});
+const model = (name: string): Model => ({ name, provider: "anthropic", scope: "deployment" });
 
 const catalogAtom = Atom.make<AsyncResult.AsyncResult<AgentModelCatalog, never>>(
   AsyncResult.initial(true),

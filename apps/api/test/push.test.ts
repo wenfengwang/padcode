@@ -120,6 +120,9 @@ const makeFakes = Effect.gen(function* () {
   const failing = new Map<string, number>();
   const refused = new Set<string>();
   const beforeView = new Map<string, () => Promise<unknown>>();
+  // Child threads and tasks a snapshot leaves out (ended, started before its page), by
+  // `${sessionId}/threads|tasks/${id}`: only a read by id gets them.
+  const offPage = new Map<string, Record<string, unknown>>();
 
   const apnsServer = (environment: "sandbox" | "production") => {
     const server = NodeHttp2.createServer();
@@ -183,6 +186,17 @@ const makeFakes = Effect.gen(function* () {
           : send(res, 200, {});
       }
       if (session !== undefined && parts.length === 3) return send(res, 200, session);
+      if (session !== undefined && parts.length === 5 && req.method === "GET") {
+        const held = (session[parts[3] ?? ""] as Array<{ id: string }> | undefined)?.find(
+          (child) => child.id === parts[4],
+        );
+        const child = held ?? offPage.get(`${sessionId}/${parts[3]}/${parts[4]}`);
+        return child === undefined
+          ? send(res, 404, {
+              error: { code: "not_found", message: "no such child", reason: null, details: {} },
+            })
+          : send(res, 200, child);
+      }
       const hook = parts[3] === "view" ? beforeView.get(sessionId) : undefined;
       if (hook !== undefined) {
         beforeView.delete(sessionId);
@@ -230,6 +244,7 @@ const makeFakes = Effect.gen(function* () {
     failing,
     refused,
     beforeView,
+    offPage,
   };
 });
 
@@ -363,10 +378,8 @@ const startSession = (title: string | null, resultText: string | null) =>
       metadata: title === null ? {} : { title },
       createdAt: "2026-12-09T00:00:00.000Z",
       deleted: false,
-      threads: [{ id: `thr_${n}_main`, kind: "main", state: "idle" }],
-      turns: [
-        { id: turnId, threadId: `thr_${n}_main`, results: [{ id: "evt_r", text: resultText }] },
-      ],
+      threads: [{ id: "main", kind: "main", state: "idle" }],
+      turns: [{ id: turnId, threadId: "main", results: [{ id: "evt_r", text: resultText }] }],
       tasks: [],
       queue: [],
       markers: [],
@@ -393,7 +406,7 @@ const startSession = (title: string | null, resultText: string | null) =>
         lastActivityAt: "2026-12-09T00:00:01.000Z",
       },
     });
-    return { sessionId, turnId, threadId: `thr_${n}_main` };
+    return { sessionId, turnId, threadId: "main" };
   });
 
 let events = 0;
@@ -1035,6 +1048,99 @@ describe("push", () => {
           userId,
         );
         assert.strictEqual(bodies().length, 2);
+      }),
+    );
+
+    it.effect("pushes background work that ended outside the snapshot's page, read by id", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const bodies = () =>
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.body.kind, r.body.aps.alert.body]);
+        const startedAt = {
+          occurredAt: "2026-12-09T00:00:00.500Z",
+          recordedAt: "2026-12-09T00:00:00.500Z",
+        };
+
+        const tasked = yield* startSession(null, "Tests passed");
+        const taskedSnapshot = fakes.sessions.get(tasked.sessionId)! as Record<string, any>;
+        const task = {
+          id: "tsk_old",
+          threadId: "main",
+          kind: "other",
+          state: "running",
+          command: null,
+          description: null,
+          startedAt,
+        };
+        taskedSnapshot.tasks = [task];
+        yield* handle(yield* turnEnded(tasked, "completed"), userId);
+        assert.deepStrictEqual(bodies(), []);
+        taskedSnapshot.tasks = [];
+        fakes.offPage.set(`${tasked.sessionId}/tasks/tsk_old`, { ...task, state: "completed" });
+        yield* handle(
+          yield* backgroundEnded(tasked, "session.task.ended", {
+            taskId: "tsk_old",
+            outcome: "completed",
+            exitCode: 0,
+            output: null,
+          }),
+          userId,
+        );
+        assert.deepStrictEqual(bodies(), [["turn.completed", "Tests passed"]]);
+
+        const threaded = yield* startSession(null, "Review done");
+        const threadedSnapshot = fakes.sessions.get(threaded.sessionId)! as Record<string, any>;
+        const subagent = {
+          id: "thr_old",
+          kind: "subagent",
+          state: "running",
+          description: null,
+          startedAt,
+        };
+        threadedSnapshot.threads = [...threadedSnapshot.threads, subagent];
+        yield* handle(yield* turnEnded(threaded, "completed"), userId);
+        assert.strictEqual(bodies().length, 1);
+        threadedSnapshot.threads = threadedSnapshot.threads.filter(
+          (thread: { id: string }) => thread.id !== "thr_old",
+        );
+        fakes.offPage.set(`${threaded.sessionId}/threads/thr_old`, { ...subagent, state: "idle" });
+        yield* handle(
+          yield* turnEnded({ ...threaded, threadId: "thr_old", turnId: "trn_sub_1" }, "completed"),
+          userId,
+        );
+        assert.deepStrictEqual(bodies(), [
+          ["turn.completed", "Tests passed"],
+          ["turn.completed", "Review done"],
+        ]);
+
+        const shelled = yield* startSession(null, "Server up");
+        fakes.offPage.set(`${shelled.sessionId}/tasks/tsk_dev`, {
+          id: "tsk_dev",
+          threadId: "main",
+          kind: "shell",
+          state: "killed",
+          command: "npm run dev",
+          description: null,
+          startedAt,
+        });
+        yield* handle(
+          yield* backgroundEnded(shelled, "session.task.killed", {
+            taskId: "tsk_dev",
+            reason: "not_running",
+          }),
+          userId,
+        );
+        assert.strictEqual(bodies().length, 2);
+        assert.isTrue(
+          fakes.paddockRequests.some((url) =>
+            url.endsWith(`/sessions/${shelled.sessionId}/tasks/tsk_dev`),
+          ),
+        );
       }),
     );
 

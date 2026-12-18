@@ -273,7 +273,14 @@ it("draws a warning notice with a warning sign in amber and an error notice in r
         kind: "marker",
         marker: notice("evt_hung", { transition: "rebooted", reason: "daemon_hung" }),
       },
-      { kind: "marker", marker: notice("evt_refused", { transition: "refused" }) },
+      {
+        kind: "marker",
+        marker: notice("evt_refused", { transition: "failed", reason: "refused" }),
+      },
+      {
+        kind: "marker",
+        marker: notice("evt_stopped", { transition: "failed", reason: "daemon_hung" }),
+      },
       {
         kind: "marker",
         marker: notice("evt_cold", { transition: "rebooted", reason: "cold_boot" }),
@@ -302,6 +309,14 @@ it("draws a warning notice with a warning sign in amber and an error notice in r
     },
     {
       text: "The sandbox could not start.",
+      tone: "danger",
+      symbol: {
+        name: { ios: "exclamationmark.triangle", android: "error" },
+        tint: "accent-adaptive-rose-600-400",
+      },
+    },
+    {
+      text: "The sandbox was stopped because the agent's runtime stopped responding and restarts did not help. Send a message to try again.",
       tone: "danger",
       symbol: {
         name: { ios: "exclamationmark.triangle", android: "error" },

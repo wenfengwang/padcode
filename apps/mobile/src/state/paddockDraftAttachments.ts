@@ -6,8 +6,8 @@ import { m } from "../i18n/messages";
 import type { DraftComposerAttachment } from "../lib/composerImages";
 
 /**
- * A draft's attachments as Paddock sends them with the message: each file read into a Blob, the
- * one form of bytes React Native can put in a multipart body.
+ * A draft's attachments as Paddock sends them with the message: each file read into a Blob, whose
+ * bytes the SDK reads with React Native's FileReader.
  */
 export function readDraftAttachmentInputs(
   attachments: ReadonlyArray<DraftComposerAttachment>,

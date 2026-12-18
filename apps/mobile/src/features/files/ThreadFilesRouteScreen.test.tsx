@@ -1,4 +1,3 @@
-import { AgentFileReadMismatchError } from "@t3tools/client-runtime/agent-files";
 import { createPaddockAgentFileAtoms } from "@t3tools/client-runtime/state/paddock-agent-files";
 import { createPaddockSandboxActivity } from "@t3tools/client-runtime/state/paddock-sandbox";
 import { EnvironmentId } from "@t3tools/contracts";
@@ -183,9 +182,10 @@ it("copies nothing for a source file", () => {
   expect(harness.copiedPaths.every((path) => path === null)).toBe(true);
 });
 
-it("shows File unavailable, not the text React Native's Response makes up, for a workspace file", async () => {
+it("shows a workspace file read through expo/fetch on React Native whole", async () => {
   const native = loadReactNativeResponse();
-  const file = new TextEncoder().encode("# merged\n\n" + "candidate | score\n".repeat(3000));
+  const text = "# merged\n\n" + "candidate | score\n".repeat(3000);
+  const file = new TextEncoder().encode(text);
   const { client } = expoFetchPaddockClient(native.Headers, file);
   const environmentId = EnvironmentId.make("env");
   const files = createPaddockAgentFileAtoms(
@@ -202,9 +202,7 @@ it("shows File unavailable, not the text React Native's Response makes up, for a
     using _globals = native.asGlobals();
     await expect(
       files.readAgentFile(environmentId, input, new AbortController().signal),
-    ).rejects.toEqual(
-      new AgentFileReadMismatchError({ start: 0, expected: file.length, received: 23 }),
-    );
+    ).resolves.toMatchObject({ contents: text, byteLength: file.length, truncated: false });
     registry.mount(query);
     await vi.waitFor(() => expect(AsyncResult.isInitial(registry.get(query))).toBe(false));
     harness.results.set("read", registry.get(query));
@@ -217,9 +215,6 @@ it("shows File unavailable, not the text React Native's Response makes up, for a
     harness.results.delete("read");
   }
 
-  expect(harness.sources).toEqual([]);
-  expect(harness.shown.at(-1)).toMatchObject({
-    title: "File unavailable",
-    detail: "Failed to read workspace file 'notes.md' in '/repo'.",
-  });
+  expect(harness.sources.at(-1)).toBe(text);
+  expect(harness.shown).toEqual([]);
 });

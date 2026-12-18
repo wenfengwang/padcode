@@ -29,6 +29,7 @@ import {
 } from "./notification.ts";
 import { PushSenders } from "./senders.ts";
 
+const MAIN_THREAD = "main";
 const STALE_AFTER_MS = 5 * 60_000;
 const QUESTION_STALE_AFTER_MS = 24 * 60 * 60_000;
 const RETRY = { times: 1, schedule: Schedule.spaced("1 second") };
@@ -187,14 +188,33 @@ const makePushes = Effect.gen(function* () {
       Effect.map((rows) => rows.length > 0),
     );
 
-  const readSnapshot = (paddock: Paddock, sessionId: string) =>
-    call((signal) => paddock.session(sessionId).view({ turns: 1 }, { signal })).pipe(
+  const readOrMissing = <A>(read: (signal: AbortSignal) => Promise<A>) =>
+    call(read).pipe(
       Effect.catchIf(
         (error) => error.status === 404,
         () => Effect.undefined,
       ),
       Effect.timeout(VIEW_WAIT),
     );
+
+  const readSnapshot = (paddock: Paddock, sessionId: string) =>
+    readOrMissing((signal) => paddock.session(sessionId).view({ turns: 1 }, { signal }));
+
+  // A snapshot holds its newest page and the open work: a child thread or task that ended and
+  // started before that page is read by id.
+  const readThread = (paddock: Paddock, snapshot: SessionSnapshot, threadId: string) => {
+    const held = snapshot.threads.find((thread) => thread.id === threadId);
+    return held !== undefined
+      ? Effect.succeed(held)
+      : readOrMissing((signal) => paddock.session(snapshot.id).getThread(threadId, { signal }));
+  };
+
+  const readTask = (paddock: Paddock, snapshot: SessionSnapshot, taskId: string) => {
+    const held = snapshot.tasks.find((task) => task.id === taskId);
+    return held !== undefined
+      ? Effect.succeed(held)
+      : readOrMissing((signal) => paddock.session(snapshot.id).getTask(taskId, { signal }));
+  };
 
   const push = Effect.fn("Push.push")(function* (input: {
     readonly userId: string;
@@ -276,12 +296,9 @@ const makePushes = Effect.gen(function* () {
 
     const snapshot = yield* readSnapshot(paddock, sessionId);
     if (snapshot === undefined || snapshot.deleted) return;
-    const eventThread = snapshot.threads.find((candidate) => candidate.id === event.threadId);
     const background =
       isBackgroundEnd(event) ||
-      (event.type === "session.turn.ended" &&
-        eventThread !== undefined &&
-        eventThread.kind !== "main");
+      (event.type === "session.turn.ended" && event.threadId !== MAIN_THREAD);
     const completion = background || kind === "turn.completed";
     const lastTurn = snapshot.summary.lastTurn;
     const turnKey = background ? lastTurn?.id : event.turnId;
@@ -290,13 +307,11 @@ const makePushes = Effect.gen(function* () {
       if (snapshot.summary.running) return;
       if (mainTurnEnd && lastTurn?.id !== event.turnId) return;
       const taskEnd = event.type === "session.task.ended" || event.type === "session.task.killed";
-      const task = taskEnd
-        ? snapshot.tasks.find((candidate) => candidate.id === event.data.taskId)
-        : undefined;
+      const task = taskEnd ? yield* readTask(paddock, snapshot, event.data.taskId) : undefined;
       if (taskEnd && task?.kind !== "other") return;
       const threadEnd =
         event.type === "session.thread.ended" || event.type === "session.thread.killed";
-      if (threadEnd && eventThread?.kind === "main") return;
+      if (threadEnd && event.threadId === MAIN_THREAD) return;
       if (completion && followUpsPending) {
         if (turnKey != null) yield* defer(userId, sessionId, turnKey);
         return;
@@ -307,7 +322,12 @@ const makePushes = Effect.gen(function* () {
       if (background) {
         if (lastTurn === null || lastTurn.state !== "completed") return;
         if (ended === undefined || !(Date.parse(event.recordedAt) >= ended)) return;
-        const itemStarted = stampTime((task ?? eventThread)?.startedAt ?? null);
+        const item =
+          task ??
+          (event.threadId === null
+            ? undefined
+            : yield* readThread(paddock, snapshot, event.threadId));
+        const itemStarted = stampTime(item?.startedAt ?? null);
         if (itemStarted === undefined || !(itemStarted < ended)) return;
       } else if (settledSinceLastTurn(snapshot)) {
         return;

@@ -4,6 +4,7 @@ import {
   useItem,
   useMarker,
   useSession,
+  useTask,
   useTasks,
   useThread,
   useTimeline,
@@ -40,6 +41,15 @@ function ThreadSource({ sink, threadId }: SinkProps & { readonly threadId: strin
   return null;
 }
 
+/**
+ * Reads a task the session's store may not hold: a task is on the main thread's page where it
+ * started, so a child thread's task or a trigger's earlier task can be on a page not loaded.
+ */
+function TaskSource({ taskId }: { readonly taskId: string }) {
+  useTask(taskId);
+  return null;
+}
+
 function ItemSource({ sink, itemId }: SinkProps & { readonly itemId: string }) {
   const item = useItem(itemId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this item, with its streamed text, to the timeline sink the views read
@@ -47,6 +57,7 @@ function ItemSource({ sink, itemId }: SinkProps & { readonly itemId: string }) {
     sink.setItem(itemId, item);
     return () => sink.setItem(itemId, undefined);
   }, [sink, itemId, item]);
+  if (item?.kind === "task") return createElement(TaskSource, { taskId: item.taskId });
   const spawned =
     item?.kind === "thread"
       ? item.spawnedThreadId
@@ -74,12 +85,19 @@ function TurnSource({ sink, turnId }: SinkProps & { readonly turnId: string }) {
   }, [sink, turnId, turn, entries]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops this turn from the timeline sink when it leaves the timeline
   useLayoutEffect(() => () => sink.dropTurn(turnId), [sink, turnId]);
-  return createElement(PaddockTimelineSources, { sink, entries });
+  return [
+    createElement(PaddockTimelineSources, { key: "entries", sink, entries }),
+    ...(turn?.triggers ?? []).flatMap((trigger) =>
+      trigger.kind === "task"
+        ? [createElement(TaskSource, { key: `task:${trigger.id}`, taskId: trigger.id })]
+        : [],
+    ),
+  ];
 }
 
 /**
- * The SDK hooks that feed a timeline sink: one source per turn, item and marker of `entries`, and
- * one per thread an item spawned.
+ * The SDK hooks that feed a timeline sink: one source per turn, item and marker of `entries`, one
+ * per thread an item spawned, and one per task an item or a turn's trigger names.
  */
 function PaddockTimelineSources({
   sink,

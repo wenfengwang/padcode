@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   derivePaddockThreadBackground,
+  paddockBackgroundTotals,
   paddockPendingBackgroundWork,
+  paddockTaskRow,
   stopPaddockBackgroundWork,
 } from "./paddockBackground.ts";
 
@@ -40,6 +42,53 @@ const task = (overrides: Partial<Task>): Task =>
     position: "0002",
     ...overrides,
   }) as Task;
+
+describe("paddockBackgroundTotals", () => {
+  it("counts the running rows, and what ended from the summary's children less the open work", () => {
+    const background = derivePaddockThreadBackground(
+      "ses_1",
+      [thread({}), thread({ id: "agent_0", state: "completed" })],
+      [task({}), task({ id: "task_2", state: "completed" })],
+    );
+    expect(
+      paddockBackgroundTotals(
+        {
+          children: {
+            threads: [
+              { kind: "subagent", direct: true, count: 5 },
+              { kind: "subagent", direct: false, count: 7 },
+            ],
+            tasks: [
+              { kind: "shell", count: 40 },
+              { kind: "monitor", count: 2 },
+            ],
+          },
+        },
+        background,
+      ),
+    ).toEqual({ agents: 1, shells: 1, monitors: 0, workflows: 0, completed: 45 });
+  });
+
+  it("never counts fewer ended than the rows loaded", () => {
+    const background = derivePaddockThreadBackground(
+      "ses_1",
+      [],
+      [task({ state: "completed" }), task({ id: "task_2", state: "failed" })],
+    );
+    expect(
+      paddockBackgroundTotals({ children: { threads: [], tasks: [] } }, background).completed,
+    ).toBe(2);
+  });
+});
+
+describe("paddockTaskRow", () => {
+  it("is the row derivePaddockThreadBackground gives the task", () => {
+    const ended = task({ state: "completed", exitCode: 0 });
+    expect(paddockTaskRow(ended)).toEqual(
+      derivePaddockThreadBackground("ses_1", [], [ended]).completed[0],
+    );
+  });
+});
 
 describe("derivePaddockThreadBackground", () => {
   it("lists running child threads as agents and tasks as shells, ended ones as completed", () => {

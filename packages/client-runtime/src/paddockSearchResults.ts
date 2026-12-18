@@ -78,11 +78,11 @@ export function paddockWebSearchResults(
 ): OrchestrationV2WebSearchResult[] {
   const text = typeof output === "string" ? output.trim() : "";
   const whole = text === "" ? [] : [{ snippet: preview(text) }];
-  if (isError) return whole;
   if (isRecord(output) && output.type === "web_search_tool_result_error") {
     const code = nonEmpty(output.error_code);
     return code === undefined ? [] : [{ snippet: code }];
   }
+  if (isError) return whole;
   const entries =
     typeof output === "string"
       ? claudeLinks(output)

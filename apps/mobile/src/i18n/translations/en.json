@@ -224,6 +224,7 @@
   "3e9ead74f4530e61": ["The sandbox was rolled back to its snapshot of ", ["at"], "."],
   "7bd23ad4c4242028": "The sandbox restarted because the agent's runtime stopped responding.",
   "f0c4c72ae2573dd6": "The sandbox restarted.",
+  "728a81d382b5b3ac": "The sandbox was stopped because the agent's runtime stopped responding and restarts did not help. Send a message to try again.",
   "d8c0d22e6f58e88b": "The sandbox could not start.",
   "1428d8a406e1ee4d": ["The sandbox could not start: ", ["reason"]],
   "044323b81a049611": ["Agent settings changed: ", ["changes"], "."],

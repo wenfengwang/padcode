@@ -71,6 +71,7 @@ function session(overrides: Partial<Session> = {}): Session {
       queued: 0,
       pendingQuestions: [],
       background: { threads: [], tasks: [] },
+      children: { threads: [], tasks: [] },
       turns: 0,
       turnsDurationMs: 0,
       lastActivityAt: "2026-12-09T11:00:00.000Z",
@@ -573,7 +574,10 @@ describe("paddockThreadShell last turn", () => {
     const auth = ended({ state: "failed", reason: "auth_failed" });
     expect(auth.lastErrorClass).toBe("permission_error");
     expect(auth.lastError).not.toContain("auth_failed");
-    expect(ended({ state: "failed", reason: "something_new" }).lastError).toBe("Turn failed");
+    // A reason a later Paddock adds reads as a plain failure.
+    expect(ended({ state: "failed", reason: "something_new" as never }).lastError).toBe(
+      "Turn failed",
+    );
   });
 
   it("shows a stopped turn as stopped, with no error", () => {
@@ -605,7 +609,7 @@ describe("paddockThreadShell last turn", () => {
       "daemon_update",
       "daemon_hung",
       "cold_boot",
-    ]) {
+    ] as const) {
       const continued = ended({ state: "interrupted", reason });
       expect(continued.status).toBe("idle");
       expect(continued.latestRunId).toBeNull();

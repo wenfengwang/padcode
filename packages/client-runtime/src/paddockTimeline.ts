@@ -4,6 +4,7 @@ import type {
   ErrorItem,
   InputItem,
   Item,
+  KilledReason,
   Marker,
   PendingQuestion,
   PlanSnapshotItem,
@@ -18,6 +19,7 @@ import type {
   ThreadRefItem,
   ToolCallItem,
   TurnHead,
+  UnknownReason,
 } from "@paddockai/client";
 import {
   ChatAttachmentId,
@@ -637,7 +639,7 @@ function reasoningItem(item: ReasoningItem, ctx: Context): OrchestrationV2TurnIt
   };
 }
 
-const END_REASONS: Record<string, Msg | string> = {
+const END_REASONS: Readonly<Record<string, Msg | string>> = {
   daemon_restart: msg("Stopped: the agent's runtime restarted."),
   daemon_crash: msg("Stopped: the agent's runtime crashed."),
   daemon_update: msg("Stopped: the agent's runtime was upgraded."),
@@ -652,7 +654,7 @@ const END_REASONS: Record<string, Msg | string> = {
   not_running: msg("Stopped: it was no longer running."),
   daemon_unreachable: msg("Unknown: the agent's runtime cannot be reached."),
   sandbox_asleep: msg("Unknown: the sandbox is asleep."),
-};
+} satisfies Record<KilledReason | UnknownReason, Msg | string>;
 
 function endReason(reason: string | null, resolve: M): string | undefined {
   if (reason === null) return undefined;
@@ -819,8 +821,9 @@ function fileChanges(
       return [{ operation: kind, path: moved || file, ...(moved ? { oldPath: file } : {}) }];
     });
   }
-  if (item.result.editReport && path) {
-    return [{ operation: item.result.editReport.type === "create" ? "add" : "update", path }];
+  const report = record(item.result.report);
+  if ((text(report.type) ?? text(report.filePath)) !== undefined && path) {
+    return [{ operation: report.type === "create" ? "add" : "update", path }];
   }
   // Older recorded results carry normalized files instead of a harness edit report.
   const files = record(item.result).files;
@@ -863,9 +866,8 @@ function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem
         text(args.patch) ??
         text(args.diff) ??
         (item.tool === "file_patch" ? text(args.input) : undefined);
-      const report = item.result?.editReport;
       const path =
-        text(report?.filePath) ??
+        text(record(item.result?.report).filePath) ??
         text(args.file_path) ??
         text(args.path) ??
         text(args.notebook_path) ??
@@ -1337,14 +1339,23 @@ function sandboxNotice(
             level: "info",
             routine: "sandbox_restart",
           };
-    case "refused":
-      return {
-        message:
-          data.message === null
-            ? resolve(msg("The sandbox could not start."))
-            : resolve(msg`The sandbox could not start: ${{ reason: data.message }}`),
-        level: "error",
-      };
+    case "failed":
+      return data.reason === "daemon_hung"
+        ? {
+            message: resolve(
+              msg(
+                "The sandbox was stopped because the agent's runtime stopped responding and restarts did not help. Send a message to try again.",
+              ),
+            ),
+            level: "error",
+          }
+        : {
+            message:
+              data.message === null
+                ? resolve(msg("The sandbox could not start."))
+                : resolve(msg`The sandbox could not start: ${{ reason: data.message }}`),
+            level: "error",
+          };
   }
   return null;
 }

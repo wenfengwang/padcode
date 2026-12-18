@@ -79,40 +79,45 @@ describe("a draft's attachments on React Native", () => {
       }),
     });
 
-  it("go out as a multipart body of Blobs", async () => {
-    respond({ ok: true, blob: async () => rn.nativeBlob("native-1", 12, "") });
+  it("go out in one multipart body the SDK reads from the native Blobs", async () => {
+    const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
+    const notes = new TextEncoder().encode("notes");
+    vi.mocked(fetch).mockImplementation(async (uri) =>
+      String(uri).endsWith(".png")
+        ? ({ ok: true, blob: async () => rn.nativeBlob("native-png", png, "") } as never)
+        : ({ ok: true, blob: async () => rn.nativeBlob("native-txt", notes, "") } as never),
+    );
     using _globals = rn.asGlobals();
     const attachments = await readDraftAttachmentInputs([image, file]);
     const requests: Array<{ readonly body: unknown }> = [];
     await client(requests).session("ses_1").send({ text: "see these", attachments });
 
     expect(requests).toHaveLength(1);
-    expect(requests[0]!.body).toBeInstanceOf(rn.FormData);
-    const parts = (requests[0]!.body as InstanceType<typeof rn.FormData>).getParts();
+    const body = requests[0]!.body as Uint8Array;
+    expect(body).toBeInstanceOf(Uint8Array);
+    const text = Buffer.from(body).toString("latin1");
     expect(
-      parts.map((part) => ({
-        name: part.fieldName,
-        blob: part.string === undefined,
-        type: part.headers["content-type"],
-      })),
+      [...text.matchAll(/name="(\w+)"(?:; filename="([^"]+)")?\r\nContent-Type: ([^\r]+)/g)].map(
+        ([, name, fileName, type]) => [name, fileName ?? null, type],
+      ),
     ).toEqual([
-      { name: "message", blob: false, type: undefined },
-      { name: "attachment", blob: true, type: "image/png" },
-      { name: "attachment", blob: true, type: "text/plain" },
+      ["message", null, "application/json"],
+      ["attachment", "IMG_6012.png", "image/png"],
+      ["attachment", "notes.txt", "text/plain"],
     ]);
+    expect(text).toContain(Buffer.from(png).toString("latin1"));
+    expect(text).toContain("notes");
   });
 
-  it("could not go out as the bytes the app read before", async () => {
+  it("go out as the bytes the app read, too", async () => {
     using _globals = rn.asGlobals();
     const requests: Array<{ readonly body: unknown }> = [];
-    await expect(
-      client(requests)
-        .session("ses_1")
-        .send({
-          text: "see image",
-          attachments: [{ name: "IMG_6012.png", mediaType: "image/png", data: new Uint8Array(12) }],
-        }),
-    ).rejects.toThrow();
-    expect(requests).toHaveLength(0);
+    await client(requests)
+      .session("ses_1")
+      .send({
+        text: "see image",
+        attachments: [{ name: "IMG_6012.png", mediaType: "image/png", data: new Uint8Array(12) }],
+      });
+    expect(requests).toHaveLength(1);
   });
 });

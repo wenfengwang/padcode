@@ -1,3 +1,4 @@
+import type { ErrorType } from "@paddockai/server";
 import { type M, mFallback, msg } from "gt-i18n";
 
 export type ThreadAlertKind = "completed" | "failed" | "question";
@@ -27,13 +28,15 @@ function alertBody({ kind, detail }: ThreadAlert, resolve: M): string {
   }
 }
 
-const TURN_FAILURES: ReadonlyMap<string, string> = new Map([
-  ["model_unavailable", msg("Model service temporarily unavailable")],
-  ["rate_limited", msg("Usage limit reached")],
-  ["auth_failed", msg("The model provider rejected the credentials")],
-  ["context_too_long", msg("Conversation too long for the model")],
-  ["harness_failed", msg("Agent failed")],
-]);
+const TURN_FAILURES: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    model_unavailable: msg("Model service temporarily unavailable"),
+    rate_limited: msg("Usage limit reached"),
+    auth_failed: msg("The model provider rejected the credentials"),
+    context_too_long: msg("Conversation too long for the model"),
+    harness_failed: msg("Agent failed"),
+  } satisfies Record<ErrorType, string>),
+);
 
 /** What a Paddock turn's failure reason means to the user; null for a reason without a label. */
 export function turnFailureLabel(reason: string | null, resolve: M = mFallback): string | null {
