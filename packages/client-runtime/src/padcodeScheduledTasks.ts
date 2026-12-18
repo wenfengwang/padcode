@@ -1,6 +1,7 @@
 // @effect-diagnostics globalTimers:off - Task sync runs in web and native clients, outside an Effect runtime.
 import {
   type EnvironmentId,
+  type ModelSelection,
   ProjectId,
   ProviderInstanceId,
   ScheduledTaskId,
@@ -152,8 +153,11 @@ export function createPadcodeScheduledTasks(input: {
   readonly label: string;
   readonly request: PadcodeApiRequest;
   readonly subscribe: (listener: ScheduledTasksEventsListener) => () => void;
-  /** The create fields a new thread of the agent needs beyond its config; null until known. */
-  readonly newSession: (agentId: string) => Pick<ScheduledTaskNewSession, "harness"> | null;
+  /** The create fields a new thread of the agent on this model needs beyond its config; null until known. */
+  readonly newSession: (
+    agentId: string,
+    modelSelection: ModelSelection,
+  ) => Pick<ScheduledTaskNewSession, "harness"> | null;
 }) {
   const { registry, request } = input;
   const listAtom = Atom.make<AsyncResult.AsyncResult<ScheduledTaskList, Error>>(
@@ -212,7 +216,7 @@ export function createPadcodeScheduledTasks(input: {
         failed<ScheduledTaskView>(resolve(msg("This task no longer exists."))),
       );
     }
-    const newSession = input.newSession(target.environmentId);
+    const newSession = input.newSession(target.environmentId, target.input.modelSelection);
     if (newSession === null) {
       return Promise.resolve(
         failed<ScheduledTaskView>(resolve(msg("Your agents are still loading. Try again."))),

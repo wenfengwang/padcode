@@ -12,7 +12,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SelectionRow } from "../../components/ui/SelectionRow";
 import { useSearchToolbarInset } from "../../components/ui/useBarInset";
-import { buildModelOptions, groupByProvider } from "../../lib/modelOptions";
+import {
+  buildModelOptions,
+  groupByProvider,
+  withUnavailableProviders,
+} from "../../lib/modelOptions";
 import { resolveProviderOptionDescriptors } from "../../lib/providerOptions";
 import {
   useEnvironmentServerConfig,
@@ -50,7 +54,10 @@ export function ScheduledTaskModelPickerRouteScreen() {
     () => buildModelOptions(config, selectedModel, undefined),
     [config, selectedModel],
   );
-  const providerGroups = useMemo(() => groupByProvider(models), [models]);
+  const providerGroups = useMemo(
+    () => withUnavailableProviders(groupByProvider(models), config),
+    [models, config],
+  );
   const selectedOption = models.find(
     (option) =>
       option.selection.instanceId === selectedModel?.instanceId &&

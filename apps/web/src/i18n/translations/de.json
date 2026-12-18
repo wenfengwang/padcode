@@ -2475,6 +2475,8 @@
     " ist fehlgeschlagen: ",
     ["error"]
   ],
+  "e41b87c944027dd3": "Die Modelle dieses Harness konnten nicht gelesen werden.",
+  "b11c7c7dc607ef12": "Paddock bietet für diesen Harness keine Modelle an.",
   "00f15881481a736f": "Wach",
   "841b636f251131b3": "Schläft",
   "94a286d343a84460": "Sandbox verloren",

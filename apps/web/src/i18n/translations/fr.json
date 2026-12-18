@@ -2469,6 +2469,8 @@
     " a échoué : ",
     ["error"]
   ],
+  "e41b87c944027dd3": "Impossible de lire les modèles de ce harness.",
+  "b11c7c7dc607ef12": "Paddock ne propose aucun modèle pour ce harness.",
   "00f15881481a736f": "Actif",
   "841b636f251131b3": "En veille",
   "94a286d343a84460": "Sandbox perdue",

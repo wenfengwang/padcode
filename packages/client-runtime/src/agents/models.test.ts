@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { runAtomCommand } from "../state/runtime.ts";
 import {
   agentCatalogProviders,
-  agentSessionProvider,
+  agentSessionProviders,
   createAgentModelCatalog,
   EMPTY_AGENT_MODEL_CATALOG,
   type ModelProviderHealth,
@@ -97,7 +97,7 @@ describe("agent model catalog", () => {
     const providers = registry.get(catalog.agentProvidersAtom(AGENT));
     expect(providers.map((provider) => [provider.instanceId, provider.enabled])).toEqual([
       ["claude-code", true],
-      ["codex", false],
+      ["codex", true],
     ]);
     expect(providers[0]?.models.map((model) => model.slug)).toEqual([
       "claude-opus-5-5",
@@ -400,27 +400,56 @@ describe("agent model catalog", () => {
 
   it("settles a session's harness without waiting for the agent's other harnesses", async () => {
     const { catalog, models } = fixture();
+    let releaseCodex!: () => void;
     models.mockImplementation((params: { readonly harness: string }) => ({
       all: () =>
         params.harness === "codex"
-          ? new Promise<ReadonlyArray<Model>>(() => {})
+          ? new Promise<ReadonlyArray<Model>>((resolve) => {
+              releaseCodex = () => resolve(CODEX_MODELS);
+            })
           : Promise.resolve(CLAUDE_MODELS),
     }));
     const registry = AtomRegistry.make();
-    const result = await settled(registry, catalog.agentSessionCatalogAtom(AGENT, "claude-code"));
+    const atom = catalog.agentSessionCatalogAtom(AGENT, "claude-code");
+    const result = await settled(registry, atom);
     expect(AsyncResult.isSuccess(result)).toBe(true);
     if (AsyncResult.isSuccess(result)) {
+      expect(result.value.harnesses.map((entry) => entry.harness)).toEqual(["claude-code"]);
       expect(result.value.harnesses[0]?.probe?.commands?.map((command) => command.name)).toEqual([
         "review",
       ]);
-      const provider = agentSessionProvider(result.value, {
+      const [provider] = agentSessionProviders(result.value, {
         harness: "claude-code",
         live: null,
         sessionModel: null,
       });
-      expect(provider.models.find((model) => model.isDefault)?.slug).toBe("claude-opus-5-5");
+      expect(provider?.models.find((model) => model.isDefault)?.slug).toBe("claude-opus-5-5");
     }
     expect(AsyncResult.isInitial(registry.get(catalog.agentModelCatalogAtom(AGENT)))).toBe(true);
+    releaseCodex();
+    await vi.waitFor(() => {
+      const next = registry.get(atom);
+      expect(
+        AsyncResult.isSuccess(next) && next.value.harnesses.map((entry) => entry.harness),
+      ).toEqual(["claude-code", "codex"]);
+    });
+    registry.dispose();
+  });
+
+  it("settles a session on another harness without waiting for the template harness", async () => {
+    const { catalog, models } = fixture();
+    models.mockImplementation((params: { readonly harness: string }) => ({
+      all: () =>
+        params.harness === "codex"
+          ? Promise.resolve(CODEX_MODELS)
+          : new Promise<ReadonlyArray<Model>>(() => {}),
+    }));
+    const registry = AtomRegistry.make();
+    const result = await settled(registry, catalog.agentSessionCatalogAtom(AGENT, "codex"));
+    expect(AsyncResult.isSuccess(result)).toBe(true);
+    if (AsyncResult.isSuccess(result)) {
+      expect(result.value.harnesses.map((entry) => entry.harness)).toEqual(["codex"]);
+    }
     registry.dispose();
   });
 
@@ -461,45 +490,85 @@ describe("agent model catalog", () => {
   });
 });
 
-describe("agentSessionProvider", () => {
+describe("agentSessionProviders", () => {
   const catalog = {
     harnesses: [
       { harness: "claude-code", probe: harness("claude-code"), models: CLAUDE_MODELS },
       { harness: "codex", probe: harness("codex"), models: CODEX_MODELS },
+      { harness: "pi", probe: harness("pi"), models: [] },
     ],
     defaultModel: "claude-opus-5-5",
     failingProviders: [],
   };
 
-  it("offers a draft the template harness with the agent config's model as the default", () => {
-    const provider = agentSessionProvider(catalog, {
+  it("offers a draft every harness, the agent config's model the template harness's default", () => {
+    const providers = agentSessionProviders(catalog, {
       harness: "claude-code",
       live: null,
       sessionModel: null,
     });
-    expect(provider.enabled).toBe(true);
-    expect(provider.models.find((model) => model.isDefault)?.slug).toBe("claude-opus-5-5");
+    expect(providers.map((provider) => [provider.instanceId, provider.enabled])).toEqual([
+      ["claude-code", true],
+      ["codex", true],
+      ["pi", true],
+    ]);
+    expect(providers[0]?.models.find((model) => model.isDefault)?.slug).toBe("claude-opus-5-5");
+    expect(providers[1]?.models.map((model) => [model.slug, model.isDefault])).toEqual([
+      ["gpt-5.5", undefined],
+    ]);
   });
 
-  it("offers a session on another harness that harness, on", () => {
-    const provider = agentSessionProvider(catalog, {
+  it("puts each harness in its own continuation group", () => {
+    expect(
+      agentSessionProviders(catalog, { harness: "codex", live: null, sessionModel: null }).map(
+        (provider) => provider.continuation?.groupKey,
+      ),
+    ).toEqual(["claude-code", "codex", "pi"]);
+  });
+
+  it("shows a harness with no models as unavailable, with why", () => {
+    const providers = agentSessionProviders(
+      {
+        ...catalog,
+        harnesses: [...catalog.harnesses, { harness: "x", probe: null, models: null }],
+      },
+      { harness: "claude-code", live: null, sessionModel: null },
+    );
+    expect(providers.slice(2).map((provider) => [provider.status, provider.message])).toEqual([
+      ["error", "Paddock offers no models for this harness."],
+      ["error", "Could not read this harness's models."],
+    ]);
+    expect(providers[0]?.status).toBe("ready");
+  });
+
+  it("puts what a session runs on its own harness only", () => {
+    const providers = agentSessionProviders(catalog, {
       harness: "codex",
       live: null,
       sessionModel: "gpt-5.5",
     });
-    expect(provider.instanceId).toBe("codex");
-    expect(provider.enabled).toBe(true);
-    expect(provider.models.find((model) => model.isDefault)?.slug).toBe("gpt-5.5");
+    expect(providers[1]?.models.find((model) => model.isDefault)?.slug).toBe("gpt-5.5");
+    expect(providers[0]?.models.find((model) => model.isDefault)?.slug).toBe("claude-opus-5-5");
+  });
+
+  it("lists a session's harness the agent's list lacks", () => {
+    expect(
+      agentSessionProviders(EMPTY_AGENT_MODEL_CATALOG, {
+        harness: "codex",
+        live: null,
+        sessionModel: "gpt-5.5",
+      }).map((provider) => [provider.instanceId, provider.status]),
+    ).toEqual([["codex", "ready"]]);
   });
 
   it("has no models before the catalog is read", () => {
-    expect(
-      agentSessionProvider(EMPTY_AGENT_MODEL_CATALOG, {
-        harness: "claude-code",
-        live: null,
-        sessionModel: null,
-      }).models,
-    ).toEqual([]);
+    const [provider] = agentSessionProviders(EMPTY_AGENT_MODEL_CATALOG, {
+      harness: "claude-code",
+      live: null,
+      sessionModel: null,
+    });
+    expect(provider?.models).toEqual([]);
+    expect(provider?.status).toBe("ready");
     expect(agentCatalogProviders(EMPTY_AGENT_MODEL_CATALOG)).toEqual([]);
   });
 });

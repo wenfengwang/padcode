@@ -102,14 +102,29 @@ describe("effort", () => {
 });
 
 describe("draftSessionHarness", () => {
-  it("supplies a harness only when the selected agent is bare", () => {
-    const agents = [
-      { environmentId: "bare", agent: { template: null } },
-      { environmentId: "configured", agent: { template: { name: "padcode", version: 2 } } },
-    ];
-    expect(draftSessionHarness(agents, "bare")).toStrictEqual({ harness: "claude-code" });
-    expect(draftSessionHarness(agents, "configured")).toStrictEqual({});
-    expect(draftSessionHarness(agents, "unknown")).toStrictEqual({});
+  const agents = [
+    { environmentId: "bare", agent: { template: null } },
+    { environmentId: "configured", agent: { template: { name: "padcode", version: 2 } } },
+  ];
+
+  it("leaves the template's harness to the template, except on a bare agent", () => {
+    for (const selection of [null, { instanceId }]) {
+      expect(draftSessionHarness(agents, "bare", selection)).toStrictEqual({
+        harness: "claude-code",
+      });
+      expect(draftSessionHarness(agents, "configured", selection)).toStrictEqual({});
+      expect(draftSessionHarness(agents, "unknown", selection)).toStrictEqual({});
+    }
+  });
+
+  it("names any other harness the picked model is on, whatever the agent", () => {
+    for (const harness of ["codex", "pi"]) {
+      const selection = { instanceId: ProviderInstanceId.make(harness) };
+      for (const environmentId of ["bare", "configured", "unknown"]) {
+        expect(draftSessionHarness(agents, environmentId, selection)).toStrictEqual({ harness });
+      }
+      expect(draftSessionHarness([], "configured", selection)).toStrictEqual({ harness });
+    }
   });
 });
 
@@ -145,6 +160,7 @@ describe("paddockProvider", () => {
       driver: "paddock",
       displayName: "Claude Code",
       iconDriverKind: "claudeAgent",
+      continuation: { groupKey: "claude-code" },
       supportedRuntimeModes: ["full-access", "auto", "auto-accept-edits"],
       status: "ready",
       slashCommands: [],
@@ -371,6 +387,14 @@ describe("paddockDefaultModelSelection", () => {
   it("keeps a default the agent runs on an available harness that lists it", () => {
     const sonnet = selection("claude-code", "claude-sonnet-5-5");
     expect(paddockDefaultModelSelection([claude, codex], sonnet)).toBe(sonnet);
+    const gpt = selection("codex", "gpt-5.5");
+    const onCodex = paddockProvider({
+      harness: "codex",
+      models: [{ name: "gpt-5.5", harness: "codex", provider: "openai", scope: "deployment" }],
+      live: null,
+      checkedAt,
+    });
+    expect(paddockDefaultModelSelection([claude, onCodex], gpt)).toBe(gpt);
   });
 
   it("leaves the agent's own model when the harness is off, missing, or does not list the model", () => {

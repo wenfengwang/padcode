@@ -2448,6 +2448,8 @@
   "01737b5137f5c599": "Não foi possível carregar os agentes.",
   "45ade9a88f3ae8a9": "Este agente não está disponível.",
   "3046074d41e3e84c": ["A chave do provedor de modelos ", ["provider"], " falhou: ", ["error"]],
+  "e41b87c944027dd3": "Não foi possível ler os modelos deste harness.",
+  "b11c7c7dc607ef12": "O Paddock não oferece modelos para este harness.",
   "00f15881481a736f": "Ativo",
   "841b636f251131b3": "Em repouso",
   "94a286d343a84460": "Sandbox perdida",

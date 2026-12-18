@@ -4,7 +4,7 @@ import { createAgentCapabilities } from "@t3tools/client-runtime/agents/capabili
 import { createAgentCommands } from "@t3tools/client-runtime/agents/commands";
 import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
 import {
-  agentSessionProvider,
+  agentSessionProviders,
   createAgentModelCatalog,
 } from "@t3tools/client-runtime/agents/models";
 import type { Harness, LiveFacts } from "@paddockai/client";
@@ -111,8 +111,8 @@ export const fetchAgentToken = agentAccess.tokenCallback({
 });
 
 /**
- * The provider a thread or draft on the agent picks its model from: its harness in the agent's
- * catalog, with what the session runs now on top. `known` once the catalog is read.
+ * The providers a thread or draft on the agent picks its model from: the agent's harnesses, with
+ * what the session runs now on top of its own. `known` once its own harness is read.
  */
 export function useAgentSessionProviders(
   agentId: EnvironmentId,
@@ -125,7 +125,7 @@ export function useAgentSessionProviders(
   const isAgent = useAtomValue(isAgentAtom(agentId));
   const catalog = useAtomValue(agentSessionCatalogAtom(isAgent ? agentId : null, session.harness));
   return AsyncResult.isSuccess(catalog)
-    ? { providers: [agentSessionProvider(catalog.value, session, m)], known: true }
+    ? { providers: agentSessionProviders(catalog.value, session, m), known: true }
     : { providers: [], known: false };
 }
 

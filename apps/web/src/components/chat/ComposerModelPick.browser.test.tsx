@@ -1,8 +1,9 @@
 import type { ConfigLayers, LayerConfigInput, Model, PaddockClient } from "@paddockai/client";
 import { PaddockProvider } from "@paddockai/react";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
 import {
   EnvironmentId,
-  type ProviderInstanceId,
+  ProviderInstanceId,
   type ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
@@ -34,7 +35,12 @@ vi.mock(import("../../state/paddockClient"), async (original) => {
       return {
         models: listModels,
         harnesses: async () => ({
-          harnesses: [{ harness: "claude-code", commands: null, subagents: null, checkedAt: null }],
+          harnesses: ["claude-code", "codex", "pi"].map((harness) => ({
+            harness,
+            commands: null,
+            subagents: null,
+            checkedAt: null,
+          })),
         }),
       };
     },
@@ -49,7 +55,10 @@ vi.mock(import("../../padcodeApi"), async (original) => {
   const { paddockAgent } = await import("../../../test/paddockApp");
   return {
     ...(await original()),
-    fetchAgents: async () => [paddockAgent("agt_model_pick", "model pick")],
+    fetchAgents: async () => [
+      paddockAgent("agt_model_pick", "model pick"),
+      paddockAgent("agt_harness_pick", "harness pick"),
+    ],
     fetchAgentConfig: async () =>
       ({ merged: { model: "claude-opus-5-5" } }) as unknown as ConfigLayers,
   };
@@ -97,7 +106,9 @@ function Picker() {
 }
 
 it("a model picked for an existing thread reaches the Paddock session config before any message is sent", async () => {
-  listModels.mockReturnValue({ all: async () => models });
+  listModels.mockImplementation(({ harness }) => ({
+    all: async () => (harness === "claude-code" ? models : []),
+  }));
   const update = vi.fn<(patch: LayerConfigInput) => Promise<unknown>>(async () => ({}));
   const session = vi.fn((_id: string) => ({ config: { update } }));
   const client = { session } as unknown as PaddockClient;
@@ -122,4 +133,77 @@ it("a model picked for an existing thread reaches the Paddock session config bef
       useComposerDraftStore.getState().getComposerDraft(threadRef)?.modelSelectionExplicit,
     ).not.toBe(true),
   );
+});
+
+const HARNESS_AGENT = EnvironmentId.make("agt_harness_pick");
+
+function HarnessPicker(props: { readonly started: boolean }) {
+  const harness = props.started ? "codex" : "claude-code";
+  const { providers } = useAgentSessionProviders(HARNESS_AGENT, {
+    harness,
+    live: null,
+    sessionModel: props.started ? "gpt-5.5" : null,
+  });
+  const entries = deriveProviderInstanceEntries(providers);
+  if (entries.length < 3) return null;
+  return (
+    <ProviderModelPicker
+      environmentId={HARNESS_AGENT}
+      activeInstanceId={ProviderInstanceId.make(harness)}
+      model={props.started ? "gpt-5.5" : "claude-opus-5-5"}
+      lockedProvider={props.started ? PADDOCK_DRIVER : null}
+      lockedContinuationGroupKey={props.started ? harness : null}
+      instanceEntries={entries}
+      modelOptionsByInstance={
+        new Map(providers.map((provider) => [provider.instanceId, provider.models]))
+      }
+      triggerAriaLabel="Choose model"
+      onInstanceModelChange={() => {}}
+    />
+  );
+}
+
+const listHarnessModels = ({ harness }: { harness: string }) => ({
+  all: async (): Promise<ReadonlyArray<Model>> =>
+    harness === "claude-code"
+      ? models
+      : harness === "codex"
+        ? [{ name: "gpt-5.5", harness: "codex", provider: "openai", scope: "deployment" }]
+        : [],
+});
+
+it("a new thread picks from every harness, and one without models says why", async () => {
+  listModels.mockImplementation(listHarnessModels);
+  await using screen = await render(<HarnessPicker started={false} />);
+  await screen.getByRole("button", { name: "Choose model" }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Claude Code", exact: true }))
+    .toBeEnabled();
+  await expect
+    .element(
+      page.getByRole("button", {
+        name: "Pi: Unavailable. Paddock offers no models for this harness.",
+      }),
+    )
+    .toBeDisabled();
+  await page.getByRole("button", { name: "Codex", exact: true }).click();
+  await expect.element(page.getByRole("option", { name: /gpt-5\.5/ })).toBeVisible();
+});
+
+it("a started thread keeps to its own harness", async () => {
+  listModels.mockImplementation(listHarnessModels);
+  await using screen = await render(<HarnessPicker started />);
+  await screen.getByRole("button", { name: "Choose model" }).click();
+  await expect.element(page.getByRole("button", { name: "Codex", exact: true })).toBeEnabled();
+  await expect
+    .element(
+      page.getByRole("button", {
+        name: "Claude Code is unavailable in this thread. Start a new thread to switch providers.",
+      }),
+    )
+    .toBeDisabled();
+  await expect.element(page.getByRole("option", { name: /gpt-5\.5/ })).toBeVisible();
+  await expect
+    .element(page.getByRole("option", { name: /claude-opus-5-5/ }))
+    .not.toBeInTheDocument();
 });

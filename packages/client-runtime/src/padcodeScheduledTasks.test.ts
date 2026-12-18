@@ -19,6 +19,9 @@ import {
   scheduledTaskView,
   type ScheduledTasksEventsListener,
 } from "./padcodeScheduledTasks.ts";
+import { draftSessionHarness } from "./paddockSessionConfig.ts";
+
+const AGENTS = [{ environmentId: "agt_1", agent: { template: { name: "padcode", version: 2 } } }];
 
 const task = (overrides: Partial<ScheduledTask> = {}): ScheduledTask => ({
   id: "sct_1",
@@ -181,7 +184,8 @@ describe("createPadcodeScheduledTasks", () => {
           listener = null;
         };
       },
-      newSession: () => (agentsLoaded ? {} : null),
+      newSession: (agentId, modelSelection) =>
+        agentsLoaded ? draftSessionHarness(AGENTS, agentId, modelSelection) : null,
     });
     return { registry, api, tasks, listener: () => listener! };
   };
@@ -272,6 +276,29 @@ describe("createPadcodeScheduledTasks", () => {
     expect(
       AsyncResult.isSuccess(listed) && listed.value.tasks.map((each) => [each.id, each.title]),
     ).toEqual([["sct_1", "Morning report"]]);
+  });
+
+  it("starts a task's threads on the harness its model is on", async () => {
+    const { api, tasks, listener } = setup({ tasks: [], timeZone: null });
+    tasks.startScheduledTaskSync();
+    listener().onLoad();
+    await Promise.resolve();
+    await Promise.resolve();
+    await tasks.save({ environmentId: agent, input: upsert() });
+    await tasks.save({
+      environmentId: agent,
+      input: upsert({
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" },
+      }),
+    });
+    expect(
+      api.calls.flatMap(({ method, body }) =>
+        method === "POST" ? [(body as { newSession: unknown }).newSession] : [],
+      ),
+    ).toEqual([
+      { config: { model: "claude-opus-5-5", effort: "high", permissionMode: "bypass" } },
+      { harness: "codex", config: { model: "gpt-5.5", permissionMode: "bypass" } },
+    ]);
   });
 
   it("reports a failed load until a later load succeeds", async () => {

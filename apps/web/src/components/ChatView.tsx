@@ -123,7 +123,11 @@ import {
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
-import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
+import {
+  createModelSelection,
+  formatModelSlugName,
+  resolveSelectableModel,
+} from "@t3tools/shared/model";
 import { projectScriptCwd, resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
@@ -223,6 +227,7 @@ import {
   resolveProjectDefaultProviderModelSelection,
   shouldShowInstanceBadge,
 } from "../providerInstances";
+import { resolveAppModelSelectionForInstance } from "../modelSelection";
 import {
   useClientSettings,
   useClientSettingsHydrated,
@@ -318,6 +323,7 @@ import {
   paddockDefaultModelSelection,
   PADCODE_HARNESS,
 } from "@t3tools/client-runtime/paddock-session-config";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
 import { agentSessionsReadAtom } from "../state/paddockSessions";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import {
@@ -1386,12 +1392,16 @@ export default function ChatView(props: ChatViewProps) {
     activeThread?.modelSelection.instanceId ??
     activeProjectDefaultModelSelection?.instanceId ??
     null;
-  const lockedProvider = deriveLockedProvider({
-    thread: activeThread,
-    selectedProvider: selectedProviderByThreadId,
-    threadProvider,
-    providers: providerStatuses,
-  });
+  // A Paddock session's harness is chosen when it is created, before its first turn starts.
+  const lockedProvider =
+    paddockThread !== null
+      ? PADDOCK_DRIVER
+      : deriveLockedProvider({
+          thread: activeThread,
+          selectedProvider: selectedProviderByThreadId,
+          threadProvider,
+          providers: providerStatuses,
+        });
   const modelPickerLockedProvider = supportsProviderSwitchingViaHandoff ? null : lockedProvider;
   const pullRequestsCapabilityKnown = serverConfig !== null;
   const supportsPullRequests = serverConfig !== null;
@@ -1540,18 +1550,36 @@ export default function ChatView(props: ChatViewProps) {
   const freshSessionRouted = freshSessionCommandAvailable && freshSessionArmed;
   const agents = useAtomValue(agentDirectoryAtom);
   const paddockDraftTarget = paddockChild === null ? composerDraftTarget : null;
+  // Without a pick the composer shows the first ready harness; the template's leaves the model to
+  // the agent config, and any other is sent with the model the composer shows for it.
+  const draftModelSelection =
+    composerSelectedModelSelection ??
+    paddockDefaultModelSelection(providerStatuses, activeProjectDefaultModelSelection) ??
+    (activeProviderInstanceId === null || activeProviderInstanceId === PADCODE_HARNESS
+      ? null
+      : createModelSelection(
+          activeProviderInstanceId,
+          resolveAppModelSelectionForInstance(
+            activeProviderInstanceId,
+            settings,
+            providerStatuses,
+            null,
+          ) ?? "",
+        ));
   const paddockComposer = usePaddockComposer({
     agentId: environmentId,
     draftId,
     draftTarget: paddockDraftTarget,
     newSession: {
-      ...(draftId !== null && AsyncResult.isSuccess(agents)
-        ? draftSessionHarness(agents.value, environmentId)
+      ...(draftId !== null
+        ? draftSessionHarness(
+            AsyncResult.isSuccess(agents) ? agents.value : [],
+            environmentId,
+            draftModelSelection,
+          )
         : {}),
       config: draftSessionConfig({
-        modelSelection:
-          composerSelectedModelSelection ??
-          paddockDefaultModelSelection(providerStatuses, activeProjectDefaultModelSelection),
+        modelSelection: draftModelSelection,
         runtimeMode: composerRuntimeMode,
       }),
       ...draftCheckout,
