@@ -3,6 +3,7 @@ import type { ListedAgentGrants } from "@t3tools/padcode-api/contract/agents";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import * as Schedule from "effect/Schedule";
@@ -47,6 +48,9 @@ export function agentMachineLabel(agent: Pick<Agent, "id" | "metadata">): string
   return trimmedText(agent.metadata.machineName) || agentDisplayName(agent);
 }
 
+const withoutSandbox = (agents: ReadonlyArray<ListedAgent>) =>
+  agents.map(({ sandbox: _sandbox, ...agent }) => agent);
+
 function sameEntry(left: AgentEntry, right: AgentEntry): boolean {
   return (
     left.agent === right.agent &&
@@ -58,15 +62,14 @@ function sameEntry(left: AgentEntry, right: AgentEntry): boolean {
 /**
  * The one directory of the signed-in user's agents (`GET /paddock/agents`), read per user. A first
  * read that fails is a failure, not an empty list, and is read again after a pause; once read, the
- * list stays while a refresh retries until it answers. `refresh` reads it again at once. Each read
- * reports every agent's sandbox state to the sandbox tracker.
+ * list stays while a refresh retries until it answers. `refresh` reads it again at once. A list the
+ * sandbox tracker reads on its own replaces it when more than sandbox states differ.
  */
 export function createAgentDirectory<E>(input: {
-  readonly fetchAgents: () => Promise<ReadonlyArray<ListedAgent>>;
   readonly toError: (cause: unknown) => E;
   readonly sandbox: Pick<
-    PaddockSandboxActivity,
-    "listing" | "status" | "watchStatus" | "subscribe"
+    PaddockSandboxActivity<ListedAgent>,
+    "listing" | "onListing" | "status" | "watchStatus" | "subscribe"
   >;
   /** The signed-in user: undefined while sign-in is unknown, null when signed out. Absent: signed in. */
   readonly userIdAtom?: Atom.Atom<string | null | undefined>;
@@ -75,9 +78,23 @@ export function createAgentDirectory<E>(input: {
   const agentsAtom = Atom.family((userId: string) => {
     let failures = 0;
     return Atom.make((get) => {
+      get.addFinalizer(
+        input.sandbox.onListing((agents) => {
+          const listed = Option.flatMap(
+            get.self<AsyncResult.AsyncResult<ReadonlyArray<ListedAgent>, E>>(),
+            AsyncResult.value,
+          );
+          if (
+            Option.isNone(listed) ||
+            !Equal.equals(withoutSandbox(listed.value), withoutSandbox(agents))
+          ) {
+            get.setSelf(AsyncResult.success(agents));
+          }
+        }),
+      );
       // The tracker makes the request, so it counts as its read of every agent's state.
       const read = Effect.tryPromise({
-        try: () => input.sandbox.listing(input.fetchAgents),
+        try: () => input.sandbox.listing(),
         catch: input.toError,
       }).pipe(
         Effect.tap(() => Effect.sync(() => (failures = 0))),

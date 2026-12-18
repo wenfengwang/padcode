@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { AgentAccess } from "@t3tools/client-runtime/agents/access";
 import { createPaddockAgentFileAtoms } from "@t3tools/client-runtime/state/paddock-agent-files";
-import { inAwakeSandbox } from "@t3tools/client-runtime/state/paddock-sandbox";
+import { execInAwakeSandbox } from "@t3tools/client-runtime/state/paddock-sandbox";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-react";
@@ -16,7 +16,7 @@ import { sandboxActivity } from "./sandboxActivity";
 const files = createPaddockAgentFileAtoms(
   readPaddockClient,
   (environmentId, request, signal) =>
-    inAwakeSandbox(sandboxActivity, environmentId, () =>
+    execInAwakeSandbox(sandboxActivity, environmentId, () =>
       execInAgent(environmentId, request, signal),
     ).catch((cause: unknown) => {
       if (isPadcodeApiError(cause) && cause.code === "command_not_found")

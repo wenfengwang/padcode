@@ -123,32 +123,23 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
     setState: command("setState"),
     react: command("react"),
   } as unknown as IssueTrackerAtoms;
-  const listedState = sandboxState === awake ? "awake" : "sleeping";
-  const sandbox = createPaddockSandboxActivity({
-    readAgents: async () => {
-      const answer = (await sandboxState()) as { sandbox: { state: "awake" | "sleeping" } };
-      return [agent, otherAgent].map((id) => ({ ...answer, id }));
-    },
-  });
   const listed = {
     agents: [
-      { id: "agt_1", metadata: {}, grants: [], sandbox: { state: listedState } },
-      {
-        id: "agt_2",
-        metadata: { name: " Second " },
-        grants: [],
-        sandbox: { state: listedState },
-      },
+      { id: "agt_1", metadata: {}, grants: [] },
+      { id: "agt_2", metadata: { name: " Second " }, grants: [] },
     ] as unknown as ReadonlyArray<ListedAgent>,
     failing: false,
   };
+  const sandbox = createPaddockSandboxActivity({
+    readAgents: async () => {
+      if (listed.failing) throw new Error("Paddock is down");
+      const answer = (await sandboxState()) as Pick<ListedAgent, "sandbox">;
+      return listed.agents.map((entry) => ({ ...entry, ...answer }));
+    },
+  });
   const held = new Map<EnvironmentId, Promise<void>>();
   const userAtom = Atom.make<string | null | undefined>("user-1");
   const agents = createAgentDirectory({
-    fetchAgents: async () => {
-      if (listed.failing) throw new Error("Paddock is down");
-      return listed.agents;
-    },
     toError: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
     sandbox,
     userIdAtom: userAtom,
@@ -502,7 +493,7 @@ describe("a sleeping agent", () => {
     const unmount = registry.mount(list);
     await expect.poll(() => sandbox.status(agent).state).toBe("asleep");
     await Promise.resolve();
-    expect(asked).toBe(0);
+    expect(asked).toBe(1);
     expect(execCalls).toEqual([]);
     expect(AsyncResult.isInitial(registry.get(list))).toBe(true);
     sandbox.userAction(agent);
@@ -517,7 +508,7 @@ describe("a sleeping agent", () => {
     let asked = 0;
     const { issues, sandbox, execCalls, agents } = setup(async () => {
       asked += 1;
-      await answer.promise;
+      if (asked > 1) await answer.promise;
       return { sandbox: { state: "sleeping" } };
     });
     const registry = AtomRegistry.make();
@@ -526,7 +517,7 @@ describe("a sleeping agent", () => {
     vi.setSystemTime(60_000);
     const list = issues.issueEnvironment.list({ environmentId: agent, input: listing });
     const unmount = registry.mount(list);
-    await expect.poll(() => asked).toBe(1);
+    await expect.poll(() => asked).toBe(2);
     sandbox.userAction(agent);
     answer.resolve();
     await expect.poll(() => AsyncResult.isSuccess(registry.get(list))).toBe(true);

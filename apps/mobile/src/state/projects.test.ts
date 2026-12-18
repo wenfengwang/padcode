@@ -43,10 +43,12 @@ vi.mock("./sandboxActivity", () => ({
     keepValue: () => undefined,
     reportFailure: () => false,
     observe: () => undefined,
-    listing: (fetch: () => Promise<unknown>) => fetch(),
+    listing: () => api.fetchAgents(),
+    onListing: () => () => undefined,
     status: () => ({ state: "awake" }),
     watchStatus: () => () => undefined,
     subscribe: () => () => undefined,
+    queueRead: (_environmentId: string, read: unknown) => read,
   },
 }));
 vi.mock("./vcs", () => ({ agentGitExec: () => vi.fn() }));

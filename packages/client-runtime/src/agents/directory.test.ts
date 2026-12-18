@@ -18,24 +18,16 @@ function agent(
   return { id, metadata, grants: [], sandbox: { state } } as unknown as ListedAgent;
 }
 
-function fakeSandbox() {
-  const reads = { count: 0 };
-  const sandbox = createPaddockSandboxActivity({
-    readAgents: async () => {
-      reads.count += 1;
-      return [];
-    },
-  });
-  return { reads, sandbox };
-}
-
 function harness(
   fetchAgents: () => Promise<ReadonlyArray<ListedAgent>>,
   userIdAtom?: Atom.Atom<string | null | undefined>,
 ) {
-  const { reads, sandbox } = fakeSandbox();
+  const sandbox = createPaddockSandboxActivity({ readAgents: fetchAgents });
+  const reads = { count: 0 };
+  sandbox.onListing(() => {
+    reads.count += 1;
+  });
   const directory = createAgentDirectory({
-    fetchAgents,
     toError: (cause) => String(cause),
     sandbox,
     label: "test",
@@ -140,7 +132,36 @@ describe("agent directory", () => {
     expect(h.reads.count).toBe(1);
     await vi.advanceTimersByTimeAsync(4 * 60_000);
     expect(h.reads.count).toBeLessThanOrEqual(5);
-    expect(listings).toBe(1);
+    expect(listings).toBe(1 + h.reads.count);
+    for (const stop of stops) stop();
+  });
+
+  it("takes a list the tracker reads on its own when more than states changed: a deleted agent leaves", async () => {
+    vi.useFakeTimers();
+    const one = EnvironmentId.make("agt_1");
+    const two = EnvironmentId.make("agt_2");
+    let agents = [agent(one), agent(two)];
+    const h = harness(async () => agents);
+    const stops = [
+      h.registry.mount(h.directory.agentDirectoryAtom),
+      h.registry.mount(h.directory.agentSandboxStatusAtom(one)),
+      h.registry.mount(h.directory.agentSandboxStatusAtom(two)),
+    ];
+    await vi.advanceTimersByTimeAsync(0);
+    const before = h.registry.get(h.directory.agentDirectoryAtom);
+
+    agents = [agent(one, {}, "sleeping"), agent(two, {}, "sleeping")];
+    await vi.advanceTimersByTimeAsync(75_000);
+    expect(h.reads.count).toBe(1);
+    expect(h.registry.get(h.directory.agentSandboxStatusAtom(two))).toEqual({ state: "asleep" });
+    expect(h.registry.get(h.directory.agentDirectoryAtom)).toBe(before);
+
+    agents = [agent(one, {}, "sleeping")];
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.reads.count).toBe(2);
+    expect(h.registry.get(h.directory.agentEnvironmentIdsAtom)).toEqual(new Set([one]));
+    expect(h.registry.get(h.directory.agentSandboxStatusAtom(two))).toBeNull();
+    expect(h.sandbox.status(two)).toEqual({ state: "unknown" });
     for (const stop of stops) stop();
   });
 
