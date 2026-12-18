@@ -1,12 +1,25 @@
+import { AgentFileReadMismatchError } from "@t3tools/client-runtime/agent-files";
+import { createPaddockAgentFileAtoms } from "@t3tools/client-runtime/state/paddock-agent-files";
+import { createPaddockSandboxActivity } from "@t3tools/client-runtime/state/paddock-sandbox";
+import { EnvironmentId } from "@t3tools/contracts";
+import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
+import {
+  expoFetchPaddockClient,
+  loadReactNativeResponse,
+} from "../../state/reactNativeBlob.test-support";
+
 const { harness, stub } = vi.hoisted(() => ({
   harness: {
     appBars: [] as Array<{ menus?: Array<{ items: Array<{ id: string }> }> }>,
     copiedPaths: [] as Array<string | null>,
+    results: new Map<unknown, unknown>(),
+    shown: [] as Array<{ readonly title?: unknown; readonly detail?: unknown }>,
+    sources: [] as Array<string>,
   },
   stub: () => null,
 }));
@@ -27,16 +40,22 @@ vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ canGoBack: () => true, goBack: () => {}, dispatch: () => {} }),
   usePreventRemove: () => {},
 }));
-vi.mock("@effect/atom-react", () => ({ useAtomValue: () => ({ _tag: "Initial" }) }));
+vi.mock("@effect/atom-react", () => ({
+  useAtomValue: (atom: unknown) => harness.results.get(atom) ?? { _tag: "Initial" },
+  useAtomRefresh: () => () => {},
+}));
 vi.mock("../../state/session", () => ({
   environmentSession: { sessionStateAtom: () => "session" },
 }));
-vi.mock("../../state/query", () => ({
-  useEnvironmentQuery: (atom: unknown) =>
-    atom === "metadata"
-      ? { data: { kind: "file" }, error: null, isSuccess: true, failure: null }
-      : { data: null, error: null, isSuccess: false, failure: null, refresh: async () => {} },
-}));
+vi.mock("../../state/query", async (importOriginal) => {
+  const query = await importOriginal<typeof import("../../state/query")>();
+  return {
+    useEnvironmentQuery: (atom: never) =>
+      atom === "metadata"
+        ? { data: { kind: "file" }, error: null, isSuccess: true, failure: null }
+        : query.useEnvironmentQuery(atom),
+  };
+});
 vi.mock("../../state/presentation", () => ({
   useEnvironmentPresentation: () => ({ isReady: true, presentation: null }),
 }));
@@ -101,7 +120,12 @@ vi.mock("../../components/ui/AppBar", () => ({
   },
 }));
 vi.mock("../../components/ui/useBarInset", () => ({ useContentTopInset: () => 0 }));
-vi.mock("../../components/ui/EmptyState", () => ({ EmptyState: stub }));
+vi.mock("../../components/ui/EmptyState", () => ({
+  EmptyState: (props: (typeof harness.shown)[number]) => {
+    harness.shown.push(props);
+    return null;
+  },
+}));
 vi.mock("../../components/ui/FilePreviewModal", () => ({ FilePreviewModal: stub }));
 vi.mock("../../components/LoadingScreen", () => ({ LoadingScreen: stub }));
 vi.mock("../../lib/attachmentDownload", () => ({ openAttachmentInViewer: async () => {} }));
@@ -113,7 +137,12 @@ vi.mock("./FilePreviewFeedback", () => ({ FilePreviewLoading: stub, FilePreviewN
 vi.mock("./FileMarkdownPreview", () => ({ FileMarkdownPreview: stub }));
 vi.mock("./FileTreeBrowser", () => ({ FileTreeBrowser: stub }));
 vi.mock("./preload-workspace-file", () => ({ preloadWorkspaceFileContents: () => {} }));
-vi.mock("./SourceFileSurface", () => ({ SourceFileSurface: stub }));
+vi.mock("./SourceFileSurface", () => ({
+  SourceFileSurface: (props: { readonly contents: string }) => {
+    harness.sources.push(props.contents);
+    return null;
+  },
+}));
 vi.mock("./WorkspaceFileImagePreview", () => ({ WorkspaceFileImagePreview: stub }));
 vi.mock("./WorkspaceFilePreviewError", () => ({ WorkspaceFilePreviewError: stub }));
 vi.mock("./WorkspaceFileVideoPreview", () => ({ WorkspaceFileVideoPreview: stub }));
@@ -127,6 +156,8 @@ function fileMenuIds(path: readonly string[]) {
   const root = createRoot(container);
   harness.appBars.length = 0;
   harness.copiedPaths.length = 0;
+  harness.shown.length = 0;
+  harness.sources.length = 0;
   try {
     const route = { params: { environmentId: "env", threadId: "thread", path: [...path] } };
     const props = { route } as unknown as Parameters<typeof ThreadFileScreen>[0];
@@ -150,4 +181,45 @@ it("previews a workspace page from its copy in the app cache", () => {
 it("copies nothing for a source file", () => {
   fileMenuIds(["src", "main.ts"]);
   expect(harness.copiedPaths.every((path) => path === null)).toBe(true);
+});
+
+it("shows File unavailable, not the text React Native's Response makes up, for a workspace file", async () => {
+  const native = loadReactNativeResponse();
+  const file = new TextEncoder().encode("# merged\n\n" + "candidate | score\n".repeat(3000));
+  const { client } = expoFetchPaddockClient(native.Headers, file);
+  const environmentId = EnvironmentId.make("env");
+  const files = createPaddockAgentFileAtoms(
+    () => client,
+    () => Promise.reject(new Error("no exec")),
+    createPaddockSandboxActivity({
+      readAgents: async () => [{ id: environmentId, sandbox: { state: "awake" as const } }],
+    }),
+  );
+  const input = { cwd: "/repo", relativePath: "notes.md" };
+  const query = files.readAgentFileQuery({ environmentId, input });
+  const registry = AtomRegistry.make();
+  try {
+    using _globals = native.asGlobals();
+    await expect(
+      files.readAgentFile(environmentId, input, new AbortController().signal),
+    ).rejects.toEqual(
+      new AgentFileReadMismatchError({ start: 0, expected: file.length, received: 23 }),
+    );
+    registry.mount(query);
+    await vi.waitFor(() => expect(AsyncResult.isInitial(registry.get(query))).toBe(false));
+    harness.results.set("read", registry.get(query));
+  } finally {
+    registry.dispose();
+  }
+  try {
+    fileMenuIds(["notes.md"]);
+  } finally {
+    harness.results.delete("read");
+  }
+
+  expect(harness.sources).toEqual([]);
+  expect(harness.shown.at(-1)).toMatchObject({
+    title: "File unavailable",
+    detail: "Failed to read workspace file 'notes.md' in '/repo'.",
+  });
 });

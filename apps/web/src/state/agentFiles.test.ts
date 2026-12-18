@@ -67,7 +67,11 @@ describe("readAgentFile", () => {
   });
 
   it("marks a larger file truncated and reads an empty one as empty", async () => {
-    fake.read.mockResolvedValueOnce({ data: bytes("head"), size: 9_000_000, range: null });
+    fake.read.mockResolvedValueOnce({
+      data: bytes("head"),
+      size: 9_000_000,
+      range: { start: 0, end: 3 },
+    });
     await expect(
       readAgentFile(environmentId, { cwd: "/w", relativePath: "big.log" }, signal),
     ).resolves.toMatchObject({ contents: "head", byteLength: 9_000_000, truncated: true });

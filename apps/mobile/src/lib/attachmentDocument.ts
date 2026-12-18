@@ -46,7 +46,7 @@ async function readAttachmentText(key: AttachmentTextKey, signal: AbortSignal) {
       ? { url: key.uri, release: () => {} }
       : key.environmentId === null
         ? null
-        : await openAssetUrl(key.environmentId, key.resource, signal).catch(() => null);
+        : await openAssetUrl(key.environmentId, key.resource, signal);
   if (!lease) throw new Error(m(msg("Reconnect and try again.")));
   try {
     const response = await fetch(lease.url, {

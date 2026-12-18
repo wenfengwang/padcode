@@ -11,6 +11,7 @@ import {
   agentRelativePath,
   AgentFileTooLargeError,
   agentSandboxPath,
+  checkFileContent,
   isBinaryContent,
   isRgPatternError,
   readAgentFileChunks,
@@ -227,6 +228,58 @@ describe("content search", () => {
     expect(agentContentSearchResult(badPattern, 10)).toBeNull();
     expect(isRgPatternError(badPattern)).toBe(true);
     expect(isRgPatternError(exec("", 2, false, "rg: ./x: Permission denied"))).toBe(false);
+  });
+});
+
+describe("checkFileContent", () => {
+  const content = (
+    length: number,
+    size: number,
+    range: { readonly start: number; readonly end: number } | null,
+  ) => ({ data: new Uint8Array(length), size, range });
+
+  it.each([
+    { read: "a whole file", content: content(10, 10, null), start: 0 },
+    { read: "an empty file", content: content(0, 0, null), start: 0 },
+    { read: "a range", content: content(4, 10, { start: 4, end: 7 }), start: 4 },
+    { read: "the last range", content: content(2, 10, { start: 8, end: 9 }), start: 8 },
+  ])("accepts $read as declared", ({ content, start }) => {
+    expect(() => checkFileContent(content, start)).not.toThrow();
+  });
+
+  it.each([
+    {
+      read: "React Native's [object ReadableStream] for a range",
+      content: content(23, 60_010, { start: 0, end: 60_009 }),
+      start: 0,
+      expected: 60_010,
+      received: 23,
+    },
+    {
+      read: "a range that starts elsewhere",
+      content: content(4, 10, { start: 0, end: 3 }),
+      start: 4,
+      expected: 4,
+      received: 4,
+    },
+    {
+      read: "a range past the file's end",
+      content: content(4, 10, { start: 8, end: 11 }),
+      start: 8,
+      expected: 4,
+      received: 4,
+    },
+    {
+      read: "the whole file for a later range",
+      content: content(10, 10, null),
+      start: 4,
+      expected: 6,
+      received: 10,
+    },
+  ])("refuses $read", ({ content, start, expected, received }) => {
+    expect(() => checkFileContent(content, start)).toThrow(
+      expect.objectContaining({ _tag: "AgentFileReadMismatchError", start, expected, received }),
+    );
   });
 });
 

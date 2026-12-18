@@ -46,6 +46,7 @@ import {
   agentFileListPaths,
   agentProjectEntries,
   agentSandboxPath,
+  checkFileContent,
   execFailureMessage,
   isBinaryContent,
   isRgPatternError,
@@ -406,6 +407,7 @@ export function createPaddockAgentFileAtoms(
         truncated: false,
         exists: false,
       };
+    checkFileContent(content);
     if (isBinaryContent(content.data))
       throw new ProjectReadFileError({
         cwd: input.cwd,

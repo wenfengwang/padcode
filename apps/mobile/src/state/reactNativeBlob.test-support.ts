@@ -1,3 +1,4 @@
+import { PaddockClient } from "@paddockai/client";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
@@ -162,4 +163,50 @@ export function loadReactNativeResponse(): {
       return { [Symbol.dispose]: () => Object.assign(globalThis, original) };
     },
   };
+}
+
+/**
+ * A Paddock client whose fetch answers as `expo/fetch` does on a phone, with a body stream and
+ * `Headers`: a range read of `file` is a 206 with its Content-Range. `ranges` lists the Range
+ * headers sent.
+ */
+export function expoFetchPaddockClient(
+  Headers: typeof globalThis.Headers,
+  file: Uint8Array,
+): { readonly client: PaddockClient; readonly ranges: ReadonlyArray<string | null> } {
+  const ranges: Array<string | null> = [];
+  const client = new PaddockClient({
+    baseUrl: "https://api.paddock.test",
+    token: async () => ({
+      token: "pdk_at_test",
+      id: "tok_1",
+      projectId: "prj_1",
+      agents: [],
+      session: null,
+      grants: ["files:read", "sessions:send"],
+      author: { kind: "user", id: "usr_1", name: null },
+      expiresAt: "2999-01-01T00:00:00.000Z",
+    }),
+    fetch: async (_url, init) => {
+      const range = new Headers(init?.headers).get("Range");
+      ranges.push(range);
+      const [, start = "0", end = ""] = /^bytes=(\d+)-(\d*)$/.exec(range ?? "") ?? [];
+      const first = Number(start);
+      const last = Math.min(end === "" ? Infinity : Number(end), file.length - 1);
+      const streamed = new ReadableStream({
+        start(controller) {
+          controller.enqueue(file.slice(first, last + 1));
+          controller.close();
+        },
+      });
+      return {
+        ok: true,
+        status: 206,
+        statusText: "",
+        headers: new Headers({ "Content-Range": `bytes ${first}-${last}/${file.length}` }),
+        body: streamed,
+      } as unknown as Response;
+    },
+  });
+  return { client, ranges };
 }
