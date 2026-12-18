@@ -348,7 +348,7 @@ it("says a gone subagent is not found instead of turning into a new task", () =>
   expect(harness.unavailable).toBeGreaterThan(0);
 });
 
-it("counts the session's subagents and their tasks as background work, and stops them with access", async () => {
+it("counts the session's subagents and their tasks as background work", () => {
   harness.timelineThreads = new Map([[child.id, child]]);
   harness.timelineTasks = [
     {
@@ -375,14 +375,6 @@ it("counts the session's subagents and their tasks as background work, and stops
     },
     { taskId: "task_sub", kind: "command", description: "sleep 240", command: "sleep 240" },
   ]);
-  await act(async () => (binding.onStopBackgroundWork as () => Promise<void>)());
-  expect(harness.stop.mock.calls).toEqual([
-    [{ target: { threadId: child.id } }],
-    [{ target: { taskId: "task_sub" } }],
-  ]);
-  harness.canOperateThreads = false;
-  renderRoute("ses_01m9");
-  expect(harness.binding!.onStopBackgroundWork).toBeUndefined();
 });
 
 it("lists only a subagent's own tasks as its background work", () => {
