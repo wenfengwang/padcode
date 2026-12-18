@@ -19,9 +19,11 @@ const scheduledTasks = createPadcodeScheduledTasks({
       },
       onLoad,
     }),
-  newSession: (agentId) => {
+  newSession: (agentId, modelSelection) => {
     const agents = appAtomRegistry.get(agentDirectoryAtom);
-    return AsyncResult.isSuccess(agents) ? draftSessionHarness(agents.value, agentId) : null;
+    return AsyncResult.isSuccess(agents)
+      ? draftSessionHarness(agents.value, agentId, modelSelection)
+      : null;
   },
 });
 

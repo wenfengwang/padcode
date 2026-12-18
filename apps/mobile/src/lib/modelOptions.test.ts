@@ -9,6 +9,7 @@ import {
   type ServerConfig,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { agentSessionProviders } from "@t3tools/client-runtime/agents/models";
 import { paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
 
 import {
@@ -20,6 +21,7 @@ import {
   resolveNewTaskModelSelection,
   resolveSelectableModelSelection,
   withStoredThreadModelOptions,
+  withUnavailableProviders,
   type ModelOption,
 } from "./modelOptions";
 import { groupModelsBySubProvider } from "@t3tools/client-runtime/providerSubProviders";
@@ -533,6 +535,62 @@ describe("mobile model options", () => {
           modelOptions: buildModelOptions(agentConfig("claude-code"), null, undefined),
         }),
       ).toEqual({ instanceId: "claude-code", model: "claude-opus-5-5" });
+    });
+
+    function catalogConfig(harness: string): ServerConfig {
+      return {
+        providers: agentSessionProviders(
+          {
+            harnesses: ["claude-code", "codex", "pi"].map((name) => ({
+              harness: name,
+              probe: null,
+              models: name === "pi" ? [] : models.filter((model) => model.harness === name),
+            })),
+            defaultModel: "claude-opus-5-5",
+            failingProviders: [],
+          },
+          { harness, live: null, sessionModel: null },
+        ),
+        settings: DEFAULT_SERVER_SETTINGS,
+      } as unknown as ServerConfig;
+    }
+
+    it("offers a new task every harness, one without models with why", () => {
+      const config = catalogConfig("claude-code");
+      const groups = withUnavailableProviders(
+        groupByProvider(buildModelOptions(config, null, undefined)),
+        config,
+      );
+
+      expect(
+        groups.map((group) => [
+          group.providerLabel,
+          group.models.map((option) => option.selection.model),
+          group.unavailableReason,
+        ]),
+      ).toEqual([
+        ["Claude Code", ["claude-opus-5-5", "claude-sonnet-5-5"], undefined],
+        ["Codex", ["gpt-5.5"], undefined],
+        ["Pi", [], "Paddock offers no models for this harness."],
+      ]);
+      expect(groups[2]?.providerIconDriver).toBe("pi");
+      expect(
+        resolveNewTaskModelSelection({
+          draftSelection: null,
+          projectDefaultSelection: null,
+          stickySelection: null,
+          modelOptions: buildModelOptions(config, null, undefined),
+        }),
+      ).toEqual({ instanceId: "claude-code", model: "claude-opus-5-5" });
+    });
+
+    it("keeps a started thread's sheet on its own harness", () => {
+      const selection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" };
+      expect(
+        groupByProvider(
+          buildModelOptions(catalogConfig("codex"), selection, selection.instanceId),
+        ).map((group) => group.providerKey),
+      ).toEqual(["codex"]);
     });
 
     it("blocks a harness whose provider is disabled", () => {

@@ -638,6 +638,8 @@ type ThreadSettingsProviderCatalog = {
   readonly key: string;
   readonly iconDriver: string;
   readonly label: string;
+  /** Why the provider offers no models. */
+  readonly detail?: string | undefined;
   readonly collapsible: boolean;
   readonly collapsed: boolean;
   readonly modelCount: number;
@@ -749,6 +751,7 @@ function ThreadSettingsProviderListHeader(props: {
     <ProviderHeader
       collapsible={props.provider.collapsible}
       collapsed={props.provider.collapsed}
+      detail={props.provider.detail}
       driver={props.provider.iconDriver}
       label={props.provider.label}
       modelCount={props.provider.modelCount}
@@ -883,6 +886,26 @@ function buildThreadSettingsCatalogItems(
     ...session.providerGroups.flatMap((group) => {
       if (session.providerFilter !== null && group.providerKey !== session.providerFilter) {
         return [];
+      }
+      if (group.unavailableReason !== undefined) {
+        return session.favoritesOnly || session.searchQuery.trim().length > 0
+          ? []
+          : [
+              {
+                kind: "provider" as const,
+                key: `provider:${group.providerKey}`,
+                provider: {
+                  key: group.providerKey,
+                  iconDriver: group.providerIconDriver ?? group.providerKey,
+                  label: group.providerLabel,
+                  detail: group.unavailableReason,
+                  collapsible: false,
+                  collapsed: true,
+                  modelCount: 0,
+                  models: [],
+                },
+              },
+            ];
       }
       const visibleModels = visibleCatalogModels({
         models: group.models,
@@ -1516,12 +1539,13 @@ export function ExistingThreadSettingsRouteScreen({
 
   const serverConfig = serverConfigForCwd(paddockConfig, selectedThreadCwd);
   const modelSelection = draftSettings.modelSelection ?? selectedThread.modelSelection;
-  const lockedProviderInstanceId = threadAllowsProviderSwitch({
-    thread: selectedThread,
-    projection: structure?.projection,
-  })
-    ? undefined
-    : modelSelection.instanceId;
+  // A Paddock session's harness is chosen when it is created, before its first turn starts.
+  const lockedProviderInstanceId =
+    harness !== null
+      ? ProviderInstanceId.make(harness)
+      : threadAllowsProviderSwitch({ thread: selectedThread, projection: structure?.projection })
+        ? undefined
+        : modelSelection.instanceId;
   const modelOptions = buildModelOptions(serverConfig, modelSelection, lockedProviderInstanceId);
   const currentModelOption =
     modelOptions.find(

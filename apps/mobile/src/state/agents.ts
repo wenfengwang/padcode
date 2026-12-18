@@ -3,7 +3,7 @@ import { createAgentCapabilities } from "@t3tools/client-runtime/agents/capabili
 import { createAgentCommands } from "@t3tools/client-runtime/agents/commands";
 import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
 import {
-  agentSessionProvider,
+  agentSessionProviders,
   createAgentModelCatalog,
   EMPTY_AGENT_MODEL_CATALOG,
 } from "@t3tools/client-runtime/agents/models";
@@ -100,8 +100,8 @@ export const {
 });
 
 /**
- * The agent's config for a session's composer and pickers: one provider, the session's harness in
- * the agent's catalog, with what the session runs now on top. Null until the agent is listed.
+ * The agent's config for a session's composer and pickers: the agent's harnesses, with what the
+ * session runs now on top of its own. Null until the agent is listed.
  */
 export function useAgentSessionServerConfig(input: {
   readonly environmentId: EnvironmentId;
@@ -118,13 +118,11 @@ export function useAgentSessionServerConfig(input: {
   const known = AsyncResult.isSuccess(catalog) ? catalog.value : EMPTY_AGENT_MODEL_CATALOG;
   return {
     ...config,
-    providers: [
-      agentSessionProvider(
-        known,
-        { harness: input.harness, live, sessionModel: input.sessionModel },
-        m,
-      ),
-    ],
+    providers: agentSessionProviders(
+      known,
+      { harness: input.harness, live, sessionModel: input.sessionModel },
+      m,
+    ),
   };
 }
 

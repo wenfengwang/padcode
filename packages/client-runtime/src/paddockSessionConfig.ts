@@ -26,7 +26,9 @@ import { PADDOCK_DRIVER } from "./providerClients.ts";
 export type PaddockEffort = NonNullable<LayerConfigInput["effort"]>;
 export type PaddockPermissionMode = NonNullable<LayerConfigInput["permissionMode"]>;
 
-/** The harness of Padcode's template (apps/api/src/template.ts): a new thread runs on it. */
+/**
+ * The harness of Padcode's template (apps/api/src/template.ts); the agent config's model runs on it.
+ */
 export const PADCODE_HARNESS = "claude-code";
 
 const PADDOCK_EFFORTS: ReadonlyArray<{ readonly id: PaddockEffort; readonly label: string | Msg }> =
@@ -83,14 +85,21 @@ export function paddockModelConfig(
   };
 }
 
-/** Bare agents have no template to supply a default harness for a new session. */
+/**
+ * The harness a new session runs on: the picked model's harness. On the template's harness the
+ * template supplies it, except for a bare agent, which has no template.
+ */
 export function draftSessionHarness(
   agents: ReadonlyArray<{
     readonly environmentId: string;
     readonly agent: Pick<Agent, "template">;
   }>,
   environmentId: string,
+  modelSelection: Pick<ModelSelection, "instanceId"> | null,
 ): Pick<CreateSessionRequest, "harness"> {
+  if (modelSelection !== null && modelSelection.instanceId !== PADCODE_HARNESS) {
+    return { harness: modelSelection.instanceId };
+  }
   const selected = agents.find((entry) => entry.environmentId === environmentId);
   return selected?.agent.template === null ? { harness: PADCODE_HARNESS } : {};
 }
@@ -180,6 +189,8 @@ export function paddockProvider(
     driver: PADDOCK_DRIVER,
     displayName: HARNESS_LABELS[harness] ?? harness,
     ...(iconDriver ? { iconDriverKind: ProviderDriverKind.make(iconDriver) } : {}),
+    // A session's harness never changes, so a started thread's picker keeps to its own.
+    continuation: { groupKey: harness },
     showInteractionModeToggle: false,
     supportedRuntimeModes:
       harness === "pi" ? ["full-access"] : ["full-access", "auto", "auto-accept-edits"],

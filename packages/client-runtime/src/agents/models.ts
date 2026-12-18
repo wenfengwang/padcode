@@ -61,10 +61,17 @@ type CatalogResult = AsyncResult.AsyncResult<AgentModelCatalog, PaddockSessionEr
 
 const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 
+interface HarnessSession {
+  readonly live: LiveFacts | null;
+  readonly sessionModel: string | null;
+}
+
+const NO_SESSION: HarnessSession = { live: null, sessionModel: null };
+
 function harnessProvider(
   catalog: AgentModelCatalog,
   harness: string,
-  session: { readonly live: LiveFacts | null; readonly sessionModel: string | null },
+  session: HarnessSession,
   resolve: M,
 ): ServerProvider {
   const entry = catalog.harnesses.find((candidate) => candidate.harness === harness);
@@ -87,53 +94,62 @@ function harnessProvider(
     model?.scope === "project"
       ? catalog.failingProviders.find((candidate) => candidate.name === model.provider)
       : undefined;
-  return failing === undefined
-    ? provider
-    : {
-        ...provider,
-        status: "warning",
-        message: resolve(
-          msg({
-            context: "model provider status",
-          })`The ${{ provider: failing.name }} model provider's key failed: ${{ error: failing.error }}`,
-        ),
-      };
+  if (failing !== undefined) {
+    return {
+      ...provider,
+      status: "warning",
+      message: resolve(
+        msg({
+          context: "model provider status",
+        })`The ${{ provider: failing.name }} model provider's key failed: ${{ error: failing.error }}`,
+      ),
+    };
+  }
+  if (entry === undefined || provider.models.length > 0) return provider;
+  return {
+    ...provider,
+    status: "error",
+    message: resolve(
+      entry.models === null
+        ? msg({ context: "model provider status" })`Could not read this harness's models.`
+        : msg({ context: "model provider status" })`Paddock offers no models for this harness.`,
+    ),
+  };
 }
 
 /**
- * Every harness of the agent as a provider. A new thread runs on the template's harness, so only
- * that one is on; the others are listed so the threads and subagents that run on them show it.
+ * Every harness of the agent as a provider: a new thread runs on the one its model is on. A
+ * harness with no models is listed with why.
  */
 export function agentCatalogProviders(
   catalog: AgentModelCatalog,
   resolve: M = mFallback,
 ): ReadonlyArray<ServerProvider> {
-  return catalog.harnesses.map((entry) => {
-    const provider = harnessProvider(
-      catalog,
-      entry.harness,
-      { live: null, sessionModel: null },
-      resolve,
-    );
-    return entry.harness === PADCODE_HARNESS ? provider : { ...provider, enabled: false };
-  });
+  return catalog.harnesses.map((entry) =>
+    harnessProvider(catalog, entry.harness, NO_SESSION, resolve),
+  );
 }
 
 /**
- * The one provider a session or draft picks its model from: its harness, with what the session
- * runs now on top of the agent's catalog. Without a session model (a draft), the agent config's
- * model is the default.
+ * The providers a session or draft picks its model from: every harness of the agent, with what
+ * the session runs now on top of its own. A draft passes the template's harness, whose default is
+ * the agent config's model. A session's harness never changes, so its picker keeps to it.
  */
-export function agentSessionProvider(
+export function agentSessionProviders(
   catalog: AgentModelCatalog,
-  session: {
-    readonly harness: string;
-    readonly live: LiveFacts | null;
-    readonly sessionModel: string | null;
-  },
+  session: HarnessSession & { readonly harness: string },
   resolve: M = mFallback,
-): ServerProvider {
-  return harnessProvider(catalog, session.harness, session, resolve);
+): ReadonlyArray<ServerProvider> {
+  const harnesses = catalog.harnesses.map((entry) => entry.harness);
+  return (harnesses.includes(session.harness) ? harnesses : [...harnesses, session.harness]).map(
+    (harness) =>
+      harnessProvider(
+        catalog,
+        harness,
+        harness === session.harness ? session : NO_SESSION,
+        resolve,
+      ),
+  );
 }
 
 type RetryAfter<E> = (error: E, now: number) => number | null;
@@ -333,25 +349,35 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
   const agentSessionCatalogFamily = Atom.family((key: string) => {
     const [agentId, harness] = JSON.parse(key) as [EnvironmentId, string];
     return Atom.make((get): CatalogResult => {
-      const models = get(harnessModelsAtom(agentId, harness));
       const probes = get(agentHarnessesAtom(agentId));
-      const template = harness === PADCODE_HARNESS;
-      const config = template ? get(agentConfigAtom(agentId)) : null;
+      const config = get(agentConfigAtom(agentId));
       const failing = failingProviders(get);
+      const listed = Option.getOrNull(AsyncResult.value(probes)) ?? [];
+      const names = listed.map((probe) => probe.harness);
+      const reads = (names.includes(harness) ? names : [...names, harness]).map((name) => ({
+        name,
+        models: get(harnessModelsAtom(agentId, name)),
+      }));
       if (
-        AsyncResult.isInitial(models) ||
         AsyncResult.isInitial(probes) ||
-        (config !== null && AsyncResult.isInitial(config))
+        (harness === PADCODE_HARNESS && AsyncResult.isInitial(config)) ||
+        reads.some(({ name, models }) => name === harness && AsyncResult.isInitial(models))
       ) {
         return AsyncResult.initial(true);
       }
-      const probe =
-        Option.getOrNull(AsyncResult.value(probes))?.find(
-          (candidate) => candidate.harness === harness,
-        ) ?? null;
       return settled(get, {
-        harnesses: [{ harness, probe, models: Option.getOrNull(AsyncResult.value(models)) }],
-        defaultModel: template ? defaultModelOf(get, agentId) : null,
+        harnesses: reads.flatMap(({ name, models }) =>
+          AsyncResult.isInitial(models)
+            ? []
+            : [
+                {
+                  harness: name,
+                  probe: listed.find((probe) => probe.harness === name) ?? null,
+                  models: Option.getOrNull(AsyncResult.value(models)),
+                },
+              ],
+        ),
+        defaultModel: defaultModelOf(get, agentId),
         failingProviders: failing,
       });
     }).pipe(Atom.withLabel(`${input.label}:session-catalog:${key}`));
@@ -360,9 +386,9 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
     AsyncResult.initial<AgentModelCatalog, PaddockSessionError>(),
   ).pipe(Atom.withLabel(`${input.label}:session-catalog:none`));
   /**
-   * One harness of the agent, as a session or draft on it picks its model: settled once that
+   * The agent's harnesses as a session or draft on `harness` picks its model: settled once that
    * harness's models, the agent's harness list and, for the template harness, the agent config
-   * are read. A null agent never settles.
+   * are read; each other harness joins once its models are read. A null agent never settles.
    */
   const agentSessionCatalogAtom = (agentId: EnvironmentId | null, harness: string) =>
     agentId === null

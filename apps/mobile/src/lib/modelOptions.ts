@@ -65,6 +65,10 @@ export type ProviderGroup = {
   readonly models: ReadonlyArray<ModelOption>;
   readonly updateRequired?: ProviderUpdateRequired;
   readonly subProviders?: ModelOption["providerSubProviders"];
+  /** Why the provider offers no models; such a group has none. */
+  readonly unavailableReason?: string;
+  /** The icon of a group with no models to take it from. */
+  readonly providerIconDriver?: string;
 };
 
 function providerDisplayLabel(provider: {
@@ -420,4 +424,29 @@ export function groupByProvider(options: ReadonlyArray<ModelOption>): ReadonlyAr
     ...(group.updateRequired ? { updateRequired: group.updateRequired } : {}),
     ...(group.subProviders ? { subProviders: group.subProviders } : {}),
   }));
+}
+
+/** The groups, then each provider of the config that offers no models, with why. */
+export function withUnavailableProviders(
+  groups: ReadonlyArray<ProviderGroup>,
+  config: T3ServerConfig | null | undefined,
+): ReadonlyArray<ProviderGroup> {
+  const unavailable = (config?.providers ?? []).flatMap((provider): ReadonlyArray<ProviderGroup> =>
+    provider.enabled &&
+    provider.status === "error" &&
+    provider.models.length === 0 &&
+    provider.message !== undefined &&
+    !groups.some((group) => group.providerKey === provider.instanceId)
+      ? [
+          {
+            providerKey: provider.instanceId,
+            providerLabel: providerDisplayLabel(provider),
+            models: [],
+            unavailableReason: provider.message,
+            providerIconDriver: providerIconDriverKind(provider),
+          },
+        ]
+      : [],
+  );
+  return unavailable.length === 0 ? groups : [...groups, ...unavailable];
 }

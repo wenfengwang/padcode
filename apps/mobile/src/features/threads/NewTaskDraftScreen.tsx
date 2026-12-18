@@ -743,9 +743,11 @@ export function NewTaskDraftScreen(props: {
         .agent(message.environmentId)
         .sessions.create({
           externalId: message.messageId,
-          ...(AsyncResult.isSuccess(agents)
-            ? draftSessionHarness(agents.value, message.environmentId)
-            : {}),
+          ...draftSessionHarness(
+            AsyncResult.isSuccess(agents) ? agents.value : [],
+            message.environmentId,
+            message.modelSelection ?? null,
+          ),
           ...checkout.value.session,
           config: draftSessionConfig({
             modelSelection: message.modelSelection ?? null,

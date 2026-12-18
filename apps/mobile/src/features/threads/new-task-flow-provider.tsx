@@ -41,6 +41,7 @@ import {
   resolveNewTaskModelSelection,
   resolveSelectableModelSelection,
   serverConfigForCwd,
+  withUnavailableProviders,
 } from "../../lib/modelOptions";
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { useAtomValue } from "@effect/atom-react";
@@ -545,7 +546,10 @@ export function NewTaskFlowProvider(
     setStickyComposerModelSelection(nextSelection);
   };
 
-  const providerGroups = groupByProvider(modelOptions);
+  const providerGroups = withUnavailableProviders(
+    groupByProvider(modelOptions),
+    selectedEnvironmentServerConfig,
+  );
   const setPrompt = (value: string) => {
     if (!selectedProjectDraftKey) {
       return;
