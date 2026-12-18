@@ -1244,24 +1244,24 @@ function turnEndItem(
   ctx: Context,
 ): OrchestrationV2TurnItem | null {
   if (turn.state === "running") return null;
-  const message =
-    turn.stoppedBy !== null
-      ? stoppedByMessage(turn.stoppedBy, ctx.resolve)
-      : errored
-        ? undefined
-        : turn.state === "killed" || turn.state === "unknown"
-          ? endReason(turn.reason, ctx.resolve)
-          : turn.state === "failed"
-            ? ctx.resolve(msg`The turn failed: ${{ reason: turn.reason.replaceAll("_", " ") }}.`)
-            : undefined;
-  if (message === undefined) return null;
   const at = turn.endedAt ?? turn.startedAt;
-  return {
-    ...base({ id: `${turn.id}:end`, at }, ctx, "completed", stampTime(at)),
-    type: "system_notice",
-    message,
-    level: turn.stoppedBy !== null ? "info" : "warning",
-  };
+  const end = base({ id: `${turn.id}:end`, at }, ctx, "completed", stampTime(at));
+  if (turn.stoppedBy !== null) {
+    return {
+      ...end,
+      type: "run_interrupt_result",
+      message: stoppedByMessage(turn.stoppedBy, ctx.resolve),
+    };
+  }
+  const message = errored
+    ? undefined
+    : turn.state === "killed" || turn.state === "unknown"
+      ? endReason(turn.reason, ctx.resolve)
+      : turn.state === "failed"
+        ? ctx.resolve(msg`The turn failed: ${{ reason: turn.reason.replaceAll("_", " ") }}.`)
+        : undefined;
+  if (message === undefined) return null;
+  return { ...end, type: "system_notice", message, level: "warning" };
 }
 
 // Paddock wakes a forked agent's first sandbox with the trigger `fork`, which the SDK's type omits.

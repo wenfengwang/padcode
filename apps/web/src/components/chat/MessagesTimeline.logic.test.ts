@@ -24,6 +24,14 @@ import {
   withStreamedText,
 } from "../../test-fixtures";
 import type { TurnDiffSummary } from "../../types";
+import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  paddockTestLatestRun,
+  paddockTestTimeline,
+  type PaddockTestStep,
+  type PaddockTestTurn,
+} from "@t3tools/client-runtime/testing/paddock-turns";
+import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 import { MessageId, RunId } from "@t3tools/contracts";
 import {
@@ -1156,7 +1164,7 @@ describe("deriveMessagesTimelineRows", () => {
     expect(userRow?.revertTurnCount).toBe(0);
   });
 
-  it("folds the first assistant message and settled work before the terminal response", () => {
+  it("folds settled work before the terminal response and keeps the first assistant message", () => {
     const timelineEntries = [
       {
         id: "user-entry",
@@ -1232,6 +1240,7 @@ describe("deriveMessagesTimelineRows", () => {
     expect(collapsedRows.map((row) => row.id)).toEqual([
       "user-entry",
       "turn-fold:turn-1",
+      "assistant-first-entry",
       "assistant-final-entry",
     ]);
 
@@ -2526,26 +2535,27 @@ describe("deriveMessagesTimelineRows", () => {
         streaming: false,
       },
     });
+    const command = {
+      id: "imported-command",
+      kind: "work" as const,
+      createdAt: at(5),
+      entry: {
+        id: "imported-command",
+        createdAt: at(5),
+        runId: null,
+        label: "Ran git",
+        command: "git status",
+        requestKind: "command" as const,
+        tone: "tool" as const,
+        toolLifecycleStatus: "completed" as const,
+      },
+    };
     const rows = (tail: ReadonlyArray<ReturnType<typeof message>>) =>
       deriveMessagesTimelineRows({
         timelineEntries: [
           message("imported-prompt", "user", 0),
           message("imported-update", "assistant", 4),
-          {
-            id: "imported-command",
-            kind: "work",
-            createdAt: at(5),
-            entry: {
-              id: "imported-command",
-              createdAt: at(5),
-              runId: null,
-              label: "Ran git",
-              command: "git status",
-              requestKind: "command",
-              tone: "tool" as const,
-              toolLifecycleStatus: "completed" as const,
-            },
-          },
+          command,
           message("imported-answer", "assistant", 8),
           ...tail,
         ],
@@ -2563,25 +2573,28 @@ describe("deriveMessagesTimelineRows", () => {
         row.kind === "message" ? `${row.message.role}:${row.message.id}` : row.kind,
       );
 
-    expect(rows([message("new-prompt", "user", 20, "run-1")]).slice(0, 4)).toEqual([
+    expect(rows([message("new-prompt", "user", 20, "run-1")]).slice(0, 5)).toEqual([
       "user:imported-prompt",
       "turn-fold",
+      "assistant:imported-update",
       "assistant:imported-answer",
       "user:new-prompt",
     ]);
     const withoutPrompt = rows([]);
     expect(withoutPrompt).toContain("turn-fold");
-    expect(withoutPrompt).not.toContain("assistant:imported-update");
+    expect(withoutPrompt).not.toContain("work");
 
     const timelineEntries = [
       message("imported-prompt", "user", 0),
       message("imported-update", "assistant", 4),
+      command,
       message("imported-answer", "assistant", 8),
     ];
     const foldInput = { timelineEntries, latestRun: null, isWorking: false };
     const foldRunIds = timelineTurnFoldRunIdsByEntryId(foldInput);
-    const foldRunId = foldRunIds.get("imported-update") ?? null;
+    const foldRunId = foldRunIds.get("imported-command") ?? null;
     expect(foldRunId).not.toBeNull();
+    expect(foldRunIds.get("imported-update") ?? null).toBeNull();
     const foldRow = deriveMessagesTimelineRows({
       ...foldInput,
       turnDiffSummaries: [],
@@ -2596,7 +2609,11 @@ describe("deriveMessagesTimelineRows", () => {
       supportsConversationRollback: false,
     });
     expect(
-      expanded.some((row) => row.kind === "message" && row.message.id === "imported-update"),
+      expanded.some(
+        (row) =>
+          row.kind === "work" &&
+          row.groupedEntries.some((entry) => entry.id === "imported-command"),
+      ),
     ).toBe(true);
   });
 
@@ -2988,7 +3005,7 @@ describe("deriveMessagesTimelineRows", () => {
 });
 
 describe("v2 run and attempt history", () => {
-  it("folds settled-turn commentary and work behind a Worked-for row", () => {
+  it("folds settled-turn work behind a Worked-for row and keeps its commentary", () => {
     const timelineEntries = [
       {
         id: "user-entry",
@@ -3087,6 +3104,7 @@ describe("v2 run and attempt history", () => {
     expect(collapsedRows.map((row) => row.id)).toEqual([
       "user-entry",
       "turn-fold:turn-1",
+      "assistant-thought-entry",
       "thread-created-entry",
       "assistant-final-entry",
     ]);
@@ -3177,9 +3195,6 @@ describe("v2 run and attempt history", () => {
       }).map((row) => row.id);
     const summary =
       "Closed #25391, #24213, and #16016 as fixed, plus #16252 since it no longer occurs, each with a reason comment; #25623 was already closed, and #25632 is now updated with main merged in at 0a511f7.";
-    // Long enough to be kept when nothing but housekeeping follows it.
-    const plan =
-      "Round 2 scope covers the fold guard in client-runtime, the web and mobile timeline mappers, and the ACP closing-segment narration filter. Both reviewers get the same brief before we open the pull request.";
 
     it("drops a settled blank reply once its run has a real one", () => {
       expect(
@@ -3199,27 +3214,36 @@ describe("v2 run and attempt history", () => {
       ).toContain("assistant-blank");
     });
 
-    it("keeps the answer before a sign-off that only housekeeping tools separate", () => {
+    it("keeps every reply of a settled turn outside its fold, and only the final one in zen", () => {
+      const commentary = {
+        ...message("assistant-commentary", "assistant", "Editing the config now.", 3),
+        projectedItem: { item: { type: "assistant_message", phase: "commentary" } },
+      } as TimelineEntry;
       const entries = [
         message("user-1", "user", "Ship the PR", 0),
-        tool("work-edit", 2),
+        message("assistant-narration", "assistant", "Let me check the changed files.", 1),
+        tool("work-read", 2),
+        commentary,
+        tool("work-edit", 4),
         message("assistant-summary", "assistant", summary, 5),
         tool("work-watch", 6, "mcp__t3-code__watch_pull_request"),
         message("assistant-final", "assistant", "Watching #25632.", 8),
       ];
-      expect(rowIds(entries)).toEqual([
-        "user-1",
-        "turn-fold:turn-1",
+      const replies = [
+        "assistant-narration",
+        "assistant-commentary",
         "assistant-summary",
         "assistant-final",
-      ]);
-      expect(rowIds(entries, "zen")).toEqual(["user-1", "assistant-summary", "assistant-final"]);
+      ];
+      expect(rowIds(entries)).toEqual(["user-1", "turn-fold:turn-1", ...replies]);
+      expect(rowIds(entries, "hideAll")).toEqual(["user-1", ...replies]);
+      expect(rowIds(entries, "zen")).toEqual(["user-1", "assistant-final"]);
     });
 
-    it("counts subagents, result cards, and hidden tools as real work", () => {
+    it("keeps a reply visible whatever work follows it", () => {
       const turn = (...work: TimelineEntry[]) => [
         message("user-1", "user", "Review the diff", 0),
-        message("assistant-plan", "assistant", plan, 2),
+        message("assistant-plan", "assistant", "Both reviewers get the same brief.", 2),
         ...work,
         message("assistant-final", "assistant", "Both reviewers approved.", 8),
       ];
@@ -3251,9 +3275,9 @@ describe("v2 run and attempt history", () => {
         proposedPlan: { id: "plan-1", runId, planMarkdown: "# Plan", status: "active" },
       } as never;
       for (const work of [subagent, render, sent, proposedPlan, tool("work-1", 5)]) {
-        expect(rowIds(turn(work))).not.toContain("assistant-plan");
+        expect(rowIds(turn(work))).toContain("assistant-plan");
+        expect(rowIds(turn(work), "hideAll")).toContain("assistant-plan");
         expect(rowIds(turn(work), "zen")).not.toContain("assistant-plan");
-        expect(rowIds(turn(work), "hideAll")).not.toContain("assistant-plan");
       }
     });
   });
@@ -3727,25 +3751,31 @@ describe("v2 run and attempt history", () => {
             expect(rows.some((row) => row.id === "old-reply-entry")).toBe(retained);
             if (phase !== undefined && runStatus === "completed") {
               const nativeRows = rowsFor(completedSecond, runStatus, visibility, phase, true);
-              expect(nativeRows.some((row) => row.id === "old-reply-entry")).toBe(retained);
-              expect(nativeRows.some((row) => row.id === "status-entry")).toBe(false);
+              expect(nativeRows.some((row) => row.id === "old-reply-entry")).toBe(
+                visibility === "showAll" || retained,
+              );
+              expect(nativeRows.some((row) => row.id === "status-entry")).toBe(
+                visibility === "showAll",
+              );
             }
             if (runStatus === "completed") {
-              expect(rows.some((row) => row.id === "status-entry")).toBe(false);
+              expect(rows.some((row) => row.id === "status-entry")).toBe(
+                visibility === "showAll" && retained,
+              );
             }
           }
         }
       },
     );
 
-    it("keeps the answer before a steer inside the turn only when it is a final answer", () => {
+    it("keeps the reply before a steer inside the turn, and in zen only a final answer", () => {
       for (const visibility of ["showAll", "zen"] as const) {
         const kept = (phase?: "final_answer") =>
           rowsFor(4, "completed", visibility, phase, true).some(
             (row) => row.id === "old-reply-entry",
           );
         expect(kept("final_answer")).toBe(true);
-        expect(kept()).toBe(false);
+        expect(kept()).toBe(visibility === "showAll");
       }
     });
   });
@@ -3954,7 +3984,7 @@ describe("v2 run and attempt history", () => {
       expect(foldedRunIds).toContain("turn-1");
       expect(rows.some((row) => row.id === "stopped-work-1")).toBe(false);
       expect(rows.find((row) => row.id === "turn-fold:turn-1")).toMatchObject({
-        label: "You stopped after 4s",
+        label: "You stopped after 5s",
       });
     },
   );
@@ -4513,6 +4543,18 @@ describe("linked timeline resources", () => {
     projectedItem: { item: { id, type, runId: eventRunId } } as OrchestrationV2ProjectedTurnItem,
   });
   const common = { isWorking: false, turnDiffSummaries: [], supportsConversationRollback: false };
+  const command = {
+    id: "command",
+    kind: "work" as const,
+    createdAt: "2026-09-08T10:00:01Z",
+    entry: {
+      id: "command",
+      createdAt: "2026-09-08T10:00:01Z",
+      runId,
+      label: "Ran command",
+      tone: "tool" as const,
+    },
+  };
 
   it("groups adjacent subagents without merging across a resource or run boundary", () => {
     const rows = deriveMessagesTimelineRows({
@@ -4656,6 +4698,7 @@ describe("linked timeline resources", () => {
           updatedAt: "2026-09-08T10:00:00Z",
         },
       },
+      command,
       event("created", "thread_created"),
       {
         kind: "message" as const,
@@ -4675,6 +4718,7 @@ describe("linked timeline resources", () => {
     const collapsed = deriveMessagesTimelineRows({ ...common, timelineEntries });
     expect(collapsed.map((row) => row.id)).toEqual([
       "turn-fold:resource-run",
+      "intro",
       "final",
       "summary:created",
       "assistant-meta:final",
@@ -4690,6 +4734,7 @@ describe("linked timeline resources", () => {
     expect(expanded.map((row) => row.id)).toEqual([
       "turn-fold:resource-run",
       "intro",
+      "command",
       "created",
       "final",
       "summary:created",
@@ -4716,6 +4761,7 @@ describe("linked timeline resources", () => {
     const timelineEntries = [
       message("intro", "assistant", 0),
       message("steer", "user", 1),
+      command,
       event("created", "thread_created"),
       message("after-steer", "assistant", 3),
       message("final", "assistant", 4),
@@ -4730,8 +4776,10 @@ describe("linked timeline resources", () => {
     expect(rowIds([runId])).not.toContain("created");
     expect(rowIds([segmentKey])).toEqual([
       `turn-fold:${runId}`,
+      "intro",
       "steer",
       `turn-fold:${segmentKey}`,
+      "command",
       "created",
       "after-steer",
       "final",
@@ -5607,6 +5655,7 @@ describe("subagent continued by a later turn", () => {
       "answer-1",
       "prompt-2",
       `turn-fold:${run2}`,
+      "answer-2",
       "closing-2",
     ]);
   });
@@ -5671,4 +5720,207 @@ it("updates cached rows whose spacing or setup handoff changed without new conte
     cached,
   );
   expect(next.result).toEqual([{ ...setup, embedded: true }, settledWorking]);
+});
+
+describe("a Paddock turn's texts once it ends", () => {
+  const ASK = "Why is CI red?";
+  const STEER = "Are you still there?";
+  const FOLLOW_UP = "Answer me first.";
+  const [T1, T2, T3, FINAL, NEXT] = [
+    "Checking the failed CI log first.",
+    "The snapshot test fails on the new field; fixing its fixture next.",
+    "Still on it: the fixture is fixed and the full suite is running.",
+    "Fixed; every test passes.",
+    "Sorry for the wait: the fixture is fixed and CI is running.",
+  ];
+  const ANSWER =
+    "Option A keeps the state in the daemon, so every client reads one order of events. Option B would let each client merge events itself. I'll go with A and update the code.";
+  const STOP = "stop: Stopped by Wen.";
+  const ask: PaddockTestStep = ["prompt", ASK, 0];
+  const steer: PaddockTestStep = ["steer", STEER, 130];
+  const done = (steps: PaddockTestStep[]): PaddockTestTurn => ({
+    id: "trn_1",
+    state: "completed",
+    start: 0,
+    end: 305,
+    steps,
+  });
+  const stopped = (steps: PaddockTestStep[]): PaddockTestTurn => ({
+    id: "trn_1",
+    state: "stopped",
+    start: 0,
+    end: 368,
+    steps,
+  });
+  const nextTurn: PaddockTestTurn = {
+    id: "trn_2",
+    state: "completed",
+    start: 400,
+    end: 456,
+    steps: [
+      ["prompt", FOLLOW_UP, 400],
+      ["tool", "git status", 410],
+      ["text", NEXT, 450],
+    ],
+  };
+  const beforeSteer: PaddockTestStep[] = [
+    ask,
+    ["think", "Look at the log.", 2],
+    ["text", T1, 5],
+    ["tool", "gh run view --log-failed", 10],
+    ["text", T2, 60],
+    ["tool", "pnpm vitest run paddockTimeline", 65],
+  ];
+  const rows = (
+    turns: PaddockTestTurn[],
+    toolCallVisibility?: ToolCallVisibility,
+    harness?: string,
+  ) => {
+    const latestRun = paddockTestLatestRun(turns);
+    return deriveMessagesTimelineRows({
+      timelineEntries: deriveTimelineEntriesFromVisibleTurnItems({
+        visibleTurnItems: paddockVisibleTurnItems(paddockTestTimeline(turns, harness)),
+        optimisticMessages: [],
+      }),
+      latestRun,
+      runningRunId: latestRun.completedAt === null ? latestRun.runId : null,
+      isWorking: latestRun.completedAt === null,
+      activeTurnStartedAt: latestRun.completedAt === null ? latestRun.startedAt : null,
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+      ...(toolCallVisibility === undefined ? {} : { toolCallVisibility }),
+    }).flatMap((row) => {
+      if (row.kind === "message") return [row.message.text];
+      if (row.kind === "turn-fold") return [row.label];
+      if (row.kind === "event" && row.projectedItem.item.type === "run_interrupt_result") {
+        return [`stop: ${row.projectedItem.item.message}`];
+      }
+      return row.kind === "work" || row.kind === "work-toggle" || row.kind === "work-live"
+        ? ["work"]
+        : [];
+    });
+  };
+
+  it.each([
+    ["claude-code", {}, {}],
+    ["codex", { phase: "commentary" }, { phase: "final_answer" }],
+    ["pi", { stopReason: "toolUse" }, { stopReason: "stop" }],
+  ] as const)("keeps every %s text and folds only thinking and tools", (harness, note, last) => {
+    const turn = done([
+      ask,
+      ["think", "Look at the log.", 2],
+      ["text", T1, 5, note],
+      ["tool", "gh run view --log-failed", 10],
+      ["text", T2, 60, note],
+      ["tool", "pnpm vitest run paddockTimeline", 65],
+      ["text", T3, 140, note],
+      ["tool", "pnpm -r test", 145],
+      ["text", FINAL, 300, last],
+    ]);
+    for (const visibility of ["showAll", "hideSuccessful", "hideAll"] as const) {
+      expect(rows([turn], visibility, harness)).toEqual([
+        ASK,
+        "Worked for 5m 5s",
+        T1,
+        T2,
+        T3,
+        FINAL,
+      ]);
+    }
+  });
+
+  it("keeps an answer written before the turn's tool calls (#232)", () => {
+    expect(
+      rows([
+        done([
+          ask,
+          ["text", ANSWER, 5],
+          ["tool", "gh run view --log-failed", 10],
+          ["tool", "pnpm vitest run paddockTimeline", 65],
+          ["text", FINAL, 300],
+        ]),
+      ]),
+    ).toEqual([ASK, "Worked for 5m 5s", ANSWER, FINAL]);
+  });
+
+  it("keeps the texts on both sides of a steer (#247)", () => {
+    expect(
+      rows([
+        done([
+          ...beforeSteer,
+          steer,
+          ["text", T3, 140],
+          ["tool", "pnpm -r test", 145],
+          ["text", FINAL, 300],
+        ]),
+      ]),
+    ).toEqual([ASK, "Worked for 5m 5s", T1, T2, STEER, "Continued for 2m 50s", T3, FINAL]);
+  });
+
+  it("leaves a stopped turn unfolded until the next turn, then folds it as stopped", () => {
+    const turn = stopped([
+      ...beforeSteer,
+      ["text", T3, 140],
+      ["tool", "pnpm -r test", 145, "unfinished"],
+    ]);
+    expect(rows([turn])).toEqual([ASK, "work", T1, "work", T2, "work", T3, "work", STOP]);
+    expect(rows([turn, nextTurn])).toEqual([
+      ASK,
+      "You stopped after 6m 8s",
+      T1,
+      T2,
+      T3,
+      STOP,
+      FOLLOW_UP,
+      "Worked for 56s",
+      NEXT,
+    ]);
+  });
+
+  it("keeps the texts before a steer when the turn is stopped with only tools after it", () => {
+    const turn = stopped([
+      ...beforeSteer,
+      steer,
+      ["tool", "pnpm -r test", 150],
+      ["tool", "pnpm -r test --rerun", 250, "unfinished"],
+    ]);
+    expect(rows([turn, nextTurn])).toEqual([
+      ASK,
+      "You stopped after 6m 8s",
+      T1,
+      T2,
+      STEER,
+      "Continued for 3m 58s",
+      STOP,
+      FOLLOW_UP,
+      "Worked for 56s",
+      NEXT,
+    ]);
+  });
+
+  it("shows only final answers in zen while the turn runs and after it ends", () => {
+    const afterSteer: PaddockTestStep[] = [...beforeSteer, steer, ["text", T3, 140]];
+    expect(
+      rows(
+        [
+          {
+            id: "trn_1",
+            state: "running",
+            start: 0,
+            steps: [...afterSteer, ["tool", "pnpm -r test", 145, "running"]],
+          },
+        ],
+        "zen",
+      ),
+    ).toEqual([ASK, STEER]);
+    expect(
+      rows([done([...afterSteer, ["tool", "pnpm -r test", 145], ["text", FINAL, 300]])], "zen"),
+    ).toEqual([ASK, STEER, FINAL]);
+    expect(
+      rows(
+        [stopped([...afterSteer, ["tool", "pnpm -r test", 145, "unfinished"]]), nextTurn],
+        "zen",
+      ),
+    ).toEqual([ASK, STEER, T3, STOP, FOLLOW_UP, NEXT]);
+  });
 });

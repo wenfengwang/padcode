@@ -16,6 +16,14 @@ import {
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { summarizeToolGroup } from "@t3tools/client-runtime/work-log/presentation";
+import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  paddockTestLatestRun,
+  paddockTestTimeline,
+  type PaddockTestStep,
+  type PaddockTestTurn,
+} from "@t3tools/client-runtime/testing/paddock-turns";
+import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import { hiddenRoutineNotices } from "@t3tools/client-runtime/routine-notices";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
@@ -348,8 +356,15 @@ it("folds a stopped run once a newer run has finished after it", () => {
 
   expect(rows.find((entry) => entry.id === "run-fold:run-1")).toMatchObject({
     type: "run-fold",
-    label: "You stopped after 1s",
+    label: "You stopped after 3s",
   });
+  expect(
+    rows.some(
+      (entry) =>
+        entry.type === "activity-group" &&
+        entry.activities.some((activity) => activity.projectedItem.item.id === "interrupt-result"),
+    ),
+  ).toBe(true);
   expect(rows.find((entry) => entry.id === "run-fold:run-2")).toMatchObject({
     label: "Worked for 3s",
   });
@@ -989,7 +1004,7 @@ describe("buildThreadFeed", () => {
     },
   );
 
-  it("names the fold that hides a progress message, with or without a run", () => {
+  it("names the fold a progress message sits in, with or without a run, and leaves it in view", () => {
     const middle = {
       ...assistantMessage("2026-06-20T00:00:02.500Z"),
       id: TurnItemId.make("item-middle"),
@@ -1011,7 +1026,8 @@ describe("buildThreadFeed", () => {
         deriveThreadFeedPresentation(feed, null, new Set()),
       );
       expect(foldRunId, String(runless)).toBe(runless ? "runless:message-user" : runId);
-      expect(ids(new Set())).not.toContain("message-middle");
+      expect(ids(new Set())).toContain(`run-fold:${foldRunId}`);
+      expect(ids(new Set())).toContain("message-middle");
       expect(ids(new Set([foldRunId!]))).toContain("message-middle");
     }
     expect(
@@ -1019,7 +1035,7 @@ describe("buildThreadFeed", () => {
     ).toBe(null);
   });
 
-  it("folds progress messages while keeping the final assistant answer visible", () => {
+  it("folds settled work while keeping every assistant message visible", () => {
     const opening = {
       ...assistantMessage("2026-06-20T00:00:01.500Z"),
       id: TurnItemId.make("item-opening"),
@@ -1050,6 +1066,8 @@ describe("buildThreadFeed", () => {
     expect(collapsed.map((entry) => entry.id)).toEqual([
       "message-user",
       "run-fold:run-1",
+      "message-opening",
+      "message-middle",
       "message-assistant",
     ]);
     expect(collapsed[1]).toMatchObject({
@@ -1097,8 +1115,7 @@ describe("buildThreadFeed", () => {
     ]);
   });
 
-  // regression: #21393 show plans and fold settled progress notes
-  it("folds progress even when a response has no tool calls", () => {
+  it("leaves a settled response with no tool calls unfolded", () => {
     const feed = buildThreadFeed([
       projected(userMessage(), 0),
       projected(
@@ -1116,12 +1133,12 @@ describe("buildThreadFeed", () => {
     const presented = deriveThreadFeedPresentation(feed, null, new Set());
     expect(presented.map((entry) => entry.id)).toEqual([
       "message-user",
-      "run-fold:run-1",
+      "message-opening",
       "message-assistant",
     ]);
   });
 
-  it("drops blank replies and treats subagent items as real work", () => {
+  it("drops blank replies and folds subagent items as work", () => {
     const subagent: OrchestrationV2TurnItem = {
       ...base("item-subagent", "2026-06-20T00:00:02.000Z", 2),
       type: "subagent",
@@ -1139,12 +1156,7 @@ describe("buildThreadFeed", () => {
       messageId: MessageId.make(`message-${id}`),
       text,
     });
-    // Long enough to be kept when nothing but housekeeping follows it.
-    const plan = reply(
-      "plan",
-      "2026-06-20T00:00:01.500Z",
-      "Round 2 scope covers the fold guard in client-runtime, the web and mobile timeline mappers, and the ACP closing-segment narration filter. Both reviewers get the same brief before we open the pull request.",
-    );
+    const plan = reply("plan", "2026-06-20T00:00:01.500Z", "Both reviewers get the same brief.");
     const presentedIds = (...work: OrchestrationV2TurnItem[]) =>
       deriveThreadFeedPresentation(
         buildThreadFeed(
@@ -1161,7 +1173,12 @@ describe("buildThreadFeed", () => {
       ).map((entry) => entry.id);
 
     expect(presentedIds()).toEqual(["message-user", "message-plan", "message-final"]);
-    expect(presentedIds(subagent)).toEqual(["message-user", "run-fold:run-1", "message-final"]);
+    expect(presentedIds(subagent)).toEqual([
+      "message-user",
+      "run-fold:run-1",
+      "message-plan",
+      "message-final",
+    ]);
   });
 
   it("keeps a substantive reply visible before a trailing watch_pull_request wrap-up", () => {
@@ -1233,7 +1250,14 @@ describe("buildThreadFeed", () => {
       deriveThreadFeedPresentation(feed, null, new Set()).map((entry) =>
         entry.type === "message" ? entry.id : entry.type,
       ),
-    ).toEqual(["message-user", "run-fold", "message-steer", "run-fold", "message-assistant"]);
+    ).toEqual([
+      "message-user",
+      "run-fold",
+      "message-steer",
+      "run-fold",
+      "message-progress",
+      "message-assistant",
+    ]);
     const foldRunId = messageFoldRunId(
       feed,
       "message-progress",
@@ -1715,7 +1739,7 @@ describe("buildThreadFeed", () => {
 
     const turn = [user, step, passed, failed, final];
     expect(rows(turn, "hideSuccessful")).toEqual(["user", "fold", "step", "failed", "final"]);
-    expect(rows(turn, "hideAll")).toEqual(["user", "fold", "step", "final"]);
+    expect(rows(turn, "hideAll")).toEqual(["user", "step", "final"]);
     expect(rows(turn, "zen")).toEqual(["user", "final"]);
     const [steer, answer] = [say("steer", 2, true, true), say("answer", 3)];
     expect(rows([user, steer, answer, final], "zen")).toEqual(["user", "steer", "answer", "final"]);
@@ -1730,7 +1754,7 @@ describe("buildThreadFeed", () => {
         deriveThreadFeedPresentation(interrupted, null, new Set()).some(
           (row) => row.type === "message" && row.message.id === answer.messageId,
         ),
-      ).toBe(phase === "final_answer");
+      ).toBe(true);
       expect(rows([user, partial, steer, final], "zen").includes("answer")).toBe(
         phase === "final_answer",
       );
@@ -2027,6 +2051,7 @@ describe("subagent continued by a later turn", () => {
       "answer-1",
       "prompt-2",
       `run-fold:${run2}`,
+      "answer-2",
       "closing-2",
     ]);
 
@@ -2533,4 +2558,206 @@ it("caps live thought previews while preserving reasoning detail", () => {
   expect(activity.detail).toBe(text);
   expect(JSON.parse(activity.getFullDetail()!).item).toMatchObject({ text });
   expect(activity.getCopyText()).toContain(text);
+});
+
+describe("a Paddock turn's texts once it ends", () => {
+  const ASK = "Why is CI red?";
+  const STEER = "Are you still there?";
+  const FOLLOW_UP = "Answer me first.";
+  const [T1, T2, T3, FINAL, NEXT] = [
+    "Checking the failed CI log first.",
+    "The snapshot test fails on the new field; fixing its fixture next.",
+    "Still on it: the fixture is fixed and the full suite is running.",
+    "Fixed; every test passes.",
+    "Sorry for the wait: the fixture is fixed and CI is running.",
+  ];
+  const ANSWER =
+    "Option A keeps the state in the daemon, so every client reads one order of events. Option B would let each client merge events itself. I'll go with A and update the code.";
+  const STOP = "stop: Stopped by Wen.";
+  const ask: PaddockTestStep = ["prompt", ASK, 0];
+  const steer: PaddockTestStep = ["steer", STEER, 130];
+  const done = (steps: PaddockTestStep[]): PaddockTestTurn => ({
+    id: "trn_1",
+    state: "completed",
+    start: 0,
+    end: 305,
+    steps,
+  });
+  const stopped = (steps: PaddockTestStep[]): PaddockTestTurn => ({
+    id: "trn_1",
+    state: "stopped",
+    start: 0,
+    end: 368,
+    steps,
+  });
+  const nextTurn: PaddockTestTurn = {
+    id: "trn_2",
+    state: "completed",
+    start: 400,
+    end: 456,
+    steps: [
+      ["prompt", FOLLOW_UP, 400],
+      ["tool", "git status", 410],
+      ["text", NEXT, 450],
+    ],
+  };
+  const beforeSteer: PaddockTestStep[] = [
+    ask,
+    ["think", "Look at the log.", 2],
+    ["text", T1, 5],
+    ["tool", "gh run view --log-failed", 10],
+    ["text", T2, 60],
+    ["tool", "pnpm vitest run paddockTimeline", 65],
+  ];
+  const rows = (
+    turns: PaddockTestTurn[],
+    toolCallVisibility: ToolCallVisibility = "showAll",
+    harness?: string,
+  ) => {
+    const latestRun = paddockTestLatestRun(turns);
+    return deriveThreadFeedPresentation(
+      buildThreadFeed(paddockVisibleTurnItems(paddockTestTimeline(turns, harness))),
+      latestRun,
+      new Set(),
+      new Set(),
+      latestRun.completedAt === null ? latestRun.startedAt : null,
+      false,
+      undefined,
+      { toolCallVisibility, revealedMessageId: null },
+    ).flatMap((row) => {
+      if (row.type === "message") return [row.message.text];
+      if (row.type === "run-fold") return [row.label];
+      if (row.type !== "activity-group" && row.type !== "work-toggle") return [];
+      const stop =
+        row.type === "activity-group"
+          ? row.activities.find(
+              (activity) => activity.projectedItem.item.type === "run_interrupt_result",
+            )
+          : undefined;
+      return [stop === undefined ? "work" : `stop: ${stop.detail}`];
+    });
+  };
+
+  it.each([
+    ["claude-code", {}, {}],
+    ["codex", { phase: "commentary" }, { phase: "final_answer" }],
+    ["pi", { stopReason: "toolUse" }, { stopReason: "stop" }],
+  ] as const)("keeps every %s text and folds only thinking and tools", (harness, note, last) => {
+    const turn = done([
+      ask,
+      ["think", "Look at the log.", 2],
+      ["text", T1, 5, note],
+      ["tool", "gh run view --log-failed", 10],
+      ["text", T2, 60, note],
+      ["tool", "pnpm vitest run paddockTimeline", 65],
+      ["text", T3, 140, note],
+      ["tool", "pnpm -r test", 145],
+      ["text", FINAL, 300, last],
+    ]);
+    for (const visibility of ["showAll", "hideSuccessful", "hideAll"] as const) {
+      expect(rows([turn], visibility, harness)).toEqual([
+        ASK,
+        "Worked for 5m 5s",
+        T1,
+        T2,
+        T3,
+        FINAL,
+      ]);
+    }
+  });
+
+  it("keeps an answer written before the turn's tool calls (#232)", () => {
+    expect(
+      rows([
+        done([
+          ask,
+          ["text", ANSWER, 5],
+          ["tool", "gh run view --log-failed", 10],
+          ["tool", "pnpm vitest run paddockTimeline", 65],
+          ["text", FINAL, 300],
+        ]),
+      ]),
+    ).toEqual([ASK, "Worked for 5m 5s", ANSWER, FINAL]);
+  });
+
+  it("keeps the texts on both sides of a steer (#247)", () => {
+    expect(
+      rows([
+        done([
+          ...beforeSteer,
+          steer,
+          ["text", T3, 140],
+          ["tool", "pnpm -r test", 145],
+          ["text", FINAL, 300],
+        ]),
+      ]),
+    ).toEqual([ASK, "Worked for 5m 5s", T1, T2, STEER, "Continued for 2m 50s", T3, FINAL]);
+  });
+
+  it("leaves a stopped turn unfolded until the next turn, then folds it as stopped", () => {
+    const turn = stopped([
+      ...beforeSteer,
+      ["text", T3, 140],
+      ["tool", "pnpm -r test", 145, "unfinished"],
+    ]);
+    expect(rows([turn])).toEqual([ASK, "work", T1, "work", T2, "work", T3, "work", STOP]);
+    expect(rows([turn, nextTurn])).toEqual([
+      ASK,
+      "You stopped after 6m 8s",
+      T1,
+      T2,
+      T3,
+      STOP,
+      FOLLOW_UP,
+      "Worked for 56s",
+      NEXT,
+    ]);
+  });
+
+  it("keeps the texts before a steer when the turn is stopped with only tools after it", () => {
+    const turn = stopped([
+      ...beforeSteer,
+      steer,
+      ["tool", "pnpm -r test", 150],
+      ["tool", "pnpm -r test --rerun", 250, "unfinished"],
+    ]);
+    expect(rows([turn, nextTurn])).toEqual([
+      ASK,
+      "You stopped after 6m 8s",
+      T1,
+      T2,
+      STEER,
+      "Continued for 3m 58s",
+      STOP,
+      FOLLOW_UP,
+      "Worked for 56s",
+      NEXT,
+    ]);
+  });
+
+  it("shows only final answers in zen while the turn runs and after it ends", () => {
+    const afterSteer: PaddockTestStep[] = [...beforeSteer, steer, ["text", T3, 140]];
+    expect(
+      rows(
+        [
+          {
+            id: "trn_1",
+            state: "running",
+            start: 0,
+            steps: [...afterSteer, ["tool", "pnpm -r test", 145, "running"]],
+          },
+        ],
+        "zen",
+      ),
+    ).toEqual([ASK, STEER]);
+    expect(
+      rows([done([...afterSteer, ["tool", "pnpm -r test", 145], ["text", FINAL, 300]])], "zen"),
+    ).toEqual([ASK, STEER, FINAL]);
+    expect(
+      rows(
+        [stopped([...afterSteer, ["tool", "pnpm -r test", 145, "unfinished"]]), nextTurn],
+        "zen",
+      ),
+    ).toEqual([ASK, STEER, T3, STOP, FOLLOW_UP, NEXT]);
+  });
 });

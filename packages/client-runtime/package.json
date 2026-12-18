@@ -15,10 +15,6 @@
       "types": "./src/pullRequestDiffFold.ts",
       "default": "./src/pullRequestDiffFold.ts"
     },
-    "./turn-fold-replies": {
-      "types": "./src/turnFoldReplies.ts",
-      "default": "./src/turnFoldReplies.ts"
-    },
     "./highlighting-extensions": {
       "types": "./src/highlightingExtensions.ts",
       "default": "./src/highlightingExtensions.ts"
@@ -642,6 +638,10 @@
     "./paddock-timeline": {
       "types": "./src/paddockTimeline.ts",
       "default": "./src/paddockTimeline.ts"
+    },
+    "./testing/paddock-turns": {
+      "types": "./src/testing/paddockTurns.ts",
+      "default": "./src/testing/paddockTurns.ts"
     },
     "./paddock-timeline-sources": {
       "types": "./src/paddockTimelineSources.ts",
