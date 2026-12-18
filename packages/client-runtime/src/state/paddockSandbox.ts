@@ -5,6 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, type Atom } from "effect/reactivity";
+import * as Semaphore from "effect/Semaphore";
 
 const USER_ACTION_MS = 60_000;
 /** Every agent's state is read at most once in this long, whatever asks for it. */
@@ -17,6 +18,7 @@ const FRESHNESS_TICK_MS = 15_000;
  */
 const AWAKE_TRUSTED_MS = STATUS_FRESH_MS + 2 * FRESHNESS_TICK_MS;
 const MAX_TIMER_MS = 2 ** 31 - 1;
+const BACKGROUND_READS = 4;
 
 /** The state Paddock reports for an agent's sandbox. */
 export type SandboxState = Agent["sandbox"]["state"];
@@ -142,6 +144,14 @@ export interface PaddockSandboxActivity<L extends SandboxReport = SandboxReport>
   readonly watchStatus: (environmentId: EnvironmentId) => () => void;
   /** Calls `listener` whenever what `status` answers may have changed. */
   readonly subscribe: (listener: () => void) => () => void;
+  /**
+   * Runs a background read of the agent's sandbox once fewer than four of its others run, so a
+   * wake drains the reads that waited for it a few at a time.
+   */
+  readonly queueRead: <A, E>(
+    environmentId: EnvironmentId,
+    read: Effect.Effect<A, E>,
+  ) => Effect.Effect<A, E>;
   /** The last value a background read produced, kept past the read's atom. */
   readonly lastValue: <A>(key: string) => Option.Option<A>;
   readonly keepValue: (key: string, value: unknown) => void;
@@ -172,6 +182,7 @@ export function createPaddockSandboxActivity<L extends SandboxReport>(input: {
   const statuses = new Map<string, AgentSandboxStatus>();
   const watchers = new Set<() => void>();
   const listingListeners = new Set<(agents: ReadonlyArray<L>) => void>();
+  const reads = new Map<string, Semaphore.Semaphore>();
   let reading: Promise<void> | null = null;
   let readStartedAt = -Infinity;
   let freshness: ReturnType<typeof setInterval> | undefined;
@@ -430,6 +441,14 @@ export function createPaddockSandboxActivity<L extends SandboxReport>(input: {
       watchers.add(listener);
       return () => watchers.delete(listener);
     },
+    queueRead: (environmentId, read) => {
+      let permits = reads.get(environmentId);
+      if (permits === undefined) {
+        permits = Semaphore.makeUnsafe(BACKGROUND_READS);
+        reads.set(environmentId, permits);
+      }
+      return permits.withPermit(read);
+    },
     lastValue: <A>(key: string) =>
       values.has(key) ? Option.some(values.get(key) as A) : Option.none(),
     keepValue: (key, value) => {
@@ -535,20 +554,23 @@ export function backgroundRead<A, E>(
   );
   let phase: "checking" | "reading" | "skipped" = "checking";
   let noticed = false;
-  const run = Effect.flatMap(Clock.currentTimeMillis, (startedAt) =>
-    read.pipe(
-      // Every background read runs in the sandbox, so its answer reports it awake.
-      Effect.tap((value) =>
-        Effect.sync(() => {
-          sandbox.keepValue(key, value);
-          sandbox.observe(environmentId, "awake", startedAt);
+  const run = sandbox.queueRead(
+    environmentId,
+    Effect.flatMap(Clock.currentTimeMillis, (startedAt) =>
+      read.pipe(
+        // Every background read runs in the sandbox, so its answer reports it awake.
+        Effect.tap((value) =>
+          Effect.sync(() => {
+            sandbox.keepValue(key, value);
+            sandbox.observe(environmentId, "awake", startedAt);
+          }),
+        ),
+        Effect.catch((error) => {
+          if (!sandbox.reportFailure(environmentId, error, startedAt)) return Effect.fail(error);
+          phase = "skipped";
+          return Effect.fromOption(previous).pipe(Effect.mapError(() => error));
         }),
       ),
-      Effect.catch((error) => {
-        if (!sandbox.reportFailure(environmentId, error, startedAt)) return Effect.fail(error);
-        phase = "skipped";
-        return Effect.fromOption(previous).pipe(Effect.mapError(() => error));
-      }),
     ),
   );
   get.addFinalizer(

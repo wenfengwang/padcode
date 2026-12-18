@@ -802,6 +802,64 @@ describe("backgroundRead", () => {
     unmountSecond();
   });
 
+  it("runs at most four of an agent's reads at once, so a wake drains the waiting reads a few at a time", async () => {
+    const other = EnvironmentId.make("agt_2");
+    const sandbox = createPaddockSandboxActivity({
+      readAgents: async () => [
+        { id: agentId, sandbox: { state: "sleeping" as const } },
+        { id: other, sandbox: { state: "awake" as const } },
+      ],
+    });
+    await sandbox.listing();
+    const running = new Map<string, number>();
+    const most = new Map<string, number>();
+    const started = new Map<string, number>();
+    const waiting = new Map<string, Array<() => void>>();
+    const reads = (environmentId: EnvironmentId, count: number) =>
+      Array.from({ length: count }, (_, index) =>
+        Atom.make((get) =>
+          backgroundRead(
+            sandbox,
+            get,
+            environmentId,
+            `${environmentId}:${index}`,
+            Effect.promise(() => {
+              const now = (running.get(environmentId) ?? 0) + 1;
+              running.set(environmentId, now);
+              most.set(environmentId, Math.max(most.get(environmentId) ?? 0, now));
+              started.set(environmentId, (started.get(environmentId) ?? 0) + 1);
+              return new Promise<number>((resolve) => {
+                const queue = waiting.get(environmentId) ?? [];
+                queue.push(() => {
+                  running.set(environmentId, running.get(environmentId)! - 1);
+                  resolve(index);
+                });
+                waiting.set(environmentId, queue);
+              });
+            }),
+          ),
+        ),
+      );
+    const registry = AtomRegistry.make();
+    const parked = reads(agentId, 10);
+    const unmounts = [...parked, ...reads(other, 6)].map((atom) => registry.mount(atom));
+    await expect.poll(() => running.get(other)).toBe(4);
+    expect(started.get(agentId)).toBeUndefined();
+
+    sandbox.observe(agentId, "awake");
+    await expect.poll(() => running.get(agentId)).toBe(4);
+    for (let finished = 1; finished <= 10; finished += 1) {
+      waiting.get(agentId)!.shift()!();
+      await expect.poll(() => started.get(agentId)).toBe(Math.min(10, 4 + finished));
+    }
+    await expect
+      .poll(() => parked.every((atom) => AsyncResult.isSuccess(registry.get(atom))))
+      .toBe(true);
+    expect(most.get(agentId)).toBe(4);
+    expect(most.get(other)).toBe(4);
+    for (const unmount of unmounts) unmount();
+  });
+
   it("shows the last value of an earlier atom for the same key while the sandbox sleeps", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const { state, sandbox } = fakeAgents("awake");

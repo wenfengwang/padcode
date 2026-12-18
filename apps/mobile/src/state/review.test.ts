@@ -17,6 +17,7 @@ vi.mock("./sandboxActivity", () => ({
     onAwake: () => () => {},
     reportFailure: () => false,
     status: () => ({ state: "awake" }),
+    queueRead: (_environmentId: string, read: unknown) => read,
     lastValue: () => Option.none(),
     keepValue: () => {},
   },

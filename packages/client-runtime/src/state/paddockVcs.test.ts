@@ -13,6 +13,7 @@ import {
 } from "./paddockSandbox.ts";
 import { createPaddockTerminalAtoms } from "./paddockTerminal.ts";
 import { createPaddockVcsAtoms, gitEffect, linkCreatedPullRequest } from "./paddockVcs.ts";
+import { runAtomCommand } from "./runtime.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -261,6 +262,34 @@ describe("an agent's page with four workspaces", () => {
       open,
     };
   }
+
+  it("drains the reads that waited for a wake four at a time, while a user's command runs at once", async () => {
+    const page = agentPage("sleeping");
+    page.agent.held = true;
+    const stops = page.open();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(page.execs).toEqual([]);
+
+    page.sandbox.observe(AGENT, "awake");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.execs).toHaveLength(4);
+    const pull = runAtomCommand(page.registry, page.vcs.vcsEnvironment.pull, {
+      environmentId: AGENT,
+      input: { cwd: WORKSPACES[0]! },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.execs).toHaveLength(5);
+    expect(page.running.now).toBe(5);
+
+    while (page.running.now > 0) {
+      page.answer();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(AsyncResult.isSuccess(await pull)).toBe(true);
+    expect(page.execs.length).toBeGreaterThanOrEqual(1 + WORKSPACES.length * 4);
+    expect(page.running.most).toBe(5);
+    for (const stop of stops) stop();
+  });
 
   it("stops reading a deleted agent at its first 404, and drops it within a minute", async () => {
     const page = agentPage("awake");
