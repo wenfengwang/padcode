@@ -17,10 +17,7 @@ import {
   type PaddockPullRequestStatus,
   stopPaddockSession,
 } from "@t3tools/client-runtime/paddock-sessions";
-import {
-  paddockPendingBackgroundWork,
-  stopPaddockBackgroundWork,
-} from "@t3tools/client-runtime/paddock-background";
+import { paddockPendingBackgroundWork } from "@t3tools/client-runtime/paddock-background";
 import {
   type PaddockChildThreadRef,
   paddockChildThreadInputs,
@@ -553,7 +550,6 @@ function ChildThreadRouteContent(
   const m = useMessages();
   const locale = useLocale();
   const { layout } = useAdaptiveWorkspaceLayout();
-  const client = usePaddock();
   const { connection, reconnect } = useSession();
   const navigation = useNavigation();
   const timeline = usePaddockThreadTimeline(props.child.threadId);
@@ -566,7 +562,6 @@ function ChildThreadRouteContent(
       timeline.tasks,
     ),
   };
-  const canStopBackgroundWork = useAgentAccess(selectedThread.environmentId).canOperateThreads;
   const requests = useSelectedThreadRequests(props.child.threadId);
   const serverConfig = useAgentSessionServerConfig({
     environmentId: selectedThread.environmentId,
@@ -696,20 +691,6 @@ function ChildThreadRouteContent(
         onRemoveDraftImage={ignoreDraftChange}
         serverConfig={serverConfig}
         onStopThread={props.onStop}
-        {...(canStopBackgroundWork
-          ? {
-              onStopBackgroundWork: () =>
-                stopPaddockBackgroundWork(
-                  (target) => stopPaddockSession(client, props.child.sessionId, target),
-                  selectedThread.pendingBackgroundTasks,
-                ).catch((cause: unknown) => {
-                  Dialog.alert(
-                    gt`Could not stop the agent`,
-                    errorDisplayMessage(cause, m) ?? gt`Try again.`,
-                  );
-                }),
-            }
-          : {})}
         onResumeQueue={null}
         onSendMessage={ignoreSend}
         offersSideChat={false}
@@ -1082,12 +1063,6 @@ function ThreadRouteContent(
       onConfirm: () => void stopPaddockSession(client, selectedThread.id).catch(stopFailed),
     });
   };
-  const handleStopBackgroundWork = async () => {
-    await stopPaddockBackgroundWork(
-      (target) => stopPaddockSession(client, selectedThread.id, target),
-      backgroundTasks,
-    ).catch(stopFailed);
-  };
 
   const handleOpenTerminal = (nextTerminalId?: string | null) => {
     if (
@@ -1328,9 +1303,6 @@ function ThreadRouteContent(
         onRemoveDraftImage={composer.onRemoveDraftImage}
         serverConfig={serverConfig}
         onStopThread={handleRequestStopThread}
-        {...(canOperateThread && agentAccess.canOperateThreads
-          ? { onStopBackgroundWork: handleStopBackgroundWork }
-          : {})}
         missingWorkspace={missingWorkspace}
         onResumeQueue={composer.onResumeQueue}
         onSendMessage={composer.onSendMessage}

@@ -65,6 +65,8 @@ export function FloatingWorkingControl(props: {
   readonly onScrollToEnd: () => void;
   readonly agents: SubagentPillSegment | null;
   readonly onOpenAgents: () => void;
+  readonly commandsCount: number;
+  readonly onOpenCommands: () => void;
   readonly queuedCount: number;
   readonly onOpenQueue: () => void;
   readonly lift?: SharedValue<number>;
@@ -86,9 +88,11 @@ export function FloatingWorkingControl(props: {
         ? [props.status.action]
         : [];
   const [agentsWidth, setAgentsWidth] = useState(0);
+  const [commandsWidth, setCommandsWidth] = useState(0);
   const hasQueue = props.queuedCount > 0;
   const agents = props.agents;
   const hasAgents = agents !== null;
+  const hasCommands = props.commandsCount > 0;
   // Only reserve the scroll button's slot while it is visible.
   const reservedWidth = props.showScrollToEnd ? CONTROL_HEIGHT + 32 : 16;
   const availableLabelWidth = Math.max(
@@ -97,7 +101,8 @@ export function FloatingWorkingControl(props: {
       reservedWidth -
       (actions.length > 0 ? actionWidth : 0) -
       (hasQueue ? queueWidth : 0) -
-      (hasAgents ? agentsWidth : 0),
+      (hasAgents ? agentsWidth : 0) -
+      (hasCommands ? commandsWidth : 0),
   );
   const labelWidth = Math.max(
     0,
@@ -134,7 +139,7 @@ export function FloatingWorkingControl(props: {
     capsuleWidth.set(first ? width : withTiming(width, CONTROL_TIMING));
   };
   const hasStatus = props.status !== null;
-  const hasCapsule = hasStatus || hasQueue || hasAgents;
+  const hasCapsule = hasStatus || hasQueue || hasAgents || hasCommands;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the Reanimated capsule width value and measured width when the status goes away
   useEffect(() => {
     if (!hasStatus) {
@@ -160,7 +165,12 @@ export function FloatingWorkingControl(props: {
     props.status?.kind === "extension" ||
     props.status?.kind === "child-input";
   const capsuleInteractive =
-    statusInteractive || extensionStatus !== null || actions.length > 0 || hasQueue || hasAgents;
+    statusInteractive ||
+    extensionStatus !== null ||
+    actions.length > 0 ||
+    hasQueue ||
+    hasAgents ||
+    hasCommands;
   const statusContent =
     props.status !== null ? (
       <View
@@ -245,6 +255,28 @@ export function FloatingWorkingControl(props: {
           </Text>
         </Pressable>
       ) : null}
+      {hasCommands ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`${plural(
+            { count: props.commandsCount },
+            {
+              one: part`Open commands, ${{ count: props.commandsCount }} command running`,
+              other: part`Open commands, ${{ count: props.commandsCount }} commands running`,
+            },
+          )}`}
+          accessibilityHint={gt`Opens the commands and monitors running in the background`}
+          onPress={props.onOpenCommands}
+          onLayout={(event) => setCommandsWidth(settleWidth(event.nativeEvent.layout.width))}
+          className="h-11 flex-row items-center gap-1.5 px-3 active:opacity-70"
+        >
+          {hasStatus || hasAgents ? <View className="absolute left-0 h-4 w-px bg-border" /> : null}
+          <SymbolView name="terminal" size={13} tintColorClassName="accent-foreground" />
+          <Text className="font-t3-medium text-xs tabular-nums" numberOfLines={1}>
+            {props.commandsCount}
+          </Text>
+        </Pressable>
+      ) : null}
       {hasQueue ? (
         <Pressable
           accessibilityRole="button"
@@ -261,7 +293,9 @@ export function FloatingWorkingControl(props: {
           style={{ maxWidth: Math.min(overlayWidth, windowWidth) * 0.45 }}
           className="h-11 flex-row items-center gap-2 px-3 active:opacity-70"
         >
-          {hasStatus || hasAgents ? <View className="absolute left-0 h-4 w-px bg-border" /> : null}
+          {hasStatus || hasAgents || hasCommands ? (
+            <View className="absolute left-0 h-4 w-px bg-border" />
+          ) : null}
           <SymbolView name="list.number" size={13} tintColorClassName="accent-foreground" />
           <Text className="shrink font-t3-medium text-xs tabular-nums" numberOfLines={1}>
             {gt`${plural(

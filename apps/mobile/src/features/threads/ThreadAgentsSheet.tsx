@@ -1,9 +1,24 @@
 import { useAtomValue } from "@effect/atom-react";
+import { usePaddock } from "@paddockai/react";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import {
+  paddockPendingBackgroundWork,
+  stopPaddockBackgroundWork,
+} from "@t3tools/client-runtime/paddock-background";
+import { paddockSessionIdOf } from "@t3tools/client-runtime/paddock-child-threads";
+import { stopPaddockSession } from "@t3tools/client-runtime/paddock-sessions";
 import {
   deriveWorkflowGroups,
   projectedSubagentsToRuntime,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
+import {
+  BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
+  type BackgroundWorkStopRequest,
+  isBackgroundWorkStopPending,
+  presentPendingBackgroundWork,
+  type PendingBackgroundWorkItem,
+} from "@t3tools/client-runtime/state/thread-execution";
 import type { ThreadTurnSubagents } from "@t3tools/client-runtime/state/thread-subagents";
 import {
   isOrchestrationV2WorkActive,
@@ -16,14 +31,21 @@ import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
-import { T, useGT, useMessages } from "gt-react-native";
-import { useMemo } from "react";
+import { msg, T, useGT, useMessages } from "gt-react-native";
+import { useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SheetHeader } from "../../components/ui/SheetHeader";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { threadTurnSubagentsAtom } from "../../state/threads";
+import { Button } from "../../components/ui/Button";
+import * as Dialog from "../../components/ui/Dialog";
+import { IconButton } from "../../components/ui/IconButton";
+import { SegmentedControl } from "../../components/ui/SegmentedControl";
+import { useDeadlinePassed } from "../../lib/clock";
+import { useAgentAccess } from "../../state/agentFiles";
+import { paddockThreadFacts, threadTurnSubagentsAtom } from "../../state/threads";
 import { SubagentRow } from "./SubagentRow";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import { SubagentStopButton } from "./SubagentStopButton";
@@ -39,6 +61,22 @@ import { useOpenSubagentThread } from "./useOpenSubagentThread";
 
 type AgentsTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 
+export type ThreadAgentsTab = "agents" | "commands";
+
+type CommandItem = PendingBackgroundWorkItem & {
+  readonly kind: Exclude<PendingBackgroundWorkItem["kind"], "subagent">;
+};
+
+type StopBackgroundWork = (
+  work: ReadonlyArray<Pick<PendingBackgroundWorkItem, "kind" | "taskId">>,
+) => Promise<void>;
+
+const KIND_LABELS = {
+  command: msg({ context: "noun, a running shell command" })`Command`,
+  monitor: msg({ context: "noun, a background watcher task" })`Monitor`,
+  background_task: msg("Background task"),
+} as const;
+
 const EMPTY_TURN_SUBAGENTS_ATOM = Atom.make<ThreadTurnSubagents | null>(null).pipe(
   Atom.withLabel("mobile-thread-turn-subagents:empty"),
 );
@@ -49,7 +87,9 @@ export function useThreadTurnSubagents(target: AgentsTarget | null): ThreadTurnS
   );
 }
 
-export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
+export function ThreadAgentsSheet({
+  route,
+}: StaticScreenProps<AgentsTarget & { readonly tab?: ThreadAgentsTab }>) {
   const target = route.params;
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -68,8 +108,102 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
       ),
     [messages, subagents],
   );
+  const key = threadKey(target);
+  const facts = useAtomValue(paddockThreadFacts.factsAtom(key));
+  const background =
+    facts === null
+      ? []
+      : paddockPendingBackgroundWork(target.threadId, facts.threads.values(), facts.tasks);
+  const commands = (presentPendingBackgroundWork(background, messages)?.items ?? []).filter(
+    (item): item is CommandItem => item.kind !== "subagent",
+  );
+  const [tab, setTab] = useState<ThreadAgentsTab>(
+    () => target.tab ?? (!hasLiveAgent && commands.length > 0 ? "commands" : "agents"),
+  );
+  const client = usePaddock();
+  const canOperate = useAgentAccess(target.environmentId).canOperateThreads;
+  const sessionId = paddockSessionIdOf(target.threadId);
+  const stop: StopBackgroundWork | null = canOperate
+    ? (work) =>
+        stopPaddockBackgroundWork(
+          (stopTarget) => stopPaddockSession(client, sessionId, stopTarget),
+          work,
+        )
+    : null;
+  const [stopAllRequest, setStopAllRequest] = useState<BackgroundWorkStopRequest | null>(null);
+  const stoppingAll = isBackgroundWorkStopPending(
+    stopAllRequest,
+    key,
+    background,
+    useDeadlinePassed(stopAllRequest?.retryAt ?? null),
+  );
+  const stopAll = async (stopWork: StopBackgroundWork) => {
+    const request: BackgroundWorkStopRequest = {
+      threadKey: key,
+      taskIds: background.map((task) => task.taskId),
+      retryAt: null,
+    };
+    setStopAllRequest(request);
+    const failure = await stopWork(background).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    setStopAllRequest((current) =>
+      current !== request
+        ? current
+        : failure === null
+          ? { ...request, retryAt: Date.now() + BACKGROUND_WORK_STOP_RETRY_AFTER_MS }
+          : null,
+    );
+    if (failure !== null) {
+      Dialog.alert(
+        gt`Could not stop background work`,
+        errorDisplayMessage(failure, messages) ?? gt`Try again.`,
+      );
+    }
+  };
 
   const openChildThread = useOpenSubagentThread(target);
+
+  const agentsContent =
+    subagents.length === 0 ? (
+      <Text className="pt-6 text-center text-sm text-foreground-muted">
+        <T>No agents in this turn.</T>
+      </Text>
+    ) : (
+      orderAgentsSheetRows(subagents).map((subagent) => {
+        const group = workflowGroups.get(subagent.id);
+        return group === undefined ? (
+          <View key={subagent.id} className="border-b border-border">
+            <AgentRow
+              subagent={subagent}
+              environmentId={target.environmentId}
+              tickSeconds={hasLiveAgent}
+              onOpen={openChildThread}
+            />
+          </View>
+        ) : (
+          <ThreadWorkflowGroup
+            key={subagent.id}
+            environmentId={target.environmentId}
+            subagent={subagent}
+            group={group}
+            onOpen={(threadId) =>
+              openChildThread({ environmentId: target.environmentId, threadId })
+            }
+          />
+        );
+      })
+    );
+
+  const commandsContent =
+    commands.length === 0 ? (
+      <Text className="pt-6 text-center text-sm text-foreground-muted">
+        <T>Nothing running in the background.</T>
+      </Text>
+    ) : (
+      commands.map((item) => <CommandRow key={item.taskId} item={item} stop={stop} />)
+    );
 
   const content = (
     <ScrollView
@@ -80,42 +214,104 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
       contentContainerClassName="px-5 pb-6"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
     >
-      {subagents.length === 0 ? (
-        <Text className="pt-6 text-center text-sm text-foreground-muted">
-          <T>No agents in this turn.</T>
-        </Text>
-      ) : (
-        orderAgentsSheetRows(subagents).map((subagent) => {
-          const group = workflowGroups.get(subagent.id);
-          return group === undefined ? (
-            <View key={subagent.id} className="border-b border-border">
-              <AgentRow
-                subagent={subagent}
-                environmentId={target.environmentId}
-                tickSeconds={hasLiveAgent}
-                onOpen={openChildThread}
-              />
-            </View>
-          ) : (
-            <ThreadWorkflowGroup
-              key={subagent.id}
-              environmentId={target.environmentId}
-              subagent={subagent}
-              group={group}
-              onOpen={(threadId) =>
-                openChildThread({ environmentId: target.environmentId, threadId })
-              }
-            />
-          );
-        })
-      )}
+      <View className="flex-row items-center gap-3 py-2">
+        <SegmentedControl
+          className="flex-1"
+          size="compact"
+          role="tab"
+          options={[
+            {
+              value: "agents",
+              label: gt({ context: "tab of subagents" })`Agents · ${{ count: subagents.length }}`,
+            },
+            {
+              value: "commands",
+              label: gt({
+                context: "tab of background commands and monitors",
+              })`Commands · ${{ count: commands.length }}`,
+            },
+          ]}
+          selected={tab}
+          onSelect={setTab}
+        />
+        {stop === null || background.length === 0 ? null : (
+          <Button
+            size="compact"
+            tone="text"
+            label={stoppingAll ? gt`Stopping...` : gt`Stop all`}
+            accessibilityLabel={gt`Stop background work`}
+            disabled={stoppingAll}
+            onPress={() =>
+              Dialog.confirm({
+                title: gt`Stop all background work?`,
+                confirmText: gt`Stop all`,
+                destructive: true,
+                onConfirm: () => void stopAll(stop),
+              })
+            }
+          />
+        )}
+      </View>
+      {tab === "agents" ? agentsContent : commandsContent}
     </ScrollView>
   );
 
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader title={gt`Agents`} onClose={() => navigation.goBack()} />
+      <SheetHeader title={gt`Agents and commands`} onClose={() => navigation.goBack()} />
       <ScreenContent>{content}</ScreenContent>
+    </View>
+  );
+}
+
+function CommandRow(props: {
+  readonly item: CommandItem;
+  readonly stop: StopBackgroundWork | null;
+}) {
+  const { item, stop } = props;
+  const label = item.label;
+  const gt = useGT();
+  const m = useMessages();
+  const [stopping, setStopping] = useState(false);
+  return (
+    <View className="flex-row items-center gap-3 border-b border-border py-3.5">
+      <View accessible className="min-w-0 flex-1 flex-row items-center gap-3">
+        <SymbolView
+          name={item.kind === "monitor" ? "clock" : "terminal"}
+          size={15}
+          tintColorClassName="accent-foreground-muted"
+          type="monochrome"
+        />
+        <View className="min-w-0 flex-1">
+          <Text className="font-t3-medium text-sm text-foreground">{label}</Text>
+          <Text className="text-xs text-foreground-muted">{m(KIND_LABELS[item.kind])}</Text>
+        </View>
+      </View>
+      {stop === null ? null : (
+        <IconButton
+          icon="stop.fill"
+          variant="danger"
+          accessibilityLabel={stopping ? gt`Stopping ${{ label }}` : gt`Stop ${{ label }}`}
+          disabled={stopping}
+          onPress={() =>
+            Dialog.confirm({
+              title: gt`Stop ${{ label }}?`,
+              confirmText: gt({ context: "verb, confirm button" })`Stop`,
+              destructive: true,
+              onConfirm: () => {
+                setStopping(true);
+                stop([item]).catch((cause: unknown) => {
+                  setStopping(false);
+                  Dialog.alert(
+                    gt`Could not stop ${{ label }}`,
+                    errorDisplayMessage(cause, m) ?? gt`Try again.`,
+                  );
+                });
+              },
+            })
+          }
+        />
+      )}
     </View>
   );
 }

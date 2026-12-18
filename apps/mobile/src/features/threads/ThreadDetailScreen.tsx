@@ -53,14 +53,7 @@ import {
   type CodexArtifactTemplate,
 } from "@t3tools/shared/codexArtifactTemplates";
 import { type ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
-import { useDeadlinePassed } from "../../lib/clock";
-import {
-  BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
-  type BackgroundWorkStopRequest,
-  isBackgroundWorkStopPending,
-  presentPendingBackgroundWork,
-  presentProviderGoal,
-} from "@t3tools/client-runtime/state/thread-execution";
+import { presentProviderGoal } from "@t3tools/client-runtime/state/thread-execution";
 import { resolveSubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
 import {
   formatModelSelectionEffort,
@@ -292,7 +285,6 @@ export interface ThreadDetailScreenProps {
   readonly onNativePasteText: (paste: ComposerTextPaste) => Promise<void>;
   readonly onRemoveDraftImage: (imageId: string) => void;
   readonly onStopThread: () => void;
-  readonly onStopBackgroundWork?: () => Promise<void>;
   /** Present while the thread's queue is held. */
   readonly onResumeQueue: (() => Promise<void>) | null;
   readonly missingWorkspace?: ReturnType<typeof useMissingWorkspace>;
@@ -364,12 +356,14 @@ const NO_RUN_STOP_ATOM = Atom.make<RunStopPresentation | null>(null).pipe(
 
 const ignoreApprovalResponse = async () => {};
 
+type StatusRequest = { readonly threadKey: string };
+
 // Anchors, the submitted message, follow state and pending scrolls belong to
 // one thread, so the body remounts when the thread changes.
 export function ThreadDetailScreen(props: ThreadDetailScreenProps) {
-  const [statusRequests, setStatusRequests] = useState<
-    Record<string, BackgroundWorkStopRequest | undefined>
-  >({});
+  const [statusRequests, setStatusRequests] = useState<Record<string, StatusRequest | undefined>>(
+    {},
+  );
   return (
     <ThreadDetailBody
       key={scopedThreadKey(props.environmentId, props.selectedThread.id)}
@@ -382,9 +376,9 @@ export function ThreadDetailScreen(props: ThreadDetailScreenProps) {
 
 function ThreadDetailBody(
   props: ThreadDetailScreenProps & {
-    statusRequests: Record<string, BackgroundWorkStopRequest | undefined>;
+    statusRequests: Record<string, StatusRequest | undefined>;
     setStatusRequests: React.Dispatch<
-      React.SetStateAction<Record<string, BackgroundWorkStopRequest | undefined>>
+      React.SetStateAction<Record<string, StatusRequest | undefined>>
     >;
   },
 ) {
@@ -452,6 +446,9 @@ function ThreadDetailBody(
   const queuedCount = props.selectedThreadQueueCount;
   const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
   const agentsSegment = resolveSubagentPillSegment(turnSubagents, messages);
+  const backgroundCommandCount = props.selectedThread.pendingBackgroundTasks.filter(
+    (task) => task.kind !== "subagent",
+  ).length;
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
   const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);
@@ -547,13 +544,7 @@ function ThreadDetailBody(
       );
     }
   };
-  const statusRequest = props.statusRequests[selectedThreadKey] ?? null;
-  const statusPending = isBackgroundWorkStopPending(
-    statusRequest,
-    selectedThreadKey,
-    props.selectedThread.pendingBackgroundTasks,
-    useDeadlinePassed(statusRequest?.retryAt ?? null),
-  );
+  const statusPending = props.statusRequests[selectedThreadKey] !== undefined;
   const [lifecycleNow, setLifecycleNow] = useState(() => new Date().toISOString());
   useFocusEffect(
     useCallback(() => {
@@ -583,28 +574,15 @@ function ThreadDetailBody(
     lastVisitedAt: props.selectedThread.lastVisitedAt,
     latestRunCompletedAt: props.selectedThread.latestRun?.completedAt ?? null,
   });
-  const runStatusAction = async (action: "stop" | "wake" | "unsettle" | "dismiss") => {
-    const permitted =
-      action === "wake" || action === "unsettle"
-        ? canTriageThread
-        : action === "stop"
-          ? props.onStopBackgroundWork !== undefined
-          : props.canOperateThread;
+  const runStatusAction = async (action: "wake" | "unsettle" | "dismiss") => {
+    const permitted = action === "dismiss" ? props.canOperateThread : canTriageThread;
     if (statusPending || !permitted) return;
-    const request: BackgroundWorkStopRequest = {
-      threadKey: selectedThreadKey,
-      taskIds:
-        action === "stop"
-          ? props.selectedThread.pendingBackgroundTasks.map((task) => task.taskId)
-          : [],
-      retryAt: null,
-    };
+    const request: StatusRequest = { threadKey: selectedThreadKey };
     props.setStatusRequests((current) => ({ ...current, [request.threadKey]: request }));
     const target = {
       environmentId: props.environmentId,
       input: { threadId: props.selectedThread.id },
     };
-    if (action === "stop") await props.onStopBackgroundWork?.();
     if (action === "dismiss") markSessionVisited(props.selectedThread.id, wokeAt ?? lifecycleNow);
     const result =
       action === "wake"
@@ -615,13 +593,7 @@ function ThreadDetailBody(
     props.setStatusRequests((current) =>
       current[request.threadKey] !== request
         ? current
-        : {
-            ...current,
-            [request.threadKey]:
-              action === "stop"
-                ? { ...request, retryAt: Date.now() + BACKGROUND_WORK_STOP_RETRY_AFTER_MS }
-                : undefined,
-          },
+        : { ...current, [request.threadKey]: undefined },
     );
     if (result !== null && result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
@@ -643,10 +615,6 @@ function ThreadDetailBody(
     }
     setGoalCommandPending(false);
   };
-  const pendingBackgroundWork = presentPendingBackgroundWork(
-    props.selectedThread.pendingBackgroundTasks,
-    messages,
-  );
   const extensionStatus = props.extensionStatuses?.length
     ? {
         label: `Pi · ${props.extensionStatuses.map((status) => status.text).join(" · ")}`,
@@ -654,30 +622,6 @@ function ThreadDetailBody(
           Dialog.alert("Pi", props.extensionStatuses?.map((status) => status.text).join("\n\n")),
       }
     : null;
-  const backgroundLine = ((): ThreadStatusLineModel | null => {
-    if (pendingBackgroundWork === null || contentPresentationKind !== "ready") return null;
-    return {
-      key: "background",
-      icon: pendingBackgroundWork.waiting ? "person.2" : "terminal",
-      label: pendingBackgroundWork.title,
-      accessibilityLabel: `${pendingBackgroundWork.title}: ${pendingBackgroundWork.items
-        .map((item) => item.label)
-        .join(", ")}`,
-      onOpen: () => {
-        Keyboard.dismiss();
-        navigation.navigate("ThreadBackgroundWork", {
-          environmentId: props.environmentId,
-          threadId: props.selectedThread.id,
-        });
-      },
-      action: {
-        label: statusPending ? gt`Stopping...` : gt({ context: "verb, button" })`Stop`,
-        accessibilityLabel: gt`Stop background work`,
-        disabled: props.onStopBackgroundWork === undefined || statusPending,
-        onPress: () => void runStatusAction("stop"),
-      },
-    };
-  })();
   const lifecycleLine = ((): ThreadStatusLineModel | null => {
     if (contentPresentationKind !== "ready" || !(snoozed || settled || woke)) return null;
     const actionLabel = snoozed
@@ -716,7 +660,7 @@ function ThreadDetailBody(
       },
     };
   })();
-  const statusLines = [backgroundLine, lifecycleLine].filter((line) => line !== null);
+  const statusLines = lifecycleLine === null ? [] : [lifecycleLine];
   const floatingStatus = ((): FloatingWorkingStatus | null => {
     const connectionStatus = connectionFloatingStatus(
       {
@@ -817,7 +761,8 @@ function ThreadDetailBody(
     return null;
   })();
   const showWorkingControl = floatingStatus !== null;
-  const showFloatingStatus = showWorkingControl || queuedCount > 0 || agentsSegment !== null;
+  const showFloatingStatus =
+    showWorkingControl || queuedCount > 0 || agentsSegment !== null || backgroundCommandCount > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
   // A palette message result opens the thread at that message: earlier
   // history loads until the message is in the feed, which then scrolls to it.
@@ -1551,6 +1496,16 @@ function ThreadDetailBody(
                       navigation.navigate("ThreadAgents", {
                         environmentId: props.environmentId,
                         threadId: props.selectedThread.id,
+                        tab: "agents",
+                      });
+                    }}
+                    commandsCount={backgroundCommandCount}
+                    onOpenCommands={() => {
+                      Keyboard.dismiss();
+                      navigation.navigate("ThreadAgents", {
+                        environmentId: props.environmentId,
+                        threadId: props.selectedThread.id,
+                        tab: "commands",
                       });
                     }}
                     queuedCount={queuedCount}
