@@ -14,7 +14,7 @@ import {
   paddockTerminalSummary,
   threadTerminalOf,
 } from "./paddockTerminal.ts";
-import type { PaddockSandboxActivity } from "./paddockSandbox.ts";
+import { createPaddockSandboxActivity, type PaddockSandboxActivity } from "./paddockSandbox.ts";
 import { runAtomCommand, squashAtomCommandFailure } from "./runtime.ts";
 import { terminalOutputText } from "./terminalOutput.ts";
 
@@ -298,6 +298,43 @@ describe("createPaddockTerminalAtoms", () => {
     await vi.waitFor(() => expect(listed).toBe(1));
     expect(listeners.size).toBe(0);
     unmount();
+  });
+
+  it("stops polling an agent Paddock answers is not found, and reads the agents again", async () => {
+    vi.useFakeTimers({ now: 0 });
+    try {
+      let listed = 0;
+      const client = {
+        agent: () => ({
+          terminals: {
+            list: async () => {
+              listed += 1;
+              throw new PaddockError({ status: 404, code: "not_found", message: "no such agent" });
+            },
+          },
+        }),
+      } as unknown as PaddockClient;
+      let reads = 0;
+      const sandbox = createPaddockSandboxActivity({
+        readAgents: async () => {
+          reads += 1;
+          return [];
+        },
+      });
+      sandbox.observe(agentId, "awake");
+      const atoms = createPaddockTerminalAtoms(() => client, sandbox);
+      const registry = AtomRegistry.make();
+      const unmount = registry.mount(atoms.metadata({ environmentId: agentId, input: null }));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(listed).toBe(1);
+      expect(sandbox.status(agentId)).toEqual({ state: "unknown" });
+      expect(reads).toBe(1);
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(listed).toBe(1);
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("waits for the sandbox to be seen awake after a list it refused as sleeping, and lets go on unmount", async () => {

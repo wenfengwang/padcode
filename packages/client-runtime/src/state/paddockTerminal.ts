@@ -209,7 +209,8 @@ export function createPaddockTerminalAtoms(
     if (isSleeping(cause)) {
       refused.add(agentId);
       sandbox.observe(agentId as EnvironmentId, "sleeping", at);
-    } else sandbox.reportFailure(agentId as EnvironmentId, cause, at);
+    } else if (isNotFound(cause)) sandbox.reportGone(agentId as EnvironmentId, at);
+    else sandbox.reportFailure(agentId as EnvironmentId, cause, at);
   };
   const pollDelay = (agentId: string) =>
     Effect.sync(() => (focused.has(agentId) ? METADATA_POLL : UNFOCUSED_METADATA_POLL));

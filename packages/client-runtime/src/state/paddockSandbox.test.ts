@@ -8,7 +8,9 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   backgroundRead,
   createPaddockSandboxActivity,
+  execInAwakeSandbox,
   inAwakeSandbox,
+  type SandboxReport,
   type SandboxState,
   sandboxWakeFailure,
 } from "./paddockSandbox.ts";
@@ -156,16 +158,17 @@ describe("createPaddockSandboxActivity", () => {
     for (const stop of stops) stop();
   });
 
-  it("counts a listing someone else read as its own read", async () => {
+  it("counts a listing someone else asked for as its own read", async () => {
     vi.useFakeTimers();
-    const { state, sandbox } = fakeAgents("sleeping");
-    await sandbox.listing(async () => [{ id: agentId, sandbox: { state: "awake" as const } }]);
+    const { state, sandbox } = fakeAgents("awake");
+    await sandbox.listing();
+    state.value = "sleeping";
     const stop = sandbox.watchStatus(agentId);
     await vi.advanceTimersByTimeAsync(59_000);
-    expect(state.gets).toBe(0);
+    expect(state.gets).toBe(1);
     expect(sandbox.status(agentId)).toEqual({ state: "awake" });
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(state.gets).toBe(1);
+    expect(state.gets).toBe(2);
     expect(sandbox.status(agentId)).toEqual({ state: "asleep" });
     stop();
   });
@@ -219,6 +222,129 @@ describe("createPaddockSandboxActivity", () => {
   });
 });
 
+describe("an agent that is gone", () => {
+  const other = EnvironmentId.make("agt_2");
+
+  function listedAgents(ids: { value: ReadonlyArray<EnvironmentId> }) {
+    const reads = { count: 0 };
+    const sandbox = createPaddockSandboxActivity({
+      readAgents: async () => {
+        reads.count += 1;
+        return ids.value.map((id) => ({ id, sandbox: { state: "awake" as const } }));
+      },
+    });
+    return { reads, sandbox };
+  }
+
+  it("is dropped by a list that no longer has it: its reads stop, also in the user's minute", async () => {
+    vi.useFakeTimers({ now: 1_000 });
+    const ids = { value: [agentId, other] };
+    const { sandbox } = listedAgents(ids);
+    await sandbox.listing();
+    sandbox.userAction(agentId);
+    expect(await sandbox.isAwake(agentId)).toBe(true);
+    const changes = vi.fn();
+    sandbox.subscribe(changes);
+
+    ids.value = [other];
+    vi.advanceTimersByTime(1);
+    await sandbox.listing();
+    expect(sandbox.status(agentId)).toEqual({ state: "unknown" });
+    expect(await sandbox.isAwake(agentId)).toBe(false);
+    expect(await sandbox.isAwake(other)).toBe(true);
+    expect(changes).toHaveBeenCalled();
+  });
+
+  it("keeps a report newer than the list that does not have it", async () => {
+    vi.useFakeTimers({ now: 1_000 });
+    const answer = Promise.withResolvers<ReadonlyArray<SandboxReport>>();
+    const sandbox = createPaddockSandboxActivity({ readAgents: () => answer.promise });
+    const listing = sandbox.listing();
+    vi.advanceTimersByTime(1);
+    sandbox.observe(agentId, "awake");
+    answer.resolve([]);
+    await listing;
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+  });
+
+  it("is not brought back by a report of a request that started before it was found gone", async () => {
+    vi.useFakeTimers({ now: 1_000 });
+    const { sandbox } = listedAgents({ value: [] });
+    sandbox.observe(agentId, "awake", 0);
+    sandbox.reportGone(agentId, 1_000);
+    sandbox.observe(agentId, "awake", 500);
+    expect(sandbox.status(agentId)).toEqual({ state: "unknown" });
+    expect(await sandbox.isAwake(agentId)).toBe(false);
+    sandbox.observe(agentId, "awake", 2_000);
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+  });
+
+  it("tells listeners each list it reads on its own, and not one someone else asked for", async () => {
+    vi.useFakeTimers();
+    const ids = { value: [agentId] };
+    const { sandbox } = listedAgents(ids);
+    const lists = vi.fn();
+    sandbox.onListing(lists);
+    await sandbox.listing();
+    const stop = sandbox.watchStatus(agentId);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(lists).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(lists).toHaveBeenCalledExactlyOnceWith([{ id: agentId, sandbox: { state: "awake" } }]);
+    stop();
+  });
+
+  it("is forgotten when Paddock answers it is not found, and the list is read again at most once a minute", async () => {
+    vi.useFakeTimers({ now: 0 });
+    const ids = { value: [agentId] };
+    const { reads, sandbox } = listedAgents(ids);
+    const stop = sandbox.watchStatus(agentId);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads.count).toBe(1);
+    sandbox.userAction(agentId);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    sandbox.reportGone(agentId);
+    expect(await sandbox.isAwake(agentId)).toBe(false);
+    expect(sandbox.status(agentId)).toEqual({ state: "unknown" });
+    expect(reads.count).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(reads.count).toBe(2);
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+    sandbox.reportGone(agentId, 59_000);
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+
+    ids.value = [];
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads.count).toBe(3);
+    sandbox.reportGone(agentId);
+    expect(reads.count).toBe(3);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads.count).toBe(4);
+    stop();
+  });
+
+  it("is reported by an exec the Padcode API answers 404 not_found, and not by a program the sandbox lacks", async () => {
+    vi.useFakeTimers({ now: 1_000 });
+    const { reads, sandbox } = listedAgents({ value: [] });
+    sandbox.observe(agentId, "awake", 0);
+    const missing = { status: 404, code: "command_not_found", message: "rg is not installed" };
+    await expect(execInAwakeSandbox(sandbox, agentId, () => Promise.reject(missing))).rejects.toBe(
+      missing,
+    );
+    expect(sandbox.status(agentId)).toEqual({ state: "awake" });
+
+    const gone = { status: 404, code: "not_found", message: "Not found" };
+    await expect(execInAwakeSandbox(sandbox, agentId, () => Promise.reject(gone))).rejects.toBe(
+      gone,
+    );
+    expect(sandbox.status(agentId)).toEqual({ state: "unknown" });
+    expect(await sandbox.isAwake(agentId)).toBe(false);
+    expect(reads.count).toBe(1);
+  });
+});
+
 describe("status", () => {
   it("is unknown until Paddock reports the state, then follows its reports", () => {
     const { state, sandbox } = fakeAgents();
@@ -237,7 +363,7 @@ describe("status", () => {
     vi.useFakeTimers({ now: 10_000 });
     const sandbox = createPaddockSandboxActivity({
       readAgents: () =>
-        new Promise((resolve) =>
+        new Promise<ReadonlyArray<SandboxReport>>((resolve) =>
           answers.push((state) => resolve([{ id: agentId, sandbox: { state } }])),
         ),
     });

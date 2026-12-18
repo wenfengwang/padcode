@@ -22,7 +22,6 @@ import {
   createAgent,
   deleteAgent,
   fetchAgentConfig,
-  fetchAgents,
   fetchAgentSecrets,
   fetchPaddockToken,
   fetchModelProviders,
@@ -49,7 +48,6 @@ export const {
   agentConnectionPhaseAtom,
   refreshAgentDirectory,
 } = createAgentDirectory({
-  fetchAgents,
   toError: toPadcodeApiError,
   sandbox: sandboxActivity,
   label: "web-agent-directory",

@@ -101,7 +101,7 @@ export function sandboxWakeFailure(cause: unknown): SandboxWakeFailure | null {
  * Background reads (status polls, config reads, revalidations) run only while the sandbox is awake
  * and never wake it; only an explicit user action does. Reading the sandbox states never wakes one.
  */
-export interface PaddockSandboxActivity {
+export interface PaddockSandboxActivity<L extends SandboxReport = SandboxReport> {
   /**
    * True when the user acted on the agent within the last minute, or the last report (after any
    * failed wake) says awake and is recent. It answers from what is known and never reads.
@@ -114,19 +114,25 @@ export interface PaddockSandboxActivity {
   /** Paddock reported the sandbox's state for a request started at `at` (epoch ms); an older report than the last one is ignored. */
   readonly observe: (environmentId: EnvironmentId, state: SandboxState, at?: number) => void;
   /**
-   * Lists every agent now with `fetch` (the same `GET /paddock/agents`), for one who needs the
-   * list, such as the agent directory: its states are reported, and it counts as the tracker's
-   * read, so the tracker waits for it and then a minute before reading on its own.
+   * Lists every agent now (the same `GET /paddock/agents`), for one who needs the list, such as
+   * the agent directory: its states are reported, and it counts as the tracker's read, so the
+   * tracker waits for it and then a minute before reading on its own. An agent a list no longer
+   * has is gone: what is known of it is dropped, so its reads stop.
    */
-  readonly listing: <A extends SandboxReport>(
-    fetch: () => Promise<ReadonlyArray<A>>,
-  ) => Promise<ReadonlyArray<A>>;
+  readonly listing: () => Promise<ReadonlyArray<L>>;
+  /** Calls `listener` with each list the tracker reads on its own. */
+  readonly onListing: (listener: (agents: ReadonlyArray<L>) => void) => () => void;
   /**
    * Records a failed wake for a request started at `at` when `cause` is one, and ends the user's
    * minute: reads stop waking the sandbox, and run again (without waking it) at its retryAt.
    * Returns whether it was one.
    */
   readonly reportFailure: (environmentId: EnvironmentId, cause: unknown, at?: number) => boolean;
+  /**
+   * Paddock answered a request started at `at` that the agent does not exist: what is known of it
+   * is dropped, so its reads stop, and the list is read again (still at most once a minute).
+   */
+  readonly reportGone: (environmentId: EnvironmentId, at?: number) => void;
   /**
    * The agent's sandbox status: a failed wake until a newer report ends it; else the last state
    * Paddock reported; else unknown. The same object until `subscribe` fires.
@@ -142,14 +148,14 @@ export interface PaddockSandboxActivity {
   readonly isActive: () => boolean;
 }
 
-export function createPaddockSandboxActivity(input: {
+export function createPaddockSandboxActivity<L extends SandboxReport>(input: {
   /** Every agent's sandbox state in one request; the tracker never asks per agent. */
-  readonly readAgents: () => Promise<ReadonlyArray<SandboxReport>>;
+  readonly readAgents: () => Promise<ReadonlyArray<L>>;
   /** States are read again only while this holds (the window is visible, the app is in the foreground). */
   readonly isActive?: () => boolean;
-}): PaddockSandboxActivity {
+}): PaddockSandboxActivity<L> {
   const isActive = input.isActive ?? (() => true);
-  const known = new Map<string, { readonly state: SandboxState; readonly at: number }>();
+  const known = new Map<string, { readonly state: SandboxState | null; readonly at: number }>();
   const actedAt = new Map<string, number>();
   const actionEnds = new Map<string, ReturnType<typeof setTimeout>>();
   const listeners = new Map<string, Set<() => void>>();
@@ -165,6 +171,7 @@ export function createPaddockSandboxActivity(input: {
   >();
   const statuses = new Map<string, AgentSandboxStatus>();
   const watchers = new Set<() => void>();
+  const listingListeners = new Set<(agents: ReadonlyArray<L>) => void>();
   let reading: Promise<void> | null = null;
   let readStartedAt = -Infinity;
   let freshness: ReturnType<typeof setInterval> | undefined;
@@ -182,7 +189,7 @@ export function createPaddockSandboxActivity(input: {
     Date.now() - (actedAt.get(environmentId) ?? -Infinity) < USER_ACTION_MS;
 
   const trustedAwake = (
-    report: { readonly state: SandboxState; readonly at: number } | undefined,
+    report: { readonly state: SandboxState | null; readonly at: number } | undefined,
   ) =>
     report !== undefined && report.state === "awake" && Date.now() - report.at < AWAKE_TRUSTED_MS;
 
@@ -194,6 +201,18 @@ export function createPaddockSandboxActivity(input: {
     clearTimeout(entry.timer);
     failures.delete(environmentId);
     return true;
+  };
+
+  const endAction = (environmentId: string) => {
+    actedAt.delete(environmentId);
+    clearTimeout(actionEnds.get(environmentId));
+    actionEnds.delete(environmentId);
+  };
+
+  const forget = (environmentId: string, at: number) => {
+    known.set(environmentId, { state: null, at });
+    clearFailure(environmentId);
+    endAction(environmentId);
   };
 
   const observe = (environmentId: EnvironmentId, state: SandboxState, at = Date.now()) => {
@@ -209,17 +228,23 @@ export function createPaddockSandboxActivity(input: {
     if (state === "awake" && !trustedAwake(before)) notify(environmentId);
   };
 
-  const observeListing = (agents: ReadonlyArray<SandboxReport>, at: number) => {
+  const observeListing = (agents: ReadonlyArray<L>, at: number) => {
     readStartedAt = Math.max(readStartedAt, at);
+    const listed = new Set(agents.map((agent) => agent.id));
+    let dropped = false;
+    for (const [environmentId, report] of known) {
+      if (listed.has(environmentId) || report.state === null || report.at >= at) continue;
+      forget(environmentId, at);
+      dropped = true;
+    }
     for (const agent of agents) observe(agent.id as EnvironmentId, agent.sandbox.state, at);
+    if (dropped) changed();
   };
 
-  const listing = <A extends SandboxReport>(
-    fetch: () => Promise<ReadonlyArray<A>>,
-  ): Promise<ReadonlyArray<A>> => {
+  const listing = (): Promise<ReadonlyArray<L>> => {
     const at = Date.now();
     readStartedAt = at;
-    const request = new Promise<ReadonlyArray<A>>((resolve) => resolve(fetch()));
+    const request = new Promise<ReadonlyArray<L>>((resolve) => resolve(input.readAgents()));
     const tracked: Promise<void> = request
       .then(
         (agents) => observeListing(agents, at),
@@ -239,15 +264,17 @@ export function createPaddockSandboxActivity(input: {
   const read = (): Promise<void> => {
     if (reading !== null) return reading;
     if (Date.now() - readStartedAt < STATUS_FRESH_MS) return Promise.resolve();
-    return listing(input.readAgents).then(
-      () => undefined,
+    return listing().then(
+      (agents) => {
+        for (const listener of Array.from(listingListeners)) listener(agents);
+      },
       () => undefined,
     );
   };
 
   const stale = (environmentId: string) => {
     const last = known.get(environmentId);
-    return last === undefined || Date.now() - last.at >= STATUS_FRESH_MS;
+    return last === undefined || last.state === null || Date.now() - last.at >= STATUS_FRESH_MS;
   };
 
   const refreshStale = () => {
@@ -308,14 +335,14 @@ export function createPaddockSandboxActivity(input: {
   const reportFailure = (environmentId: EnvironmentId, cause: unknown, at = Date.now()) => {
     const failure = sandboxWakeFailure(cause);
     if (failure === null) return false;
-    actedAt.delete(environmentId);
-    clearTimeout(actionEnds.get(environmentId));
-    actionEnds.delete(environmentId);
+    endAction(environmentId);
     const recorded = failures.get(environmentId);
     const report = known.get(environmentId);
     if (
       (recorded !== undefined && recorded.at > at) ||
-      (report !== undefined && endsWakeFailure(report.state, report.at, at, failure))
+      (report !== undefined &&
+        report.state !== null &&
+        endsWakeFailure(report.state, report.at, at, failure))
     ) {
       return true;
     }
@@ -330,6 +357,13 @@ export function createPaddockSandboxActivity(input: {
     failures.set(environmentId, { failure, at, timer });
     changed();
     return true;
+  };
+
+  const reportGone = (environmentId: EnvironmentId, at = Date.now()) => {
+    if ((known.get(environmentId)?.at ?? -Infinity) > at) return;
+    forget(environmentId, at);
+    changed();
+    if (isActive()) void read();
   };
 
   const currentStatus = (environmentId: string): AgentSandboxStatus => {
@@ -350,6 +384,7 @@ export function createPaddockSandboxActivity(input: {
         return ASLEEP;
       case "lost":
         return LOST;
+      case null:
       case undefined:
         return UNKNOWN;
     }
@@ -383,7 +418,12 @@ export function createPaddockSandboxActivity(input: {
     userAction,
     observe,
     listing,
+    onListing: (listener) => {
+      listingListeners.add(listener);
+      return () => listingListeners.delete(listener);
+    },
     reportFailure,
+    reportGone,
     status,
     watchStatus,
     subscribe: (listener) => {
@@ -420,6 +460,24 @@ export function inAwakeSandbox<A>(
       throw cause;
     },
   );
+}
+
+/**
+ * Runs a command through the Padcode API's exec as inAwakeSandbox runs an operation. The API
+ * answers 404 not_found only for an agent that is not the user's (a program the sandbox lacks is
+ * command_not_found), so that answer reports the agent gone.
+ */
+export function execInAwakeSandbox<A>(
+  sandbox: Pick<PaddockSandboxActivity, "observe" | "reportFailure" | "reportGone">,
+  environmentId: EnvironmentId,
+  exec: () => Promise<A>,
+): Promise<A> {
+  const at = Date.now();
+  return inAwakeSandbox(sandbox, environmentId, exec).catch((cause: unknown) => {
+    const error = cause as { readonly status?: unknown; readonly code?: unknown } | null;
+    if (error?.status === 404 && error.code === "not_found") sandbox.reportGone(environmentId, at);
+    throw cause;
+  });
 }
 
 /**

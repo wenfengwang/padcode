@@ -1,5 +1,5 @@
 import type { GitExec } from "@t3tools/client-runtime/paddock-git";
-import { inAwakeSandbox } from "@t3tools/client-runtime/state/paddock-sandbox";
+import { execInAwakeSandbox } from "@t3tools/client-runtime/state/paddock-sandbox";
 import { createPaddockVcsAtoms } from "@t3tools/client-runtime/state/paddock-vcs";
 import type { EnvironmentId } from "@t3tools/contracts";
 
@@ -13,7 +13,7 @@ export { gitEffect } from "@t3tools/client-runtime/state/paddock-vcs";
 
 export function agentGitExec(environmentId: EnvironmentId): GitExec {
   return (request) =>
-    inAwakeSandbox(sandboxActivity, environmentId, () => execInAgent(environmentId, request));
+    execInAwakeSandbox(sandboxActivity, environmentId, () => execInAgent(environmentId, request));
 }
 
 const vcs = createPaddockVcsAtoms({
