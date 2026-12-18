@@ -194,6 +194,7 @@
   "1129a4b34c4128fa": "Redan skickat in i den aktuella omgången. Agenten läser det när det körande kommandot är klart.",
   "3721ac15378aba15": "Redan skickat. Agenten läser det när nästa omgång börjar.",
   "3a6341c08141b390": "Redan skickat, så det kan inte redigeras eller tas bort.",
+  "4206b22919dd2227": ["Begäran till modellen misslyckades: ", ["type"]],
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -3532,6 +3533,22 @@
   "9993eae2878cea04": "Komprimerar kontext",
   "652d49a870f94e28": ["Kontexten komprimerades ", ["before"], " → ", ["after"], " token"],
   "16c02d4e869171fd": "Kontexten komprimerades",
+  "499d4cb718be8538": "Användningsgränsen har nåtts",
+  "257edec5a125ff6e": "Leverantörsfel",
+  "8d7d4c2cb1e435e6": ["Försöker igen med leverantören (", ["progress"], ")"],
+  "bbcaa620cee86923": [
+    [
+      "attempt",
+      "plural",
+      {
+        "one": ["Leverantören återhämtade sig (", ["progress"], " försök)"],
+        "other": ["Leverantören återhämtade sig (", ["progress"], " försök)"]
+      }
+    ]
+  ],
+  "aa136a6a72e0aa8b": ["Nya försök med leverantören stoppades (", ["progress"], ")"],
+  "e30ed48a0b98a0ca": ["Försöker igen om ", ["delay"], " ms."],
+  "6a566abbb26c0730": ["Försöker igen om ", ["delay"], " s."],
   "72161971be7a78f6": "Kör kommando",
   "0ab0a23e9ef2d537": "Misslyckat kommando",
   "f1a5c9265c6696b0": "Avböjt kommando",
@@ -5454,8 +5471,7 @@
   "153dca26049e2574": "Klart",
   "6c5663be79d34887": ["Misslyckades: ", ["detail"]],
   "ef5edd2b47698b04": "Väntar på ditt svar",
-  "de533f3b7a625f7b": "Modellen är inte tillgänglig",
-  "499d4cb718be8538": "Användningsgränsen har nåtts",
+  "e337bd0c57c55111": "Modelltjänsten är tillfälligt otillgänglig",
   "461fabf3de1cd398": "Modellleverantören avvisade inloggningsuppgifterna",
   "e9a523b21badd32b": "Konversationen är för lång för modellen",
   "15881a0497fee4dd": "Agenten misslyckades",
@@ -5726,7 +5742,6 @@
   "8ddb4a77c3d05bb4": "Kontrollpunkt sparad",
   "e2927f34730718d0": "Avbrott begärt",
   "bd4f319919f61b8c": "Körningen avbröts",
-  "257edec5a125ff6e": "Leverantörsfel",
   "dd4c9171aa1932db": "Kontext överlämnad",
   "93518930036bf744": "Tråden forkades",
   "680804065f42e3a9": "Tråden skapades",
@@ -10534,6 +10549,7 @@
       }
     ]
   ],
+  "de533f3b7a625f7b": "Modellen är inte tillgänglig",
   "a7a253c5faa4cd0d": "Konfigurera leverantören på webben eller skrivbordet, eller välj en annan modell.",
   "3affeaee1763fbcb": "Favoriter",
   "9102cb0042528fe0": "Körläge",
@@ -10812,13 +10828,13 @@
   "6c7a46304d5a10a9": ["Användningsgränsen har nåtts. Försök igen efter ", ["resetTime"], "."],
   "1879b8ed43369156": "Användningsgränsen har nåtts.",
   "63023e9894d35df8": [["summary"], ": ", ["message"]],
+  "27846e85774afe71": "Dubbeltryck för att dölja alla detaljer. Tryck länge för att kopiera.",
+  "cb17ac36a6e97019": "Dubbeltryck för att visa alla detaljer. Tryck länge för att kopiera.",
   "7d74a624fd65f8a2": "Tryck länge för att kopiera.",
   "8657b4fbc05cc08e": "Verifiera Google-konto",
   "cebc83d08a9ca1ac": "Utdata är inte längre tillgängliga.",
   "5bc8a1e94c73fec7": [["preview"], ", verktygsanropet misslyckades"],
   "366f45c9a43941f7": "Öppnar agentens tråd. Tryck länge för att kopiera.",
-  "27846e85774afe71": "Dubbeltryck för att dölja alla detaljer. Tryck länge för att kopiera.",
-  "cb17ac36a6e97019": "Dubbeltryck för att visa alla detaljer. Tryck länge för att kopiera.",
   "6d105eb6d0655ea7": [
     [
       "count",

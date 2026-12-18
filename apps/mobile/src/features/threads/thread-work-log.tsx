@@ -989,12 +989,26 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
       : row.summary;
     const errorRow = (
       <WorkLogPressable
+        accessibilityRole={row.canExpand ? "button" : undefined}
         accessibilityLabel={
           warning
             ? label
             : gt`${{ summary: row.summary }}: ${{ message: failureItem.failure.message }}`
         }
-        accessibilityHint={gt`Long press to copy.`}
+        accessibilityHint={
+          row.canExpand
+            ? expanded
+              ? gt`Double tap to hide full details. Long press to copy.`
+              : gt`Double tap to show full details. Long press to copy.`
+            : gt`Long press to copy.`
+        }
+        accessibilityState={row.canExpand ? { expanded } : undefined}
+        onPress={() => {
+          if (row.canExpand) {
+            void Haptics.selectionAsync();
+            props.onToggleRow(row.id, props.anchorKey, row.groupStandIn?.groupId);
+          }
+        }}
         onLongPress={() => props.onCopyRow(row.id, row.getCopyText())}
       >
         <View className="flex-1 py-1">
@@ -1031,8 +1045,18 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                 minute: "2-digit",
               })}
             </Text>
+            {row.canExpand ? (
+              <View className="h-4 w-4 items-center justify-center">
+                <ThreadDisclosureChevron
+                  expanded={expanded}
+                  collapsedDirection="down"
+                  size={11}
+                  tintColor={props.iconSubtleColor}
+                />
+              </View>
+            ) : null}
           </View>
-          {!warning ? (
+          {expanded ? (
             <Text selectable className="ml-7 text-sm text-foreground">
               {failureItem.failure.message}
             </Text>

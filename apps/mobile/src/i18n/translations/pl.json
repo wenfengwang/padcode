@@ -198,6 +198,7 @@
   "1129a4b34c4128fa": "Już wysłana do bieżącej tury. Agent odczyta ją po zakończeniu działającego polecenia.",
   "3721ac15378aba15": "Już wysłana. Agent odczyta ją na początku swojej następnej tury.",
   "3a6341c08141b390": "Już wysłana, więc nie można jej edytować ani usunąć.",
+  "4206b22919dd2227": ["Żądanie do modelu nie powiodło się: ", ["type"]],
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -4141,6 +4142,24 @@
   "9993eae2878cea04": "Kompaktowanie kontekstu",
   "652d49a870f94e28": ["Kontekst skompaktowany ", ["before"], " → ", ["after"], " tokenów"],
   "16c02d4e869171fd": "Kontekst skompaktowany",
+  "499d4cb718be8538": "Osiągnięto limit użycia",
+  "257edec5a125ff6e": "Błąd dostawcy",
+  "8d7d4c2cb1e435e6": ["Ponawianie dostawcy (", ["progress"], ")"],
+  "bbcaa620cee86923": [
+    [
+      "attempt",
+      "plural",
+      {
+        "few": ["Dostawca odzyskany (", ["progress"], " ponowne próby)"],
+        "many": ["Dostawca odzyskany (", ["progress"], " ponownych prób)"],
+        "one": ["Dostawca odzyskany (", ["progress"], " ponowna próba)"],
+        "other": ["Dostawca odzyskany (", ["progress"], " ponownych prób)"]
+      }
+    ]
+  ],
+  "aa136a6a72e0aa8b": ["Zatrzymano ponawianie dostawcy (", ["progress"], ")"],
+  "e30ed48a0b98a0ca": ["Ponawianie za ", ["delay"], "ms."],
+  "6a566abbb26c0730": ["Ponawianie za ", ["delay"], "s."],
   "72161971be7a78f6": "Wykonywanie polecenia",
   "0ab0a23e9ef2d537": "Nieudane polecenie",
   "f1a5c9265c6696b0": "Odrzucone polecenie",
@@ -6092,8 +6111,7 @@
   "153dca26049e2574": "Zakończono",
   "6c5663be79d34887": ["Niepowodzenie: ", ["detail"]],
   "ef5edd2b47698b04": "Czeka na Twoją odpowiedź",
-  "de533f3b7a625f7b": "Model niedostępny",
-  "499d4cb718be8538": "Osiągnięto limit użycia",
+  "e337bd0c57c55111": "Usługa modelu chwilowo niedostępna",
   "461fabf3de1cd398": "Dostawca modelu odrzucił dane uwierzytelniające",
   "e9a523b21badd32b": "Rozmowa jest za długa dla modelu",
   "15881a0497fee4dd": "Agent zakończył się błędem",
@@ -6371,7 +6389,6 @@
   "8ddb4a77c3d05bb4": "Przechwycono checkpoint",
   "e2927f34730718d0": "Zażądano przerwania",
   "bd4f319919f61b8c": "Uruchomienie przerwane",
-  "257edec5a125ff6e": "Błąd dostawcy",
   "dd4c9171aa1932db": "Kontekst przekazany",
   "93518930036bf744": "Wątek sforkowany",
   "680804065f42e3a9": "Utworzono wątek",
@@ -11552,6 +11569,7 @@
       }
     ]
   ],
+  "de533f3b7a625f7b": "Model niedostępny",
   "a7a253c5faa4cd0d": "Skonfiguruj tego dostawcę na webie lub desktopie albo wybierz inny model.",
   "3affeaee1763fbcb": "Ulubione",
   "9102cb0042528fe0": "Środowisko uruchomieniowe",
@@ -11850,13 +11868,13 @@
   "6c7a46304d5a10a9": ["Osiągnięto limit użycia. Ponów po ", ["resetTime"], "."],
   "1879b8ed43369156": "Osiągnięto limit użycia.",
   "63023e9894d35df8": [["summary"], ": ", ["message"]],
+  "27846e85774afe71": "Dotknij dwukrotnie, aby ukryć pełne szczegóły. Przytrzymaj, aby skopiować.",
+  "cb17ac36a6e97019": "Dotknij dwukrotnie, aby pokazać pełne szczegóły. Przytrzymaj, aby skopiować.",
   "7d74a624fd65f8a2": "Przytrzymaj, aby skopiować.",
   "8657b4fbc05cc08e": "Zweryfikuj konto Google",
   "cebc83d08a9ca1ac": "Wyjście nie jest już dostępne.",
   "5bc8a1e94c73fec7": [["preview"], ", wywołanie narzędzia nie powiodło się"],
   "366f45c9a43941f7": "Otwiera wątek tego agenta. Przytrzymaj, aby skopiować.",
-  "27846e85774afe71": "Dotknij dwukrotnie, aby ukryć pełne szczegóły. Przytrzymaj, aby skopiować.",
-  "cb17ac36a6e97019": "Dotknij dwukrotnie, aby pokazać pełne szczegóły. Przytrzymaj, aby skopiować.",
   "6d105eb6d0655ea7": [
     [
       "count",

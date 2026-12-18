@@ -30,6 +30,7 @@ import {
   commandlessCommandLabel,
   contextCompactionLabel,
   liveThoughtLine,
+  providerErrorPresentation,
   toolItemForDisplay,
   workEntryDisplayIndicatesToolFailure,
   liveActivityToolStatus,
@@ -315,7 +316,7 @@ export function workEntryRowLabel(
   expanded = false,
   resolve: MessageResolver = m,
 ): string {
-  if (entry.itemType === "fork") return entry.label;
+  if (entry.itemType === "fork" || entry.itemType === "error") return entry.label;
   if (expanded && entry.itemType === "reasoning")
     return entry.toolLifecycleStatus === "inProgress"
       ? resolve(msg("Thinking"))
@@ -616,11 +617,13 @@ function itemIcon(item: OrchestrationV2TurnItem): ThreadFeedActivity["icon"] {
     case "run_interrupt_result":
       return "stop";
     case "error":
-      return item.failure.class === "usage_limit"
-        ? item.status === "completed"
-          ? "check"
-          : "warning"
-        : "alert";
+      return item.status === "completed"
+        ? "check"
+        : item.failure.class === "usage_limit"
+          ? "warning"
+          : item.status === "failed"
+            ? "alert"
+            : "zap";
     case "checkpoint":
     case "proposed_plan":
     case "todo_list":
@@ -662,6 +665,7 @@ function itemSummary(
   if (item.type === "notification") return item.summary;
   if (item.type === "system_notice") return item.message;
   if (item.type === "compaction") return contextCompactionLabel(item, resolve);
+  if (item.type === "error") return providerErrorPresentation(item, resolve).label;
   const title =
     (item.type === "dynamic_tool"
       ? dynamicToolTitle(item.toolName, item.input, item.title, resolve)
@@ -702,10 +706,6 @@ function itemSummary(
       return resolve(msg("Interrupt requested"));
     case "run_interrupt_result":
       return resolve(msg("Run interrupted"));
-    case "error":
-      return item.failure.class === "usage_limit"
-        ? resolve(msg("Usage limit reached"))
-        : resolve(msg("Provider error"));
     case "handoff":
       return resolve(msg("Context handed off"));
     case "fork":
@@ -933,7 +933,9 @@ function toFeedActivity(
         ? readPaths.join("\n") || null
         : item.type === "notification"
           ? item.detail?.trim() || null
-          : formatItemFullDetail(row, item),
+          : item.type === "error"
+            ? item.failure.message
+            : formatItemFullDetail(row, item),
   );
   const getCopyText = memoizeValue(() =>
     item.type === "proposed_plan"
@@ -952,11 +954,9 @@ function toFeedActivity(
     attemptId,
     summary,
     detail,
-    canExpand:
-      !(item.type === "error" && item.status === "failed") &&
-      (readPaths
-        ? readPaths.length > 0 || turnItemNeedsDetailFetch(item)
-        : turnItemHasDetail(item) || workEntry.questionAnswer !== undefined),
+    canExpand: readPaths
+      ? readPaths.length > 0 || turnItemNeedsDetailFetch(item)
+      : turnItemHasDetail(item) || workEntry.questionAnswer !== undefined,
     fetchesDetail: turnItemNeedsDetailFetch(item),
     getFullDetail,
     getCopyText,

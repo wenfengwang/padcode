@@ -4187,3 +4187,156 @@ describe("routine sandbox and runtime notices", () => {
     expect(labelWith(screen.container, HUNG)?.className).toContain("text-warning");
   });
 });
+
+describe("Paddock model errors", () => {
+  const stamp = { occurredAt: "2026-12-10T07:33:00.000Z", recordedAt: "2026-12-10T07:33:00.000Z" };
+  const RAW =
+    'API Error: 503 {"error":{"message":"No available accounts","type":"api_error"},"type":"error"}';
+  const TITLE = "Model service temporarily unavailable (503)";
+  const turn = {
+    id: "trn_1",
+    threadId: "main",
+    generation: 1,
+    index: 1,
+    origin: "user",
+    triggers: null,
+    harnessTurnId: null,
+    state: "running",
+    reason: null,
+    error: null,
+    stats: null,
+    results: [],
+    stoppedBy: null,
+    startedAt: stamp,
+    endedAt: null,
+    position: "0000000001",
+  } as TurnHead;
+  const at = { threadId: "main", turnId: "trn_1", at: stamp };
+  const input = {
+    ...at,
+    id: "msg_in",
+    position: "0000000002",
+    kind: "input",
+    message: { kind: "user.text", text: "List the root", target: null, reason: null, metadata: {} },
+    actor: { kind: "user", id: "usr_1", name: null },
+    state: "accepted",
+    queuedDuringTurn: null,
+    attachments: [],
+  } as Item;
+  const error = (
+    id: string,
+    retrying: boolean,
+    attempt: number | null,
+    httpStatus: number | null,
+  ) =>
+    ({
+      ...at,
+      id,
+      position: `000000001${id}`,
+      kind: "error",
+      errorType: "model_unavailable",
+      message: retrying ? "No available accounts" : RAW,
+      retrying,
+      attempt,
+      httpStatus,
+    }) as Item;
+  const text = (id: string, value: string) =>
+    ({
+      ...at,
+      id,
+      position: `000000002${id}`,
+      kind: "text",
+      text: value,
+      state: "complete",
+      phase: null,
+      stopReason: null,
+    }) as Item;
+  const retries = [error("e1", true, 1, 503), error("e2", true, 2, 503)];
+  const runId = RunId.make("trn_1");
+  const timeline = (
+    items: ReadonlyArray<Item>,
+    status: "running" | "failed",
+    edit: Partial<TurnHead> = {},
+  ) => (
+    <MessagesTimeline
+      {...baseProps()}
+      routeThreadKey="environment-local:paddock-model-errors"
+      isWorking={status === "running"}
+      latestRun={{
+        runId,
+        status,
+        startedAt: stamp.occurredAt,
+        completedAt: status === "running" ? null : stamp.occurredAt,
+      }}
+      timelineEntries={
+        deriveTimelineEntriesFromVisibleTurnItems({
+          visibleTurnItems: paddockVisibleTurnItems({
+            sessionId: "ses_1",
+            harness: "claude-code",
+            nodes: [
+              {
+                kind: "turn",
+                turn: { ...turn, ...edit } as TurnHead,
+                entries: [input, ...items].map((item) => ({ kind: "item", item })),
+              },
+            ],
+            threads: new Map(),
+            tasks: new Map(),
+          }),
+          optimisticMessages: [],
+        }) as Entry[]
+      }
+    />
+  );
+  const count = (container: HTMLElement, label: RegExp) =>
+    (container.textContent ?? "").match(label)?.length ?? 0;
+  const redTitles = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>("span.text-destructive")].map(
+      (title) => title.textContent,
+    );
+
+  it("keeps one neutral retry row that turns into Recovered once the model answers", async () => {
+    setup();
+    await using screen = await renderElement(timeline(retries, "running"));
+    await vi.waitFor(() => expect(screen.text()).toContain("Retrying provider (2)"));
+    expect(count(screen.container, /Retrying provider/g)).toBe(1);
+    expect(screen.container.querySelector(".text-destructive")).toBeNull();
+
+    await screen.rerender(
+      timeline([...retries, text("t1", "The root has bin and boot.")], "running"),
+    );
+    await vi.waitFor(() => expect(screen.text()).toContain("Provider recovered (2 retries)"));
+    expect(count(screen.container, /Provider recovered|Retrying provider/g)).toBe(1);
+    expect(screen.container.querySelector(".text-destructive")).toBeNull();
+  });
+
+  it("turns the retry row into one red card titled by the error type, its raw error folded", async () => {
+    setup();
+    await using screen = await renderElement(timeline(retries, "running"));
+    await vi.waitFor(() => expect(screen.text()).toContain("Retrying provider (2)"));
+
+    const final = error("e3", false, null, null);
+    await screen.rerender(
+      timeline([...retries, final, text("t1", RAW)], "failed", {
+        state: "failed",
+        reason: "model_unavailable",
+        error: final as TurnHead["error"],
+        endedAt: stamp,
+      }),
+    );
+    const card = screen.getByRole("button", { name: TITLE });
+    await expect.element(card).toHaveAttribute("aria-expanded", "false");
+    expect(screen.text()).not.toContain("Retrying provider");
+    expect(redTitles(screen.container)).toEqual([TITLE]);
+    const row = () => card.element().closest<HTMLElement>('[data-v2-item-type="error"]')!;
+    expect(row().textContent).not.toContain("No available accounts");
+
+    await card.click();
+    await expect.element(card).toHaveAttribute("aria-expanded", "true");
+    await vi.waitFor(() => expect(row().textContent).toContain(RAW));
+
+    await card.click();
+    await expect.element(card).toHaveAttribute("aria-expanded", "false");
+    expect(row().textContent).not.toContain("No available accounts");
+  });
+});

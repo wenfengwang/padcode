@@ -416,6 +416,19 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         data-v2-item-type="error"
         data-v2-item-visibility={workEntry.projectedItem?.visibility}
         wrapLabel
+        onClick={toggleExpanded}
+        toggle={{
+          role: "button",
+          tabIndex: 0,
+          "aria-label": label,
+          "aria-expanded": expanded,
+          onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+            if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              toggleExpanded();
+            }
+          },
+        }}
         icon={
           <CircleAlertIcon
             className={cn("size-4", warning ? "text-warning" : "text-destructive")}
@@ -429,17 +442,29 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           </span>
         }
         trailing={
-          <TimelineRowTimestamp
-            createdAt={workEntry.createdAt}
-            timestampFormat={timestampFormat}
-            alwaysVisible
-          />
+          <>
+            <TimelineRowTimestamp
+              createdAt={workEntry.createdAt}
+              timestampFormat={timestampFormat}
+              alwaysVisible
+            />
+            <span className="mt-1 flex size-4 shrink-0 items-center justify-center" aria-hidden>
+              <ChevronRightIcon
+                className={cn(
+                  "size-3 shrink-0 text-icon-muted opacity-70 transition-transform duration-200",
+                  expanded && "rotate-90",
+                )}
+              />
+            </span>
+          </>
         }
       >
-        {!warning ? (
-          <p className="ms-7 whitespace-pre-wrap break-words py-1 text-sm leading-relaxed text-foreground/80">
-            {item.failure.message}
-          </p>
+        {expanded ? (
+          <WorkLogDetails>
+            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/80">
+              {item.failure.message}
+            </p>
+          </WorkLogDetails>
         ) : null}
         {verificationUrl !== undefined ? (
           <div className="ms-7 pb-1">
@@ -447,6 +472,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               size="xs"
               variant="outline"
               render={<a href={verificationUrl} target="_blank" rel="noopener noreferrer" />}
+              onClick={(event) => event.stopPropagation()}
             >
               <T>Verify Google account</T>
               <ExternalLinkIcon aria-hidden />
@@ -459,7 +485,10 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               type="button"
               size="xs"
               variant="outline"
-              onClick={() => onRetryWorkspacePreparation(retryRunId)}
+              onClick={(event) => {
+                event.stopPropagation();
+                onRetryWorkspacePreparation(retryRunId);
+              }}
             >
               <RotateCcwIcon aria-hidden />
               <T>Retry</T>

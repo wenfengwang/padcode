@@ -198,6 +198,7 @@
   "1129a4b34c4128fa": "Bereits in die aktuelle Runde gesendet. Der Agent liest sie, nachdem der laufende Befehl beendet ist.",
   "3721ac15378aba15": "Bereits gesendet. Der Agent liest sie, wenn seine nächste Runde beginnt.",
   "3a6341c08141b390": "Bereits gesendet und kann daher nicht bearbeitet oder entfernt werden.",
+  "4206b22919dd2227": ["Modellanfrage fehlgeschlagen: ", ["type"]],
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -3593,6 +3594,22 @@
   "9993eae2878cea04": "Kontext wird komprimiert",
   "652d49a870f94e28": ["Kontext komprimiert: ", ["before"], " → ", ["after"], " Tokens"],
   "16c02d4e869171fd": "Kontext komprimiert",
+  "499d4cb718be8538": "Nutzungslimit erreicht",
+  "257edec5a125ff6e": "Anbieterfehler",
+  "8d7d4c2cb1e435e6": ["Anbieter wird erneut versucht (", ["progress"], ")"],
+  "bbcaa620cee86923": [
+    [
+      "attempt",
+      "plural",
+      {
+        "one": ["Anbieter wiederhergestellt (", ["progress"], " Versuche)"],
+        "other": ["Anbieter wiederhergestellt (", ["progress"], " Versuche)"]
+      }
+    ]
+  ],
+  "aa136a6a72e0aa8b": ["Wiederholung beim Anbieter gestoppt (", ["progress"], ")"],
+  "e30ed48a0b98a0ca": ["Neuer Versuch in ", ["delay"], " ms."],
+  "6a566abbb26c0730": ["Neuer Versuch in ", ["delay"], " s."],
   "72161971be7a78f6": "Befehl läuft",
   "0ab0a23e9ef2d537": "Befehl fehlgeschlagen",
   "f1a5c9265c6696b0": "Befehl abgelehnt",
@@ -5539,8 +5556,7 @@
   "153dca26049e2574": "Fertig",
   "6c5663be79d34887": ["Fehlgeschlagen: ", ["detail"]],
   "ef5edd2b47698b04": "Wartet auf deine Antwort",
-  "de533f3b7a625f7b": "Modell nicht verfügbar",
-  "499d4cb718be8538": "Nutzungslimit erreicht",
+  "e337bd0c57c55111": "Modelldienst vorübergehend nicht verfügbar",
   "461fabf3de1cd398": "Der Modellanbieter hat die Anmeldedaten abgelehnt",
   "e9a523b21badd32b": "Unterhaltung zu lang für das Modell",
   "15881a0497fee4dd": "Agent fehlgeschlagen",
@@ -5816,7 +5832,6 @@
   "8ddb4a77c3d05bb4": "Checkpoint erstellt",
   "e2927f34730718d0": "Unterbrechung angefordert",
   "bd4f319919f61b8c": "Lauf unterbrochen",
-  "257edec5a125ff6e": "Anbieterfehler",
   "dd4c9171aa1932db": "Kontext übergeben",
   "93518930036bf744": "Thread geforkt",
   "680804065f42e3a9": "Thread erstellt",
@@ -10650,6 +10665,7 @@
       }
     ]
   ],
+  "de533f3b7a625f7b": "Modell nicht verfügbar",
   "a7a253c5faa4cd0d": "Richte diesen Anbieter im Web oder auf dem Desktop ein oder wähle ein anderes Modell.",
   "3affeaee1763fbcb": "Favoriten",
   "9102cb0042528fe0": "Laufzeit",
@@ -10936,13 +10952,13 @@
   "6c7a46304d5a10a9": ["Nutzungslimit erreicht. Versuche es nach ", ["resetTime"], " erneut."],
   "1879b8ed43369156": "Nutzungslimit erreicht.",
   "63023e9894d35df8": [["summary"], ": ", ["message"]],
+  "27846e85774afe71": "Doppeltippen, um alle Details auszublenden. Lange drücken zum Kopieren.",
+  "cb17ac36a6e97019": "Doppeltippen, um alle Details anzuzeigen. Lange drücken zum Kopieren.",
   "7d74a624fd65f8a2": "Lange drücken zum Kopieren.",
   "8657b4fbc05cc08e": "Google-Konto bestätigen",
   "cebc83d08a9ca1ac": "Die Ausgabe ist nicht mehr verfügbar.",
   "5bc8a1e94c73fec7": [["preview"], ", Tool-Aufruf fehlgeschlagen"],
   "366f45c9a43941f7": "Öffnet den Thread dieses Agenten. Lange drücken zum Kopieren.",
-  "27846e85774afe71": "Doppeltippen, um alle Details auszublenden. Lange drücken zum Kopieren.",
-  "cb17ac36a6e97019": "Doppeltippen, um alle Details anzuzeigen. Lange drücken zum Kopieren.",
   "6d105eb6d0655ea7": [
     [
       "count",

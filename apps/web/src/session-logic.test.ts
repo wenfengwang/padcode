@@ -36,7 +36,6 @@ import {
   selectHandoffImageResources,
   selectMessageImageResources,
   createMessageAttachmentPreviewProjector,
-  providerErrorPresentation,
   type TimelineEntry,
   workEntryIndicatesToolFailure,
   workEntryDisplayIndicatesToolFailure,
@@ -125,7 +124,7 @@ describe("V2 session presentation", () => {
     expect(deriveCanInterruptRunningThread(true, null)).toBe(false);
   });
 
-  it("labels provider retry progress, delay, recovery, and exhaustion", () => {
+  it("labels a recovered usage-limit retry as recovered, not a warning", () => {
     const now = DateTime.makeUnsafe("2026-06-20T00:00:00.000Z");
     const retryItem = {
       id: TurnItemId.make("item-provider-retry"),
@@ -156,13 +155,6 @@ describe("V2 session presentation", () => {
       },
     } satisfies Extract<OrchestrationV2TurnItem, { readonly type: "error" }>;
 
-    expect(
-      providerErrorPresentation({
-        ...retryItem,
-        status: "failed",
-        failure: { ...retryItem.failure, class: "usage_limit" },
-      }),
-    ).toMatchObject({ label: "Usage limit reached after 2/10 retries" });
     const recoveredLimit = {
       ...retryItem,
       status: "completed" as const,
@@ -185,25 +177,6 @@ describe("V2 session presentation", () => {
     expect(recoveredEntry.entry.label).toBe("Provider recovered (2/10 retries)");
     expect(recoveredEntry.entry.sourceActivityKind).not.toBe("runtime.warning");
     expect(workEntryDisplayIndicatesToolFailure(recoveredEntry.entry)).toBe(false);
-    expect(providerErrorPresentation(retryItem)).toEqual({
-      label: "Retrying provider (2/10)",
-      detail: "Claude API overloaded. Retrying in 1.5s.",
-    });
-    expect(
-      providerErrorPresentation({
-        ...retryItem,
-        status: "completed",
-        completedAt: now,
-      }),
-    ).toMatchObject({ label: "Provider recovered (2/10 retries)" });
-    expect(
-      providerErrorPresentation({
-        ...retryItem,
-        status: "failed",
-        retry: { ...retryItem.retry, attempt: 10 },
-        completedAt: now,
-      }),
-    ).toMatchObject({ label: "Provider error after 10/10 retries" });
   });
 
   it("assigns run rollback to the turn-start message instead of a later steer", () => {

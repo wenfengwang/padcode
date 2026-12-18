@@ -54,6 +54,7 @@ import {
   type BackgroundWorkReport,
 } from "@t3tools/provider-core/server/notification";
 import { SCHEDULED_TASK_METADATA_KEY } from "@t3tools/padcode-api/contract/scheduledTasks";
+import { turnFailureLabel } from "@t3tools/padcode-api/contract/threadAlerts";
 import { AGENT_WORKSPACE_PATH, agentFolderPath } from "./agentFiles.ts";
 import { PADDOCK_DRIVER } from "./providerClients.ts";
 import { paddockChildThreadId } from "./paddockChildThreadRef.ts";
@@ -368,6 +369,16 @@ export function paddockFailureClass(errorType: string): OrchestrationV2ProviderF
     default:
       return "provider_error";
   }
+}
+
+export function paddockErrorTitle(
+  error: { readonly errorType: string; readonly httpStatus: number | null },
+  resolve: M = mFallback,
+): string {
+  const title =
+    turnFailureLabel(error.errorType, resolve) ??
+    resolve(msg`Model request failed: ${{ type: error.errorType }}`);
+  return error.httpStatus === null ? title : `${title} (${error.httpStatus})`;
 }
 
 function failureOf(error: {
@@ -1042,7 +1053,7 @@ function errorItem(item: ErrorItem, ctx: Context): OrchestrationV2TurnItem {
   return item.retrying
     ? retryRunItem(item, item, 1, "retrying", null, ctx)
     : {
-        ...base(item, ctx, "failed", stampTime(item.at)),
+        ...base(item, ctx, "failed", stampTime(item.at), paddockErrorTitle(item, ctx.resolve)),
         type: "error",
         failure: failureOf(item),
       };
@@ -1066,7 +1077,16 @@ function retryRunItem(
   ctx: Context,
 ): OrchestrationV2TurnItem {
   return {
-    ...base(first, ctx, RETRY_STATUS[outcome], outcome === "retrying" ? null : settledAt),
+    ...base(
+      first,
+      ctx,
+      RETRY_STATUS[outcome],
+      outcome === "retrying" ? null : settledAt,
+      paddockErrorTitle(
+        { errorType: latest.errorType, httpStatus: latest.httpStatus ?? first.httpStatus },
+        ctx.resolve,
+      ),
+    ),
     type: "error",
     failure: failureOf(latest),
     retry: {

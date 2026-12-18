@@ -2206,9 +2206,10 @@ it.each(["provider_error", "usage_limit"] as const)(
     expect(activities.at(-1)).toMatchObject({
       detail: error.failure.message,
       createdAt: at,
-      canExpand: false,
+      canExpand: true,
       prominent: true,
     });
+    expect(activities.at(-1)!.getFullDetail()).toBe(error.failure.message);
   },
 );
 

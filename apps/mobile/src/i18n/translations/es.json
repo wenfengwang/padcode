@@ -189,6 +189,7 @@
   "1129a4b34c4128fa": "Ya se envió al turno actual. El agente la leerá cuando termine el comando en ejecución.",
   "3721ac15378aba15": "Ya se envió. El agente la leerá cuando empiece su siguiente turno.",
   "3a6341c08141b390": "Ya se envió, así que no se puede editar ni quitar.",
+  "4206b22919dd2227": ["La solicitud al modelo falló: ", ["type"]],
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -3560,6 +3561,22 @@
   "9993eae2878cea04": "Compactando el contexto",
   "652d49a870f94e28": ["Contexto compactado de ", ["before"], " → ", ["after"], " tokens"],
   "16c02d4e869171fd": "Contexto compactado",
+  "499d4cb718be8538": "Límite de uso alcanzado",
+  "257edec5a125ff6e": "Error del proveedor",
+  "8d7d4c2cb1e435e6": ["Reintentando con el proveedor (", ["progress"], ")"],
+  "bbcaa620cee86923": [
+    [
+      "attempt",
+      "plural",
+      {
+        "one": ["El proveedor se recuperó (", ["progress"], " reintentos)"],
+        "other": ["El proveedor se recuperó (", ["progress"], " reintentos)"]
+      }
+    ]
+  ],
+  "aa136a6a72e0aa8b": ["Se detuvieron los reintentos con el proveedor (", ["progress"], ")"],
+  "e30ed48a0b98a0ca": ["Reintentando en ", ["delay"], " ms."],
+  "6a566abbb26c0730": ["Reintentando en ", ["delay"], " s."],
   "72161971be7a78f6": "Ejecutando comando",
   "0ab0a23e9ef2d537": "Comando fallido",
   "f1a5c9265c6696b0": "Comando rechazado",
@@ -5492,8 +5509,7 @@
   "153dca26049e2574": "Terminado",
   "6c5663be79d34887": ["Falló: ", ["detail"]],
   "ef5edd2b47698b04": "Esperando tu respuesta",
-  "de533f3b7a625f7b": "Modelo no disponible",
-  "499d4cb718be8538": "Límite de uso alcanzado",
+  "e337bd0c57c55111": "Servicio del modelo no disponible temporalmente",
   "461fabf3de1cd398": "El proveedor del modelo rechazó las credenciales",
   "e9a523b21badd32b": "Conversación demasiado larga para el modelo",
   "15881a0497fee4dd": "El agente falló",
@@ -5768,7 +5784,6 @@
   "8ddb4a77c3d05bb4": "Punto de control capturado",
   "e2927f34730718d0": "Interrupción solicitada",
   "bd4f319919f61b8c": "Ejecución interrumpida",
-  "257edec5a125ff6e": "Error del proveedor",
   "dd4c9171aa1932db": "Contexto traspasado",
   "93518930036bf744": "Hilo bifurcado",
   "680804065f42e3a9": "Hilo creado",
@@ -10618,6 +10633,7 @@
       }
     ]
   ],
+  "de533f3b7a625f7b": "Modelo no disponible",
   "a7a253c5faa4cd0d": "Configura este proveedor en la web o el escritorio, o selecciona otro modelo.",
   "3affeaee1763fbcb": "Favoritos",
   "9102cb0042528fe0": "Modo de ejecución",
@@ -10905,13 +10921,13 @@
   ],
   "1879b8ed43369156": "Se alcanzó el límite de uso.",
   "63023e9894d35df8": [["summary"], ": ", ["message"]],
+  "27846e85774afe71": "Toca dos veces para ocultar los detalles completos. Mantén pulsado para copiar.",
+  "cb17ac36a6e97019": "Toca dos veces para mostrar los detalles completos. Mantén pulsado para copiar.",
   "7d74a624fd65f8a2": "Mantén pulsado para copiar.",
   "8657b4fbc05cc08e": "Verificar cuenta de Google",
   "cebc83d08a9ca1ac": "La salida ya no está disponible.",
   "5bc8a1e94c73fec7": [["preview"], ", falló la llamada a la herramienta"],
   "366f45c9a43941f7": "Abre el hilo de este agente. Mantén pulsado para copiar.",
-  "27846e85774afe71": "Toca dos veces para ocultar los detalles completos. Mantén pulsado para copiar.",
-  "cb17ac36a6e97019": "Toca dos veces para mostrar los detalles completos. Mantén pulsado para copiar.",
   "6d105eb6d0655ea7": [
     [
       "count",

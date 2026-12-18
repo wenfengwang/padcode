@@ -194,6 +194,7 @@
   "1129a4b34c4128fa": "Redan skickat in i den aktuella omgången. Agenten läser det när det körande kommandot är klart.",
   "3721ac15378aba15": "Redan skickat. Agenten läser det när nästa omgång börjar.",
   "3a6341c08141b390": "Redan skickat, så det kan inte redigeras eller tas bort.",
+  "4206b22919dd2227": ["Begäran till modellen misslyckades: ", ["type"]],
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -3532,6 +3533,22 @@
   "9993eae2878cea04": "Komprimerar kontext",
   "652d49a870f94e28": ["Kontexten komprimerades ", ["before"], " → ", ["after"], " token"],
   "16c02d4e869171fd": "Kontexten komprimerades",
+  "499d4cb718be8538": "Användningsgränsen har nåtts",
+  "257edec5a125ff6e": "Leverantörsfel",
+  "8d7d4c2cb1e435e6": ["Försöker igen med leverantören (", ["progress"], ")"],
+  "bbcaa620cee86923": [
+    [
+      "attempt",
+      "plural",
+      {
+        "one": ["Leverantören återhämtade sig (", ["progress"], " försök)"],
+        "other": ["Leverantören återhämtade sig (", ["progress"], " försök)"]
+      }
+    ]
+  ],
+  "aa136a6a72e0aa8b": ["Nya försök med leverantören stoppades (", ["progress"], ")"],
+  "e30ed48a0b98a0ca": ["Försöker igen om ", ["delay"], " ms."],
+  "6a566abbb26c0730": ["Försöker igen om ", ["delay"], " s."],
   "72161971be7a78f6": "Kör kommando",
   "0ab0a23e9ef2d537": "Misslyckat kommando",
   "f1a5c9265c6696b0": "Avböjt kommando",
@@ -5454,8 +5471,7 @@
   "153dca26049e2574": "Klart",
   "6c5663be79d34887": ["Misslyckades: ", ["detail"]],
   "ef5edd2b47698b04": "Väntar på ditt svar",
-  "de533f3b7a625f7b": "Modellen är inte tillgänglig",
-  "499d4cb718be8538": "Användningsgränsen har nåtts",
+  "e337bd0c57c55111": "Modelltjänsten är tillfälligt otillgänglig",
   "461fabf3de1cd398": "Modellleverantören avvisade inloggningsuppgifterna",
   "e9a523b21badd32b": "Konversationen är för lång för modellen",
   "15881a0497fee4dd": "Agenten misslyckades",
@@ -5557,41 +5573,6 @@
   "55f0ea2207e185b2": "Bläckfisk",
   "cef63eba7dc7839b": "Grodd",
   "cac09e9841b2fb51": "Förhandsvisning av planen är inte tillgänglig.",
-  "257edec5a125ff6e": "Leverantörsfel",
-  "8d7d4c2cb1e435e6": ["Försöker igen med leverantören (", ["progress"], ")"],
-  "bbcaa620cee86923": [
-    [
-      "attempt",
-      "plural",
-      {
-        "one": ["Leverantören återhämtade sig (", ["progress"], " försök)"],
-        "other": ["Leverantören återhämtade sig (", ["progress"], " försök)"]
-      }
-    ]
-  ],
-  "4eabca0c205a03e4": [
-    [
-      "attempt",
-      "plural",
-      {
-        "one": ["Användningsgränsen nåddes efter ", ["progress"], " försök"],
-        "other": ["Användningsgränsen nåddes efter ", ["progress"], " försök"]
-      }
-    ]
-  ],
-  "16c4ec04bb4ced1f": [
-    [
-      "attempt",
-      "plural",
-      {
-        "one": ["Leverantörsfel efter ", ["progress"], " försök"],
-        "other": ["Leverantörsfel efter ", ["progress"], " försök"]
-      }
-    ]
-  ],
-  "aa136a6a72e0aa8b": ["Nya försök med leverantören stoppades (", ["progress"], ")"],
-  "e30ed48a0b98a0ca": ["Försöker igen om ", ["delay"], " ms."],
-  "6a566abbb26c0730": ["Försöker igen om ", ["delay"], " s."],
   "47f95f4de9ad6ad4": "Skapade tråd",
   "087a8b438583ce99": "Tänker",
   "506b8c7398c3eba8": "Kommando",

@@ -174,6 +174,7 @@
   "1129a4b34c4128fa": "현재 턴에 이미 보냈습니다. 에이전트는 실행 중인 명령이 끝난 후 이 메시지를 읽습니다.",
   "3721ac15378aba15": "이미 보냈습니다. 에이전트는 다음 턴이 시작될 때 이 메시지를 읽습니다.",
   "3a6341c08141b390": "이미 보낸 메시지라 편집하거나 제거할 수 없습니다.",
+  "4206b22919dd2227": ["모델 요청 실패: ", ["type"]],
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -3184,6 +3185,21 @@
   "9993eae2878cea04": "컨텍스트 압축 중",
   "652d49a870f94e28": ["컨텍스트 압축됨: 토큰 ", ["before"], " → ", ["after"]],
   "16c02d4e869171fd": "컨텍스트 압축됨",
+  "499d4cb718be8538": "사용량 한도에 도달함",
+  "257edec5a125ff6e": "제공자 오류",
+  "8d7d4c2cb1e435e6": ["제공자 재시도 중(", ["progress"], ")"],
+  "bbcaa620cee86923": [
+    [
+      "attempt",
+      "plural",
+      {
+        "other": ["제공자 복구됨(재시도 ", ["progress"], "회)"]
+      }
+    ]
+  ],
+  "aa136a6a72e0aa8b": ["제공자 재시도 중지됨(", ["progress"], ")"],
+  "e30ed48a0b98a0ca": [["delay"], "ms 후 다시 시도합니다."],
+  "6a566abbb26c0730": [["delay"], "초 후 다시 시도합니다."],
   "72161971be7a78f6": "명령 실행 중",
   "0ab0a23e9ef2d537": "명령 실패",
   "f1a5c9265c6696b0": "명령 거부됨",
@@ -5086,8 +5102,7 @@
   "153dca26049e2574": "완료",
   "6c5663be79d34887": ["실패: ", ["detail"]],
   "ef5edd2b47698b04": "답변을 기다리는 중",
-  "de533f3b7a625f7b": "모델을 사용할 수 없음",
-  "499d4cb718be8538": "사용량 한도에 도달함",
+  "e337bd0c57c55111": "모델 서비스를 일시적으로 사용할 수 없음",
   "461fabf3de1cd398": "모델 제공자가 자격 증명을 거부했습니다",
   "e9a523b21badd32b": "대화가 모델에 비해 너무 깁니다",
   "15881a0497fee4dd": "에이전트 실패",
@@ -5189,38 +5204,6 @@
   "55f0ea2207e185b2": "문어",
   "cef63eba7dc7839b": "새싹",
   "cac09e9841b2fb51": "계획 미리 보기를 사용할 수 없습니다.",
-  "257edec5a125ff6e": "제공자 오류",
-  "8d7d4c2cb1e435e6": ["제공자 재시도 중(", ["progress"], ")"],
-  "bbcaa620cee86923": [
-    [
-      "attempt",
-      "plural",
-      {
-        "other": ["제공자 복구됨(재시도 ", ["progress"], "회)"]
-      }
-    ]
-  ],
-  "4eabca0c205a03e4": [
-    [
-      "attempt",
-      "plural",
-      {
-        "other": ["재시도 ", ["progress"], "회 후 사용량 한도에 도달함"]
-      }
-    ]
-  ],
-  "16c4ec04bb4ced1f": [
-    [
-      "attempt",
-      "plural",
-      {
-        "other": ["재시도 ", ["progress"], "회 후 제공자 오류"]
-      }
-    ]
-  ],
-  "aa136a6a72e0aa8b": ["제공자 재시도 중지됨(", ["progress"], ")"],
-  "e30ed48a0b98a0ca": [["delay"], "ms 후 다시 시도합니다."],
-  "6a566abbb26c0730": [["delay"], "초 후 다시 시도합니다."],
   "47f95f4de9ad6ad4": "스레드 만듦",
   "087a8b438583ce99": "생각 중",
   "506b8c7398c3eba8": "명령",

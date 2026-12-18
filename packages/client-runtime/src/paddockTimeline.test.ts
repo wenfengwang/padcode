@@ -34,6 +34,7 @@ import {
 import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
 import { turnItemNeedsDetailFetch } from "./work-log/itemDetail.ts";
 import {
+  paddockErrorTitle,
   paddockSendFailureMessage,
   paddockSubagentFacts,
   paddockTextPhases,
@@ -1693,6 +1694,86 @@ describe("Paddock facts on the timeline", () => {
       turnOf([error("e1", true, 1), error("e2", true, 2)], { state: "running", endedAt: null }),
     ]);
     expect(retrying).toMatchObject([{ id: "e1", status: "running", retry: { attempt: 2 } }]);
+  });
+
+  it("titles a Paddock error by its type and HTTP status, never by its text", () => {
+    const title = (errorType: string, httpStatus: number | null = null) =>
+      paddockErrorTitle({ errorType, httpStatus });
+    expect([
+      title("model_unavailable", 503),
+      title("model_unavailable"),
+      title("rate_limited", 429),
+      title("auth_failed", 401),
+      title("context_too_long", 413),
+      title("harness_failed"),
+      title("server_error", 500),
+    ]).toEqual([
+      "Model service temporarily unavailable (503)",
+      "Model service temporarily unavailable",
+      "Usage limit reached (429)",
+      "The model provider rejected the credentials (401)",
+      "Conversation too long for the model (413)",
+      "Agent failed",
+      "Model request failed: server_error (500)",
+    ]);
+  });
+
+  it("keeps one row for a failed turn's retries, retrying, then recovered or failed", () => {
+    const raw =
+      'API Error: 503 {"error":{"message":"No available accounts","type":"api_error"},"type":"error"}';
+    const error = (
+      id: string,
+      retrying: boolean,
+      attempt: number | null,
+      httpStatus: number | null,
+    ): Item => ({
+      ...ref,
+      id,
+      kind: "error",
+      errorType: "model_unavailable",
+      message: retrying ? "No available accounts" : raw,
+      retrying,
+      attempt,
+      httpStatus,
+    });
+    const retries = [error("e1", true, 1, 503), error("e2", true, 2, 503)];
+    const final = error("e3", false, null, null);
+    const running = { state: "running", endedAt: null } as Partial<TurnHead>;
+    expect(rows([turnOf(retries, running)])).toMatchObject([
+      {
+        id: "e1",
+        status: "running",
+        title: "Model service temporarily unavailable (503)",
+        retry: { attempt: 2 },
+        failure: { message: "No available accounts" },
+      },
+    ]);
+    expect(rows([turnOf([...retries, textItem("ok")])])).toMatchObject([
+      { id: "e1", status: "completed", retry: { attempt: 2 } },
+      { type: "assistant_message" },
+    ]);
+    const failed = rows([
+      turnOf([...retries, final, textItem(raw)], {
+        state: "failed",
+        reason: "model_unavailable",
+        error: final,
+      } as Partial<TurnHead>),
+    ]);
+    expect(failed).toMatchObject([
+      {
+        id: "e1",
+        type: "error",
+        status: "failed",
+        title: "Model service temporarily unavailable (503)",
+        failure: { class: "provider_error", message: raw, code: "model_unavailable" },
+      },
+      { type: "assistant_message", text: raw },
+    ]);
+    expect(
+      rows([turnOf([final], { state: "failed", error: final } as Partial<TurnHead>)]),
+    ).toMatchObject([
+      { id: "e3", status: "failed", title: "Model service temporarily unavailable" },
+    ]);
   });
 
   it("names the run a usage limit stopped, for the banner", () => {
