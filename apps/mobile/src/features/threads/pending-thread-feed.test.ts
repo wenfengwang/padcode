@@ -1,4 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
+import type { InputItem, TurnHead } from "@paddockai/client";
+import {
+  paddockQueuedInputs,
+  paddockTimelineCache,
+  paddockVisibleTurnItems,
+  type PaddockTimelineNode,
+} from "@t3tools/client-runtime/paddock-timeline";
 import {
   CommandId,
   ComposerContextId,
@@ -8,6 +15,7 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
+import { buildThreadFeed } from "../../lib/threadActivity";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import {
   appendAcceptedThreadMessages,
@@ -17,6 +25,7 @@ import {
   isCompactionCommandFeedEntry,
   selectPendingAcknowledgedMessages,
 } from "./pending-thread-feed";
+import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
 
 const pending = (id: string): QueuedThreadMessage => ({
   environmentId: EnvironmentId.make("env"),
@@ -344,5 +353,95 @@ describe("pending timeline messages", () => {
     } as const;
     const working = appendPendingThreadMessages([thinking], [], [pending("queued")]);
     expect(appendTurn(working, { zen: false })).toBe(working);
+  });
+});
+
+describe("a message sent to an idle Paddock session", () => {
+  const stamp = { occurredAt: "2026-12-18T10:00:00.000Z", recordedAt: "2026-12-18T10:00:00.000Z" };
+  const turn = (id: string, open: boolean, entries: PaddockTimelineNode[] = []) =>
+    ({
+      kind: "turn",
+      turn: {
+        id,
+        threadId: "main",
+        generation: 1,
+        index: 0,
+        origin: "user",
+        triggers: null,
+        harnessTurnId: null,
+        state: open ? "running" : "completed",
+        reason: null,
+        error: null,
+        stats: null,
+        results: [],
+        stoppedBy: null,
+        startedAt: stamp,
+        endedAt: open ? null : stamp,
+        position: `${id}_0`,
+      } as unknown as TurnHead,
+      entries: entries as never,
+    }) satisfies PaddockTimelineNode;
+  const input = (id: string, text: string, edit: Partial<InputItem>): PaddockTimelineNode => ({
+    kind: "item",
+    item: {
+      id,
+      threadId: "main",
+      turnId: null,
+      at: stamp,
+      position: `${id}_1`,
+      kind: "input",
+      message: { kind: "user.text", text, target: null, reason: null, metadata: {} },
+      actor: { kind: "user", id: "usr_1", name: null },
+      state: "accepted",
+      queuedDuringTurn: null,
+      attachments: [],
+      ...edit,
+    } as InputItem,
+  });
+  const earlier = turn("trn_0", false, [input("msg_0", "earlier", { turnId: "trn_0" })]);
+  const queued = input("msg_idle", "hello", { state: "queued" });
+  const accepted = input("msg_idle", "hello", { turnId: "trn_1" });
+
+  it("stays one sent bubble at the end of the feed, never a pending queued one", () => {
+    const cache = paddockTimelineCache();
+    const optimistic = {
+      id: MessageId.make("msg_idle"),
+      role: "user" as const,
+      text: "hello",
+      streaming: false,
+      createdAt: "2026-12-18T10:00:01.000Z",
+      updatedAt: "2026-12-18T10:00:01.000Z",
+    };
+    const frames = [
+      { nodes: [earlier], openTurnId: null, anchored: [optimistic] },
+      { nodes: [earlier, queued], openTurnId: null, anchored: [] },
+      { nodes: [earlier, turn("trn_1", true), queued], openTurnId: "trn_1", anchored: [] },
+      { nodes: [earlier, turn("trn_1", true, [accepted])], openTurnId: "trn_1", anchored: [] },
+    ];
+    for (const frame of frames) {
+      expect(paddockQueuedInputs(frame)).toEqual([]);
+      const rows = paddockVisibleTurnItems(
+        {
+          sessionId: "ses_1",
+          harness: "claude-code",
+          nodes: frame.nodes,
+          threads: new Map(),
+          tasks: new Map(),
+        },
+        cache,
+      );
+      const feed = buildThreadFeed(rows, { anchoredMessages: frame.anchored });
+      const shown = appendPendingThreadMessages(feed, feed, []);
+      const messages = shown.filter((entry) => entry.type === "message");
+      expect(messages.map((entry) => entry.id)).toEqual(["msg_0", "msg_idle"]);
+      const [, sent] = messages;
+      expect(sent?.pendingMessage).toBeUndefined();
+      expect(
+        resolveUserMessageIntentBadge(
+          sent?.message.inputIntent,
+          sent?.message.projectedItem?.item.status,
+        ),
+      ).toBeNull();
+    }
   });
 });
