@@ -1,8 +1,6 @@
 // Paddock-side assertions for the milestone 1 acceptance run.
 import * as NodeModule from "node:module";
-const require = NodeModule.createRequire(
-  new URL("../../packages/provider-paddock/package.json", import.meta.url),
-);
+const require = NodeModule.createRequire(new URL("../../apps/api/package.json", import.meta.url));
 const { Paddock } = await import(require.resolve("@paddockai/server"));
 
 export const api = new Paddock({
