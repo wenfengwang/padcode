@@ -1521,7 +1521,7 @@ describe("Paddock facts on the timeline", () => {
         summary: expect.stringContaining("finished"),
       },
       { type: "system_notice", runId: "trn_self", message: expect.stringContaining("Paddock") },
-      { type: "system_notice", runId: "trn_stop", message: "Stopped by Wen.", level: "info" },
+      { type: "run_interrupt_result", runId: "trn_stop", message: "Stopped by Wen." },
       {
         type: "system_notice",
         runId: "trn_kill",
@@ -2320,7 +2320,7 @@ describe("paddockVisibleTurnItems edge cases", () => {
     ]).map((row) => row.item);
     expect(items).toMatchObject([
       { type: "assistant_message" },
-      { type: "system_notice", message: "Stopped by a guest." },
+      { type: "run_interrupt_result", message: "Stopped by a guest." },
       { type: "notification", outcome: "failed", source: { kind: "background_task" } },
       { type: "assistant_message" },
     ]);
@@ -2468,7 +2468,7 @@ describe("paddockVisibleTurnItems edge cases", () => {
       expect(first.map((row) => row.item.type)).toEqual([
         "system_notice",
         "assistant_message",
-        "system_notice",
+        "run_interrupt_result",
       ]);
       const again = build(cache, [stopped]);
       expect(again).toHaveLength(3);

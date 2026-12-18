@@ -1,5 +1,10 @@
 import type { Item, Marker, TurnHead } from "@paddockai/client";
 import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  paddockTestLatestRun,
+  paddockTestTimeline,
+  type PaddockTestTurn,
+} from "@t3tools/client-runtime/testing/paddock-turns";
 import { injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
 import { AudioPreview } from "../files/AudioPreview";
@@ -563,8 +568,9 @@ describe("MessagesTimeline work rows", () => {
           ...Array.from({ length: 12 }, (_, index) =>
             message(`Earlier context ${index}`, {}, `context-${index}`),
           ),
-          message("Progress details\n\n".repeat(50), { role: "assistant", runId }, "progress"),
-          work("work-step", { runId, label: "Ran check", tone: "tool" }),
+          ...Array.from({ length: 24 }, (_, index) =>
+            work(`failed-check-${index}`, { runId, label: `Check ${index} failed`, tone: "error" }),
+          ),
           message("Done", { role: "assistant", runId }, "final"),
         ]}
       />,
@@ -605,8 +611,9 @@ describe("MessagesTimeline work rows", () => {
       ...Array.from({ length: 12 }, (_, index) =>
         message(`Earlier context ${index}`, {}, `context-${index}`),
       ),
-      message("Progress details\n\n".repeat(50), { role: "assistant", runId }, "progress"),
-      work("work-step", { runId, label: "Ran check", tone: "tool" }),
+      ...Array.from({ length: 24 }, (_, index) =>
+        work(`failed-check-${index}`, { runId, label: `Check ${index} failed`, tone: "error" }),
+      ),
       message("Done", { role: "assistant", runId }, "final"),
     ];
     await using screen = await render(<MessagesTimeline {...props} timelineEntries={entries} />, {
@@ -4090,6 +4097,59 @@ describe("MessagesTimeline on a Paddock session", () => {
       />,
     );
     await vi.waitFor(() => expect(screen.text()).toContain("The root has bin and boot."));
+  });
+
+  it("keeps a stopped turn's texts in view and folds only its work once a newer turn ran", async () => {
+    setup();
+    const turns: PaddockTestTurn[] = [
+      {
+        id: "trn_1",
+        state: "stopped",
+        start: 0,
+        end: 368,
+        steps: [
+          ["prompt", "Why is CI red?", 0],
+          ["think", "Look at the log.", 2],
+          ["text", "Checking the failed CI log first.", 5],
+          ["tool", "gh run view --log-failed", 10],
+          ["text", "The snapshot test fails on the new field.", 60],
+          ["tool", "pnpm vitest run paddockTimeline", 65],
+          ["steer", "Are you still there?", 130],
+          ["tool", "pnpm -r test", 150],
+          ["tool", "pnpm -r test --rerun", 250, "unfinished"],
+        ],
+      },
+      {
+        id: "trn_2",
+        state: "completed",
+        start: 400,
+        end: 456,
+        steps: [
+          ["prompt", "Answer me first.", 400],
+          ["text", "Sorry for the wait: CI is running.", 450],
+        ],
+      },
+    ];
+    await using screen = await renderTimeline(
+      deriveTimelineEntriesFromVisibleTurnItems({
+        visibleTurnItems: paddockVisibleTurnItems(paddockTestTimeline(turns)),
+        optimisticMessages: [],
+      }) as Entry[],
+      { latestRun: paddockTestLatestRun(turns) },
+    );
+    await vi.waitFor(() => expect(screen.text()).toContain("You stopped after 6m 8s"));
+    for (const shown of [
+      "Checking the failed CI log first.",
+      "The snapshot test fails on the new field.",
+      "Continued for 3m 58s",
+      "Stopped by Wen.",
+      "Sorry for the wait: CI is running.",
+    ]) {
+      expect(screen.text()).toContain(shown);
+    }
+    expect(screen.text()).not.toContain("gh run view --log-failed");
+    await click(screen.button(/^You stopped after/));
+    await vi.waitFor(() => expect(screen.text()).toContain("gh run view --log-failed"));
   });
 });
 
