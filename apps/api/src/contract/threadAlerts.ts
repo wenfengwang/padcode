@@ -28,7 +28,7 @@ function alertBody({ kind, detail }: ThreadAlert, resolve: M): string {
 }
 
 const TURN_FAILURES: ReadonlyMap<string, string> = new Map([
-  ["model_unavailable", msg("Model unavailable")],
+  ["model_unavailable", msg("Model service temporarily unavailable")],
   ["rate_limited", msg("Usage limit reached")],
   ["auth_failed", msg("The model provider rejected the credentials")],
   ["context_too_long", msg("Conversation too long for the model")],

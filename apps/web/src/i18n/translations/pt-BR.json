@@ -189,6 +189,7 @@
   "1129a4b34c4128fa": "Já enviada para o turno atual. O agente vai lê-la depois que o comando em execução terminar.",
   "3721ac15378aba15": "Já enviada. O agente vai lê-la quando o próximo turno começar.",
   "3a6341c08141b390": "Já enviada, então não pode ser editada nem removida.",
+  "4206b22919dd2227": ["A solicitação ao modelo falhou: ", ["type"]],
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -3559,6 +3560,22 @@
   "9993eae2878cea04": "Compactando o contexto",
   "652d49a870f94e28": ["Contexto compactado de ", ["before"], " → ", ["after"], " tokens"],
   "16c02d4e869171fd": "Contexto compactado",
+  "499d4cb718be8538": "Limite de uso atingido",
+  "257edec5a125ff6e": "Erro do provedor",
+  "8d7d4c2cb1e435e6": ["Tentando o provedor novamente (", ["progress"], ")"],
+  "bbcaa620cee86923": [
+    [
+      "attempt",
+      "plural",
+      {
+        "one": ["Provedor recuperado (", ["progress"], " tentativas)"],
+        "other": ["Provedor recuperado (", ["progress"], " tentativas)"]
+      }
+    ]
+  ],
+  "aa136a6a72e0aa8b": ["Novas tentativas no provedor interrompidas (", ["progress"], ")"],
+  "e30ed48a0b98a0ca": ["Tentando novamente em ", ["delay"], "ms."],
+  "6a566abbb26c0730": ["Tentando novamente em ", ["delay"], "s."],
   "72161971be7a78f6": "Executando comando",
   "0ab0a23e9ef2d537": "Comando com falha",
   "f1a5c9265c6696b0": "Comando recusado",
@@ -5485,8 +5502,7 @@
   "153dca26049e2574": "Concluído",
   "6c5663be79d34887": ["Falhou: ", ["detail"]],
   "ef5edd2b47698b04": "Aguardando sua resposta",
-  "de533f3b7a625f7b": "Modelo indisponível",
-  "499d4cb718be8538": "Limite de uso atingido",
+  "e337bd0c57c55111": "Serviço do modelo temporariamente indisponível",
   "461fabf3de1cd398": "O provedor do modelo rejeitou as credenciais",
   "e9a523b21badd32b": "Conversa longa demais para o modelo",
   "15881a0497fee4dd": "O agente falhou",
@@ -5588,41 +5604,6 @@
   "55f0ea2207e185b2": "Polvo",
   "cef63eba7dc7839b": "Muda",
   "cac09e9841b2fb51": "Pré-visualização do plano indisponível.",
-  "257edec5a125ff6e": "Erro do provedor",
-  "8d7d4c2cb1e435e6": ["Tentando o provedor novamente (", ["progress"], ")"],
-  "bbcaa620cee86923": [
-    [
-      "attempt",
-      "plural",
-      {
-        "one": ["Provedor recuperado (", ["progress"], " tentativas)"],
-        "other": ["Provedor recuperado (", ["progress"], " tentativas)"]
-      }
-    ]
-  ],
-  "4eabca0c205a03e4": [
-    [
-      "attempt",
-      "plural",
-      {
-        "one": ["Limite de uso atingido após ", ["progress"], " tentativas"],
-        "other": ["Limite de uso atingido após ", ["progress"], " tentativas"]
-      }
-    ]
-  ],
-  "16c4ec04bb4ced1f": [
-    [
-      "attempt",
-      "plural",
-      {
-        "one": ["Erro do provedor após ", ["progress"], " tentativas"],
-        "other": ["Erro do provedor após ", ["progress"], " tentativas"]
-      }
-    ]
-  ],
-  "aa136a6a72e0aa8b": ["Novas tentativas no provedor interrompidas (", ["progress"], ")"],
-  "e30ed48a0b98a0ca": ["Tentando novamente em ", ["delay"], "ms."],
-  "6a566abbb26c0730": ["Tentando novamente em ", ["delay"], "s."],
   "47f95f4de9ad6ad4": "Thread criada",
   "087a8b438583ce99": "Pensando",
   "506b8c7398c3eba8": "Comando",

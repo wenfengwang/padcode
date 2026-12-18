@@ -198,6 +198,7 @@
   "1129a4b34c4128fa": "Już wysłana do bieżącej tury. Agent odczyta ją po zakończeniu działającego polecenia.",
   "3721ac15378aba15": "Już wysłana. Agent odczyta ją na początku swojej następnej tury.",
   "3a6341c08141b390": "Już wysłana, więc nie można jej edytować ani usunąć.",
+  "4206b22919dd2227": ["Żądanie do modelu nie powiodło się: ", ["type"]],
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -4208,6 +4209,24 @@
   "9993eae2878cea04": "Kompaktowanie kontekstu",
   "652d49a870f94e28": ["Kompaktowanie kontekstu: ", ["before"], " → ", ["after"], " tokenów"],
   "16c02d4e869171fd": "Kontekst skompaktowany",
+  "499d4cb718be8538": "Osiągnięto limit użycia",
+  "257edec5a125ff6e": "Błąd dostawcy",
+  "8d7d4c2cb1e435e6": ["Ponawianie dostawcy (", ["progress"], ")"],
+  "bbcaa620cee86923": [
+    [
+      "attempt",
+      "plural",
+      {
+        "few": ["Dostawca odzyskany (", ["progress"], " ponowne próby)"],
+        "many": ["Dostawca odzyskany (", ["progress"], " ponownych prób)"],
+        "one": ["Dostawca odzyskany (", ["progress"], " ponowna próba)"],
+        "other": ["Dostawca odzyskany (", ["progress"], " ponownych prób)"]
+      }
+    ]
+  ],
+  "aa136a6a72e0aa8b": ["Zatrzymano ponawianie dostawcy (", ["progress"], ")"],
+  "e30ed48a0b98a0ca": ["Ponawianie za ", ["delay"], "ms."],
+  "6a566abbb26c0730": ["Ponawianie za ", ["delay"], "s."],
   "72161971be7a78f6": "Wykonywanie polecenia",
   "0ab0a23e9ef2d537": "Nieudane polecenie",
   "f1a5c9265c6696b0": "Odrzucone polecenie",
@@ -6164,8 +6183,7 @@
   "153dca26049e2574": "Zakończono",
   "6c5663be79d34887": ["Niepowodzenie: ", ["detail"]],
   "ef5edd2b47698b04": "Czeka na Twoją odpowiedź",
-  "de533f3b7a625f7b": "Model niedostępny",
-  "499d4cb718be8538": "Osiągnięto limit użycia",
+  "e337bd0c57c55111": "Usługa modelu chwilowo niedostępna",
   "461fabf3de1cd398": "Dostawca modelu odrzucił dane uwierzytelniające",
   "e9a523b21badd32b": "Rozmowa jest za długa dla modelu",
   "15881a0497fee4dd": "Agent zakończył się błędem",
@@ -6267,47 +6285,6 @@
   "55f0ea2207e185b2": "Ośmiornica",
   "cef63eba7dc7839b": "Sadzonka",
   "cac09e9841b2fb51": "Podgląd planu jest niedostępny.",
-  "257edec5a125ff6e": "Błąd dostawcy",
-  "8d7d4c2cb1e435e6": ["Ponawianie dostawcy (", ["progress"], ")"],
-  "bbcaa620cee86923": [
-    [
-      "attempt",
-      "plural",
-      {
-        "few": ["Dostawca odzyskany (", ["progress"], " ponowne próby)"],
-        "many": ["Dostawca odzyskany (", ["progress"], " ponownych prób)"],
-        "one": ["Dostawca odzyskany (", ["progress"], " ponowna próba)"],
-        "other": ["Dostawca odzyskany (", ["progress"], " ponownych prób)"]
-      }
-    ]
-  ],
-  "4eabca0c205a03e4": [
-    [
-      "attempt",
-      "plural",
-      {
-        "few": ["Osiągnięto limit użycia po ", ["progress"], " ponownych próbach"],
-        "many": ["Osiągnięto limit użycia po ", ["progress"], " ponownych próbach"],
-        "one": ["Osiągnięto limit użycia po ", ["progress"], " ponownej próbie"],
-        "other": ["Osiągnięto limit użycia po ", ["progress"], " ponownych próbach"]
-      }
-    ]
-  ],
-  "16c4ec04bb4ced1f": [
-    [
-      "attempt",
-      "plural",
-      {
-        "few": ["Błąd dostawcy po ", ["progress"], " ponownych próbach"],
-        "many": ["Błąd dostawcy po ", ["progress"], " ponownych próbach"],
-        "one": ["Błąd dostawcy po ", ["progress"], " ponownej próbie"],
-        "other": ["Błąd dostawcy po ", ["progress"], " ponownych próbach"]
-      }
-    ]
-  ],
-  "aa136a6a72e0aa8b": ["Zatrzymano ponawianie dostawcy (", ["progress"], ")"],
-  "e30ed48a0b98a0ca": ["Ponawianie za ", ["delay"], "ms."],
-  "6a566abbb26c0730": ["Ponawianie za ", ["delay"], "s."],
   "47f95f4de9ad6ad4": "Utworzono wątek",
   "087a8b438583ce99": "Myślenie",
   "506b8c7398c3eba8": "Polecenie",

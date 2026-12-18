@@ -198,6 +198,7 @@
   "1129a4b34c4128fa": "Déjà envoyé dans le tour en cours. L’agent le lira une fois la commande en cours terminée.",
   "3721ac15378aba15": "Déjà envoyé. L’agent le lira au début de son prochain tour.",
   "3a6341c08141b390": "Déjà envoyé, il ne peut donc plus être modifié ni retiré.",
+  "4206b22919dd2227": ["Échec de la requête au modèle : ", ["type"]],
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -3604,6 +3605,22 @@
   "9993eae2878cea04": "Compactage du contexte",
   "652d49a870f94e28": ["Contexte compacté de ", ["before"], " → ", ["after"], " tokens"],
   "16c02d4e869171fd": "Contexte compacté",
+  "499d4cb718be8538": "Limite d’utilisation atteinte",
+  "257edec5a125ff6e": "Erreur du fournisseur",
+  "8d7d4c2cb1e435e6": ["Nouvelle tentative auprès du fournisseur (", ["progress"], ")"],
+  "bbcaa620cee86923": [
+    [
+      "attempt",
+      "plural",
+      {
+        "one": ["Fournisseur rétabli (", ["progress"], " tentative)"],
+        "other": ["Fournisseur rétabli (", ["progress"], " tentatives)"]
+      }
+    ]
+  ],
+  "aa136a6a72e0aa8b": ["Nouvelles tentatives auprès du fournisseur arrêtées (", ["progress"], ")"],
+  "e30ed48a0b98a0ca": ["Nouvelle tentative dans ", ["delay"], " ms."],
+  "6a566abbb26c0730": ["Nouvelle tentative dans ", ["delay"], " s."],
   "72161971be7a78f6": "Exécution de la commande",
   "0ab0a23e9ef2d537": "Commande en échec",
   "f1a5c9265c6696b0": "Commande refusée",
@@ -5534,8 +5551,7 @@
   "153dca26049e2574": "Terminé",
   "6c5663be79d34887": ["Échec : ", ["detail"]],
   "ef5edd2b47698b04": "En attente de votre réponse",
-  "de533f3b7a625f7b": "Modèle indisponible",
-  "499d4cb718be8538": "Limite d’utilisation atteinte",
+  "e337bd0c57c55111": "Service du modèle temporairement indisponible",
   "461fabf3de1cd398": "Le fournisseur du modèle a refusé les identifiants",
   "e9a523b21badd32b": "Conversation trop longue pour le modèle",
   "15881a0497fee4dd": "Échec de l'agent",
@@ -5818,7 +5834,6 @@
   "8ddb4a77c3d05bb4": "Point de contrôle enregistré",
   "e2927f34730718d0": "Interruption demandée",
   "bd4f319919f61b8c": "Exécution interrompue",
-  "257edec5a125ff6e": "Erreur du fournisseur",
   "dd4c9171aa1932db": "Contexte transféré",
   "93518930036bf744": "Fil dupliqué",
   "680804065f42e3a9": "Fil créé",
@@ -10682,6 +10697,7 @@
       }
     ]
   ],
+  "de533f3b7a625f7b": "Modèle indisponible",
   "a7a253c5faa4cd0d": "Configurez ce fournisseur sur le web ou le bureau, ou sélectionnez un autre modèle.",
   "3affeaee1763fbcb": "Favoris",
   "9102cb0042528fe0": "Exécution",
@@ -10968,13 +10984,13 @@
   "6c7a46304d5a10a9": ["Limite d’utilisation atteinte. Réessayez après ", ["resetTime"], "."],
   "1879b8ed43369156": "Limite d’utilisation atteinte.",
   "63023e9894d35df8": [["summary"], " : ", ["message"]],
+  "27846e85774afe71": "Touchez deux fois pour masquer tous les détails. Appuyez longuement pour copier.",
+  "cb17ac36a6e97019": "Touchez deux fois pour afficher tous les détails. Appuyez longuement pour copier.",
   "7d74a624fd65f8a2": "Appuyez longuement pour copier.",
   "8657b4fbc05cc08e": "Vérifier le compte Google",
   "cebc83d08a9ca1ac": "La sortie n’est plus disponible.",
   "5bc8a1e94c73fec7": [["preview"], ", échec de l’appel d’outil"],
   "366f45c9a43941f7": "Ouvre le fil de cet agent. Appuyez longuement pour copier.",
-  "27846e85774afe71": "Touchez deux fois pour masquer tous les détails. Appuyez longuement pour copier.",
-  "cb17ac36a6e97019": "Touchez deux fois pour afficher tous les détails. Appuyez longuement pour copier.",
   "6d105eb6d0655ea7": [
     [
       "count",

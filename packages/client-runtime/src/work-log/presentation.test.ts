@@ -6,6 +6,7 @@ import { compactT3McpToolOutput } from "@t3tools/shared/toolOutput";
 
 import {
   liveThoughtLine,
+  providerErrorPresentation,
   resolveViewedImageAsset,
   resolveWorkEntryToolPresentation,
   summarizeToolGroup,
@@ -31,6 +32,67 @@ describe("liveThoughtLine", () => {
     expect(liveThoughtLine("*em* and _a b_ leave _ these _ alone.")).toBe(
       "em and a b leave _ these _ alone.",
     );
+  });
+});
+
+describe("providerErrorPresentation", () => {
+  const retry = {
+    id: TurnItemId.make("error"),
+    threadId: ThreadId.make("thread"),
+    runId: null,
+    nodeId: null,
+    providerThreadId: null,
+    providerTurnId: null,
+    nativeItemRef: null,
+    parentItemId: null,
+    ordinal: 1,
+    status: "running",
+    title: "Model service temporarily unavailable (529)",
+    startedAt: null,
+    completedAt: null,
+    updatedAt: DateTime.makeUnsafe("2026-09-08T00:00:00.000Z"),
+    type: "error",
+    failure: {
+      class: "provider_error",
+      message: "Claude API overloaded.",
+      code: "model_unavailable",
+      retryable: true,
+    },
+    retry: { attempt: 2, maxAttempts: 10, retryDelayMs: 1_500 },
+  } satisfies Extract<OrchestrationV2TurnItem, { type: "error" }>;
+
+  it("labels a retry by its progress and a final failure by its title", () => {
+    expect(providerErrorPresentation(retry)).toEqual({
+      label: "Retrying provider (2/10)",
+      detail: "Claude API overloaded. Retrying in 1.5s.",
+    });
+    expect(providerErrorPresentation({ ...retry, status: "completed" })).toEqual({
+      label: "Provider recovered (2/10 retries)",
+      detail: "Claude API overloaded.",
+    });
+    expect(providerErrorPresentation({ ...retry, status: "interrupted" })).toMatchObject({
+      label: "Provider retry stopped (2/10)",
+    });
+    expect(providerErrorPresentation({ ...retry, status: "failed" })).toEqual({
+      label: "Model service temporarily unavailable (529)",
+      detail: "Claude API overloaded.",
+    });
+    const { retry: _retry, ...failed } = retry;
+    expect(providerErrorPresentation({ ...failed, status: "failed" })).toMatchObject({
+      label: "Model service temporarily unavailable (529)",
+    });
+  });
+
+  it("names an untitled failure by its class", () => {
+    const { retry: _retry, ...failed } = retry;
+    const untitled = { ...failed, status: "failed" as const, title: null };
+    expect(providerErrorPresentation(untitled).label).toBe("Provider error");
+    expect(
+      providerErrorPresentation({
+        ...untitled,
+        failure: { ...untitled.failure, class: "usage_limit" },
+      }).label,
+    ).toBe("Usage limit reached");
   });
 });
 

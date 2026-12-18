@@ -3,7 +3,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { mFallback } from "gt-react-native";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 const rendered = vi.hoisted(() => ({
   images: [] as string[],
@@ -127,6 +127,24 @@ import { ThreadWorkLog } from "./thread-work-log";
 
 const png = "iVBORw0KGgo=";
 const stamp = { occurredAt: "2026-12-15T10:00:00.000Z", recordedAt: null };
+const turnHead = {
+  id: "trn_1",
+  threadId: "main",
+  generation: 1,
+  index: 1,
+  origin: "user",
+  triggers: null,
+  harnessTurnId: null,
+  state: "completed",
+  reason: null,
+  error: null,
+  stats: null,
+  results: [],
+  stoppedBy: null,
+  startedAt: stamp,
+  endedAt: stamp,
+  position: "0000000001",
+};
 
 function paddockToolRow(input: unknown = {}) {
   const items = paddockVisibleTurnItems({
@@ -135,24 +153,7 @@ function paddockToolRow(input: unknown = {}) {
     nodes: [
       {
         kind: "turn",
-        turn: {
-          id: "trn_1",
-          threadId: "main",
-          generation: 1,
-          index: 1,
-          origin: "user",
-          triggers: null,
-          harnessTurnId: null,
-          state: "completed",
-          reason: null,
-          error: null,
-          stats: null,
-          results: [],
-          stoppedBy: null,
-          startedAt: stamp,
-          endedAt: stamp,
-          position: "0000000001",
-        } as never,
+        turn: turnHead as never,
         entries: [
           {
             kind: "item" as const,
@@ -195,7 +196,7 @@ function paddockToolRow(input: unknown = {}) {
   return activity;
 }
 
-function renderOpened(row: ReturnType<typeof paddockToolRow>) {
+function renderOpened(row: ReturnType<typeof paddockToolRow>, expanded = true) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   rendered.images.length = 0;
   rendered.actionsSources.length = 0;
@@ -211,7 +212,7 @@ function renderOpened(row: ReturnType<typeof paddockToolRow>) {
         environmentId={EnvironmentId.make("agt_1")}
         threadId={ThreadId.make("ses_1")}
         copiedRowId={null}
-        expandedRows={{ [row.id]: true }}
+        expandedRows={expanded ? { [row.id]: true } : {}}
         rowSizing={{} as never}
         scrollPositions={new Map()}
         iconSubtleColor="gray"
@@ -313,4 +314,115 @@ it("draws a warning notice with a warning sign in amber and an error notice in r
       symbol: { name: { ios: "bolt", android: "bolt" }, tint: undefined },
     },
   ]);
+});
+
+describe("Paddock error rows", () => {
+  const raw =
+    'API Error: 503 {"error":{"message":"No available accounts","type":"api_error"},"type":"error"}';
+  const error = (
+    id: string,
+    retrying: boolean,
+    attempt: number | null,
+    httpStatus: number | null,
+  ) => ({
+    id,
+    threadId: "main",
+    turnId: "trn_1",
+    at: stamp,
+    position: id,
+    kind: "error",
+    errorType: "model_unavailable",
+    message: retrying ? "No available accounts" : raw,
+    retrying,
+    attempt,
+    httpStatus,
+  });
+  const text = (id: string, value: string) => ({
+    id,
+    threadId: "main",
+    turnId: "trn_1",
+    at: stamp,
+    position: id,
+    kind: "text",
+    text: value,
+    state: "complete",
+    phase: null,
+    stopReason: null,
+  });
+  const retries = [error("e1", true, 1, 503), error("e2", true, 2, 503)];
+  const errorRow = (entries: ReadonlyArray<object>, turn: object = {}) => {
+    const items = paddockVisibleTurnItems({
+      sessionId: "ses_1",
+      harness: "claude-code",
+      nodes: [
+        {
+          kind: "turn",
+          turn: { ...turnHead, ...turn } as never,
+          entries: entries.map((item) => ({ kind: "item" as const, item: item as never })),
+        },
+      ],
+      threads: new Map(),
+      tasks: new Map(),
+      resolve: mFallback,
+    });
+    const row = buildThreadFeed(items, { resolve: mFallback }).flatMap((entry) =>
+      entry.type === "activity-group" ? entry.activities : [],
+    )[0];
+    if (row === undefined) throw new Error("expected an error row");
+    return row;
+  };
+
+  it("titles a retry row by its state and opens it to the raw error text, never JSON", () => {
+    const drawn = [
+      errorRow(retries, { state: "running", endedAt: null }),
+      errorRow([...retries, text("t1", "Done.")]),
+    ].map((row) => {
+      using view = renderOpened(row);
+      const label = view.container.querySelector("[data-tone]");
+      return {
+        label: label?.textContent,
+        tone: label?.getAttribute("data-tone"),
+        symbol: rendered.symbols[0],
+        text: view.container.textContent,
+      };
+    });
+    expect(drawn.map(({ text: _text, ...row }) => row)).toEqual([
+      {
+        label: "Retrying provider (2)",
+        tone: "default",
+        symbol: { name: { ios: "bolt", android: "bolt" }, tint: undefined },
+      },
+      {
+        label: "Provider recovered (2 retries)",
+        tone: "default",
+        symbol: { name: { ios: "checkmark", android: "check" }, tint: undefined },
+      },
+    ]);
+    for (const row of drawn) {
+      expect(row.text).toContain("No available accounts");
+      expect(row.text).not.toContain("sourceItemId");
+      expect(row.text).not.toContain('"visibility"');
+    }
+  });
+
+  it("titles a failed turn's card by its error type and folds the raw error until opened", () => {
+    const final = error("e3", false, null, null);
+    const failed = errorRow([...retries, final, text("t1", raw)], {
+      state: "failed",
+      reason: "model_unavailable",
+      error: final,
+    });
+    expect(failed).toMatchObject({
+      summary: "Model service temporarily unavailable (503)",
+      canExpand: true,
+    });
+    {
+      using folded = renderOpened(failed, false);
+      expect(folded.container.textContent).toContain("Model service temporarily unavailable (503)");
+      expect(folded.container.textContent).not.toContain("API Error");
+    }
+    using opened = renderOpened(failed);
+    expect(opened.container.textContent).toContain(raw);
+    expect(opened.container.textContent).not.toContain("sourceItemId");
+  });
 });
