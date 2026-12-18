@@ -474,9 +474,10 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const showFailedIndicator =
     !showWarningIndicator && workEntryDisplayIndicatesToolFailure(workEntry);
   const showDestructiveRowStyle =
-    !showWarningIndicator &&
-    showFailedIndicator &&
-    (workEntrySignalsSevereFailure(workEntry) || !workLogEntryIsToolLike(workEntry));
+    (workEntry.itemType === "system_notice" && workEntry.sourceActivityKind === "runtime.error") ||
+    (!showWarningIndicator &&
+      showFailedIndicator &&
+      (workEntrySignalsSevereFailure(workEntry) || !workLogEntryIsToolLike(workEntry)));
   const entryIconName =
     showWarningIndicator || showDestructiveRowStyle ? "circle-alert" : workEntryIconName(workEntry);
   const entryToolIcon =

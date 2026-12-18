@@ -1,4 +1,5 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
+import { userHiddenRoutineNoticesAtom } from "../../state/userSettings";
 import {
   SessionScope,
   useLive,
@@ -574,11 +575,13 @@ function ChildThreadRouteContent(
     sessionModel: props.sessionModel,
   });
   const [feedCache] = useState(createThreadFeedCache);
+  const hiddenRoutineNotices = useAtomValue(userHiddenRoutineNoticesAtom);
   const selectedThreadFeed = buildThreadFeed(timeline.visibleTurnItems, {
     anchoredMessages: [],
     cache: feedCache,
     resolve: m,
     locale,
+    hiddenRoutineNotices,
   });
   const runtime = selectedThread.runtime ?? null;
   const contentPresentation = projectThreadContentPresentation({

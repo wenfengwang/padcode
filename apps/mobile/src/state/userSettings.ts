@@ -1,3 +1,4 @@
+import { hiddenRoutineNotices } from "@t3tools/client-runtime/routine-notices";
 import { createUserSettingsStore } from "@t3tools/client-runtime/user-settings";
 import type { SettingsPatch } from "@t3tools/padcode-api/contract/settings";
 import { Atom } from "effect/reactivity";
@@ -41,6 +42,19 @@ export function updateUserSettings(patch: SettingsPatch): Promise<boolean> {
     () => false,
   );
 }
+
+export const userRoutineNoticeSettingsAtom = Atom.make((get) => {
+  const settings = get(store.settingsAtom);
+  return {
+    showSandboxSleepWakeNotices: settings.showSandboxSleepWakeNotices,
+    showSandboxRestartNotices: settings.showSandboxRestartNotices,
+    showRuntimeUpgradeNotices: settings.showRuntimeUpgradeNotices,
+  };
+}).pipe(Atom.withLabel("mobile-user-routine-notice-settings"));
+
+export const userHiddenRoutineNoticesAtom = Atom.make((get) =>
+  hiddenRoutineNotices(get(store.settingsAtom)),
+).pipe(Atom.withLabel("mobile-user-hidden-routine-notices"));
 
 export const userSnoozePresetsAtom = Atom.make((get) => get(store.settingsAtom).snoozePresets).pipe(
   Atom.withLabel("mobile-user-snooze-presets"),

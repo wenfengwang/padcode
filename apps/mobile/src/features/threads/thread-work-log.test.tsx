@@ -9,6 +9,7 @@ const rendered = vi.hoisted(() => ({
   images: [] as string[],
   actionsSources: [] as unknown[],
   fetched: [] as unknown[],
+  symbols: [] as Array<{ name: unknown; tint: unknown }>,
 }));
 const { passthrough } = vi.hoisted(() => ({
   passthrough: (props: { children?: ReactNode }) => props.children ?? null,
@@ -52,7 +53,12 @@ vi.mock("expo-image", () => ({ Image: () => null }));
 vi.mock("../../components/ProviderIcon", () => ({ ProviderIcon: () => null }));
 vi.mock("../../components/PadcodeMark", () => ({ PadcodeMark: () => null }));
 vi.mock("../../components/ui/Button", () => ({ Button: () => null }));
-vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
+vi.mock("../../components/ui/AppSymbol", () => ({
+  SymbolView: (props: { name: unknown; tintColorClassName?: unknown }) => {
+    rendered.symbols.push({ name: props.name, tint: props.tintColorClassName });
+    return null;
+  },
+}));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: (props: { children?: ReactNode }) => <span>{props.children}</span>,
 }));
@@ -67,7 +73,9 @@ vi.mock("./ThreadMarkdownImage", () => ({
 vi.mock("./thread-subagent-group", () => ({ ThreadSubagentGroup: () => null }));
 vi.mock("./ProposedPlanCard", () => ({ ProposedPlanCard: () => null }));
 vi.mock("./work-log-layout", () => ({
-  WorkLogLabel: passthrough,
+  WorkLogLabel: (props: { children?: ReactNode; tone?: string }) => (
+    <span data-tone={props.tone}>{props.children}</span>
+  ),
   WorkLogBlock: passthrough,
   WorkLogRows: passthrough,
   WorkLogIconSlot: passthrough,
@@ -192,6 +200,7 @@ function renderOpened(row: ReturnType<typeof paddockToolRow>) {
   rendered.images.length = 0;
   rendered.actionsSources.length = 0;
   rendered.fetched.length = 0;
+  rendered.symbols.length = 0;
   const container = document.createElement("div");
   const root = createRoot(container);
   act(() =>
@@ -242,4 +251,66 @@ it("shows a fetching tool row's own images while its full detail loads", () => {
   expect(rendered.fetched).toHaveLength(1);
   expect(rendered.images).toEqual([`data:image/png;base64,${png}`]);
   expect(view.container.textContent).toContain("Took a screenshot");
+});
+
+it("draws a warning notice with a warning sign in amber and an error notice in red", () => {
+  const notice = (id: string, data: object) =>
+    ({
+      id,
+      scope: "agent",
+      turnId: null,
+      at: stamp,
+      position: null,
+      kind: "sandbox",
+      data: { trigger: null, reason: null, message: null, snapshotAt: null, ...data },
+    }) as never;
+  const items = paddockVisibleTurnItems({
+    sessionId: "ses_1",
+    harness: "claude-code",
+    nodes: [
+      {
+        kind: "marker",
+        marker: notice("evt_hung", { transition: "rebooted", reason: "daemon_hung" }),
+      },
+      { kind: "marker", marker: notice("evt_refused", { transition: "refused" }) },
+      {
+        kind: "marker",
+        marker: notice("evt_cold", { transition: "rebooted", reason: "cold_boot" }),
+      },
+    ],
+    threads: new Map(),
+    tasks: new Map(),
+    resolve: mFallback,
+  });
+  const drawn = buildThreadFeed(items, { resolve: mFallback })
+    .flatMap((entry) => (entry.type === "activity-group" ? entry.activities : []))
+    .map((row) => {
+      using view = renderOpened(row);
+      const label = view.container.querySelector("[data-tone]");
+      return {
+        text: label?.textContent,
+        tone: label?.getAttribute("data-tone"),
+        symbol: rendered.symbols[0],
+      };
+    });
+  expect(drawn).toEqual([
+    {
+      text: "The sandbox restarted because the agent's runtime stopped responding.",
+      tone: "warning",
+      symbol: { name: "exclamationmark.triangle", tint: "accent-warning-foreground" },
+    },
+    {
+      text: "The sandbox could not start.",
+      tone: "danger",
+      symbol: {
+        name: { ios: "exclamationmark.triangle", android: "error" },
+        tint: "accent-adaptive-rose-600-400",
+      },
+    },
+    {
+      text: "The sandbox restarted.",
+      tone: "default",
+      symbol: { name: { ios: "bolt", android: "bolt" }, tint: undefined },
+    },
+  ]);
 });

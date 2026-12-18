@@ -40,6 +40,7 @@ import {
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderFailure,
   type OrchestrationV2ProviderTurnTokenUsage,
+  type OrchestrationV2RoutineNotice,
   type OrchestrationV2RunStatus,
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
@@ -1223,12 +1224,14 @@ function turnEndItem(
   };
 }
 
-const WAKE_NOTICES = {
+// Paddock wakes a forked agent's first sandbox with the trigger `fork`, which the SDK's type omits.
+const WAKE_NOTICES: Readonly<Record<string, Msg | string>> = {
   message: msg("The sandbox woke up for a new message."),
   file: msg("The sandbox woke up to read files."),
   exec: msg("The sandbox woke up to run a command."),
   pty: msg("The sandbox woke up for a terminal."),
-} as const;
+  fork: msg("The sandbox woke up for the first time after the fork."),
+};
 
 function configValue(value: unknown, resolve: M): string {
   if (value === null || value === undefined) return resolve(msg("default"));
@@ -1236,7 +1239,11 @@ function configValue(value: unknown, resolve: M): string {
   return shown.length > 60 ? `${shown.slice(0, 59)}…` : shown;
 }
 
-type Notice = { readonly message: string; readonly level: "info" | "warning" | "error" };
+type Notice = {
+  readonly message: string;
+  readonly level: "info" | "warning" | "error";
+  readonly routine?: OrchestrationV2RoutineNotice;
+};
 
 function sandboxNotice(
   data: Extract<Marker, { kind: "sandbox" }>["data"],
@@ -1247,12 +1254,18 @@ function sandboxNotice(
     case "woke":
       return {
         message: resolve(
-          data.trigger === null ? msg("The sandbox woke up.") : WAKE_NOTICES[data.trigger],
+          (data.trigger === null ? undefined : WAKE_NOTICES[data.trigger]) ??
+            msg("The sandbox woke up."),
         ),
         level: "info",
+        routine: "sandbox_sleep_wake",
       };
     case "slept":
-      return { message: resolve(msg("The sandbox went to sleep.")), level: "info" };
+      return {
+        message: resolve(msg("The sandbox went to sleep.")),
+        level: "info",
+        routine: "sandbox_sleep_wake",
+      };
     case "lost":
       return { message: deletedSandboxWorkspaceMessage(cwd), level: "error" };
     case "recreated":
@@ -1271,14 +1284,19 @@ function sandboxNotice(
         level: "warning",
       };
     case "rebooted":
-      return {
-        message: resolve(
-          data.reason === "daemon_hung"
-            ? msg("The sandbox restarted because the agent's runtime stopped responding.")
-            : msg("The sandbox restarted."),
-        ),
-        level: "warning",
-      };
+      // Routine: where a sleep keeps no memory, as on SSH, every wake is a cold boot.
+      return data.reason === "daemon_hung"
+        ? {
+            message: resolve(
+              msg("The sandbox restarted because the agent's runtime stopped responding."),
+            ),
+            level: "warning",
+          }
+        : {
+            message: resolve(msg("The sandbox restarted.")),
+            level: "info",
+            routine: "sandbox_restart",
+          };
     case "refused":
       return {
         message:
@@ -1329,6 +1347,7 @@ function markerNotice(marker: Marker, cwd: string, resolve: M): Notice | null {
       return {
         message: resolve(msg`The agent's runtime was upgraded from ${{ from }} to ${{ to }}.`),
         level: "info",
+        routine: "runtime_upgrade",
       };
     }
     case "config_updated":

@@ -774,6 +774,10 @@
     "./paddock-recent-sessions": {
       "types": "./src/paddockRecentSessions.ts",
       "default": "./src/paddockRecentSessions.ts"
+    },
+    "./routine-notices": {
+      "types": "./src/routineNotices.ts",
+      "default": "./src/routineNotices.ts"
     }
   },
   "scripts": {

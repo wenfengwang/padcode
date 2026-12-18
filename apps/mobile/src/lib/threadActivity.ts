@@ -45,6 +45,7 @@ import {
   workEntryHiddenByToolCallVisibility,
 } from "@t3tools/client-runtime/work-log/presentation";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
+import { routineNoticeHidden } from "@t3tools/client-runtime/routine-notices";
 import {
   resolveT3McpToolDefinition,
   type T3McpToolLogo,
@@ -59,6 +60,7 @@ import type {
   OrchestrationV2ExecutionNode,
   OrchestrationMessageContext,
   OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2RoutineNotice,
   OrchestrationV2RunAttempt,
   OrchestrationV2RunStatus,
   OrchestrationV2TurnItem,
@@ -609,7 +611,7 @@ function itemIcon(item: OrchestrationV2TurnItem): ThreadFeedActivity["icon"] {
     case "subagent":
       return "hammer";
     case "system_notice":
-      return item.level === "info" ? "zap" : "warning";
+      return item.level === "info" ? "zap" : item.level === "error" ? "alert" : "warning";
     case "run_interrupt_request":
     case "run_interrupt_result":
       return "stop";
@@ -2557,6 +2559,7 @@ function liveToolActivitySummary(
 interface ThreadFeedBuild {
   readonly rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   readonly locale: string | undefined;
+  readonly hiddenRoutineNotices: ReadonlySet<OrchestrationV2RoutineNotice> | undefined;
   readonly attempts: ReadonlyArray<OrchestrationV2RunAttempt> | undefined;
   readonly nodes: ReadonlyArray<OrchestrationV2ExecutionNode> | undefined;
   readonly foldedAnswerRunIdByMessageId: ReadonlyMap<string, RunId | null>;
@@ -2623,6 +2626,8 @@ export function buildThreadFeed(
     readonly resolve?: MessageResolver;
     /** Keys the caches; text comes from `resolve`. */
     readonly locale?: string;
+    /** The kinds of routine notice the user hides. */
+    readonly hiddenRoutineNotices?: ReadonlySet<OrchestrationV2RoutineNotice>;
   },
 ): ReadonlyArray<ThreadFeedEntry> {
   const anchoredMessages = options?.anchoredMessages ?? [];
@@ -2670,6 +2675,7 @@ export function buildThreadFeed(
     previous !== null &&
     anchoredMessages.length === 0 &&
     previous.locale === locale &&
+    previous.hiddenRoutineNotices === options?.hiddenRoutineNotices &&
     previous.attempts === options?.attempts &&
     previous.nodes === options?.nodes &&
     mapsEqual(previous.foldedAnswerRunIdByMessageId, foldedAnswerRunIdByMessageId) &&
@@ -2706,6 +2712,8 @@ export function buildThreadFeed(
     const item = row.item;
     if (turnItemIsWorkspacePreparation(item) && !item.deferredWork) continue;
     if (item.type === "todo_list" || item.type === "checkpoint") continue;
+    if (options?.hiddenRoutineNotices && routineNoticeHidden(item, options.hiddenRoutineNotices))
+      continue;
     if (
       item.type === "feedback_request" ||
       item.type === "handoff_request" ||
@@ -2899,6 +2907,7 @@ export function buildThreadFeed(
         : {
             rows: visibleTurnItems,
             locale,
+            hiddenRoutineNotices: options?.hiddenRoutineNotices,
             attempts: options?.attempts,
             nodes: options?.nodes,
             foldedAnswerRunIdByMessageId,

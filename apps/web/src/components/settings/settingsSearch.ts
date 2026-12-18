@@ -538,6 +538,28 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "sandbox-sleep-wake-notices",
+    title: msg("Sandbox sleep and wake"),
+    to: "/settings/chat",
+    searchTerms: [msg("system notices sandbox sleep sleeping asleep wake woke idle activity chat")],
+  },
+  {
+    id: "sandbox-restart-notices",
+    title: msg("Sandbox restarts"),
+    to: "/settings/chat",
+    searchTerms: [
+      msg("system notices sandbox restart restarted reboot cold boot ssh activity chat"),
+    ],
+  },
+  {
+    id: "runtime-upgrade-notices",
+    title: msg("Runtime upgrades"),
+    to: "/settings/chat",
+    searchTerms: [
+      msg("system notices agent runtime daemon upgrade upgraded version activity chat"),
+    ],
+  },
+  {
     id: "screen-reader-announcements",
     title: msg("Screen reader announcements"),
     to: "/settings/chat",

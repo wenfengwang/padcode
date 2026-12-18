@@ -432,7 +432,7 @@ function workRowSymbolName(icon: ThreadFeedActivity["icon"]): WorkContentIcon {
     case "message":
       return { ios: "bubble.left", android: "chat_bubble" };
     case "warning":
-      return { ios: "xmark", android: "close" };
+      return "exclamationmark.triangle";
     case "wrench":
       return { ios: "wrench", android: "build" };
     case "zap":
@@ -1151,13 +1151,12 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const accessiblePreview = [previewText, answerPreview].filter(Boolean).join(": ");
   const displayText =
     readTitle ?? row.groupStandIn?.label ?? workEntryRowLabel(row.workEntry, expanded, messages);
-  const isSystemNotice = row.projectedItem.item.type === "system_notice";
-  const isUsageLimit =
-    row.projectedItem.item.type === "error" &&
-    row.projectedItem.item.failure.class === "usage_limit" &&
-    row.projectedItem.item.status !== "completed";
-  const iconIsDestructive =
-    !isSystemNotice && !isUsageLimit && (row.icon === "alert" || row.icon === "warning");
+  const isWarning =
+    (row.projectedItem.item.type === "system_notice" && row.icon === "warning") ||
+    (row.projectedItem.item.type === "error" &&
+      row.projectedItem.item.failure.class === "usage_limit" &&
+      row.projectedItem.item.status !== "completed");
+  const iconIsDestructive = !isWarning && (row.icon === "alert" || row.icon === "warning");
   const failed = row.status === "failure";
   const toolIcon = row.workEntry.toolIcon ?? row.workEntry.toolSource?.icon;
   const icon = reasoning ? "brain" : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
@@ -1244,7 +1243,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                   icon={icon}
                   color={props.iconSubtleColor}
                   colorClassName={
-                    isUsageLimit
+                    isWarning
                       ? "accent-warning-foreground"
                       : iconIsDestructive
                         ? "accent-adaptive-rose-600-400"
@@ -1255,9 +1254,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                 />
               )}
             </WorkLogIconSlot>
-            <WorkLogLabel
-              tone={isUsageLimit ? "warning" : iconIsDestructive ? "danger" : "default"}
-            >
+            <WorkLogLabel tone={isWarning ? "warning" : iconIsDestructive ? "danger" : "default"}>
               {displayText}
               {answerPreview ? (
                 <Text

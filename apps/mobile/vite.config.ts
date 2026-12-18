@@ -89,6 +89,7 @@ const reactTests = [
   "src/features/settings/SettingsEnvironmentsRouteScreen.test.tsx",
   "src/features/settings/SettingsEnvironmentDetailRouteScreen.test.tsx",
   "src/features/settings/SettingsProjectOverviewRouteScreen.test.tsx",
+  "src/features/settings/appearance/sections/SystemNoticesAppearanceSection.test.tsx",
   "src/state/use-remote-environment-registry.test.tsx",
   "src/state/use-thread-composer-state.test.tsx",
   "src/state/followUpQueue.test.tsx",
