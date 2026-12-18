@@ -1,5 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
+import { checkFileContent } from "@t3tools/client-runtime/agent-files";
 import { backgroundRead } from "@t3tools/client-runtime/state/paddock-sandbox";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -28,6 +29,7 @@ const fullFileTextAtom = Atom.family((key: string) => {
               { range: { start: 0, end: MOBILE_FULL_FILE_MAX_BYTES - 1 } },
               { signal },
             );
+          checkFileContent(content);
           // The file can grow after the preview read; past the cap it stays on the preview.
           return content.size > content.data.byteLength
             ? null
