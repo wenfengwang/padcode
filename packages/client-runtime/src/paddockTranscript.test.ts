@@ -19,6 +19,8 @@ const page = (turns: ReadonlyArray<Turn>, items: ReadonlyArray<Item> = []): Turn
   turns: [...turns],
   items: [...items],
   markers: [],
+  threads: [],
+  tasks: [],
   nextCursor: null,
 });
 

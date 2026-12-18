@@ -17,9 +17,9 @@ import { paddockRuntimeMode } from "./paddockSessions.ts";
 const instanceId = ProviderInstanceId.make("claude-code");
 
 const models: ReadonlyArray<Model> = [
-  { name: "claude-opus-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
-  { name: "claude-sonnet-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
-  { name: "my-proxy-model", harness: "claude-code", provider: "proxy", scope: "project" },
+  { name: "claude-opus-5-5", provider: "anthropic", scope: "deployment" },
+  { name: "claude-sonnet-5-5", provider: "anthropic", scope: "deployment" },
+  { name: "my-proxy-model", provider: "proxy", scope: "project" },
 ];
 
 const live: LiveFacts = {
@@ -191,10 +191,7 @@ describe("paddockProvider", () => {
   it("lists what the harness runs, models of other harnesses included", () => {
     const pi = paddockProvider({
       harness: "pi",
-      models: [
-        ...models,
-        { name: "gpt-5.5", harness: "codex", provider: "openai", scope: "deployment" },
-      ],
+      models: [...models, { name: "gpt-5.5", provider: "openai", scope: "deployment" }],
       live: null,
       checkedAt,
     });
@@ -246,13 +243,8 @@ describe("paddockProvider", () => {
     const provider = paddockProvider({
       harness: "claude-code",
       models: [
-        { name: "claude-opus-5-5", harness: "claude-code", provider: "proxy", scope: "deployment" },
-        {
-          name: "claude-opus-5-5-p",
-          harness: "claude-code",
-          provider: "anthropic",
-          scope: "project",
-        },
+        { name: "claude-opus-5-5", provider: "proxy", scope: "deployment" },
+        { name: "claude-opus-5-5-p", provider: "anthropic", scope: "project" },
       ],
       live: null,
       checkedAt,
@@ -390,7 +382,7 @@ describe("paddockDefaultModelSelection", () => {
     const gpt = selection("codex", "gpt-5.5");
     const onCodex = paddockProvider({
       harness: "codex",
-      models: [{ name: "gpt-5.5", harness: "codex", provider: "openai", scope: "deployment" }],
+      models: [{ name: "gpt-5.5", provider: "openai", scope: "deployment" }],
       live: null,
       checkedAt,
     });

@@ -339,7 +339,9 @@ it("adds, tests and deletes a model provider", async () => {
     });
 
     await userEvent.click(page.getByRole("button", { name: "Edit work" }));
-    await expect.element(page.getByLabelText("Base URL")).not.toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText("Base URL (optional)"))
+      .toHaveAttribute("placeholder", "https://api.anthropic.com");
     await userEvent.fill(page.getByLabelText("Models"), "claude-a, claude-b, claude-c");
     await userEvent.click(page.getByRole("button", { name: "Save provider" }));
     await expect.element(page.getByText("3 models", { exact: false })).toBeVisible();
@@ -357,6 +359,47 @@ it("adds, tests and deletes a model provider", async () => {
     await userEvent.click(page.getByRole("button", { name: "Delete work" }));
     await userEvent.click(page.getByRole("button", { name: "Delete provider" }));
     await expect.element(page.getByText("No model providers")).toBeVisible();
+  });
+});
+
+it("adds a Gemini provider on the official address, or on another vendor's", async () => {
+  const api: FakeApi = { agents: [], secrets: new Map(), providers: [], writes: [] };
+  await withApi(api, <ModelProvidersSettings />, async () => {
+    await userEvent.click(page.getByRole("button", { name: "Add provider" }));
+    await userEvent.click(page.getByRole("combobox", { name: "Kind" }));
+    await userEvent.click(page.getByRole("option", { name: "Gemini" }));
+    await expect
+      .element(page.getByLabelText("Base URL (optional)"))
+      .toHaveAttribute("placeholder", "https://generativelanguage.googleapis.com");
+    await userEvent.fill(page.getByLabelText("Name"), "google");
+    await userEvent.fill(page.getByLabelText("API key"), "AIza-1234");
+    await userEvent.fill(page.getByLabelText("Models"), "gemini-4-neon");
+    await userEvent.click(page.getByRole("button", { name: "Save provider" }));
+    await expect.element(page.getByText("google", { exact: true })).toBeVisible();
+    expect(api.writes).toContainEqual({
+      method: "POST",
+      path: "/paddock/model-providers",
+      body: { name: "google", kind: "gemini", apiKey: "AIza-1234", models: ["gemini-4-neon"] },
+    });
+
+    await userEvent.click(page.getByRole("button", { name: "Add provider" }));
+    await userEvent.fill(page.getByLabelText("Name"), "relay");
+    await userEvent.fill(page.getByLabelText("Base URL (optional)"), " https://llm.example.com ");
+    await userEvent.fill(page.getByLabelText("API key"), "sk-relay");
+    await userEvent.fill(page.getByLabelText("Models"), "claude-a");
+    await userEvent.click(page.getByRole("button", { name: "Save provider" }));
+    await expect.element(page.getByText("relay", { exact: true })).toBeVisible();
+    expect(api.writes).toContainEqual({
+      method: "POST",
+      path: "/paddock/model-providers",
+      body: {
+        name: "relay",
+        kind: "anthropic",
+        apiKey: "sk-relay",
+        models: ["claude-a"],
+        baseUrl: "https://llm.example.com",
+      },
+    });
   });
 });
 

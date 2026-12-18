@@ -42,11 +42,14 @@ import { SecretInput } from "./SecretInput";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
 const PROVIDER_KINDS = [
-  { kind: "anthropic", label: msg("Anthropic") },
-  { kind: "openai", label: msg("OpenAI") },
-  { kind: "anthropic-compatible", label: msg("Anthropic-compatible") },
-  { kind: "openai-compatible", label: msg("OpenAI-compatible") },
-] as const;
+  { kind: "anthropic", label: msg("Anthropic"), baseUrl: "https://api.anthropic.com" },
+  { kind: "openai", label: msg("OpenAI"), baseUrl: "https://api.openai.com" },
+  { kind: "gemini", label: msg("Gemini"), baseUrl: "https://generativelanguage.googleapis.com" },
+] as const satisfies ReadonlyArray<{
+  readonly kind: ModelProviderKind;
+  readonly label: string;
+  readonly baseUrl: string;
+}>;
 
 function useKindLabel() {
   const m = useMessages();
@@ -100,18 +103,16 @@ function ProviderDialog({
   );
   const [testModel, setTestModel] = useState("");
   const [saving, setSaving] = useState(false);
-  const compatible = kind === "anthropic-compatible" || kind === "openai-compatible";
   const canSave =
     !saving &&
     name.trim() !== "" &&
     (existing !== null || apiKey !== "") &&
-    (!compatible || existing !== null || baseUrl.trim() !== "") &&
     modelList(models).length > 0;
 
   const save = async () => {
     if (!canSave) return;
     setSaving(true);
-    const trimmedBaseUrl = compatible ? baseUrl.trim() : "";
+    const trimmedBaseUrl = baseUrl.trim();
     const trimmedTestModel = testModel.trim();
     try {
       if (existing === null) {
@@ -189,18 +190,15 @@ function ProviderDialog({
                   </SelectPopup>
                 </Select>
               </Field>
-              {compatible ? (
-                <Field id="model-provider-base-url" label={gt`Base URL`}>
-                  <Input
-                    id="model-provider-base-url"
-                    value={baseUrl}
-                    disabled={saving}
-                    onChange={(event) => setBaseUrl(event.target.value)}
-                    placeholder="https://"
-                    required
-                  />
-                </Field>
-              ) : null}
+              <Field id="model-provider-base-url" label={gt`Base URL (optional)`}>
+                <Input
+                  id="model-provider-base-url"
+                  value={baseUrl}
+                  disabled={saving}
+                  onChange={(event) => setBaseUrl(event.target.value)}
+                  placeholder={PROVIDER_KINDS.find((entry) => entry.kind === kind)?.baseUrl}
+                />
+              </Field>
               <Field id="model-provider-api-key" label={gt`API key`}>
                 <SecretInput
                   id="model-provider-api-key"
@@ -404,7 +402,7 @@ export function ModelProvidersSettings() {
       ) : result.value.length === 0 ? (
         <SettingsRow
           title={gt`No model providers`}
-          description={gt`Add an API key for Anthropic, OpenAI or a compatible endpoint to use its models in threads.`}
+          description={gt`Add an API key for Anthropic, OpenAI, Gemini or another vendor of their APIs to use its models in threads.`}
         />
       ) : (
         result.value.map((provider) => (

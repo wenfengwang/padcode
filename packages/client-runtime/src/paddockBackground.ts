@@ -1,4 +1,4 @@
-import type { Task, TaskOutput, Thread } from "@paddockai/client";
+import type { SessionSummary, Task, TaskOutput, Thread } from "@paddockai/client";
 import type { useSession } from "@paddockai/react";
 import {
   isOrchestrationV2WorkActive,
@@ -95,6 +95,26 @@ export function hasThreadBackground(background: ThreadBackground): boolean {
   );
 }
 
+const stamp = (value: Thread["startedAt"]) =>
+  value === null ? null : DateTime.formatIso(stampTime(value));
+
+/** A Paddock task as a background row. */
+export function paddockTaskRow(task: Task): BackgroundTaskRow {
+  return {
+    kind: task.kind,
+    id: task.id,
+    itemId: null,
+    taskId: task.id,
+    description: task.description?.trim() || null,
+    command: task.command,
+    exitCode: task.exitCode,
+    output: task.output,
+    status: paddockTaskStatus(task.state),
+    startedAt: stamp(task.startedAt),
+    completedAt: stamp(task.endedAt),
+  };
+}
+
 /**
  * A Paddock session's background work: the child threads given as agents, and the tasks given,
  * whichever thread runs them, as shells and monitors. Finer task kinds wait for Paddock to report
@@ -105,8 +125,6 @@ export function derivePaddockThreadBackground(
   threads: ReadonlyArray<Thread>,
   tasks: ReadonlyArray<Task>,
 ): ThreadBackground {
-  const stamp = (value: Thread["startedAt"]) =>
-    value === null ? null : DateTime.formatIso(stampTime(value));
   const rows: BackgroundRow[] = threads.map((thread) => ({
     kind: "agent",
     id: thread.id,
@@ -118,22 +136,38 @@ export function derivePaddockThreadBackground(
     startedAt: stamp(thread.startedAt),
     completedAt: stamp(thread.endedAt),
   }));
-  for (const task of tasks) {
-    rows.push({
-      kind: task.kind,
-      id: task.id,
-      itemId: null,
-      taskId: task.id,
-      description: task.description?.trim() || null,
-      command: task.command,
-      exitCode: task.exitCode,
-      output: task.output,
-      status: paddockTaskStatus(task.state),
-      startedAt: stamp(task.startedAt),
-      completedAt: stamp(task.endedAt),
-    });
-  }
+  for (const task of tasks) rows.push(paddockTaskRow(task));
   return groupThreadBackground(rows);
+}
+
+/** How many rows each category of a thread's background work has in all, loaded or not. */
+export type ThreadBackgroundTotals = Readonly<Record<keyof ThreadBackground, number>>;
+
+/**
+ * The totals of a Paddock session's background work as `derivePaddockThreadBackground` groups its
+ * main thread's child threads and every task. The open work is always loaded, so the running
+ * categories count their rows; what ended is every child thread and task the summary's `children`
+ * counts, less the open ones, or the ended rows when more of them are loaded.
+ */
+export function paddockBackgroundTotals(
+  summary: Pick<SessionSummary, "children">,
+  background: ThreadBackground,
+): ThreadBackgroundTotals {
+  const started =
+    summary.children.threads.reduce((sum, group) => sum + (group.direct ? group.count : 0), 0) +
+    summary.children.tasks.reduce((sum, group) => sum + group.count, 0);
+  const open =
+    background.agents.length +
+    background.shells.length +
+    background.monitors.length +
+    background.workflows.length;
+  return {
+    agents: background.agents.length,
+    shells: background.shells.length,
+    monitors: background.monitors.length,
+    workflows: background.workflows.length,
+    completed: Math.max(background.completed.length, started - open),
+  };
 }
 
 /**

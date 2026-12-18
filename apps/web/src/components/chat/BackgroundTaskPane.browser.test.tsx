@@ -11,12 +11,18 @@ import { BackgroundTaskPane } from "./BackgroundTaskPane";
 const paddock = vi.hoisted(() => ({
   canOperate: true,
   tasks: [] as unknown[],
+  held: [] as unknown[],
   stop: vi.fn(async (_target: unknown) => {}),
 }));
 
+// The session's view holds `held`; useTask reads any other task by id, as Paddock's lists do.
 vi.mock(import("@paddockai/react"), async (original) => ({
   ...(await original()),
-  useTasks: () => paddock.tasks as readonly Task[],
+  useTasks: () => paddock.held as readonly Task[],
+  useTask: (taskId: string) => {
+    const task = (paddock.tasks as Task[]).find((candidate) => candidate.id === taskId);
+    return { task, canStop: task?.state === "running" };
+  },
 }));
 vi.mock(import("~/state/paddockThread"), async (original) => ({
   ...(await original()),
@@ -25,7 +31,6 @@ vi.mock(import("~/state/paddockThread"), async (original) => ({
       Awaited<ReturnType<typeof original>>["usePaddockThread"]
     >,
 }));
-vi.mock(import("~/state/paddockChildThreads"), () => ({ usePaddockChildThreads: () => [] }));
 vi.mock(import("~/state/agents"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   return {
@@ -48,6 +53,7 @@ const stamp = (iso: string) => ({ occurredAt: iso, recordedAt: iso });
 function setup(canOperate: boolean) {
   paddock.canOperate = canOperate;
   paddock.stop.mockClear();
+  paddock.held = [];
   paddock.tasks = [
     {
       id: "task_1",
@@ -93,4 +99,24 @@ it("offers no Stop without access to operate the agent's threads", async () => {
   await using _screen = await render(pane);
   await expect.element(page.getByText(/step 42/)).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Stop" })).not.toBeInTheDocument();
+});
+
+it("shows a finished task the session's view does not hold, read by its id", async () => {
+  setup(true);
+  paddock.tasks = [
+    {
+      ...(paddock.tasks[0] as Task),
+      id: "task_1",
+      state: "completed",
+      exitCode: 0,
+      output: { text: "built\n", totalBytes: 6, truncated: false },
+      endedAt: stamp("2026-12-14T10:05:00.000Z"),
+    },
+  ];
+  await using _screen = await render(pane);
+  await expect.element(page.getByText("tail -f build.log")).toBeVisible();
+  await expect.element(page.getByText(/built/)).toBeVisible();
+  await expect
+    .element(page.getByText("This background task is no longer available."))
+    .not.toBeInTheDocument();
 });

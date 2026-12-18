@@ -3,12 +3,14 @@ import {
   type BackgroundRow,
   derivePaddockThreadBackground,
   hasThreadBackground,
+  paddockBackgroundTotals,
   type ThreadBackground,
+  type ThreadBackgroundTotals,
 } from "@t3tools/client-runtime/paddock-background";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import { useTasks } from "@paddockai/react";
+import { useSession, useTaskList, useTasks, useThreadList } from "@paddockai/react";
 import { useNavigate } from "@tanstack/react-router";
-import { useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import {
   ActivityIcon,
   BotIcon,
@@ -103,14 +105,31 @@ function ProjectedThreadBackground({ threadRef }: { readonly threadRef: ScopedTh
   return <ThreadBackgroundList background={deriveThreadBackground(projection)} onOpen={open} />;
 }
 
-/** Inside the open Paddock session's scope: its child threads and all its threads' tasks. */
+/**
+ * Inside the open Paddock session's scope: its child threads and all its threads' tasks, counted
+ * by the session's summary. The ended ones load page by page, newest first.
+ */
 function PaddockThreadBackground({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
+  const { session } = useSession();
   const threads = usePaddockChildThreads();
+  const threadList = useThreadList();
+  const taskList = useTaskList();
   const tasks = useTasks({ allThreads: true });
   const open = useOpenBackgroundRow(threadRef);
+  const background = derivePaddockThreadBackground(threadRef.threadId, threads, tasks);
+  const lists = [threadList, taskList].filter((list) => list.hasMore);
   return (
     <ThreadBackgroundList
-      background={derivePaddockThreadBackground(threadRef.threadId, threads, tasks)}
+      background={background}
+      totals={session === null ? null : paddockBackgroundTotals(session.summary, background)}
+      older={
+        lists.length === 0
+          ? null
+          : {
+              loading: lists.some((list) => list.loadingMore),
+              load: () => void Promise.all(lists.map((list) => list.loadMore())),
+            }
+      }
       onOpen={open}
     />
   );
@@ -118,12 +137,22 @@ function PaddockThreadBackground({ threadRef }: { readonly threadRef: ScopedThre
 
 function ThreadBackgroundList(props: {
   readonly background: ThreadBackground;
+  /** Each category's total, loaded or not; null counts the rows. */
+  readonly totals?: ThreadBackgroundTotals | null;
+  /** Loads more of what ended; null when all of it is loaded. */
+  readonly older?: { readonly loading: boolean; readonly load: () => void } | null;
   readonly onOpen: ReturnType<typeof useOpenBackgroundRow>;
 }) {
   const gt = useGT();
   const [expanded, setExpanded] = useState<ReadonlySet<CategoryId>>(() => new Set());
-  const { background, onOpen: open } = props;
-  if (!hasThreadBackground(background)) return null;
+  const { background, totals = null, older = null, onOpen: open } = props;
+  const count = (id: CategoryId, rows: ReadonlyArray<BackgroundRow>) => totals?.[id] ?? rows.length;
+  if (
+    !hasThreadBackground(background) &&
+    (totals === null || Object.values(totals).every((total) => total === 0))
+  ) {
+    return null;
+  }
 
   const categories: ReadonlyArray<{
     id: CategoryId;
@@ -172,7 +201,7 @@ function ThreadBackgroundList(props: {
     >
       <ul className="m-0 list-none p-0">
         {categories
-          .filter((category) => category.rows.length > 0)
+          .filter((category) => count(category.id, category.rows) > 0)
           .map((category) => {
             const isExpanded = expanded.has(category.id);
             return (
@@ -195,7 +224,7 @@ function ThreadBackgroundList(props: {
                   />
                   <span className="min-w-0 flex-1 truncate">{category.label}</span>
                   <span className="shrink-0 text-2xs font-normal text-muted-foreground tabular-nums">
-                    {category.rows.length}
+                    {count(category.id, category.rows)}
                   </span>
                 </ThreadDetailsControl>
                 {isExpanded ? (
@@ -206,6 +235,22 @@ function ThreadBackgroundList(props: {
                     {category.rows.map((row) => (
                       <BackgroundRowItem key={`${row.kind}:${row.id}`} row={row} onOpen={open} />
                     ))}
+                    {category.id === "completed" && older !== null ? (
+                      <li>
+                        <ThreadDetailsControl
+                          size="sm"
+                          variant="ghost"
+                          part="row"
+                          data-background-load-more
+                          disabled={older.loading}
+                          onClick={older.load}
+                        >
+                          <span className="ms-4 min-w-0 flex-1 truncate text-muted-foreground">
+                            <T>Load more</T>
+                          </span>
+                        </ThreadDetailsControl>
+                      </li>
+                    ) : null}
                   </ul>
                 ) : null}
               </li>

@@ -1,5 +1,5 @@
 import type { Thread } from "@paddockai/client";
-import { usePaddock } from "@paddockai/react";
+import { usePaddock, useThreadList } from "@paddockai/react";
 import {
   paddockMainChildThreads,
   type PaddockThreadStop,
@@ -15,10 +15,16 @@ import { usePaddockThreadTimeline } from "./paddockThread";
 const NO_THREADS: ReadonlyMap<string, Thread> = new Map();
 const NO_STOPS: ReadonlySet<string> = new Set();
 
-/** The child threads the open session's main timeline spawned, in the order they started. */
+/**
+ * The open session's child threads its main thread spawned, in the order they started: those its
+ * loaded timeline spawned and those the session's thread list has loaded, older pages included.
+ */
 export function usePaddockChildThreads(): ReadonlyArray<Thread> {
   const threads = usePaddockThreadTimeline()?.threads ?? NO_THREADS;
-  return paddockMainChildThreads(threads.values());
+  const listed = useThreadList().items;
+  const merged = new Map(threads);
+  for (const thread of listed) if (!merged.has(thread.id)) merged.set(thread.id, thread);
+  return paddockMainChildThreads(merged.values());
 }
 
 /**

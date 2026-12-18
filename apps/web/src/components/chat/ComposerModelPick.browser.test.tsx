@@ -20,12 +20,13 @@ import { ProviderModelPicker } from "./ProviderModelPicker";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 
 const models: ReadonlyArray<Model> = [
-  { name: "claude-opus-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
-  { name: "claude-sonnet-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
+  { name: "claude-opus-5-5", provider: "anthropic", scope: "deployment" },
+  { name: "claude-sonnet-5-5", provider: "anthropic", scope: "deployment" },
+  { name: "gpt-5.5", provider: "openai", scope: "deployment" },
 ];
 
 const listModels = vi.hoisted(() =>
-  vi.fn<(params: { harness: string }) => { all: () => Promise<ReadonlyArray<Model>> }>(),
+  vi.fn<(...params: ReadonlyArray<unknown>) => { all: () => Promise<ReadonlyArray<Model>> }>(),
 );
 const agentIds = vi.hoisted(() => [] as string[]);
 vi.mock(import("../../state/paddockClient"), async (original) => {
@@ -58,6 +59,7 @@ vi.mock(import("../../padcodeApi"), async (original) => {
     fetchAgents: async () => [
       paddockAgent("agt_model_pick", "model pick"),
       paddockAgent("agt_harness_pick", "harness pick"),
+      paddockAgent("agt_empty_pick", "empty pick"),
     ],
     fetchAgentConfig: async () =>
       ({ merged: { model: "claude-opus-5-5" } }) as unknown as ConfigLayers,
@@ -106,9 +108,7 @@ function Picker() {
 }
 
 it("a model picked for an existing thread reaches the Paddock session config before any message is sent", async () => {
-  listModels.mockImplementation(({ harness }) => ({
-    all: async () => (harness === "claude-code" ? models : []),
-  }));
+  listModels.mockImplementation(() => ({ all: async () => models }));
   const update = vi.fn<(patch: LayerConfigInput) => Promise<unknown>>(async () => ({}));
   const session = vi.fn((_id: string) => ({ config: { update } }));
   const client = { session } as unknown as PaddockClient;
@@ -118,7 +118,7 @@ it("a model picked for an existing thread reaches the Paddock session config bef
       <Picker />
     </PaddockProvider>,
   );
-  await vi.waitFor(() => expect(listModels).toHaveBeenCalledWith({ harness: "claude-code" }));
+  await vi.waitFor(() => expect(listModels).toHaveBeenCalledWith());
   expect(new Set(agentIds)).toEqual(new Set(["agt_model_pick"]));
   await screen.getByRole("button", { name: "Choose model" }).click();
   await page.getByRole("option", { name: /claude-sonnet-5-5/ }).click();
@@ -137,9 +137,10 @@ it("a model picked for an existing thread reaches the Paddock session config bef
 
 const HARNESS_AGENT = EnvironmentId.make("agt_harness_pick");
 
-function HarnessPicker(props: { readonly started: boolean }) {
+function HarnessPicker(props: { readonly started: boolean; readonly agentId?: EnvironmentId }) {
   const harness = props.started ? "codex" : "claude-code";
-  const { providers } = useAgentSessionProviders(HARNESS_AGENT, {
+  const agentId = props.agentId ?? HARNESS_AGENT;
+  const { providers } = useAgentSessionProviders(agentId, {
     harness,
     live: null,
     sessionModel: props.started ? "gpt-5.5" : null,
@@ -148,7 +149,7 @@ function HarnessPicker(props: { readonly started: boolean }) {
   if (entries.length < 3) return null;
   return (
     <ProviderModelPicker
-      environmentId={HARNESS_AGENT}
+      environmentId={agentId}
       activeInstanceId={ProviderInstanceId.make(harness)}
       model={props.started ? "gpt-5.5" : "claude-opus-5-5"}
       lockedProvider={props.started ? PADDOCK_DRIVER : null}
@@ -163,22 +164,29 @@ function HarnessPicker(props: { readonly started: boolean }) {
   );
 }
 
-const listHarnessModels = ({ harness }: { harness: string }) => ({
-  all: async (): Promise<ReadonlyArray<Model>> =>
-    harness === "claude-code"
-      ? models
-      : harness === "codex"
-        ? [{ name: "gpt-5.5", harness: "codex", provider: "openai", scope: "deployment" }]
-        : [],
-});
+const listCatalog = () => ({ all: async (): Promise<ReadonlyArray<Model>> => models });
 
-it("a new thread picks from every harness, and one without models says why", async () => {
-  listModels.mockImplementation(listHarnessModels);
+it("a new thread picks from every harness, each running the whole catalog", async () => {
+  listModels.mockImplementation(listCatalog);
   await using screen = await render(<HarnessPicker started={false} />);
   await screen.getByRole("button", { name: "Choose model" }).click();
   await expect
     .element(page.getByRole("button", { name: "Claude Code", exact: true }))
     .toBeEnabled();
+  await page.getByRole("button", { name: "Codex", exact: true }).click();
+  await expect.element(page.getByRole("option", { name: /gpt-5\.5/ })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: /claude-sonnet-5-5/ })).toBeVisible();
+  await page.getByRole("button", { name: "Pi", exact: true }).click();
+  await expect.element(page.getByRole("option", { name: /gpt-5\.5/ })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: /claude-opus-5-5/ })).toBeVisible();
+});
+
+it("a new thread says why a harness is out while the catalog is empty", async () => {
+  listModels.mockImplementation(() => ({ all: async () => [] }));
+  await using screen = await render(
+    <HarnessPicker started={false} agentId={EnvironmentId.make("agt_empty_pick")} />,
+  );
+  await screen.getByRole("button", { name: "Choose model" }).click();
   await expect
     .element(
       page.getByRole("button", {
@@ -186,12 +194,10 @@ it("a new thread picks from every harness, and one without models says why", asy
       }),
     )
     .toBeDisabled();
-  await page.getByRole("button", { name: "Codex", exact: true }).click();
-  await expect.element(page.getByRole("option", { name: /gpt-5\.5/ })).toBeVisible();
 });
 
-it("a started thread keeps to its own harness", async () => {
-  listModels.mockImplementation(listHarnessModels);
+it("a started thread keeps to its own harness, with every model of the catalog", async () => {
+  listModels.mockImplementation(listCatalog);
   await using screen = await render(<HarnessPicker started />);
   await screen.getByRole("button", { name: "Choose model" }).click();
   await expect.element(page.getByRole("button", { name: "Codex", exact: true })).toBeEnabled();
@@ -203,7 +209,5 @@ it("a started thread keeps to its own harness", async () => {
     )
     .toBeDisabled();
   await expect.element(page.getByRole("option", { name: /gpt-5\.5/ })).toBeVisible();
-  await expect
-    .element(page.getByRole("option", { name: /claude-opus-5-5/ }))
-    .not.toBeInTheDocument();
+  await expect.element(page.getByRole("option", { name: /claude-opus-5-5/ })).toBeVisible();
 });

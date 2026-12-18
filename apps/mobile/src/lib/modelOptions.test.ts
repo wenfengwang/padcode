@@ -461,33 +461,18 @@ describe("mobile model options", () => {
   describe("an agent's harness providers", () => {
     const checkedAt = "2026-12-14T00:00:00.000Z";
     const models: ReadonlyArray<Model> = [
-      {
-        name: "claude-opus-5-5",
-        harness: "claude-code",
-        provider: "anthropic",
-        scope: "deployment",
-      },
-      {
-        name: "claude-sonnet-5-5",
-        harness: "claude-code",
-        provider: "anthropic",
-        scope: "deployment",
-      },
-      { name: "gpt-5.5", harness: "codex", provider: "openai", scope: "deployment" },
-      { name: "kimi-k2", harness: "pi", provider: "moonshot", scope: "deployment" },
+      { name: "claude-opus-5-5", provider: "anthropic", scope: "deployment" },
+      { name: "claude-sonnet-5-5", provider: "anthropic", scope: "deployment" },
+      { name: "gpt-5.5", provider: "openai", scope: "deployment" },
+      { name: "kimi-k2", provider: "moonshot", scope: "deployment" },
     ];
+    const names = models.map((model) => model.name);
 
     function agentConfig(harness: string, provider: Partial<ServerProvider> = {}): ServerConfig {
       return {
         providers: [
           {
-            ...paddockProvider({
-              harness,
-              models:
-                harness === "pi" ? models : models.filter((model) => model.harness === harness),
-              live: null,
-              checkedAt,
-            }),
+            ...paddockProvider({ harness, models, live: null, checkedAt }),
             ...provider,
           },
         ],
@@ -499,6 +484,7 @@ describe("mobile model options", () => {
       ["claude-code", "claude-opus-5-5"],
       ["claude-code", "claude-code"],
       ["codex", "gpt-5.5"],
+      ["codex", "claude-opus-5-5"],
       ["pi", "kimi-k2"],
     ])("lets the composer send on a %s thread's model %s", (harness, model) => {
       const selection = { instanceId: ProviderInstanceId.make(harness), model };
@@ -507,7 +493,7 @@ describe("mobile model options", () => {
       expect(resolveSelectableModelSelection(agentConfig(harness), selection)).toBe(selection);
     });
 
-    it("lists the harness's models in the settings sheet and lets another be picked", () => {
+    it("lists the whole catalog in the settings sheet and lets another be picked", () => {
       const selection = {
         instanceId: ProviderInstanceId.make("claude-code"),
         model: "claude-opus-5-5",
@@ -519,10 +505,7 @@ describe("mobile model options", () => {
       expect(groups.map((group) => group.providerLabel)).toEqual(["Claude Code"]);
       expect(
         groups[0]?.models.map((option) => [option.selection.model, option.isUnavailable]),
-      ).toEqual([
-        ["claude-opus-5-5", undefined],
-        ["claude-sonnet-5-5", undefined],
-      ]);
+      ).toEqual(names.map((name) => [name, undefined]));
       expect(canCommitPendingModel(groups[0]!.models[1]!, groups)).toBe(true);
     });
 
@@ -537,14 +520,14 @@ describe("mobile model options", () => {
       ).toEqual({ instanceId: "claude-code", model: "claude-opus-5-5" });
     });
 
-    function catalogConfig(harness: string): ServerConfig {
+    function catalogConfig(harness: string, catalog: ReadonlyArray<Model> = models): ServerConfig {
       return {
         providers: agentSessionProviders(
           {
             harnesses: ["claude-code", "codex", "pi"].map((name) => ({
               harness: name,
               probe: null,
-              models: name === "pi" ? [] : models.filter((model) => model.harness === name),
+              models: catalog,
             })),
             defaultModel: "claude-opus-5-5",
             failingProviders: [],
@@ -555,7 +538,7 @@ describe("mobile model options", () => {
       } as unknown as ServerConfig;
     }
 
-    it("offers a new task every harness, one without models with why", () => {
+    it("offers a new task every harness, each with the whole catalog", () => {
       const config = catalogConfig("claude-code");
       const groups = withUnavailableProviders(
         groupByProvider(buildModelOptions(config, null, undefined)),
@@ -569,11 +552,10 @@ describe("mobile model options", () => {
           group.unavailableReason,
         ]),
       ).toEqual([
-        ["Claude Code", ["claude-opus-5-5", "claude-sonnet-5-5"], undefined],
-        ["Codex", ["gpt-5.5"], undefined],
-        ["Pi", [], "Paddock offers no models for this harness."],
+        ["Claude Code", names, undefined],
+        ["Codex", names, undefined],
+        ["Pi", names, undefined],
       ]);
-      expect(groups[2]?.providerIconDriver).toBe("pi");
       expect(
         resolveNewTaskModelSelection({
           draftSelection: null,
@@ -582,6 +564,26 @@ describe("mobile model options", () => {
           modelOptions: buildModelOptions(config, null, undefined),
         }),
       ).toEqual({ instanceId: "claude-code", model: "claude-opus-5-5" });
+    });
+
+    it("offers a new task only the agent config's model, the rest with why, while the catalog is empty", () => {
+      const config = catalogConfig("claude-code", []);
+      const groups = withUnavailableProviders(
+        groupByProvider(buildModelOptions(config, null, undefined)),
+        config,
+      );
+      expect(
+        groups.map((group) => [
+          group.providerLabel,
+          group.models.map((option) => option.selection.model),
+          group.unavailableReason,
+        ]),
+      ).toEqual([
+        ["Claude Code", ["claude-opus-5-5"], undefined],
+        ["Codex", [], "Paddock offers no models for this harness."],
+        ["Pi", [], "Paddock offers no models for this harness."],
+      ]);
+      expect(groups[2]?.providerIconDriver).toBe("pi");
     });
 
     it("keeps a started thread's sheet on its own harness", () => {

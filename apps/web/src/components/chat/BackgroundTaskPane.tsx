@@ -1,11 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useTasks } from "@paddockai/react";
+import { useTask } from "@paddockai/react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   type BackgroundRow,
   type BackgroundTaskRow,
   type BackgroundWorkflowRow,
-  derivePaddockThreadBackground,
+  paddockTaskRow,
   stopPaddockBackgroundWork,
 } from "@t3tools/client-runtime/paddock-background";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
@@ -20,7 +20,6 @@ import { cn } from "~/lib/utils";
 import { type BackgroundTaskSurface } from "../../rightPanelStore";
 import { agentAccessAtom } from "../../state/agents";
 import { useQuietThreadProjection } from "../../state/entities";
-import { usePaddockChildThreads } from "../../state/paddockChildThreads";
 import { usePaddockThread } from "../../state/paddockThread";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -58,23 +57,14 @@ export function BackgroundTaskPane(props: {
   );
 }
 
-/** A task of the open Paddock session, by its id. */
+/** A task of the open Paddock session, by its id, read when the session's view does not hold it. */
 function PaddockBackgroundTaskPane(props: {
   readonly panelRef: ScopedThreadRef;
   readonly surface: BackgroundTaskSurface;
 }) {
   const threadRef = scopeThreadRef(props.panelRef.environmentId, props.surface.threadId);
-  const background = derivePaddockThreadBackground(
-    props.surface.threadId,
-    usePaddockChildThreads(),
-    useTasks({ allThreads: true }),
-  );
-  const row = [...background.shells, ...background.monitors, ...background.completed].find(
-    (candidate): candidate is BackgroundTaskRow =>
-      candidate.kind !== "agent" &&
-      candidate.kind !== "workflow" &&
-      candidate.id === props.surface.itemId,
-  );
+  const { task } = useTask(props.surface.itemId);
+  const row = task === undefined ? undefined : paddockTaskRow(task);
   const paddockThread = usePaddockThread();
   const canOperate = useAtomValue(agentAccessAtom(props.panelRef.environmentId)).canOperateThreads;
   return (

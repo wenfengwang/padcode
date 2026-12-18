@@ -481,12 +481,9 @@ const deleteSecret = Effect.gen(function* () {
   return noContent;
 });
 
-const ProviderKind = Schema.Literals([
-  "anthropic",
-  "openai",
-  "anthropic-compatible",
-  "openai-compatible",
-] satisfies ReadonlyArray<CreateModelProviderRequest["kind"]>);
+const ProviderKind = Schema.Literals(["anthropic", "openai", "gemini"] satisfies ReadonlyArray<
+  CreateModelProviderRequest["kind"]
+>);
 
 const CreateProviderBody = Schema.Struct({
   name: Schema.String,

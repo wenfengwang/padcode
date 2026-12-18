@@ -279,23 +279,20 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
     ).pipe(Atom.setIdleTTL(CATALOG_IDLE_MS), Atom.withLabel(`${input.label}:harnesses:${agentId}`));
   });
 
-  const harnessModelsFamily = Atom.family((key: string) => {
-    const [agentId, harness] = JSON.parse(key) as [string, string];
-    const backoff = backoffFor(`models:${key}`);
+  const agentModelsAtom = Atom.family((agentId: EnvironmentId) => {
+    const backoff = backoffFor(`models:${agentId}`);
     return Atom.make((get) =>
       readAgain(
         get,
         backoff,
         Effect.tryPromise({
-          try: async () => (await input.client()).agent(agentId).models({ harness }).all(),
+          try: async () => (await input.client()).agent(agentId).models().all(),
           catch: toPaddockSessionError,
         }).pipe(Effect.map((models): ReadonlyArray<Model> => models)),
         paddockRetryAfter,
       ),
-    ).pipe(Atom.setIdleTTL(CATALOG_IDLE_MS), Atom.withLabel(`${input.label}:models:${key}`));
+    ).pipe(Atom.setIdleTTL(CATALOG_IDLE_MS), Atom.withLabel(`${input.label}:models:${agentId}`));
   });
-  const harnessModelsAtom = (agentId: EnvironmentId, harness: string) =>
-    harnessModelsFamily(JSON.stringify([agentId, harness]));
 
   const failingProviders = (get: Atom.AtomContext) =>
     AsyncResult.getOrElse(get(modelProvidersAtom), () => []).flatMap((provider) =>
@@ -327,18 +324,19 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
           : AsyncResult.initial(true);
       }
       const config = get(agentConfigAtom(agentId));
-      const models = harnesses.map((harness) => get(harnessModelsAtom(agentId, harness.harness)));
-      if (AsyncResult.isInitial(config) || models.some(AsyncResult.isInitial)) {
+      const models = get(agentModelsAtom(agentId));
+      if (AsyncResult.isInitial(config) || AsyncResult.isInitial(models)) {
         const previous = Option.getOrNull(get.self<CatalogResult>());
         return previous !== null && AsyncResult.isSuccess(previous)
           ? previous
           : AsyncResult.initial(true);
       }
+      const catalog = Option.getOrNull(AsyncResult.value(models));
       return settled(get, {
-        harnesses: harnesses.map((harness, index) => ({
+        harnesses: harnesses.map((harness) => ({
           harness: harness.harness,
           probe: harness,
-          models: Option.getOrNull(AsyncResult.value(models[index]!)),
+          models: catalog,
         })),
         defaultModel: defaultModelOf(get, agentId),
         failingProviders: failingProviders(get),
@@ -352,31 +350,23 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
       const probes = get(agentHarnessesAtom(agentId));
       const config = get(agentConfigAtom(agentId));
       const failing = failingProviders(get);
+      const models = get(agentModelsAtom(agentId));
       const listed = Option.getOrNull(AsyncResult.value(probes)) ?? [];
       const names = listed.map((probe) => probe.harness);
-      const reads = (names.includes(harness) ? names : [...names, harness]).map((name) => ({
-        name,
-        models: get(harnessModelsAtom(agentId, name)),
-      }));
       if (
         AsyncResult.isInitial(probes) ||
         (harness === PADCODE_HARNESS && AsyncResult.isInitial(config)) ||
-        reads.some(({ name, models }) => name === harness && AsyncResult.isInitial(models))
+        AsyncResult.isInitial(models)
       ) {
         return AsyncResult.initial(true);
       }
+      const catalog = Option.getOrNull(AsyncResult.value(models));
       return settled(get, {
-        harnesses: reads.flatMap(({ name, models }) =>
-          AsyncResult.isInitial(models)
-            ? []
-            : [
-                {
-                  harness: name,
-                  probe: listed.find((probe) => probe.harness === name) ?? null,
-                  models: Option.getOrNull(AsyncResult.value(models)),
-                },
-              ],
-        ),
+        harnesses: (names.includes(harness) ? names : [...names, harness]).map((name) => ({
+          harness: name,
+          probe: listed.find((probe) => probe.harness === name) ?? null,
+          models: catalog,
+        })),
         defaultModel: defaultModelOf(get, agentId),
         failingProviders: failing,
       });
@@ -386,9 +376,9 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
     AsyncResult.initial<AgentModelCatalog, PaddockSessionError>(),
   ).pipe(Atom.withLabel(`${input.label}:session-catalog:none`));
   /**
-   * The agent's harnesses as a session or draft on `harness` picks its model: settled once that
-   * harness's models, the agent's harness list and, for the template harness, the agent config
-   * are read; each other harness joins once its models are read. A null agent never settles.
+   * The agent's harnesses as a session or draft on `harness` picks its model: settled once the
+   * agent's models, its harness list and, for the template harness, the agent config are read.
+   * Every harness runs every model of the catalog. A null agent never settles.
    */
   const agentSessionCatalogAtom = (agentId: EnvironmentId | null, harness: string) =>
     agentId === null
@@ -410,15 +400,16 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
 
   /** Reads the agent's harnesses, their models and the agent config again. */
   const reloadAgentModels = (registry: AtomRegistry.AtomRegistry, agentId: EnvironmentId) => {
-    const known = Option.getOrNull(AsyncResult.value(registry.get(agentHarnessesAtom(agentId))));
-    for (const harness of known ?? []) {
-      backoffFor(`models:${JSON.stringify([agentId, harness.harness])}`).attempt = 0;
-      registry.refresh(harnessModelsAtom(agentId, harness.harness));
-    }
-    for (const key of [`harnesses:${agentId}`, `config:${agentId}`, "model-providers"]) {
+    for (const key of [
+      `harnesses:${agentId}`,
+      `models:${agentId}`,
+      `config:${agentId}`,
+      "model-providers",
+    ]) {
       backoffFor(key).attempt = 0;
     }
     registry.refresh(agentHarnessesAtom(agentId));
+    registry.refresh(agentModelsAtom(agentId));
     registry.refresh(agentConfigAtom(agentId));
     registry.refresh(modelProvidersAtom);
   };
@@ -436,14 +427,12 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
           const catalogAtom = agentModelCatalogAtom(agentId);
           yield* AtomRegistry.mount(registry, catalogAtom);
           reloadAgentModels(registry, agentId);
-          const harnesses = yield* AtomRegistry.getResult(registry, agentHarnessesAtom(agentId), {
+          yield* AtomRegistry.getResult(registry, agentHarnessesAtom(agentId), {
             suspendOnWaiting: true,
           });
-          yield* Effect.forEach(harnesses, (harness) =>
-            AtomRegistry.getResult(registry, harnessModelsAtom(agentId, harness.harness), {
-              suspendOnWaiting: true,
-            }).pipe(Effect.ignore),
-          );
+          yield* AtomRegistry.getResult(registry, agentModelsAtom(agentId), {
+            suspendOnWaiting: true,
+          }).pipe(Effect.ignore);
           yield* AtomRegistry.getResult(registry, agentConfigAtom(agentId), {
             suspendOnWaiting: true,
           }).pipe(Effect.ignore);

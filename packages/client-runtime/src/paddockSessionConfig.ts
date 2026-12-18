@@ -169,7 +169,7 @@ function harnessModels(
 export function paddockProvider(
   input: {
     readonly harness: string;
-    /** The models `agent.models({ harness })` lists for this harness. */
+    /** The agent's model catalog, `agent.models()`: every harness runs every model. */
     readonly models: ReadonlyArray<Model>;
     readonly live: LiveFacts | null;
     readonly sessionModel?: string | null;

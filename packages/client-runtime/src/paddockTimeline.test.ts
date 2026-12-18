@@ -171,19 +171,53 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
     expect(items[6]).toMatchObject({ type: "dynamic_tool", toolName: "Read" });
   });
 
+  const reportedFile = "/home/user/workspace/output.txt";
+  // Claude Code's tool_use_result for Write and Edit, as Paddock keeps it whole in `report`.
   it.each([
-    ["create", "add"],
-    ["update", "update"],
-    [undefined, "update"],
-  ])("uses the reported file and operation for a %s result", (type, operation) => {
-    const filePath = "/home/user/workspace/output.txt";
+    [
+      "create",
+      {
+        type: "create",
+        filePath: reportedFile,
+        content: "alpha\n",
+        structuredPatch: [],
+        originalFile: null,
+        userModified: false,
+      },
+      "add",
+    ],
+    [
+      "update",
+      {
+        type: "update",
+        filePath: reportedFile,
+        content: "beta\n",
+        structuredPatch: [],
+        originalFile: "alpha\n",
+        userModified: false,
+      },
+      "update",
+    ],
+    [
+      "edit",
+      {
+        filePath: reportedFile,
+        oldString: "alpha",
+        newString: "beta",
+        originalFile: "alpha\n",
+        structuredPatch: [
+          { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ["-alpha", "+beta"] },
+        ],
+        userModified: false,
+        replaceAll: false,
+      },
+      "update",
+    ],
+  ])("uses the reported file and operation for a %s result", (_name, report, operation) => {
     const snapshot = withTurn(recordedClaudeSession, (entries) =>
       entries.map((entry) =>
         entry.kind === "tool_call" && entry.tool === "file_write" && entry.result
-          ? {
-              ...entry,
-              result: { ...entry.result, editReport: type ? { type, filePath } : { filePath } },
-            }
+          ? { ...entry, result: { ...entry.result, report } }
           : entry,
       ),
     );
@@ -191,9 +225,27 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
       (row) => row.item.type === "file_change",
     );
     expect(change?.item).toMatchObject({
-      fileName: filePath,
-      changes: [{ path: filePath, operation }],
+      fileName: reportedFile,
+      changes: [{ path: reportedFile, operation }],
     });
+  });
+
+  it("lists no changed file for a report that names no file, as Pi's edit details", () => {
+    const snapshot = withTurn(recordedClaudeSession, (entries) =>
+      entries.map((entry) => {
+        if (entry.kind !== "tool_call" || entry.tool !== "file_write" || !entry.result) {
+          return entry;
+        }
+        const { messageId, output, isError, at } = entry.result;
+        const report = { diff: " 1 alpha", patch: "--- notes.txt", firstChangedLine: 1 };
+        return { ...entry, result: { messageId, output, isError, at, report } };
+      }),
+    );
+    const change = paddockVisibleTurnItems(inputOf(snapshot)).find(
+      (row) => row.item.type === "file_change",
+    );
+    expect(change?.item).toMatchObject({ fileName: "/home/user/workspace/notes.txt" });
+    expect(change?.item).not.toHaveProperty("changes");
   });
 
   it("uses Codex patch changes, including moves, and ignores unrecognized operations", () => {
@@ -1128,8 +1180,9 @@ describe("search results and attachment sources", () => {
         rawName: "web_search",
         input: { query: "q" },
         output: { type: "web_search_tool_result_error", error_code: "max_uses_exceeded" },
+        isError: true,
       }),
-    ).toMatchObject({ results: [{ snippet: "max_uses_exceeded" }] });
+    ).toMatchObject({ status: "failed", results: [{ snippet: "max_uses_exceeded" }] });
     expect(
       searchRow({
         tool: "web_search",
@@ -1551,7 +1604,14 @@ describe("Paddock facts on the timeline", () => {
         { kind: "marker", marker: sandbox("m1", "slept") },
         { kind: "marker", marker: sandbox("m2", "woke", { trigger: "message" }) },
         { kind: "marker", marker: sandbox("m3", "lost") },
-        { kind: "marker", marker: sandbox("m4", "refused", { message: "quota" }) },
+        {
+          kind: "marker",
+          marker: sandbox("m4", "failed", { reason: "refused", message: "quota" }),
+        },
+        {
+          kind: "marker",
+          marker: sandbox("m4b", "failed", { reason: "daemon_hung", message: "3 reboots" }),
+        },
         { kind: "marker", marker: marker("m5", "daemon_upgraded", { from: "0.1.5", to: "0.1.6" }) },
         {
           kind: "marker",
@@ -1587,6 +1647,7 @@ describe("Paddock facts on the timeline", () => {
       "The sandbox woke up for a new message.",
       "This thread's workspace sandbox was deleted: /home/user/workspace/app",
       "The sandbox could not start: quota",
+      "The sandbox was stopped because the agent's runtime stopped responding and restarts did not help. Send a message to try again.",
       "The agent's runtime was upgraded from 0.1.5 to 0.1.6.",
       "Some settings did not apply: effort (unsupported).",
       "Session settings changed: model → b, env.TOKEN.",
@@ -1619,7 +1680,8 @@ describe("Paddock facts on the timeline", () => {
         sandbox("s10", "lost"),
         sandbox("s11", "recreated"),
         sandbox("s12", "rolled_back"),
-        sandbox("s13", "refused"),
+        sandbox("s13", "failed", { reason: "refused" }),
+        sandbox("s14", "failed", { reason: "daemon_hung" }),
         marker("d1", "daemon_upgraded", { from: "0.2.0", to: "0.2.1" }),
         marker("c1", "config_updated", {
           layer: "agent",
@@ -1650,6 +1712,11 @@ describe("Paddock facts on the timeline", () => {
       ["The sandbox was recreated; the workspace is new and empty.", "warning", null],
       ["The sandbox was rolled back to an older snapshot.", "warning", null],
       ["The sandbox could not start.", "error", null],
+      [
+        "The sandbox was stopped because the agent's runtime stopped responding and restarts did not help. Send a message to try again.",
+        "error",
+        null,
+      ],
       ["The agent's runtime was upgraded from 0.2.0 to 0.2.1.", "info", "runtime_upgrade"],
       ["Agent settings changed: model → b.", "info", null],
     ]);
