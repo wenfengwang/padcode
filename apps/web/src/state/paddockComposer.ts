@@ -19,7 +19,7 @@ import {
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { msg } from "gt-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { stackedThreadToast } from "../components/ui/toastHelpers";
 import { toastManager } from "../components/ui/toast";
@@ -30,12 +30,15 @@ import {
   type ComposerImageAttachment,
   type ComposerThreadTarget,
   type DraftId,
+  beginBackgroundDraftSubmissionByRef,
   composerTargetKey,
+  finalizePromotedDraftThreadByRef,
   useComposerDraftStore,
 } from "../composerDraftStore";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import type { ChatMessage } from "../types";
+import { usePaddockThread } from "./paddockThread";
 import { paddockThreadCommands } from "./paddockThreadCommands";
 import { reportSandboxWakeFailure } from "./sandboxActivity";
 
@@ -160,27 +163,28 @@ export function usePaddockComposer(input: {
 }): Composer {
   const { agentId, draftId, draftTarget } = input;
   const targetKey = draftTarget === null ? null : composerTargetKey(draftTarget);
+  const createdSession = useComposerDraftStore((store) =>
+    draftId === null ? null : (store.getDraftSession(draftId)?.promotedTo ?? null),
+  );
+  const sessionLoaded = usePaddockThread() !== null;
   const composer = useComposer(
-    draftId === null
+    draftId === null || createdSession !== null
       ? undefined
       : {
           agentId,
           session: input.newSession,
           onSessionCreated: (sessionId) => {
             takeFirstSendRestore(targetKey);
-            const store = useComposerDraftStore.getState();
-            store.markDraftThreadPromoting(
-              draftId,
-              scopeThreadRef(EnvironmentId.make(agentId), ThreadId.make(sessionId)),
-            );
-            store.finalizePromotedDraftThread(draftId);
+            const ref = scopeThreadRef(EnvironmentId.make(agentId), ThreadId.make(sessionId));
+            beginBackgroundDraftSubmissionByRef(ref);
+            useComposerDraftStore.getState().markDraftThreadPromoting(draftId, ref);
             if (input.linkPullRequestUrl !== null) {
               linkCreatedSession(agentId, sessionId, input.linkPullRequestUrl);
             }
           },
         },
   );
-  const startsSession = draftId !== null;
+  const startsSession = draftId !== null && createdSession === null;
   const draftImages = useComposerDraftStore((store) =>
     draftTarget === null ? null : (store.getComposerDraft(draftTarget)?.images ?? NO_IMAGES),
   );
@@ -218,6 +222,13 @@ export function usePaddockComposer(input: {
     if (draftId === null) return;
     return () => takeFirstSendRestore(targetKey)?.();
   }, [draftId, targetKey]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a sent draft becomes its thread once its session's first load arrives, before paint, or as soon as its view goes
+  useLayoutEffect(() => {
+    if (createdSession === null) return;
+    const finalize = () => finalizePromotedDraftThreadByRef(createdSession);
+    if (sessionLoaded) finalize();
+    return finalize;
+  }, [createdSession, sessionLoaded]);
   return composer;
 }
 

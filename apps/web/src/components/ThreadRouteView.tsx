@@ -96,6 +96,25 @@ export function ThreadRouteView({
     ) {
       // A draft whose thread is already live and hidden (mid-promotion): never mount it.
       redirect = <Navigate to="/" replace />;
+    } else if (draftSession?.promotedTo) {
+      // Once its session exists, the same slot, scope and key as the redirect, so the swap keeps
+      // this instance and the session it has open.
+      view = (
+        <PaddockThreadScope
+          environmentId={draftSession.promotedTo.environmentId}
+          threadId={draftSession.promotedTo.threadId}
+          missing={null}
+        >
+          <ChatView
+            key={target.draftId}
+            draftId={target.draftId}
+            environmentId={draftSession.promotedTo.environmentId}
+            threadId={draftSession.promotedTo.threadId}
+            routeKind="draft"
+            forceExpandedMobileComposer
+          />
+        </PaddockThreadScope>
+      );
     } else if (draftSession) {
       view = (
         <ChatView
