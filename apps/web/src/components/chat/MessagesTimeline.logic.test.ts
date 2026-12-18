@@ -569,7 +569,7 @@ describe("deriveMessagesTimelineRows", () => {
       });
       if (notice?.kind !== "work") throw new Error("Expected a notice work entry");
       expect(notice.entry.sourceActivityKind).toBe(
-        level === "info" ? undefined : "runtime.warning",
+        level === "info" ? undefined : level === "error" ? "runtime.error" : "runtime.warning",
       );
       expect(workEntryIconName(notice.entry)).toBe(level === "info" ? "zap" : "circle-alert");
       expect(workEntryDisplayLabel(notice.entry, undefined)).toBe(message);

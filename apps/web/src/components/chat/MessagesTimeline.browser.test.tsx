@@ -1,4 +1,4 @@
-import type { Item, TurnHead } from "@paddockai/client";
+import type { Item, Marker, TurnHead } from "@paddockai/client";
 import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
 import { injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
@@ -64,6 +64,7 @@ import { countThreadSearchOccurrences } from "@t3tools/shared/threadSearch";
 import { collectThreadFindRanges } from "./threadFindHighlights";
 import { toastManager } from "../ui/toast";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
+import { __resetUserSettingsForTests, __setUserSettingsForTests } from "../../state/userSettings";
 import type { CitedHistory } from "./citationProcedure";
 import type { TimelineNavigation } from "./timelineViewport";
 import { rememberTimelinePosition } from "./timelineScrollAnchoring";
@@ -4089,5 +4090,100 @@ describe("MessagesTimeline on a Paddock session", () => {
       />,
     );
     await vi.waitFor(() => expect(screen.text()).toContain("The root has bin and boot."));
+  });
+});
+
+describe("routine sandbox and runtime notices", () => {
+  const LOST = "This thread's workspace sandbox was deleted: /home/user/workspace";
+  const HUNG = "The sandbox restarted because the agent's runtime stopped responding.";
+  const marker = (id: string, kind: string, data: unknown): Marker =>
+    ({
+      id,
+      scope: "agent",
+      turnId: null,
+      at: { occurredAt: "2026-12-18T00:00:00.000Z", recordedAt: "2026-12-18T00:00:00.000Z" },
+      position: null,
+      kind,
+      data,
+    }) as Marker;
+  const sandbox = (id: string, transition: string, extra: object = {}) =>
+    marker(id, "sandbox", {
+      transition,
+      trigger: null,
+      reason: null,
+      message: null,
+      snapshotAt: null,
+      ...extra,
+    });
+  const entriesOf = (markers: ReadonlyArray<Marker>) =>
+    deriveTimelineEntriesFromVisibleTurnItems({
+      visibleTurnItems: paddockVisibleTurnItems({
+        sessionId: "ses_1",
+        harness: "claude-code",
+        nodes: markers.map((entry) => ({ kind: "marker", marker: entry })),
+        threads: new Map(),
+        tasks: new Map(),
+      }),
+      optimisticMessages: [],
+    });
+  const markers = [
+    sandbox("evt_slept", "slept"),
+    sandbox("evt_woke", "woke", { trigger: "message" }),
+    sandbox("evt_cold", "rebooted", { reason: "cold_boot" }),
+    marker("evt_upgrade", "daemon_upgraded", { from: "0.2.0", to: "0.2.1" }),
+    sandbox("evt_hung", "rebooted", { reason: "daemon_hung" }),
+    sandbox("evt_lost", "lost"),
+  ];
+  const labelWith = (container: HTMLElement, text: string) =>
+    [...container.querySelectorAll<HTMLElement>("span")].findLast(
+      (element) => element.textContent === text,
+    );
+
+  it("leaves routine notices out until their settings show them, and always shows the rest", async () => {
+    setup();
+    __resetUserSettingsForTests();
+    onTestFinished(() => __resetUserSettingsForTests());
+    await using screen = await renderTimeline(entriesOf(markers));
+    await vi.waitFor(() => expect(screen.text()).toContain(LOST));
+    expect(screen.text()).toContain(HUNG);
+    expect(screen.text()).not.toContain("The sandbox went to sleep.");
+    expect(screen.text()).not.toContain("The sandbox woke up for a new message.");
+    expect(screen.text()).not.toContain("The sandbox restarted.");
+    expect(screen.text()).not.toContain("The agent's runtime was upgraded");
+
+    await act(async () => __setUserSettingsForTests({ showSandboxSleepWakeNotices: true }));
+    await vi.waitFor(() => expect(screen.text()).toContain("The sandbox went to sleep."));
+    expect(screen.text()).toContain("The sandbox woke up for a new message.");
+    expect(screen.text()).not.toContain("The sandbox restarted.");
+    expect(screen.text()).not.toContain("The agent's runtime was upgraded");
+
+    await act(async () =>
+      __setUserSettingsForTests({
+        showSandboxRestartNotices: true,
+        showRuntimeUpgradeNotices: true,
+      }),
+    );
+    await vi.waitFor(() => expect(screen.text()).toContain("The sandbox restarted."));
+    expect(screen.text()).toContain("The agent's runtime was upgraded from 0.2.0 to 0.2.1.");
+    expect(labelWith(screen.container, "The sandbox restarted.")?.className).not.toContain(
+      "text-warning",
+    );
+
+    await act(async () => __setUserSettingsForTests({ showSandboxSleepWakeNotices: false }));
+    await vi.waitFor(() => expect(screen.text()).not.toContain("The sandbox went to sleep."));
+    expect(screen.text()).toContain("The sandbox restarted.");
+  });
+
+  it("keeps notices that need the user in zen, errors in red and warnings in amber", async () => {
+    setup();
+    __resetUserSettingsForTests();
+    __setUserSettingsForTests({ toolCallVisibility: "zen" });
+    onTestFinished(() => __resetUserSettingsForTests());
+    await using screen = await renderTimeline(entriesOf(markers));
+    await vi.waitFor(() => expect(screen.text()).toContain(LOST));
+    expect(screen.text()).toContain(HUNG);
+    expect(screen.text()).not.toContain("The sandbox went to sleep.");
+    expect(labelWith(screen.container, LOST)?.className).toContain("text-destructive");
+    expect(labelWith(screen.container, HUNG)?.className).toContain("text-warning");
   });
 });

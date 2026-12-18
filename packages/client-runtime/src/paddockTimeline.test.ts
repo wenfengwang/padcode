@@ -1583,6 +1583,68 @@ describe("Paddock facts on the timeline", () => {
     ]);
   });
 
+  it("marks each routine sandbox and runtime notice with its kind and leaves the rest unmarked", () => {
+    const marker = (id: string, kind: string, data: unknown): Marker =>
+      ({ id, scope: "agent", turnId: null, at, position: null, kind, data }) as Marker;
+    const sandbox = (id: string, transition: string, extra: object = {}) =>
+      marker(id, "sandbox", {
+        transition,
+        trigger: null,
+        reason: null,
+        message: null,
+        snapshotAt: null,
+        ...extra,
+      });
+    const items = rows(
+      [
+        sandbox("s1", "slept"),
+        sandbox("s2", "woke", { trigger: "message" }),
+        sandbox("s3", "woke", { trigger: "file" }),
+        sandbox("s4", "woke", { trigger: "exec" }),
+        sandbox("s5", "woke", { trigger: "pty" }),
+        sandbox("s6", "woke", { trigger: "fork" }),
+        sandbox("s7", "woke"),
+        sandbox("s8", "rebooted", { reason: "cold_boot" }),
+        sandbox("s9", "rebooted", { reason: "daemon_hung" }),
+        sandbox("s10", "lost"),
+        sandbox("s11", "recreated"),
+        sandbox("s12", "rolled_back"),
+        sandbox("s13", "refused"),
+        marker("d1", "daemon_upgraded", { from: "0.2.0", to: "0.2.1" }),
+        marker("c1", "config_updated", {
+          layer: "agent",
+          configRevision: 3,
+          changes: { model: { from: "a", to: "b" } },
+          resetSessions: false,
+        }),
+      ].map((entry) => ({ kind: "marker", marker: entry })),
+      { cwd: "/home/user/workspace/app" },
+    );
+    expect(
+      items.map((item) =>
+        item.type === "system_notice"
+          ? [item.message, item.level, item.routine ?? null]
+          : [item.type, null, null],
+      ),
+    ).toEqual([
+      ["The sandbox went to sleep.", "info", "sandbox_sleep_wake"],
+      ["The sandbox woke up for a new message.", "info", "sandbox_sleep_wake"],
+      ["The sandbox woke up to read files.", "info", "sandbox_sleep_wake"],
+      ["The sandbox woke up to run a command.", "info", "sandbox_sleep_wake"],
+      ["The sandbox woke up for a terminal.", "info", "sandbox_sleep_wake"],
+      ["The sandbox woke up for the first time after the fork.", "info", "sandbox_sleep_wake"],
+      ["The sandbox woke up.", "info", "sandbox_sleep_wake"],
+      ["The sandbox restarted.", "info", "sandbox_restart"],
+      ["The sandbox restarted because the agent's runtime stopped responding.", "warning", null],
+      ["This thread's workspace sandbox was deleted: /home/user/workspace/app", "error", null],
+      ["The sandbox was recreated; the workspace is new and empty.", "warning", null],
+      ["The sandbox was rolled back to an older snapshot.", "warning", null],
+      ["The sandbox could not start.", "error", null],
+      ["The agent's runtime was upgraded from 0.2.0 to 0.2.1.", "info", "runtime_upgrade"],
+      ["Agent settings changed: model → b.", "info", null],
+    ]);
+  });
+
   it("folds consecutive retries into one row with their count", () => {
     const error = (id: string, retrying: boolean, attempt: number | null): Item => ({
       ...ref,

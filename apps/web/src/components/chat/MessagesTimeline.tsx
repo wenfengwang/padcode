@@ -2,6 +2,7 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import type { FollowUpAlertState } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { hiddenRoutineNotices } from "@t3tools/client-runtime/routine-notices";
 import {
   historyGapSeamsByRow,
   threadErrorText,
@@ -605,6 +606,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   }
 
   const preferredToolCallVisibility = useClientSettings((settings) => settings.toolCallVisibility);
+  const hiddenNotices = useClientSettings(hiddenRoutineNotices);
   const screenReaderAnnouncements = useClientSettings(
     (settings) => settings.screenReaderAnnouncements,
   );
@@ -620,6 +622,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         isWorking,
         runlessWorkActive,
         toolCallVisibility,
+        hiddenRoutineNotices: hiddenNotices,
         revealedMessageId,
       })
     : null;
@@ -665,6 +668,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         isWorking,
         runlessWorkActive,
         toolCallVisibility,
+        hiddenRoutineNotices: hiddenNotices,
         revealedMessageId,
       })
     ).get(citedEntry.id);
@@ -727,6 +731,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     availableRevertTurnCounts,
     worktreeSetup,
     toolCallVisibility,
+    hiddenRoutineNotices: hiddenNotices,
     revealedMessageId,
   });
   const rows = useStableRows(rawRows, listIdentityKey);
@@ -1292,6 +1297,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     isWorking,
     runlessWorkActive,
     toolCallVisibility,
+    hiddenRoutineNotices: hiddenNotices,
     rows,
     contentInsetEndAdjustment,
   });

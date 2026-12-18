@@ -12,9 +12,11 @@ import {
   TurnItemId,
   type OrchestrationV2RunAttempt,
   type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2RoutineNotice,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { summarizeToolGroup } from "@t3tools/client-runtime/work-log/presentation";
+import { hiddenRoutineNotices } from "@t3tools/client-runtime/routine-notices";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -47,10 +49,57 @@ it.each(["info", "warning", "error", undefined] as const)(
     const activity = buildThreadFeed([projected(item, 0)]).flatMap((entry) =>
       entry.type === "activity-group" ? entry.activities : [],
     )[0];
-    expect(activity?.icon).toBe(level === "info" ? "zap" : "warning");
+    expect(activity?.icon).toBe(level === "info" ? "zap" : level === "error" ? "alert" : "warning");
     expect(activity?.summary).toBe(item.message);
   },
 );
+
+it("leaves out the routine notices the user hides and shows them again once a setting is on", () => {
+  const notice = (
+    id: string,
+    ordinal: number,
+    level: "info" | "warning" | "error",
+    routine?: OrchestrationV2RoutineNotice,
+  ): OrchestrationV2TurnItem => ({
+    ...base(id, "2026-08-29T00:00:00.000Z", ordinal),
+    type: "system_notice",
+    message: id,
+    level,
+    ...(routine === undefined ? {} : { routine }),
+  });
+  const rows = [
+    notice("The sandbox went to sleep.", 0, "info", "sandbox_sleep_wake"),
+    notice("The sandbox restarted.", 1, "info", "sandbox_restart"),
+    notice("The agent's runtime was upgraded.", 2, "info", "runtime_upgrade"),
+    notice("The sandbox could not start.", 3, "error"),
+    notice("The sandbox was rolled back to an older snapshot.", 4, "warning"),
+  ].map((item, position) => projected(item, position));
+  const summaries = (feed: ReadonlyArray<ThreadFeedEntry>) =>
+    feed.flatMap((entry) =>
+      entry.type === "activity-group" ? entry.activities.map((activity) => activity.summary) : [],
+    );
+  const cache = createThreadFeedCache();
+  const allHidden = hiddenRoutineNotices({
+    showSandboxSleepWakeNotices: false,
+    showSandboxRestartNotices: false,
+    showRuntimeUpgradeNotices: false,
+  });
+  expect(summaries(buildThreadFeed(rows, { cache, hiddenRoutineNotices: allHidden }))).toEqual([
+    "The sandbox could not start.",
+    "The sandbox was rolled back to an older snapshot.",
+  ]);
+  const restartsShown = hiddenRoutineNotices({
+    showSandboxSleepWakeNotices: false,
+    showSandboxRestartNotices: true,
+    showRuntimeUpgradeNotices: false,
+  });
+  expect(summaries(buildThreadFeed(rows, { cache, hiddenRoutineNotices: restartsShown }))).toEqual([
+    "The sandbox restarted.",
+    "The sandbox could not start.",
+    "The sandbox was rolled back to an older snapshot.",
+  ]);
+  expect(summaries(buildThreadFeed(rows, { cache }))).toHaveLength(5);
+});
 
 it("shows a captured MCP app for a failed deferred write", () => {
   const mcpApp = {

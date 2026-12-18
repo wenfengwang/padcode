@@ -1864,6 +1864,17 @@ export type OrchestrationV2UserMessageInputIntent =
 /** Notices without a level predate it and are warnings. */
 const OrchestrationV2SystemNoticeLevel = Schema.Literals(["info", "warning", "error"]);
 
+/**
+ * A routine notice the user can hide, by kind: a sandbox sleeping or waking, a cold boot, an agent
+ * runtime upgrade. A notice without one always shows.
+ */
+export const OrchestrationV2RoutineNotice = Schema.Literals([
+  "sandbox_sleep_wake",
+  "sandbox_restart",
+  "runtime_upgrade",
+]);
+export type OrchestrationV2RoutineNotice = typeof OrchestrationV2RoutineNotice.Type;
+
 /** A notice about an MCP server that a sign-in from the thread would fix. */
 const OrchestrationV2McpSignIn = Schema.Struct({ server: Schema.String });
 
@@ -2170,6 +2181,7 @@ export const OrchestrationV2TurnItem = Schema.Union([
     type: Schema.Literal("system_notice"),
     message: Schema.String,
     level: Schema.optional(OrchestrationV2SystemNoticeLevel),
+    routine: Schema.optional(OrchestrationV2RoutineNotice),
     mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
   }),
   Schema.Struct({
@@ -3084,6 +3096,7 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     type: Schema.Literal("system_notice"),
     message: Schema.String,
     level: Schema.optional(OrchestrationV2SystemNoticeLevel),
+    routine: Schema.optional(OrchestrationV2RoutineNotice),
     mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
   }),
   Schema.Struct({

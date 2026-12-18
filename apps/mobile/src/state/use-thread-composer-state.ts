@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { userHiddenRoutineNoticesAtom } from "./userSettings";
 import type { AttachmentInput } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
 import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
@@ -252,11 +253,13 @@ export function useThreadComposerState(input: {
   const followUpQueue = useFollowUpQueue(thread.id);
   const pendingMessages = usePendingSendMessages(composer, agentFolderPath(session?.cwd));
   const [feedCache] = useState(createThreadFeedCache);
+  const hiddenRoutineNotices = useAtomValue(userHiddenRoutineNoticesAtom);
   const selectedThreadFeed = buildThreadFeed(timeline.visibleTurnItems, {
     anchoredMessages: pendingMessages,
     cache: feedCache,
     resolve,
     locale,
+    hiddenRoutineNotices,
   });
 
   const latestComposer = useRef(composer);

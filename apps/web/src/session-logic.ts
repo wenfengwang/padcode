@@ -483,7 +483,9 @@ function projectedWorkEntry(
       return {
         ...common,
         label: item.message,
-        ...(item.level === "info" ? {} : { sourceActivityKind: "runtime.warning" }),
+        ...(item.level === "info"
+          ? {}
+          : { sourceActivityKind: item.level === "error" ? "runtime.error" : "runtime.warning" }),
       };
     case "error": {
       const presentation = providerErrorPresentation(item, resolve);

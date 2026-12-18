@@ -124,8 +124,9 @@ import {
   SettingsRow,
   SettingsSection,
 } from "./settingsLayout";
-import { useSearchableSetting } from "./settingsSearch";
+import { useSearchableSetting, type SettingsSearchItemId } from "./settingsSearch";
 import { nativeLanguageName, SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
+import type { RoutineNoticeSettings } from "@t3tools/client-runtime/routine-notices";
 import { SUPPORTED_LOCALES } from "../../i18n/locales";
 import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
 import { AdvancedSettings } from "./AdvancedSettings";
@@ -604,6 +605,16 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.toolCallVisibility !== DEFAULT_UNIFIED_SETTINGS.toolCallVisibility
       ? [gt`Tool calls in chat`]
       : []),
+    ...(settings.showSandboxSleepWakeNotices !==
+    DEFAULT_UNIFIED_SETTINGS.showSandboxSleepWakeNotices
+      ? [gt`Sandbox sleep and wake`]
+      : []),
+    ...(settings.showSandboxRestartNotices !== DEFAULT_UNIFIED_SETTINGS.showSandboxRestartNotices
+      ? [gt`Sandbox restarts`]
+      : []),
+    ...(settings.showRuntimeUpgradeNotices !== DEFAULT_UNIFIED_SETTINGS.showRuntimeUpgradeNotices
+      ? [gt`Runtime upgrades`]
+      : []),
     ...(settings.screenReaderAnnouncements !== DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements
       ? [gt`Screen reader announcements`]
       : []),
@@ -732,6 +743,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       followUpBehavior: DEFAULT_UNIFIED_SETTINGS.followUpBehavior,
       sideThreadOpenTarget: DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget,
       toolCallVisibility: DEFAULT_UNIFIED_SETTINGS.toolCallVisibility,
+      showSandboxSleepWakeNotices: DEFAULT_UNIFIED_SETTINGS.showSandboxSleepWakeNotices,
+      showSandboxRestartNotices: DEFAULT_UNIFIED_SETTINGS.showSandboxRestartNotices,
+      showRuntimeUpgradeNotices: DEFAULT_UNIFIED_SETTINGS.showRuntimeUpgradeNotices,
       screenReaderAnnouncements: DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements,
       screenReaderWindowTitle: DEFAULT_UNIFIED_SETTINGS.screenReaderWindowTitle,
       environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
@@ -1462,6 +1476,24 @@ export function ChatSettingsPanel() {
 
       <SettingsSection id="activity" title={gt`Activity`}>
         <ToolCallVisibilityRow />
+        <RoutineNoticeRow
+          id="sandbox-sleep-wake-notices"
+          setting="showSandboxSleepWakeNotices"
+          label={gt`Sandbox sleep and wake`}
+          description={gt`Show a notice in the chat when the agent's sandbox goes to sleep or wakes up.`}
+        />
+        <RoutineNoticeRow
+          id="sandbox-restart-notices"
+          setting="showSandboxRestartNotices"
+          label={gt`Sandbox restarts`}
+          description={gt`Show a notice when the sandbox starts again from its disk. On an SSH machine this happens at every wake.`}
+        />
+        <RoutineNoticeRow
+          id="runtime-upgrade-notices"
+          setting="showRuntimeUpgradeNotices"
+          label={gt`Runtime upgrades`}
+          description={gt`Show a notice when the agent's runtime is upgraded. Notices that need you, such as a lost sandbox, always show.`}
+        />
       </SettingsSection>
 
       <SettingsSection id="screen-reader" title={gt`Screen reader`}>
@@ -1521,6 +1553,42 @@ function ToolCallVisibilityRow() {
             ))}
           </SelectPopup>
         </Select>
+      }
+    />
+  );
+}
+
+function RoutineNoticeRow(props: {
+  readonly id: SettingsSearchItemId;
+  readonly setting: keyof RoutineNoticeSettings;
+  readonly label: string;
+  readonly description: string;
+}) {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const value = settings[props.setting];
+  return (
+    <SettingsRow
+      {...setting(props.id)}
+      description={props.description}
+      resetAction={
+        value !== DEFAULT_UNIFIED_SETTINGS[props.setting] ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset ${{ setting: props.label }} to default`}
+            onClick={() =>
+              updateSettings({ [props.setting]: DEFAULT_UNIFIED_SETTINGS[props.setting] })
+            }
+          />
+        ) : null
+      }
+      control={
+        <Switch
+          checked={value}
+          onCheckedChange={(checked) => updateSettings({ [props.setting]: Boolean(checked) })}
+          aria-label={props.label}
+        />
       }
     />
   );

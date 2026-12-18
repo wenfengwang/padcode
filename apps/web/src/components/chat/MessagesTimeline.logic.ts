@@ -64,6 +64,7 @@ import {
   type OrchestrationV2IdleCompaction,
   type WorktreeSetupSnapshot,
   type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2RoutineNotice,
   type RunAttemptId,
   type RuntimeRequestId,
   RunId,
@@ -73,6 +74,7 @@ import {
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/shell";
 import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
+import { routineNoticeHidden } from "@t3tools/client-runtime/routine-notices";
 import { resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
 import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import { htmlRenderReferencesEqual, type HtmlRenderReference } from "@t3tools/shared/htmlRender";
@@ -1598,6 +1600,7 @@ function workShownAsFinalAnswerOnly(
     work.questionAnswer !== undefined ||
     timelineEntryIsCompaction(entry) ||
     timelineEntryStartsResponse(entry) ||
+    work.itemType === "system_notice" ||
     work.tone === "error" ||
     work.sourceActivityKind === "runtime.error" ||
     (work.itemType === "error" && work.toolLifecycleStatus !== "completed")
@@ -1668,6 +1671,7 @@ function timelineRowEntries(
     MessagesTimelineRowsInput,
     | "timelineEntries"
     | "toolCallVisibility"
+    | "hiddenRoutineNotices"
     | "revealedMessageId"
     | "isWorking"
     | "latestRun"
@@ -1676,7 +1680,17 @@ function timelineRowEntries(
   >,
 ) {
   const visibility = input.toolCallVisibility ?? "showAll";
-  const entries = withoutSupersededBlankReplies(input.timelineEntries);
+  const hiddenNotices = input.hiddenRoutineNotices;
+  const entries = withoutSupersededBlankReplies(
+    hiddenNotices === undefined || hiddenNotices.size === 0
+      ? input.timelineEntries
+      : input.timelineEntries.filter(
+          (entry) =>
+            entry.kind !== "work" ||
+            entry.entry.projectedItem === undefined ||
+            !routineNoticeHidden(entry.entry.projectedItem.item, hiddenNotices),
+        ),
+  );
   let shown = entries;
   if (visibility === "zen") {
     const answering = input.isWorking && input.latestRun?.turnEnded !== true;
@@ -1721,6 +1735,7 @@ function deriveTimelineTurnFolds(
     | "runlessWorkActive"
     | "runningRunId"
     | "toolCallVisibility"
+    | "hiddenRoutineNotices"
     | "revealedMessageId"
   >,
 ) {
@@ -1770,6 +1785,8 @@ export function deriveMessagesTimelineRows(
     availableRevertTurnCounts?: ReadonlySet<number> | undefined;
     worktreeSetup?: WorktreeSetupSnapshot | null;
     toolCallVisibility?: ToolCallVisibility;
+    /** The kinds of routine notice the user hides. */
+    hiddenRoutineNotices?: ReadonlySet<OrchestrationV2RoutineNotice>;
     revealedMessageId?: MessageId | null;
   },
   resolve: MessageResolver = m,
@@ -2722,6 +2739,7 @@ export function timelineTurnFoldRunIdsByEntryId(
     | "runlessWorkActive"
     | "runningRunId"
     | "toolCallVisibility"
+    | "hiddenRoutineNotices"
     | "revealedMessageId"
   >,
 ): ReadonlyMap<string, RunId> {
