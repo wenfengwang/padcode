@@ -87,7 +87,7 @@ function PaddockSignInForm() {
 
   return (
     <SettingsScreen
-      title={gt`Add server`}
+      title={gt`Sign in with Paddock`}
       actions={[
         {
           accessibilityLabel: isSubmitting

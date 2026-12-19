@@ -88,10 +88,10 @@ async function startSession(token: string, cachedMe: Me | null): Promise<void> {
  * Restores the stored app token at launch (signed in at once with the user it was issued for,
  * then confirmed by `/me`) and signs out whenever the API refuses the token.
  */
-export function installPadcodeSession(): () => void {
+export function installPadcodeSession() {
   setPadcodeUnauthorizedHandler(() => void clearSession());
   const restoring = generation;
-  void Promise.all([
+  const restored = Promise.all([
     SecureStore.getItemAsync(TOKEN_KEY, KEYCHAIN),
     SecureStore.getItemAsync(ME_KEY, KEYCHAIN),
   ]).then(
@@ -104,10 +104,13 @@ export function installPadcodeSession(): () => void {
       if (generation === restoring) setAuth({ status: "signedOut" });
     },
   );
-  return () => {
-    generation += 1;
-    clearTimeout(meRetry);
-    setPadcodeUnauthorizedHandler(null);
+  return {
+    restored,
+    dispose() {
+      generation += 1;
+      clearTimeout(meRetry);
+      setPadcodeUnauthorizedHandler(null);
+    },
   };
 }
 

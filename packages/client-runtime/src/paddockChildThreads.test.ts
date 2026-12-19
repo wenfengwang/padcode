@@ -208,6 +208,53 @@ describe("paddockTurnSubagents", () => {
     expect(turn?.latestTurn).toBe(true);
   });
 
+  it("groups workflow members on the existing mobile row without inventing missing phases or results", () => {
+    const phases = [
+      { index: 1, title: "Plan" },
+      { index: 2, title: "Build" },
+    ];
+    const turn = paddockTurnSubagents(
+      "ses_01m9",
+      CLAUDE_CODE,
+      [
+        thread({ id: "wf", kind: "workflow", agentType: "Release", phases }),
+        thread({ id: "later", kind: "workflow_agent", parentThreadId: "wf", position: "0004" }),
+        thread({
+          id: "planner",
+          kind: "workflow_agent",
+          parentThreadId: "wf",
+          description: "Planner",
+          phase: 1,
+        }),
+        thread({ id: "other", kind: "workflow_agent", parentThreadId: "missing", phase: 1 }),
+      ].values(),
+      { runs: [], subagents: [row("wf", "running")] },
+    );
+    expect(turn).toMatchObject({ liveCount: 1, settledCount: 0 });
+    expect(turn?.subagents).toMatchObject([
+      {
+        id: "wf",
+        runId: "run_1",
+        workflow: {
+          name: "Release",
+          phases,
+          agents: [
+            {
+              label: "Planner",
+              phaseIndex: 1,
+              childThreadId: "ses_01m9~planner",
+              model: "claude-sonnet-5",
+              totalTokens: 14300,
+            },
+            { childThreadId: "ses_01m9~later" },
+          ],
+        },
+      },
+    ]);
+    expect(turn?.subagents[0]?.workflow?.agents[1]?.phaseIndex).toBeUndefined();
+    expect(turn?.subagents[0]?.workflow?.agents[1]?.result).toBeUndefined();
+  });
+
   it("keeps a finished workflow on the pill until a later turn runs without agents", () => {
     const workflow = thread({
       id: "wf",

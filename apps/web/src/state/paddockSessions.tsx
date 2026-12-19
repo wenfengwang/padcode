@@ -125,15 +125,6 @@ export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId)
   }).pipe(Atom.withLabel(`web-agent-shell-snapshot:${environmentId}`)),
 );
 
-/** The first agent whose session list failed with no sessions read, as its error message. */
-export const agentSessionsFailedAtom = Atom.make((get): string | null => {
-  for (const failure of get(failedAgentSessionListsAtom)) {
-    const sessions = get(agentSessionsAtom(failure.environmentId));
-    if (sessions === null || sessions.length === 0) return failure.error;
-  }
-  return null;
-}).pipe(Atom.withLabel("web-agent-sessions-failed"));
-
 export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot, string> =>
     AsyncResult.map(get(agentSessionsResultAtom(environmentId)), (sessions) =>

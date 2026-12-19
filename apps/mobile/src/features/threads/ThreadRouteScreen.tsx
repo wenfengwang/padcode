@@ -11,7 +11,6 @@ import {
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import { PADCODE_HARNESS } from "@t3tools/client-runtime/paddock-session-config";
 import {
   paddockThreadShell,
   type PaddockPullRequestStatus,
@@ -29,7 +28,7 @@ import {
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import type { ProviderSubagentStatus } from "@t3tools/client-runtime/state/thread-execution";
-import type { Harness, Thread } from "@paddockai/client";
+import type { Harness, Session, Thread } from "@paddockai/client";
 import {
   presentThreadShell,
   type EnvironmentThreadShell,
@@ -91,7 +90,12 @@ import {
   resolvePreferredThreadWorktreePath,
   stagePendingTerminalLaunch,
 } from "../terminal/terminalLaunchContext";
-import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./ThreadScreenHost";
+import {
+  ThreadScreenBinding,
+  ThreadScreenFallback,
+  ThreadScreenHost,
+  useThreadSubmission,
+} from "./ThreadScreenHost";
 import { draftRouteIdentity } from "./thread-route-state";
 import { NewTaskDraftRouteScreen, type NewTaskDraftRouteParams } from "./NewTaskDraftRouteScreen";
 import { GitOverviewSheet } from "./git/GitOverviewSheet";
@@ -126,7 +130,11 @@ import { InspectorContentScope, ThreadInspectorPreview } from "./thread-inspecto
 import { useThreadStatusAnnouncements } from "./useThreadStatusAnnouncements";
 import type { ThreadInspectorMode, ThreadInspectorTarget } from "./thread-inspector-navigation";
 import { ThreadVisitWatermark } from "./ThreadVisitWatermark";
-import { buildThreadFeed, createThreadFeedCache } from "../../lib/threadActivity";
+import {
+  buildThreadFeed,
+  createThreadFeedCache,
+  type LocalThreadMessage,
+} from "../../lib/threadActivity";
 import { DEFAULT_FOLLOW_UP_BEHAVIOR } from "../../lib/followUpBehavior";
 
 const NO_PULL_REQUEST_STATUSES: ReadonlyArray<never> = [];
@@ -713,7 +721,23 @@ function PaddockThreadRoute(
   const gt = useGT();
   const navigation = useNavigation();
   const routeName = useRoute().name;
-  const { session, connection, error, reconnect } = useSession();
+  const client = usePaddock();
+  const { session: watched, connection, error, reconnect } = useSession();
+  const timeline = usePaddockThreadTimeline();
+  const [receipt, setReceipt] = useState(useThreadSubmission().read);
+  const submitted =
+    receipt !== null &&
+    receipt.paddock === client &&
+    receipt.session.agentId === props.environmentId &&
+    receipt.session.id === props.route.params?.threadId &&
+    timeline.session === null &&
+    connection !== "error" &&
+    connection !== "deleted" &&
+    error === null
+      ? receipt
+      : null;
+  if (submitted !== receipt) setReceipt(submitted);
+  const session = watched ?? submitted?.session ?? null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back from the background, the session watch resumes from its cursor at once instead of after its backoff
   useEffect(() => {
     let previous = AppState.currentState;
@@ -792,6 +816,9 @@ function PaddockThreadRoute(
       <ThreadRouteContent
         {...props}
         thread={thread}
+        session={session}
+        firstMessage={submitted?.message}
+        timeline={timeline}
         pullRequestStatuses={pullRequestStatuses}
         connectionPhase={paddockConnectionPhase(connection)}
         environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? environmentLabel}
@@ -803,6 +830,9 @@ function PaddockThreadRoute(
 function ThreadRouteContent(
   props: ThreadRouteScreenProps & {
     readonly thread: EnvironmentThreadShell;
+    readonly session: Session;
+    readonly firstMessage: LocalThreadMessage | undefined;
+    readonly timeline: ReturnType<typeof usePaddockThreadTimeline>;
     readonly pullRequestStatuses: ReadonlyArray<PaddockPullRequestStatus>;
     readonly connectionPhase: EnvironmentConnectionPhase;
     readonly environmentLabel: string;
@@ -815,7 +845,8 @@ function ThreadRouteContent(
   useRememberThreadProject(selectedThreadProject);
   const selectedThread = props.thread;
   const client = usePaddock();
-  const { session, connection, reconnect } = useSession();
+  const { connection, reconnect } = useSession();
+  const { session, timeline } = props;
   const { canStop } = useThread("main");
   const canOperateThread = connection !== "deleted";
   const agentAccess = useAgentAccess(selectedThread.environmentId);
@@ -823,7 +854,6 @@ function ThreadRouteContent(
   const canOperateTerminal = agentAccess.canUseTerminal;
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const missingWorkspace = useMissingWorkspace(selectedThread);
-  const timeline = usePaddockThreadTimeline();
   const live = useLive(selectedThread.id)?.facts ?? null;
   usePublishPaddockThreadFacts(timeline, {
     liveModel: live?.model ?? null,
@@ -832,11 +862,18 @@ function ThreadRouteContent(
   });
   const serverConfig = useAgentSessionServerConfig({
     environmentId: selectedThread.environmentId,
-    harness: session?.harness ?? PADCODE_HARNESS,
+    harness: session.harness,
     sessionId: selectedThread.id,
-    sessionModel: session?.config.model ?? null,
+    sessionModel: session.config.model ?? null,
   });
-  const composer = useThreadComposerState({ thread: selectedThread, timeline, serverConfig, live });
+  const composer = useThreadComposerState({
+    thread: selectedThread,
+    timeline,
+    serverConfig,
+    session,
+    live,
+    firstMessage: props.firstMessage,
+  });
   const backgroundTasks = paddockPendingBackgroundWork(
     selectedThread.id,
     timeline.threads.values(),
@@ -853,12 +890,9 @@ function ThreadRouteContent(
   const gitActions = useSelectedThreadGitActions();
   const requests = useSelectedThreadRequests("main");
   const asking = usePaddockAskingThreads();
-  const childThreadInputs =
-    session === null
-      ? NO_CHILD_THREAD_INPUTS
-      : paddockChildThreadInputs(session, asking.threads, m).map((shell) =>
-          presentThreadShell(selectedThread.environmentId, shell),
-        );
+  const childThreadInputs = paddockChildThreadInputs(session, asking.threads, m).map((shell) =>
+    presentThreadShell(selectedThread.environmentId, shell),
+  );
   useThreadStatusAnnouncements({
     threadKey: scopedThreadKey(selectedThread.environmentId, selectedThread.id),
     // A preview beside its host names its thread, so the two threads' statuses can't be confused.

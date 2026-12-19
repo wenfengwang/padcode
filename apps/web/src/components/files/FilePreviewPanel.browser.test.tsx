@@ -1220,6 +1220,25 @@ describe("workspace image previews", () => {
 });
 
 describe("workspace image preview refresh", () => {
+  it("decodes the new SVG data URL when the workspace file changes", async () => {
+    using _settings = setup();
+    state.assetUrlForRevision = (revision) => {
+      const width = revision === "edit" ? 32 : 16;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="16"/>`;
+      return {
+        _tag: "Success",
+        url: `data:image/svg+xml;base64,${btoa(svg)}`,
+        expiresAt: Number.MAX_SAFE_INTEGER,
+      };
+    };
+    await using screen = await render(filePreview("icon.svg"));
+    const image = screen.getByRole("img", { name: "icon.svg" });
+    await vi.waitFor(() => expect(image.query()).toHaveProperty("naturalWidth", 16));
+
+    await screen.rerender(filePreview("icon.svg", "edit"));
+    await vi.waitFor(() => expect(image.query()).toHaveProperty("naturalWidth", 32));
+  });
+
   it("reloads an open image when workspace files refresh", async () => {
     using _settings = setup();
     localStorage.setItem("t3code.fileExplorerOpen", "true");

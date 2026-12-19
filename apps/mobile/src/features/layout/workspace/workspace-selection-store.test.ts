@@ -48,12 +48,14 @@ vi.mock("../../../native/NativeWorkspaceColumns", () => ({
   NATIVE_METRICS_TIMEOUT_MS: 0,
   nativeWorkspaceColumnsSupportedFor: () => true,
 }));
-vi.mock("../../../lib/layout", () => ({ deriveLayout: () => ({ usesSplitView: true }) }));
+const readLayout = vi.hoisted(() => vi.fn(() => ({ usesSplitView: true })));
+vi.mock("../../../lib/layout", () => ({ deriveLayout: readLayout }));
 // The agent list and the chat's sessions have not been read yet, as on a cold start.
-vi.mock("../../../state/agents", () => ({
-  agentListAtom: { isReady: false },
+const agents = vi.hoisted(() => ({ isReady: false }));
+vi.mock("../../../state/agents", () => ({ agentListAtom: agents }));
+vi.mock("../../../state/presentation", () => ({
+  environmentPresentations: { presentationsAtom: new Map() },
 }));
-vi.mock("../../../state/presentation", () => ({ environmentPresentations: {} }));
 vi.mock("../../../state/atom-registry", () => ({
   appAtomRegistry: { get: (atom: unknown) => atom },
 }));
@@ -69,10 +71,12 @@ vi.mock("../../../state/threads", () => ({
   startOpeningEnvironmentThread: vi.fn(),
 }));
 
+import { startOpeningEnvironmentThread } from "../../../state/threads";
+import { launchScreen, showsSignInWelcome } from "../../connection/launchScreen";
 import { launchWorkspaceURL, workspaceSelectionCheck } from "./workspace-selection-store";
 
 it("reopens a remembered chat whose id has reserved characters at that same chat", async () => {
-  const url = await launchWorkspaceURL();
+  const url = await launchWorkspaceURL(Promise.resolve());
   expect(url).not.toBeNull();
 
   const state = getStateFromPath(url!.replace(/^padcode-dev:\/\//, ""), {
@@ -83,6 +87,37 @@ it("reopens a remembered chat whose id has reserved characters at that same chat
     name: "Thread",
     params: { environmentId: ENVIRONMENT_ID, threadId: MCP_THREAD_ID },
   });
+});
+
+it("shows sign-in when a split-view cold launch remembers a thread before the keychain answers", async () => {
+  vi.mocked(startOpeningEnvironmentThread).mockClear();
+  const keychain = Promise.withResolvers<void>();
+  const layout = Promise.withResolvers<void>();
+  readLayout.mockImplementationOnce(() => {
+    layout.resolve();
+    return { usesSplitView: true };
+  });
+  const opening = launchWorkspaceURL(keychain.promise);
+  try {
+    await layout.promise;
+    expect(startOpeningEnvironmentThread).not.toHaveBeenCalled();
+    agents.isReady = true;
+    keychain.resolve();
+    const url = await opening;
+    const state = url
+      ? getStateFromPath(url.replace(/^padcode-dev:\/\//, ""), {
+          initialRouteName: "Home",
+          screens: { Home: "", Thread: "threads/:environmentId/:threadId" },
+        })
+      : null;
+    const routes = state?.routes.map((route) => route.name) ?? ["Home"];
+    expect(showsSignInWelcome(launchScreen({ status: "signedOut" }), routes)).toBe(true);
+    expect(url).toBeNull();
+    expect(startOpeningEnvironmentThread).not.toHaveBeenCalled();
+    expect(showsSignInWelcome(launchScreen({ status: "signedIn" }), routes)).toBe(false);
+  } finally {
+    agents.isReady = false;
+  }
 });
 
 it("forgets a remembered chat only once its agent's sessions are read in full without it", () => {

@@ -7,6 +7,7 @@ import {
   useTask,
   useTasks,
   useThread,
+  useThreadList,
   useTimeline,
   useTurn,
 } from "@paddockai/react";
@@ -38,6 +39,23 @@ function ThreadSource({ sink, threadId }: SinkProps & { readonly threadId: strin
     sink.setThread(threadId, thread);
     return () => sink.setThread(threadId, undefined);
   }, [sink, threadId, thread]);
+  return thread?.kind === "workflow"
+    ? createElement(WorkflowMembersSource, { sink, threadId })
+    : null;
+}
+
+function WorkflowMembersSource({ sink, threadId }: SinkProps & { readonly threadId: string }) {
+  const { items } = useThreadList();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- members spawn under the workflow, not on the main timeline the Agents sheet reads
+  useLayoutEffect(() => {
+    const members = items.filter(
+      (thread) => thread.kind === "workflow_agent" && thread.parentThreadId === threadId,
+    );
+    for (const member of members) sink.setThread(member.id, member);
+    return () => {
+      for (const member of members) sink.setThread(member.id, undefined);
+    };
+  }, [sink, threadId, items]);
   return null;
 }
 

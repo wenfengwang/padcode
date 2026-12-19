@@ -72,6 +72,7 @@ const reactTests = [
   "src/features/threads/useSidebarRowThreadKey.test.tsx",
   "src/features/threads/ThreadScreenHost.test.tsx",
   "src/features/threads/ThreadRouteScreen.child.test.tsx",
+  "src/features/threads/ThreadRouteScreen.firstSend.test.tsx",
   "src/features/threads/SubagentRow.test.tsx",
   "src/features/threads/thread-subagent-group.test.tsx",
   "src/features/threads/ThreadAgentsSheet.test.tsx",

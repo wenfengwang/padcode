@@ -36,10 +36,10 @@ export function ConnectionsRouteScreen() {
       <AppBar
         title={gt`Servers`}
         onClose={() => navigation.goBack()}
-        closeAccessibilityLabel={gt`Close servers`}
+        closeAccessibilityLabel={gt`Close`}
         actions={[
           {
-            accessibilityLabel: gt`Add server`,
+            accessibilityLabel: signedIn ? gt`Add agent` : gt`Sign in with Paddock`,
             icon: "plus",
             onPress: signedIn ? promptNewAgent : () => navigation.navigate("ConnectionsNew"),
           },

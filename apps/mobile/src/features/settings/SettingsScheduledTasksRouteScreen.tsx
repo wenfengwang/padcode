@@ -14,6 +14,8 @@ import {
   setScheduledTaskEnabled,
   useAgentScheduledTasks,
 } from "../../state/scheduledTasks";
+import { useWorkspaceConnectionState } from "../../state/workspace";
+import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { readEnvironmentScope } from "../../state/session";
 import type {
   EnvironmentId,
@@ -402,6 +404,18 @@ function WebhookFilterRows(props: {
   );
 }
 
+function ScheduledTaskAgentHint({ create }: { readonly create: boolean }) {
+  const gt = useGT();
+  const state = useWorkspaceConnectionState();
+  const auth = usePadcodeAuth();
+  if (state.isLoadingConnections) return gt`Loading agents…`;
+  if (auth.status === "signedOut") return gt`Sign in with Paddock`;
+  if (state.connectionError !== null) return gt`Could not load agents`;
+  return create
+    ? gt`Add an agent to create a scheduled task.`
+    : gt`Add an agent to view and create scheduled tasks.`;
+}
+
 function PickerRow(props: {
   readonly label: string;
   readonly value: string;
@@ -527,9 +541,11 @@ export function SettingsScheduledTasksRouteScreen() {
           ))
         ) : (
           <Text className="px-2 text-base text-foreground-muted">
-            {availableTargets.length === 0
-              ? gt`Add an agent to view and create scheduled tasks.`
-              : gt`No environments match these filters. Change the filter above.`}
+            {availableTargets.length === 0 ? (
+              <ScheduledTaskAgentHint create={false} />
+            ) : (
+              gt`No agents match these filters. Change the filter above.`
+            )}
           </Text>
         )}
       </ScrollView>
@@ -702,9 +718,11 @@ function SettingsScheduledTaskEditorScreen({ title }: { readonly title: string }
           />
         ) : (
           <Text className="px-2 text-base text-foreground-muted">
-            {availableTargets.length === 0
-              ? gt`Add an agent to create a scheduled task.`
-              : gt`No environments match the current filters. Change the filters to create a task.`}
+            {availableTargets.length === 0 ? (
+              <ScheduledTaskAgentHint create />
+            ) : (
+              gt`No agents match the current filters. Change the filters to create a task.`
+            )}
           </Text>
         )}
       </ScrollView>

@@ -122,6 +122,31 @@ describe("derivePaddockThreadBackground", () => {
     expect(background.completed.map((row) => row.id)).toEqual(["agent_0", "task_3"]);
   });
 
+  it("counts only direct workflows, with their own members, and stops each as one thread", () => {
+    const threads = [
+      thread({ id: "wf", kind: "workflow", agentType: "Release" }),
+      thread({ id: "old", kind: "workflow", state: "stopped" }),
+      thread({ id: "planner", kind: "workflow_agent", parentThreadId: "wf", state: "completed" }),
+      thread({ id: "builder", kind: "workflow_agent", parentThreadId: "wf" }),
+      thread({ id: "reviewer", kind: "workflow_agent", parentThreadId: "old" }),
+      thread({ id: "nested", parentThreadId: "wf" }),
+      thread({ id: "ordinary", phase: 1, agentType: "Release" }),
+    ];
+    const background = derivePaddockThreadBackground("ses_1", threads, []);
+    expect(background.workflows).toMatchObject([
+      { id: "wf", name: "Release", settled: 1, total: 2 },
+    ]);
+    expect(background.completed).toMatchObject([
+      { kind: "workflow", id: "old", status: "interrupted", settled: 1, total: 1 },
+    ]);
+    expect(background.agents.map((row) => row.id)).toEqual(["ordinary"]);
+    expect(paddockPendingBackgroundWork("ses_1", threads, [])).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "subagent", taskId: "wf", childThreadId: "ses_1~wf" }),
+      ]),
+    );
+  });
+
   it("carries the end of what each task wrote", () => {
     const output = { text: "tick 3\n", totalBytes: 2048, truncated: true };
     const background = derivePaddockThreadBackground("ses_1", [], [task({ output })]);

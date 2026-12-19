@@ -52,6 +52,7 @@ import {
 } from "./new-task-project-selection";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
+import { deriveHomeEmptyState } from "../home/home-empty-state";
 import { openSettings } from "../settings/settings-navigation";
 
 type NewTaskRouteParams = {
@@ -74,20 +75,8 @@ function deriveProjectEmptyState(
   readonly detail: string;
   readonly loading: boolean;
 } {
-  if (catalogState.isLoadingConnections) {
-    return {
-      title: resolve(msg("Loading machines")),
-      detail: resolve(msg("Checking this device for your sign-in.")),
-      loading: true,
-    };
-  }
-
-  if (!catalogState.hasConnections && signedIn) {
-    return {
-      title: resolve(msg("No machines connected")),
-      detail: resolve(msg("Add a machine to load workspaces and start coding sessions.")),
-      loading: false,
-    };
+  if (catalogState.isLoadingConnections || (!catalogState.hasConnections && signedIn)) {
+    return deriveHomeEmptyState(catalogState, 0, signedIn, resolve);
   }
 
   if (!catalogState.hasConnections) {
@@ -486,7 +475,11 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   <View>
                     <Button
                       label={
-                        catalogState.hasReadyEnvironment ? gt`Add new workspace` : gt`Add server`
+                        catalogState.hasReadyEnvironment
+                          ? gt`Add new workspace`
+                          : signedIn
+                            ? gt`Manage agents`
+                            : gt`Sign in with Paddock`
                       }
                       tone="primary"
                       onPress={() =>
@@ -512,7 +505,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                 <View className="mt-1">
                   {signedIn ? (
                     <Button
-                      label={gt`Add server`}
+                      label={gt`Manage agents`}
                       tone="primary"
                       onPress={() => openSettings(navigation, "SettingsEnvironments")}
                     />

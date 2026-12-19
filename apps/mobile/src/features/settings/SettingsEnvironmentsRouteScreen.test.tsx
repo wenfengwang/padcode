@@ -115,7 +115,7 @@ it("Servers lists each agent once, read-only for connection settings, and + adds
     expect(harness.listProps.at(-1)?.connectionReadOnly).toBe(true);
 
     const add = [...el.querySelectorAll("button")].find(
-      (button) => button.textContent === "Add server",
+      (button) => button.textContent === "Add agent",
     )!;
     act(() => add.click());
     expect(harness.promptNewAgent).toHaveBeenCalledOnce();
@@ -137,7 +137,7 @@ it("Servers sends a signed-out user to sign-in from +", () => {
   try {
     expect(harness.listProps.at(-1)?.environments).toEqual([]);
     const add = [...el.querySelectorAll("button")].find(
-      (button) => button.textContent === "Add server",
+      (button) => button.textContent === "Sign in with Paddock",
     )!;
     act(() => add.click());
     expect(harness.navigate).toHaveBeenCalledWith("SettingsEnvironmentNew");

@@ -10,7 +10,11 @@ import {
 import * as DateTime from "effect/DateTime";
 
 import { paddockChildThreadId, parsePaddockChildThreadId } from "./paddockChildThreadRef.ts";
-import { paddockMainChildThreads } from "./paddockChildThreads.ts";
+import {
+  paddockMainChildThreads,
+  paddockWorkflowMembers,
+  paddockWorkflowName,
+} from "./paddockChildThreads.ts";
 import {
   BACKGROUND_TASK_KIND,
   paddockTaskStatus,
@@ -115,17 +119,28 @@ export function paddockTaskRow(task: Task): BackgroundTaskRow {
   };
 }
 
-/**
- * A Paddock session's background work: the child threads given as agents, and the tasks given,
- * whichever thread runs them, as shells and monitors. Finer task kinds wait for Paddock to report
- * them (paddock#731).
- */
-export function derivePaddockThreadBackground(
-  sessionId: string,
-  threads: ReadonlyArray<Thread>,
-  tasks: ReadonlyArray<Task>,
-): ThreadBackground {
-  const rows: BackgroundRow[] = threads.map((thread) => ({
+export function paddockWorkflowRow(
+  thread: Thread,
+  members: ReadonlyArray<Thread>,
+): BackgroundWorkflowRow {
+  const status = paddockThreadStatus(thread.state);
+  return {
+    kind: "workflow",
+    id: thread.id,
+    name: paddockWorkflowName(thread),
+    status,
+    startedAt: stamp(thread.startedAt),
+    completedAt: stamp(thread.endedAt),
+    total: members.length,
+    settled: isOrchestrationV2WorkActive(status)
+      ? members.filter((member) => !isOrchestrationV2WorkActive(paddockThreadStatus(member.state)))
+          .length
+      : members.length,
+  };
+}
+
+function paddockAgentRow(sessionId: string, thread: Thread): BackgroundAgentRow {
+  return {
     kind: "agent",
     id: thread.id,
     agentType: thread.agentType,
@@ -135,7 +150,21 @@ export function derivePaddockThreadBackground(
     status: paddockThreadStatus(thread.state),
     startedAt: stamp(thread.startedAt),
     completedAt: stamp(thread.endedAt),
-  }));
+  };
+}
+
+/** Only direct children get rows. A workflow's members count toward its progress instead. */
+export function derivePaddockThreadBackground(
+  sessionId: string,
+  threads: ReadonlyArray<Thread>,
+  tasks: ReadonlyArray<Task>,
+): ThreadBackground {
+  const members = paddockWorkflowMembers(threads);
+  const rows: BackgroundRow[] = paddockMainChildThreads(threads).map((thread) =>
+    thread.kind === "workflow"
+      ? paddockWorkflowRow(thread, members.get(thread.id) ?? [])
+      : paddockAgentRow(sessionId, thread),
+  );
   for (const task of tasks) rows.push(paddockTaskRow(task));
   return groupThreadBackground(rows);
 }
@@ -180,18 +209,16 @@ export function paddockPendingBackgroundWork(
   tasks: ReadonlyArray<Task>,
 ): ReadonlyArray<OrchestrationV2PendingBackgroundTask> {
   const child = parsePaddockChildThreadId(threadId);
-  const background =
+  const background = groupThreadBackground(
     child === null
-      ? derivePaddockThreadBackground(
-          threadId,
-          paddockMainChildThreads(threads).filter((thread) => thread.background !== false),
-          tasks,
-        )
-      : derivePaddockThreadBackground(
-          child.sessionId,
-          [],
-          tasks.filter((task) => task.threadId === child.threadId),
-        );
+      ? [
+          ...paddockMainChildThreads(threads)
+            .filter((thread) => thread.background !== false)
+            .map((thread) => paddockAgentRow(threadId, thread)),
+          ...tasks.map(paddockTaskRow),
+        ]
+      : tasks.filter((task) => task.threadId === child.threadId).map(paddockTaskRow),
+  );
   return [
     ...background.agents.map((row): OrchestrationV2PendingBackgroundTask => ({
       taskId: row.id,

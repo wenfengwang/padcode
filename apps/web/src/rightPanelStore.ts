@@ -94,23 +94,22 @@ export type RightPanelSurface =
   /** A background shell, monitor or workflow of `threadId`, named by its item or subagent id. */
   | BackgroundTaskSurface;
 
-export type BackgroundTaskSurface = {
+export type BackgroundTaskSurface = BackgroundTaskTarget & {
   id: `background-task:${string}`;
   kind: "background-task";
-  threadId: ThreadId;
-  itemId: string;
-  title: string;
 };
 
 export interface BackgroundTaskTarget {
   threadId: ThreadId;
   itemId: string;
   title: string;
+  workflow?: true;
 }
 
 const backgroundTaskSurface = (target: BackgroundTaskTarget): BackgroundTaskSurface => ({
-  id: `background-task:${target.threadId}:${target.itemId}`,
+  id: `background-task:${target.workflow ? "workflow:" : ""}${target.threadId}:${target.itemId}`,
   kind: "background-task",
+  ...(target.workflow === true ? { workflow: true } : {}),
   threadId: target.threadId,
   itemId: target.itemId,
   title: target.title,

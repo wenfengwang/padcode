@@ -184,7 +184,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsNotifications: msg("Notifications"),
   SettingsThreads: msg("Threads"),
   SettingsAbout: msg("About"),
-  SettingsEnvironmentNew: msg("Add Server"),
+  SettingsEnvironmentNew: msg("Sign in with Paddock"),
   SettingsArchive: msg({ context: "noun, settings page of archived threads" })`Archive`,
   SettingsNavigation: msg("Navigation tabs"),
   SettingsThreadRows: msg("Thread rows"),
@@ -217,7 +217,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsLegal: msg("Legal"),
   ConnectOnboarding: msg`Set up ${{ product: "T3 Connect" }}`,
   Connections: msg("Servers"),
-  ConnectionsNew: msg("Add Server"),
+  ConnectionsNew: msg("Sign in with Paddock"),
 };
 
 // Thread settings keep the Duo's vertical bar so cancel, search, filter and confirm sit in the

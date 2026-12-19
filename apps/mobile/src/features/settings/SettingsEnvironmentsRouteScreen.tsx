@@ -108,7 +108,7 @@ export function SettingsEnvironmentsRouteScreen() {
       }
       actions={[
         {
-          accessibilityLabel: gt`Add server`,
+          accessibilityLabel: signedIn ? gt`Add agent` : gt`Sign in with Paddock`,
           icon: "plus",
           tintColor: headerIconColor,
           onPress: signedIn ? promptNewAgent : () => navigation.navigate("SettingsEnvironmentNew"),

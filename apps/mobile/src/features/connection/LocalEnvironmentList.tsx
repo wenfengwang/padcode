@@ -10,6 +10,7 @@ import { View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { agentDirectoryAtom, refreshAgents } from "../../state/agents";
 import { ConnectionEnvironmentRow } from "./ConnectionEnvironmentRow";
 
@@ -31,6 +32,7 @@ export function LocalEnvironmentList({
   const gt = useGT();
   const messages = useMessages();
   const directory = useAtomValue(agentDirectoryAtom);
+  const auth = usePadcodeAuth();
   if (environments.length === 0 && AsyncResult.isFailure(directory)) {
     const cause = Cause.squash(directory.cause);
     return (
@@ -77,11 +79,17 @@ export function LocalEnvironmentList({
           />
         </View>
         <Text className="text-center text-sm leading-normal text-foreground-muted">
-          {gt`No agents yet`}
+          {auth.status === "signedOut" ? gt`Not signed in` : gt`No agents yet`}
           {"\n"}
-          <T>
-            Tap <Text className="font-t3-bold text-foreground">+</Text> to add one.
-          </T>
+          {auth.status === "signedOut" ? (
+            <T>
+              Tap <Text className="font-t3-bold text-foreground">+</Text> to sign in with Paddock.
+            </T>
+          ) : (
+            <T>
+              Tap <Text className="font-t3-bold text-foreground">+</Text> to add one.
+            </T>
+          )}
         </Text>
       </View>
     );

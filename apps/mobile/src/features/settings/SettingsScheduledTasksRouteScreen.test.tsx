@@ -43,6 +43,10 @@ vi.mock("@expo/ui/community/datetime-picker", () => ({
     return null;
   },
 }));
+vi.mock("../../state/workspace", () => ({
+  useWorkspaceConnectionState: () => ({ isLoadingConnections: false, connectionError: null }),
+}));
+vi.mock("../../state/padcodeAuthState", () => ({ usePadcodeAuth: () => ({ status: "signedIn" }) }));
 vi.mock("../../components/ui/Dialog", () => ({ alert: mocks.alert }));
 vi.mock("../../components/ui/AppText", () => ({ AppText: Children }));
 vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));

@@ -4,7 +4,7 @@ import {
   paddockComposerModel,
   pendingPaddockModelWrite,
 } from "@t3tools/client-runtime/paddock-session-config";
-import type { AttachmentInput, LiveFacts } from "@paddockai/client";
+import type { AttachmentInput, LiveFacts, Session } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
 import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
@@ -231,12 +231,15 @@ export function useThreadComposerState(input: {
   readonly thread: EnvironmentThreadShell;
   readonly timeline: PaddockThreadTimeline;
   readonly live: LiveFacts | null;
+  readonly session?: Session;
+  readonly firstMessage?: LocalThreadMessage | undefined;
   readonly serverConfig: ServerConfig | null;
 }) {
   const { thread, timeline } = input;
   const resolve = useMessages();
   const locale = useLocale();
-  const { session, connection, compact } = useSession();
+  const { session: watched, connection, compact } = useSession();
+  const session = watched ?? input.session ?? null;
   const composer = useComposer();
   const client = usePaddock();
   const navigation = useNavigation();
@@ -260,7 +263,9 @@ export function useThreadComposerState(input: {
   const [feedCache] = useState(createThreadFeedCache);
   const hiddenRoutineNotices = useAtomValue(userHiddenRoutineNoticesAtom);
   const selectedThreadFeed = buildThreadFeed(timeline.visibleTurnItems, {
-    anchoredMessages: pendingMessages,
+    anchoredMessages: input.firstMessage
+      ? [input.firstMessage, ...pendingMessages]
+      : pendingMessages,
     cache: feedCache,
     resolve,
     locale,
@@ -464,8 +469,8 @@ export function useThreadComposerState(input: {
     draft: ReturnType<typeof getComposerDraftSnapshot>,
   ): Promise<MessageId | null> => {
     const sent = uniquelyNamedDraft(draft);
-    const messageId = beginFreshSessionSend(threadKey, paddockDraftIdentity(draft));
-    if (messageId === null) {
+    const send = beginFreshSessionSend(threadKey, paddockDraftIdentity(draft));
+    if (send === null) {
       Dialog.alert(
         m(msg("Still sending your previous message.")),
         m(msg("Send again once it goes through or fails.")),
@@ -478,7 +483,7 @@ export function useThreadComposerState(input: {
       staged: () => stagedProblem(draft),
       attachments: () =>
         sent.attachments.map(({ id, name }) => ({ ...readAttachments.current.get(id)!, name })),
-      messageId,
+      messageId: send.messageId,
       paddock: client,
     });
     endFreshSessionSend(threadKey, outcome.kind === "sent");

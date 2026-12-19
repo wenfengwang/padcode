@@ -1,6 +1,6 @@
 // @effect-diagnostics globalTimers:off - The lists page and retry outside an Effect runtime.
 import type { PaddockClient, Session, SessionsFollow } from "@paddockai/client";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
@@ -25,6 +25,19 @@ export interface AgentSessionListFailure {
   readonly environmentId: EnvironmentId;
   readonly agentName: string;
   readonly error: string;
+}
+
+export function sessionListFailureInScope(
+  failures: ReadonlyArray<AgentSessionListFailure>,
+  environmentId: EnvironmentId | null,
+  projects: ReadonlyArray<ScopedProjectRef>,
+): AgentSessionListFailure | undefined {
+  return failures.find(
+    (failure) =>
+      (environmentId === null || failure.environmentId === environmentId) &&
+      (projects.length === 0 ||
+        projects.some((ref) => ref.environmentId === failure.environmentId)),
+  );
 }
 
 /**
