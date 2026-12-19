@@ -1,4 +1,7 @@
 import { useGT, useMessages } from "gt-react-native";
+import { sessionListFailureInScope } from "@t3tools/client-runtime/agents/session-lists";
+import { AgentSessionListFailureNotice } from "../../components/AgentSessionListFailureNotice";
+import { failedAgentSessionListsAtom } from "../../state/paddockSessions";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { ThreadUndoNotice } from "../home/ThreadUndoNotice";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
@@ -596,7 +599,12 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     !catalogState.hasReadyEnvironment &&
     !catalogState.hasConnectingEnvironment;
   const signedIn = usePadcodeAuth().status === "signedIn";
-  const listEmpty = (
+  const failure = sessionListFailureInScope(
+    useAtomValue(failedAgentSessionListsAtom),
+    options.selectedEnvironmentId,
+    selectedProjectScope?.projectRefs ?? [],
+  );
+  const emptyMessage = (
     <View>
       <Text
         className={
@@ -636,6 +644,12 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       ) : null}
     </View>
   );
+  const listEmpty =
+    failure && !props.searchQuery.trim() ? (
+      <AgentSessionListFailureNotice failure={failure} />
+    ) : (
+      emptyMessage
+    );
 
   if (Platform.OS === "ios") {
     return (

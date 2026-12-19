@@ -1,4 +1,7 @@
 import { useGT, useMessages } from "gt-react-native";
+import { sessionListFailureInScope } from "@t3tools/client-runtime/agents/session-lists";
+import { AgentSessionListFailureNotice } from "../../components/AgentSessionListFailureNotice";
+import { failedAgentSessionListsAtom } from "../../state/paddockSessions";
 
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { usePaneRole } from "../../components/ui/Pane";
@@ -655,8 +658,14 @@ export function HomeScreen(props: HomeScreenProps) {
           (environment) => environment.environmentId === props.selectedEnvironmentId,
         )?.label ?? gt`this agent`);
   const signedIn = usePadcodeAuth().status === "signedIn";
+  const failure = sessionListFailureInScope(
+    useAtomValue(failedAgentSessionListsAtom),
+    props.selectedEnvironmentId,
+    v2ScopedProjectGroup?.projectRefs ?? [],
+  );
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, signedIn, m);
 
+  if (!hasAnyThreads && failure) return <AgentSessionListFailureNotice failure={failure} />;
   if (!hasAnyThreads) {
     return (
       <View className={containerClassName}>
@@ -753,6 +762,8 @@ export function HomeScreen(props: HomeScreenProps) {
         detail={gt`No threads matching "${{ query: props.searchQuery }}".`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
+    ) : failure ? (
+      <AgentSessionListFailureNotice failure={failure} />
     ) : v2ScopedProjectGroup !== null ? (
       <EmptyState
         title={gt`No threads in ${{ name: v2ScopedProjectGroup.title }}`}
