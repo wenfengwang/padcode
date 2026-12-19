@@ -40,9 +40,9 @@ const NEVER_EXPIRES = Number.MAX_SAFE_INTEGER;
 
 const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createUrl);
 
-/** Appends a revision to a minted URL; a Blob URL already stands for one revision and takes none. */
+/** Blob and data URLs already represent one revision; a query would change the URL or its bytes. */
 export function withAssetUrlRevision(url: string, name: string, revision: string): string {
-  if (url.startsWith("blob:")) return url;
+  if (url.startsWith("blob:") || url.startsWith("data:")) return url;
   return `${url}${url.includes("?") ? "&" : "?"}${name}=${encodeURIComponent(revision)}`;
 }
 
