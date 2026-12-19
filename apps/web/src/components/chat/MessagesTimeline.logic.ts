@@ -1719,6 +1719,7 @@ export function deriveMessagesTimelineRows(
     /** Native subagent work has no app run; runless entries form the live response. */
     runlessWorkActive?: boolean;
     activeTurnStartedAt?: string | null;
+    providerStartingLabel?: string | null;
     turnDiffSummaries: ReadonlyArray<TurnDiffSummary>;
     supportsConversationRollback: boolean;
     threadStartCheckpointAvailable?: boolean;
@@ -2461,12 +2462,12 @@ export function deriveMessagesTimelineRows(
     !setupHandedOff &&
     (input.worktreeSetup?.phase === "running" || input.worktreeSetup?.phase === "done");
   // A working row carries running background setup as a chip, so the card shows only without one.
-  const workingRowCarriesSetup =
+  const showsWorkingRow =
     nextRows.some((row) => row.kind === "working") ||
     (input.isWorking && !workingRowSuppressed && activeTurnHeaderIndex === timelineEntries.length);
   if (
     input.worktreeSetup &&
-    (!setupHandedOff || input.worktreeSetup.phase !== "running" || !workingRowCarriesSetup)
+    (!setupHandedOff || input.worktreeSetup.phase !== "running" || !showsWorkingRow)
   ) {
     const setupRow = {
       kind: "worktree-setup",
@@ -2555,12 +2556,19 @@ export function deriveMessagesTimelineRows(
         unsettledRunId === null
           ? 0
           : runningSubagentsAtRunTail(input.timelineEntries, unsettledRunId);
-      nextRows.push({
-        kind: "thinking",
-        id: LIVE_ACTIVITY_ROW_ID,
-        createdAt: input.activeTurnStartedAt ?? null,
-        ...(waitingOn > 0 ? { label: waitingOnSubagentsLabel(waitingOn, resolve) } : activity),
-      });
+      if (
+        !showsWorkingRow ||
+        input.toolCallVisibility === "zen" ||
+        input.providerStartingLabel ||
+        waitingOn > 0
+      ) {
+        nextRows.push({
+          kind: "thinking",
+          id: LIVE_ACTIVITY_ROW_ID,
+          createdAt: input.activeTurnStartedAt ?? null,
+          ...(waitingOn > 0 ? { label: waitingOnSubagentsLabel(waitingOn, resolve) } : activity),
+        });
+      }
     }
   }
 

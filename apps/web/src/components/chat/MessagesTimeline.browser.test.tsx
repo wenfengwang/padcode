@@ -4109,6 +4109,7 @@ describe("MessagesTimeline on a Paddock session", () => {
       },
     });
     await vi.waitFor(() => expect(screen.text()).toContain("Working for"));
+    expect(screen.text().match(/Working/g)).toHaveLength(1);
     expect(screen.text()).not.toContain("Thinking");
   });
 

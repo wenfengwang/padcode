@@ -724,6 +724,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     isWorking,
     runlessWorkActive,
     activeTurnStartedAt,
+    providerStartingLabel,
     turnDiffSummaries,
     supportsConversationRollback,
     threadStartCheckpointAvailable,

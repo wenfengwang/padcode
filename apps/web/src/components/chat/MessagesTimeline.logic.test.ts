@@ -284,7 +284,8 @@ describe("deriveMessagesTimelineRows", () => {
     });
     const afterSteer = rows([first, steer]);
     expect(afterSteer.some((row) => row.kind === "work-live")).toBe(false);
-    expect(afterSteer.at(-1)?.kind).toBe("thinking");
+    expect(afterSteer.some((row) => row.kind === "thinking")).toBe(false);
+    expect(afterSteer.some((row) => row.kind === "working")).toBe(true);
     expect(afterSteer.find((row) => row.kind === "work")).toMatchObject({
       groupedEntries: [{ id: "first-thought", toolLifecycleStatus: "completed" }],
     });
@@ -585,7 +586,7 @@ describe("deriveMessagesTimelineRows", () => {
   );
 
   it.each([false, true])(
-    "gives live compaction the activity slot and restores Thinking (runless: %s)",
+    "gives live compaction the activity slot and keeps the timer afterward (runless: %s)",
     (runless) => {
       const fixture = makeStreamingTimelineFixture();
       const last = fixture.visibleTurnItems.at(-1)!;
@@ -645,7 +646,8 @@ describe("deriveMessagesTimelineRows", () => {
         label: "Context compacted 899K → 19K tokens",
         tokenCounts: { before: "899K", after: "19K" },
       });
-      expect(completedRows.at(-1)?.kind).toBe("thinking");
+      expect(completedRows.some((row) => row.kind === "thinking")).toBe(false);
+      expect(completedRows.some((row) => row.kind === "working")).toBe(true);
 
       const settledRows = deriveMessagesTimelineRows({
         ...input,
@@ -1831,11 +1833,10 @@ describe("deriveMessagesTimelineRows", () => {
       "assistant-final-entry",
       "user-followup-entry",
       "working-indicator-row",
-      "live-activity-row",
     ]);
     const finalRow = rows.find((row) => row.id === "assistant-final-entry");
     expect(finalRow?.kind === "message" && finalRow.showAssistantMeta).toBe(true);
-    expect(rows.at(-1)).toMatchObject({ kind: "thinking" });
+    expect(rows.at(-1)).toMatchObject({ kind: "working" });
   });
 
   it("does not show Thinking once the provider turn has ended or its reply is streaming", () => {
@@ -1868,7 +1869,15 @@ describe("deriveMessagesTimelineRows", () => {
       supportsConversationRollback: false,
     };
 
-    expect(deriveMessagesTimelineRows(input).at(-1)?.kind).toBe("thinking");
+    expect(deriveMessagesTimelineRows(input).map((row) => row.kind)).toEqual([
+      "message",
+      "working",
+    ]);
+    expect(
+      deriveMessagesTimelineRows({ ...input, providerStartingLabel: "Starting" }).map(
+        (row) => row.kind,
+      ),
+    ).toEqual(["message", "working", "thinking"]);
     const ended = deriveMessagesTimelineRows({
       ...input,
       latestRun: { ...input.latestRun, turnEnded: true },
@@ -2649,7 +2658,8 @@ describe("deriveMessagesTimelineRows", () => {
     });
 
     expect(rows.some((row) => row.kind === "work-live")).toBe(false);
-    expect(rows.at(-1)?.kind).toBe("thinking");
+    expect(rows.some((row) => row.kind === "thinking")).toBe(false);
+    expect(rows.some((row) => row.kind === "working")).toBe(true);
   });
 
   it("keeps separated in-progress tool runs visible", () => {
@@ -2809,7 +2819,7 @@ describe("deriveMessagesTimelineRows", () => {
     },
   );
 
-  it("reuses one activity row for initial thinking and the latest tool", () => {
+  it("adds the activity row only once the first tool arrives", () => {
     const deriveRows = (
       toolLifecycleStatus: "inProgress" | "completed" | "failed" | "declined" | null,
       expandedWorkGroupIds?: ReadonlySet<string>,
@@ -2854,11 +2864,10 @@ describe("deriveMessagesTimelineRows", () => {
     const completedRows = deriveRows("completed");
     const failedRows = deriveRows("failed");
     const declinedRows = deriveRows("declined");
-    const initialActivityRow = initialRows.find((row) => row.id === "live-activity-row");
     const runningActivityRow = runningRows.find((row) => row.id === "live-activity-row");
     const completedActivityRow = completedRows.find((row) => row.id === "live-activity-row");
 
-    expect(initialActivityRow).toMatchObject({ kind: "thinking" });
+    expect(initialRows.map((row) => row.kind)).toEqual(["working"]);
     expect(runningActivityRow).toMatchObject({ kind: "work-live", active: true });
     expect(completedActivityRow).toMatchObject({ kind: "work-live", active: true });
     expect(failedRows.some((row) => row.kind === "work-live")).toBe(false);
@@ -2876,13 +2885,11 @@ describe("deriveMessagesTimelineRows", () => {
         groupedEntries: [{ id: "latest-command" }],
       },
     ]);
-    expect(declinedRows.find((row) => row.kind === "work-live")).toMatchObject({ active: false });
-    expect(declinedRows.at(-1)).toMatchObject({ kind: "thinking", id: "live-activity-row" });
-    expect(initialRows.filter((row) => row.id === "live-activity-row")).toHaveLength(1);
+    expect(declinedRows.at(-1)).toMatchObject({ kind: "work-live", active: false });
     expect(runningRows.filter((row) => row.id === "live-activity-row")).toHaveLength(1);
     expect(completedRows.filter((row) => row.id === "live-activity-row")).toHaveLength(1);
     expect(failedRows.filter((row) => row.id === "live-activity-row")).toHaveLength(1);
-    expect(declinedRows.filter((row) => row.id === "live-activity-row")).toHaveLength(1);
+    expect(declinedRows.some((row) => row.kind === "thinking")).toBe(false);
   });
 
   it("does not fold the session's running turn when latestRun regresses", () => {
@@ -4960,7 +4967,7 @@ it("keeps the working header in place across worktree setup handoff", () => {
     supportsConversationRollback: false,
     worktreeSetup: asyncSnapshot,
   });
-  expect(asyncRows.map((row) => row.kind)).toEqual(["message", "working", "thinking"]);
+  expect(asyncRows.map((row) => row.kind)).toEqual(["message", "working"]);
 
   const endedTurnRows = deriveMessagesTimelineRows({
     timelineEntries: [userEntry],
@@ -5026,7 +5033,7 @@ it("keeps the working header in place across worktree setup handoff", () => {
       stages: [stage("setup-script", "done"), stage("agent", "done")],
     },
   });
-  expect(finishedRows.map((row) => row.kind)).toEqual(["message", "working", "thinking"]);
+  expect(finishedRows.map((row) => row.kind)).toEqual(["message", "working"]);
 
   const followUpEntry = {
     ...userEntry,
@@ -5518,7 +5525,6 @@ describe("parent run waiting on foreground subagents", () => {
   const thinking = {
     kind: "thinking",
     id: "live-activity-row",
-    label: "Working",
     createdAt: DateTime.formatIso(at(0)),
   };
 
@@ -5538,10 +5544,10 @@ describe("parent run waiting on foreground subagents", () => {
       streaming: false,
     };
     expect(liveRow([status])).toEqual({ ...thinking, label: "Waiting on 2 subagents" });
-    expect(liveRow([{ ...status, runId: RunId.make("other-run") }])).toEqual(thinking);
+    expect(liveRow([{ ...status, runId: RunId.make("other-run") }])).toBeUndefined();
   });
 
-  it("shows Working when a hidden newer parent command follows the children", () => {
+  it("drops the waiting label when a hidden newer parent command follows the children", () => {
     const command: OrchestrationV2TurnItem = {
       ...base("command", 5),
       status: "running",
@@ -5549,7 +5555,7 @@ describe("parent run waiting on foreground subagents", () => {
       type: "command_execution",
       input: "sleep 5",
     };
-    expect(liveRow([command], "hideAll")).toEqual(thinking);
+    expect(liveRow([command], "hideAll")).toBeUndefined();
   });
 });
 
