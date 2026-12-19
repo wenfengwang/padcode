@@ -16,6 +16,7 @@ export function ComposerModelControl(props: {
   readonly provider: ProviderDriverKind | undefined;
   readonly reportedSelection?: ModelSelection | null | undefined;
   readonly prompt: string;
+  readonly modelStatus?: string | null;
   readonly surfaceColor: string;
   readonly disabled?: boolean;
   readonly size?: "regular" | "large";
@@ -29,18 +30,20 @@ export function ComposerModelControl(props: {
     selections: props.selection?.options,
   });
   const promptTraits = getPromptControlledTraits(descriptors, props.prompt);
-  const summary = props.provider
-    ? buildTraitsTriggerDisplay(
-        {
-          descriptors,
-          primarySelectDescriptorId: promptTraits.primarySelectDescriptor?.id ?? null,
-          ultrathinkPromptControlled: promptTraits.ultrathinkPromptControlled,
-          modelSelection: props.selection,
-          reportedModelSelection: props.reportedSelection,
-        },
-        m,
-      ).label
-    : "";
+  const summary =
+    props.modelStatus ??
+    (props.provider
+      ? buildTraitsTriggerDisplay(
+          {
+            descriptors,
+            primarySelectDescriptorId: promptTraits.primarySelectDescriptor?.id ?? null,
+            ultrathinkPromptControlled: promptTraits.ultrathinkPromptControlled,
+            modelSelection: props.selection,
+            reportedModelSelection: props.reportedSelection,
+          },
+          m,
+        ).label
+      : "");
   const badge = props.modelOption?.providerBadge;
   const label = props.modelOption?.label ?? props.selection?.model ?? gt`Choose model`;
   const shortLabel = props.modelOption?.shortName ?? label;

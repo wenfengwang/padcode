@@ -83,6 +83,7 @@ import {
   type FollowUpBehavior,
   type FollowUpQueue,
 } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { pendingPaddockModelWrite } from "@t3tools/client-runtime/paddock-session-config";
 import { queueFollowUp, resumeFollowUpQueue } from "../../padcodeApi";
 import { updateFollowUpQueue } from "../../state/followUpQueue";
 import {
@@ -845,6 +846,12 @@ export function useComposerSend(input: ComposerSendInput) {
       return;
     }
     sendInFlightRef.current = true;
+    const savingModel = pendingPaddockModelWrite(threadIdForSend);
+    if (savingModel && (await settlePromise(() => savingModel))._tag === "Failure") {
+      sendInFlightRef.current = false;
+      setThreadError(threadIdForSend, m(msg("Message not sent")));
+      return;
+    }
 
     if (
       isCurrentRouteThread() &&

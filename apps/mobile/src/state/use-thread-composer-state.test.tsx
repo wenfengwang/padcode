@@ -1,5 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
-import { PaddockConnectionError, PaddockError } from "@paddockai/client";
+import { savePaddockModelPick } from "@t3tools/client-runtime/paddock-session-config";
+import { PaddockConnectionError, PaddockError, type PaddockClient } from "@paddockai/client";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
 import {
@@ -146,6 +147,8 @@ import { alert, confirm } from "../components/ui/Dialog";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { appAtomRegistry } from "./atom-registry";
 import {
+  appendComposerDraftAttachments,
+  clearComposerDraft,
   getComposerDraftSnapshot,
   isFreshSessionPending,
   setComposerDraftText,
@@ -173,7 +176,8 @@ async function renderComposerState() {
   function Probe() {
     state = useThreadComposerState({
       thread,
-      timeline: { visibleTurnItems: [], queue: harness.queue } as never,
+      live: null,
+      timeline: { nodes: [], visibleTurnItems: [], queue: harness.queue } as never,
       serverConfig: null,
     });
     return null;
@@ -189,7 +193,8 @@ async function renderComposerState() {
   return {
     state: () => state!,
     send: () => act(() => state!.onSendMessage(undefined, undefined, true)),
-    start: () => state!.onSendMessage(undefined, undefined, true),
+    start: (stillSendable?: () => boolean) =>
+      state!.onSendMessage(undefined, undefined, true, stillSendable),
     [Symbol.dispose]: () => {
       act(() => root.unmount());
     },
@@ -213,6 +218,90 @@ const sentMessageIds = () =>
   harness.create.mock.calls.map(
     ([request]) => (request.message as { messageId: string }).messageId,
   );
+
+it.each(["text", "attachment", "thread switch"])(
+  "does not send or clear a later %s edit while a model save is pending",
+  async (edit) => {
+    setup();
+    using composerState = await renderComposerState();
+    const pending = Promise.withResolvers<void>();
+    const client = {
+      session: () => ({ config: { update: () => pending.promise } }),
+    } as unknown as PaddockClient;
+    const saving = savePaddockModelPick(client, thread.id, thread.modelSelection, "model");
+    act(() => {
+      setFreshSessionPending(threadKey, true);
+      setComposerDraftText(threadKey, "send this");
+    });
+    harness.create.mockResolvedValueOnce({
+      session: { id: "ses_new" },
+      created: true,
+      messageId: "msg_new",
+    });
+    const scope = new AbortController();
+    const sent = composerState.start(() => !scope.signal.aborted);
+    await act(async () => {
+      if (edit === "thread switch") {
+        scope.abort();
+        return;
+      }
+      if (edit === "text") setComposerDraftText(threadKey, "not submitted");
+      else
+        appendComposerDraftAttachments(threadKey, [
+          {
+            type: "file",
+            id: "later",
+            name: "later.txt",
+            mimeType: "text/plain",
+            sizeBytes: 5,
+            fileUri: "file:///later.txt",
+          },
+        ]);
+    });
+    const edited = getComposerDraftSnapshot(threadKey);
+    pending.resolve();
+    await saving;
+    const result = await sent;
+    expect(harness.create).not.toHaveBeenCalled();
+    expect(result).toBeNull();
+    expect(getComposerDraftSnapshot(threadKey)).toEqual(edited);
+    act(() => clearComposerDraft(threadKey));
+  },
+);
+
+it("a successful effort save cannot send the draft after a failed model switch", async () => {
+  setup();
+  setFreshSessionPending(threadKey, true);
+  setComposerDraftText(threadKey, "original");
+  using composerState = await renderComposerState();
+  const pending = Promise.withResolvers<void>();
+  const update = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValue({});
+  const client = { session: () => ({ config: { update } }) } as unknown as PaddockClient;
+  const pick = { ...thread.modelSelection, model: "new-model" };
+  const model = savePaddockModelPick(client, thread.id, pick, "model");
+  const effort = savePaddockModelPick(
+    client,
+    thread.id,
+    { ...pick, options: [{ id: "effort", value: "max" }] },
+    "effort",
+  );
+  harness.create.mockResolvedValueOnce({
+    session: { id: "ses_new" },
+    created: true,
+    messageId: "msg_new",
+  });
+  const sent = composerState.start();
+  pending.reject(new Error("model refused"));
+  await expect(model).rejects.toThrow("model refused");
+  await effort;
+  expect(await sent).toBeNull();
+  expect(alert).toHaveBeenCalledWith("Message not sent");
+  expect(getComposerDraftSnapshot(threadKey).text).toBe("original");
+  expect(harness.create).not.toHaveBeenCalled();
+  await savePaddockModelPick(client, thread.id, pick, "model");
+  expect(await composerState.send()).toBe("msg_new");
+  expect(harness.create).toHaveBeenCalledTimes(1);
+});
 
 it("a typed /clear arms the thread, and the next message starts the linked session and opens it", async () => {
   setup();

@@ -1,4 +1,6 @@
-import type { InputItem, SessionSnapshot } from "@paddockai/client";
+import { savePaddockModelPick } from "@t3tools/client-runtime/paddock-session-config";
+import { ProviderInstanceId } from "@t3tools/contracts";
+import type { InputItem, PaddockClient, SessionSnapshot } from "@paddockai/client";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { expect, it, vi } from "vite-plus/test";
@@ -221,6 +223,24 @@ it("a message sent to an idle session stays a sent bubble from queued to accepte
 
   await userEvent.click(page.getByText("Ask anything. @ files, $ skills, / commands"));
   await userEvent.keyboard(TEXT);
+  const pending = Promise.withResolvers<void>();
+  const update = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValue({});
+  const client = { session: () => ({ config: { update } }) } as unknown as PaddockClient;
+  const pick = { instanceId: ProviderInstanceId.make(snapshot.harness), model: "new-model" };
+  const model = savePaddockModelPick(client, SESSION_ID, pick, "model");
+  const effort = savePaddockModelPick(
+    client,
+    SESSION_ID,
+    { ...pick, options: [{ id: "effort", value: "max" }] },
+    "effort",
+  );
+  await userEvent.keyboard("{Enter}");
+  pending.reject(new Error("model refused"));
+  await expect(model).rejects.toThrow("model refused");
+  await effort;
+  await expect.element(page.getByText("Message not sent")).toBeVisible();
+  expect(session.sent).toHaveLength(0);
+  await savePaddockModelPick(client, SESSION_ID, pick, "model");
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(session.sent).toHaveLength(1));
   const sent = session.sent[0]!;

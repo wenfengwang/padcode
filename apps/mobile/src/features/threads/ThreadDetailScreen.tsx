@@ -221,6 +221,7 @@ export interface ThreadDetailScreenProps {
   readonly worktreeSetup?: WorktreeSetupCardProps | null;
   readonly canOperateThread: boolean;
   readonly selectedThread: EnvironmentThreadShell;
+  readonly modelStatus?: string | null;
   /** The thread's child threads waiting for an answer, in the order they asked. */
   readonly childThreadInputs: ReadonlyArray<EnvironmentThreadShell>;
   /** Use this for detail reads; it stays null until queued creation reaches the server. */
@@ -294,6 +295,7 @@ export interface ThreadDetailScreenProps {
     followUp?: ActiveTurnComposerAction,
     onWillEnqueue?: () => void,
     freshSessionAvailable?: boolean,
+    stillSendable?: () => boolean,
   ) => Promise<MessageId | null>;
   /** Queues a standalone text command, such as `/goal clear`, without touching the draft. */
   readonly onSendCommand: (text: string) => Promise<MessageId | null>;
@@ -1125,7 +1127,10 @@ function ThreadDetailBody(
       : [];
   })();
 
-  const handleSendMessage = async (followUp?: ActiveTurnComposerAction) => {
+  const handleSendMessage = async (
+    followUp?: ActiveTurnComposerAction,
+    stillSendable?: () => boolean,
+  ) => {
     const scope = threadScope.current.signal;
     const targetThreadKey = selectedThreadKey;
     const hasUserMessage = selectedThreadFeed.some(
@@ -1146,6 +1151,7 @@ function ThreadDetailBody(
         dismissingKeyboard = true;
       },
       freshSessionAvailable,
+      () => !scope.aborted && (stillSendable?.() ?? true),
     );
     if (messageId === null || scope.aborted) {
       return messageId;
@@ -1716,6 +1722,7 @@ function ThreadDetailBody(
                         isDraft={Boolean(props.draftMode)}
                         canOperateThread={props.canOperateThread}
                         reportedModelSelection={reportedModelSelection}
+                        modelStatus={props.modelStatus ?? null}
                         editorRef={composerEditorRef}
                         placeholder={
                           props.activePendingApproval

@@ -76,6 +76,7 @@ export function ComposerControlsBar(props: {
   selectedModelSelection: ModelSelection;
   onProviderModelSelect: ChatComposerProps["onProviderModelSelect"];
   activeThreadModelSelection: ChatComposerProps["activeThreadModelSelection"];
+  modelStatus?: string | null;
   selectedModelForPickerWithCustomFallback: string;
   lockedProvider: ChatComposerProps["lockedProvider"];
   lockedContinuationGroupKey: string | null;
@@ -149,7 +150,9 @@ export function ComposerControlsBar(props: {
   const gt = useGT();
   const m = useMessages();
   const applyThreadModelPick = useApplyThreadModelPick();
-  const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));
+  const applyRouteThreadModelPick = useStableCallback(() =>
+    applyThreadModelPick(routeThreadRef, "effort"),
+  );
   const traitsInput = resolveComposerTraitsInput({
     provider: selectedProvider,
     instanceId: selectedInstanceId,
@@ -159,7 +162,10 @@ export function ComposerControlsBar(props: {
     ...(routeKind === "draft" && draftId ? { draftId } : {}),
     model: selectedModel,
     models: selectedProviderModels,
-    modelOptions: composerModelOptions?.[selectedInstanceId],
+    modelOptions:
+      routeKind === "server"
+        ? activeThreadModelSelection?.options
+        : composerModelOptions?.[selectedInstanceId],
     reportedModelSelection,
     promptUltrathink,
     onPromptEdit,
@@ -219,8 +225,16 @@ export function ComposerControlsBar(props: {
         MODEL_TRIGGER_STATES,
         composerControlsCollapsed ? "min-w-13 shrink text-xs!" : "min-w-13",
       )}
-      triggerSuffix={effort.suffix}
-      triggerDetail={effort.detail}
+      triggerSuffix={
+        props.modelStatus ? (
+          <span className="truncate text-muted-foreground" data-composer-control-label>
+            {props.modelStatus}
+          </span>
+        ) : (
+          effort.suffix
+        )
+      }
+      triggerDetail={props.modelStatus ?? effort.detail}
       triggerShortcuts={
         pickerOwnsModeShortcut ? "composer.effort composer.mode" : "composer.effort"
       }

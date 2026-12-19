@@ -4,7 +4,10 @@ import type {
   CreateSessionRequest,
   LayerConfigInput,
   LiveFacts,
+  Marker,
   Model,
+  PaddockClient,
+  Session,
 } from "@paddockai/client";
 
 import {
@@ -20,7 +23,12 @@ import {
 import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
 import { AGENT_CAPABILITIES } from "./agents/capabilities.ts";
-import { PADDOCK_EFFORT_OPTION_ID, paddockModelIsDefault } from "./paddockSessions.ts";
+import {
+  PADDOCK_EFFORT_OPTION_ID,
+  paddockModelIsDefault,
+  sessionModelSelection,
+} from "./paddockSessions.ts";
+import type { PaddockTimelineNode } from "./paddockTimeline.ts";
 import { PADDOCK_DRIVER } from "./providerClients.ts";
 
 export type PaddockEffort = NonNullable<LayerConfigInput["effort"]>;
@@ -31,6 +39,7 @@ export type PaddockPermissionMode = NonNullable<LayerConfigInput["permissionMode
  */
 export const PADCODE_HARNESS = "claude-code";
 
+// The SDK catalog and harness probe expose no supported levels. Offer the writable values, not a model-ID guess.
 const PADDOCK_EFFORTS: ReadonlyArray<{ readonly id: PaddockEffort; readonly label: string | Msg }> =
   [
     { id: "low", label: msg({ context: "reasoning effort level" })`Low` },
@@ -74,6 +83,98 @@ export function paddockEffort(
 ): PaddockEffort | null {
   const value = options?.find((option) => option.id === PADDOCK_EFFORT_OPTION_ID)?.value;
   return PADDOCK_EFFORTS.find((effort) => effort.id === value)?.id ?? null;
+}
+
+// A session update has no application revision. Use a rejection only to stop showing an
+// outstanding request, never to infer what is active. Only the harness can report that.
+function effortRejected(nodes: ReadonlyArray<PaddockTimelineNode>, effort: PaddockEffort): boolean {
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const node = nodes[i]!;
+    const entries = node.kind === "turn" ? node.entries : [node];
+    for (let j = entries.length - 1; j >= 0; j--) {
+      const entry = entries[j]!;
+      if (entry.kind !== "marker") continue;
+      const marker = entry.marker;
+      if (marker.kind === "config_updated") {
+        const { changes } = (marker as Extract<Marker, { kind: "config_updated" }>).data;
+        if (changes.model || changes.effort) return false;
+      } else if (marker.kind === "config_applied") {
+        const { changes } = (marker as Extract<Marker, { kind: "config_applied" }>).data;
+        const result = changes.find((change) => change.change === "effort" && change.to === effort);
+        if (result) return result.error !== null;
+      }
+    }
+  }
+  return false;
+}
+
+export function paddockComposerModel(
+  input: {
+    readonly session: {
+      readonly harness: Session["harness"];
+      readonly config: Pick<Session["config"], "model" | "effort">;
+    };
+    readonly live: Pick<LiveFacts, "model" | "effort"> | null;
+    readonly draft: ModelSelection | null | undefined;
+    readonly nodes: ReadonlyArray<PaddockTimelineNode>;
+  },
+  resolve: M = mFallback,
+): { selection: ModelSelection; status: string | null } {
+  const { session, live, draft, nodes } = input;
+  const model = draft?.model ?? session.config.model ?? live?.model ?? null;
+  const requested = draft ? paddockEffort(draft.options) : session.config.effort;
+  const confirmed = live?.model && live.model === model ? live.effort : null;
+  const selection = sessionModelSelection(session, model, confirmed);
+  if (!live?.model || live.model !== model) {
+    return { selection, status: resolve(msg({ context: "model selection" })`Unconfirmed`) };
+  }
+  if (requested && requested !== confirmed) {
+    if (!draft && effortRejected(nodes, requested)) {
+      return { selection, status: confirmed ? null : resolve(msg("Effort unknown")) };
+    }
+    const level = PADDOCK_EFFORTS.find((effort) => effort.id === requested);
+    return {
+      selection,
+      status: resolve(msg`Unconfirmed: ${{ effort: level ? resolve(level.label) : requested }}`),
+    };
+  }
+  return { selection, status: null };
+}
+
+const pendingModelWrites = new Map<
+  string,
+  {
+    readonly tail: Promise<void>;
+    readonly model: Promise<void> | undefined;
+  }
+>();
+
+export function pendingPaddockModelWrite(sessionId: string) {
+  const pending = pendingModelWrites.get(sessionId);
+  if (!pending?.model || pending.model === pending.tail) return pending?.tail;
+  // An effort patch can succeed on the previous model. A send needs both writes to succeed.
+  return Promise.all([pending.model, pending.tail]).then(() => {});
+}
+
+export function savePaddockModelPick(
+  client: PaddockClient,
+  sessionId: string,
+  selection: ModelSelection,
+  field: "model" | "effort",
+): Promise<void> {
+  const patch =
+    field === "effort"
+      ? { effort: paddockEffort(selection.options) }
+      : paddockModelConfig(selection);
+  const write = async () => {
+    await client.session(sessionId).config.update(patch);
+  };
+  const previous = pendingModelWrites.get(sessionId);
+  const tail = (previous?.tail ?? Promise.resolve()).then(write, write).finally(() => {
+    if (pendingModelWrites.get(sessionId)?.tail === tail) pendingModelWrites.delete(sessionId);
+  });
+  pendingModelWrites.set(sessionId, { tail, model: field === "model" ? tail : previous?.model });
+  return tail;
 }
 
 export function paddockModelConfig(
@@ -146,7 +247,7 @@ function paddockModel(
             id: effort.id,
             label: resolve(effort.label),
           })),
-          ...(live?.effort ? { currentValue: live.effort } : {}),
+          ...(live?.model === model.name && live.effort ? { currentValue: live.effort } : {}),
         },
       ],
     },

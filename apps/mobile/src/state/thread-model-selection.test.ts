@@ -75,11 +75,28 @@ describe("selectThreadModel", () => {
     expect(mocks.alert).not.toHaveBeenCalled();
   });
 
-  it("keeps the draft pick and tells the user when the session refuses it", async () => {
+  it("applies a quick effort change after the model write without writing a stale model", async () => {
+    const saved = Promise.withResolvers<void>();
+    mocks.update.mockReturnValueOnce(saved.promise).mockResolvedValue(undefined);
+    selectThreadModel(ref, pick);
+    selectThreadModel(
+      ref,
+      { ...pick, model: "previous", options: [{ id: "effort", value: "max" }] },
+      "effort",
+    );
+    await vi.waitFor(() => expect(mocks.update).toHaveBeenCalled());
+    const initial = mocks.update.mock.calls.slice();
+    saved.resolve();
+    await vi.waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2));
+    expect(initial).toEqual([[{ model: pick.model, effort: null }]]);
+    expect(mocks.update.mock.calls[1]).toEqual([{ effort: "max" }]);
+  });
+
+  it("releases a refused pick and tells the user", async () => {
     mocks.update.mockRejectedValue(new Error("model not offered"));
     selectThreadModel(ref, pick);
     await vi.waitFor(() => expect(mocks.alert).toHaveBeenCalled());
-    expect(mocks.release).not.toHaveBeenCalled();
+    expect(mocks.release).toHaveBeenCalledWith(threadKey, pick);
   });
 
   it("leaves another harness's pick for the next message", async () => {

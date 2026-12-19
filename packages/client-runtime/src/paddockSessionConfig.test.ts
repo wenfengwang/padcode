@@ -1,4 +1,4 @@
-import type { LiveFacts, Model } from "@paddockai/client";
+import type { LiveFacts, Marker, Model, PaddockClient } from "@paddockai/client";
 import { ProviderInstanceId, type RuntimeMode } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -6,11 +6,14 @@ import {
   draftSessionConfig,
   draftSessionHarness,
   isPaddockProviderAvailable,
+  paddockComposerModel,
   paddockDefaultModelSelection,
   paddockEffort,
   paddockModelConfig,
   paddockPermissionMode,
   paddockProvider,
+  pendingPaddockModelWrite,
+  savePaddockModelPick,
 } from "./paddockSessionConfig.ts";
 import { paddockRuntimeMode } from "./paddockSessions.ts";
 
@@ -98,6 +101,133 @@ describe("effort", () => {
         options: [{ id: "effort", value: "low" }],
       }),
     ).toEqual({ effort: "low" });
+  });
+});
+
+describe("existing session picks", () => {
+  const model = "gpt-6.3-astra";
+  const session = { harness: "claude-code", config: { model, effort: "max" as const } };
+  const requested = { session, draft: null, nodes: [] };
+  const marker = {
+    scope: "session",
+    turnId: null,
+    at: { occurredAt: null, recordedAt: null },
+    position: null,
+  } as const;
+  const applied = (to: string, error: string | null) => ({
+    kind: "marker" as const,
+    marker: {
+      ...marker,
+      id: `applied_${to}`,
+      kind: "config_applied",
+      data: {
+        configRevision: 2,
+        changes: [
+          { change: "model", from: live.model, to: model, action: "changed", error: null },
+          { change: "effort", from: "low", to, action: "changed", error },
+        ],
+      },
+    } satisfies Marker,
+  });
+
+  it("keeps the new model through a late report, refresh and reopen without borrowing an effort", () => {
+    const picking = paddockComposerModel({
+      session: { harness: session.harness, config: live },
+      live,
+      draft: { instanceId, model, options: [{ id: "effort", value: "max" }] },
+      nodes: [],
+    });
+    expect(picking).toEqual({ selection: { instanceId, model }, status: "Unconfirmed" });
+    for (const facts of [live, null]) {
+      expect(paddockComposerModel({ ...requested, live: facts })).toEqual({
+        selection: { instanceId, model },
+        status: "Unconfirmed",
+      });
+    }
+    const switched = { ...requested, live: { model, effort: null } };
+    expect(paddockComposerModel(switched)).toEqual({
+      selection: { instanceId, model },
+      status: "Unconfirmed: Max",
+    });
+    const nodes = [applied("max", "unsupported")];
+    expect(paddockComposerModel({ ...switched, nodes })).toEqual({
+      selection: { instanceId, model },
+      status: "Effort unknown",
+    });
+    expect(paddockComposerModel({ ...requested, nodes, live: { model, effort: "low" } })).toEqual({
+      selection: { instanceId, model, options: [{ id: "effort", value: "low" }] },
+      status: null,
+    });
+  });
+
+  it("does not use an old rejection or a late application for another effort as confirmation", () => {
+    const update = {
+      kind: "marker" as const,
+      marker: {
+        ...marker,
+        id: "requested_max",
+        kind: "config_updated",
+        data: {
+          layer: "session",
+          resetSessions: null,
+          configRevision: null,
+          changes: { effort: { from: "low", to: "max" } },
+        },
+      } satisfies Marker,
+    };
+    const nodes = [applied("max", "unsupported"), update, applied("low", null)];
+    const next = { ...requested, nodes, live: { model, effort: "low" as const } };
+    expect(paddockComposerModel(next)).toEqual({
+      selection: { instanceId, model, options: [{ id: "effort", value: "low" }] },
+      status: "Unconfirmed: Max",
+    });
+    expect(paddockComposerModel({ ...next, live: { model, effort: "max" } })).toEqual({
+      selection: { instanceId, model, options: [{ id: "effort", value: "max" }] },
+      status: null,
+    });
+  });
+
+  it("orders even equal picks per session and lets a new pick proceed after a failure", async () => {
+    const first = Promise.withResolvers<void>();
+    const writes: Array<[string, unknown]> = [];
+    const client = {
+      session: (id: string) => ({
+        config: {
+          update: (patch: unknown) => {
+            writes.push([id, patch]);
+            return writes.length === 1 ? first.promise : Promise.resolve();
+          },
+        },
+      }),
+    } as unknown as PaddockClient;
+    const save = (id: string, value: string) =>
+      savePaddockModelPick(
+        client,
+        id,
+        {
+          instanceId,
+          model,
+          options: [{ id: "effort", value }],
+        },
+        "effort",
+      );
+    const one = save("ses_a", "max");
+    const two = save("ses_a", "low");
+    const three = save("ses_a", "max");
+    await save("ses_b", "high");
+    expect(writes).toEqual([
+      ["ses_a", { effort: "max" }],
+      ["ses_b", { effort: "high" }],
+    ]);
+    expect(pendingPaddockModelWrite("ses_a")).toBe(three);
+    first.reject(new Error("not saved"));
+    await expect(one).rejects.toThrow("not saved");
+    await Promise.all([two, three]);
+    expect(writes.slice(2)).toEqual([
+      ["ses_a", { effort: "low" }],
+      ["ses_a", { effort: "max" }],
+    ]);
+    expect(pendingPaddockModelWrite("ses_a")).toBeUndefined();
   });
 });
 
@@ -222,7 +352,9 @@ describe("paddockProvider", () => {
   it("takes the current model, effort, commands and skills from the live facts", () => {
     const provider = paddockProvider({ harness: "claude-code", models, live, checkedAt });
     expect(provider.models.find((model) => model.isDefault)?.slug).toBe("claude-sonnet-5-5");
-    expect(provider.models[0]?.capabilities?.optionDescriptors?.[0]?.currentValue).toBe("high");
+    expect(
+      provider.models.map((model) => model.capabilities?.optionDescriptors?.[0]?.currentValue),
+    ).toEqual([undefined, "high", undefined]);
     expect(provider.slashCommands).toEqual([
       { name: "compact", description: "Compact the context" },
       { name: "init", input: { hint: "[path]" } },

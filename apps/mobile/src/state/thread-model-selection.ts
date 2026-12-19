@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { paddockModelConfig } from "@t3tools/client-runtime/paddock-session-config";
+import { savePaddockModelPick } from "@t3tools/client-runtime/paddock-session-config";
 import type { EnvironmentId, ModelSelection, ThreadId } from "@t3tools/contracts";
 
 import { scopedThreadKey } from "../lib/scopedEntities";
@@ -23,6 +23,7 @@ export function selectThreadModel(
     readonly draftKey?: string;
   },
   value: ModelSelection,
+  field: "model" | "effort" = "model",
 ): void {
   const threadKey = scopedThreadKey(ref.environmentId, ref.threadId);
   // Its own object, so an older reply for an equal pick cannot release this one.
@@ -37,19 +38,14 @@ export function selectThreadModel(
   if (draftKey !== threadKey) return;
   const thread = appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
   if (thread?.modelSelection.instanceId !== modelSelection.instanceId) return;
-  void Promise.resolve()
-    .then(() =>
-      readPaddockClient().session(ref.threadId).config.update(paddockModelConfig(modelSelection)),
-    )
-    .then(
-      // Released on the reply, so a later change from another client shows.
-      () => releaseComposerDraftModelSelection(threadKey, modelSelection),
-      (error: unknown) =>
-        Dialog.alert(
-          m(msg("Could not apply model selection")),
-          m(
-            msg`This model pick was not saved. ${{ detail: thrownErrorMessage(error, m) ?? m(msg("Try again.")) }}`,
-          ),
+  void savePaddockModelPick(readPaddockClient(), ref.threadId, modelSelection, field)
+    .finally(() => releaseComposerDraftModelSelection(threadKey, modelSelection))
+    .catch((error: unknown) =>
+      Dialog.alert(
+        m(msg("Could not apply model selection")),
+        m(
+          msg`This model pick was not saved. ${{ detail: thrownErrorMessage(error, m) ?? m(msg("Try again.")) }}`,
         ),
+      ),
     );
 }

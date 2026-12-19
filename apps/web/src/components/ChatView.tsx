@@ -320,6 +320,7 @@ import { reportSandboxWakeFailure } from "../state/sandboxActivity";
 import {
   draftSessionConfig,
   draftSessionHarness,
+  paddockComposerModel,
   paddockDefaultModelSelection,
   PADCODE_HARNESS,
 } from "@t3tools/client-runtime/paddock-session-config";
@@ -1387,6 +1388,18 @@ export default function ChatView(props: ChatViewProps) {
     { modelSelectionExplicit: composerModelSelectionExplicit },
     threadHasStarted(activeThread),
   );
+  const composerModel =
+    paddockThread && !paddockThread.child
+      ? paddockComposerModel(
+          {
+            session: paddockThread.session,
+            live: paddockThread.live,
+            draft: composerModelSelectionApplies ? composerSelectedModelSelection : null,
+            nodes: paddockTimeline?.nodes ?? [],
+          },
+          messages,
+        )
+      : null;
   const selectedProviderByThreadId = composerModelSelectionApplies ? composerActiveProvider : null;
   const threadProvider =
     activeThread?.modelSelection.instanceId ??
@@ -3056,6 +3069,7 @@ export default function ChatView(props: ChatViewProps) {
     composerDraftTarget,
     draftThread,
     activeThread,
+    shownModelSelection: composerModel?.selection,
     activeRuntime,
     activeProjectSettings,
     settings,
@@ -3895,7 +3909,10 @@ export default function ChatView(props: ChatViewProps) {
                                 activeProjectDefaultModelSelection={
                                   activeProjectDefaultModelSelection
                                 }
-                                activeThreadModelSelection={activeThread?.modelSelection}
+                                activeThreadModelSelection={
+                                  composerModel?.selection ?? activeThread?.modelSelection
+                                }
+                                modelStatus={composerModel?.status ?? null}
                                 activeProjectId={activeProject?.id ?? null}
                                 projectName={activeProject?.title}
                                 compactThreadUnavailable={compactThreadUnavailable}

@@ -16,6 +16,7 @@ import { render } from "../../../test/render";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { deriveProviderInstanceEntries } from "../../providerInstances";
 import { useAgentSessionProviders } from "../../state/agents";
+import { ComposerEffortColumn } from "./ComposerModelEffort";
 import { ProviderModelPicker } from "./ProviderModelPicker";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 
@@ -93,6 +94,18 @@ function Picker() {
       instanceEntries={entries}
       modelOptionsByInstance={options}
       triggerAriaLabel="Choose model"
+      effortColumn={
+        <ComposerEffortColumn
+          traits={{
+            provider: PADDOCK_DRIVER,
+            instanceId,
+            threadRef,
+            model: "claude-opus-5-5",
+            models: providers[0]!.models,
+            onDraftModelOptionsChange: () => void applyThreadModelPick(threadRef, "effort"),
+          }}
+        />
+      }
       onInstanceModelChange={(pickedInstanceId, model) => {
         useComposerDraftStore
           .getState()
@@ -127,6 +140,9 @@ it("a model picked for an existing thread reaches the Paddock session config bef
     expect(update).toHaveBeenCalledWith({ model: "claude-sonnet-5-5", effort: null }),
   );
   expect(session).toHaveBeenCalledWith("ses_model_pick");
+  // The picker is still showing the old live report when the user picks Max.
+  await page.getByRole("radio", { name: "Max" }).click();
+  await vi.waitFor(() => expect(update.mock.calls[1]).toEqual([{ effort: "max" }]));
   // Paddock holds the pick now; the composer no longer keeps its own copy.
   await vi.waitFor(() =>
     expect(

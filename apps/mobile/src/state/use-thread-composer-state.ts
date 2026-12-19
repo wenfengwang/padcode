@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { userHiddenRoutineNoticesAtom } from "./userSettings";
-import type { AttachmentInput, Session } from "@paddockai/client";
+import {
+  paddockComposerModel,
+  pendingPaddockModelWrite,
+} from "@t3tools/client-runtime/paddock-session-config";
+import type { AttachmentInput, LiveFacts, Session } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
 import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
@@ -226,6 +230,7 @@ export function useThreadDraftForThread(input: {
 export function useThreadComposerState(input: {
   readonly thread: EnvironmentThreadShell;
   readonly timeline: PaddockThreadTimeline;
+  readonly live: LiveFacts | null;
   readonly session?: Session;
   readonly firstMessage?: LocalThreadMessage | undefined;
   readonly serverConfig: ServerConfig | null;
@@ -511,6 +516,7 @@ export function useThreadComposerState(input: {
     followUp?: ActiveTurnComposerAction,
     onWillEnqueue?: () => void,
     freshSessionAvailable?: boolean,
+    stillSendable?: () => boolean,
   ): Promise<MessageId | null> => {
     if (session === null) return null;
     if (connection === "deleted") {
@@ -518,7 +524,30 @@ export function useThreadComposerState(input: {
       return null;
     }
     if (queuedRunEdit !== null) return saveQueuedEdit(queuedRunEdit);
-    const draft = getComposerDraftSnapshot(threadKey);
+    let draft = getComposerDraftSnapshot(threadKey);
+    const savingModel = pendingPaddockModelWrite(thread.id);
+    if (savingModel) {
+      try {
+        await savingModel;
+      } catch {
+        Dialog.alert(m(msg("Message not sent")));
+        return null;
+      }
+      const current = getComposerDraftSnapshot(threadKey);
+      if (
+        stillSendable?.() === false ||
+        current.text !== draft.text ||
+        current.attachments !== draft.attachments ||
+        current.context !== draft.context ||
+        current.freshContext !== draft.freshContext ||
+        current.runtimeMode !== draft.runtimeMode ||
+        (current.modelSelection !== undefined && current.modelSelection !== draft.modelSelection)
+      ) {
+        Dialog.alert(m(msg("Message not sent")));
+        return null;
+      }
+      draft = current;
+    }
     if (freshSessionAvailable === true) {
       if (
         draft.attachments.length === 0 &&
@@ -591,6 +620,17 @@ export function useThreadComposerState(input: {
   const { onPickDraftMedia, onPickDraftFiles, onNativePasteImages, onNativePasteText } =
     useComposerAttachmentActions({ draftKey, serverConfig: input.serverConfig });
 
+  const model = session
+    ? paddockComposerModel(
+        {
+          session,
+          draft: draftSettings.modelSelection,
+          live: input.live,
+          nodes: timeline.nodes,
+        },
+        resolve,
+      )
+    : null;
   return {
     selectedThreadFeed,
     attachmentProblem: paddockAttachmentProblemText(composer.attachmentProblem),
@@ -616,7 +656,8 @@ export function useThreadComposerState(input: {
     cancelQueuedRunEdit: () => endQueuedRunEdit(threadKey),
     onRemoveQueuedEditAttachment: (attachmentId: string) =>
       removeQueuedRunEditAttachment(threadKey, attachmentId),
-    modelSelection: draftSettings.modelSelection ?? thread.modelSelection,
+    modelSelection: model?.selection ?? thread.modelSelection,
+    modelStatus: model?.status ?? null,
     pendingHandoff: null,
     canSwitchThreadProvider: false,
     runtimeMode: draftSettings.runtimeMode ?? thread.runtimeMode,
