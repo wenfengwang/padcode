@@ -12895,5 +12895,13 @@
   "729aee320c60dae6": "Ukryj wszystko",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
+  "9787e58c66286923": "Uruchomić polecenie konfiguracji drzewa roboczego?",
+  "c0f133fa35b6015b": "To polecenie z t3.json działa w nowym drzewie roboczym w piaskownicy agenta. Uruchom je tylko wtedy, gdy ufasz pobranemu kodowi.",
+  "6fb09a5183e78af7": "Zdalny punkt początkowy zawsze wymaga potwierdzenia.",
+  "a4b3e9d51c4639ad": "Zapamiętaj tylko na tym urządzeniu dla tego konta, projektu, agenta i repozytorium, gdy pobrane pliki i polecenie są identyczne.",
+  "ce57aeb632059290": "Pomiń konfigurację",
+  "566bd45034e8eb90": "Uruchom raz",
+  "458139d42fea400d": "Uruchom i zapamiętaj",
+  "e6a79eb73747b279": "Utworzono drzewo robocze, ale nie ukończono konfiguracji."
 }

@@ -11926,5 +11926,13 @@
   "729aee320c60dae6": "Ocultar todo",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "9787e58c66286923": "¿Ejecutar el comando de configuración del árbol de trabajo?",
+  "c0f133fa35b6015b": "Este comando de t3.json se ejecuta en el nuevo árbol de trabajo en el entorno aislado del agente. Ejecútalo solo si confías en el código extraído.",
+  "6fb09a5183e78af7": "Los puntos de partida remotos siempre requieren confirmación.",
+  "a4b3e9d51c4639ad": "Recordar solo en este dispositivo para esta cuenta, proyecto, agente y repositorio si los archivos extraídos y el comando son idénticos.",
+  "ce57aeb632059290": "Omitir configuración",
+  "566bd45034e8eb90": "Ejecutar una vez",
+  "458139d42fea400d": "Ejecutar y recordar",
+  "e6a79eb73747b279": "Se creó el árbol de trabajo, pero no se completó la configuración."
 }

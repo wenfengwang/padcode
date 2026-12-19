@@ -51,7 +51,10 @@ vi.mock(
 );
 
 import { act, render } from "../../test/render";
-import { ensureWorktreeLayoutApproved } from "../worktreeLayoutApproval";
+import {
+  ensureWorktreeLayoutApproved,
+  requestWorktreeSetupApproval,
+} from "../worktreeLayoutApproval";
 import { WorktreeLayoutApprovalDialogHost } from "./WorktreeLayoutApprovalDialogHost";
 
 const ask = (command: string) => {
@@ -60,6 +63,38 @@ const ask = (command: string) => {
 };
 
 describe("worktree layout approval dialog", () => {
+  it("shows the full setup command and offers persistent approval only for local starts", async () => {
+    await using _screen = await render(<WorktreeLayoutApprovalDialogHost />, { router: false });
+    const input = {
+      path: "/repo/topic",
+      command: `printf 'start'\n${"# note\n".repeat(60)}printf 'end'`,
+    };
+    let answer: Promise<string> | undefined;
+    await act(() => {
+      answer = requestWorktreeSetupApproval({ ...input, remote: false });
+    });
+    await expect.element(page.getByText(input.path)).toBeVisible();
+    expect(document.querySelector("pre")?.textContent).toBe(input.command);
+    await userEvent.click(page.getByRole("button", { name: "Run and remember" }));
+    await expect(answer).resolves.toBe("remember");
+    await act(() => {
+      answer = requestWorktreeSetupApproval({ ...input, remote: true });
+    });
+    await expect
+      .element(
+        page.getByText("Remote starting points always require confirmation.", { exact: false }),
+      )
+      .toBeVisible();
+    expect(page.getByRole("button", { name: "Run and remember" }).query()).toBeNull();
+    await userEvent.click(page.getByRole("button", { name: "Run once" }));
+    await expect(answer).resolves.toBe("once");
+    await act(() => {
+      answer = requestWorktreeSetupApproval({ ...input, remote: false });
+    });
+    await userEvent.click(page.getByRole("button", { name: "Skip setup" }));
+    await expect(answer).resolves.toBe("skip");
+  });
+
   it("does not approve a request that replaced the one on screen when the press began", async () => {
     state.approved = [];
     await using _screen = await render(<WorktreeLayoutApprovalDialogHost />, { router: false });

@@ -14,6 +14,7 @@ import { appAtomRegistry } from "./atom-registry";
 import { readPaddockClient } from "./paddockClient";
 import type { QueuedThreadMessage } from "./thread-outbox";
 import { vcsEnvironment } from "./vcs";
+import { prepareWorktreeSetup } from "./worktreeSetup";
 
 interface NewTaskCheckout {
   readonly session: ReturnType<typeof newSessionCheckout>;
@@ -65,6 +66,7 @@ export async function prepareNewTaskCheckout(
       createdWorktree: null,
     }));
   }
+  const setup = prepareWorktreeSetup(environmentId, folder);
   const created = await runAtomCommand(appAtomRegistry, vcsEnvironment.createSessionWorktree, {
     environmentId,
     input: {
@@ -73,6 +75,8 @@ export async function prepareNewTaskCheckout(
       startFromRemote: creation.startFromOrigin === true,
     },
   });
+  if (AsyncResult.isSuccess(created))
+    await setup(created.value.worktree.path, created.value.localBase);
   return mapAtomCommandResult(created, ({ worktree }) => ({
     session: newSessionCheckout({ folder, worktreePath: worktree.path, branch: worktree.refName }),
     createdWorktree: { folder, path: worktree.path, branch: worktree.refName },

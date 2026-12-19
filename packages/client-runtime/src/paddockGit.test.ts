@@ -4,7 +4,14 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { EnvironmentId } from "@t3tools/contracts";
+import { mFallback } from "gt-i18n";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  createWorktreeSetup,
+  type SetupDecision,
+  type SetupRequest,
+} from "./paddockWorktreeSetup.ts";
 
 import {
   createGitRef,
@@ -305,6 +312,197 @@ describe("paddockGit", () => {
     expect(await fetchGitRemote(exec, repo)).toBe(true);
   });
 
+  describe("worktree setup", () => {
+    const agent = EnvironmentId.make("agt_1");
+    const command = "printf 'one'\nprintf 'two'";
+    const config = (text: string) =>
+      JSON.stringify({
+        worktreeLayout: { create: "not a setup command" },
+        scripts: [
+          { name: "Manual", command: "manual" },
+          { name: "Setup", command: text, runOnWorktreeCreate: true },
+        ],
+      });
+    async function fixture() {
+      const account = { userId: "alice", projectId: "p", paddockBaseUrl: "https://example.test" };
+      const state = { account, canUseTerminal: true, exitCode: 0 };
+      const decisions = new Map<string, string>();
+      const load = vi.fn(async (key: string) => decisions.get(key) ?? null);
+      const save = vi.fn(async (key: string, value: string) => {
+        decisions.set(key, value);
+      });
+      const confirm = vi
+        .fn<(_: SetupRequest) => Promise<SetupDecision>>()
+        .mockResolvedValue("remember");
+      const report = vi.fn();
+      const scripts: Parameters<GitExec>[0][] = [];
+      const prepare = createWorktreeSetup({
+        account: () => state.account,
+        access: () => ({
+          canReadFiles: true,
+          canWriteFiles: true,
+          canOperateThreads: true,
+          canReadUsage: true,
+          canUseTerminal: state.canUseTerminal,
+          isPending: false,
+          error: null,
+        }),
+        readFile: async (_, { cwd, relativePath }) => {
+          const contents = await NodeFSP.readFile(NodePath.join(cwd, relativePath), "utf8");
+          return {
+            contents,
+            exists: true,
+            byteLength: contents.length,
+            truncated: false,
+            relativePath,
+          };
+        },
+        exec: () => async (request) => {
+          if (request.command.length === 5) return exec(request);
+          if (request.command.at(-1) !== command) throw new Error("Unexpected fixture command");
+          const result = await exec(request);
+          if (result.stdout === "onetwo") scripts.push(request);
+          return { ...result, exitCode: state.exitCode || result.exitCode };
+        },
+        digest: async (value) => value,
+        load,
+        save,
+        confirm,
+        report,
+        resolve: mFallback,
+      });
+      await NodeFSP.writeFile(NodePath.join(repo, "t3.json"), config(command));
+      await git(repo, "add", "t3.json");
+      await git(repo, "commit", "-qm", "setup");
+      let n = 0;
+      const create = async () =>
+        (
+          await createGitWorktree(
+            exec,
+            { cwd: repo, refName: "main", newRefName: `test-${++n}` },
+            NodePath.join(root, "worktrees"),
+          )
+        ).worktree.path;
+      return { prepare, create, confirm, report, scripts, load, save, state };
+    }
+
+    it("reads the new checkout, remembers only an explicit approval for the same tree and command", async () => {
+      const { prepare, create, confirm, scripts, save } = await fixture();
+      const path = await create();
+      await NodeFSP.writeFile(NodePath.join(repo, "t3.json"), config("other"));
+      await prepare(agent, repo)(path, true);
+      expect(confirm).toHaveBeenCalledWith({ path, command, remote: false });
+      expect(scripts).toEqual([
+        expect.objectContaining({
+          command: ["/bin/sh", "-c", expect.any(String), "sh", path, expect.any(String), command],
+          cwd: path,
+          env: { T3CODE_PROJECT_ROOT: repo, T3CODE_WORKTREE_PATH: path },
+        }),
+      ]);
+      expect(save).toHaveBeenCalledTimes(1);
+      await prepare(agent, repo)(await create(), true);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      await NodeFSP.writeFile(NodePath.join(repo, "tracked.txt"), "changed");
+      await git(repo, "commit", "-qm", "different tree", "tracked.txt");
+      confirm.mockResolvedValue("once");
+      await prepare(agent, repo)(await create(), true);
+      await prepare(agent, repo)(await create(), true);
+      expect(confirm).toHaveBeenCalledTimes(3);
+      expect(save).toHaveBeenCalledTimes(1);
+      await git(repo, "commit", "-qm", "different command", "t3.json");
+      confirm.mockResolvedValue("skip");
+      await prepare(agent, repo)(await create(), true);
+      expect(confirm).toHaveBeenLastCalledWith(expect.objectContaining({ command: "other" }));
+      expect(scripts).toHaveLength(4);
+    });
+
+    it("never reads or persists approval for a remote start and isolates the principal, project, agent and repository", async () => {
+      const { prepare, create, confirm, scripts, load, save, state } = await fixture();
+      await prepare(agent, repo)(await create(), true);
+      await prepare(agent, repo)(await create(), false);
+      expect(confirm).toHaveBeenLastCalledWith(expect.objectContaining({ remote: true }));
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(save).toHaveBeenCalledTimes(1);
+      confirm.mockResolvedValue("skip");
+      await prepare(EnvironmentId.make("agt_2"), repo)(await create(), true);
+      await prepare(agent, `${repo}/other`)(await create(), true);
+      state.account = { ...state.account, projectId: "other" };
+      await prepare(agent, repo)(await create(), true);
+      state.account = { ...state.account, projectId: "p", userId: "bob" };
+      await prepare(agent, repo)(await create(), true);
+      expect(confirm).toHaveBeenCalledTimes(6);
+      expect(scripts).toHaveLength(2);
+    });
+
+    it("stops on a changed command, dirty tree, lost grant or account switch while the prompt is open", async () => {
+      const { prepare, create, confirm, scripts, save, state } = await fixture();
+      confirm.mockImplementationOnce(async ({ path }) => {
+        await NodeFSP.writeFile(NodePath.join(path, "t3.json"), config("changed"));
+        return "remember";
+      });
+      await prepare(agent, repo)(await create(), true);
+      confirm.mockImplementationOnce(async ({ path }) => {
+        await NodeFSP.writeFile(NodePath.join(path, "untracked"), "changed");
+        return "remember";
+      });
+      await prepare(agent, repo)(await create(), true);
+      confirm.mockImplementationOnce(async () => {
+        state.account = { ...state.account, userId: "bob" };
+        return "remember";
+      });
+      await prepare(agent, repo)(await create(), true);
+      confirm.mockImplementationOnce(async () => {
+        state.canUseTerminal = false;
+        return "remember";
+      });
+      await prepare(agent, repo)(await create(), true);
+      await prepare(agent, repo)(await create(), true);
+      expect(confirm).toHaveBeenCalledTimes(4);
+      expect(scripts).toHaveLength(0);
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it("ignores layout commands and ordinary actions, and refuses a dirty checkout even with prior approval", async () => {
+      const { prepare, create, confirm, scripts } = await fixture();
+      await prepare(agent, repo)(await create(), true);
+      const path = await create();
+      await NodeFSP.writeFile(NodePath.join(path, "tracked.txt"), "uncommitted");
+      await prepare(agent, repo)(path, true);
+      await NodeFSP.writeFile(
+        NodePath.join(repo, "t3.json"),
+        JSON.stringify({
+          worktreeLayout: { create: "layout", remove: "remove" },
+          scripts: [{ name: "Manual", command: "manual" }],
+        }),
+      );
+      await git(repo, "commit", "-qm", "no automatic setup", "t3.json");
+      await prepare(agent, repo)(await create(), true);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(scripts).toHaveLength(1);
+    });
+
+    it("reports failure without retrying, discarding the worktree or approving future runs", async () => {
+      const { prepare, create, scripts, save, report, state } = await fixture();
+      state.exitCode = 1;
+      const path = await create();
+      await prepare(agent, repo)(path, true);
+      expect(scripts).toHaveLength(1);
+      expect(report).toHaveBeenCalledWith("Worktree created, but setup did not complete.");
+      expect(save).not.toHaveBeenCalled();
+      expect(await readGitBranch(exec, path)).toMatchObject({ isRepo: true });
+    });
+  });
+
+  it("treats an explicit remote-tracking ref as remote even without a fetch", async () => {
+    await git(repo, "update-ref", "refs/remotes/origin/topic", "HEAD");
+    const created = await createGitWorktree(
+      exec,
+      { cwd: repo, refName: "origin/topic", newRefName: "work" },
+      NodePath.join(root, "worktrees"),
+    );
+    expect(created.localBase).toBe(false);
+  });
+
   it("creates worktrees under the worktrees root and removes them", async () => {
     const worktrees = NodePath.join(root, "worktrees");
     await createGitRef(exec, { cwd: repo, refName: "t3", switchRef: false });
@@ -316,6 +514,7 @@ describe("paddockGit", () => {
       { cwd: repo, refName: "", newRefName: branch },
       worktrees,
     );
+    expect(created.localBase).toBe(true);
     expect(created.worktree.refName).toBe(flat);
     expect(NodePath.dirname(created.worktree.path)).toBe(NodePath.join(worktrees, "repo"));
     expect(NodePath.basename(created.worktree.path)).toMatch(new RegExp(`^${flat}-[0-9a-f]{16}$`));

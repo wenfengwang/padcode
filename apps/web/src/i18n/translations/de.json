@@ -19431,5 +19431,13 @@
   "8a7fde7c3ead39fc": "Review-Leitfaden bereit",
   "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
   "3c0251c48f1b09b1": "Leitfaden öffnen",
-  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden"
+  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
+  "9787e58c66286923": "Einrichtungsbefehl für den Worktree ausführen?",
+  "c0f133fa35b6015b": "Dieser Befehl aus t3.json läuft im neuen Worktree in der Sandbox des Agenten. Führe ihn nur aus, wenn du dem ausgecheckten Code vertraust.",
+  "6fb09a5183e78af7": "Bei einem Remote-Startpunkt ist immer eine Bestätigung erforderlich.",
+  "a4b3e9d51c4639ad": "Nur auf diesem Gerät für dieses Konto, Projekt, diesen Agenten und dieses Repository merken, wenn die ausgecheckten Dateien und der Befehl identisch sind.",
+  "ce57aeb632059290": "Einrichtung überspringen",
+  "566bd45034e8eb90": "Einmal ausführen",
+  "458139d42fea400d": "Ausführen und merken",
+  "e6a79eb73747b279": "Der Worktree wurde erstellt, aber die Einrichtung wurde nicht abgeschlossen."
 }

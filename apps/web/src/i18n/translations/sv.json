@@ -19263,5 +19263,13 @@
   "8a7fde7c3ead39fc": "Granskningsguiden är klar",
   "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
   "3c0251c48f1b09b1": "Öppna guiden",
-  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide"
+  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
+  "9787e58c66286923": "Kör installationskommandot för arbetskatalogen?",
+  "c0f133fa35b6015b": "Kommandot från t3.json körs i den nya arbetskatalogen i agentens sandlåda. Kör det bara om du litar på den utcheckade koden.",
+  "6fb09a5183e78af7": "En fjärrstartpunkt kräver alltid bekräftelse.",
+  "a4b3e9d51c4639ad": "Kom bara ihåg på den här enheten för samma konto, projekt, agent och kodförråd om de utcheckade filerna och kommandot är identiska.",
+  "ce57aeb632059290": "Hoppa över installation",
+  "566bd45034e8eb90": "Kör en gång",
+  "458139d42fea400d": "Kör och kom ihåg",
+  "e6a79eb73747b279": "Arbetskatalogen skapades men installationen slutfördes inte."
 }

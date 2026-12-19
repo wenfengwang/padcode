@@ -743,6 +743,10 @@
       "types": "./src/paddockGit.ts",
       "default": "./src/paddockGit.ts"
     },
+    "./paddock-worktree-setup": {
+      "types": "./src/paddockWorktreeSetup.ts",
+      "default": "./src/paddockWorktreeSetup.ts"
+    },
     "./paddock-turn-changes": {
       "types": "./src/paddockTurnChanges.ts",
       "default": "./src/paddockTurnChanges.ts"

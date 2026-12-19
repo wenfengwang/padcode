@@ -74,6 +74,7 @@ vi.mock("./use-vcs-action-state", () => ({
   noteRepositoryGitAction: (action: { cwd: string }) => state.repositoryActions.push(action),
 }));
 vi.mock("../lib/uuid", () => ({ uuidv4: () => "action" }));
+vi.mock("./worktreeSetup", () => ({ prepareWorktreeSetup: () => async () => {} }));
 vi.mock("./vcs", () => ({
   vcsEnvironment: {
     readRefs: state.readRefs,

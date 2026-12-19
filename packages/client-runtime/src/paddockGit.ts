@@ -177,6 +177,12 @@ if [ -n "$9" ] && [ -n "$primary" ] && [ "$ref" != HEAD ] && ! git show-ref --ve
   git fetch --quiet --no-tags -- "$primary" "+refs/heads/$ref:refs/remotes/$primary/$ref" || exit $?
   ref=$primary/$ref
 fi
+localBase=
+if [ -z "$9" ]; then
+  case "$(git rev-parse --symbolic-full-name --verify --end-of-options "$ref" 2>/dev/null)" in
+    refs/heads/*) localBase=1 ;;
+  esac
+fi
 target=\${new:-$ref}
 if [ -z "$path" ]; then
   common=$(cd "$(git rev-parse --git-common-dir)" && pwd -P) || exit 1
@@ -199,7 +205,7 @@ git worktree add --quiet -- "$path" "$target" >/dev/null || {
   [ -z "$new" ] || git branch -D -- "$new" >/dev/null 2>&1
   exit $code
 }
-printf '%s${SECTION}%s' "$path" "$target"`;
+printf '%s${SECTION}%s${SECTION}%s' "$path" "$target" "$localBase"`;
 
 export const PaddockGitFailure = Schema.Literals([
   "not_a_repository",
@@ -710,7 +716,7 @@ export async function createGitWorktree(
   exec: GitExec,
   input: GitCreateWorktreeInput,
   worktreesRoot: string,
-): Promise<VcsCreateWorktreeResult> {
+): Promise<VcsCreateWorktreeResult & { readonly localBase: boolean }> {
   const newRefName = input.newRefName ?? "";
   const flatRefName = newRefName.replaceAll("/", "-");
   const result = await runScript(
@@ -731,8 +737,11 @@ export async function createGitWorktree(
     ],
     { timeoutSeconds: 600 },
   );
-  const [path = "", refName = ""] = result.stdout.split(SECTION);
-  return { worktree: { path: agentFolderPath(agentSandboxPath(input.cwd, path)), refName } };
+  const [path = "", refName = "", localBase] = result.stdout.split(SECTION);
+  return {
+    localBase: localBase === "1",
+    worktree: { path: agentFolderPath(agentSandboxPath(input.cwd, path)), refName },
+  };
 }
 
 export async function removeGitWorktree(
