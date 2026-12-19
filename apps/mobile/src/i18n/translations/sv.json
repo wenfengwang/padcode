@@ -10340,12 +10340,23 @@
   "342f4795811eaf33": "Kopiera kontext",
   "4409a0724b5312d6": "Kunde inte kopiera kontexten",
   "980ec2f26bf88a09": "Försök kopiera kontexten igen.",
+  "c682564a18ec4c73": [
+    "Kunde inte hitta ",
+    ["path"],
+    " i den här agentens arbetsytor. Kontrollera sökvägen i Filer."
+  ],
+  "86e4ddc2f12feeea": [
+    "Kunde inte kontrollera ",
+    ["path"],
+    ". Kontrollera anslutningen och filbehörigheterna."
+  ],
   "0cd2f28e806054ac": "Kopiera färdighet",
   "8c3395dd66ff7d44": "Öppna på den här enheten",
   "173bb3a942561a0e": "Ny session",
   "e068ab7312d3a55a": "Kontextöverlämning väntar",
   "6852a074969dc277": "Ingen konversation än",
   "6b6c65f2ed1d5b86": "Be agenten granska repot, köra ett kommando eller fortsätta den aktiva tråden.",
+  "6563bea84c06405c": "Välj en fil",
   "0eacc25529bfcee6": "Läser in överhoppad aktivitet…",
   "b305d7ec9afe74c5": "Läs in överhoppad aktivitet",
   "c00fece8b9e39d92": "Läser in tidigare aktivitet…",

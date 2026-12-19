@@ -6590,6 +6590,17 @@
   "122d06b433fc7581": "Nie udało się wczytać pliku. Mógł zostać przeniesiony lub usunięty.",
   "e466d85b01957916": "Nie można otworzyć w przeglądarce",
   "c00775d498d71156": "Dostęp do podglądu jest niedostępny dla tego klienta.",
+  "c682564a18ec4c73": [
+    "Nie znaleziono ",
+    ["path"],
+    " w obszarach roboczych tego agenta. Sprawdź ścieżkę w sekcji Pliki."
+  ],
+  "86e4ddc2f12feeea": [
+    "Nie udało się sprawdzić ",
+    ["path"],
+    ". Sprawdź połączenie i uprawnienia do pliku."
+  ],
+  "6563bea84c06405c": "Wybierz plik",
   "1ddb7b8a0c05f4ba": "Przełącz zadanie",
   "cdb305d7c5065a39": "Wątek",
   "51739a26cade1165": "Nie można powiązać pull requesta",

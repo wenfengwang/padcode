@@ -5893,6 +5893,17 @@
   "122d06b433fc7581": "Não foi possível carregar o arquivo. Ele pode ter sido movido ou excluído.",
   "e466d85b01957916": "Não foi possível abrir no navegador",
   "c00775d498d71156": "O acesso à pré-visualização não está disponível para este cliente.",
+  "c682564a18ec4c73": [
+    "Não foi possível encontrar ",
+    ["path"],
+    " nos espaços de trabalho deste agente. Confira o caminho em Arquivos."
+  ],
+  "86e4ddc2f12feeea": [
+    "Não foi possível verificar ",
+    ["path"],
+    ". Confira a conexão e as permissões do arquivo."
+  ],
+  "6563bea84c06405c": "Escolher um arquivo",
   "1ddb7b8a0c05f4ba": "Alternar tarefa",
   "cdb305d7c5065a39": "Thread",
   "51739a26cade1165": "Não foi possível vincular o pull request",

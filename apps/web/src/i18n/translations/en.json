@@ -5783,6 +5783,17 @@
   "122d06b433fc7581": "The file could not be loaded. It may have been moved or deleted.",
   "e466d85b01957916": "Unable to open in browser",
   "c00775d498d71156": "Preview access is unavailable for this client.",
+  "c682564a18ec4c73": [
+    "Could not find ",
+    ["path"],
+    " in this agent’s workspaces. Check the path in Files."
+  ],
+  "86e4ddc2f12feeea": [
+    "Could not check ",
+    ["path"],
+    ". Check your connection and file permissions."
+  ],
+  "6563bea84c06405c": "Choose a file",
   "1ddb7b8a0c05f4ba": "Toggle task",
   "cdb305d7c5065a39": "Thread",
   "51739a26cade1165": "Unable to link pull request",

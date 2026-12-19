@@ -10424,12 +10424,23 @@
   "342f4795811eaf33": "Copiar contexto",
   "4409a0724b5312d6": "No se pudo copiar el contexto",
   "980ec2f26bf88a09": "Prueba a copiar este contexto de nuevo.",
+  "c682564a18ec4c73": [
+    "No se encontró ",
+    ["path"],
+    " en los espacios de trabajo de este agente. Comprueba la ruta en Archivos."
+  ],
+  "86e4ddc2f12feeea": [
+    "No se pudo comprobar ",
+    ["path"],
+    ". Revisa la conexión y los permisos del archivo."
+  ],
   "0cd2f28e806054ac": "Copiar skill",
   "8c3395dd66ff7d44": "Abrir en este dispositivo",
   "173bb3a942561a0e": "Sesión nueva",
   "e068ab7312d3a55a": "Traspaso de contexto pendiente",
   "6852a074969dc277": "Aún no hay conversación",
   "6b6c65f2ed1d5b86": "Pide al agente que inspeccione el repositorio, ejecute un comando o continúe el hilo activo.",
+  "6563bea84c06405c": "Elegir un archivo",
   "0eacc25529bfcee6": "Cargando actividad omitida…",
   "b305d7ec9afe74c5": "Cargar actividad omitida",
   "c00fece8b9e39d92": "Cargando actividad anterior…",

@@ -5950,6 +5950,17 @@
   "122d06b433fc7581": "Impossible de charger le fichier. Il a peut-être été déplacé ou supprimé.",
   "e466d85b01957916": "Impossible d’ouvrir dans le navigateur",
   "c00775d498d71156": "L’accès à l’aperçu n’est pas disponible pour ce client.",
+  "c682564a18ec4c73": [
+    "Impossible de trouver ",
+    ["path"],
+    " dans les espaces de travail de cet agent. Vérifiez le chemin dans Fichiers."
+  ],
+  "86e4ddc2f12feeea": [
+    "Impossible de vérifier ",
+    ["path"],
+    ". Vérifiez votre connexion et les autorisations du fichier."
+  ],
+  "6563bea84c06405c": "Choisir un fichier",
   "1ddb7b8a0c05f4ba": "Cocher/décocher la tâche",
   "cdb305d7c5065a39": "Fil",
   "51739a26cade1165": "Impossible d’associer la pull request",

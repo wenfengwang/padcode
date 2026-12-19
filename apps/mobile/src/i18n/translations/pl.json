@@ -11356,12 +11356,23 @@
   "342f4795811eaf33": "Kopiuj kontekst",
   "4409a0724b5312d6": "Nie udało się skopiować kontekstu",
   "980ec2f26bf88a09": "Spróbuj skopiować ten kontekst ponownie.",
+  "c682564a18ec4c73": [
+    "Nie znaleziono ",
+    ["path"],
+    " w obszarach roboczych tego agenta. Sprawdź ścieżkę w sekcji Pliki."
+  ],
+  "86e4ddc2f12feeea": [
+    "Nie udało się sprawdzić ",
+    ["path"],
+    ". Sprawdź połączenie i uprawnienia do pliku."
+  ],
   "0cd2f28e806054ac": "Kopiuj umiejętność",
   "8c3395dd66ff7d44": "Otwórz na tym urządzeniu",
   "173bb3a942561a0e": "Nowa sesja",
   "e068ab7312d3a55a": "Oczekuje na przekazanie kontekstu",
   "6852a074969dc277": "Brak rozmowy",
   "6b6c65f2ed1d5b86": "Poproś agenta o zbadanie repo, uruchomienie polecenia lub kontynuowanie aktywnego wątku.",
+  "6563bea84c06405c": "Wybierz plik",
   "0eacc25529bfcee6": "Wczytywanie pominiętej aktywności…",
   "b305d7ec9afe74c5": "Wczytaj pominiętą aktywność",
   "c00fece8b9e39d92": "Ładowanie wcześniejszej aktywności…",

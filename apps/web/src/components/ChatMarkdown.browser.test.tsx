@@ -21,7 +21,8 @@ import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
 import { HostImageUrlContext } from "./chat/hostImageUrl";
 import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 
-const { workspaceSearch, filesystemMetadata } = vi.hoisted(() => ({
+const { workspaceSearch, filesystemMetadata, lookupAgentFileLink } = vi.hoisted(() => ({
+  lookupAgentFileLink: vi.fn(),
   workspaceSearch: vi.fn(),
   filesystemMetadata: vi.fn(),
 }));
@@ -106,6 +107,7 @@ vi.mock(import("../state/agentFiles"), async (original) => {
   const actual = await original();
   return {
     ...actual,
+    lookupAgentFileLink,
     useAgentFilesAccess: ((environmentId: EnvironmentId | null) =>
       environmentId === deniedEnvironmentId
         ? { canReadFiles: false, isPending: false, error: null }
@@ -247,6 +249,7 @@ function setup() {
   issueLinks.servesIssues = () => false;
   issueLinks.projects = null;
   issueLinks.bindingReads = 0;
+  lookupAgentFileLink.mockReset();
   workspaceSearch.mockReset().mockResolvedValue(AsyncResult.success({ entries: [] }));
   filesystemMetadata.mockReset().mockResolvedValue(AsyncResult.success({ entries: [null] }));
 }
@@ -837,30 +840,75 @@ describe("ChatMarkdown workspace file opens", () => {
 });
 
 describe("ChatMarkdown agent file links", () => {
-  it("opens a bare file name an agent wrote from its thread's folder, with no T3 metadata", async () => {
+  const threadRef = {
+    environmentId: EnvironmentId.make(agentEnvironmentId),
+    threadId: ThreadId.make("agent-thread"),
+  };
+  const cwd = "/home/user/workspace";
+
+  it.each([
+    ["[Needle](needle.txt)", "needle.txt", "marker/needle.txt", undefined],
+    ["`docs/CUTOVER.md:12`", "docs/CUTOVER.md", "/other/docs/CUTOVER.md", 12],
+  ] as const)(
+    "resolves %s only on click, without T3 search or metadata",
+    async (text, path, target, line) => {
+      setup();
+      lookupAgentFileLink.mockResolvedValue([target]);
+      using openFile = vi.spyOn(useRightPanelStore.getState(), "openFile");
+      await using screen = await renderText(text, { cwd, threadRef });
+      expect(lookupAgentFileLink).not.toHaveBeenCalled();
+      await act(async () => screen.container.querySelector("a")!.click());
+      expect(lookupAgentFileLink).toHaveBeenCalledWith(
+        expect.objectContaining({ cwd, path, environmentId: threadRef.environmentId }),
+      );
+      expect(openFile).toHaveBeenCalledExactlyOnceWith(threadRef, target, line);
+      expect(workspaceSearch).not.toHaveBeenCalled();
+      expect(filesystemMetadata).not.toHaveBeenCalled();
+    },
+  );
+
+  it("lets the user choose between matches and preserves the line", async () => {
     setup();
-    const threadRef = {
-      environmentId: EnvironmentId.make(agentEnvironmentId),
-      threadId: ThreadId.make("agent-thread"),
-    };
-    workspaceSearch.mockResolvedValue(
-      AsyncResult.success({
-        entries: [{ path: "marker/needle.txt", kind: "file" }],
-        truncated: false,
-      }),
-    );
+    lookupAgentFileLink.mockResolvedValue(["/a/docs/file.md", "/b/docs/file.md"]);
     using openFile = vi.spyOn(useRightPanelStore.getState(), "openFile");
-    await using screen = await renderText("[Needle](needle.txt)", {
-      cwd: "/home/user/workspace",
+    await using screen = await renderText("[Doc](docs/file.md#L7)", { cwd, threadRef });
+    await act(async () => screen.container.querySelector("a")!.click());
+    expect(openFile).not.toHaveBeenCalled();
+    await page.getByRole("button", { name: "/b/docs/file.md" }).click();
+    expect(openFile).toHaveBeenCalledExactlyOnceWith(threadRef, "/b/docs/file.md", 7);
+  });
+
+  it.each([
+    { matches: [], message: "Could not find docs/a.md in this agent’s workspaces" },
+    { matches: null, message: "Could not check docs/a.md" },
+  ])("distinguishes missing and inaccessible files: $message", async ({ matches, message }) => {
+    setup();
+    lookupAgentFileLink.mockResolvedValue(matches);
+    using openFile = vi.spyOn(useRightPanelStore.getState(), "openFile");
+    using toast = vi.spyOn(toastManager, "add");
+    await using screen = await renderText("`docs/a.md`", { cwd, threadRef });
+    await act(async () => screen.container.querySelector("a")!.click());
+    expect(openFile).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringContaining(message) }),
+    );
+  });
+
+  it("does not look up an absolute path or let an earlier click replace it", async () => {
+    setup();
+    const pending = Promise.withResolvers<string[]>();
+    lookupAgentFileLink.mockReturnValue(pending.promise);
+    using openFile = vi.spyOn(useRightPanelStore.getState(), "openFile");
+    await using screen = await renderText("`docs/a.md` and `/elsewhere/b.md:8`", {
+      cwd,
       threadRef,
     });
-    await act(async () => screen.container.querySelector("a")!.click());
-
-    await vi.waitFor(() =>
-      expect(openFile).toHaveBeenCalledExactlyOnceWith(threadRef, "marker/needle.txt", undefined),
-    );
-    expect(workspaceSearch).toHaveBeenCalledOnce();
-    expect(filesystemMetadata).not.toHaveBeenCalled();
+    const [first, second] = screen.container.querySelectorAll("a");
+    await act(async () => first!.click());
+    await act(async () => second!.click());
+    await act(async () => pending.resolve(["/a/docs/a.md"]));
+    expect(lookupAgentFileLink).toHaveBeenCalledTimes(1);
+    expect(openFile).toHaveBeenCalledExactlyOnceWith(threadRef, "/elsewhere/b.md", 8);
   });
 });
 

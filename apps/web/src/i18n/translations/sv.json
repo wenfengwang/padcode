@@ -5854,6 +5854,17 @@
   "122d06b433fc7581": "Filen kunde inte läsas in. Den kan ha flyttats eller tagits bort.",
   "e466d85b01957916": "Det gick inte att öppna i webbläsaren",
   "c00775d498d71156": "Förhandsvisningsåtkomst är inte tillgänglig för den här klienten.",
+  "c682564a18ec4c73": [
+    "Kunde inte hitta ",
+    ["path"],
+    " i den här agentens arbetsytor. Kontrollera sökvägen i Filer."
+  ],
+  "86e4ddc2f12feeea": [
+    "Kunde inte kontrollera ",
+    ["path"],
+    ". Kontrollera anslutningen och filbehörigheterna."
+  ],
+  "6563bea84c06405c": "Välj en fil",
   "1ddb7b8a0c05f4ba": "Växla uppgift",
   "cdb305d7c5065a39": "Tråd",
   "51739a26cade1165": "Det gick inte att länka pull request",

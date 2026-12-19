@@ -5953,6 +5953,15 @@
   "122d06b433fc7581": "Die Datei konnte nicht geladen werden. Sie wurde möglicherweise verschoben oder gelöscht.",
   "e466d85b01957916": "Kann nicht im Browser geöffnet werden",
   "c00775d498d71156": "Vorschauzugriff ist für diesen Client nicht verfügbar.",
+  "c682564a18ec4c73": [
+    ["path"],
+    " wurde in den Arbeitsbereichen dieses Agenten nicht gefunden. Prüfe den Pfad unter „Dateien“."
+  ],
+  "86e4ddc2f12feeea": [
+    ["path"],
+    " konnte nicht überprüft werden. Prüfe deine Verbindung und die Dateiberechtigungen."
+  ],
+  "6563bea84c06405c": "Datei auswählen",
   "1ddb7b8a0c05f4ba": "Aufgabe umschalten",
   "cdb305d7c5065a39": "Thread",
   "51739a26cade1165": "Pull Request kann nicht verknüpft werden",

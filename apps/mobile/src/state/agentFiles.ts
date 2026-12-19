@@ -39,6 +39,7 @@ export const readAgentFileQuery = files.readAgentFileQuery;
 export const searchAgentEntries = files.searchAgentEntries;
 export const writeAgentFile = files.writeAgentFile;
 export const agentFileMetadata = files.agentFileMetadata;
+export const lookupAgentFileLink = files.lookupAgentFileLink.bind(null, appAtomRegistry);
 export const readAgentFileMetadata = files.readAgentFileMetadata;
 
 export const agentFilesRevisionAtom = files.filesRevisionAtom;

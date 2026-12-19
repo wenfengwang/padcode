@@ -10488,12 +10488,23 @@
   "342f4795811eaf33": "Copier le contexte",
   "4409a0724b5312d6": "Impossible de copier le contexte",
   "980ec2f26bf88a09": "Essayez de copier à nouveau ce contexte.",
+  "c682564a18ec4c73": [
+    "Impossible de trouver ",
+    ["path"],
+    " dans les espaces de travail de cet agent. Vérifiez le chemin dans Fichiers."
+  ],
+  "86e4ddc2f12feeea": [
+    "Impossible de vérifier ",
+    ["path"],
+    ". Vérifiez votre connexion et les autorisations du fichier."
+  ],
   "0cd2f28e806054ac": "Copier le skill",
   "8c3395dd66ff7d44": "Ouvrir sur cet appareil",
   "173bb3a942561a0e": "Nouvelle session",
   "e068ab7312d3a55a": "Transfert de contexte en attente",
   "6852a074969dc277": "Aucune conversation pour l’instant",
   "6b6c65f2ed1d5b86": "Demandez à l’agent d’inspecter le dépôt, de lancer une commande ou de poursuivre le fil actif.",
+  "6563bea84c06405c": "Choisir un fichier",
   "0eacc25529bfcee6": "Chargement de l’activité ignorée…",
   "b305d7ec9afe74c5": "Charger l’activité ignorée",
   "c00fece8b9e39d92": "Chargement de l’activité antérieure…",

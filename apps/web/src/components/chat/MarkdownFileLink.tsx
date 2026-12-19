@@ -34,6 +34,7 @@ interface MarkdownFileLinkProps {
   href: string;
   targetPath: string;
   iconPath: string;
+  deferMetadata?: boolean;
   isAppBundle?: boolean;
   workspaceRelativePath: string | null;
   panelPath: string | null;
@@ -58,6 +59,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   targetPath,
   iconPath,
   isAppBundle = false,
+  deferMetadata = false,
   workspaceRelativePath,
   panelPath,
   line,
@@ -74,7 +76,8 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
 }: MarkdownFileLinkProps) {
   const gt = useGT();
   const nativeDrag = useNativeFileDrag(environmentId, resolveDragPath);
-  const isDirectory = useFileMetadata(environmentId, iconPath)?.kind === "directory";
+  const metadataEnvironment = deferMetadata ? null : environmentId;
+  const isDirectory = useFileMetadata(metadataEnvironment, iconPath)?.kind === "directory";
   const handleOpenInFilePreview = () => {
     if (threadRef && panelPath) {
       onOpenInPanel(panelPath, line);
@@ -242,7 +245,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   const chipKind = documentChipKindForFileName(iconPath) ?? "mention";
 
   const tooltipContent = (
-    <WorkspaceEntryTooltip path={iconPath} label={targetPath} environmentId={environmentId} />
+    <WorkspaceEntryTooltip path={iconPath} label={targetPath} environmentId={metadataEnvironment} />
   );
   const sharedTooltip = useSharedTooltip({
     render: () => tooltipContent,
@@ -278,7 +281,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
           isAppBundle ? <AppBundleIcon environmentId={environmentId} path={iconPath} /> : undefined
         }
         path={iconPath}
-        environmentId={environmentId}
+        environmentId={metadataEnvironment}
         label={label}
         theme={theme}
       />
@@ -302,7 +305,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
           isAppBundle ? <AppBundleIcon environmentId={environmentId} path={iconPath} /> : undefined
         }
         path={iconPath}
-        environmentId={environmentId}
+        environmentId={metadataEnvironment}
         label={label}
         theme={theme}
       />
@@ -327,6 +330,7 @@ function areMarkdownFileLinkPropsEqual(
     previous.href === next.href &&
     previous.targetPath === next.targetPath &&
     previous.iconPath === next.iconPath &&
+    previous.deferMetadata === next.deferMetadata &&
     previous.environmentId === next.environmentId &&
     previous.workspaceRelativePath === next.workspaceRelativePath &&
     previous.panelPath === next.panelPath &&
