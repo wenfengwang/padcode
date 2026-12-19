@@ -7,6 +7,7 @@ import {
   ThreadId,
   type OrchestrationV2ShellThreadStatus,
   type OrchestrationV2Subagent,
+  type OrchestrationV2SubagentWorkflow,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItemStatus,
@@ -33,6 +34,9 @@ export {
   type PaddockChildThreadRef,
 } from "./paddockChildThreadRef.ts";
 
+const byPosition = (left: Thread, right: Thread) =>
+  left.position < right.position ? -1 : left.position > right.position ? 1 : 0;
+
 /** The child threads the session's main thread spawned, in the order they started. */
 export function paddockMainChildThreads(threads: Iterable<Thread>): ReadonlyArray<Thread> {
   return [...threads]
@@ -41,9 +45,59 @@ export function paddockMainChildThreads(threads: Iterable<Thread>): ReadonlyArra
         thread.kind !== "main" &&
         (thread.parentThreadId === null || thread.parentThreadId === "main"),
     )
-    .sort((left, right) =>
-      left.position < right.position ? -1 : left.position > right.position ? 1 : 0,
-    );
+    .sort(byPosition);
+}
+
+export function paddockWorkflowMembers(threads: Iterable<Thread>) {
+  const members = new Map<string, Thread[]>();
+  for (const thread of threads) {
+    if (thread.kind !== "workflow_agent" || thread.parentThreadId === null) continue;
+    const group = members.get(thread.parentThreadId);
+    if (group) group.push(thread);
+    else members.set(thread.parentThreadId, [thread]);
+  }
+  for (const group of members.values()) group.sort(byPosition);
+  return members;
+}
+
+export function paddockWorkflowName(thread: Thread) {
+  return thread.agentType?.trim() || paddockChildThreadTitle(thread);
+}
+
+function paddockWorkflow(
+  sessionId: string,
+  thread: Thread,
+  members: ReadonlyArray<Thread>,
+): OrchestrationV2SubagentWorkflow {
+  const phases = thread.phases ?? [];
+  return {
+    name: paddockWorkflowName(thread),
+    phases,
+    ...(thread.phase === null ? {} : { phase: thread.phase }),
+    ...(thread.totalTokens === null ? {} : { totalTokens: thread.totalTokens }),
+    agents: members.map((member, index) => {
+      const status = paddockThreadStatus(member.state);
+      const phase = phases.find((candidate) => candidate.index === member.phase);
+      const result =
+        member.error ?? (member.result === null ? null : subagentReport(member.result));
+      return {
+        index,
+        label: paddockChildThreadTitle(member),
+        childThreadId: paddockChildThreadId({ sessionId, threadId: member.id }),
+        state: status === "completed" || status === "running" ? status : "failed",
+        ...(phase ? { phaseIndex: phase.index, phaseTitle: phase.title } : {}),
+        ...(member.model ? { model: member.model } : {}),
+        ...(member.totalTokens === null ? {} : { totalTokens: member.totalTokens }),
+        ...(member.startedAt
+          ? { startedAt: DateTime.toEpochMillis(stampTime(member.startedAt)) }
+          : {}),
+        ...(member.endedAt
+          ? { completedAt: DateTime.toEpochMillis(stampTime(member.endedAt)) }
+          : {}),
+        ...(result ? { result } : {}),
+      };
+    }),
+  };
 }
 
 /** What a child thread is called: its description, else its agent kind, else its prompt. */
@@ -138,24 +192,47 @@ function paddockChildSubagent(
   };
 }
 
-/**
- * The session's subagents as the Agents pill and sheet read them: every child thread Lineage
- * lists, in its order, as its timeline row (else a row of its own). The pill keeps T3's rule for
- * when finished agents stop showing: until a later turn runs without any.
- */
+export function paddockWorkflowSubagent(
+  sessionId: string,
+  harness: string,
+  thread: Thread,
+  members: ReadonlyArray<Thread>,
+  projected?: OrchestrationV2Subagent,
+): OrchestrationV2Subagent {
+  return {
+    ...(projected ?? paddockChildSubagent(sessionId, harness, thread)),
+    workflow: paddockWorkflow(sessionId, thread, members),
+  };
+}
+
+/** The session's subagents as the Agents pill and sheet read them, in Lineage order. */
 export function paddockTurnSubagents(
   sessionId: string,
   harness: string,
   threads: Iterable<Thread>,
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "subagents">,
 ): ThreadTurnSubagents | null {
-  const { running, previous } = paddockLineage(threads);
+  const loaded = [...threads];
+  const { running, previous } = paddockLineage(loaded);
+  const members = paddockWorkflowMembers(loaded);
   if (running.length + previous.length === 0) return null;
   const rowById = new Map<string, OrchestrationV2Subagent>(
     projection.subagents.map((subagent) => [subagent.id, subagent]),
   );
-  const row = (thread: Thread) =>
-    rowById.get(thread.id) ?? paddockChildSubagent(sessionId, harness, thread);
+  const row = (thread: Thread) => {
+    const projected = rowById.get(thread.id);
+    // An empty workflow rail can't open anything. Keep the child-thread link in that case.
+    if (thread.kind === "workflow" && (thread.phases?.length || members.has(thread.id))) {
+      return paddockWorkflowSubagent(
+        sessionId,
+        harness,
+        thread,
+        members.get(thread.id) ?? [],
+        projected,
+      );
+    }
+    return projected ?? paddockChildSubagent(sessionId, harness, thread);
+  };
   const subagents = [...running.map(row), ...previous.map(row)];
   const turn = deriveThreadTurnSubagents({ runs: projection.runs, subagents });
   return {

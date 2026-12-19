@@ -1,13 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useTask } from "@paddockai/react";
+import { useTask, useThread } from "@paddockai/react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   type BackgroundRow,
   type BackgroundTaskRow,
   type BackgroundWorkflowRow,
   paddockTaskRow,
-  stopPaddockBackgroundWork,
+  paddockWorkflowRow,
 } from "@t3tools/client-runtime/paddock-background";
+import {
+  paddockWorkflowMembers,
+  paddockWorkflowSubagent,
+} from "@t3tools/client-runtime/paddock-child-threads";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { isOrchestrationV2WorkActive, NodeId, type ScopedThreadRef } from "@t3tools/contracts";
 import { formatTokens } from "@t3tools/shared/usageFormat";
@@ -20,6 +24,7 @@ import { cn } from "~/lib/utils";
 import { type BackgroundTaskSurface } from "../../rightPanelStore";
 import { agentAccessAtom } from "../../state/agents";
 import { useQuietThreadProjection } from "../../state/entities";
+import { usePaddockChildThreads } from "../../state/paddockChildThreads";
 import { usePaddockThread } from "../../state/paddockThread";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -63,32 +68,76 @@ function PaddockBackgroundTaskPane(props: {
   readonly surface: BackgroundTaskSurface;
 }) {
   const threadRef = scopeThreadRef(props.panelRef.environmentId, props.surface.threadId);
-  const { task } = useTask(props.surface.itemId);
-  const row = task === undefined ? undefined : paddockTaskRow(task);
+  const { workflow, itemId } = props.surface;
   const paddockThread = usePaddockThread();
   const canOperate = useAtomValue(agentAccessAtom(props.panelRef.environmentId)).canOperateThreads;
+  const stop =
+    paddockThread === null || !canOperate
+      ? null
+      : () =>
+          paddockThread.stop(workflow ? { threadId: itemId } : { taskId: itemId }).then(
+            () => true,
+            () => false,
+          );
   return (
     <div data-testid="background-task-pane" className="h-full min-h-0 overflow-y-auto p-4">
-      {row === undefined ? (
-        <p className="text-xs text-muted-foreground">
-          <T>This background task is no longer available.</T>
-        </p>
-      ) : (
-        <CommandDetail
+      {workflow ? (
+        <PaddockWorkflowDetail
+          key={itemId}
+          panelRef={props.panelRef}
           threadRef={threadRef}
-          row={row}
-          stop={
-            paddockThread === null || !canOperate
-              ? null
-              : () =>
-                  stopPaddockBackgroundWork(paddockThread.stop, [row]).then(
-                    () => true,
-                    () => false,
-                  )
-          }
+          itemId={itemId}
+          stop={stop}
         />
+      ) : (
+        <PaddockCommandDetail threadRef={threadRef} itemId={itemId} stop={stop} />
       )}
     </div>
+  );
+}
+
+type PaddockDetailProps = {
+  readonly threadRef: ScopedThreadRef;
+  readonly itemId: string;
+  readonly stop: (() => Promise<boolean>) | null;
+};
+
+function UnavailableTask() {
+  return (
+    <p className="text-xs text-muted-foreground">
+      <T>This background task is no longer available.</T>
+    </p>
+  );
+}
+
+function PaddockCommandDetail(props: PaddockDetailProps) {
+  const { task } = useTask(props.itemId);
+  return task === undefined ? (
+    <UnavailableTask />
+  ) : (
+    <CommandDetail threadRef={props.threadRef} row={paddockTaskRow(task)} stop={props.stop} />
+  );
+}
+
+function PaddockWorkflowDetail(props: PaddockDetailProps & { readonly panelRef: ScopedThreadRef }) {
+  const { thread, canStop } = useThread(props.itemId);
+  const threads = usePaddockChildThreads();
+  const paddock = usePaddockThread();
+  if (thread?.kind !== "workflow" || !paddock) return <UnavailableTask />;
+  const members = paddockWorkflowMembers(threads).get(thread.id) ?? [];
+  return (
+    <WorkflowDetail
+      panelRef={props.panelRef}
+      threadRef={props.threadRef}
+      row={paddockWorkflowRow(thread, members)}
+      subagent={paddockWorkflowSubagent(
+        paddock.session.id,
+        paddock.session.harness,
+        thread,
+        members,
+      )}
+      stop={canStop ? props.stop : null}
+    />
   );
 }
 
@@ -109,9 +158,7 @@ function ProjectedBackgroundTaskPane(props: {
   return (
     <div data-testid="background-task-pane" className="h-full min-h-0 overflow-y-auto p-4">
       {row === undefined || row.kind === "agent" ? (
-        <p className="text-xs text-muted-foreground">
-          <T>This background task is no longer available.</T>
-        </p>
+        <UnavailableTask />
       ) : row.kind === "workflow" ? (
         <WorkflowDetail
           threadRef={threadRef}
@@ -260,6 +307,7 @@ function WorkflowDetail(props: {
   readonly panelRef: ScopedThreadRef;
   readonly row: BackgroundWorkflowRow;
   readonly subagent: ThreadStructure["subagents"][number] | undefined;
+  readonly stop?: (() => Promise<boolean>) | null;
 }) {
   const { row, threadRef } = props;
   const gt = useGT();
@@ -267,16 +315,20 @@ function WorkflowDetail(props: {
   const trigger = useSideThreadTrigger();
   const open = useOpenBackgroundRow(props.panelRef);
   const canOperate = useAtomValue(
-    orchestrationEnvironment.stopWorkflow.permissionAtom(threadRef.environmentId),
+    orchestrationEnvironment.stopWorkflow.permissionAtom(
+      props.stop === undefined ? threadRef.environmentId : null,
+    ),
   );
   const stopWorkflow = useAtomCommand(orchestrationEnvironment.stopWorkflow);
   const subagent = props.subagent;
   const canStop =
-    canOperate &&
-    subagent !== undefined &&
-    subagent.origin === "provider_native" &&
-    stopsNativeSubagent(subagent.driver) &&
-    canStopSubagent(subagent);
+    props.stop !== undefined
+      ? props.stop !== null
+      : canOperate &&
+        subagent !== undefined &&
+        subagent.origin === "provider_native" &&
+        stopsNativeSubagent(subagent.driver) &&
+        canStopSubagent(subagent);
   const [picked, setPicked] = useState<number | null>(null);
   const view = subagent === undefined ? undefined : workflowPhases(subagent);
   const phases = view?.phases ?? [];
@@ -304,14 +356,18 @@ function WorkflowDetail(props: {
             <StopButton
               label={<T>Stop workflow</T>}
               onStop={async () => {
-                const result = await stopWorkflow({
-                  environmentId: threadRef.environmentId,
-                  input: { threadId: threadRef.threadId, subagentId: NodeId.make(row.id) },
-                });
-                if (result._tag === "Failure") {
+                const stopped = props.stop
+                  ? await props.stop()
+                  : (
+                      await stopWorkflow({
+                        environmentId: threadRef.environmentId,
+                        input: { threadId: threadRef.threadId, subagentId: NodeId.make(row.id) },
+                      })
+                    )._tag === "Success";
+                if (!stopped) {
                   toastManager.add({ type: "error", title: gt`Could not stop workflow` });
                 }
-                return result._tag === "Success";
+                return stopped;
               }}
             />
           ) : null

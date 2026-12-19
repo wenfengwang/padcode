@@ -6,6 +6,8 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
+import { BackgroundTaskPane } from "./BackgroundTaskPane";
 import { ThreadDetailsBackground } from "./ThreadDetailsBackground";
 
 const stamp = (minute: number) => {
@@ -59,7 +61,8 @@ const subagent: Thread = {
 
 const paddock = vi.hoisted(() => ({
   session: null as unknown,
-  threads: [] as unknown[],
+  threads: [] as Thread[],
+  stop: vi.fn(async (_target: unknown) => {}),
   tasks: [] as unknown[],
   tasksMore: true,
   loadMoreTasks: vi.fn(async () => {}),
@@ -79,14 +82,106 @@ vi.mock(import("@paddockai/react"), async (original) => ({
   ...(await original()),
   useSession: (() => ({ session: paddock.session })) as never,
   useThreadList: (() => list(paddock.threads, false, async () => {})) as never,
+  useThread: ((id: string) => {
+    const thread = paddock.threads.find((t) => t.id === id);
+    return { thread, canStop: thread?.state === "running" };
+  }) as never,
+  useTask: () => ({ task: undefined, canStop: false }),
   useTaskList: (() => list([], paddock.tasksMore, paddock.loadMoreTasks)) as never,
   useTasks: () => paddock.tasks as readonly Task[],
 }));
 vi.mock(import("~/state/paddockThread"), async (original) => ({
   ...(await original()),
-  usePaddockThread: (() => ({ session: { id: "ses_1" } })) as never,
-  usePaddockThreadTimeline: () => null,
+  usePaddockThread: (() => ({ session: paddock.session, stop: paddock.stop })) as never,
+  usePaddockThreadTimeline: (() => ({
+    threads: new Map(paddock.threads.slice(0, 1).map((thread) => [thread.id, thread])),
+  })) as never,
 }));
+vi.mock(import("~/state/agents"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    ...(await original()),
+    agentAccessAtom: (() => Atom.make({ canOperateThreads: true })) as never,
+  };
+});
+
+it("opens a workflow from Background, follows the live phase and stops only the coordinator", async () => {
+  const panelRef = { environmentId: EnvironmentId.make("agt_1"), threadId: ThreadId.make("ses_1") };
+  paddock.session = {
+    id: "ses_1",
+    harness: "claude-code",
+    summary: {
+      children: {
+        threads: [
+          { kind: "workflow", direct: true, count: 1 },
+          { kind: "workflow_agent", direct: false, count: 2 },
+        ],
+        tasks: [],
+      },
+    },
+  };
+  const live = { ...subagent, state: "running", reason: null, endedAt: null } as const;
+  const planner = {
+    ...live,
+    id: "plan",
+    kind: "workflow_agent",
+    parentThreadId: "wf",
+    description: "planner",
+    phase: 1,
+  } as const;
+  paddock.threads = [
+    planner,
+    {
+      ...live,
+      id: "wf",
+      kind: "workflow",
+      agentType: "impl-395-phase1",
+      phases: [
+        { index: 1, title: "Plan" },
+        { index: 2, title: "Build" },
+        { index: 3, title: "Final review" },
+      ],
+    },
+    {
+      ...planner,
+      id: "build",
+      description: "builder",
+      phase: 2,
+      state: "completed",
+      endedAt: stamp(4),
+      result: "Compiled",
+    },
+  ];
+  paddock.tasks = [];
+  paddock.tasksMore = false;
+  paddock.stop.mockClear();
+  await using screen = await render(<ThreadDetailsBackground {...panelRef} />);
+  await expect
+    .element(page.getByRole("button", { name: /Agents|Completed/ }))
+    .not.toBeInTheDocument();
+  await page.getByRole("button", { name: /Workflows/ }).click();
+  await page.getByRole("button", { name: /impl-395-phase1.*1\/2 agents/ }).click();
+  const [surface] = selectThreadRightPanelState(
+    useRightPanelStore.getState().byThreadKey,
+    panelRef,
+  ).surfaces;
+  if (surface?.kind !== "background-task") throw new Error("Missing workflow tab");
+  await screen.rerender(<BackgroundTaskPane panelRef={panelRef} surface={surface} />);
+  await expect
+    .element(page.getByRole("button", { name: /Plan.*Current.*0\/1/ }))
+    .toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /planner/ }).click();
+  expect(
+    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, panelRef)
+      .activeSurfaceId,
+  ).toBe("thread:ses_1~plan");
+  await expect.element(page.getByRole("button", { name: /Final review.*0\/0/ })).toBeVisible();
+  await page.getByRole("button", { name: /Build.*1\/1/ }).click();
+  await expect.element(page.getByText("Compiled")).toBeVisible();
+  await expect.element(page.getByText("planner")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Stop workflow" }).click();
+  expect(paddock.stop.mock.calls).toEqual([[{ threadId: "wf" }]]);
+});
 
 it("counts what ended from the session's summary and loads older pages of it", async () => {
   paddock.session = {

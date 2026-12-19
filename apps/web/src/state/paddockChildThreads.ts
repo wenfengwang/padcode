@@ -1,9 +1,6 @@
 import type { Thread } from "@paddockai/client";
 import { usePaddock, useThreadList } from "@paddockai/react";
-import {
-  paddockMainChildThreads,
-  type PaddockThreadStop,
-} from "@t3tools/client-runtime/paddock-child-threads";
+import type { PaddockThreadStop } from "@t3tools/client-runtime/paddock-child-threads";
 import { stopPaddockSession } from "@t3tools/client-runtime/paddock-sessions";
 import { msg } from "gt-react";
 import { useState } from "react";
@@ -15,16 +12,13 @@ import { usePaddockThreadTimeline } from "./paddockThread";
 const NO_THREADS: ReadonlyMap<string, Thread> = new Map();
 const NO_STOPS: ReadonlySet<string> = new Set();
 
-/**
- * The open session's child threads its main thread spawned, in the order they started: those its
- * loaded timeline spawned and those the session's thread list has loaded, older pages included.
- */
+/** The open session's timeline and thread-list pages, including nested workflow members. */
 export function usePaddockChildThreads(): ReadonlyArray<Thread> {
   const threads = usePaddockThreadTimeline()?.threads ?? NO_THREADS;
   const listed = useThreadList().items;
   const merged = new Map(threads);
   for (const thread of listed) if (!merged.has(thread.id)) merged.set(thread.id, thread);
-  return paddockMainChildThreads(merged.values());
+  return [...merged.values()];
 }
 
 /**
