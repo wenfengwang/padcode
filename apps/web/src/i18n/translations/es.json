@@ -19370,5 +19370,13 @@
   "8a7fde7c3ead39fc": "Guía de revisión lista",
   "6d7f7e9d1c304fbf": "Falló la guía de revisión",
   "3c0251c48f1b09b1": "Abrir guía",
-  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión"
+  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
+  "9787e58c66286923": "¿Ejecutar el comando de configuración del árbol de trabajo?",
+  "c0f133fa35b6015b": "Este comando de t3.json se ejecuta en el nuevo árbol de trabajo en el entorno aislado del agente. Ejecútalo solo si confías en el código extraído.",
+  "6fb09a5183e78af7": "Los puntos de partida remotos siempre requieren confirmación.",
+  "a4b3e9d51c4639ad": "Recordar solo en este dispositivo para esta cuenta, proyecto, agente y repositorio si los archivos extraídos y el comando son idénticos.",
+  "ce57aeb632059290": "Omitir configuración",
+  "566bd45034e8eb90": "Ejecutar una vez",
+  "458139d42fea400d": "Ejecutar y recordar",
+  "e6a79eb73747b279": "Se creó el árbol de trabajo, pero no se completó la configuración."
 }

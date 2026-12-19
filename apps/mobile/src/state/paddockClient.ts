@@ -11,7 +11,11 @@ let waiting: Array<(client: PaddockClient) => void> = [];
  * fetch has no response body stream); client tokens come from the Padcode API.
  */
 export function paddockClientFor(me: Me, token: typeof fetchPaddockToken): PaddockClient {
-  if (current?.me.userId !== me.userId || current.me.paddockBaseUrl !== me.paddockBaseUrl) {
+  if (
+    current?.me.userId !== me.userId ||
+    current.me.projectId !== me.projectId ||
+    current.me.paddockBaseUrl !== me.paddockBaseUrl
+  ) {
     current = {
       me,
       paddock: new PaddockClient({
@@ -43,6 +47,10 @@ export function whenPaddockClient(): Promise<PaddockClient> {
 export function readPaddockClient(): PaddockClient {
   if (current === null) throw new Error("The Paddock client is not ready before sign-in.");
   return current.paddock;
+}
+
+export function readPaddockAccount(): Me | null {
+  return current?.me ?? null;
 }
 
 export function commitIdentity(): { readonly name: string; readonly email: string } | undefined {

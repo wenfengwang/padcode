@@ -36,6 +36,7 @@ import {
 } from "./use-vcs-action-state";
 import { useThreadSelection } from "./use-thread-selection";
 import { useSelectedThreadWorktree } from "./use-selected-thread-worktree";
+import { prepareWorktreeSetup } from "./worktreeSetup";
 
 function refreshFailureMessage(cause: Cause.Cause<unknown>): string {
   const error = Cause.squash(cause);
@@ -277,6 +278,7 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
       "create_worktree",
       m(msg("Creating worktree")),
       async ({ thread, project }) => {
+        const setup = prepareWorktreeSetup(thread.environmentId, project.workspaceRoot);
         const result = await createWorktree({
           environmentId: thread.environmentId,
           input: {
@@ -289,6 +291,7 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
         if (AsyncResult.isFailure(result)) {
           return result;
         }
+        await setup(result.value.worktree.path, result.value.localBase);
         await syncSelectedThreadBranchState(result.value.worktree.path);
         return result;
       },

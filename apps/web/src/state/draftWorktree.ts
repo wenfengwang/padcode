@@ -8,6 +8,7 @@ import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readWorktreeBaseBranch } from "../worktreeRepositoryChoiceStore";
 import { vcsEnvironment } from "./vcs";
+import { prepareWorktreeSetup } from "./worktreeSetup";
 
 export function prepareDraftWorktree(draftId: DraftId): Promise<boolean> | null {
   const store = useComposerDraftStore.getState();
@@ -17,10 +18,11 @@ export function prepareDraftWorktree(draftId: DraftId): Promise<boolean> | null 
   const baseBranch =
     draft.branch ??
     (readWorktreeBaseBranch({ environmentId: draft.environmentId, id: draft.projectId }) || null);
+  const setup = prepareWorktreeSetup(draft.environmentId, draft.projectId);
   return runAtomCommand(appAtomRegistry, vcsEnvironment.createSessionWorktree, {
     environmentId: draft.environmentId,
     input: { cwd: draft.projectId, baseBranch, startFromRemote: draft.startFromOrigin },
-  }).then((result) => {
+  }).then(async (result) => {
     if (result._tag === "Failure") {
       toastManager.add(
         stackedThreadToast({
@@ -37,6 +39,7 @@ export function prepareDraftWorktree(draftId: DraftId): Promise<boolean> | null 
       worktreePath: result.value.worktree.path,
       envMode: "worktree",
     });
+    await setup(result.value.worktree.path, result.value.localBase);
     return true;
   });
 }

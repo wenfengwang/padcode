@@ -1,3 +1,4 @@
+import type { SetupDecision, SetupRequest } from "@t3tools/client-runtime/paddock-worktree-setup";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -15,13 +16,15 @@ import { filesystemEnvironment } from "./state/filesystem";
 import { environmentPresentations } from "./state/presentation";
 import { readEnvironmentScope } from "./state/session";
 
-export interface WorktreeLayoutApprovalRequest {
-  /** Names this request, so an answer reaches only the request whose commands were on screen. */
-  readonly id: number;
-  readonly projectTitle: string;
-  /** The commands that need approval, with the exact text that will be approved. */
-  readonly commands: ReadonlyArray<WorktreeLayoutCommand>;
-}
+type ApprovalInput =
+  | {
+      readonly kind: "layout";
+      readonly projectTitle: string;
+      readonly commands: ReadonlyArray<WorktreeLayoutCommand>;
+    }
+  | (SetupRequest & { readonly kind: "setup"; readonly commands?: never });
+
+export type WorktreeLayoutApprovalRequest = ApprovalInput & { readonly id: number };
 
 /** `open` goes false on an answer while `request` stays, so the closing dialog keeps its text. */
 export interface WorktreeLayoutApprovalState {
@@ -30,7 +33,7 @@ export interface WorktreeLayoutApprovalState {
 }
 
 let state: WorktreeLayoutApprovalState = { request: null, open: false };
-let resolvePending: ((approved: boolean) => void) | null = null;
+let resolvePending: ((approved: boolean | "remember") => void) | null = null;
 let lastRequestId = 0;
 const listeners = new Set<() => void>();
 
@@ -53,7 +56,10 @@ export function subscribeWorktreeLayoutApprovalHost(listener: () => void): () =>
 }
 
 /** Answers the request `requestId` names. An answer to one that was since replaced is dropped. */
-export function respondToWorktreeLayoutApproval(requestId: number, approved: boolean): void {
+export function respondToWorktreeLayoutApproval(
+  requestId: number,
+  approved: boolean | "remember",
+): void {
   if (state.request?.id !== requestId) return;
   const resolve = resolvePending;
   resolvePending = null;
@@ -61,9 +67,12 @@ export function respondToWorktreeLayoutApproval(requestId: number, approved: boo
   resolve?.(approved);
 }
 
-function requestWorktreeLayoutApproval(
-  input: Omit<WorktreeLayoutApprovalRequest, "id">,
-): Promise<boolean> {
+export async function requestWorktreeSetupApproval(input: SetupRequest): Promise<SetupDecision> {
+  const answer = await requestApproval({ kind: "setup", ...input });
+  return answer === true ? "once" : answer === false ? "skip" : answer;
+}
+
+function requestApproval(input: ApprovalInput): Promise<boolean | "remember"> {
   // No host to show the commands means nobody saw them.
   if (listeners.size === 0) return Promise.resolve(false);
   resolvePending?.(false);
@@ -117,7 +126,7 @@ export async function ensureWorktreeLayoutApproved(input: {
       ),
     };
   }
-  if (!(await requestWorktreeLayoutApproval({ projectTitle: input.projectTitle, commands }))) {
+  if (!(await requestApproval({ kind: "layout", projectTitle: input.projectTitle, commands }))) {
     return { status: "cancelled" };
   }
   const approved = await runAtomCommand(

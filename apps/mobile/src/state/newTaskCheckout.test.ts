@@ -1,5 +1,5 @@
 import { PaddockConnectionError, PaddockError } from "@paddockai/client";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -11,8 +11,24 @@ vi.mock("./paddockClient", () => ({
 
   readPaddockClient: () => ({ agent: () => ({ sessions: { list } }) }),
 }));
+const setup = vi.fn();
+const prepareSetup = vi.fn(() => setup);
+vi.mock("./worktreeSetup", () => ({ prepareWorktreeSetup: prepareSetup }));
 vi.mock("./vcs", () => ({
   vcsEnvironment: {
+    createSessionWorktree: {
+      label: "test:create",
+      run: () => Effect.succeed({ localBase: false, worktree: { path: "/new", refName: "topic" } }),
+    },
+    preparePullRequestThread: {
+      label: "test:pr",
+      run: () =>
+        Effect.succeed({
+          worktreePath: "/pr",
+          branch: "pr",
+          pullRequest: { url: "https://example.test/pr" },
+        }),
+    },
     discardSessionWorktree: {
       label: "test:discard-session-worktree",
       run: (_registry: unknown, target: unknown) =>
@@ -23,7 +39,33 @@ vi.mock("./vcs", () => ({
   },
 }));
 
-const { settleFailedNewTask } = await import("./newTaskCheckout");
+const { prepareNewTaskCheckout, settleFailedNewTask } = await import("./newTaskCheckout");
+
+it("only sets up a newly created standard worktree, not an existing checkout or a PR", async () => {
+  const folder = "/repo";
+  const creation = {
+    projectId: ProjectId.make(folder),
+    workspaceMode: "worktree" as const,
+    branch: "main",
+    worktreePath: null,
+  };
+  await prepareNewTaskCheckout(environmentId, { folder, creation: null });
+  await prepareNewTaskCheckout(environmentId, {
+    folder,
+    creation: { ...creation, workspaceMode: "local", worktreePath: "/existing" },
+  });
+  await prepareNewTaskCheckout(environmentId, {
+    folder,
+    creation: { ...creation, pullRequestReference: "#1" },
+  });
+  expect(prepareSetup).not.toHaveBeenCalled();
+  await prepareNewTaskCheckout(environmentId, {
+    folder,
+    creation: { ...creation, startFromOrigin: true },
+  });
+  expect(prepareSetup).toHaveBeenCalledWith(environmentId, folder);
+  expect(setup).toHaveBeenCalledExactlyOnceWith("/new", false);
+});
 
 const environmentId = EnvironmentId.make("agt_1");
 const checkout = {

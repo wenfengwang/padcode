@@ -19138,5 +19138,13 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide"
+  "f105ebba00bd4f07": "Could not start a review guide",
+  "9787e58c66286923": "Run the worktree setup command?",
+  "c0f133fa35b6015b": "This command from t3.json runs in the new worktree in the agent's sandbox. Only run it if you trust the checked-out code.",
+  "6fb09a5183e78af7": "Remote starting points always require confirmation.",
+  "a4b3e9d51c4639ad": "Remember only on this device for this account, project, agent and repository, with identical checked-out files and command.",
+  "ce57aeb632059290": "Skip setup",
+  "566bd45034e8eb90": "Run once",
+  "458139d42fea400d": "Run and remember",
+  "e6a79eb73747b279": "Worktree created, but setup did not complete."
 }

@@ -11989,5 +11989,13 @@
   "729aee320c60dae6": "Tout masquer",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
+  "9787e58c66286923": "Exécuter la commande de configuration du worktree ?",
+  "c0f133fa35b6015b": "Cette commande de t3.json s’exécute dans le nouveau worktree du bac à sable de l’agent. Ne l’exécutez que si vous faites confiance au code extrait.",
+  "6fb09a5183e78af7": "Un point de départ distant nécessite toujours une confirmation.",
+  "a4b3e9d51c4639ad": "Mémoriser sur cet appareil uniquement, pour ce compte, ce projet, cet agent et ce dépôt, à condition que les fichiers extraits et la commande soient identiques.",
+  "ce57aeb632059290": "Ignorer la configuration",
+  "566bd45034e8eb90": "Exécuter une fois",
+  "458139d42fea400d": "Exécuter et mémoriser",
+  "e6a79eb73747b279": "Le worktree a été créé, mais sa configuration n’a pas abouti."
 }
