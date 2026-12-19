@@ -1,5 +1,5 @@
 // @effect-diagnostics globalTimers:off - A page ends after the SDK flushes it, outside an Effect runtime.
-import type { Session, Thread, TurnHead } from "@paddockai/client";
+import type { LiveFacts, Session, Thread, TurnHead } from "@paddockai/client";
 import {
   EnvironmentId,
   MessageId,
@@ -52,6 +52,7 @@ export interface PaddockThreadFacts extends PaddockTimelineSnapshot {
 export type PaddockThreadShellInputs =
   | {
       readonly liveModel: string | null;
+      readonly liveEffort?: LiveFacts["effort"];
       readonly pullRequestStatuses: ReadonlyArray<PaddockPullRequestStatus>;
     }
   | { readonly thread: Thread };
@@ -61,6 +62,7 @@ function sameInputs(left: PaddockThreadShellInputs, right: PaddockThreadShellInp
     ? "thread" in right && left.thread === right.thread
     : !("thread" in right) &&
         left.liveModel === right.liveModel &&
+        left.liveEffort === right.liveEffort &&
         left.pullRequestStatuses === right.pullRequestStatuses;
 }
 
@@ -608,7 +610,9 @@ export function createPaddockThreadFacts<E>(input: {
         : paddockThreadShell(
             session,
             undefined,
-            inputs.liveModel === null ? null : { model: inputs.liveModel },
+            inputs.liveModel === null
+              ? null
+              : { model: inputs.liveModel, effort: inputs.liveEffort ?? null },
             snapshot.resolve,
             inputs.pullRequestStatuses,
           );

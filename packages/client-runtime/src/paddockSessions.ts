@@ -512,20 +512,24 @@ export function paddockModelIsDefault(selection: Pick<ModelSelection, "instanceI
   return selection.model === selection.instanceId;
 }
 
-function sessionModelSelection(session: Session, liveModel: string | null): ModelSelection {
-  const instanceId = ProviderInstanceId.make(session.harness);
+export function sessionModelSelection(
+  session: Pick<Session, "harness">,
+  model: string | null,
+  effort: LiveFacts["effort"],
+): ModelSelection {
   return {
-    instanceId,
-    model: liveModel ?? session.config.model ?? session.harness,
-    ...(session.config.effort
-      ? { options: [{ id: PADDOCK_EFFORT_OPTION_ID, value: session.config.effort }] }
-      : {}),
+    instanceId: ProviderInstanceId.make(session.harness),
+    model: model ?? session.harness,
+    ...(effort ? { options: [{ id: PADDOCK_EFFORT_OPTION_ID, value: effort }] } : {}),
   };
 }
 
 /** Whether the session's config already carries a draft's model pick, so the draft can let it go. */
 export function paddockSessionTakesModel(session: Session, pick: ModelSelection): boolean {
-  return draftModelPickMatchesThread(pick, sessionModelSelection(session, null));
+  return draftModelPickMatchesThread(
+    pick,
+    sessionModelSelection(session, session.config.model, session.config.effort),
+  );
 }
 
 /**
@@ -536,7 +540,7 @@ export function paddockSessionTakesModel(session: Session, pick: ModelSelection)
 export function paddockThreadShell(
   session: Session,
   questionAskedAt?: ReadonlyMap<string, string>,
-  live?: Pick<LiveFacts, "model"> | null,
+  live?: { readonly model: LiveFacts["model"]; readonly effort?: LiveFacts["effort"] } | null,
   resolve: M = mFallback,
   pullRequestStatuses: ReadonlyArray<PaddockPullRequestStatus> = [],
 ): OrchestrationV2ThreadShell {
@@ -559,7 +563,11 @@ export function paddockThreadShell(
     projectId,
     title: metadataText(session, "title")?.trim() ?? UNTITLED_THREAD_TITLE,
     providerInstanceId: instanceId,
-    modelSelection: sessionModelSelection(session, live?.model ?? null),
+    modelSelection: sessionModelSelection(
+      session,
+      live?.model ?? session.config.model,
+      live?.model ? (live.effort ?? null) : null,
+    ),
     runtimeMode: paddockRuntimeMode(session.config.permissionMode),
     interactionMode: "default",
     branch: metadataText(session, "branch"),

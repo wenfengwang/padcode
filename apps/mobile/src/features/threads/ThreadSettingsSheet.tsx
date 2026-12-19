@@ -1538,7 +1538,14 @@ export function ExistingThreadSettingsRouteScreen({
   }
 
   const serverConfig = serverConfigForCwd(paddockConfig, selectedThreadCwd);
-  const modelSelection = draftSettings.modelSelection ?? selectedThread.modelSelection;
+  const pick = draftSettings.modelSelection ?? selectedThread.modelSelection;
+  const modelSelection: ModelSelection =
+    draftKey === threadKey && harness !== null
+      ? {
+          instanceId: pick.instanceId,
+          model: draftSettings.modelSelection?.model ?? sessionModel ?? pick.model,
+        }
+      : pick;
   // A Paddock session's harness is chosen when it is created, before its first turn starts.
   const lockedProviderInstanceId =
     harness !== null
@@ -1583,7 +1590,7 @@ export function ExistingThreadSettingsRouteScreen({
       })}
       onUpdateOptionSelections={(options) => {
         rememberModelOptions(modelSelection.instanceId, modelSelection.model, options ?? []);
-        updateModelSelection({ ...modelSelection, options });
+        selectThreadModel(route.params, { ...modelSelection, options }, "effort");
       }}
       runtimeMode={threadDraftSettings.runtimeMode ?? selectedThread.runtimeMode}
       onUpdateRuntimeMode={(runtimeMode) => updateComposerDraftSettings(threadKey, { runtimeMode })}

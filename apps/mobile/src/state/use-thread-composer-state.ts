@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { userHiddenRoutineNoticesAtom } from "./userSettings";
-import type { AttachmentInput } from "@paddockai/client";
+import {
+  paddockComposerModel,
+  pendingPaddockModelWrite,
+} from "@t3tools/client-runtime/paddock-session-config";
+import type { AttachmentInput, LiveFacts } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
 import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
@@ -226,6 +230,7 @@ export function useThreadDraftForThread(input: {
 export function useThreadComposerState(input: {
   readonly thread: EnvironmentThreadShell;
   readonly timeline: PaddockThreadTimeline;
+  readonly live: LiveFacts | null;
   readonly serverConfig: ServerConfig | null;
 }) {
   const { thread, timeline } = input;
@@ -513,6 +518,15 @@ export function useThreadComposerState(input: {
       return null;
     }
     if (queuedRunEdit !== null) return saveQueuedEdit(queuedRunEdit);
+    const savingModel = pendingPaddockModelWrite(thread.id);
+    if (savingModel) {
+      try {
+        await savingModel;
+      } catch {
+        Dialog.alert(m(msg("Message not sent")));
+        return null;
+      }
+    }
     const draft = getComposerDraftSnapshot(threadKey);
     if (freshSessionAvailable === true) {
       if (
@@ -586,6 +600,17 @@ export function useThreadComposerState(input: {
   const { onPickDraftMedia, onPickDraftFiles, onNativePasteImages, onNativePasteText } =
     useComposerAttachmentActions({ draftKey, serverConfig: input.serverConfig });
 
+  const model = session
+    ? paddockComposerModel(
+        {
+          session,
+          draft: draftSettings.modelSelection,
+          live: input.live,
+          nodes: timeline.nodes,
+        },
+        resolve,
+      )
+    : null;
   return {
     selectedThreadFeed,
     attachmentProblem: paddockAttachmentProblemText(composer.attachmentProblem),
@@ -611,7 +636,8 @@ export function useThreadComposerState(input: {
     cancelQueuedRunEdit: () => endQueuedRunEdit(threadKey),
     onRemoveQueuedEditAttachment: (attachmentId: string) =>
       removeQueuedRunEditAttachment(threadKey, attachmentId),
-    modelSelection: draftSettings.modelSelection ?? thread.modelSelection,
+    modelSelection: model?.selection ?? thread.modelSelection,
+    modelStatus: model?.status ?? null,
     pendingHandoff: null,
     canSwitchThreadProvider: false,
     runtimeMode: draftSettings.runtimeMode ?? thread.runtimeMode,

@@ -261,7 +261,7 @@ function PaddockThreadGate({
         environmentId={environmentId}
         sessionId={sessionId}
         thread={thread}
-        shellInputs={{ liveModel, pullRequestStatuses }}
+        shellInputs={{ liveModel, liveEffort: live?.facts.effort ?? null, pullRequestStatuses }}
       >
         {children}
       </PaddockTimelineScope>

@@ -173,7 +173,8 @@ async function renderComposerState() {
   function Probe() {
     state = useThreadComposerState({
       thread,
-      timeline: { visibleTurnItems: [], queue: harness.queue } as never,
+      live: null,
+      timeline: { nodes: [], visibleTurnItems: [], queue: harness.queue } as never,
       serverConfig: null,
     });
     return null;

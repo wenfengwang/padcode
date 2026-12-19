@@ -672,6 +672,20 @@ describe("paddockThreadShell model", () => {
     ).toBe(false);
   });
 
+  it("never presents a requested effort as a harness fact, including on reopen", () => {
+    const requested = session({
+      config: { ...session().config, model: "gpt-6.3-astra", effort: "max" },
+    });
+    for (const live of [null, { model: "gpt-6.3-astra", effort: null }]) {
+      expect(paddockThreadShell(requested, undefined, live).modelSelection.options).toBeUndefined();
+    }
+    const previous = { model: "claude-opus-5-5", effort: "low" } as const;
+    expect(paddockThreadShell(requested, undefined, previous).modelSelection).toMatchObject({
+      model: previous.model,
+      options: [{ id: "effort", value: "low" }],
+    });
+  });
+
   it("takes the model the harness reports over the session's own", () => {
     expect(
       paddockThreadShell(withModel("claude-sonnet-5-5"), undefined, { model: "claude-opus-5-5" })

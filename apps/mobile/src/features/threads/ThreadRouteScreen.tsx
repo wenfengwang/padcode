@@ -824,9 +824,10 @@ function ThreadRouteContent(
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const missingWorkspace = useMissingWorkspace(selectedThread);
   const timeline = usePaddockThreadTimeline();
-  const liveModel = useLive(selectedThread.id)?.facts.model ?? null;
+  const live = useLive(selectedThread.id)?.facts ?? null;
   usePublishPaddockThreadFacts(timeline, {
-    liveModel,
+    liveModel: live?.model ?? null,
+    liveEffort: live?.effort ?? null,
     pullRequestStatuses: props.pullRequestStatuses,
   });
   const serverConfig = useAgentSessionServerConfig({
@@ -835,7 +836,7 @@ function ThreadRouteContent(
     sessionId: selectedThread.id,
     sessionModel: session?.config.model ?? null,
   });
-  const composer = useThreadComposerState({ thread: selectedThread, timeline, serverConfig });
+  const composer = useThreadComposerState({ thread: selectedThread, timeline, serverConfig, live });
   const backgroundTasks = paddockPendingBackgroundWork(
     selectedThread.id,
     timeline.threads.values(),
@@ -1245,6 +1246,7 @@ function ThreadRouteContent(
         }
         canOperateThread={canOperateThread}
         selectedThread={threadWithPaddockState}
+        modelStatus={composer.modelStatus}
         childThreadInputs={childThreadInputs}
         selectedThreadDetailRef={{
           environmentId: selectedThread.environmentId,

@@ -221,6 +221,7 @@ export interface ThreadDetailScreenProps {
   readonly worktreeSetup?: WorktreeSetupCardProps | null;
   readonly canOperateThread: boolean;
   readonly selectedThread: EnvironmentThreadShell;
+  readonly modelStatus?: string | null;
   /** The thread's child threads waiting for an answer, in the order they asked. */
   readonly childThreadInputs: ReadonlyArray<EnvironmentThreadShell>;
   /** Use this for detail reads; it stays null until queued creation reaches the server. */
@@ -1716,6 +1717,7 @@ function ThreadDetailBody(
                         isDraft={Boolean(props.draftMode)}
                         canOperateThread={props.canOperateThread}
                         reportedModelSelection={reportedModelSelection}
+                        modelStatus={props.modelStatus ?? null}
                         editorRef={composerEditorRef}
                         placeholder={
                           props.activePendingApproval
