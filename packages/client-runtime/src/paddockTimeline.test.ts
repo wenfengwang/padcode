@@ -5,6 +5,7 @@ import type {
   Item,
   LiveContext,
   Marker,
+  PlanSnapshotItem,
   QuestionItem,
   Session,
   SessionSnapshot,
@@ -59,6 +60,7 @@ import {
   paddockInputMessage,
   paddockMessageMetadata,
   paddockMessageView,
+  stampTime,
   subagentReport,
 } from "./paddockTimeline.ts";
 
@@ -110,17 +112,12 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
     expect(items.map((item) => item.type)).toEqual([
       "user_message",
       "todo_list",
-      "todo_list",
-      "todo_list",
       "command_execution",
       "file_change",
       "dynamic_tool",
-      "todo_list",
       "subagent",
       "command_execution",
       "command_execution",
-      "todo_list",
-      "todo_list",
       "command_execution",
       "assistant_message",
     ]);
@@ -156,19 +153,19 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
   });
 
   it("shows shell calls as commands with their output and file writes as file changes", () => {
-    const shell = items[4]!;
+    const shell = items.find((item) => item.type === "command_execution");
     expect(shell).toMatchObject({
       type: "command_execution",
       input: "echo hello-from-shell && ls / | head -3",
       output: "hello-from-shell\nbin\nbin.usr-is-merged\nboot",
       status: "completed",
     });
-    expect(items[5]).toMatchObject({
+    expect(items.find((item) => item.type === "file_change")).toMatchObject({
       type: "file_change",
       fileName: "/home/user/workspace/notes.txt",
       newStr: "alpha\n",
     });
-    expect(items[6]).toMatchObject({ type: "dynamic_tool", toolName: "Read" });
+    expect(items.find((item) => item.type === "dynamic_tool")).toMatchObject({ toolName: "Read" });
   });
 
   const reportedFile = "/home/user/workspace/output.txt";
@@ -276,7 +273,7 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
   });
 
   it("joins a subagent call to the thread it spawned", () => {
-    const subagent = items[8]!;
+    const subagent = items.find((item) => item.type === "subagent");
     expect(subagent).toMatchObject({
       type: "subagent",
       title: "Compute 6*7",
@@ -295,7 +292,7 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
   });
 
   it("shows a background task where it started, with its state and output", () => {
-    expect(items[10]).toMatchObject({
+    expect(items.filter((item) => item.type === "command_execution")[2]).toMatchObject({
       type: "command_execution",
       input: "sleep 2 && echo bg-done",
       output: "bg-done\n",
@@ -305,12 +302,23 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
     });
   });
 
-  it("maps plan entries to todo steps", () => {
-    const last = items.filter((item) => item.type === "todo_list").at(-1)!;
-    expect(last.type === "todo_list" && last.steps.map((step) => step.status)).toEqual([
-      "completed",
-      "completed",
-      "completed",
+  it("keeps one checklist at the first snapshot with the last snapshot's steps", () => {
+    const plans = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "plan");
+    const first = plans[0]!;
+    const last = plans.at(-1)!;
+    expect(rows.filter(({ item }) => item.type === "todo_list")).toMatchObject([
+      {
+        position: 1,
+        sourceItemId: first.id,
+        item: {
+          id: first.id,
+          planId: first.id,
+          ordinal: 1,
+          startedAt: stampTime(first.at),
+          updatedAt: stampTime(last.at),
+          steps: last.entries,
+        },
+      },
     ]);
   });
 
@@ -2330,6 +2338,31 @@ describe("paddockVisibleTurnItems edge cases", () => {
     ]);
   });
 
+  it("settles retries where nonempty plan snapshots arrive, even when the list is later cleared", () => {
+    const plan: PlanSnapshotItem = {
+      ...ref,
+      id: "first",
+      kind: "plan",
+      entries: [{ text: "Inspect", status: "pending" }],
+    };
+    const next = { ...plan, id: "next" };
+    const clear = { ...plan, id: "clear", entries: [] };
+    const running = { state: "running", endedAt: null } as const;
+    const entries = [error("a", true), plan, error("b", true), next];
+    expect(rows([turn(head.id, entries, running)]).map(({ item }) => item)).toMatchObject([
+      { id: "a", status: "completed" },
+      { id: "first", type: "todo_list" },
+      { id: "b", status: "completed" },
+    ]);
+    expect(
+      rows([turn(head.id, [...entries, error("c", true), clear], running)]).map(({ item }) => item),
+    ).toMatchObject([
+      { id: "a", status: "completed" },
+      { id: "b", status: "completed" },
+      { id: "c", status: "running" },
+    ]);
+  });
+
   it("still says why a turn ended after a recovered retry", () => {
     const items = rows([
       turn("t1", [error("e1", true), text("ok")], {
@@ -2419,6 +2452,46 @@ describe("paddockVisibleTurnItems edge cases", () => {
         },
         cache,
       );
+
+    it("updates the cached checklist in place across a reply even when its summary is unchanged", () => {
+      const cache = paddockTimelineCache();
+      const first: PlanSnapshotItem = {
+        ...ref,
+        kind: "plan",
+        id: "first",
+        entries: [
+          { text: "Inspect", status: "in_progress" },
+          { text: "Remove", status: "pending" },
+        ],
+      };
+      const reply = text("Checking", { phase: "commentary" });
+      const latest: PlanSnapshotItem = {
+        ...first,
+        id: "latest",
+        entries: [first.entries[0]!, { text: "Verify", status: "pending" }],
+      };
+      const project = (...updates: Item[]) =>
+        build(cache, [
+          turn(head.id, [first, reply, ...updates], { state: "running", endedAt: null }),
+        ]);
+      const before = project();
+      const after = project(latest);
+      expect(after).toHaveLength(2);
+      expect(after[0]).not.toBe(before[0]);
+      expect(after[0]!.item).toMatchObject({
+        id: first.id,
+        planId: first.id,
+        steps: [
+          { text: "Inspect", status: "running" },
+          { text: "Verify", status: "pending" },
+        ],
+      });
+      expect(after[1]).toBe(before[1]);
+      expect(project(latest)[0]).toBe(after[0]);
+      expect(
+        project(latest, { ...latest, id: "clear", entries: [] }).map((row) => row.item.id),
+      ).toEqual([reply.id]);
+    });
 
     it("rewrites a retry row as its retries settle and keeps it while they do not", () => {
       const cache = paddockTimelineCache();

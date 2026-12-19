@@ -112,7 +112,7 @@ function rowsOf(segment: PaddockTimelineSegment): SegmentRows {
   let read = segmentRows.get(segment);
   if (read === undefined) {
     let userMessageId: MessageId | null = null;
-    const plans: Array<PlanItem> = [];
+    const plans: Array<PlanItem> = segment.clearedPlan ? [segment.clearedPlan] : [];
     const subagents: Array<SubagentItem> = [];
     const turnItems: Array<OrchestrationV2TurnItem> = [];
     for (const { item } of segment.rows) {
