@@ -1,5 +1,5 @@
 import { useNativeFileDrag } from "../../useNativeFileDrag";
-import { useFileMetadata } from "../../hooks/useFileMetadata";
+import { canDownloadAgentLink, useFileMetadata } from "../../hooks/useFileMetadata";
 import { useAssetUrlState } from "../../assets/assetUrls";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
 import {
@@ -171,6 +171,11 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     if (!api) return;
 
     try {
+      const canDownload =
+        onDownload &&
+        (deferMetadata
+          ? environmentId !== null && (await canDownloadAgentLink(environmentId, iconPath))
+          : !isDirectory);
       const copyItems = markdownFileCopyMenuItems({ targetPath, workspaceRelativePath });
       const clicked = await api.contextMenu.show(
         [
@@ -178,7 +183,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
           ...(onOpenInBrowser
             ? ([{ id: "open-in-browser", label: gt`Open in integrated browser` }] as const)
             : []),
-          ...(onDownload && !isDirectory
+          ...(canDownload
             ? ([
                 { id: "download", label: gt({ context: "verb, saves a file" })`Download` },
               ] as const)
@@ -197,7 +202,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
         handleOpenInBrowser();
         return;
       }
-      if (clicked === "download") {
+      if (clicked === "download" && canDownload) {
         onDownload?.();
         return;
       }
