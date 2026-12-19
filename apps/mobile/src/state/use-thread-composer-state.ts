@@ -511,6 +511,7 @@ export function useThreadComposerState(input: {
     followUp?: ActiveTurnComposerAction,
     onWillEnqueue?: () => void,
     freshSessionAvailable?: boolean,
+    stillSendable?: () => boolean,
   ): Promise<MessageId | null> => {
     if (session === null) return null;
     if (connection === "deleted") {
@@ -518,6 +519,7 @@ export function useThreadComposerState(input: {
       return null;
     }
     if (queuedRunEdit !== null) return saveQueuedEdit(queuedRunEdit);
+    let draft = getComposerDraftSnapshot(threadKey);
     const savingModel = pendingPaddockModelWrite(thread.id);
     if (savingModel) {
       try {
@@ -526,8 +528,21 @@ export function useThreadComposerState(input: {
         Dialog.alert(m(msg("Message not sent")));
         return null;
       }
+      const current = getComposerDraftSnapshot(threadKey);
+      if (
+        stillSendable?.() === false ||
+        current.text !== draft.text ||
+        current.attachments !== draft.attachments ||
+        current.context !== draft.context ||
+        current.freshContext !== draft.freshContext ||
+        current.runtimeMode !== draft.runtimeMode ||
+        (current.modelSelection !== undefined && current.modelSelection !== draft.modelSelection)
+      ) {
+        Dialog.alert(m(msg("Message not sent")));
+        return null;
+      }
+      draft = current;
     }
-    const draft = getComposerDraftSnapshot(threadKey);
     if (freshSessionAvailable === true) {
       if (
         draft.attachments.length === 0 &&

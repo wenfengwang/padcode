@@ -141,10 +141,19 @@ export function paddockComposerModel(
   return { selection, status: null };
 }
 
-const pendingModelWrites = new Map<string, Promise<void>>();
+const pendingModelWrites = new Map<
+  string,
+  {
+    readonly tail: Promise<void>;
+    readonly model: Promise<void> | undefined;
+  }
+>();
 
 export function pendingPaddockModelWrite(sessionId: string) {
-  return pendingModelWrites.get(sessionId);
+  const pending = pendingModelWrites.get(sessionId);
+  if (!pending?.model || pending.model === pending.tail) return pending?.tail;
+  // An effort patch can succeed on the previous model. A send needs both writes to succeed.
+  return Promise.all([pending.model, pending.tail]).then(() => {});
 }
 
 export function savePaddockModelPick(
@@ -160,12 +169,12 @@ export function savePaddockModelPick(
   const write = async () => {
     await client.session(sessionId).config.update(patch);
   };
-  const previous = pendingModelWrites.get(sessionId) ?? Promise.resolve();
-  const next = previous.then(write, write).finally(() => {
-    if (pendingModelWrites.get(sessionId) === next) pendingModelWrites.delete(sessionId);
+  const previous = pendingModelWrites.get(sessionId);
+  const tail = (previous?.tail ?? Promise.resolve()).then(write, write).finally(() => {
+    if (pendingModelWrites.get(sessionId)?.tail === tail) pendingModelWrites.delete(sessionId);
   });
-  pendingModelWrites.set(sessionId, next);
-  return next;
+  pendingModelWrites.set(sessionId, { tail, model: field === "model" ? tail : previous?.model });
+  return tail;
 }
 
 export function paddockModelConfig(
