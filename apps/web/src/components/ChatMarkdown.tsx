@@ -114,6 +114,7 @@ import {
 } from "./chat/externalLinkContextMenu";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { Button } from "./ui/button";
+import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "./ui/dialog";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../contextMenuSource";
 import { useDiffThemeName } from "../lib/diffRendering";
@@ -141,7 +142,7 @@ import { readThreadShell, useProjects } from "../state/entities";
 import { serverEnvironment } from "../state/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
-import { searchAgentEntries } from "../state/agentFiles";
+import { lookupAgentFileLink, searchAgentEntries } from "../state/agentFiles";
 import { isAgentAtom } from "../state/agents";
 import { filesystemEnvironment } from "../state/filesystem";
 import {
@@ -585,9 +586,14 @@ function useChatMarkdownState(
   const expandMedia =
     onImageExpand ??
     ((preview: ExpandedImagePreview) => setLocalMedia({ scope: mediaScopeKey, preview }));
+  const [fileChoice, setFileChoice] = useState<{
+    paths: readonly string[];
+    select: (path: string) => void;
+  } | null>(null);
   const [mediaScope, setMediaScope] = useState(mediaScopeKey);
   if (mediaScope !== mediaScopeKey) {
     setMediaScope(mediaScopeKey);
+    setFileChoice(null);
     setLocalMedia(null);
   }
   const searchProjectEntries = useAtomQueryRunner(searchAgentEntries, {
@@ -745,7 +751,16 @@ function useChatMarkdownState(
     const query = workspaceLinkLookupQuery(workspaceRelativePath, cwd);
     if (query === null) return null;
     const basenameLookup = needsWorkspaceBasenameLookup(workspaceRelativePath);
-    if (agentEnvironment && !basenameLookup) return null;
+    if (agentEnvironment) {
+      const matches = await lookupAgentFileLink({
+        environmentId,
+        cwd,
+        path: workspaceRelativePath,
+        projects: () => projects,
+        canRead: () => readEnvironmentScope(environmentId, AuthFilesystemReadScope),
+      });
+      return matches?.length === 1 ? matches[0]! : null;
+    }
     // Search can be truncated or still scanning, so it cannot rule out the literal
     // path. A path with a folder opens as written whenever it exists.
     if (!basenameLookup) {
@@ -771,7 +786,7 @@ function useChatMarkdownState(
     };
     const own = await searchRoot(cwd);
     const ownMatch = pickWorkspaceLinkMatch(workspaceRelativePath, cwd, own.entries);
-    if (ownMatch !== null || agentEnvironment) return ownMatch;
+    if (ownMatch !== null) return ownMatch;
     const threadProjectId = threadRef ? readThreadShell(threadRef)?.projectId : undefined;
     const otherRoots = projects.flatMap((project) =>
       project.environmentId === environmentId &&
@@ -828,7 +843,7 @@ function useChatMarkdownState(
     if (
       fileLinkMeta.workspaceLookupPath === null ||
       !cwd ||
-      workspaceLinkLookupQuery(panelPath, cwd) === null
+      (!agentEnvironment && workspaceLinkLookupQuery(panelPath, cwd) === null)
     ) {
       openAt(panelPath);
       return;
@@ -837,15 +852,49 @@ function useChatMarkdownState(
     const panelRef = rightPanelHostRef(threadRef);
     const panelKey = scopedThreadKey(panelRef);
     const userActionRevision = useRightPanelStore.getState().markUserAction(panelRef);
-    void (async () => {
-      const match = await findWorkspaceFileMatch(fileLinkMeta);
-      if (
-        scopedThreadKey(rightPanelHostRef(threadRef)) !== panelKey ||
-        useRightPanelStore.getState().getUserActionRevision(panelRef) !== userActionRevision
-      )
+    const isCurrent = () =>
+      scopedThreadKey(rightPanelHostRef(threadRef)) === panelKey &&
+      useRightPanelStore.getState().getUserActionRevision(panelRef) === userActionRevision;
+    if (!agentEnvironment) {
+      void findWorkspaceFileMatch(fileLinkMeta).then((match) => {
+        if (isCurrent()) openAt(match ?? panelPath);
+      });
+      return;
+    }
+    const path = fileLinkMeta.workspaceLookupPath;
+    const canRead = () => readEnvironmentScope(threadRef.environmentId, AuthFilesystemReadScope);
+    void lookupAgentFileLink({
+      environmentId: threadRef.environmentId,
+      cwd,
+      path,
+      projects: () => projects,
+      canRead: () => isCurrent() && canRead(),
+    }).then((matches) => {
+      if (!isCurrent()) return;
+      if (!matches || !matches.length || !canRead()) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title:
+              matches?.length === 0
+                ? gt`Could not find ${{ path }} in this agent’s workspaces. Check the path in Files.`
+                : gt`Could not check ${{ path }}. Check your connection and file permissions.`,
+          }),
+        );
         return;
-      openAt(match ?? panelPath);
-    })();
+      }
+      if (matches.length === 1) {
+        openAt(matches[0] === path ? panelPath : matches[0]!);
+        return;
+      }
+      setFileChoice({
+        paths: matches,
+        select: (target) => {
+          setFileChoice(null);
+          if (isCurrent() && canRead()) openAt(target);
+        },
+      });
+    });
   };
   const fileLinkChip = (
     fileLinkMeta: MarkdownFileLinkMeta,
@@ -871,6 +920,7 @@ function useChatMarkdownState(
     return (
       <MarkdownFileLink
         environmentId={environmentId}
+        deferMetadata={agentEnvironment && fileLinkMeta.workspaceLookupPath !== null}
         href={fileLinkMeta.targetPath}
         targetPath={fileLinkMeta.targetPath}
         iconPath={
@@ -972,6 +1022,34 @@ function useChatMarkdownState(
     handleCopy,
     markdownRef,
     localMediaPreview,
+    filePicker: fileChoice ? (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) setFileChoice(null);
+        }}
+      >
+        <DialogPopup>
+          <DialogHeader>
+            <DialogTitle>{gt`Choose a file`}</DialogTitle>
+          </DialogHeader>
+          <DialogPanel>
+            {fileChoice.paths.map((path) => (
+              <Button
+                key={path}
+                variant="ghost"
+                className="h-auto w-full justify-start text-left"
+                onClick={() => fileChoice.select(path)}
+              >
+                <span dir="ltr" className="font-mono whitespace-normal break-all">
+                  {path}
+                </span>
+              </Button>
+            ))}
+          </DialogPanel>
+        </DialogPopup>
+      </Dialog>
+    ) : null,
     closeLocalMediaPreview,
   };
 }
@@ -2027,8 +2105,14 @@ function ChatMarkdown({
     props.isStreaming === true && !inline && extensions === NO_EXTENSIONS && !props.onTaskListChange
       ? (splitMarkdownBlocks(text) ?? [text])
       : null;
-  const { componentState, handleCopy, markdownRef, localMediaPreview, closeLocalMediaPreview } =
-    useChatMarkdownState({ text, inline, ...props }, streamingBlocks);
+  const {
+    componentState,
+    handleCopy,
+    markdownRef,
+    localMediaPreview,
+    filePicker,
+    closeLocalMediaPreview,
+  } = useChatMarkdownState({ text, inline, ...props }, streamingBlocks);
   const Root = inline ? "span" : "div";
   const bindMarkdownRef = (node: HTMLElement | null) => {
     markdownRef.current = node;
@@ -2067,6 +2151,7 @@ function ChatMarkdown({
           />
         ))}
       </ChatMarkdownRendererContext>
+      {filePicker}
       {localMediaPreview ? (
         <ExpandedImageDialog preview={localMediaPreview} onClose={closeLocalMediaPreview} />
       ) : null}

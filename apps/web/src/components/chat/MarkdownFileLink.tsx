@@ -1,5 +1,5 @@
 import { useNativeFileDrag } from "../../useNativeFileDrag";
-import { useFileMetadata } from "../../hooks/useFileMetadata";
+import { canDownloadAgentLink, useFileMetadata } from "../../hooks/useFileMetadata";
 import { useAssetUrlState } from "../../assets/assetUrls";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
 import {
@@ -34,6 +34,7 @@ interface MarkdownFileLinkProps {
   href: string;
   targetPath: string;
   iconPath: string;
+  deferMetadata?: boolean;
   isAppBundle?: boolean;
   workspaceRelativePath: string | null;
   panelPath: string | null;
@@ -58,6 +59,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   targetPath,
   iconPath,
   isAppBundle = false,
+  deferMetadata = false,
   workspaceRelativePath,
   panelPath,
   line,
@@ -74,7 +76,8 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
 }: MarkdownFileLinkProps) {
   const gt = useGT();
   const nativeDrag = useNativeFileDrag(environmentId, resolveDragPath);
-  const isDirectory = useFileMetadata(environmentId, iconPath)?.kind === "directory";
+  const metadataEnvironment = deferMetadata ? null : environmentId;
+  const isDirectory = useFileMetadata(metadataEnvironment, iconPath)?.kind === "directory";
   const handleOpenInFilePreview = () => {
     if (threadRef && panelPath) {
       onOpenInPanel(panelPath, line);
@@ -168,6 +171,11 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     if (!api) return;
 
     try {
+      const canDownload =
+        onDownload &&
+        (deferMetadata
+          ? environmentId !== null && (await canDownloadAgentLink(environmentId, iconPath))
+          : !isDirectory);
       const copyItems = markdownFileCopyMenuItems({ targetPath, workspaceRelativePath });
       const clicked = await api.contextMenu.show(
         [
@@ -175,7 +183,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
           ...(onOpenInBrowser
             ? ([{ id: "open-in-browser", label: gt`Open in integrated browser` }] as const)
             : []),
-          ...(onDownload && !isDirectory
+          ...(canDownload
             ? ([
                 { id: "download", label: gt({ context: "verb, saves a file" })`Download` },
               ] as const)
@@ -194,7 +202,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
         handleOpenInBrowser();
         return;
       }
-      if (clicked === "download") {
+      if (clicked === "download" && canDownload) {
         onDownload?.();
         return;
       }
@@ -242,7 +250,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   const chipKind = documentChipKindForFileName(iconPath) ?? "mention";
 
   const tooltipContent = (
-    <WorkspaceEntryTooltip path={iconPath} label={targetPath} environmentId={environmentId} />
+    <WorkspaceEntryTooltip path={iconPath} label={targetPath} environmentId={metadataEnvironment} />
   );
   const sharedTooltip = useSharedTooltip({
     render: () => tooltipContent,
@@ -278,7 +286,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
           isAppBundle ? <AppBundleIcon environmentId={environmentId} path={iconPath} /> : undefined
         }
         path={iconPath}
-        environmentId={environmentId}
+        environmentId={metadataEnvironment}
         label={label}
         theme={theme}
       />
@@ -302,7 +310,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
           isAppBundle ? <AppBundleIcon environmentId={environmentId} path={iconPath} /> : undefined
         }
         path={iconPath}
-        environmentId={environmentId}
+        environmentId={metadataEnvironment}
         label={label}
         theme={theme}
       />
@@ -327,6 +335,7 @@ function areMarkdownFileLinkPropsEqual(
     previous.href === next.href &&
     previous.targetPath === next.targetPath &&
     previous.iconPath === next.iconPath &&
+    previous.deferMetadata === next.deferMetadata &&
     previous.environmentId === next.environmentId &&
     previous.workspaceRelativePath === next.workspaceRelativePath &&
     previous.panelPath === next.panelPath &&

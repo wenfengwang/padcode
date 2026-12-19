@@ -195,6 +195,139 @@ describe("file metadata", () => {
   });
 });
 
+describe("lookupAgentFileLink", () => {
+  function setup(files: string[], failure?: string, partial = false) {
+    const listed: string[] = [];
+    const searched: string[] = [];
+    const client = {
+      agent: (id: string) => {
+        expect(id).toBe(agentId);
+        return {
+          files: {
+            list: async function* ({ path }: { path: string }) {
+              listed.push(path);
+              if (path === failure) throw new Error("permission denied");
+              for (const file of files) {
+                if (file.slice(0, file.lastIndexOf("/")) === path) {
+                  yield { path: file, type: "file", size: 1, targetType: null };
+                }
+              }
+            },
+          },
+        };
+      },
+    } as unknown as PaddockClient;
+    const atoms = createPaddockAgentFileAtoms(
+      () => client,
+      async (id, request) => {
+        expect(id).toBe(agentId);
+        searched.push(request.cwd!);
+        const stdout = files
+          .filter((path) => path.startsWith("/work/"))
+          .map((path) => `.${path.slice(5)}\n`)
+          .join("");
+        return { stdout, stderr: "", exitCode: 0, signal: null, durationMs: 1, truncated: partial };
+      },
+      createPaddockSandboxActivity({
+        readAgents: async () => [{ id: agentId, sandbox: { state: "awake" } }],
+      }),
+    );
+    const registry = AtomRegistry.make();
+    const lookup = (path: string, canRead = () => true) =>
+      atoms.lookupAgentFileLink(registry, {
+        cwd: "/work",
+        environmentId: agentId,
+        path,
+        canRead,
+        projects: () => [
+          ...["/work/", "/a", "/a/", "/b", "//network/share"].map((workspaceRoot) => ({
+            environmentId: agentId,
+            workspaceRoot,
+          })),
+          { environmentId: EnvironmentId.make("other"), workspaceRoot: "/other" },
+        ],
+      });
+    return { listed, searched, lookup };
+  }
+
+  it("checks the literal path first, even for a bare name", async () => {
+    const { listed, searched, lookup } = setup([
+      "/work/BOUNDARY.md",
+      "/work/src/BOUNDARY.md",
+      "/a/BOUNDARY.md",
+    ]);
+    expect(await lookup("BOUNDARY.md")).toEqual(["BOUNDARY.md"]);
+    expect(listed).toEqual(["/work"]);
+    expect(searched).toEqual([]);
+  });
+
+  it("only probes the exact path in other known workspaces of this agent", async () => {
+    const { listed, searched, lookup } = setup([
+      "/a/docs/CUTOVER.md",
+      "/b/src/docs/CUTOVER.md",
+      "/other/docs/CUTOVER.md",
+    ]);
+    expect(await lookup("docs/CUTOVER.md")).toEqual(["/a/docs/CUTOVER.md"]);
+    expect(listed).toEqual(["/work/docs", "/a/docs", "/b/docs"]);
+    expect(searched).toEqual([]);
+    expect(await lookup("docs/missing.md")).toEqual([]);
+  });
+
+  it("returns all matches instead of silently picking the first file", async () => {
+    const { lookup } = setup(["/a/docs/file.md", "/b/docs/file.md"]);
+    expect(await lookup("./docs/file.md")).toEqual(["/a/docs/file.md", "/b/docs/file.md"]);
+  });
+
+  it("retains bare-name search within the current workspace and exposes ambiguous results", async () => {
+    const { listed, searched, lookup } = setup([
+      "/work/src/a.ts",
+      "/work/lib/a.ts",
+      "/a/a.ts",
+      "/work/src/B.ts",
+    ]);
+    expect(await lookup("a.ts")).toEqual(["src/a.ts", "lib/a.ts"]);
+    expect(await lookup("b.ts")).toEqual(["src/B.ts"]);
+    expect(listed).toEqual(["/work", "/work"]);
+    expect(searched).toEqual(["/work"]);
+  });
+
+  it("only checks other workspace roots for a missing bare name", async () => {
+    const { searched, lookup } = setup(["/a/a.ts", "/b/lib/a.ts"]);
+    expect(await lookup("a.ts")).toEqual(["/a/a.ts"]);
+    expect(searched).toEqual(["/work"]);
+  });
+
+  it("does not infer absence or uniqueness from a failed or incomplete check", async () => {
+    const local = setup(["/a/docs/a.ts"], "/work/docs");
+    expect(await local.lookup("docs/a.ts")).toBeNull();
+    expect(local.listed).toEqual(["/work/docs"]);
+    expect(await setup(["/a/docs/a.ts"], "/b/docs").lookup("docs/a.ts")).toBeNull();
+    expect(await setup(["/a/a.ts"], undefined, true).lookup("a.ts")).toBeNull();
+  });
+
+  it("never widens absolute or escaping paths, or probes without permission", async () => {
+    const { listed, searched, lookup } = setup([]);
+    for (const path of [
+      "/a/file.ts",
+      "~/a.ts",
+      "../file.ts",
+      "a/../../file.ts",
+      "//host/x.ts",
+      "C:\\a.ts",
+    ]) {
+      expect(await lookup(path)).toEqual([path]);
+    }
+    expect(await lookup("docs/a.ts", () => false)).toBeNull();
+    expect(listed).toEqual([]);
+    expect(searched).toEqual([]);
+    let allowed = true;
+    const pending = lookup("docs/a.ts", () => allowed);
+    allowed = false;
+    expect(await pending).toBeNull();
+    expect(listed).toEqual(["/work/docs"]);
+  });
+});
+
 describe("file metadata limits", () => {
   function bigFolderClient(entries: number, missingFolder = false) {
     const pages = { listed: 0 };

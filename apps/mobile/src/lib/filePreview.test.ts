@@ -63,7 +63,7 @@ const audio = vi.hoisted(() => ({
   videoEndListeners: new Set<() => void>(),
   videoRequestListeners: new Set<(event: { isPlaybackRequested: boolean }) => void>(),
   navigate: vi.fn(),
-  query: vi.fn(),
+  lookupFileLink: vi.fn(),
 }));
 vi.mock("../state/environmentCapabilities", () => ({ useEnvironmentCapability: () => false }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
@@ -171,10 +171,6 @@ vi.mock("../features/threads/ThreadMarkdownVideo", async (importOriginal) => {
   };
 });
 
-vi.mock("@t3tools/client-runtime/state/runtime", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@t3tools/client-runtime/state/runtime")>()),
-  executeAtomQuery: (...args: unknown[]) => audio.query(...args),
-}));
 vi.mock("../state/projects", async () => {
   const reactivity = await import("effect/reactivity");
   return { environmentProjects: { projectsAtom: reactivity.Atom.make([]) } };
@@ -196,7 +192,7 @@ vi.mock("../state/agentFiles", () => ({
     isPending: false,
     error: null,
   }),
-  searchAgentEntries: (input: unknown) => input,
+  lookupAgentFileLink: audio.lookupFileLink,
   readAgentFileMetadata: async () => ({ kind: "file", byteLength: 1 }),
 }));
 vi.mock("../state/server", () => ({ serverEnvironment: {} }));
@@ -502,9 +498,7 @@ describe("ThreadInlineFilePreview playback", () => {
       const lookup = new Promise((resolve) => {
         finishLookup = resolve;
       });
-      audio.query
-        .mockResolvedValue({ _tag: "Success", value: { kind: "file" } })
-        .mockReturnValueOnce(lookup);
+      audio.lookupFileLink.mockReturnValueOnce(lookup);
       audio.refresh.mockResolvedValue(uri);
       const container = document.createElement("div");
       root = createRoot(container);
@@ -555,7 +549,10 @@ describe("ThreadInlineFilePreview playback", () => {
         }
       }
       await act(async () => link.click());
-      const signal: AbortSignal = audio.query.mock.calls[0]![2].signal;
+      expect(audio.lookupFileLink).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ environmentId, cwd: "/repo", path: "target.ts" }),
+      );
+      const signal: AbortSignal = audio.lookupFileLink.mock.calls[0]![0].signal;
       expect(signal.aborted).toBe(false);
       expect(audio.navigate).not.toHaveBeenCalled();
       await act(async () => {
@@ -577,12 +574,7 @@ describe("ThreadInlineFilePreview playback", () => {
       });
       expect(kind === "audio" ? audio.played : audio.video.play).toHaveBeenCalled();
       expect(audio.sessionOwned).toBe(true);
-      await act(async () =>
-        finishLookup({
-          _tag: "Success",
-          value: { entries: [{ path: "src/target.ts", kind: "file" }] },
-        }),
-      );
+      await act(async () => finishLookup(["src/target.ts"]));
       if (playback === "continued playback") {
         expect(audio.navigate).toHaveBeenCalledExactlyOnceWith("ThreadFile", {
           environmentId,

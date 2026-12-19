@@ -100,11 +100,7 @@ import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplat
 import { codexArtifactTemplatePresentationLabel } from "@t3tools/shared/codexArtifactTemplatesCopy";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
-import {
-  executeAtomQuery,
-  settlePromise,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
 import {
   contextCompactionTokenCounts,
@@ -290,17 +286,12 @@ import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
 import { useEnvironmentCapability } from "../../state/environmentCapabilities";
 import { openAssetUrl, useAssetUrlState } from "../../state/assets";
-import { readAgentAccess, readAgentFileMetadata, searchAgentEntries } from "../../state/agentFiles";
-import { environmentProjects } from "../../state/projects";
 import {
-  agentWorkingDirectories,
-  findAgentDirectoryMatch,
-  needsWorkspaceBasenameLookup,
-  pickProjectLinkMatch,
-  pickWorkspaceLinkMatch,
-  WORKSPACE_BASENAME_LOOKUP_LIMIT,
-  workspaceLinkLookupQuery,
-} from "@t3tools/client-runtime/workspace-basename-lookup";
+  readAgentAccess,
+  readAgentFileMetadata,
+  lookupAgentFileLink,
+} from "../../state/agentFiles";
+import { environmentProjects } from "../../state/projects";
 import {
   resolveThreadLink,
   useLiveThreadLinkLabels,
@@ -313,11 +304,7 @@ import { useModelMentions } from "../../state/model-mentions";
 import { composerDocumentAttachmentRecord } from "../../lib/composerContext";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { threadLinkAppUrl, useThreadLinkAppUrl } from "../../lib/threadLinkAppUrl";
-import {
-  environmentThreadDetails,
-  environmentThreadShells,
-  threadEnvironment,
-} from "../../state/threads";
+import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { ThreadWorkflowOpening, useWorkflowOpening } from "./thread-workflow-opening";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useV2ItemSupport } from "../../state/v2-item-support";
@@ -1362,17 +1349,10 @@ function ThreadMediaVisibility(props: {
   );
 }
 
-/** The reply a link sits in; a file it cites may be where the agent worked before writing it. */
-type MarkdownLinkReply = Pick<OrchestrationV2ProjectedTurnItem, "sourceThreadId" | "sourceItemId">;
-
 interface MarkdownLinkHandlers {
-  readonly onLinkPress: (href: string, reply?: MarkdownLinkReply) => void;
+  readonly onLinkPress: (href: string) => void;
   readonly fileContextMenu: (href: string) => MarkdownFileContextMenu | undefined;
-  readonly onFileContextMenuAction: (
-    href: string,
-    actionId: string,
-    reply?: MarkdownLinkReply,
-  ) => void;
+  readonly onFileContextMenuAction: (href: string, actionId: string) => void;
   /** `withGallery` pages the image through its message's images; the feed's viewer sits outside that scope. */
   readonly onImagePress?: (
     href: string,
@@ -1455,7 +1435,6 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
   readonly markdownStyles: MarkdownStyleSet;
   readonly linkHandlers: MarkdownLinkHandlers;
-  readonly reply?: MarkdownLinkReply | undefined;
   readonly onUseArtifactTemplate?: ((template: CodexArtifactTemplate) => void) | undefined;
   readonly renderImage: MarkdownImageRenderer;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill> | undefined;
@@ -1485,9 +1464,6 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   const linkHandlers: MarkdownLinkHandlers = {
     ...props.linkHandlers,
     ...(onImagePress ? { onImagePress: (href: string) => onImagePress(href, withGallery) } : {}),
-    onLinkPress: (href) => props.linkHandlers.onLinkPress(href, props.reply),
-    onFileContextMenuAction: (href, actionId) =>
-      props.linkHandlers.onFileContextMenuAction(href, actionId, props.reply),
     linkCustomization: (href) =>
       withChipIcon(props.linkHandlers.linkCustomization?.(href), threadIcons.get(href)),
   };
@@ -2896,7 +2872,6 @@ function renderFeedEntry(
               onCiteAssistantText={props.onCiteAssistantText}
               markdownStyles={styles}
               linkHandlers={props.markdownLinkHandlers}
-              reply={message.projectedItem}
               onUseArtifactTemplate={props.onUseArtifactTemplate}
               renderImage={props.renderMarkdownImage}
               skills={props.skills}
@@ -3495,116 +3470,57 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     // A v1 link names no environment, so it falls back to this message's.
     return scopeThreadRef(props.environmentId, link.threadId);
   };
-  // Prefer the thread workspace before looking across projects or in agent directories.
-  const findFileLinkTarget = async (
+  const [fileChoice, setFileChoice] = useState<{
+    scope: string;
+    paths: readonly string[];
+    select: (target: string) => void;
+  } | null>(null);
+  if (fileChoice && fileChoice.scope !== markdownLinkScope) setFileChoice(null);
+  const canRead = () => readAgentAccess(props.environmentId).canReadFiles;
+  const findFileLinkTargets = async (linkPath: string, path: string, signal: AbortSignal) => {
+    if (!props.workspaceRoot || isAbsolutePath(path)) return [path];
+    return lookupAgentFileLink({
+      environmentId: props.environmentId,
+      cwd: props.workspaceRoot,
+      path: linkPath,
+      projects: () => appAtomRegistry.get(environmentProjects.projectsAtom),
+      canRead,
+      signal,
+    });
+  };
+  const openFileLink = (
     linkPath: string,
     path: string,
     signal: AbortSignal,
-    reply: MarkdownLinkReply | undefined,
-  ): Promise<string> => {
-    const relativePath = resolveWorkspaceRelativeFilePath(props.workspaceRoot, path);
-    if (
-      !props.workspaceRoot ||
-      !relativePath ||
-      /[\\/]$/.test(linkPath) ||
-      workspaceLinkLookupQuery(linkPath, props.workspaceRoot) === null ||
-      !readAgentAccess(props.environmentId).canReadFiles
-    ) {
-      return relativePath ?? path;
-    }
-    const workspaceRoot = props.workspaceRoot;
-    const basenameLookup = needsWorkspaceBasenameLookup(relativePath);
-    const originalPath = resolveWorkspaceFilePath(workspaceRoot, relativePath);
-    const queryOptions = { signal, reportFailure: false, reportDefect: false };
-    const searchRoot = (root: string) =>
-      executeAtomQuery(
-        appAtomRegistry,
-        searchAgentEntries({
-          environmentId: props.environmentId,
-          input: {
-            cwd: root,
-            query: workspaceLinkLookupQuery(relativePath, root) ?? relativePath,
-            kind: "file",
-            limit: WORKSPACE_BASENAME_LOOKUP_LIMIT,
-          },
-        }),
-        queryOptions,
-      ).then((result) => ({
-        root,
-        entries: result._tag === "Success" ? result.value.entries : [],
-      }));
-    const metadataOf = (target: string) =>
-      readAgentFileMetadata(props.environmentId, target, signal).then(
-        (value) => ({ _tag: "Success" as const, value }),
-        () => ({ _tag: "Failure" as const }),
-      );
-    const lookup = async () => {
-      const own = await searchRoot(workspaceRoot);
-      let match = pickWorkspaceLinkMatch(relativePath, workspaceRoot, own.entries);
-      const otherProject = match === null;
-      if (otherProject) {
-        const threadProjectId = appAtomRegistry.get(
-          environmentThreadShells.threadShellAtom(
-            scopeThreadRef(props.environmentId, props.threadId),
-          ),
-        )?.projectId;
-        const otherRoots = appAtomRegistry
-          .get(environmentProjects.projectsAtom)
-          .flatMap((project) =>
-            project.environmentId === props.environmentId &&
-            project.id !== threadProjectId &&
-            project.workspaceRoot !== workspaceRoot
-              ? [project.workspaceRoot]
-              : [],
-          );
-        if (otherRoots.length > 0) {
-          const projectSearches = await Promise.all(otherRoots.map(searchRoot));
-          match = pickProjectLinkMatch(relativePath, [own, ...projectSearches]);
-        }
+    open: (target: string) => void,
+  ) => {
+    void findFileLinkTargets(linkPath, path, signal).then((matches) => {
+      if (signal.aborted) return;
+      if (!matches || !matches.length) {
+        Dialog.alert(
+          matches?.length === 0
+            ? gt`Could not find ${{ path }} in this agent’s workspaces. Check the path in Files.`
+            : gt`Could not check ${{ path }}. Check your connection and file permissions.`,
+        );
+        return;
       }
-      if (match === null && reply !== undefined && !signal.aborted) {
-        // An unresolved project lookup falls back to the agent's working directories.
-        const agentRoots = agentWorkingDirectories(
-          appAtomRegistry.get(
-            environmentThreadDetails.quietThreadAtom(
-              scopeThreadRef(props.environmentId, props.threadId),
-            ),
-          )?.projection.visibleTurnItems ?? [],
-          reply,
-        ).filter((root) => root !== workspaceRoot);
-        const agentPaths = agentRoots.map((root) => resolveWorkspaceFilePath(root, relativePath));
-        if (agentPaths.length === 0) return relativePath;
-        const [original, ...found] = await Promise.all(
-          [originalPath, ...agentPaths].map(metadataOf),
-        );
-        if (original?._tag !== "Success" || original.value !== null) return relativePath;
-        const index = found.findIndex(
-          (result) => result._tag === "Success" && result.value?.kind === "file",
-        );
-        const literal = agentPaths[index];
-        if (literal !== undefined || !basenameLookup) {
-          return literal ?? relativePath;
-        }
-        return (
-          (await findAgentDirectoryMatch(relativePath, agentRoots, searchRoot)) ?? relativePath
-        );
+      if (matches.length === 1) {
+        open(matches[0] === linkPath ? path : matches[0]!);
+        return;
       }
-      if (!match || match === relativePath || signal.aborted) return relativePath;
-      const metadata = await metadataOf(originalPath);
-      // Another project's file never replaces a thread-local file the search missed.
-      return metadata._tag === "Success" &&
-        (basenameLookup && !otherProject
-          ? metadata.value?.kind !== "directory"
-          : metadata.value === null)
-        ? match
-        : relativePath;
-    };
-    return lookup().catch(() => relativePath);
+      setFileChoice({
+        scope: markdownLinkScope,
+        paths: matches,
+        select: (target) => {
+          setFileChoice(null);
+          if (!signal.aborted && canRead()) open(target);
+        },
+      });
+    });
   };
   const onMarkdownLinkPress = (
     href: string,
     imageEmbed = false,
-    reply?: MarkdownLinkReply,
     withGallery?: (source: FilePreviewSource) => FilePreviewSource,
   ) => {
     markdownLinkRequest.current?.abort();
@@ -3630,6 +3546,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       if (target) openThreadLink(target);
       return;
     }
+    const presentation = resolveMarkdownLinkPresentation(href);
+    const showFile = (target: string) => {
+      void Haptics.selectionAsync();
+      navigation.navigate("ThreadFile", {
+        environmentId: String(props.environmentId),
+        threadId: String(props.threadId),
+        path: fileRoutePathSegments(target),
+        ...(presentation.kind === "file" && presentation.line
+          ? { line: String(presentation.line) }
+          : {}),
+      });
+    };
     const media = resolveMarkdownMediaPreview(href, {
       environmentId: props.environmentId,
       threadId: props.threadId,
@@ -3655,11 +3583,15 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           (metadata) => {
             if (request.signal.aborted) return;
             if (metadata?.kind === "directory") {
-              navigation.navigate("ThreadFile", {
-                environmentId: String(props.environmentId),
-                threadId: String(props.threadId),
-                path: fileRoutePathSegments(mediaPath),
-              });
+              showFile(mediaPath);
+            } else if (
+              metadata === null &&
+              !imageEmbed &&
+              presentation.kind === "file" &&
+              !isAbsolutePath(presentation.path)
+            ) {
+              const path = resolveFileLinkPath(props.workspaceRoot, presentation.path);
+              if (path !== null) openFileLink(presentation.path, path, request.signal, showFile);
             } else openMediaPreview();
           },
           () => {
@@ -3670,20 +3602,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       return;
     }
 
-    const presentation = resolveMarkdownLinkPresentation(href);
     if (presentation.kind === "file") {
       const path = resolveFileLinkPath(props.workspaceRoot, presentation.path);
-      if (path === null) return;
-      void findFileLinkTarget(presentation.path, path, request.signal, reply).then((target) => {
-        if (request.signal.aborted) return;
-        void Haptics.selectionAsync();
-        navigation.navigate("ThreadFile", {
-          environmentId: String(props.environmentId),
-          threadId: String(props.threadId),
-          path: fileRoutePathSegments(target),
-          ...(presentation.line ? { line: String(presentation.line) } : {}),
-        });
-      });
+      if (path !== null) openFileLink(presentation.path, path, request.signal, showFile);
       return;
     }
 
@@ -3713,9 +3634,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         },
         standalone,
       ),
-    onLinkPress: (href, reply) => onMarkdownLinkPress(href, false, reply),
+    onLinkPress: (href) => onMarkdownLinkPress(href),
     linkCustomization: enrichedThreadLinkCustomization,
-    onImagePress: (href, withGallery) => onMarkdownLinkPress(href, true, undefined, withGallery),
+    onImagePress: (href, withGallery) => onMarkdownLinkPress(href, true, withGallery),
     resolveImageSource,
     fileContextMenu: (href) => {
       const skill = enrichedSkillReference(href, props.skills);
@@ -3757,7 +3678,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       const target = resolveFileChipTarget(href, props.workspaceRoot);
       return target ? fileChipMenu(target) : undefined;
     },
-    onFileContextMenuAction: (href, actionId, reply) => {
+    onFileContextMenuAction: (href, actionId) => {
       const skill = enrichedSkillReference(href, props.skills);
       if (skill) {
         const instructionsPath = enrichedSkillInstructionsPath(skill);
@@ -3799,7 +3720,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           markdownLinkRequest.current?.abort();
           const request = new AbortController();
           markdownLinkRequest.current = request;
-          void findFileLinkTarget(presentation.path, path, request.signal, reply).then((found) => {
+          void findFileLinkTargets(presentation.path, path, request.signal).then((matches) => {
+            const found = matches?.length === 1 ? matches[0]! : path;
             if (request.signal.aborted) return;
             const fullPath =
               props.workspaceRoot && !isAbsolutePath(found)
@@ -3824,7 +3746,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           return;
         }
         case "open-file":
-          onMarkdownLinkPress(href, false, reply);
+          onMarkdownLinkPress(href);
           return;
         case "save":
           shareFileChip(target);
@@ -4720,6 +4642,20 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               horizontalPadding={horizontalPadding}
             />
           </View>
+        ) : null}
+        {fileChoice?.scope === markdownLinkScope ? (
+          <Sheet title={gt`Choose a file`} onClose={() => setFileChoice(null)}>
+            <ScrollView
+              contentInsetAdjustmentBehavior="automatic"
+              contentContainerStyle={{ padding: 20 }}
+            >
+              <ListSection>
+                {fileChoice.paths.map((path) => (
+                  <ListActionRow key={path} label={path} onPress={() => fileChoice.select(path)} />
+                ))}
+              </ListSection>
+            </ScrollView>
+          </Sheet>
         ) : null}
         <VideoPreviewModal source={expandedVideo} onRequestClose={closeVideoPreview} />
         {setupDetailsOpen && props.worktreeSetup ? (

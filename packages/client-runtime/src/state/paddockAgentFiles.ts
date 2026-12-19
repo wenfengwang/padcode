@@ -30,7 +30,9 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import { isAbsolutePath, isNetworkPath } from "@t3tools/shared/path";
+import { needsWorkspaceBasenameLookup } from "../workspaceBasenameLookup.ts";
 
 import {
   AGENT_FILE_LIST_COMMAND,
@@ -54,7 +56,25 @@ import {
 } from "../agentFiles.ts";
 import { backgroundRead, inAwakeSandbox, type PaddockSandboxActivity } from "./paddockSandbox.ts";
 import type { OptimisticProjectFile } from "./projectCommands.ts";
-import { type AtomCommand, createAtomCommandScheduler, revalidateOnMount } from "./runtime.ts";
+import {
+  type AtomCommand,
+  createAtomCommandScheduler,
+  executeAtomQuery,
+  revalidateOnMount,
+} from "./runtime.ts";
+
+function safeLinkPath(path: string): boolean {
+  return (
+    path.length > 0 &&
+    !isAbsolutePath(path) &&
+    !isNetworkPath(path) &&
+    !/^(?:~|\.\.?)(?:\/|$)/.test(path) &&
+    !path.endsWith("/") &&
+    !path.includes("\\") &&
+    !path.includes("\0") &&
+    !path.split("/").includes("..")
+  );
+}
 
 export interface AgentFilesTarget<I> {
   readonly environmentId: EnvironmentId;
@@ -490,6 +510,87 @@ export function createPaddockAgentFileAtoms(
     );
   });
 
+  /** null means the lookup was incomplete; only an empty result proves the link missing. */
+  async function lookupAgentFileLink(
+    registry: AtomRegistry.AtomRegistry,
+    input: {
+      readonly environmentId: EnvironmentId;
+      readonly cwd: string;
+      readonly path: string;
+      readonly projects: () => ReadonlyArray<{
+        readonly environmentId: EnvironmentId;
+        readonly workspaceRoot: string;
+      }>;
+      readonly canRead: () => boolean;
+      readonly signal?: AbortSignal;
+    },
+  ): Promise<readonly string[] | null> {
+    const { environmentId, cwd, path, signal } = input;
+    const relative = path.replace(/^(?:\.\/)+/, "");
+    if (!safeLinkPath(relative) || !cwd.startsWith("/") || isNetworkPath(cwd)) return [path];
+    const active = () => !signal?.aborted && input.canRead();
+    if (!active()) return null;
+    try {
+      const current = agentFolderPath(cwd);
+      const metadata = await readAgentFileMetadata(
+        environmentId,
+        agentSandboxPath(current, relative),
+        signal,
+      );
+      if (!active()) return null;
+      if (metadata !== null) return [relative];
+
+      if (needsWorkspaceBasenameLookup(path)) {
+        const files = await executeAtomQuery(
+          registry,
+          fileListFamily(JSON.stringify([environmentId, cwd])),
+          {
+            signal,
+            reportFailure: false,
+            reportDefect: false,
+          },
+        );
+        if (!active() || files._tag !== "Success") return null;
+        const folded = path.toLowerCase();
+        const matches = files.value.paths.filter(
+          (entry) =>
+            entry.split("/").at(-1)?.toLowerCase() === folded &&
+            safeLinkPath(entry) &&
+            entry !== path,
+        );
+        const exact = matches.filter((entry) => entry.endsWith(`/${path}`));
+        const local = [...new Set(exact.length ? exact : matches)];
+        if (files.value.truncated && local.length < 2) return null;
+        if (local.length) return local;
+      }
+
+      const candidates = new Set<string>();
+      for (const project of input.projects()) {
+        if (
+          project.environmentId !== environmentId ||
+          !project.workspaceRoot.startsWith("/") ||
+          isNetworkPath(project.workspaceRoot)
+        )
+          continue;
+        const root = agentFolderPath(project.workspaceRoot);
+        if (root !== current) candidates.add(agentSandboxPath(root, relative));
+      }
+      const paths = [...candidates];
+      const matches: string[] = [];
+      for (let i = 0; i < paths.length; i += 4) {
+        const batch = paths.slice(i, i + 4);
+        const entries = await Promise.all(
+          batch.map((target) => readAgentFileMetadata(environmentId, target, signal)),
+        );
+        if (!active()) return null;
+        matches.push(...batch.filter((_, index) => entries[index]?.kind === "file"));
+      }
+      return matches;
+    } catch {
+      return null;
+    }
+  }
+
   const searchEntriesFamily = Atom.family((key: string) => {
     const { environmentId, input } = JSON.parse(key) as AgentFilesTarget<ProjectSearchEntriesInput>;
     const files = fileListFamily(JSON.stringify([environmentId, input.cwd]));
@@ -623,6 +724,7 @@ export function createPaddockAgentFileAtoms(
     listAgentRepositories,
     agentFileMetadata,
     readAgentFileMetadata,
+    lookupAgentFileLink,
     readAgentFile,
     readAgentFileQuery,
     searchAgentEntries,

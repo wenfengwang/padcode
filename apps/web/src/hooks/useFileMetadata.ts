@@ -20,8 +20,8 @@ import {
 import { safeDecodeURIComponent } from "@t3tools/shared/markdownLinks";
 import { useContext } from "react";
 
-import { agentFileMetadata, useAgentFilesAccess } from "../state/agentFiles";
-import { useEnvironmentScope } from "../state/session";
+import { agentFileMetadata, readAgentFileMetadata, useAgentFilesAccess } from "../state/agentFiles";
+import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQueryData } from "../state/query";
 import { FileMetadataThreadContext } from "./FileMetadataThreadProvider";
@@ -49,6 +49,18 @@ function fileMetadataPath(path: string, cwd: string | undefined, literal: boolea
     targetPath.length <= FILESYSTEM_METADATA_PATH_MAX_LENGTH
     ? targetPath
     : null;
+}
+
+export async function canDownloadAgentLink(environmentId: EnvironmentId, path: string) {
+  const target = fileMetadataPath(path, undefined, true);
+  if (target === null || !readEnvironmentScope(environmentId, AuthFilesystemReadScope))
+    return false;
+  try {
+    const metadata = await readAgentFileMetadata(environmentId, target);
+    return metadata === null || metadata.kind === "file";
+  } catch {
+    return false;
+  }
 }
 
 export function getFileMetadataQueryAtom(

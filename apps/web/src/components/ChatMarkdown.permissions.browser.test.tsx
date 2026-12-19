@@ -20,6 +20,9 @@ const state = vi.hoisted(() => ({
   link: vi.fn(),
   unlink: vi.fn(),
   search: vi.fn(),
+  agent: false,
+  readMetadata: vi.fn(),
+  lookup: vi.fn(),
   choose: vi.fn(),
   openFile: vi.fn(),
   openExternal: vi.fn(),
@@ -28,6 +31,17 @@ const state = vi.hoisted(() => ({
   pullRequests: [] as ThreadPullRequestLink[],
 }));
 
+vi.mock(import("../state/agents"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  const agent = Atom.make(true);
+  const host = Atom.make(false);
+  return { ...(await original()), isAgentAtom: (() => (state.agent ? agent : host)) as never };
+});
+vi.mock(import("../state/agentFiles"), async (original) => ({
+  ...(await original()),
+  readAgentFileMetadata: state.readMetadata,
+  lookupAgentFileLink: state.lookup,
+}));
 vi.mock(import("../state/use-atom-query-runner"), async (original) => ({
   ...(await original()),
   useAtomQueryRunner: (() => state.search) as never,
@@ -89,8 +103,8 @@ vi.mock(import("../localApi"), async (original) => ({
 }));
 vi.mock(import("../hooks/useFileMetadata"), async (original) => ({
   ...(await original()),
-  useFileMetadata: ((_id: unknown, path: string) =>
-    path.includes("user.ts")
+  useFileMetadata: ((id: unknown, path: string) =>
+    id === null || path.includes("user.ts")
       ? null
       : { kind: path.includes("src") ? "directory" : "file" }) as never,
 }));
@@ -136,6 +150,9 @@ const serverConfig = {
 function setup() {
   using stack = new DisposableStack();
   state.allowed = true;
+  state.agent = false;
+  state.readMetadata.mockReset();
+  state.lookup.mockReset();
   state.listeners.clear();
   state.pullRequests = [];
   state.otherCommand.mockReset().mockResolvedValue(AsyncResult.success(undefined));
@@ -206,6 +223,32 @@ it("keeps file preview, download and copying after revocation", async () => {
   await vi.waitFor(() => expect(state.copy).toHaveBeenCalledWith("/work/docs/readme.md"));
   await act(async () => screen.anchor().click());
   expect(state.openFile).toHaveBeenCalledWith(threadRef, "docs/readme.md", undefined);
+});
+
+it("checks only the selected agent path on menu open and offers download for files, not directories", async () => {
+  using _setup = setup();
+  state.agent = true;
+  state.readMetadata
+    .mockResolvedValueOnce({ kind: "directory" })
+    .mockResolvedValueOnce({ kind: "file" });
+  state.lookup.mockResolvedValue(["docs/file.md"]);
+  await using folder = await renderMarkdown("[Source](./src)");
+  await using file = await renderMarkdown("`docs/file.md:7`");
+  expect(state.readMetadata).not.toHaveBeenCalled();
+  expect(state.lookup).not.toHaveBeenCalled();
+  await folder.openContextMenu();
+  expect(state.readMetadata).toHaveBeenCalledExactlyOnceWith(threadRef.environmentId, "/work/src");
+  expect(offeredActions()).not.toContain("download");
+  expect(state.lookup).not.toHaveBeenCalled();
+  state.choose.mockResolvedValue("download");
+  await file.openContextMenu();
+  expect(state.readMetadata).toHaveBeenLastCalledWith(
+    threadRef.environmentId,
+    "/work/docs/file.md",
+  );
+  expect(offeredActions()).toContain("download");
+  expect(state.download).toHaveBeenCalledWith("/work", expect.any(Promise));
+  await expect(state.download.mock.lastCall![1]).resolves.toBe("/work/docs/file.md");
 });
 
 it("offers download unless the link is a known folder", async () => {
