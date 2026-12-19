@@ -1666,7 +1666,7 @@ describe("buildThreadFeed", () => {
           },
         ]),
       ),
-    ).toBeUndefined();
+    ).toBe("Working");
   });
 
   it("does not show Thinking once the provider turn has ended or its reply is streaming", () => {

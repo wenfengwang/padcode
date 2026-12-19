@@ -165,6 +165,8 @@
   "ecc6d3027eee509d": "Normalny",
   "4d4fa2e9cff279f9": [["label"], ": włączone"],
   "c3ebf54d06929c29": [["label"], ": wyłączone"],
+  "78247d7f665ec528": "Oczekiwanie na zakończenie bieżącej tury",
+  "a4a6da6d9e39b4e6": "Oczekiwanie na przetworzenie wcześniejszych danych wejściowych",
   "39a1bd316c5cea3a": "Padcode nie uruchamia jeszcze zadań webhook.",
   "b1fc778288e1a823": "Padcode uruchamia zaplanowane zadania w checkoucie obszaru roboczego.",
   "151c342d587d346a": "To zadanie już nie istnieje.",
@@ -10361,6 +10363,7 @@
   "ae51240f58f43cb1": "Działa samodzielnie",
   "6e213186f9f6f071": "Otwórz element nadrzędny",
   "660cc8dae49b790d": "Nie udało się wysłać wiadomości z kolejki",
+  "79439ef13d052933": "Kolejka wstrzymana",
   "c2d2854c41d42826": [
     [
       "count",

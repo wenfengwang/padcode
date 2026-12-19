@@ -2033,7 +2033,7 @@ export function deriveThreadFeedPresentation(
           ? waitingOnSubagentsLabel(waitingOn, resolve)
           : zen
             ? liveAnswerPreview(feed)
-            : null,
+            : resolve(msg("Working")),
         latestRun?.providerStartingLabelMsg === undefined
           ? latestRun?.providerStartingLabel
           : resolve(latestRun.providerStartingLabelMsg),

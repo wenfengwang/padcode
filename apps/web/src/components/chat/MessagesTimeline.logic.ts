@@ -593,7 +593,6 @@ type MessagesTimelineRowContent =
       kind: "thinking";
       id: string;
       createdAt: string | null;
-      /** Replaces "Thinking" while the run has done nothing since launching children that still run. */
       label?: string;
       groupId?: string;
       expanded?: boolean;
@@ -2534,6 +2533,7 @@ export function deriveMessagesTimelineRows(
     (latestToolFailed || (!hasActivityRow && !input.pendingApprovalRequestIds?.size))
   ) {
     const failedGroupAnchor = latestToolFailed ? activeWorkAnchor : undefined;
+    const activity = input.toolCallVisibility === "zen" ? {} : { label: resolve(msg("Working")) };
     if (failedGroupAnchor) {
       const groupId = workGroupId(failedGroupAnchor.id);
       const expanded = input.expandedWorkGroupIds?.has(groupId) ?? false;
@@ -2542,6 +2542,7 @@ export function deriveMessagesTimelineRows(
         kind: "thinking",
         id: LIVE_ACTIVITY_ROW_ID,
         createdAt: input.activeTurnStartedAt ?? null,
+        ...activity,
         groupId,
         expanded,
       });
@@ -2558,7 +2559,7 @@ export function deriveMessagesTimelineRows(
         kind: "thinking",
         id: LIVE_ACTIVITY_ROW_ID,
         createdAt: input.activeTurnStartedAt ?? null,
-        ...(waitingOn > 0 ? { label: waitingOnSubagentsLabel(waitingOn, resolve) } : {}),
+        ...(waitingOn > 0 ? { label: waitingOnSubagentsLabel(waitingOn, resolve) } : activity),
       });
     }
   }

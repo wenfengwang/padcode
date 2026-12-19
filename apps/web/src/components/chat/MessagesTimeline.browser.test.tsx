@@ -4064,7 +4064,7 @@ describe("MessagesTimeline on a Paddock session", () => {
       stopReason: null,
     },
   ];
-  const entriesOf = (answer: string, state: "streaming" | "complete") =>
+  const entriesForItems = (turnItems: Item[]) =>
     deriveTimelineEntriesFromVisibleTurnItems({
       visibleTurnItems: paddockVisibleTurnItems({
         sessionId: "ses_1",
@@ -4073,7 +4073,7 @@ describe("MessagesTimeline on a Paddock session", () => {
           {
             kind: "turn",
             turn,
-            entries: items(answer, state).map((item) => ({ kind: "item", item })),
+            entries: turnItems.map((item) => ({ kind: "item", item })),
           },
         ],
         threads: new Map(),
@@ -4081,6 +4081,36 @@ describe("MessagesTimeline on a Paddock session", () => {
       }),
       optimisticMessages: [],
     });
+
+  const entriesOf = (answer: string, state: "streaming" | "complete") =>
+    entriesForItems(items(answer, state));
+
+  it("keeps the live timer without claiming empty reasoning is Thinking", async () => {
+    setup();
+    const timelineEntries = entriesForItems([
+      items("", "streaming")[0]!,
+      {
+        ...base,
+        kind: "reasoning",
+        id: "thought",
+        position: "0000000003",
+        text: "",
+        state: "streaming",
+      },
+    ]);
+    await using screen = await renderTimeline(timelineEntries, {
+      isWorking: true,
+      activeTurnStartedAt: stamp.occurredAt,
+      latestRun: {
+        runId: RunId.make(turn.id),
+        status: "running",
+        startedAt: stamp.occurredAt,
+        completedAt: null,
+      },
+    });
+    await vi.waitFor(() => expect(screen.text()).toContain("Working for"));
+    expect(screen.text()).not.toContain("Thinking");
+  });
 
   it("renders the user message, the shell command and the streamed answer", async () => {
     setup();

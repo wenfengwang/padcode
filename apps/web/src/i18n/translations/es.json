@@ -156,6 +156,8 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " activado"],
   "c3ebf54d06929c29": [["label"], " desactivado"],
+  "78247d7f665ec528": "Esperando a que termine el turno actual",
+  "a4a6da6d9e39b4e6": "Esperando a que se procese la entrada anterior",
   "39a1bd316c5cea3a": "Padcode todavía no ejecuta tareas de webhook.",
   "b1fc778288e1a823": "Padcode ejecuta las tareas programadas en el checkout del espacio de trabajo.",
   "151c342d587d346a": "Esta tarea ya no existe.",
@@ -9418,6 +9420,7 @@
   "ae51240f58f43cb1": "Se ejecuta por su cuenta",
   "6e213186f9f6f071": "Abrir el principal",
   "660cc8dae49b790d": "No se pudo enviar el mensaje en cola",
+  "79439ef13d052933": "Cola en pausa",
   "c2d2854c41d42826": [
     [
       "count",

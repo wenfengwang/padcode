@@ -165,6 +165,8 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " activé"],
   "c3ebf54d06929c29": [["label"], " désactivé"],
+  "78247d7f665ec528": "En attente de la fin du tour en cours",
+  "a4a6da6d9e39b4e6": "En attente du traitement des saisies précédentes",
   "39a1bd316c5cea3a": "Padcode n'exécute pas encore de tâches webhook.",
   "b1fc778288e1a823": "Padcode exécute les tâches planifiées dans le checkout de l'espace de travail.",
   "151c342d587d346a": "Cette tâche n'existe plus.",
@@ -9482,6 +9484,7 @@
   "ae51240f58f43cb1": "S’exécute de façon autonome",
   "6e213186f9f6f071": "Ouvrir le parent",
   "660cc8dae49b790d": "Impossible d’envoyer le message en file d’attente",
+  "79439ef13d052933": "File d’attente en pause",
   "c2d2854c41d42826": [
     [
       "count",

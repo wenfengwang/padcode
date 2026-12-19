@@ -372,14 +372,23 @@ describe("paddockVisibleTurnItems while a turn streams", () => {
     });
   });
 
-  it("keeps streaming reasoning even before it has text", () => {
-    const thinking = withTurn(recordedClaudeSession, (items) =>
-      items.map((item) =>
-        item.kind === "reasoning" ? { ...item, state: "streaming" as const } : item,
-      ),
-    );
-    const types = paddockVisibleTurnItems(inputOf(thinking)).map((row) => row.item.type);
-    expect(types.filter((type) => type === "reasoning")).toHaveLength(2);
+  it("shows streaming reasoning only once text arrives", () => {
+    const thoughts = (text: string) => {
+      const thinking = withTurn(recordedClaudeSession, (items) =>
+        items.map((item) =>
+          item.kind === "reasoning" ? { ...item, text, state: "streaming" as const } : item,
+        ),
+      );
+      return paddockVisibleTurnItems(inputOf(thinking)).filter(
+        (row) => row.item.type === "reasoning",
+      );
+    };
+    expect(thoughts("")).toHaveLength(0);
+    expect(thoughts(" \n")).toHaveLength(0);
+    expect(thoughts("Checking the logs")[0]?.item).toMatchObject({
+      text: "Checking the logs",
+      streaming: true,
+    });
   });
 
   it("drops superseded text", () => {

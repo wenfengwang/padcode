@@ -165,6 +165,8 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " an"],
   "c3ebf54d06929c29": [["label"], " aus"],
+  "78247d7f665ec528": "Warten auf das Ende der aktuellen Runde",
+  "a4a6da6d9e39b4e6": "Warten auf die Verarbeitung früherer Eingaben",
   "39a1bd316c5cea3a": "Padcode führt noch keine Webhook-Aufgaben aus.",
   "b1fc778288e1a823": "Padcode führt geplante Aufgaben im Workspace-Checkout aus.",
   "151c342d587d346a": "Diese Aufgabe existiert nicht mehr.",

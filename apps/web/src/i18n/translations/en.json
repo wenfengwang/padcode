@@ -146,6 +146,8 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " On"],
   "c3ebf54d06929c29": [["label"], " Off"],
+  "78247d7f665ec528": "Waiting for the current turn to finish",
+  "a4a6da6d9e39b4e6": "Waiting for earlier input to be processed",
   "39a1bd316c5cea3a": "Padcode does not run webhook tasks yet.",
   "b1fc778288e1a823": "Padcode runs scheduled tasks in the workspace checkout.",
   "151c342d587d346a": "This task no longer exists.",
@@ -9270,6 +9272,7 @@
   "ae51240f58f43cb1": "Runs on its own",
   "6e213186f9f6f071": "Open parent",
   "660cc8dae49b790d": "Could not send queued message",
+  "79439ef13d052933": "Queue paused",
   "c2d2854c41d42826": [
     [
       "count",

@@ -5518,6 +5518,7 @@ describe("parent run waiting on foreground subagents", () => {
   const thinking = {
     kind: "thinking",
     id: "live-activity-row",
+    label: "Working",
     createdAt: DateTime.formatIso(at(0)),
   };
 
@@ -5540,7 +5541,7 @@ describe("parent run waiting on foreground subagents", () => {
     expect(liveRow([{ ...status, runId: RunId.make("other-run") }])).toEqual(thinking);
   });
 
-  it("keeps Thinking when a hidden newer parent command follows the children", () => {
+  it("shows Working when a hidden newer parent command follows the children", () => {
     const command: OrchestrationV2TurnItem = {
       ...base("command", 5),
       status: "running",
