@@ -9,8 +9,7 @@ The staging deployment is at https://ade.paddockai.dev.
 
 ## What works
 
-Checked end to end against staging Paddock with the Claude Code harness (see
-[acceptance/m1](./acceptance/m1/README.md)):
+Checked end to end against staging Paddock with the Claude Code harness:
 
 - One Paddock sandbox per user. A new user starts with no workspace and adds one by its path in
   the sandbox (a missing folder is created); the server creates the user's Paddock agent the first
@@ -73,7 +72,6 @@ variables are kept from the upstream source.
 - [docs/](./docs/README.md): the user, operations and internals docs from the upstream source. They
   describe the base app; parts about desktop and mobile apps, releases and the relay do not apply here.
 - [deploy/README.md](./deploy/README.md): the staging deployment.
-- [acceptance/m1/README.md](./acceptance/m1/README.md): the end-to-end acceptance suite.
 - [UPSTREAM.md](./UPSTREAM.md): how this repository relates to the source it was derived from.
 
 ## Attribution
