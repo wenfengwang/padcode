@@ -16,7 +16,7 @@ import type { QueuedThreadMessage } from "./thread-outbox";
 import { vcsEnvironment } from "./vcs";
 import { prepareWorktreeSetup } from "./worktreeSetup";
 
-interface NewTaskCheckout {
+export interface NewTaskCheckout {
   readonly session: ReturnType<typeof newSessionCheckout>;
   readonly createdWorktree: {
     readonly folder: string;
@@ -86,7 +86,7 @@ export async function prepareNewTaskCheckout(
 const LANDED_LOOKUP_TIMEOUT_MS = 10_000;
 
 /**
- * After a create with `externalId` failed with `error`: the id of the session it made after all,
+ * After a create with `externalId` failed with `error`: the session it made after all,
  * among the agent's newest. With none, a create Paddock refused gives up the worktree the checkout
  * made; any other failure may still land, so the worktree stays.
  */
@@ -95,7 +95,7 @@ export async function settleFailedNewTask(
   checkout: NewTaskCheckout,
   externalId: string,
   error: unknown,
-): Promise<string | null> {
+) {
   const newest = await settlePromise(
     async () =>
       await readPaddockClient()
@@ -104,7 +104,7 @@ export async function settleFailedNewTask(
   );
   if (!AsyncResult.isSuccess(newest)) return null;
   const landed = newest.value.data.find((session) => session.externalId === externalId);
-  if (landed !== undefined) return landed.id;
+  if (landed !== undefined) return landed;
   const worktree = checkout.createdWorktree;
   if (worktree !== null && paddockSendRefused(error)) {
     void runAtomCommand(appAtomRegistry, vcsEnvironment.discardSessionWorktree, {

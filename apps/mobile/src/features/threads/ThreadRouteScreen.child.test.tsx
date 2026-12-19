@@ -73,6 +73,7 @@ vi.mock("@react-navigation/elements", async () => ({
   HeaderHeightContext: (await import("react")).createContext<number | undefined>(undefined),
 }));
 vi.mock("./ThreadScreenHost", () => ({
+  useThreadSubmission: () => ({ read: () => null }),
   ThreadScreenHost: ({ children }: { children: ReactNode }) => children,
   ThreadScreenFallback: ({ children }: { children: ReactNode }) => children,
   ThreadScreenBinding: (props: Record<string, unknown>) => {

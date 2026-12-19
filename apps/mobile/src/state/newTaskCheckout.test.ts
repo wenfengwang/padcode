@@ -96,7 +96,10 @@ describe("settleFailedNewTask", () => {
         { id: "ses_1", externalId: "msg-1" },
       ],
     });
-    expect(await settleFailedNewTask(environmentId, checkout, "msg-1", refused)).toBe("ses_1");
+    expect(await settleFailedNewTask(environmentId, checkout, "msg-1", refused)).toEqual({
+      id: "ses_1",
+      externalId: "msg-1",
+    });
     expect(discarded).toEqual([]);
   });
 

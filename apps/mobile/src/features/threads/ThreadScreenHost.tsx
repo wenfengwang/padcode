@@ -8,6 +8,8 @@ import {
 } from "react";
 import { View } from "react-native";
 
+import type { PaddockClient, Session } from "@paddockai/client";
+import type { LocalThreadMessage } from "../../lib/threadActivity";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { ThreadDetailScreen, type ThreadDetailScreenProps } from "./ThreadDetailScreen";
 
@@ -19,6 +21,12 @@ type Handler = (...args: never[]) => unknown;
 
 function createThreadScreenStore() {
   let current: ThreadScreenContent | null = null;
+  // Only the controller replacing this draft may read its create receipt, never a later visit.
+  let submission: {
+    readonly paddock: PaddockClient;
+    readonly session: Session;
+    readonly message: LocalThreadMessage;
+  } | null = null;
   // One function per handler prop that calls the controller's latest handler, so a handler the
   // controller recreates does not re-render the thread screen. Each thread gets its own set, so a
   // send that awaits before calling its handler still reaches the thread it started on.
@@ -38,6 +46,12 @@ function createThreadScreenStore() {
   };
   const listeners = new Set<() => void>();
   return {
+    submission: {
+      read: () => submission,
+      save: (receipt: NonNullable<typeof submission>) => {
+        submission = receipt;
+      },
+    },
     getSnapshot: () => current,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -46,6 +60,7 @@ function createThreadScreenStore() {
       };
     },
     publish: (content: ThreadScreenContent) => {
+      if (!("props" in content) || !content.props.draftMode) submission = null;
       let next = content;
       if ("props" in content) {
         const latest = content.props as unknown as Record<string, unknown>;
@@ -110,6 +125,10 @@ function shallowEqual(previous: object, next: object): boolean {
 }
 
 const ThreadScreenContext = createContext<ReturnType<typeof createThreadScreenStore> | null>(null);
+
+export function useThreadSubmission() {
+  return useContext(ThreadScreenContext)!.submission;
+}
 
 function ThreadScreenOutlet() {
   const store = useContext(ThreadScreenContext)!;
