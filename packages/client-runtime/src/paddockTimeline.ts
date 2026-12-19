@@ -947,20 +947,25 @@ function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem
   }
 }
 
-function planItem(item: PlanSnapshotItem, ctx: Context): OrchestrationV2TurnItem | null {
-  const steps = item.entries
+function isPlanEntry(
+  entry: PaddockTimelineEntry,
+): entry is { readonly kind: "item"; readonly item: PlanSnapshotItem } {
+  return entry.kind === "item" && entry.item.kind === "plan";
+}
+
+function planItem(first: PlanSnapshotItem, ctx: Context, latest = first) {
+  const steps = latest.entries
     .map((entry, index) => ({ entry, index }))
     .filter(({ entry }) => entry.text.trim() !== "")
     .map(({ entry, index }) => ({
-      id: `${item.id}:${index}`,
+      id: `${first.id}:${index}`,
       text: entry.text.trim(),
       status: entry.status === "in_progress" ? ("running" as const) : entry.status,
     }));
-  if (steps.length === 0) return null;
   return {
-    ...base(item, ctx, "completed", stampTime(item.at)),
-    type: "todo_list",
-    planId: PlanId.make(item.id),
+    ...base(first, ctx, "completed", stampTime(latest.at)),
+    type: "todo_list" as const,
+    planId: PlanId.make(first.id),
     steps,
   };
 }
@@ -1143,8 +1148,10 @@ function itemOf(
       return reasoningItem(item, ctx);
     case "tool_call":
       return toolCallItem(item, ctx);
-    case "plan":
-      return planItem(item, ctx);
+    case "plan": {
+      const plan = planItem(item, ctx);
+      return plan.steps.length === 0 ? null : plan;
+    }
     case "thread":
       return threadRefItem(item, ctx, spawnedByToolCall);
     case "question":
@@ -1496,6 +1503,8 @@ interface CachedRow {
 export interface PaddockTimelineSegment {
   readonly turn: TurnHead | null;
   readonly rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
+  /** An explicit clear has no visible row but must still supersede earlier turns in the task panel. */
+  readonly clearedPlan?: Extract<OrchestrationV2TurnItem, { type: "todo_list" }> | undefined;
 }
 
 /** A turn's rows as built, with where they started and what they read beyond the turn itself. */
@@ -1723,7 +1732,30 @@ function paddockTimelineRows(
         return start === null ? null : row(start, startCtx.ordinal);
       }),
     );
-    for (const entry of node.entries) push(entry, runId, phases);
+    let plan: OrchestrationV2ProjectedTurnItem | null = null;
+    let clearedPlan: PaddockTimelineSegment["clearedPlan"];
+    for (const entry of node.entries) {
+      if (!isPlanEntry(entry)) {
+        push(entry, runId, phases);
+        continue;
+      }
+      // Every nonempty snapshot recovers a retry at its own position, even though only the first owns a row.
+      const snapshot = entry.item;
+      if (
+        retries?.ctx.runId === runId &&
+        snapshot.entries.some((step) => step.text.trim() !== "")
+      ) {
+        settleRetries("recovered", stampTime(snapshot.at));
+      }
+      if (plan !== null) continue;
+      const latest = node.entries.findLast(isPlanEntry)!.item;
+      const position = out.length;
+      plan = cachedRow(cache?.rows, snapshot, [position, runId, latest], () =>
+        row(planItem(snapshot, context(runId, phases), latest), position),
+      )!;
+      if (plan.item.type === "todo_list" && plan.item.steps.length === 0) clearedPlan = plan.item;
+      else out.push(plan);
+    }
     const turnError = turn.error;
     if (
       turnError !== null &&
@@ -1747,9 +1779,11 @@ function paddockTimelineRows(
         return end === null ? null : row(end, endCtx.ordinal);
       }),
     );
+    return clearedPlan;
   };
   const spans: Array<{
     readonly turn: TurnHead | null;
+    readonly clearedPlan?: PaddockTimelineSegment["clearedPlan"];
     readonly start: number;
     end: number;
     segment: PaddockTimelineSegment | null;
@@ -1780,16 +1814,17 @@ function paddockTimelineRows(
       continue;
     }
     const open = retries !== null;
-    buildTurn(node);
+    const clearedPlan = buildTurn(node);
     const span = {
       turn: node.turn,
+      clearedPlan,
       start,
       end: out.length,
       segment: null as PaddockTimelineSegment | null,
     };
     if (cache !== undefined && !open && retries === null) {
       const reads = turnReads(node);
-      span.segment = { turn: node.turn, rows: out.slice(start) };
+      span.segment = { turn: node.turn, rows: out.slice(start), clearedPlan };
       cache.turns.set(node, { start, reads, deps: deps(reads), segment: span.segment });
     }
     spans.push(span);
@@ -1798,7 +1833,7 @@ function paddockTimelineRows(
   const segments = spans.flatMap((span): ReadonlyArray<PaddockTimelineSegment> => {
     if (span.segment !== null) return [span.segment];
     const rows = out.slice(span.start, span.end);
-    if (span.turn !== null) return [{ turn: span.turn, rows }];
+    if (span.turn !== null) return [{ turn: span.turn, rows, clearedPlan: span.clearedPlan }];
     if (rows.length === 0) return [];
     const known = cache?.loose.get(rows[0]!);
     if (known !== undefined && sameDeps(known.rows, rows)) return [known];

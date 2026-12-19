@@ -396,6 +396,30 @@ describe("createPaddockThreadFacts", () => {
     view.release();
   });
 
+  it("keeps historical checklists when paging without reviving one after the latest was cleared", () => {
+    const timeline = recordedTimeline(2);
+    const [older, newer] = timeline.turns;
+    const plans = newer!.items.filter((item) => item.kind === "plan");
+    const latest = plans.at(-1)!;
+    const facts = () => ({ ...timeline.sink.snapshot(), shell });
+    timeline.setView({ entries: [{ kind: "turn", id: newer!.head.id }], hasMore: true });
+    const initial = paddockThreadState(facts(), null);
+    expect(Option.getOrThrow(initial.data).plans).toMatchObject([
+      { id: plans[0]!.id, runId: newer!.head.id, steps: latest.entries },
+    ]);
+    timeline.setView();
+    const paged = paddockThreadState(facts(), initial);
+    const before = Option.getOrThrow(paged.data);
+    expect(before.plans.map((plan) => plan.runId)).toEqual([older!.head.id, newer!.head.id]);
+    timeline.sink.setItem(latest.id, { ...latest, entries: [{ text: " ", status: "pending" }] });
+    const cleared = Option.getOrThrow(paddockThreadState(facts(), paged).data);
+    expect(cleared.plans[0]).toBe(before.plans[0]);
+    expect(cleared.plans[1]).toMatchObject({ id: plans[0]!.id, steps: [] });
+    expect(cleared.visibleTurnItems.filter(({ item }) => item.type === "todo_list")).toMatchObject([
+      { item: { runId: older!.head.id } },
+    ]);
+  });
+
   it("moves a run to running and back with the thread's open turn, and leaves the others", () => {
     const h = harness();
     const timeline = recordedTimeline(3);
