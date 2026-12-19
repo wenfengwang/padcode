@@ -653,7 +653,7 @@ export function HomeScreen(props: HomeScreenProps) {
       ? null
       : (props.environments.find(
           (environment) => environment.environmentId === props.selectedEnvironmentId,
-        )?.label ?? gt`this server`);
+        )?.label ?? gt`this agent`);
   const signedIn = usePadcodeAuth().status === "signedIn";
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, signedIn, m);
 
@@ -678,12 +678,12 @@ export function HomeScreen(props: HomeScreenProps) {
               <EmptyState
                 title={emptyState.title}
                 detail={emptyState.detail}
-                actionLabel={emptyState.showsAddServer ? gt`Add server` : undefined}
-                onAction={emptyState.showsAddServer ? props.onAddConnection : undefined}
+                actionLabel={emptyState.showsAction ? emptyState.actionLabel : undefined}
+                onAction={emptyState.showsAction ? props.onAddConnection : undefined}
                 action={
-                  Platform.OS === "android" && emptyState.showsAddServer ? (
+                  Platform.OS === "android" && emptyState.showsAction ? (
                     <FloatingActionButton
-                      label={gt`Add server`}
+                      label={emptyState.actionLabel}
                       icon="plus"
                       variant="extended"
                       tone="primary"
@@ -762,7 +762,7 @@ export function HomeScreen(props: HomeScreenProps) {
     ) : selectedEnvironmentLabel ? (
       <EmptyState
         title={gt`No threads in ${{ name: selectedEnvironmentLabel }}`}
-        detail={gt`Choose another server or create a new task.`}
+        detail={gt`Choose another agent or create a new task.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : (

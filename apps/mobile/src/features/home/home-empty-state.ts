@@ -7,7 +7,8 @@ export interface HomeEmptyState {
   readonly title: string;
   readonly detail: string;
   readonly loading: boolean;
-  readonly showsAddServer: boolean;
+  readonly showsAction: boolean;
+  readonly actionLabel: string;
 }
 
 export function deriveHomeEmptyState(
@@ -19,7 +20,8 @@ export function deriveHomeEmptyState(
   const emptyState = deriveEmptyState(catalogState, projectCount, signedIn, resolve);
   return {
     ...emptyState,
-    showsAddServer: !emptyState.loading && !catalogState.hasConnections,
+    showsAction: !emptyState.loading && !catalogState.hasConnections,
+    actionLabel: signedIn ? resolve(msg("Manage agents")) : resolve(msg("Sign in with Paddock")),
   };
 }
 
@@ -28,7 +30,7 @@ function deriveEmptyState(
   projectCount: number,
   signedIn: boolean,
   resolve: MessageResolver,
-): Omit<HomeEmptyState, "showsAddServer"> {
+): Omit<HomeEmptyState, "actionLabel" | "showsAction"> {
   if (catalogState.isLoadingConnections) {
     return {
       title: resolve(msg("Loading machines")),
@@ -39,8 +41,13 @@ function deriveEmptyState(
 
   if (!catalogState.hasConnections && signedIn) {
     return {
-      title: resolve(msg("No machines connected")),
-      detail: resolve(msg("Add a machine to load workspaces and start coding sessions.")),
+      title:
+        catalogState.connectionError !== null
+          ? resolve(msg("Could not load agents"))
+          : resolve(msg("No agents yet")),
+      detail:
+        catalogState.connectionError ??
+        resolve(msg("Add an agent to start threads in its own sandbox.")),
       loading: false,
     };
   }

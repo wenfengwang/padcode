@@ -608,10 +608,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         {catalogState.isLoadingConnections
           ? gt`Loading threads…`
           : machinesUnavailable
-            ? catalogState.hasConnections
+            ? catalogState.hasConnections || catalogState.connectionError !== null
               ? gt`Machines unavailable`
               : signedIn
-                ? gt`No machines connected`
+                ? gt`No agents yet`
                 : gt`Not signed in`
             : props.searchQuery.trim().length > 0
               ? threadSearch.isPending
@@ -629,7 +629,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             tone="primary"
             size="compact"
             icon="plus"
-            label={gt`Add server`}
+            label={gt`Manage agents`}
             onPress={props.onOpenEnvironmentSettings}
           />
         </View>
