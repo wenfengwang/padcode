@@ -1,6 +1,9 @@
 import type { Session } from "@paddockai/client";
-import type { AgentSessionList } from "@t3tools/client-runtime/agents/session-lists";
-import { EnvironmentId } from "@t3tools/contracts";
+import {
+  type AgentSessionList,
+  sessionListFailureInScope,
+} from "@t3tools/client-runtime/agents/session-lists";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { type Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -40,6 +43,7 @@ const {
   agentSessionListAtom,
   agentSessionListsAnsweredAtom,
   agentSessionsListedAtom,
+  failedAgentSessionListsAtom,
   sessionHarnessAtom,
   sessionModelAtom,
 } = await import("./paddockSessions");
@@ -88,6 +92,23 @@ describe("agent session lists", () => {
 
       registry.set(listOf(AGENT_B), read([]));
       expect(registry.get(workspaceStateAtom).connectionError).toBeNull();
+    });
+  });
+
+  it("does not claim there are no threads when one agent listed none and another failed", () => {
+    withRegistry((registry) => {
+      registry.set(listOf(AGENT_A), read([]));
+      registry.set(listOf(AGENT_B), failed("timeout"));
+      const failures = registry.get(failedAgentSessionListsAtom);
+      expect(sessionListFailureInScope(failures, null, [])?.error).toBe("timeout");
+      expect(sessionListFailureInScope(failures, AGENT_A, [])).toBeUndefined();
+      const projectId = ProjectId.make("workspace");
+      expect(
+        sessionListFailureInScope(failures, null, [{ environmentId: AGENT_A, projectId }]),
+      ).toBeUndefined();
+      expect(
+        sessionListFailureInScope(failures, null, [{ environmentId: AGENT_B, projectId }])?.error,
+      ).toBe("timeout");
     });
   });
 

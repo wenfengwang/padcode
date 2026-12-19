@@ -1,3 +1,4 @@
+import { sessionListFailureInScope } from "@t3tools/client-runtime/agents/session-lists";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { m } from "../i18n/messages";
@@ -162,8 +163,8 @@ import { useAtomCommand } from "../state/use-atom-command";
 import { paddockThreadCommands, paddockTitleRegeneration } from "../state/paddockThreadCommands";
 import {
   agentSessionsAtom,
-  agentSessionsFailedAtom,
   allAgentSessionsReadAtom,
+  failedAgentSessionListsAtom,
 } from "../state/paddockSessions";
 import { AgentSessionListFailures } from "./AgentSessionListFailures";
 import { agentEnvironmentIdsAtom } from "../state/agents";
@@ -967,7 +968,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = useSidebarLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
   const agentEnvironmentIds = useAtomValue(agentEnvironmentIdsAtom);
-  const sessionsFailed = useAtomValue(agentSessionsFailedAtom);
+  const failedSessionLists = useAtomValue(failedAgentSessionListsAtom);
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -1245,6 +1246,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
+  const sessionsFailed = sessionListFailureInScope(failedSessionLists, null, scopedProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
   const threadSearch = useThreadSearch(
     [...agentEnvironmentIds],
@@ -3508,47 +3510,45 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             0 &&
           (settledCount === 0 || scopedProjectGroups.length > 0) ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
-              {sessionsFailed !== null ? (
+              {sessionsFailed ? (
                 <span role="alert">
                   <T>Could not load threads. Retrying…</T>
                 </span>
-              ) : null}
-              {projects.length === 0 ? (
-                <>
-                  <span>
-                    <T>No workspaces yet</T>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={openAddProjectCommandPalette}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-                  >
-                    <PlusIcon className="-mx-0.5 size-3" />
-                    <T>Add workspace</T>
-                  </button>
-                </>
+              ) : projects.length === 0 ? (
+                <span>
+                  <T>No workspaces yet</T>
+                </span>
               ) : scopedProjectGroups.length > 0 ? (
-                <>
-                  <span>
-                    {settledCount > 0
-                      ? scopedProjectGroups.length > 1
-                        ? gt`No active threads in these workspaces`
-                        : gt`No active threads in ${{ project: scopedProjectGroups[0]!.displayName }}`
-                      : scopedProjectGroups.length > 1
-                        ? gt`No threads in these workspaces yet`
-                        : gt`No threads in ${{ project: scopedProjectGroups[0]!.displayName }} yet`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setProjectScopeKeys([])}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-                  >
-                    <T>Show all workspaces</T>
-                  </button>
-                </>
+                <span>
+                  {settledCount > 0
+                    ? scopedProjectGroups.length > 1
+                      ? gt`No active threads in these workspaces`
+                      : gt`No active threads in ${{ project: scopedProjectGroups[0]!.displayName }}`
+                    : scopedProjectGroups.length > 1
+                      ? gt`No threads in these workspaces yet`
+                      : gt`No threads in ${{ project: scopedProjectGroups[0]!.displayName }} yet`}
+                </span>
               ) : (
                 <T>No threads yet</T>
               )}
+              {projects.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={openAddProjectCommandPalette}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                >
+                  <PlusIcon className="-mx-0.5 size-3" />
+                  <T>Add workspace</T>
+                </button>
+              ) : scopedProjectGroups.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setProjectScopeKeys([])}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                >
+                  <T>Show all workspaces</T>
+                </button>
+              ) : null}
             </div>
           ) : null}
           {!isSearchingThreads ? (

@@ -13,6 +13,8 @@ import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { useUiStateStore } from "~/uiStateStore";
 import { getRouter } from "~/router";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { refreshAgentDirectory } from "~/state/agents";
 import { render } from "../../test/render";
 
 const paddock = vi.hoisted(() => {
@@ -96,6 +98,18 @@ const paddock = vi.hoisted(() => {
   });
   return {
     agent,
+    agents: [agent],
+    other: {
+      sessions: [] as ReadonlyArray<Session>,
+      loading: false,
+      hasMore: false,
+      loadingMore: false,
+      error: null,
+      loadMore: vi.fn(async () => {}),
+      subscribe: () => () => {},
+      reconnect: vi.fn(),
+      close: () => {},
+    } satisfies SessionsFollow,
     firstPage,
     follow,
     pages,
@@ -117,14 +131,14 @@ vi.mock(import("~/padcodeApi"), async (original) => ({
       paddockBaseUrl: "http://paddock.invalid",
     },
   }),
-  fetchAgents: async () => [paddock.agent],
+  fetchAgents: async () => paddock.agents,
 }));
 
 vi.mock(import("~/state/paddockClient"), async (original) => ({
   ...(await original()),
   readPaddockClient: () =>
     ({
-      agent: () => ({
+      agent: (id: string) => ({
         sessions: {
           follow: (): SessionsFollow => ({
             get sessions() {
@@ -149,6 +163,7 @@ vi.mock(import("~/state/paddockClient"), async (original) => ({
             },
             reconnect: paddock.reconnect,
             close: () => {},
+            ...(id === paddock.agent.id ? {} : paddock.other),
           }),
         },
       }),
@@ -157,23 +172,37 @@ vi.mock(import("~/state/paddockClient"), async (original) => ({
 }));
 
 async function renderApp(
-  next: { readonly hasMore: boolean; readonly pages?: Array<"fail" | "last" | "held"> } = {
-    hasMore: false,
-  },
+  next: {
+    readonly hasMore: boolean;
+    readonly pages?: Array<"fail" | "last" | "held">;
+    readonly error?: Error;
+    readonly otherSessions?: ReadonlyArray<Session>;
+  } = { hasMore: false },
 ) {
   await page.viewport(1400, 900);
+  paddock.agents = [paddock.agent];
+  paddock.other.reconnect.mockClear();
+  paddock.other.loadMore.mockClear();
+  if (next.otherSessions) {
+    paddock.agents.push({ ...paddock.agent, id: "agt_other", metadata: { name: "Other agent" } });
+    paddock.other.sessions = next.otherSessions.map((session) => ({
+      ...session,
+      agentId: "agt_other",
+    }));
+  }
   paddock.update.mockClear();
   paddock.loadMore.mockClear();
   paddock.reconnect.mockClear();
-  paddock.follow.sessions = paddock.firstPage;
+  paddock.follow.sessions = next.error ? [] : paddock.firstPage;
   paddock.follow.hasMore = next.hasMore;
-  paddock.follow.error = null;
+  paddock.follow.error = next.error ?? null;
   paddock.pages.splice(0, paddock.pages.length, ...(next.pages ?? []));
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     confirmThreadUnpin: false,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
+  refreshAgentDirectory(appAtomRegistry);
   const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
   await router.load();
   return render(<AppRoot router={router} />, { router: false, locale: false });
@@ -207,6 +236,41 @@ it("unpins a thread through its session metadata", async () => {
       },
       expect.anything(),
     ]);
+});
+
+it.each([false, true])(
+  "shows an empty list only after retrying a failed first page successfully (other agent: %s)",
+  async (withEmptyAgent) => {
+    await using _app = await renderApp({
+      hasMore: false,
+      error: new Error("list failed"),
+      ...(withEmptyAgent ? { otherSessions: [] } : {}),
+    });
+    const sidebar = page.getByRole("navigation", { name: "Threads" });
+    const failure = sidebar.getByTestId("agent-session-list-failures");
+    await expect.element(failure.getByText(/list failed/)).toBeVisible();
+    expect(sidebar.element().textContent).not.toMatch(/No threads yet|No workspaces yet/);
+
+    paddock.reconnect.mockImplementationOnce(() => {
+      paddock.follow.error = null;
+    });
+    await userEvent.click(failure.getByRole("button", { name: "Retry" }));
+    await expect.element(failure).not.toBeInTheDocument();
+    expect(paddock.other.loadMore).toHaveBeenCalledTimes(withEmptyAgent ? 1 : 0);
+    expect(paddock.other.reconnect).not.toHaveBeenCalled();
+    await expect.element(sidebar.getByText("No threads yet")).toBeVisible();
+  },
+);
+
+it("keeps a healthy agent's threads visible when another agent fails", async () => {
+  await using _app = await renderApp({
+    hasMore: false,
+    error: new Error("list failed"),
+    otherSessions: paddock.firstPage,
+  });
+  const sidebar = page.getByRole("navigation", { name: "Threads" });
+  await expect.element(sidebar.getByTestId("agent-session-list-failures")).toBeVisible();
+  await expect.element(sidebar.getByText("Alpha thread")).toBeVisible();
 });
 
 it("reads the next page while an agent's list has more", async () => {
