@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { userHiddenRoutineNoticesAtom } from "./userSettings";
-import type { AttachmentInput } from "@paddockai/client";
+import type { AttachmentInput, Session } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
 import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
@@ -226,12 +226,15 @@ export function useThreadDraftForThread(input: {
 export function useThreadComposerState(input: {
   readonly thread: EnvironmentThreadShell;
   readonly timeline: PaddockThreadTimeline;
+  readonly session?: Session;
+  readonly firstMessage?: LocalThreadMessage | undefined;
   readonly serverConfig: ServerConfig | null;
 }) {
   const { thread, timeline } = input;
   const resolve = useMessages();
   const locale = useLocale();
-  const { session, connection, compact } = useSession();
+  const { session: watched, connection, compact } = useSession();
+  const session = watched ?? input.session ?? null;
   const composer = useComposer();
   const client = usePaddock();
   const navigation = useNavigation();
@@ -255,7 +258,9 @@ export function useThreadComposerState(input: {
   const [feedCache] = useState(createThreadFeedCache);
   const hiddenRoutineNotices = useAtomValue(userHiddenRoutineNoticesAtom);
   const selectedThreadFeed = buildThreadFeed(timeline.visibleTurnItems, {
-    anchoredMessages: pendingMessages,
+    anchoredMessages: input.firstMessage
+      ? [input.firstMessage, ...pendingMessages]
+      : pendingMessages,
     cache: feedCache,
     resolve,
     locale,

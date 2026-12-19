@@ -127,7 +127,12 @@ export function paddockAttachmentMessageId(attachmentId: string): string {
   return index < 0 ? attachmentId : attachmentId.slice(0, index);
 }
 
-export function paddockAttachmentRefs(item: InputItem): PaddockAttachmentRef[] {
+interface SentInput {
+  readonly id: string;
+  readonly attachments: Parameters<typeof sentMessageView>[1];
+}
+
+export function paddockAttachmentRefs(item: SentInput): PaddockAttachmentRef[] {
   return item.attachments.map((attachment, index) => ({
     id: `${item.id}-${index}`,
     messageId: item.id,
@@ -520,12 +525,20 @@ export function paddockInputMessage(
   readonly context?: OrchestrationMessageContext;
   readonly attachments: ReadonlyArray<ChatAttachment>;
 } {
-  const sent = sentMessageView(
-    paddockMessageView(item.message.text ?? "", item.message.metadata),
+  const sent = paddockSentMessage(item, item.message.text ?? "", item.message.metadata);
+  return { ...guestMessageView(item, sent, resolve), attachments: sent.attachments };
+}
+
+export function paddockSentMessage(
+  item: SentInput,
+  text: string,
+  metadata: Readonly<Record<string, unknown>> | undefined,
+) {
+  return sentMessageView(
+    paddockMessageView(text, metadata),
     item.attachments,
     paddockAttachmentRefs(item).map((ref) => ChatAttachmentId.make(ref.id)),
   );
-  return { ...guestMessageView(item, sent, resolve), attachments: sent.attachments };
 }
 
 function inputItem(item: InputItem, ctx: Context, held: boolean): OrchestrationV2TurnItem | null {

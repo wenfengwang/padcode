@@ -6,7 +6,8 @@ import { DraftThreadHeader } from "./DraftThreadHeader";
 import { useComposerAttachmentActions } from "../../state/use-composer-attachment-actions";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
 import { submittedThreadParams } from "./thread-route-state";
-import { ThreadScreenBinding, ThreadScreenFallback } from "./ThreadScreenHost";
+import { ThreadScreenBinding, ThreadScreenFallback, useThreadSubmission } from "./ThreadScreenHost";
+import { beginFreshSessionSend, endFreshSessionSend } from "../../state/freshSessionSends";
 import { draftThreadShell } from "./draft-thread-shell";
 import { useRememberThreadProject } from "./useRememberThreadProject";
 import { scopedProjectKey } from "../../lib/scopedEntities";
@@ -77,16 +78,20 @@ import {
   isModelSelectionUnavailable,
   resolveSelectableModelSelection,
 } from "../../lib/modelOptions";
-import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  paddockMessageMetadata,
+  paddockSentMessage,
+} from "@t3tools/client-runtime/paddock-timeline";
 import {
   draftSessionConfig,
   draftSessionHarness,
 } from "@t3tools/client-runtime/paddock-session-config";
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
 import { prepareNewTaskCheckout, settleFailedNewTask } from "../../state/newTaskCheckout";
-import { readPaddockClient } from "../../state/paddockClient";
+import { usePaddock } from "@paddockai/react";
 import {
   paddockAttachmentProblem,
+  paddockDraftIdentity,
   paddockMessageText,
   uniquelyNamedDraft,
 } from "../../state/paddockSend";
@@ -180,6 +185,8 @@ export function NewTaskDraftScreen(props: {
   const gt = useGT();
   const m = useMessages();
   const [creationMetadata] = useState(makeTurnCommandMetadata);
+  const submission = useThreadSubmission();
+  const paddock = usePaddock();
   const projects = useAgentProjects();
   const flow = useNewTaskFlow();
   const navigation = useNavigation();
@@ -738,48 +745,75 @@ export function NewTaskDraftScreen(props: {
       );
       return null;
     }
+    const messageId = beginFreshSessionSend(draftKey, paddockDraftIdentity(sent));
+    if (messageId === null) {
+      flow.setSubmitting(false);
+      return null;
+    }
+    const text = paddockMessageText(sent);
     const created = await settlePromise(async () =>
-      readPaddockClient()
-        .agent(message.environmentId)
-        .sessions.create({
-          externalId: message.messageId,
-          ...draftSessionHarness(
-            AsyncResult.isSuccess(agents) ? agents.value : [],
-            message.environmentId,
-            message.modelSelection ?? null,
-          ),
-          ...checkout.value.session,
-          config: draftSessionConfig({
-            modelSelection: message.modelSelection ?? null,
-            runtimeMode: message.runtimeMode ?? null,
-          }),
-          message: {
-            text: paddockMessageText(sent),
-            attachments: attachments.value,
-            metadata,
-          },
+      paddock.agent(message.environmentId).sessions.create({
+        externalId: messageId,
+        ...draftSessionHarness(
+          AsyncResult.isSuccess(agents) ? agents.value : [],
+          message.environmentId,
+          message.modelSelection ?? null,
+        ),
+        ...checkout.value.session,
+        config: draftSessionConfig({
+          modelSelection: message.modelSelection ?? null,
+          runtimeMode: message.runtimeMode ?? null,
         }),
+        message: {
+          messageId,
+          text,
+          attachments: attachments.value,
+          metadata,
+        },
+      }),
     );
     const failure = AsyncResult.isFailure(created) ? squashAtomCommandFailure(created) : null;
-    const sessionId = AsyncResult.isSuccess(created)
-      ? created.value.session.id
-      : await settleFailedNewTask(
-          message.environmentId,
-          checkout.value,
-          message.messageId,
-          failure,
-        );
+    const session = AsyncResult.isSuccess(created)
+      ? created.value.session
+      : await settleFailedNewTask(message.environmentId, checkout.value, messageId, failure);
+    endFreshSessionSend(draftKey, session !== null);
     flow.setSubmitting(false);
-    if (sessionId === null) {
+    if (session === null) {
       Dialog.alert(
         gt`Could not start the thread`,
         errorDisplayMessage(failure, m) ?? gt`Try again.`,
       );
       return null;
     }
+    const id = MessageId.make(
+      (AsyncResult.isSuccess(created) ? created.value.messageId : null) ?? messageId,
+    );
+    submission.save({
+      paddock,
+      session,
+      message: {
+        id,
+        role: "user",
+        ...paddockSentMessage(
+          {
+            id,
+            attachments: sent.attachments.map(({ name, mimeType, sizeBytes }) => ({
+              name,
+              mediaType: mimeType,
+              size: sizeBytes,
+            })),
+          },
+          text,
+          metadata,
+        ),
+        streaming: false,
+        createdAt: session.createdAt,
+        updatedAt: session.createdAt,
+      },
+    });
     promptInputRef.current?.blur();
     navigation.dispatch(
-      CommonActions.setParams(submittedThreadParams(String(message.environmentId), sessionId)),
+      CommonActions.setParams(submittedThreadParams(String(message.environmentId), session.id)),
     );
     // The composer has moved to the new thread; a pick still converting
     // would otherwise resurrect this draft.
@@ -790,9 +824,7 @@ export function NewTaskDraftScreen(props: {
       clearWorkspaceSelection: true,
     });
     scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
-    return MessageId.make(
-      (AsyncResult.isSuccess(created) ? created.value.messageId : null) ?? message.messageId,
-    );
+    return id;
   }
 
   // Keep the current surface until the local draft selection is ready. Publishing

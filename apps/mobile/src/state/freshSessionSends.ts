@@ -5,7 +5,7 @@ import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "./atom-registry";
 
 /**
- * The `/clear` send of each thread, keyed by thread: the draft it carries, its message id (kept
+ * The first send of each new session, keyed by draft or cleared thread: its message id (kept
  * for every resend of that draft, so an unknown outcome is never sent twice) and whether its
  * create is out. Kept until the linked session exists.
  */
