@@ -3,6 +3,7 @@ import {
   type PaddockClient,
   type SessionSnapshot,
   type Task,
+  type Thread,
 } from "@paddockai/client";
 import { PaddockProvider } from "@paddockai/react";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
@@ -160,6 +161,7 @@ function fakeClient(
       readonly history?: (params: { threadId: string; cursor?: string }) => Promise<Page>;
       /** The tasks `getTask` reads by id: those the snapshot and the pages leave out. */
       readonly tasks?: ReadonlyArray<Task>;
+      readonly threads?: ReadonlyArray<Thread>;
     }
   >,
 ) {
@@ -177,6 +179,7 @@ function fakeClient(
       const page = (await sessions[id]!.history?.(params)) ?? { turns: [], nextCursor: null };
       return { items: [], markers: [], threads: [], tasks: [], ...page };
     },
+    threads: async () => ({ data: sessions[id]!.threads ?? [], nextCursor: null }),
     getTask: async (taskId: string) => {
       reads.push(taskId);
       const task = sessions[id]!.tasks?.find((candidate) => candidate.id === taskId);
@@ -407,6 +410,30 @@ it("gives up a page whose view leaves before it lands", async () => {
   const page = paddockThreadFacts.loadEarlier(appAtomRegistry, environmentId, threadId);
   await screen.unmount();
   await expect(page).resolves.toEqual({ _tag: "noop" });
+});
+
+it("publishes a listed workflow member even though only its coordinator spawned on the main timeline", async () => {
+  const turn = turnOf("main", "trn_w", 1, "launch");
+  const spawn = { ...turn.items[1], kind: "thread", spawnedThreadId: "wf" };
+  const snapshot = sessionSnapshot("ses_w", [{ ...turn, items: [spawn] } as typeof turn], null, [
+    { ...childThread("wf"), kind: "workflow" },
+  ]);
+  const member = {
+    ...childThread("planner"),
+    kind: "workflow_agent",
+    parentThreadId: "wf",
+    phase: 1,
+  } as Thread;
+  const client = fakeClient({ ses_w: { snapshot, threads: [member] } });
+  await using _screen = await render(
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId="ses_w" missing={null}>
+        <TimelineRows />
+      </PaddockThreadScope>
+    </PaddockProvider>,
+  );
+  const atom = paddockThreadFacts.factsAtom(keyOf("ses_w"));
+  await expect.poll(() => appAtomRegistry.get(atom)?.threads.get("planner")?.phase).toBe(1);
 });
 
 it("shows a child thread's task that started on a page of the main thread not loaded", async () => {

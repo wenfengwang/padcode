@@ -80,6 +80,7 @@ export function useOpenBackgroundRow(panelRef: ScopedThreadRef) {
       threadId: panelRef.threadId,
       itemId: row.id,
       title: backgroundRowTitle(row),
+      ...(row.kind === "workflow" ? { workflow: true } : {}),
     });
   };
 }
