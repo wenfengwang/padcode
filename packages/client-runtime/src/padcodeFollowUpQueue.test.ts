@@ -8,6 +8,7 @@ import {
   type FollowUpQueue,
   type FollowUpQueueEventsListener,
   followUpAlertState,
+  followUpWaitReason,
   queuedAttachmentIndex,
   queuedChatAttachments,
   queuedFollowUpMessage,
@@ -131,6 +132,16 @@ describe("resolveFollowUpDispatch", () => {
       ).toBe("queue");
     }
   });
+});
+
+it("does not guess a wait reason without a waiting follow-up and a known blocker", () => {
+  const waiting = queue("ses_1", ["next"]);
+  const sending = { ...waiting, messages: [{ ...waiting.messages[0]!, sending: true }] };
+  const running = { running: true, queued: 0 };
+  expect(followUpWaitReason(queue("ses_1", []), running)).toBeNull();
+  expect(followUpWaitReason(sending, running)).toBeNull();
+  expect(followUpWaitReason(waiting, undefined)).toBeNull();
+  expect(followUpWaitReason(waiting, { running: false, queued: 0 })).toBeNull();
 });
 
 describe("followUpAlertState", () => {

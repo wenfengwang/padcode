@@ -3207,6 +3207,7 @@ export default function ChatView(props: ChatViewProps) {
           threadId={activeThread.id}
           queue={paddockTimeline?.queue ?? []}
           followUps={followUpQueue}
+          sessionSummary={paddockThread?.session.summary}
           editingRunId={queuedRunEdit.editingRunId}
           workspaceMissing={missingWorkspace !== null}
           editBlockedReason={queuedRunEditBlockedReason(

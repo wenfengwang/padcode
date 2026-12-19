@@ -81,6 +81,7 @@ const baseProps = {
   threadId: "ses_test" as never,
   queue: [],
   followUps: { sessionId: "ses_test", revision: 0, held: false, messages: [] },
+  sessionSummary: undefined,
   editingRunId: null,
   editBlockedReason: null,
   onEditQueuedRun: () => undefined,
@@ -218,6 +219,30 @@ it("lists Paddock's queued inputs first, then the Padcode follow-ups", async () 
   await expect
     .element(items.nth(1).getByRole("button", { name: "Edit queued message" }))
     .toBeEnabled();
+});
+
+it("explains the wait only on the first Padcode follow-up, not on a steer", async () => {
+  const ui = (running: boolean, queued: number, held = false) => (
+    <QueuedRunsControl
+      {...baseProps}
+      queue={[queuedInput("msg_1", "Steered message", { delivery: "steer" })]}
+      followUps={{ ...followUps, held }}
+      sessionSummary={{ running, queued }}
+    />
+  );
+  await using screen = await render(ui(true, 1));
+  const items = page.getByRole("listitem");
+  await expect.element(items.nth(1).getByText("queued on padcode")).toBeVisible();
+  expect(items.nth(1).element().textContent).toContain("Waiting for the current turn to finish");
+  expect(items.nth(0).element().textContent).not.toContain("Waiting for");
+  expect(items.nth(2).element().textContent).not.toContain("Waiting for");
+  await screen.rerender(ui(false, 1));
+  expect(items.nth(1).element().textContent).toContain("Waiting for earlier input to be processed");
+  await screen.rerender(ui(true, 1, true));
+  expect(items.nth(1).element().textContent).toContain("Queue paused");
+  expect(screen.container.textContent).not.toContain("Waiting for");
+  await screen.rerender(ui(false, 0));
+  expect(screen.container.textContent).not.toMatch(/Queue paused|Waiting for/);
 });
 
 it("sends a follow-up now and removes one through the Padcode API", async () => {

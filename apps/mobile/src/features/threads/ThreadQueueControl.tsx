@@ -8,7 +8,10 @@ import {
   type PaddockQueuedInput,
   paddockQueuedInputs,
 } from "@t3tools/client-runtime/paddock-timeline";
-import { queuedChatAttachments } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import {
+  followUpWaitReason,
+  queuedChatAttachments,
+} from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { threadKey as paddockThreadKey } from "@t3tools/client-runtime/state/entities";
@@ -150,6 +153,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
   const [previewFile, setPreviewFile] = useState<FilePreviewSource | null>(null);
   const busyRef = useRef(false);
   const queuedMessages = queue.messages;
+  const waitReason = followUpWaitReason(queue, facts?.session?.summary, m);
   const queuedCount = paddockInputs.length + queuedMessages.length;
   const rowTitle = (text: string, attachmentCount: number) =>
     text || (attachmentCount > 0 ? gt`Attachments` : gt`Queued message`);
@@ -263,6 +267,9 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           />
         );
       })}
+      {waitReason !== null ? (
+        <Text className="pt-3 text-sm text-foreground-muted">{waitReason}</Text>
+      ) : null}
       {queuedMessages.map(({ messageId, attachments, sending, ...queued }, queueIndex) => {
         const index = paddockInputs.length + queueIndex;
         const { text, context } = paddockMessageView(queued.text, queued.metadata);

@@ -1,6 +1,8 @@
 // @effect-diagnostics globalTimers:off - Queue sync runs in web and native clients, outside an Effect runtime.
+import type { Session } from "@paddockai/client";
 import type { ChatAttachment } from "@t3tools/contracts";
 import { Atom, type AtomRegistry } from "effect/reactivity";
+import { type M, mFallback, msg } from "gt-i18n";
 
 import { sentMessageView } from "./sentAttachment.ts";
 import { paddockMessageView } from "./paddockTimeline.ts";
@@ -136,6 +138,17 @@ export function createPadcodeFollowUpQueues(input: {
   };
 
   return { queuesAtom, sessionQueueAtom, applyQueue, startFollowUpQueueSync };
+}
+
+/** The same two session facts that keep the dispatcher from starting a follow-up. */
+export function followUpWaitReason(
+  queue: FollowUpQueue,
+  summary: Pick<Session["summary"], "running" | "queued"> | undefined,
+  resolve: M = mFallback,
+): string | null {
+  if (queue.held || queue.messages[0]?.sending !== false || !summary) return null;
+  if (summary.running) return resolve(msg("Waiting for the current turn to finish"));
+  return summary.queued > 0 ? resolve(msg("Waiting for earlier input to be processed")) : null;
 }
 
 export type FollowUpAlertState = "pending" | "held" | "none";

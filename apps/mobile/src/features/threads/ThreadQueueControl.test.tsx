@@ -223,6 +223,24 @@ it("leaves out an input sent while the thread was idle: the thread shows it as s
   ]);
 });
 
+it("shows what the follow-up waits for, with a queue pause taking precedence", () => {
+  const summary = { running: true, queued: 1, pendingQuestions: [] };
+  harness.facts = { nodes: [], session: { summary }, openTurnId: "turn_1" };
+  render();
+  expect(container.textContent).toContain("Waiting for the current turn to finish");
+  harness.facts = {
+    nodes: [],
+    session: { summary: { ...summary, running: false } },
+    openTurnId: null,
+  };
+  render();
+  expect(container.textContent).toContain("Waiting for earlier input to be processed");
+  harness.followUps = { ...harness.followUps, held: true };
+  render();
+  expect(container.textContent).toContain("Queue paused");
+  expect(container.textContent).not.toContain("Waiting for");
+});
+
 it("blocks editing queued messages while the thread's question is open, as the thread screen does", () => {
   harness.facts = {
     nodes: [],

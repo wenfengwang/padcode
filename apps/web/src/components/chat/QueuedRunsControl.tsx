@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/paddock-timeline";
 import {
   type FollowUpQueue,
+  followUpWaitReason,
   queuedChatAttachments,
 } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -103,6 +104,7 @@ export function QueuedRunsControl({
   readonly threadId: ThreadId;
   readonly queue: ReadonlyArray<PaddockQueuedInput>;
   readonly followUps: FollowUpQueue;
+  readonly sessionSummary: Parameters<typeof followUpWaitReason>[1];
   readonly editingRunId: RunId | null;
   /** Set while something else holds the composer, such as an open question. */
   readonly workspaceMissing?: boolean;
@@ -257,6 +259,9 @@ export function QueuedRunsControl({
 
   if (items.length === 0) return null;
 
+  const waitReason = props.followUps.held
+    ? gt`Queue paused`
+    : followUpWaitReason(props.followUps, props.sessionSummary, messages);
   const collapsible = items.length > QUEUE_VISIBLE_ROWS;
   const visibleItems = collapsible && !showAll ? items.slice(0, QUEUE_VISIBLE_ROWS - 1) : items;
 
@@ -306,6 +311,9 @@ export function QueuedRunsControl({
               aria-current={isEditing ? "true" : undefined}
               className="group/queued flex w-full flex-col items-end gap-1"
             >
+              {item.serverIndex === 0 && waitReason !== null ? (
+                <p className="me-1 text-xs text-muted-foreground">{waitReason}</p>
+              ) : null}
               <QueuedMessage
                 environmentId={props.environmentId}
                 message={item.message}

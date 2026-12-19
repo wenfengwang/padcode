@@ -641,9 +641,8 @@ export function paddockTextPhases(
 }
 
 function reasoningItem(item: ReasoningItem, ctx: Context): OrchestrationV2TurnItem | null {
-  if (item.state === "superseded") return null;
+  if (item.state === "superseded" || item.text.trim() === "") return null;
   const streaming = item.state === "streaming";
-  if (!streaming && item.text.trim() === "") return null;
   return {
     ...base(item, ctx, streaming ? "running" : "completed", streaming ? null : stampTime(item.at)),
     type: "reasoning",

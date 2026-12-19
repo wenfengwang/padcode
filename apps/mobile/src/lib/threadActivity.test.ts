@@ -1669,6 +1669,26 @@ describe("buildThreadFeed", () => {
     ).toBeUndefined();
   });
 
+  it("keeps a single status while the turn has no activity", () => {
+    const startedAt = "2026-04-01T00:00:01.000Z";
+    const run = { runId, status: "running" as const, startedAt, completedAt: null };
+    expect(deriveThreadFeedPresentation([], run, new Set(), new Set(), startedAt)).toMatchObject([
+      { type: "run-fold", workingSince: startedAt },
+    ]);
+    expect(
+      deriveThreadFeedPresentation([], null, new Set(), new Set(), startedAt, true),
+    ).toMatchObject([{ type: "thinking", label: "Working" }]);
+    expect(
+      deriveThreadFeedPresentation(
+        [],
+        { ...run, providerStartingLabel: "Starting" },
+        new Set(),
+        new Set(),
+        startedAt,
+      ).at(-1),
+    ).toMatchObject({ type: "thinking", providerStartingLabel: "Starting" });
+  });
+
   it("does not show Thinking once the provider turn has ended or its reply is streaming", () => {
     const startedAt = "2026-04-01T00:00:01.000Z";
     const run = { runId, status: "running" as const, startedAt, completedAt: null };
@@ -2154,7 +2174,8 @@ it("stops stranded thinking after a steer and follows the next thought or tool",
     live: false,
     shimmer: false,
   });
-  expect(afterSteer.at(-1)?.type).toBe("thinking");
+  expect(afterSteer.some((row) => row.type === "thinking")).toBe(false);
+  expect(afterSteer.find((row) => row.type === "run-fold")).toMatchObject({ workingSince: at });
   const header = afterSteer.find((row) => row.type === "work-toggle");
   if (header?.type !== "work-toggle") throw new Error("Expected thought toggle");
   const expanded = rows([first, steer], new Set([header.groupId]));

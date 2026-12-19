@@ -156,6 +156,8 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " ativado"],
   "c3ebf54d06929c29": [["label"], " desativado"],
+  "78247d7f665ec528": "Aguardando o fim do turno atual",
+  "a4a6da6d9e39b4e6": "Aguardando o processamento da entrada anterior",
   "39a1bd316c5cea3a": "O Padcode ainda não executa tarefas de webhook.",
   "b1fc778288e1a823": "O Padcode executa tarefas agendadas no checkout do workspace.",
   "151c342d587d346a": "Esta tarefa não existe mais.",
@@ -9446,6 +9448,7 @@
   "ae51240f58f43cb1": "Roda por conta própria",
   "6e213186f9f6f071": "Abrir thread pai",
   "660cc8dae49b790d": "Não foi possível enviar a mensagem na fila",
+  "79439ef13d052933": "Fila pausada",
   "c2d2854c41d42826": [
     [
       "count",
