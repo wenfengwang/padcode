@@ -144,20 +144,16 @@ export function settingsLinkPage() {
  * chat beside the list instead of an empty detail column; a compact window opens on the list.
  * It waits for the first layout metrics as long as the workspace itself does.
  */
-export async function launchWorkspaceURL(): Promise<string | null> {
+export async function launchWorkspaceURL(sessionRestored: Promise<void>): Promise<string | null> {
   if (!REMEMBERS) return null;
   const metrics = firstNativeLayoutMetrics(NATIVE_METRICS_TIMEOUT_MS);
   await hydrateWorkspaceSelections();
   const thread = selections.threads;
-  // Read the chat's cached copy while the layout metrics are still on their way.
-  if (thread) {
-    startOpeningEnvironmentThread(
-      thread.environmentId as EnvironmentId,
-      thread.threadId as ThreadId,
-    );
-  }
   await metrics;
-  if (!thread || !workspaceHasColumns() || !workspaceSelectionCheck.thread(thread)) return null;
+  if (!thread || !workspaceHasColumns()) return null;
+  await sessionRestored;
+  if (!workspaceSelectionCheck.thread(thread)) return null;
+  startOpeningEnvironmentThread(thread.environmentId as EnvironmentId, thread.threadId as ThreadId);
   // createURL runs encodeURI over its path, which would encode each segment a second time.
   return `${Linking.createURL("/")}threads/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.threadId)}`;
 }

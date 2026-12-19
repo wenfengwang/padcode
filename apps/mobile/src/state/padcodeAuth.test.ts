@@ -1,3 +1,4 @@
+import * as SecureStore from "expo-secure-store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const { store, signIn, clearKept } = vi.hoisted(() => ({
@@ -8,7 +9,7 @@ const { store, signIn, clearKept } = vi.hoisted(() => ({
 
 vi.mock("expo-secure-store", () => ({
   AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 0,
-  getItemAsync: (key: string) => Promise.resolve(store.get(key) ?? null),
+  getItemAsync: vi.fn((key: string) => Promise.resolve(store.get(key) ?? null)),
   setItemAsync: (key: string, value: string) => {
     store.set(key, value);
     return Promise.resolve();
@@ -64,17 +65,39 @@ afterEach(() => {
 
 describe("padcode session", () => {
   it("starts signed out without a stored token", async () => {
-    uninstall = installPadcodeSession();
-    await flush();
+    const session = installPadcodeSession();
+    uninstall = session.dispose;
+    await session.restored;
     expect(auth()).toEqual({ status: "signedOut" });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("finishes local restoration signed out if the keychain read fails", async () => {
+    vi.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error("keychain unavailable"));
+    const session = installPadcodeSession();
+    uninstall = session.dispose;
+    await session.restored;
+    expect(auth()).toEqual({ status: "signedOut" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not wait for the network to restore the cached user", async () => {
+    store.set("padcode.app-token", "token");
+    store.set("padcode.me", JSON.stringify(ME));
+    const network = Promise.withResolvers<Response>();
+    fetchMock.mockReturnValueOnce(network.promise);
+    const session = installPadcodeSession();
+    uninstall = session.dispose;
+    await session.restored;
+    expect(auth()).toEqual({ status: "signedIn", me: ME });
+    network.resolve(Response.json(ME));
   });
 
   it("restores the stored user at once and confirms it with /me", async () => {
     store.set("padcode.app-token", "app-token");
     store.set("padcode.me", JSON.stringify(ME));
     fetchMock.mockResolvedValue(Response.json({ ...ME, email: "new@example.test" }));
-    uninstall = installPadcodeSession();
+    uninstall = installPadcodeSession().dispose;
     await flush();
     await flush();
 
@@ -90,7 +113,7 @@ describe("padcode session", () => {
     fetchMock.mockResolvedValue(
       Response.json({ error: { code: "unauthorized" } }, { status: 401 }),
     );
-    uninstall = installPadcodeSession();
+    uninstall = installPadcodeSession().dispose;
     await flush();
     await flush();
     await flush();
@@ -101,7 +124,7 @@ describe("padcode session", () => {
   });
 
   it("stores the app token from sign-in and loads the user", async () => {
-    uninstall = installPadcodeSession();
+    uninstall = installPadcodeSession().dispose;
     signIn.mockResolvedValue({ _tag: "SignedIn", appToken: "fresh-token" });
     fetchMock.mockResolvedValue(Response.json(ME));
 
@@ -113,7 +136,7 @@ describe("padcode session", () => {
   });
 
   it("does not keep a sign-in whose /me fails", async () => {
-    uninstall = installPadcodeSession();
+    uninstall = installPadcodeSession().dispose;
     await flush();
     signIn.mockResolvedValue({ _tag: "SignedIn", appToken: "fresh-token" });
     fetchMock.mockRejectedValue(new TypeError("Network request failed"));
@@ -125,7 +148,7 @@ describe("padcode session", () => {
   });
 
   it("leaves a cancelled sign-in signed out", async () => {
-    uninstall = installPadcodeSession();
+    uninstall = installPadcodeSession().dispose;
     await flush();
     signIn.mockResolvedValue({ _tag: "Cancelled" });
     expect(await signInToPadcode()).toEqual({ _tag: "Cancelled" });
@@ -137,7 +160,7 @@ describe("padcode session", () => {
     store.set("padcode.app-token", "app-token");
     store.set("padcode.me", JSON.stringify(ME));
     fetchMock.mockResolvedValue(Response.json(ME));
-    uninstall = installPadcodeSession();
+    uninstall = installPadcodeSession().dispose;
     await flush();
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
     clearKept.mockClear();
