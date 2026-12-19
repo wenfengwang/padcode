@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 const harness = vi.hoisted(() => ({
   directory: null as unknown,
+  status: "signedIn",
   refreshAgents: vi.fn(),
 }));
 
@@ -13,6 +14,9 @@ vi.mock("react-native", () => ({
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => harness.directory }));
+vi.mock("../../state/padcodeAuthState", () => ({
+  usePadcodeAuth: () => ({ status: harness.status }),
+}));
 vi.mock("../../state/agents", () => ({
   agentDirectoryAtom: "agent-directory",
   refreshAgents: harness.refreshAgents,
@@ -38,6 +42,7 @@ beforeEach(() => {
   container = document.createElement("div");
   root = createRoot(container);
   harness.refreshAgents.mockReset();
+  harness.status = "signedIn";
 });
 
 afterEach(() => {
@@ -60,6 +65,14 @@ const show = () =>
       />,
     ),
   );
+
+it("explains that + opens Paddock sign-in when signed out", () => {
+  harness.status = "signedOut";
+  harness.directory = AsyncResult.success([]);
+  show();
+  expect(container.textContent).toContain("sign in with Paddock");
+  expect(container.textContent).not.toContain("No agents yet");
+});
 
 it("says No agents yet only once the agent list is read and empty", () => {
   harness.directory = AsyncResult.initial(true);

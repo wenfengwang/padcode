@@ -22,6 +22,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
+import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { useWorkspaceState } from "../../state/workspace";
 import { useProjects } from "../../state/entities";
 import { environmentPresentations } from "../../state/presentation";
@@ -106,7 +107,8 @@ export function PullRequestsScreen(
   const primaryColumn = use(NativePrimaryColumnContext);
   const workspace = useWorkspaceTabControls()!;
   const tab = useWorkspaceTabsSelector((state) => state.tabs.pullRequests)!;
-  const { environments } = useWorkspaceState();
+  const { environments, state } = useWorkspaceState();
+  const signedIn = usePadcodeAuth().status === "signedIn";
   // Without providers, so a provider status check does not re-render the list.
   const configs = useAtomValue(environmentPresentations.serverConfigsAtom);
   const insets = useSafeAreaInsets();
@@ -172,6 +174,22 @@ export function PullRequestsScreen(
     [environments, environmentId, configs, controls, query],
   );
   const result = usePullRequestList(targets);
+  const noTargets =
+    environments.length > 0
+      ? {
+          title: gt`No matching workspaces`,
+          detail: gt`No workspace is available to check for pull requests.`,
+        }
+      : state.isLoadingConnections
+        ? { title: gt`Loading agents…`, detail: gt`Checking this device for your sign-in.` }
+        : !signedIn
+          ? { title: gt`Not signed in`, detail: gt`Sign in with Paddock to browse pull requests.` }
+          : state.connectionError !== null
+            ? { title: gt`Could not load agents`, detail: state.connectionError }
+            : {
+                title: gt`No agents yet`,
+                detail: gt`Add an agent in Settings to browse its pull requests.`,
+              };
   const connectedTargets = targets.filter((target) =>
     environments.some(
       (environment) =>
@@ -419,9 +437,7 @@ export function PullRequestsScreen(
                         ? query
                           ? gt`No results`
                           : gt`No matching pull requests`
-                        : environments.length === 0
-                          ? gt`No agents yet`
-                          : gt`Connect an environment`
+                        : noTargets.title
                 }
                 detail={
                   result.error ??
@@ -429,9 +445,7 @@ export function PullRequestsScreen(
                     ? gt`Reconnect to load pull requests that aren't saved on this device.`
                     : targets.length
                       ? gt`Pull requests from your workspaces appear here.`
-                      : environments.length === 0
-                        ? gt`Add an agent in Settings to browse its pull requests.`
-                        : gt`Add an environment in Settings to browse its pull requests.`)
+                      : noTargets.detail)
                 }
                 variant="plain"
               />

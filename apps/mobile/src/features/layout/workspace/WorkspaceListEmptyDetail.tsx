@@ -5,6 +5,7 @@ import { AppBar } from "../../../components/ui/AppBar";
 import { Toolbar } from "../../../components/ui/Toolbar";
 import { NativeStackScreenOptions } from "../../../native/StackHeader";
 import { useWorkspacePaneState } from "../adaptive-workspace-context";
+import type { HomeEmptyState } from "../../home/home-empty-state";
 import { WorkspaceEmptyDetail } from "../WorkspaceEmptyDetail";
 
 /**
@@ -12,7 +13,7 @@ import { WorkspaceEmptyDetail } from "../WorkspaceEmptyDetail";
  * detail. iOS clears the list's bar and keeps only New task.
  */
 export function WorkspaceListEmptyDetail(props: {
-  readonly hasConnections: boolean;
+  readonly emptyState: HomeEmptyState | undefined;
   readonly onAddConnection: () => void;
   readonly onStartNewTask: () => void;
 }) {
@@ -39,8 +40,10 @@ export function WorkspaceListEmptyDetail(props: {
       </Toolbar>
       <AppBar embedded title={gt({ context: "screen title, list of chat threads" })`Threads`} />
       <WorkspaceEmptyDetail
-        onAddConnection={
-          Platform.OS === "android" && !props.hasConnections ? props.onAddConnection : undefined
+        connection={
+          Platform.OS === "android" && props.emptyState
+            ? { ...props.emptyState, onPress: props.onAddConnection }
+            : undefined
         }
         onStartNewTask={
           Platform.OS === "android" && panes.primarySidebarVisible

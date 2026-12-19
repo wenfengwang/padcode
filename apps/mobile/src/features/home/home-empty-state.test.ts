@@ -55,7 +55,7 @@ describe("home empty state", () => {
         connectionError: RETAINED_FAILURE,
       }),
       1,
-      { title: "Connecting to your machines", loading: true, showsAddServer: false },
+      { title: "Connecting to your machines", loading: true, showsAction: false },
     ],
     [
       "waits for a connected environment's first shell snapshot",
@@ -65,7 +65,7 @@ describe("home empty state", () => {
         hasSyncingConnectedEnvironment: true,
       }),
       0,
-      { title: "Loading threads", loading: true, showsAddServer: false },
+      { title: "Loading threads", loading: true, showsAction: false },
     ],
     [
       "waits while another environment is still connecting after one loaded empty",
@@ -76,13 +76,13 @@ describe("home empty state", () => {
         connectionError: RETAINED_FAILURE,
       }),
       0,
-      { title: "Loading threads", loading: true, showsAddServer: false },
+      { title: "Loading threads", loading: true, showsAction: false },
     ],
     [
       "reports no threads once every environment has resolved",
       workspaceState(),
       1,
-      { title: "No threads yet", loading: false, showsAddServer: false },
+      { title: "No threads yet", loading: false, showsAction: false },
     ],
     [
       "does not wait on retries while the device is offline",
@@ -95,7 +95,7 @@ describe("home empty state", () => {
         networkStatus: "offline",
       }),
       1,
-      { title: "No threads yet", loading: false, showsAddServer: false },
+      { title: "No threads yet", loading: false, showsAction: false },
     ],
     [
       "offers sign-in when no connection is saved",
@@ -106,17 +106,21 @@ describe("home empty state", () => {
         connectionState: "available",
       }),
       0,
-      { title: "Not signed in", loading: false, showsAddServer: true },
+      {
+        title: "Not signed in",
+        loading: false,
+        showsAction: true,
+        actionLabel: "Sign in with Paddock",
+      },
     ],
   ] as const)("%s", (_name, state, projectCount, expected) => {
-    const { title, loading, showsAddServer } = deriveHomeEmptyState(state, projectCount, false);
-    expect({ title, loading, showsAddServer }).toEqual(expected);
+    expect(deriveHomeEmptyState(state, projectCount, false)).toMatchObject(expected);
   });
 });
 
 describe("deriveHomeEmptyState signed in", () => {
-  it("offers to add a machine, not sign-in, to a signed-in user with no agent", () => {
-    const { title, loading, showsAddServer } = deriveHomeEmptyState(
+  it("offers to manage agents, not sign-in, to a signed-in user with no agent", () => {
+    const { title, loading, showsAction, actionLabel } = deriveHomeEmptyState(
       workspaceState({
         hasConnections: false,
         hasLoadedShellSnapshot: false,
@@ -126,10 +130,24 @@ describe("deriveHomeEmptyState signed in", () => {
       0,
       true,
     );
-    expect({ title, loading, showsAddServer }).toEqual({
-      title: "No machines connected",
+    expect({ title, loading, showsAction, actionLabel }).toEqual({
+      showsAction: true,
+      title: "No agents yet",
       loading: false,
-      showsAddServer: true,
+      actionLabel: "Manage agents",
+    });
+  });
+
+  it("does not call a failed directory read an empty list", () => {
+    const state = deriveHomeEmptyState(
+      workspaceState({ hasConnections: false, connectionError: "offline" }),
+      0,
+      true,
+    );
+    expect(state).toMatchObject({
+      title: "Could not load agents",
+      detail: "offline",
+      actionLabel: "Manage agents",
     });
   });
 

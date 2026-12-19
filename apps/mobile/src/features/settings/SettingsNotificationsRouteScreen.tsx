@@ -138,7 +138,7 @@ function SignedInSettingsNotificationsRouteScreen() {
   const navigation = useNavigation();
   const auth = usePadcodeAuth();
   const agentsResult = useAtomValue(agentDirectoryAtom);
-  const environmentCount = AsyncResult.isSuccess(agentsResult) ? agentsResult.value.length : 0;
+  const noAgents = AsyncResult.isSuccess(agentsResult) && agentsResult.value.length === 0;
   const liveActivityWriteInFlight = useRef(false);
   const notificationStatus = useAtomValue(notificationStatusAtom);
   const setNotificationStatus = useAtomSet(notificationStatusAtom);
@@ -281,9 +281,9 @@ function SignedInSettingsNotificationsRouteScreen() {
     } else if (getPushRegistrationStatus() === "registered") {
       Dialog.alert(
         Platform.OS === "android" ? gt`Ongoing activity enabled` : gt`Live Activities enabled`,
-        environmentCount > 0
-          ? gt`Agent activity updates are enabled for eligible environments.`
-          : gt`Agent activity updates are enabled. Add an environment to start receiving updates.`,
+        noAgents
+          ? gt`Agent activity updates are enabled. Add an agent to start receiving updates.`
+          : gt`Agent activity updates are enabled.`,
       );
     } else {
       Dialog.alert(

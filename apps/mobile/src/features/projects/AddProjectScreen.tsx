@@ -489,16 +489,26 @@ function EmptyEnvironmentState() {
   return (
     <View className="items-center gap-3 rounded-2xl bg-grouped-card px-5 py-8">
       <Text className="text-center text-lg font-t3-bold">
-        {noAgents ? gt`No agents yet` : gt`Machines unavailable`}
+        {noAgents
+          ? gt`No agents yet`
+          : AsyncResult.isInitial(agents)
+            ? gt`Loading agents…`
+            : signedIn
+              ? gt`Machines unavailable`
+              : gt`Not signed in`}
       </Text>
       <Text className="text-center text-sm leading-normal text-foreground-muted">
         {noAgents
           ? gt`Add an agent to start threads in its own sandbox.`
-          : gt`Sign in or reconnect before adding a workspace.`}
+          : AsyncResult.isInitial(agents)
+            ? gt`Checking this device for your sign-in.`
+            : signedIn
+              ? gt`Check your connection and try again.`
+              : gt`Sign in with Paddock before adding a workspace.`}
       </Text>
       <View className="mt-1">
         <Button
-          label={noAgents ? gt`Add agent` : gt`Add server`}
+          label={noAgents ? gt`Add agent` : signedIn ? gt`Manage agents` : gt`Sign in with Paddock`}
           tone="primary"
           onPress={
             noAgents

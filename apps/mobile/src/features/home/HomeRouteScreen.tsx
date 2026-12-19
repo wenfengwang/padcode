@@ -40,6 +40,7 @@ import {
   useWorkspaceTabControls,
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
+import { deriveHomeEmptyState } from "./home-empty-state";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { openSettings } from "../settings/settings-navigation";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
@@ -170,7 +171,11 @@ export function HomeRouteScreen() {
   if (layout.usesSplitView && !nativePrimaryColumn) {
     return (
       <WorkspaceListEmptyDetail
-        hasConnections={catalogState.hasConnections}
+        emptyState={
+          catalogState.hasConnections
+            ? undefined
+            : deriveHomeEmptyState(catalogState, projects.length, signedIn, m)
+        }
         onAddConnection={addConnection}
         onStartNewTask={startNewTask}
       />

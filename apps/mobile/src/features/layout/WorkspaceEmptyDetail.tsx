@@ -8,18 +8,17 @@ import { FloatingActionButton } from "../../components/ui/FloatingActionButton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { workspaceUsesColumns, type WorkspaceTab } from "./workspace/workspace-tabs-state";
-import { usePadcodeAuth } from "../../state/padcodeAuthState";
+import type { HomeEmptyState } from "../home/home-empty-state";
 
 export function WorkspaceEmptyDetail(props: {
   readonly tab?: WorkspaceTab | "settings";
   readonly onStartNewTask?: () => void;
-  readonly onAddConnection?: () => void;
+  readonly connection?: HomeEmptyState & { readonly onPress: () => void };
 }) {
   const gt = useGT();
   const pullRequests = props.tab === "pullRequests";
   const issues = props.tab === "issues";
   const settings = props.tab === "settings";
-  const signedIn = usePadcodeAuth().status === "signedIn";
   if (props.tab !== undefined && props.tab !== "settings" && !workspaceUsesColumns(props.tab))
     return <View className="flex-1 bg-screen" />;
   return (
@@ -31,23 +30,19 @@ export function WorkspaceEmptyDetail(props: {
             : "flex-1 items-center justify-center bg-screen px-10"
         }
       >
-        {props.onAddConnection ? (
+        {props.connection ? (
           <View className="w-full max-w-[430px]">
             <EmptyState
-              title={signedIn ? gt`No machines connected` : gt`Not signed in`}
-              detail={
-                signedIn
-                  ? gt`Add a machine to load workspaces and start coding sessions.`
-                  : gt`Sign in with Paddock to load your machines, workspaces and threads.`
-              }
+              title={props.connection.title}
+              detail={props.connection.detail}
               variant="plain"
               action={
                 <FloatingActionButton
-                  label={gt`Add server`}
+                  label={props.connection.actionLabel}
                   icon="plus"
                   variant="extended"
                   tone="primary"
-                  onPress={props.onAddConnection}
+                  onPress={props.connection.onPress}
                 />
               }
             />
