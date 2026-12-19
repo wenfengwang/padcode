@@ -16,7 +16,7 @@ import type { QueuedThreadMessage } from "./thread-outbox";
 import { vcsEnvironment } from "./vcs";
 import { prepareWorktreeSetup } from "./worktreeSetup";
 
-interface NewTaskCheckout {
+export interface NewTaskCheckout {
   readonly session: ReturnType<typeof newSessionCheckout>;
   readonly createdWorktree: {
     readonly folder: string;

@@ -20,6 +20,11 @@ import { ThreadRouteScreen } from "./ThreadRouteScreen";
 const fake = vi.hoisted(() => ({
   project: { environmentId: "agt_1", id: "project", title: "Project", workspaceRoot: "/repo" },
   create: vi.fn(),
+  branch: null as string | null,
+  account: "one",
+  worktreePath: null as string | null,
+  setup: vi.fn(),
+  checkout: vi.fn(),
   send: vi.fn(),
   queue: vi.fn(),
   opening: vi.fn(),
@@ -101,7 +106,10 @@ vi.mock("../../state/agents", async () => {
     refreshAgents: () => {},
   };
 });
-vi.mock("../../state/paddockClient", () => ({ readPaddockClient: () => fake.client }));
+vi.mock("../../state/paddockClient", () => ({
+  readPaddockClient: () => fake.client,
+  readPaddockAccount: () => ({ userId: fake.account }),
+}));
 vi.mock("../../state/agentFiles", () => ({ useAgentAccess: () => ({}) }));
 vi.mock("../../state/github", async () => ({
   pullRequestStatusesAtom: (await import("effect/reactivity")).Atom.make(new Map()),
@@ -140,7 +148,7 @@ vi.mock("../../state/use-composer-attachment-actions", () => ({
 vi.mock("../../state/paddockDraftAttachments", () => ({
   readDraftAttachmentInputs: async () => [],
 }));
-vi.mock("../../state/worktreeSetup", () => ({ prepareWorktreeSetup: vi.fn() }));
+vi.mock("../../state/worktreeSetup", () => ({ prepareWorktreeSetup: () => fake.setup }));
 vi.mock("../../state/composer-attachment-uploads", async () => ({
   composerAttachmentUploadsAtom: (await import("effect/reactivity")).Atom.make({}),
   composerAttachmentUploadBlockReason: () => null,
@@ -170,7 +178,16 @@ vi.mock("../../state/use-thread-selection", () => ({
 vi.mock("../../state/use-vcs-action-state", () => ({ useGitActionProgress: () => null }));
 vi.mock("../../state/vcs", async () => {
   const none = (await import("effect/reactivity")).Atom.make(null);
-  return { vcsEnvironment: {}, vcsStatusRevalidation: () => none };
+  const Effect = await import("effect/Effect");
+  return {
+    vcsEnvironment: {
+      createSessionWorktree: {
+        label: "test:create",
+        run: () => Effect.sync(() => fake.checkout()),
+      },
+    },
+    vcsStatusRevalidation: () => none,
+  };
 });
 vi.mock("../sharing/IncomingShareProvider", async () => ({
   noHandedShareIdAtom: (await import("effect/reactivity")).Atom.make(null),
@@ -221,6 +238,15 @@ vi.mock("./new-task-flow-provider", () => ({
       buildPendingTaskMessage: (metadata: object) => ({
         ...metadata,
         environmentId: fake.project.environmentId,
+        creation:
+          fake.branch === null
+            ? null
+            : {
+                projectId: fake.project.id,
+                workspaceMode: fake.worktreePath === null ? "worktree" : "local",
+                branch: fake.branch,
+                worktreePath: fake.worktreePath,
+              },
         modelSelection: model,
         text: getComposerDraftSnapshot("draft").text,
         attachments: [],
@@ -274,6 +300,17 @@ const session = {
 
 async function mountDraft() {
   fake.frames = [];
+  fake.branch = null;
+  fake.account = "one";
+  fake.worktreePath = null;
+  fake.setup.mockReset();
+  fake.checkout.mockReset().mockImplementation(() => ({
+    localBase: false,
+    worktree: {
+      path: `/home/user/workspace/task-${fake.checkout.mock.calls.length}`,
+      refName: "topic",
+    },
+  }));
   fake.listed = null;
   fake.create.mockReset();
   fake.opening.mockReset();
@@ -520,5 +557,43 @@ it.each(["thread", "account", "deletion"])(
     }
     expect(screen.container.textContent).not.toContain("first");
     expect(fake.opening).toHaveBeenCalled();
+  },
+);
+
+it.each(["same", "branch", "worktree", "account"])(
+  "after an unconfirmed create, only the same target reuses the checkout and id (%s)",
+  async (change) => {
+    using screen = await mountDraft();
+    fake.branch = "main";
+    fake.create.mockRejectedValueOnce(new Error("timeout"));
+    await act(async () => {
+      expect(await screen.send()).toBeNull();
+    });
+    const [first] = fake.create.mock.calls[0]!;
+    expect(fake.setup).toHaveBeenCalledOnce();
+    if (change === "branch") fake.branch = "release";
+    if (change === "worktree") fake.worktreePath = "/home/user/workspace/other";
+    if (change === "account") fake.account = "two";
+    fake.create.mockImplementationOnce(async (request) => ({
+      session: {
+        ...session,
+        cwd: request.externalId === first.externalId ? first.cwd : request.cwd,
+      },
+      created: request.externalId !== first.externalId,
+      messageId: request.message.messageId,
+    }));
+    await act(async () => {
+      await screen.send();
+    });
+    const [retry] = fake.create.mock.calls[1]!;
+    if (change === "same") {
+      expect(fake.setup).toHaveBeenCalledOnce();
+      expect(fake.checkout).toHaveBeenCalledOnce();
+      expect(retry).toEqual(first);
+    } else {
+      expect(retry.externalId).not.toBe(first.externalId);
+      expect(retry.message.messageId).not.toBe(first.message.messageId);
+      expect(retry.cwd).not.toBe(first.cwd);
+    }
   },
 );

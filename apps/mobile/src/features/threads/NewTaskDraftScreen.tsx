@@ -89,6 +89,8 @@ import {
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
 import { prepareNewTaskCheckout, settleFailedNewTask } from "../../state/newTaskCheckout";
 import { usePaddock } from "@paddockai/react";
+import { paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
+import { readPaddockAccount } from "../../state/paddockClient";
 import {
   paddockAttachmentProblem,
   paddockDraftIdentity,
@@ -733,11 +735,29 @@ export function NewTaskDraftScreen(props: {
       );
       return null;
     }
-    const checkout = await prepareNewTaskCheckout(message.environmentId, {
-      folder: selectedProject?.workspaceRoot ?? null,
-      creation: message.creation ?? null,
-    });
+    const target = { folder: selectedProject.workspaceRoot, creation: message.creation ?? null };
+    const account = readPaddockAccount();
+    const send = beginFreshSessionSend(
+      draftKey,
+      JSON.stringify([
+        account?.paddockBaseUrl,
+        account?.projectId,
+        account?.userId,
+        message.environmentId,
+        target,
+        paddockDraftIdentity(sent),
+      ]),
+    );
+    if (send === null) {
+      flow.setSubmitting(false);
+      return null;
+    }
+    const checkout =
+      send.checkout === null
+        ? await prepareNewTaskCheckout(message.environmentId, target)
+        : AsyncResult.success(send.checkout);
     if (AsyncResult.isFailure(checkout)) {
+      endFreshSessionSend(draftKey, true);
       flow.setSubmitting(false);
       Dialog.alert(
         gt`Could not create the worktree`,
@@ -745,11 +765,7 @@ export function NewTaskDraftScreen(props: {
       );
       return null;
     }
-    const messageId = beginFreshSessionSend(draftKey, paddockDraftIdentity(sent));
-    if (messageId === null) {
-      flow.setSubmitting(false);
-      return null;
-    }
+    const { messageId } = send;
     const text = paddockMessageText(sent);
     const created = await settlePromise(async () =>
       paddock.agent(message.environmentId).sessions.create({
@@ -776,7 +792,7 @@ export function NewTaskDraftScreen(props: {
     const session = AsyncResult.isSuccess(created)
       ? created.value.session
       : await settleFailedNewTask(message.environmentId, checkout.value, messageId, failure);
-    endFreshSessionSend(draftKey, session !== null);
+    endFreshSessionSend(draftKey, session !== null || paddockSendRefused(failure), checkout.value);
     flow.setSubmitting(false);
     if (session === null) {
       Dialog.alert(

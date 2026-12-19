@@ -464,8 +464,8 @@ export function useThreadComposerState(input: {
     draft: ReturnType<typeof getComposerDraftSnapshot>,
   ): Promise<MessageId | null> => {
     const sent = uniquelyNamedDraft(draft);
-    const messageId = beginFreshSessionSend(threadKey, paddockDraftIdentity(draft));
-    if (messageId === null) {
+    const send = beginFreshSessionSend(threadKey, paddockDraftIdentity(draft));
+    if (send === null) {
       Dialog.alert(
         m(msg("Still sending your previous message.")),
         m(msg("Send again once it goes through or fails.")),
@@ -478,7 +478,7 @@ export function useThreadComposerState(input: {
       staged: () => stagedProblem(draft),
       attachments: () =>
         sent.attachments.map(({ id, name }) => ({ ...readAttachments.current.get(id)!, name })),
-      messageId,
+      messageId: send.messageId,
       paddock: client,
     });
     endFreshSessionSend(threadKey, outcome.kind === "sent");
