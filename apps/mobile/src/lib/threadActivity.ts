@@ -89,6 +89,7 @@ import * as DateTime from "effect/DateTime";
 import { msg, plural, part, type Msg } from "gt-react-native";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
 import { m, type MessageResolver } from "../i18n/messages";
+import { markdownBoldTitle } from "./markdownDocument";
 import {
   IDLE_COMPACTION_TITLES,
   IDLE_COMPACTING_LABELS,
@@ -967,6 +968,11 @@ function toFeedActivity(
   };
 }
 
+function thoughtPreview(text: string, live: boolean): string {
+  const title = markdownBoldTitle(text);
+  return compactWorkEntryText(title ?? (live ? liveThoughtLine(text) : text));
+}
+
 function singleToolCallLabel(
   activity: ThreadFeedActivity,
   expanded: boolean,
@@ -975,7 +981,7 @@ function singleToolCallLabel(
   if (activity.workEntry.itemType === "reasoning")
     return expanded
       ? resolve(msg("Thought"))
-      : compactWorkEntryText(activity.workEntry.detail ?? "") || resolve(msg("Thought"));
+      : thoughtPreview(activity.workEntry.detail ?? "", false) || resolve(msg("Thought"));
   const presentation = resolveWorkEntryToolPresentation(activity.workEntry, "completed", resolve);
   if (presentation) return presentation.displayName;
   const command = activity.workEntry.command?.trim();
@@ -2348,7 +2354,7 @@ function appendToolGroupRows(
             (activity.workEntry.detail?.trim() ?? "") !== "",
         )?.workEntry.detail
       : undefined;
-  const thought = latestThought ? compactWorkEntryText(liveThoughtLine(latestThought)) : "";
+  const thought = latestThought ? thoughtPreview(latestThought, true) : "";
   const summary = live
     ? (expanded || thought) && latestActivity.workEntry.itemType === "reasoning"
       ? latestActivity.lifecycleStatus === "inProgress"

@@ -724,6 +724,20 @@ function renderedText(node: MarkdownNode): string {
   return node.children.map(renderedText).join("");
 }
 
+let lastBoldTitle: { line: string; text: string | undefined } | undefined;
+
+export function markdownBoldTitle(markdown: string): string | undefined {
+  const line = markdown.split(/[\r\n]/, 1)[0]!.trimEnd();
+  if (!line.trimStart().startsWith("**") || !line.endsWith("**")) return undefined;
+  if (lastBoldTitle?.line === line) return lastBoldTitle.text;
+  const [block] = parseMarkdownDocument(line).children;
+  const title =
+    block?.type === "paragraph" && block.children.length === 1 ? block.children[0] : undefined;
+  const text = title?.type === "strong" ? renderedText(title) : undefined;
+  lastBoldTitle = { line, text };
+  return text;
+}
+
 // A mark inside `[label]` or `<url>` would break the reference or autolink.
 function firstLeafOffset(node: MarkdownNode): number | undefined {
   if (
