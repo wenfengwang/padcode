@@ -3032,36 +3032,12 @@
   "17152036324b3d69": "The file could not be loaded. Try again.",
   "811911c91d058ad2": "The folder for threads without a workspace has not reached this device yet. Try again.",
   "85f68548b868602a": "No workspace",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Remove checkout \"", ["label"], "\" and delete its ", ["count"], " thread?"],
-        "other": ["Remove checkout \"", ["label"], "\" and delete its ", ["count"], " threads?"]
-      }
-    ]
-  ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Remove workspace \"", ["label"], "\" and delete its ", ["count"], " thread?"],
-        "other": ["Remove workspace \"", ["label"], "\" and delete its ", ["count"], " threads?"]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Remove checkout \"", ["label"], "\"?"],
-  "d3bb127650720249": ["Remove workspace \"", ["label"], "\"?"],
-  "94e485621988ab44": ["Path: ", ["path"]],
-  "ff56417bdb195448": ["Environment: ", ["environment"]],
-  "14ca9a3d07b283a2": ["This removes ", ["count"], " grouped workspace entries."],
-  "3c44944d91906615": "Those threads and any archived threads are deleted from Padcode.",
-  "8d60dc603c31195e": "Any archived threads are deleted from Padcode.",
-  "8c92273df9fc00c9": "This removes only the workspace entries, not the files on disk.",
-  "6d85232bdf8f3368": "Other entries in this grouped workspace are unaffected.",
-  "0e54bead1984a4c7": "This action cannot be undone.",
+  "8d9772a0282f0ffc": "Only saved folders other than the default can be removed.",
+  "6397a6ec2d7e0124": "Remove saved checkout",
+  "cdf510f59e5e62d3": "Remove saved folder",
+  "01f9718741406bdb": "Remove saved checkouts one at a time above.",
+  "70bb868287c945f0": "Sessions, files and folder settings are kept. Folders with sessions remain visible.",
+  "7a3739017039c68a": ["Remove \"", ["path"], "\" from saved folders on ", ["server"], "?"],
   "3679c50be037d307": "This environment session is no longer valid (invalid_credential). Refresh the page or quit and reopen Padcode.",
   "bc5b3e98befaf0e5": ["Environment ", ["environmentId"], " is offline."],
   "a73d2c3ed489108b": ["Environment ", ["environmentId"], " is blocked."],
@@ -8946,12 +8922,7 @@
   "948ce53d08175e3d": "Failed to update workspace",
   "968bcc4426330d6d": "This connection can no longer change it.",
   "0a024541e6199e37": ["Failed to update \"", ["project"], "\""],
-  "56ce2cacf0b1c470": "Failed to remove workspace",
-  "b719f07ff036aabd": ["This connection cannot change workspaces in ", ["environment"], "."],
-  "2c655b56fe2f564f": "This connection cannot change workspaces here.",
-  "a7e28cc09bb85621": "Remove checkout",
-  "b55bd6a96e78ebf0": "Remove workspace",
-  "ece74a6a5db59887": ["Failed to remove \"", ["project"], "\""],
+  "c5fea50924727290": "Failed to remove saved folder",
   "6b790262919a7486": [
     [
       "count",
@@ -8974,27 +8945,10 @@
   "8ae0bbf23e82945a": "Checkouts",
   "9d1ed461ed54d833": ["Repositories · ", ["environment"]],
   "fbc4eeaff3065c7c": "Danger",
-  "557ab41746ac7983": "Remove this workspace everywhere",
-  "d58cd2a76b084587": "Deletes the selected machine's checkout entries and their threads. Other machines and files on disk are not touched.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [
-          "Deletes all ",
-          ["count"],
-          " checkout entries and their threads on every machine. Files on disk are not touched."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Deletes the workspace entry and its threads. Files on disk are not touched.",
-  "f6847180c0cc3391": ["Remove checkout ", ["path"]],
+  "dac5fd5eaedde6be": ["Remove saved checkout ", ["path"]],
   "5066fa006b725b99": "Choose a workspace with the filter above to manage its name, checkouts and removal.",
   "77c8611e51299fcd": "This workspace has no checkout on the selected connected environments. Change the filter above.",
   "4614a422f1430cd7": "Name",
-  "89c5ab924f851b78": "Remove checkout",
   "b10ae6065e6c2f3f": "Unavailable on this platform",
   "776b57ff6b80a04d": "Search settings",
   "851798a4c85015c2": "Checking",

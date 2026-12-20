@@ -24,6 +24,7 @@ import * as FollowUps from "../src/queue/handler.ts";
 import * as Queue from "../src/queue/queue.ts";
 import * as Server from "../src/server.ts";
 import * as Store from "../src/store.ts";
+import { seedServer } from "./fakes.ts";
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -32,12 +33,13 @@ if (!databaseUrl) {
 
 const run = NodeCrypto.randomBytes(4).toString("hex");
 const PROJECT = `prj_q1_${run}`;
-const AGENT = `agt_q1_${run}`;
+const agentFor = (userId: string) => `agt_${userId}`;
 
 type TurnState = "running" | "completed" | "stopped" | "failed";
 
 interface FakeSession {
   readonly id: string;
+  readonly agentId: string;
   deleted: boolean;
   running: boolean;
   queued: number;
@@ -106,7 +108,7 @@ const makeFakePaddock = Effect.gen(function* () {
 
   const view = (session: FakeSession) => ({
     id: session.id,
-    agentId: AGENT,
+    agentId: session.agentId,
     externalId: null,
     harness: "claude-code",
     cwd: null,
@@ -138,7 +140,8 @@ const makeFakePaddock = Effect.gen(function* () {
     const [root, id, sub] = url.pathname.split("/").filter(Boolean).slice(1);
     const method = req.method ?? "GET";
     if (root === "agents" && method === "GET") {
-      if (id !== AGENT) return reply(res, 404, paddockError(404, "not_found"));
+      if (![...sessions.values()].some((session) => session.agentId === id))
+        return reply(res, 404, paddockError(404, "not_found"));
       return reply(res, 200, { id, projectId: PROJECT, metadata: { app: "padcode" } });
     }
     const session = root === "sessions" ? sessions.get(id ?? "") : undefined;
@@ -231,10 +234,11 @@ const makeFakePaddock = Effect.gen(function* () {
   );
   const port = (server.address() as NodeNet.AddressInfo).port;
 
-  const addSession = (running = true) => {
+  const addSession = (userId: string, running = true) => {
     const sessionId = `ses_q1_${NodeCrypto.randomBytes(6).toString("hex")}`;
     sessions.set(sessionId, {
       id: sessionId,
+      agentId: agentFor(userId),
       deleted: false,
       running,
       queued: 0,
@@ -314,6 +318,7 @@ let users = 0;
 const signIn = Effect.gen(function* () {
   const userId = `q1_user_${run}_${++users}`;
   yield* Store.bindUser({ userId, email: null, projectId: PROJECT });
+  yield* seedServer(userId, agentFor(userId));
   const token = yield* Store.createSession({ userId, kind: "app" });
   return { userId, token };
 });
@@ -351,12 +356,17 @@ const turnEnded = (userId: string, session: Session) =>
       id: `evt_${session.id}`,
       seq: 1,
       type: "session.turn.ended",
-      agentId: AGENT,
+      agentId: session.agentId,
       sessionId: session.id,
       threadId: "main",
       data: {},
     } as unknown as Event;
-    yield* queueHandler.handle!(event, { userId, projectId: PROJECT, paddock, agentId: AGENT });
+    yield* queueHandler.handle!(event, {
+      userId,
+      projectId: PROJECT,
+      paddock,
+      agentId: session.agentId,
+    });
     yield* Queue.dispatchDue();
   });
 
@@ -378,8 +388,8 @@ describe("follow-up queue", () => {
     it.effect("a queued message moves its thread up like a sent one", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
-        const { token } = yield* signIn;
-        const sessionId = fake.addSession(true);
+        const { userId, token } = yield* signIn;
+        const sessionId = fake.addSession(userId);
         const before = yield* Clock.currentTimeMillis;
         const queued = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
           text: "later",
@@ -397,7 +407,7 @@ describe("follow-up queue", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { userId, token } = yield* signIn;
-        const sessionId = fake.addSession(true);
+        const sessionId = fake.addSession(userId);
 
         const first = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
           text: "first",
@@ -493,13 +503,13 @@ describe("follow-up queue", () => {
 
     it.effect("refuses sessions outside the user's Padcode agents and empty messages", () =>
       Effect.gen(function* () {
-        const { token } = yield* signIn;
+        const { userId, token } = yield* signIn;
         const unknown = yield* request(token, "POST", "/queue/ses_missing/messages", {
           text: "x",
         });
         assert.strictEqual(unknown.status, 404);
         const fake = yield* FakePaddock;
-        const sessionId = fake.addSession(true);
+        const sessionId = fake.addSession(userId);
         const empty = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
           text: "  ",
         });
@@ -525,7 +535,7 @@ describe("follow-up queue", () => {
         Effect.gen(function* () {
           const fake = yield* FakePaddock;
           const { userId, token } = yield* signIn;
-          const sessionId = fake.addSession(true);
+          const sessionId = fake.addSession(userId);
           const first = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
             text: "one",
             attachments: [
@@ -563,7 +573,7 @@ describe("follow-up queue", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { userId, token } = yield* signIn;
-        const sessionId = fake.addSession(true);
+        const sessionId = fake.addSession(userId);
         yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "after stop" });
 
         yield* turnEnded(userId, fake.endTurn(sessionId, "stopped"));
@@ -586,7 +596,7 @@ describe("follow-up queue", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { userId, token } = yield* signIn;
-        const sessionId = fake.addSession(true);
+        const sessionId = fake.addSession(userId);
         yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "queued" });
         yield* turnEnded(userId, fake.endTurn(sessionId, "failed"));
         assert.strictEqual((yield* request(token, "GET", `/queue/${sessionId}`)).body.held, true);
@@ -608,7 +618,7 @@ describe("follow-up queue", () => {
         const fake = yield* FakePaddock;
         const sql = yield* SqlClient.SqlClient;
         const { userId, token } = yield* signIn;
-        const sessionId = fake.addSession(true);
+        const sessionId = fake.addSession(userId);
         const first = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
           text: "only once",
         });
@@ -649,7 +659,7 @@ describe("follow-up queue", () => {
         const fake = yield* FakePaddock;
         const sql = yield* SqlClient.SqlClient;
         const { userId, token } = yield* signIn;
-        const sessionId = fake.addSession(true);
+        const sessionId = fake.addSession(userId);
         yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "missed" });
         yield* sql`
           UPDATE queue_sessions SET wake_seq = wake_seq + 1
@@ -659,7 +669,7 @@ describe("follow-up queue", () => {
         yield* Queue.dispatchDue();
         assert.deepStrictEqual(fake.sent(sessionId), ["missed"]);
 
-        const quiet = fake.addSession(true);
+        const quiet = fake.addSession(userId);
         yield* request(token, "POST", `/queue/${quiet}/messages`, { text: "late" });
         fake.endTurn(quiet);
         yield* Queue.dispatchDue();
@@ -680,7 +690,7 @@ describe("follow-up queue", () => {
           const fake = yield* FakePaddock;
           const sql = yield* SqlClient.SqlClient;
           const { userId, token } = yield* signIn;
-          const sessionId = fake.addSession(true);
+          const sessionId = fake.addSession(userId);
           yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "later" });
           const [row] = yield* sql<{ readonly retry_at: string }>`
             SELECT to_char((now() + interval '10 minutes') AT TIME ZONE 'UTC',
@@ -730,7 +740,7 @@ describe("follow-up queue", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { userId, token } = yield* signIn;
-        const sessionId = fake.addSession(true);
+        const sessionId = fake.addSession(userId);
         const appended = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
           text: "after mine",
         });
@@ -764,7 +774,7 @@ describe("follow-up queue", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { userId, token } = yield* signIn;
-        const sessionId = fake.addSession(true);
+        const sessionId = fake.addSession(userId);
         const steer = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
           text: "steer me",
         });
@@ -789,7 +799,7 @@ describe("follow-up queue", () => {
         assert.isTrue(empty(retried.body));
         assert.deepStrictEqual(fake.sent(sessionId), ["steer me", "wait"]);
 
-        const doomed = fake.addSession(true);
+        const doomed = fake.addSession(userId);
         yield* request(token, "POST", `/queue/${doomed}/messages`, { text: "never" });
         fake.endTurn(doomed);
         fake.sessions.get(doomed)!.deleted = true;
@@ -809,7 +819,7 @@ describe("follow-up queue", () => {
         const fake = yield* FakePaddock;
         const sql = yield* SqlClient.SqlClient;
         const { userId, token } = yield* signIn;
-        const sessionId = fake.addSession(true);
+        const sessionId = fake.addSession(userId);
         yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "as me" });
         yield* turnEnded(userId, fake.endTurn(sessionId));
         const mine = fake.received.find((message) => message.sessionId === sessionId);

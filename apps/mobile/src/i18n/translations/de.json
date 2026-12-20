@@ -3131,52 +3131,18 @@
   "17152036324b3d69": "Die Datei konnte nicht geladen werden. Versuche es erneut.",
   "811911c91d058ad2": "Der Ordner für Threads ohne Arbeitsbereich ist noch nicht auf diesem Gerät angekommen. Versuche es erneut.",
   "85f68548b868602a": "Kein Arbeitsbereich",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Checkout „", ["label"], "“ entfernen und seinen ", ["count"], " Thread löschen?"],
-        "other": ["Checkout „", ["label"], "“ entfernen und seine ", ["count"], " Threads löschen?"]
-      }
-    ]
+  "8d9772a0282f0ffc": "Nur gespeicherte Ordner außer dem Standardordner können entfernt werden.",
+  "6397a6ec2d7e0124": "Gespeicherten Checkout entfernen",
+  "cdf510f59e5e62d3": "Gespeicherten Ordner entfernen",
+  "01f9718741406bdb": "Entferne gespeicherte Checkouts oben einzeln.",
+  "70bb868287c945f0": "Sitzungen, Dateien und Ordnereinstellungen bleiben erhalten. Ordner mit Sitzungen bleiben sichtbar.",
+  "7a3739017039c68a": [
+    "„",
+    ["path"],
+    "“ aus den gespeicherten Ordnern auf ",
+    ["server"],
+    " entfernen?"
   ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Arbeitsbereich „",
-          ["label"],
-          "“ entfernen und seinen ",
-          ["count"],
-          " Thread löschen?"
-        ],
-        "other": [
-          "Arbeitsbereich „",
-          ["label"],
-          "“ entfernen und seine ",
-          ["count"],
-          " Threads löschen?"
-        ]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Checkout „", ["label"], "“ entfernen?"],
-  "d3bb127650720249": ["Arbeitsbereich „", ["label"], "“ entfernen?"],
-  "94e485621988ab44": ["Pfad: ", ["path"]],
-  "ff56417bdb195448": ["Umgebung: ", ["environment"]],
-  "14ca9a3d07b283a2": [
-    "Dadurch werden ",
-    ["count"],
-    " gruppierte Arbeitsbereichseinträge entfernt."
-  ],
-  "3c44944d91906615": "Diese Threads und alle archivierten Threads werden aus Padcode gelöscht.",
-  "8d60dc603c31195e": "Alle archivierten Threads werden aus Padcode gelöscht.",
-  "8c92273df9fc00c9": "Dadurch werden nur die Arbeitsbereichseinträge entfernt, nicht die Dateien auf der Festplatte.",
-  "6d85232bdf8f3368": "Andere Einträge in diesem gruppierten Arbeitsbereich sind nicht betroffen.",
-  "0e54bead1984a4c7": "Diese Aktion kann nicht rückgängig gemacht werden.",
   "3679c50be037d307": "Diese Umgebungssitzung ist nicht mehr gültig (invalid_credential). Lade die Seite neu oder beende Padcode und öffne es erneut.",
   "bc5b3e98befaf0e5": ["Umgebung ", ["environmentId"], " ist offline."],
   "a73d2c3ed489108b": ["Umgebung ", ["environmentId"], " ist blockiert."],
@@ -9098,16 +9064,7 @@
   "948ce53d08175e3d": "Arbeitsbereich konnte nicht aktualisiert werden",
   "968bcc4426330d6d": "Diese Verbindung kann es nicht mehr ändern.",
   "0a024541e6199e37": ["„", ["project"], "“ konnte nicht aktualisiert werden"],
-  "56ce2cacf0b1c470": "Arbeitsbereich konnte nicht entfernt werden",
-  "b719f07ff036aabd": [
-    "Diese Verbindung kann keine Arbeitsbereiche in ",
-    ["environment"],
-    " ändern."
-  ],
-  "2c655b56fe2f564f": "Diese Verbindung kann hier keine Arbeitsbereiche ändern.",
-  "a7e28cc09bb85621": "Checkout entfernen",
-  "b55bd6a96e78ebf0": "Arbeitsbereich entfernen",
-  "ece74a6a5db59887": ["„", ["project"], "“ konnte nicht entfernt werden"],
+  "c5fea50924727290": "Gespeicherter Ordner konnte nicht entfernt werden",
   "6b790262919a7486": [
     [
       "count",
@@ -9130,32 +9087,10 @@
   "8ae0bbf23e82945a": "Checkouts",
   "9d1ed461ed54d833": ["Repositorys · ", ["environment"]],
   "fbc4eeaff3065c7c": "Gefahrenzone",
-  "557ab41746ac7983": "Diesen Arbeitsbereich überall entfernen",
-  "d58cd2a76b084587": "Löscht die Checkout-Einträge des ausgewählten Rechners und ihre Threads. Andere Rechner und Dateien auf der Festplatte bleiben unberührt.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Löscht ",
-          ["count"],
-          " Checkout-Eintrag und seine Threads auf jedem Rechner. Dateien auf der Festplatte bleiben unberührt."
-        ],
-        "other": [
-          "Löscht alle ",
-          ["count"],
-          " Checkout-Einträge und ihre Threads auf jedem Rechner. Dateien auf der Festplatte bleiben unberührt."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Löscht den Arbeitsbereichseintrag und seine Threads. Dateien auf der Festplatte bleiben unberührt.",
-  "f6847180c0cc3391": ["Checkout ", ["path"], " entfernen"],
+  "dac5fd5eaedde6be": ["Gespeicherten Checkout ", ["path"], " entfernen"],
   "5066fa006b725b99": "Wähle mit dem Filter oben einen Arbeitsbereich, um Name, Checkouts und Entfernen zu verwalten.",
   "77c8611e51299fcd": "Dieser Arbeitsbereich hat keinen Checkout in den ausgewählten verbundenen Umgebungen. Ändere den Filter oben.",
   "4614a422f1430cd7": "Name",
-  "89c5ab924f851b78": "Checkout entfernen",
   "b10ae6065e6c2f3f": "Auf dieser Plattform nicht verfügbar",
   "776b57ff6b80a04d": "Einstellungen durchsuchen",
   "851798a4c85015c2": "Wird geprüft",

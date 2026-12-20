@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
   projects: [] as string[],
-  savedFolders: [] as string[],
+  savedFolderKeys: new Set<string>(),
+  agentAddedProjectKeysAtom: {},
   createDraft: vi.fn(() => "prompt-draft"),
   existingProjects: [] as {
     environmentId: string;
@@ -52,12 +53,13 @@ vi.mock("@effect/atom-react", async (original) => {
             state.environments.map(({ environmentId, environmentLabel }) => ({
               environmentId,
               displayName: environmentLabel,
-              agent: { metadata: { projects: JSON.stringify(state.savedFolders) } },
             })),
           )
-        : atom === state.gitHubStatusAtom
-          ? AsyncResult.success({ connected: false, needsReconnect: false })
-          : actual.useAtomValue(atom),
+        : atom === state.agentAddedProjectKeysAtom
+          ? state.savedFolderKeys
+          : atom === state.gitHubStatusAtom
+            ? AsyncResult.success({ connected: false, needsReconnect: false })
+            : actual.useAtomValue(atom),
   };
 });
 vi.mock("../../state/agents", () => ({ agentDirectoryAtom: state.agentDirectoryAtom }));
@@ -163,6 +165,7 @@ vi.mock("../../state/sourceControl", () => ({
   },
 }));
 vi.mock("../../state/projects", () => ({
+  agentAddedProjectKeysAtom: state.agentAddedProjectKeysAtom,
   projectEnvironment: {},
   agentProjectCommands: {
     addFolder: ({ folder }: { folder: string }) => {
@@ -762,29 +765,38 @@ describe("local folder path", () => {
   it("opens a saved home-relative folder and can save it again while its sessions remain", async () => {
     state.projects = [];
     state.createResult = null;
-    state.waitForProject.mockReset().mockResolvedValue(null);
-    state.savedFolders = ["/home/tester/projects/bike-documents"];
+    const path = "/home/tester/projects/bike-documents";
+    state.savedFolderKeys = new Set([`environment:${path}`, `another-environment:${path}`]);
     state.existingProjects = [
       {
         environmentId: "environment",
-        id: "existing",
+        id: path,
         title: "bike-documents",
-        workspaceRoot: "/home/tester/projects/bike-documents",
+        workspaceRoot: path,
       },
     ];
+    state.waitForProject.mockReset().mockResolvedValue(state.existingProjects[0]);
     try {
       await using screen = mountLocalFolder();
+      const saved = mountProjectFlow(false);
       await screen.render("environment");
       await screen.type("~/projects/bike-documents/");
       await screen.submit();
-
+      const destination = {
+        name: "Thread",
+        params: { draft: { environmentId: "environment", projectId: path } },
+      };
+      expect(saved.getState().routes.at(-1)).toMatchObject(destination);
       expect(state.projects).toEqual([]);
-      state.savedFolders = [];
+
+      state.savedFolderKeys = new Set([`another-environment:${path}`]);
+      const unsaved = mountProjectFlow(false);
       await screen.render("environment");
       await screen.submit();
-      expect(state.projects).toEqual(["/home/tester/projects/bike-documents"]);
+      expect(state.projects).toEqual([path]);
+      expect(unsaved.getState().routes.at(-1)).toMatchObject(destination);
     } finally {
-      state.savedFolders = [];
+      state.savedFolderKeys.clear();
       state.existingProjects = [];
     }
   });

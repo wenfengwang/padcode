@@ -20,9 +20,9 @@ import {
 const environmentsAtom = Atom.make((get): ReadonlyArray<WorkspaceEnvironment> => {
   const agents = get(agentDirectoryAtom);
   if (!AsyncResult.isSuccess(agents)) return [];
-  return agents.value.map(({ environmentId, machineLabel }) => ({
+  return agents.value.map(({ environmentId, displayName }) => ({
     environmentId,
-    environmentLabel: machineLabel,
+    environmentLabel: displayName,
     displayUrl: "",
     isRelayManaged: false,
     isEnabled: true,

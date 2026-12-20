@@ -6,6 +6,8 @@ import { ReadState } from "./readState.ts";
 import { ScheduledTaskList, ScheduledTaskRun } from "./scheduledTasks.ts";
 import { Settings } from "./settings.ts";
 
+export const ServersChanged = Schema.Struct({ type: Schema.Literal("servers.changed") });
+
 export const SettingsChanged = Schema.Struct({
   type: Schema.Literal("settings.changed"),
   settings: Settings,
@@ -60,6 +62,7 @@ export const ScheduledTaskRan = Schema.Struct({
  * not know.
  */
 export const UserEvent = Schema.Union([
+  ServersChanged,
   SettingsChanged,
   ReadStateChanged,
   GitHubChanged,

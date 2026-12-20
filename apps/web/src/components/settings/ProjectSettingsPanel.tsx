@@ -4,8 +4,8 @@ import { m as resolveMessage } from "../../i18n/messages";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { useEnvironmentsWithScope } from "../../state/session";
-import { mapAtomCommandResult, settlePromise } from "@t3tools/client-runtime/state/runtime";
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+import { useAtomValue } from "@effect/atom-react";
 import { planProjectRemoval } from "@t3tools/client-runtime/state/projects";
 import { type EnvironmentId, type SidebarProjectGroupingMode } from "@t3tools/contracts";
 import {
@@ -17,10 +17,8 @@ import {
 import { Navigate, useLocation, useNavigate } from "@tanstack/react-router";
 import { InfoIcon, Trash2Icon } from "lucide-react";
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
-import { T, useGT, useMessages, plural, part } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 
-import { useComposerDraftStore } from "../../composerDraftStore";
-import { releaseProjectDraftUploads } from "../../lib/composerDraftUploads";
 import { persistClientSettingsUpdate, useClientSettings } from "../../hooks/useSettings";
 import { readLocalApi } from "../../localApi";
 import { derivePhysicalProjectKey } from "@t3tools/client-runtime/state/project-grouping";
@@ -31,9 +29,8 @@ import {
   type SidebarProjectSnapshot,
 } from "../../sidebarProjectGrouping";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
-import { useThreadShells, waitForProjectRemoval } from "../../state/entities";
 import { refreshProjectFaviconUrl } from "../../state/assets";
-import { projectEnvironment } from "../../state/projects";
+import { agentAddedProjectKeysAtom, projectEnvironment } from "../../state/projects";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
@@ -63,7 +60,6 @@ import {
   scopeProjectSettingsGroup,
 } from "./ProjectSettingsPanel.logic";
 import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
-import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
 import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -254,7 +250,6 @@ export function ProjectSettingsPanel({
       key={`${selected.projectKey}:${environmentId ?? "all"}:${checkoutKey ?? "all"}`}
       group={scopedGroup}
       allMembers={selected.memberProjects}
-      hasOtherMembers={members.length < selected.memberProjects.length}
     />
   );
 }
@@ -262,12 +257,10 @@ export function ProjectSettingsPanel({
 function ProjectDetail({
   group,
   allMembers,
-  hasOtherMembers,
 }: {
   group: SidebarProjectSnapshot;
   /** Pin and archive belong to the whole project, even when one machine is picked. */
   allMembers: ReadonlyArray<SidebarProjectGroupMember>;
-  hasOtherMembers: boolean;
 }) {
   const gt = useGT();
   const navigate = useNavigate({ from: "/settings" });
@@ -284,8 +277,9 @@ function ProjectDetail({
     group.memberProjects.find(
       (member) => environmentById.get(member.environmentId)?.serverConfig != null,
     ) ?? group.memberProjects[0]!;
-  const threads = useThreadShells();
-  const deleteProject = useOrchestrationCommand(projectEnvironment.delete, {
+  const messages = useMessages();
+  const savedFolderKeys = useAtomValue(agentAddedProjectKeysAtom);
+  const removeFolder = useOrchestrationCommand(projectEnvironment.delete, {
     reportFailure: false,
   });
   const projectNameEditedRef = useRef(false);
@@ -355,75 +349,31 @@ function ProjectDetail({
     group.memberProjects.every((member) => member.isScratch) &&
     group.memberProjects.some((member) => member.title !== SCRATCH_PROJECT_TITLE);
 
-  const removeMembers = async (members: ReadonlyArray<SidebarProjectGroupMember>) => {
-    if (checkProjectAccess(members, gt`Failed to remove workspace`)) return;
+  const planRemoval = (members: ReadonlyArray<SidebarProjectGroupMember>) =>
+    planProjectRemoval(
+      { members, hasOtherMembers: members.length < allMembers.length, savedFolderKeys },
+      messages,
+    );
+  const removal = planRemoval(group.memberProjects);
+  const confirmRemoval = async (plan: ReturnType<typeof planRemoval>) => {
+    const member = plan.target;
+    if (!member || checkProjectAccess([member], gt`Failed to remove saved folder`)) return;
     const api = readLocalApi();
     if (!api) return;
-
-    const { projectThreads, isWholeGroup, confirmationMessage } = planProjectRemoval(
-      {
-        members,
-        groupMemberCount: group.memberProjects.length,
-        hasOtherMembers,
-        displayName: group.displayName,
-        threads,
-        unloadedThreadCount: readUnloadedThreadCount(members, threads),
-      },
-      resolveMessage,
-    );
     const confirmed = await settlePromise(() =>
-      api.dialogs.confirm(confirmationMessage, { variant: "destructive" }),
+      api.dialogs.confirm(plan.confirmationMessage, { variant: "destructive" }),
     );
     if (confirmed._tag === "Failure" || !confirmed.value) return;
-    if (checkProjectAccess(members, gt`Failed to remove workspace`)) return;
-
-    const draftStore = useComposerDraftStore.getState();
-    const remainingMember = allMembers.find(
-      (candidate) =>
-        !members.some(
-          (member) =>
-            member.environmentId === candidate.environmentId && member.id === candidate.id,
-        ),
-    );
-    for (const member of members) {
-      if (checkProjectAccess([member], gt`Failed to remove workspace`)) return;
-      const memberThreads = projectThreads.filter(
-        (thread) => thread.environmentId === member.environmentId && thread.projectId === member.id,
-      );
-      const result = mapAtomCommandResult(
-        await deleteProject({
-          environmentId: member.environmentId,
-          input: {
-            projectId: member.id,
-            force: true,
-          },
-        }),
-        () => undefined,
-      );
-      if (result._tag === "Failure") {
-        reportProjectFailure(gt`Failed to remove "${{ title: member.title }}"`, result);
-        return;
-      }
-      const projectRef = scopeProjectRef(member.environmentId, member.id);
-      await waitForProjectRemoval(projectRef);
-      releaseProjectDraftUploads(
-        projectRef,
-        memberThreads.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
-      );
-      const projectDraftThread = draftStore.getDraftThreadByProjectRef(projectRef);
-      if (projectDraftThread && remainingMember) {
-        draftStore.setDraftThreadContext(projectDraftThread.draftId, {
-          projectRef: scopeProjectRef(remainingMember.environmentId, remainingMember.id),
-          environmentSelection: "manual",
-          loadBalancedEnvironmentId: null,
-        });
-      } else if (projectDraftThread) {
-        draftStore.clearDraftThread(projectDraftThread.draftId);
-      }
-      draftStore.clearProjectDraftThreadId(projectRef);
+    if (checkProjectAccess([member], gt`Failed to remove saved folder`)) return;
+    const result = await removeFolder({
+      environmentId: member.environmentId,
+      input: { projectId: member.id },
+    });
+    if (result._tag === "Failure") {
+      reportProjectFailure(gt`Failed to remove saved folder`, result);
+      return;
     }
-
-    if (isWholeGroup && !hasOtherMembers) {
+    if (allMembers.length === 1) {
       void navigate({
         to: "/settings/projects",
         search: ({ machine }) => ({ project: undefined, machine, checkout: undefined }),
@@ -440,24 +390,27 @@ function ProjectDetail({
   }
   // A lone checkout is removed from the Danger section, but it still needs its grouping
   // rule here so "Keep separate" can be undone.
-  const checkoutControls = (member: SidebarProjectGroupMember) => (
-    <div className="flex w-full min-w-0 items-center gap-2 @min-[32rem]/settings-row:w-auto">
-      <div className="min-w-0 flex-1 @min-[32rem]/settings-row:w-72 @min-[32rem]/settings-row:flex-none">
-        <CheckoutGroupingSelect member={member} />
+  const checkoutControls = (member: SidebarProjectGroupMember) => {
+    const checkout = planRemoval([member]);
+    return (
+      <div className="flex w-full min-w-0 items-center gap-2 @min-[32rem]/settings-row:w-auto">
+        <div className="min-w-0 flex-1 @min-[32rem]/settings-row:w-72 @min-[32rem]/settings-row:flex-none">
+          <CheckoutGroupingSelect member={member} />
+        </div>
+        {hasMultipleCheckouts ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!checkout.target || !editableIds.has(member.environmentId)}
+            onClick={() => void confirmRemoval(checkout)}
+            aria-label={gt`Remove saved checkout ${{ path: member.workspaceRoot }}`}
+          >
+            {gt({ context: "verb, removes a checkout" })`Remove`}
+          </Button>
+        ) : null}
       </div>
-      {hasMultipleCheckouts ? (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!editableIds.has(member.environmentId)}
-          onClick={() => void removeMembers([member])}
-          aria-label={gt`Remove checkout ${{ path: member.workspaceRoot }}`}
-        >
-          {gt({ context: "verb, removes a checkout" })`Remove`}
-        </Button>
-      ) : null}
-    </div>
-  );
+    );
+  };
   const checkoutChoices = (
     <SettingsSection title={gt`Checkouts`}>
       <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
@@ -695,38 +648,17 @@ function ProjectDetail({
         {checkoutChoices}
         <SettingsSection title={gt`Danger`}>
           <SettingsRow
-            title={
-              hasOtherMembers
-                ? gt`Remove checkout`
-                : group.memberProjects.length > 1
-                  ? gt`Remove this workspace everywhere`
-                  : gt`Remove workspace`
-            }
-            description={
-              hasOtherMembers
-                ? gt`Deletes the selected machine's checkout entries and their threads. Other machines and files on disk are not touched.`
-                : group.memberProjects.length > 1
-                  ? gt`${plural(
-                      { count: group.memberProjects.length },
-                      {
-                        other: part`Deletes all ${{ count: group.memberProjects.length }} checkout entries and their threads on every machine. Files on disk are not touched.`,
-                      },
-                    )}`
-                  : gt`Deletes the workspace entry and its threads. Files on disk are not touched.`
-            }
+            title={removal.title}
+            description={removal.description}
             control={
               <Button
                 size="sm"
                 variant="destructive-outline"
-                disabled={!canEditGroup}
-                onClick={() => void removeMembers(group.memberProjects)}
+                disabled={!removal.target || !canEditGroup}
+                onClick={() => void confirmRemoval(removal)}
               >
                 <Trash2Icon />
-                {hasOtherMembers
-                  ? gt`Remove checkout`
-                  : group.memberProjects.length > 1
-                    ? gt`Remove all entries`
-                    : gt`Remove workspace`}
+                {removal.title}
               </Button>
             }
           />

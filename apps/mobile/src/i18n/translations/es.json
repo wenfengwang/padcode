@@ -3098,48 +3098,12 @@
   "17152036324b3d69": "No se pudo cargar el archivo. Vuelve a intentarlo.",
   "811911c91d058ad2": "La carpeta de hilos sin espacio de trabajo aún no ha llegado a este dispositivo. Inténtalo de nuevo.",
   "85f68548b868602a": "Sin espacio de trabajo",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["¿Quitar el checkout \"", ["label"], "\" y eliminar su ", ["count"], " hilo?"],
-        "other": ["¿Quitar el checkout \"", ["label"], "\" y eliminar sus ", ["count"], " hilos?"]
-      }
-    ]
-  ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "¿Quitar el espacio de trabajo \"",
-          ["label"],
-          "\" y eliminar su ",
-          ["count"],
-          " hilo?"
-        ],
-        "other": [
-          "¿Quitar el espacio de trabajo \"",
-          ["label"],
-          "\" y eliminar sus ",
-          ["count"],
-          " hilos?"
-        ]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["¿Quitar el checkout \"", ["label"], "\"?"],
-  "d3bb127650720249": ["¿Quitar el espacio de trabajo \"", ["label"], "\"?"],
-  "94e485621988ab44": ["Ruta: ", ["path"]],
-  "ff56417bdb195448": ["Entorno: ", ["environment"]],
-  "14ca9a3d07b283a2": ["Esto quita ", ["count"], " entradas de espacio de trabajo agrupadas."],
-  "3c44944d91906615": "Esos hilos y los hilos archivados se eliminan de Padcode.",
-  "8d60dc603c31195e": "Los hilos archivados se eliminan de Padcode.",
-  "8c92273df9fc00c9": "Esto solo quita las entradas del espacio de trabajo, no los archivos del disco.",
-  "6d85232bdf8f3368": "Las demás entradas de este espacio de trabajo agrupado no se ven afectadas.",
-  "0e54bead1984a4c7": "Esta acción no se puede deshacer.",
+  "8d9772a0282f0ffc": "Solo se pueden quitar carpetas guardadas que no sean la predeterminada.",
+  "6397a6ec2d7e0124": "Quitar checkout guardado",
+  "cdf510f59e5e62d3": "Quitar carpeta guardada",
+  "01f9718741406bdb": "Quita los checkouts guardados de uno en uno en la sección anterior.",
+  "70bb868287c945f0": "Se conservan las sesiones, los archivos y los ajustes de la carpeta. Las carpetas con sesiones siguen visibles.",
+  "7a3739017039c68a": ["¿Quitar «", ["path"], "» de las carpetas guardadas en ", ["server"], "?"],
   "3679c50be037d307": "Esta sesión del entorno ya no es válida (invalid_credential). Actualiza la página o cierra y vuelve a abrir Padcode.",
   "bc5b3e98befaf0e5": ["El entorno ", ["environmentId"], " está sin conexión."],
   "a73d2c3ed489108b": ["El entorno ", ["environmentId"], " está bloqueado."],
@@ -9092,16 +9056,7 @@
   "948ce53d08175e3d": "No se pudo actualizar el espacio de trabajo",
   "968bcc4426330d6d": "Esta conexión ya no puede cambiarlo.",
   "0a024541e6199e37": ["No se pudo actualizar \"", ["project"], "\""],
-  "56ce2cacf0b1c470": "No se pudo quitar el espacio de trabajo",
-  "b719f07ff036aabd": [
-    "Esta conexión no puede cambiar espacios de trabajo en ",
-    ["environment"],
-    "."
-  ],
-  "2c655b56fe2f564f": "Esta conexión no puede cambiar espacios de trabajo aquí.",
-  "a7e28cc09bb85621": "Quitar checkout",
-  "b55bd6a96e78ebf0": "Quitar espacio de trabajo",
-  "ece74a6a5db59887": ["No se pudo quitar \"", ["project"], "\""],
+  "c5fea50924727290": "No se pudo quitar la carpeta guardada",
   "6b790262919a7486": [
     [
       "count",
@@ -9124,28 +9079,10 @@
   "8ae0bbf23e82945a": "Checkouts",
   "9d1ed461ed54d833": ["Repositorios · ", ["environment"]],
   "fbc4eeaff3065c7c": "Peligro",
-  "557ab41746ac7983": "Quitar este espacio de trabajo en todas partes",
-  "d58cd2a76b084587": "Elimina las entradas de checkout de la máquina seleccionada y sus hilos. No se tocan las demás máquinas ni los archivos en disco.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Elimina la entrada de checkout y sus hilos en todas las máquinas. No se tocan los archivos en disco.",
-        "other": [
-          "Elimina las ",
-          ["count"],
-          " entradas de checkout y sus hilos en todas las máquinas. No se tocan los archivos en disco."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Elimina la entrada del espacio de trabajo y sus hilos. No se tocan los archivos en disco.",
-  "f6847180c0cc3391": ["Quitar el checkout ", ["path"]],
+  "dac5fd5eaedde6be": ["Quitar el checkout guardado ", ["path"]],
   "5066fa006b725b99": "Elige un espacio de trabajo con el filtro de arriba para gestionar su nombre, sus checkouts y su eliminación.",
   "77c8611e51299fcd": "Este espacio de trabajo no tiene checkout en los entornos conectados seleccionados. Cambia el filtro de arriba.",
   "4614a422f1430cd7": "Nombre",
-  "89c5ab924f851b78": "Quitar checkout",
   "b10ae6065e6c2f3f": "No disponible en esta plataforma",
   "776b57ff6b80a04d": "Buscar ajustes",
   "851798a4c85015c2": "Comprobando",

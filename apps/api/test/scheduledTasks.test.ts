@@ -39,6 +39,7 @@ import {
 } from "../src/scheduledTasks/schedule.ts";
 import * as Server from "../src/server.ts";
 import * as Store from "../src/store.ts";
+import { seedServer } from "./fakes.ts";
 
 const at = (iso: string) => Date.parse(iso);
 const isoOf = (ms: number | null) =>
@@ -517,7 +518,7 @@ describe("scheduled tasks", () => {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
         const other = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
 
         const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
         assert.strictEqual(created.status, 200);
@@ -538,7 +539,7 @@ describe("scheduled tasks", () => {
 
         const path = `/scheduled-tasks/${created.body.id}`;
         for (const [method, body] of [
-          ["PUT", taskInput(agentId, { title: "Taken" })],
+          ["PUT", taskInput(yield* seedServer(other.userId, fake.addAgent()), { title: "Taken" })],
           ["PATCH", { enabled: false }],
           ["POST", undefined],
           ["DELETE", undefined],
@@ -582,7 +583,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const save = (overrides: Record<string, unknown>) =>
           request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId, overrides));
         for (const sessionId of [
@@ -597,7 +598,10 @@ describe("scheduled tasks", () => {
           );
         }
         const elsewhere = yield* save({
-          sessionId: fake.addSession(fake.addAgent(), owner.userId),
+          sessionId: fake.addSession(
+            yield* seedServer(owner.userId, fake.addAgent()),
+            owner.userId,
+          ),
         });
         assert.strictEqual(elsewhere.status, 422);
         assert.strictEqual(elsewhere.body.error.message, "The thread is on another agent.");
@@ -628,7 +632,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const daily = { type: "fixed_time", timeOfDay: "09:00" };
         const tokyo = yield* request(
           owner.token,
@@ -671,7 +675,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
         yield* makeDue(created.body.id);
         const due = yield* dueAt(created.body.id);
@@ -710,7 +714,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
         yield* makeDue(created.body.id);
         const sql = yield* SqlClient.SqlClient;
@@ -746,7 +750,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
         const sql = yield* SqlClient.SqlClient;
         yield* makeDue(created.body.id);
@@ -805,7 +809,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
         yield* makeDue(created.body.id);
         const due = yield* dueAt(created.body.id);
@@ -832,7 +836,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
         yield* makeDue(created.body.id);
         const messageId = fireMessageId(
@@ -855,7 +859,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const sessionId = fake.addSession(agentId, owner.userId);
         const created = yield* request(
           owner.token,
@@ -913,7 +917,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const sessionId = fake.addSession(agentId, owner.userId);
         const created = yield* request(
           owner.token,
@@ -935,7 +939,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const kept = fake.addSession(agentId, owner.userId);
         const doomed = fake.addSession(agentId, owner.userId);
         const save = (overrides: Record<string, unknown>) =>
@@ -957,9 +961,12 @@ describe("scheduled tasks", () => {
         assert.isFalse(paused!.enabled);
         assert.strictEqual(paused!.last_run_error, "The agent no longer exists.");
 
-        const otherAgent = fake.addAgent();
+        const otherAgent = yield* seedServer(owner.userId, fake.addAgent());
         const left = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(otherAgent));
-        yield* Runner.pauseLeftAgents(owner.userId, new Set([fake.addAgent()]));
+        yield* Runner.pauseLeftAgents(
+          owner.userId,
+          new Set([yield* seedServer(owner.userId, fake.addAgent())]),
+        );
         const leftRow = yield* taskRow(left.body.id);
         assert.isFalse(leftRow!.enabled);
         assert.strictEqual(
@@ -973,7 +980,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
         fake.agents.set(agentId, { padcode: false });
         for (const expected of [true, true, false]) {
@@ -992,7 +999,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const sql = yield* SqlClient.SqlClient;
         const interval = yield* request(
           owner.token,
@@ -1063,7 +1070,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const created = yield* request(
           owner.token,
           "POST",
@@ -1095,7 +1102,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
         const creates = () => fake.writes.filter((each) => each.target === agentId).length;
 
@@ -1134,7 +1141,7 @@ describe("scheduled tasks", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const owner = yield* signIn;
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(owner.userId, fake.addAgent());
         const created = yield* request(owner.token, "POST", "/scheduled-tasks", taskInput(agentId));
         const ran = yield* request(owner.token, "POST", `/scheduled-tasks/${created.body.id}/run`);
         assert.strictEqual(ran.status, 200);

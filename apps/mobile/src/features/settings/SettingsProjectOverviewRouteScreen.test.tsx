@@ -5,6 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 const AGENT = vi.hoisted(() => "agt_overview");
+const removal = vi.hoisted(() => ({
+  confirm: vi.fn<(options: { onConfirm: () => void }) => void>(),
+  run: vi.fn(async () => ({ _tag: "Success" })),
+}));
 
 const Children = vi.hoisted(() => (props: { children?: ReactNode }) => props.children);
 
@@ -24,9 +28,13 @@ vi.mock("../../components/ui/AppText", () => ({
 }));
 vi.mock("../../components/ui/Button", () => ({ Button: () => null }));
 vi.mock("../../components/ProjectFavicon", () => ({ ProjectFavicon: () => null }));
-vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn(), confirm: vi.fn() }));
+vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn(), confirm: removal.confirm }));
 vi.mock("../../components/ui/ListActionRow", () => ({
-  ListActionRow: (props: { label: string }) => <button>{props.label}</button>,
+  ListActionRow: (props: { label: string; disabled?: boolean; onPress: () => void }) => (
+    <button disabled={props.disabled} onClick={props.onPress}>
+      {props.label}
+    </button>
+  ),
 }));
 vi.mock("./components/SettingsScreen", () => ({ SettingsScreen: Children }));
 vi.mock("./components/SettingsSection", () => ({
@@ -72,25 +80,22 @@ vi.mock("../layout/workspace/workspace-selection-store", () => ({
   workspaceHasColumns: () => false,
 }));
 vi.mock("../layout/workspace/workspace-tab-navigation", () => ({ DEFAULT_SETTINGS_PAGE: "home" }));
-vi.mock("../../state/olderSettledShelf", () => ({ readUnloadedThreadCount: () => 0 }));
-vi.mock("../../state/projects", () => ({
-  projectEnvironment: { update: "update", delete: "delete" },
-}));
-vi.mock("../../state/entities", () => ({ useThreadShells: () => [] }));
-vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: {} }));
-vi.mock("../../state/use-composer-drafts", () => ({
-  clearComposerDraft: vi.fn(),
-  composerDraftsAtom: {},
-  findNewTaskDraftKeys: () => [],
-  waitForComposerDraftsLoaded: async () => {},
-}));
+vi.mock("../../state/projects", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    agentAddedProjectKeysAtom: Atom.make(new Set([`${AGENT}:/home/user/workspace/api`])),
+    projectEnvironment: { update: "update", delete: "delete" },
+  };
+});
 vi.mock("../../state/session", () => ({
   readEnvironmentScope: () => true,
   useEnvironmentScope: () => true,
   useEnvironmentsWithScope: (members: ReadonlyArray<{ environmentId: string }>) =>
     new Set(members.map((member) => member.environmentId)),
 }));
-vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
+vi.mock("../../state/use-atom-command", () => ({
+  useAtomCommand: (command: string) => (command === "delete" ? removal.run : vi.fn()),
+}));
 
 import { SettingsProjectOverviewRouteScreen } from "./SettingsProjectOverviewRouteScreen";
 
@@ -112,4 +117,17 @@ it("shows an agent workspace's repositories", async () => {
   expect(
     container.querySelector(`[aria-label="Repositories of ${EnvironmentId.make(AGENT)}"]`),
   ).not.toBeNull();
+});
+
+it("removes only the selected saved folder after confirmation", async () => {
+  await act(async () => root.render(<SettingsProjectOverviewRouteScreen />));
+  act(() =>
+    container.querySelector<HTMLButtonElement>('section[aria-label="Danger"] button')!.click(),
+  );
+  expect(removal.run).not.toHaveBeenCalled();
+  await act(async () => removal.confirm.mock.calls[0]![0].onConfirm());
+  expect(removal.run).toHaveBeenCalledExactlyOnceWith({
+    environmentId: AGENT,
+    input: { projectId: "/home/user/workspace/api" },
+  });
 });

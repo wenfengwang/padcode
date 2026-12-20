@@ -3142,48 +3142,18 @@
   "17152036324b3d69": "Impossible de charger le fichier. Réessayez.",
   "811911c91d058ad2": "Le dossier des fils sans espace de travail n’est pas encore arrivé sur cet appareil. Réessayez.",
   "85f68548b868602a": "Aucun espace de travail",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Retirer le checkout « ", ["label"], " » et supprimer son fil (", ["count"], ") ?"],
-        "other": ["Retirer le checkout « ", ["label"], " » et supprimer ses ", ["count"], " fils ?"]
-      }
-    ]
+  "8d9772a0282f0ffc": "Seuls les dossiers enregistrés autres que le dossier par défaut peuvent être retirés.",
+  "6397a6ec2d7e0124": "Retirer le checkout enregistré",
+  "cdf510f59e5e62d3": "Retirer le dossier enregistré",
+  "01f9718741406bdb": "Retirez les checkouts enregistrés un par un ci-dessus.",
+  "70bb868287c945f0": "Les sessions, les fichiers et les paramètres du dossier sont conservés. Les dossiers avec des sessions restent visibles.",
+  "7a3739017039c68a": [
+    "Retirer « ",
+    ["path"],
+    " » des dossiers enregistrés sur ",
+    ["server"],
+    " ?"
   ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Retirer l’espace de travail « ",
-          ["label"],
-          " » et supprimer son fil (",
-          ["count"],
-          ") ?"
-        ],
-        "other": [
-          "Retirer l’espace de travail « ",
-          ["label"],
-          " » et supprimer ses ",
-          ["count"],
-          " fils ?"
-        ]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Retirer le checkout « ", ["label"], " » ?"],
-  "d3bb127650720249": ["Retirer l’espace de travail « ", ["label"], " » ?"],
-  "94e485621988ab44": ["Chemin : ", ["path"]],
-  "ff56417bdb195448": ["Environnement : ", ["environment"]],
-  "14ca9a3d07b283a2": ["Cela retire ", ["count"], " entrées d’espace de travail regroupées."],
-  "3c44944d91906615": "Ces fils et tous les fils archivés sont supprimés de Padcode.",
-  "8d60dc603c31195e": "Tous les fils archivés sont supprimés de Padcode.",
-  "8c92273df9fc00c9": "Cela retire uniquement les entrées d’espace de travail, pas les fichiers sur le disque.",
-  "6d85232bdf8f3368": "Les autres entrées de cet espace de travail regroupé ne sont pas affectées.",
-  "0e54bead1984a4c7": "Cette action est irréversible.",
   "3679c50be037d307": "Cette session d’environnement n’est plus valide (invalid_credential). Actualisez la page ou quittez et rouvrez Padcode.",
   "bc5b3e98befaf0e5": ["L’environnement ", ["environmentId"], " est hors ligne."],
   "a73d2c3ed489108b": ["L’environnement ", ["environmentId"], " est bloqué."],
@@ -9148,16 +9118,7 @@
   "948ce53d08175e3d": "Échec de la mise à jour de l’espace de travail",
   "968bcc4426330d6d": "Cette connexion ne peut plus le modifier.",
   "0a024541e6199e37": ["Échec de la mise à jour de « ", ["project"], " »"],
-  "56ce2cacf0b1c470": "Échec du retrait de l’espace de travail",
-  "b719f07ff036aabd": [
-    "Cette connexion ne peut pas modifier les espaces de travail de ",
-    ["environment"],
-    "."
-  ],
-  "2c655b56fe2f564f": "Cette connexion ne peut pas modifier les espaces de travail ici.",
-  "a7e28cc09bb85621": "Supprimer le checkout",
-  "b55bd6a96e78ebf0": "Retirer l’espace de travail",
-  "ece74a6a5db59887": ["Échec de la suppression de « ", ["project"], " »"],
+  "c5fea50924727290": "Impossible de retirer le dossier enregistré",
   "6b790262919a7486": [
     [
       "count",
@@ -9180,28 +9141,10 @@
   "8ae0bbf23e82945a": "Checkouts",
   "9d1ed461ed54d833": ["Dépôts · ", ["environment"]],
   "fbc4eeaff3065c7c": "Zone dangereuse",
-  "557ab41746ac7983": "Supprimer cet espace de travail partout",
-  "d58cd2a76b084587": "Supprime les entrées de checkout de la machine sélectionnée et leurs fils. Les autres machines et les fichiers sur le disque ne sont pas touchés.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Supprime l’entrée de checkout et ses fils sur chaque machine. Les fichiers sur le disque ne sont pas touchés.",
-        "other": [
-          "Supprime les ",
-          ["count"],
-          " entrées de checkout et leurs fils sur chaque machine. Les fichiers sur le disque ne sont pas touchés."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Supprime l’entrée de l’espace de travail et ses fils. Les fichiers sur le disque ne sont pas touchés.",
-  "f6847180c0cc3391": ["Supprimer le checkout ", ["path"]],
+  "dac5fd5eaedde6be": ["Retirer le checkout enregistré ", ["path"]],
   "5066fa006b725b99": "Choisissez un espace de travail avec le filtre ci-dessus pour gérer son nom, ses checkouts et sa suppression.",
   "77c8611e51299fcd": "Cet espace de travail n’a aucun checkout dans les environnements connectés sélectionnés. Modifiez le filtre ci-dessus.",
   "4614a422f1430cd7": "Nom",
-  "89c5ab924f851b78": "Supprimer le checkout",
   "b10ae6065e6c2f3f": "Indisponible sur cette plateforme",
   "776b57ff6b80a04d": "Rechercher dans les paramètres",
   "851798a4c85015c2": "Vérification",

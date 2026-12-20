@@ -3661,40 +3661,18 @@
   "17152036324b3d69": "Nie udało się wczytać pliku. Spróbuj ponownie.",
   "811911c91d058ad2": "Folder dla wątków bez obszaru roboczego nie dotarł jeszcze na to urządzenie. Spróbuj ponownie.",
   "85f68548b868602a": "Brak obszaru roboczego",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Usunąć checkout „", ["label"], "” i usunąć jego ", ["count"], " wątki?"],
-        "many": ["Usunąć checkout „", ["label"], "” i usunąć jego ", ["count"], " wątków?"],
-        "one": ["Usunąć checkout „", ["label"], "” i usunąć jego ", ["count"], " wątek?"],
-        "other": ["Usunąć checkout „", ["label"], "” i usunąć jego ", ["count"], " wątków?"]
-      }
-    ]
+  "8d9772a0282f0ffc": "Można usuwać tylko zapisane foldery inne niż folder domyślny.",
+  "6397a6ec2d7e0124": "Usuń zapisany checkout",
+  "cdf510f59e5e62d3": "Usuń folder z zapisanych",
+  "01f9718741406bdb": "Usuń zapisane checkouty pojedynczo z listy powyżej.",
+  "70bb868287c945f0": "Sesje, pliki i ustawienia folderu zostaną zachowane. Foldery z sesjami pozostaną widoczne.",
+  "7a3739017039c68a": [
+    "Usunąć „",
+    ["path"],
+    "” z listy zapisanych folderów na serwerze ",
+    ["server"],
+    "?"
   ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątki?"],
-        "many": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątków?"],
-        "one": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątek?"],
-        "other": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątków?"]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Usunąć checkout „", ["label"], "”?"],
-  "d3bb127650720249": ["Usunąć obszar roboczy „", ["label"], "”?"],
-  "94e485621988ab44": ["Ścieżka: ", ["path"]],
-  "ff56417bdb195448": ["Środowisko: ", ["environment"]],
-  "14ca9a3d07b283a2": ["To usuwa ", ["count"], " zgrupowanych wpisów obszarów roboczych."],
-  "3c44944d91906615": "Te wątki i wszystkie zarchiwizowane wątki zostają usunięte z Padcode.",
-  "8d60dc603c31195e": "Wszystkie zarchiwizowane wątki zostają usunięte z Padcode.",
-  "8c92273df9fc00c9": "To usuwa tylko wpisy obszarów roboczych, a nie pliki na dysku.",
-  "6d85232bdf8f3368": "Inne wpisy w tym zgrupowanym obszarze roboczym pozostają bez zmian.",
-  "0e54bead1984a4c7": "Tej akcji nie można cofnąć.",
   "3679c50be037d307": "Ta sesja środowiska nie jest już ważna (invalid_credential). Odśwież stronę albo wyjdź i otwórz ponownie Padcode.",
   "bc5b3e98befaf0e5": ["Środowisko ", ["environmentId"], " jest offline."],
   "a73d2c3ed489108b": ["Środowisko ", ["environmentId"], " jest zablokowane."],
@@ -9975,16 +9953,7 @@
   "948ce53d08175e3d": "Nie udało się zaktualizować obszaru roboczego",
   "968bcc4426330d6d": "To połączenie nie może już tego zmieniać.",
   "0a024541e6199e37": ["Nie udało się zaktualizować „", ["project"], "”"],
-  "56ce2cacf0b1c470": "Nie udało się usunąć obszaru roboczego",
-  "b719f07ff036aabd": [
-    "To połączenie nie może zmieniać obszarów roboczych w ",
-    ["environment"],
-    "."
-  ],
-  "2c655b56fe2f564f": "To połączenie nie może tutaj zmieniać obszarów roboczych.",
-  "a7e28cc09bb85621": "Usuń checkout",
-  "b55bd6a96e78ebf0": "Usuń obszar roboczy",
-  "ece74a6a5db59887": ["Nie udało się usunąć „", ["project"], "”"],
+  "c5fea50924727290": "Nie udało się usunąć zapisanego folderu z listy",
   "6b790262919a7486": [
     [
       "count",
@@ -10009,37 +9978,10 @@
   "8ae0bbf23e82945a": "Checkouty",
   "9d1ed461ed54d833": ["Repozytoria · ", ["environment"]],
   "fbc4eeaff3065c7c": "Niebezpieczeństwo",
-  "557ab41746ac7983": "Usuń ten obszar roboczy wszędzie",
-  "d58cd2a76b084587": "Usuwa wpisy checkoutu wybranej maszyny i ich wątki. Inne maszyny i pliki na dysku pozostają nietknięte.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [
-          "Usuwa wszystkie ",
-          ["count"],
-          " wpisy checkoutów i ich wątki na każdej maszynie. Pliki na dysku pozostają nietknięte."
-        ],
-        "many": [
-          "Usuwa wszystkie ",
-          ["count"],
-          " wpisów checkoutów i ich wątki na każdej maszynie. Pliki na dysku pozostają nietknięte."
-        ],
-        "other": [
-          "Usuwa wszystkie ",
-          ["count"],
-          " wpisów checkoutów i ich wątki na każdej maszynie. Pliki na dysku pozostają nietknięte."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Usuwa wpis obszaru roboczego i jego wątki. Pliki na dysku pozostają nietknięte.",
-  "f6847180c0cc3391": ["Usuń checkout ", ["path"]],
+  "dac5fd5eaedde6be": ["Usuń zapisany checkout ", ["path"]],
   "5066fa006b725b99": "Wybierz obszar roboczy filtrem powyżej, aby zarządzać jego nazwą, checkoutami i usuwaniem.",
   "77c8611e51299fcd": "Ten obszar roboczy nie ma checkoutu na wybranych połączonych środowiskach. Zmień filtr powyżej.",
   "4614a422f1430cd7": "Nazwa",
-  "89c5ab924f851b78": "Usuń checkout",
   "b10ae6065e6c2f3f": "Niedostępne na tej platformie",
   "776b57ff6b80a04d": "Szukaj ustawień",
   "851798a4c85015c2": "Sprawdzanie",

@@ -273,16 +273,6 @@ export function waitForProject(
   });
 }
 
-/** Waits for removal from the live store; delete replies arrive before the shell stream. */
-export function waitForProjectRemoval(ref: ScopedProjectRef, timeoutMs = 5_000): Promise<boolean> {
-  return waitForAtomValue({
-    registry: appAtomRegistry,
-    atom: environmentProjects.projectAtom(ref),
-    predicate: (project) => project === null,
-    timeoutMs,
-  });
-}
-
 /** The thread's loaded timeline, for a handler that reads it once instead of subscribing. */
 export function readThreadTurnItems(ref: ScopedThreadRef) {
   return (

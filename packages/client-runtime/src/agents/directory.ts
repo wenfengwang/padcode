@@ -23,10 +23,7 @@ export type ListedAgent = Agent & ListedAgentGrants;
 export interface AgentEntry {
   readonly environmentId: EnvironmentId;
   readonly agent: Omit<ListedAgent, "sandbox">;
-  /** metadata.name, else the id. */
   readonly displayName: string;
-  /** metadata.machineName, else the display name. */
-  readonly machineLabel: string;
 }
 
 const RETRY = Duration.seconds(5);
@@ -41,22 +38,14 @@ function trimmedText(value: unknown): string {
 }
 
 export function agentDisplayName(agent: Pick<Agent, "id" | "metadata">): string {
-  return trimmedText(agent.metadata.name) || agent.id;
-}
-
-export function agentMachineLabel(agent: Pick<Agent, "id" | "metadata">): string {
-  return trimmedText(agent.metadata.machineName) || agentDisplayName(agent);
+  return trimmedText(agent.metadata.name) || trimmedText(agent.metadata.machineName) || agent.id;
 }
 
 const withoutSandbox = (agents: ReadonlyArray<ListedAgent>) =>
   agents.map(({ sandbox: _sandbox, ...agent }) => agent);
 
 function sameEntry(left: AgentEntry, right: AgentEntry): boolean {
-  return (
-    left.agent === right.agent &&
-    left.displayName === right.displayName &&
-    left.machineLabel === right.machineLabel
-  );
+  return left.agent === right.agent && left.displayName === right.displayName;
 }
 
 /**
@@ -148,7 +137,6 @@ export function createAgentDirectory<E>(input: {
             environmentId,
             agent,
             displayName: agentDisplayName(agent),
-            machineLabel: agentMachineLabel(agent),
           };
           const prior = known.get(environmentId);
           return prior !== undefined && sameEntry(prior, entry) ? prior : entry;

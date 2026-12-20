@@ -48,7 +48,7 @@ describe("agent capabilities", () => {
 
   it("builds the T3-shaped config T3 views gate on", () => {
     const config = agentServerConfig({
-      agent: { environmentId: AGENT, machineLabel: "box" },
+      agent: { environmentId: AGENT, displayName: "box" },
       providers: [],
       version: "1.2.3",
     });
@@ -67,7 +67,7 @@ describe("agent capabilities", () => {
     expect(config.keybindings.length).toBeGreaterThan(0);
   });
 
-  it("answers for listed agents only, and follows the machine label", () => {
+  it("answers for listed agents only, and follows the server name", () => {
     const entry = Atom.make<AgentEntry | null>(null);
     const atoms = createAgentCapabilities({
       directory: { agentEntryAtom: () => entry },
@@ -78,12 +78,12 @@ describe("agent capabilities", () => {
     const registry = AtomRegistry.make();
     expect(registry.get(atoms.agentServerConfigAtom(AGENT))).toBeNull();
     expect(registry.get(atoms.agentCapabilitiesAtom(AGENT))).toBeNull();
-    registry.set(entry, { environmentId: AGENT, machineLabel: "box" } as AgentEntry);
+    registry.set(entry, { environmentId: AGENT, displayName: "box" } as AgentEntry);
     const first = registry.get(atoms.agentServerConfigAtom(AGENT));
     expect(first?.environment.label).toBe("box");
-    registry.set(entry, { environmentId: AGENT, machineLabel: "box" } as AgentEntry);
+    registry.set(entry, { environmentId: AGENT, displayName: "box" } as AgentEntry);
     expect(registry.get(atoms.agentServerConfigAtom(AGENT))).toBe(first);
-    registry.set(entry, { environmentId: AGENT, machineLabel: "other" } as AgentEntry);
+    registry.set(entry, { environmentId: AGENT, displayName: "other" } as AgentEntry);
     expect(registry.get(atoms.agentServerConfigAtom(AGENT))?.environment.label).toBe("other");
   });
 
@@ -111,7 +111,7 @@ describe("agent capabilities", () => {
   it("carries the user's settings as every agent's settings", () => {
     const entry = Atom.make<AgentEntry | null>({
       environmentId: AGENT,
-      machineLabel: "box",
+      displayName: "box",
     } as AgentEntry);
     const settings = Atom.make(DEFAULT_SERVER_SETTINGS);
     const atoms = createAgentCapabilities({
@@ -135,7 +135,7 @@ describe("agent capabilities", () => {
   it("carries the user's keybindings as every agent's keybindings", () => {
     const entry = Atom.make<AgentEntry | null>({
       environmentId: AGENT,
-      machineLabel: "box",
+      displayName: "box",
     } as AgentEntry);
     const keybindings = Atom.make<ResolvedKeybindingsConfig>([]);
     const atoms = createAgentCapabilities({

@@ -75,8 +75,12 @@ import { cn } from "../../lib/cn";
 import { m } from "../../i18n/messages";
 import { useProject, useProjects, useQuietThreadShell, waitForProject } from "../../state/entities";
 import { filesystemEnvironment } from "../../state/filesystem";
-import { agentProjectCommands, projectEnvironment } from "../../state/projects";
-import { agentAddedFolders } from "@t3tools/client-runtime/paddock-projects";
+import {
+  agentAddedProjectKeysAtom,
+  agentProjectCommands,
+  projectEnvironment,
+} from "../../state/projects";
+import { agentWorkspaceKey } from "@t3tools/client-runtime/paddock-projects";
 import { agentDirectoryAtom } from "../../state/agents";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { promptNewAgent } from "../../state/agentCommands";
@@ -875,7 +879,7 @@ async function draftWithPrompt(
 }
 
 function useOpenExistingProject(environment: EnvironmentOption | null) {
-  const directory = useAtomValue(agentDirectoryAtom);
+  const savedFolderKeys = useAtomValue(agentAddedProjectKeysAtom);
   const openNewTaskDraft = useOpenNewTaskDraft();
   const updateProject = useAtomCommand(projectEnvironment.update, {
     label: "project unarchive",
@@ -894,13 +898,12 @@ function useOpenExistingProject(environment: EnvironmentOption | null) {
       path,
     });
     if (!existing) return false;
-    if (!clone && existing.workspaceRoot !== AGENT_WORKSPACE_PATH) {
-      const owner = AsyncResult.isSuccess(directory)
-        ? directory.value.find((entry) => entry.environmentId === environment.environmentId)
-        : undefined;
-      if (!owner || !agentAddedFolders(owner.agent.metadata).includes(existing.workspaceRoot))
-        return false;
-    }
+    if (
+      !clone &&
+      existing.workspaceRoot !== AGENT_WORKSPACE_PATH &&
+      !savedFolderKeys.has(agentWorkspaceKey(existing.environmentId, existing.workspaceRoot))
+    )
+      return false;
     // A folder holding another repository is not this clone; let the clone report it occupied.
     if (
       clone &&

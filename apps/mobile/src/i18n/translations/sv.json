@@ -3086,36 +3086,12 @@
   "17152036324b3d69": "Filen kunde inte läsas in. Försök igen.",
   "811911c91d058ad2": "Mappen för trådar utan arbetsyta har inte nått den här enheten än. Försök igen.",
   "85f68548b868602a": "Ingen arbetsyta",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Ta bort utcheckningen ”", ["label"], "” och radera dess ", ["count"], " tråd?"],
-        "other": ["Ta bort utcheckningen ”", ["label"], "” och radera dess ", ["count"], " trådar?"]
-      }
-    ]
-  ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Ta bort arbetsytan ”", ["label"], "” och radera dess ", ["count"], " tråd?"],
-        "other": ["Ta bort arbetsytan ”", ["label"], "” och radera dess ", ["count"], " trådar?"]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Ta bort utcheckningen ”", ["label"], "”?"],
-  "d3bb127650720249": ["Ta bort arbetsytan ”", ["label"], "”?"],
-  "94e485621988ab44": ["Sökväg: ", ["path"]],
-  "ff56417bdb195448": ["Miljö: ", ["environment"]],
-  "14ca9a3d07b283a2": ["Det här tar bort ", ["count"], " grupperade arbetsyteposter."],
-  "3c44944d91906615": "De trådarna och eventuella arkiverade trådar tas bort från Padcode.",
-  "8d60dc603c31195e": "Eventuella arkiverade trådar tas bort från Padcode.",
-  "8c92273df9fc00c9": "Det här tar bara bort arbetsyteposterna, inte filerna på disken.",
-  "6d85232bdf8f3368": "Andra poster i den här grupperade arbetsytan påverkas inte.",
-  "0e54bead1984a4c7": "Den här åtgärden kan inte ångras.",
+  "8d9772a0282f0ffc": "Endast sparade mappar som inte är standardmappen kan tas bort.",
+  "6397a6ec2d7e0124": "Ta bort sparad utcheckning",
+  "cdf510f59e5e62d3": "Ta bort sparad mapp",
+  "01f9718741406bdb": "Ta bort sparade utcheckningar en i taget ovan.",
+  "70bb868287c945f0": "Sessioner, filer och mappinställningar behålls. Mappar med sessioner visas fortfarande.",
+  "7a3739017039c68a": ["Ta bort ”", ["path"], "” från sparade mappar på ", ["server"], "?"],
   "3679c50be037d307": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna Padcode igen.",
   "bc5b3e98befaf0e5": ["Miljön ", ["environmentId"], " är offline."],
   "a73d2c3ed489108b": ["Miljön ", ["environmentId"], " är blockerad."],
@@ -9011,12 +8987,7 @@
   "948ce53d08175e3d": "Kunde inte uppdatera arbetsytan",
   "968bcc4426330d6d": "Den här anslutningen kan inte längre ändra det.",
   "0a024541e6199e37": ["Kunde inte uppdatera ”", ["project"], "”"],
-  "56ce2cacf0b1c470": "Det gick inte att ta bort arbetsytan",
-  "b719f07ff036aabd": ["Den här anslutningen kan inte ändra arbetsytor i ", ["environment"], "."],
-  "2c655b56fe2f564f": "Den här anslutningen kan inte ändra arbetsytor här.",
-  "a7e28cc09bb85621": "Ta bort utcheckning",
-  "b55bd6a96e78ebf0": "Ta bort arbetsyta",
-  "ece74a6a5db59887": ["Kunde inte ta bort ”", ["project"], "”"],
+  "c5fea50924727290": "Det gick inte att ta bort den sparade mappen",
   "6b790262919a7486": [
     [
       "count",
@@ -9039,32 +9010,10 @@
   "8ae0bbf23e82945a": "Utcheckningar",
   "9d1ed461ed54d833": ["Repon · ", ["environment"]],
   "fbc4eeaff3065c7c": "Fara",
-  "557ab41746ac7983": "Ta bort arbetsytan överallt",
-  "d58cd2a76b084587": "Tar bort den valda datorns utcheckningsposter och deras trådar. Andra datorer och filer på disken berörs inte.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Tar bort ",
-          ["count"],
-          " utcheckningspost och dess trådar på alla datorer. Filer på disken berörs inte."
-        ],
-        "other": [
-          "Tar bort alla ",
-          ["count"],
-          " utcheckningsposter och deras trådar på alla datorer. Filer på disken berörs inte."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Tar bort arbetsyteposten och dess trådar. Filer på disken berörs inte.",
-  "f6847180c0cc3391": ["Ta bort utcheckningen ", ["path"]],
+  "dac5fd5eaedde6be": ["Ta bort den sparade utcheckningen ", ["path"]],
   "5066fa006b725b99": "Välj en arbetsyta med filtret ovan för att hantera dess namn, utcheckningar och borttagning.",
   "77c8611e51299fcd": "Arbetsytan har ingen utcheckning i de valda anslutna miljöerna. Ändra filtret ovan.",
   "4614a422f1430cd7": "Namn",
-  "89c5ab924f851b78": "Ta bort utcheckning",
   "b10ae6065e6c2f3f": "Inte tillgängligt på den här plattformen",
   "776b57ff6b80a04d": "Sök i inställningar",
   "851798a4c85015c2": "Kontrollerar",

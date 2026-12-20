@@ -3091,54 +3091,12 @@
   "17152036324b3d69": "Não foi possível carregar o arquivo. Tente novamente.",
   "811911c91d058ad2": "A pasta das threads sem espaço de trabalho ainda não chegou a este dispositivo. Tente novamente.",
   "85f68548b868602a": "Nenhum espaço de trabalho",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Remover o checkout \"", ["label"], "\" e excluir a ", ["count"], " thread dele?"],
-        "other": [
-          "Remover o checkout \"",
-          ["label"],
-          "\" e excluir as ",
-          ["count"],
-          " threads dele?"
-        ]
-      }
-    ]
-  ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Remover o espaço de trabalho \"",
-          ["label"],
-          "\" e excluir a ",
-          ["count"],
-          " thread dele?"
-        ],
-        "other": [
-          "Remover o espaço de trabalho \"",
-          ["label"],
-          "\" e excluir as ",
-          ["count"],
-          " threads dele?"
-        ]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Remover o checkout \"", ["label"], "\"?"],
-  "d3bb127650720249": ["Remover o espaço de trabalho \"", ["label"], "\"?"],
-  "94e485621988ab44": ["Caminho: ", ["path"]],
-  "ff56417bdb195448": ["Ambiente: ", ["environment"]],
-  "14ca9a3d07b283a2": ["Isto remove ", ["count"], " entradas de espaço de trabalho agrupadas."],
-  "3c44944d91906615": "Essas threads e as threads arquivadas são excluídas do Padcode.",
-  "8d60dc603c31195e": "As threads arquivadas são excluídas do Padcode.",
-  "8c92273df9fc00c9": "Isto remove apenas as entradas do espaço de trabalho, não os arquivos no disco.",
-  "6d85232bdf8f3368": "As outras entradas deste espaço de trabalho agrupado não são afetadas.",
-  "0e54bead1984a4c7": "Esta ação não pode ser desfeita.",
+  "8d9772a0282f0ffc": "Só é possível remover pastas salvas que não sejam a pasta padrão.",
+  "6397a6ec2d7e0124": "Remover checkout salvo",
+  "cdf510f59e5e62d3": "Remover pasta salva",
+  "01f9718741406bdb": "Remova os checkouts salvos acima, um de cada vez.",
+  "70bb868287c945f0": "As sessões, os arquivos e as configurações da pasta serão mantidos. As pastas com sessões continuarão visíveis.",
+  "7a3739017039c68a": ["Remover “", ["path"], "” das pastas salvas em ", ["server"], "?"],
   "3679c50be037d307": "Esta sessão do ambiente não é mais válida (invalid_credential). Atualize a página ou feche e reabra o Padcode.",
   "bc5b3e98befaf0e5": ["O ambiente ", ["environmentId"], " está offline."],
   "a73d2c3ed489108b": ["O ambiente ", ["environmentId"], " está bloqueado."],
@@ -9083,16 +9041,7 @@
   "948ce53d08175e3d": "Falha ao atualizar o espaço de trabalho",
   "968bcc4426330d6d": "Esta conexão não pode mais alterá-lo.",
   "0a024541e6199e37": ["Falha ao atualizar \"", ["project"], "\""],
-  "56ce2cacf0b1c470": "Falha ao remover o espaço de trabalho",
-  "b719f07ff036aabd": [
-    "Esta conexão não pode alterar espaços de trabalho em ",
-    ["environment"],
-    "."
-  ],
-  "2c655b56fe2f564f": "Esta conexão não pode alterar espaços de trabalho aqui.",
-  "a7e28cc09bb85621": "Remover checkout",
-  "b55bd6a96e78ebf0": "Remover espaço de trabalho",
-  "ece74a6a5db59887": ["Falha ao remover \"", ["project"], "\""],
+  "c5fea50924727290": "Não foi possível remover a pasta salva",
   "6b790262919a7486": [
     [
       "count",
@@ -9115,28 +9064,10 @@
   "8ae0bbf23e82945a": "Checkouts",
   "9d1ed461ed54d833": ["Repositórios · ", ["environment"]],
   "fbc4eeaff3065c7c": "Zona de perigo",
-  "557ab41746ac7983": "Remover este espaço de trabalho de todos os lugares",
-  "d58cd2a76b084587": "Exclui as entradas de checkout da máquina selecionada e as threads delas. Outras máquinas e os arquivos no disco não são afetados.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Exclui a entrada de checkout e as threads dela em todas as máquinas. Os arquivos no disco não são afetados.",
-        "other": [
-          "Exclui todas as ",
-          ["count"],
-          " entradas de checkout e as threads delas em todas as máquinas. Os arquivos no disco não são afetados."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Exclui a entrada do espaço de trabalho e as threads dela. Os arquivos no disco não são afetados.",
-  "f6847180c0cc3391": ["Remover o checkout ", ["path"]],
+  "dac5fd5eaedde6be": ["Remover checkout salvo ", ["path"]],
   "5066fa006b725b99": "Escolha um espaço de trabalho com o filtro acima para gerenciar o nome, os checkouts e a remoção dele.",
   "77c8611e51299fcd": "Este espaço de trabalho não tem checkout nos ambientes conectados selecionados. Altere o filtro acima.",
   "4614a422f1430cd7": "Nome",
-  "89c5ab924f851b78": "Remover checkout",
   "b10ae6065e6c2f3f": "Indisponível nesta plataforma",
   "776b57ff6b80a04d": "Buscar configurações",
   "851798a4c85015c2": "Verificando",

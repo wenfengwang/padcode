@@ -464,7 +464,7 @@ function PaddockChildThreadRoute(
   const latestTurn = useTurn(entries.findLast((entry) => entry.kind === "turn")?.id ?? "").turn;
   const canOperateThreads = useAgentAccess(props.environmentId).canOperateThreads;
   const environmentLabel =
-    useAtomValue(agentEntryAtom(props.environmentId))?.machineLabel ?? props.environmentId;
+    useAtomValue(agentEntryAtom(props.environmentId))?.displayName ?? props.environmentId;
   const withInspectorHeader = (content: ReactNode) =>
     props.inspectorPresentation ? (
       <InspectorHeaderShownContext value>
@@ -755,7 +755,7 @@ function PaddockThreadRoute(
   }, [reconnect]);
   const { selectedThread: listedThread, selectedEnvironmentConnection } = useThreadSelection();
   const environmentLabel =
-    useAtomValue(agentEntryAtom(props.environmentId))?.machineLabel ?? props.environmentId;
+    useAtomValue(agentEntryAtom(props.environmentId))?.displayName ?? props.environmentId;
   const pullRequestStatuses = useAtomValue(pullRequestStatusesAtom, (statuses) =>
     session === null
       ? NO_PULL_REQUEST_STATUSES

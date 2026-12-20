@@ -248,10 +248,9 @@ describe("agent presentations", () => {
       environmentId: AGENT,
       agent: { id: AGENT, metadata: {} },
       displayName: "Main",
-      machineLabel: "box",
     }) as unknown as AgentEntry;
 
-  it("lists each agent after the catalog, labelled by its machine, without T3 streams", () => {
+  it("lists each agent after the catalog and follows its name without T3 streams", () => {
     const h = harness();
     const stop = h.registry.subscribe(h.environmentsAtom, () => {});
     try {
@@ -259,7 +258,12 @@ describe("agent presentations", () => {
       expect(h.registry.get(h.environmentIdsAtom)).toEqual([FIRST, SECOND, AGENT]);
       expect(h.registry.get(h.identitiesAtom).at(-1)).toEqual({
         environmentId: AGENT,
-        label: "box",
+        label: "Main",
+      });
+      h.registry.set(h.agents, [{ ...agent(), displayName: "Renamed" }]);
+      expect(h.registry.get(h.identitiesAtom).at(-1)).toEqual({
+        environmentId: AGENT,
+        label: "Renamed",
       });
       expect(h.registry.get(h.connectedEnvironmentIdsAtom)).toContain(AGENT);
       h.registry.set(h.phases, new Map([[AGENT, agentConnectionPhase({ state: "lost" })]]));

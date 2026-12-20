@@ -68,7 +68,7 @@ vi.mock("./atom-registry", async () => {
 import { padcodeUserIdAtom } from "./padcodeAuthState";
 import { agentSessionsAtom } from "./paddockSessions";
 import { newTaskComposerDraftsAtom } from "./use-composer-drafts";
-import { environmentProjects } from "./projects";
+import { agentAddedProjectKeysAtom, environmentProjects } from "./projects";
 
 const agent = (id: string, name: string) =>
   ({
@@ -176,6 +176,7 @@ it("projects a draft folder only for its authorized server until a session takes
     removed: draft("missing"),
   });
   expect(paths()).toEqual([environmentId]);
+  expect(registry.get(agentAddedProjectKeysAtom).has(`${environmentId}:/src/app`)).toBe(false);
   registry.set(drafts, {});
   expect(paths()).toEqual([]);
   registry.set(drafts, { first: draft("agt_one") });
@@ -184,5 +185,6 @@ it("projects a draft folder only for its authorized server until a session takes
   ]);
   registry.set(drafts, {});
   expect(paths()).toEqual([environmentId]);
+  expect(registry.get(agentAddedProjectKeysAtom).has(`${environmentId}:/src/app`)).toBe(false);
   registry.dispose();
 });
