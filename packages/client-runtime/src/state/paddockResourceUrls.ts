@@ -8,6 +8,11 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { effectiveMediaType } from "@t3tools/shared/filePreview";
+import {
+  isNetworkPath,
+  isWindowsAbsolutePath,
+  stripSlashPrefixedWindowsDrive,
+} from "@t3tools/shared/path";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { type M, msg } from "gt-i18n";
@@ -242,6 +247,15 @@ interface Entry {
 class StoppedError extends Schema.TaggedError<StoppedError>()("StoppedError", {}) {}
 const isStopped = Schema.is(StoppedError);
 
+// A redirect removing a dot segment can drop Authorization. Leave invalid paths for the SDK to reject.
+function fileReadPath(path: string): string {
+  if (path.includes("//") || path.endsWith("/")) return path;
+  const clean = path.replace(/(^|\/)(?:\.\/)+/g, "$1");
+  return isNetworkPath(clean) || isWindowsAbsolutePath(stripSlashPrefixedWindowsDrive(clean))
+    ? path
+    : clean;
+}
+
 function specFile({ ref, mimeType }: ByteSpec): PaddockResourceFile {
   const name = ref.kind === "attachment" ? ref.name : ref.path.slice(ref.path.lastIndexOf("/") + 1);
   return { name, mimeType: effectiveMediaType(name, mimeType ?? "") };
@@ -281,11 +295,12 @@ export function createPaddockResourceUrls(options: {
   let leaseCount = 0;
 
   const filePath = (environmentId: EnvironmentId, resource: PaddockFileResource): string => {
-    if (resource._tag === "draft-workspace-file")
-      return agentSandboxPath(resource.cwd, resource.path);
-    if (resource.path.startsWith("/")) return resource.path;
-    const cwd = options.sessionCwd(environmentId, paddockSessionIdOf(resource.threadId));
-    return agentSandboxPath(agentFolderPath(cwd), resource.path);
+    if (resource.path.startsWith("/")) return fileReadPath(resource.path);
+    const cwd =
+      resource._tag === "draft-workspace-file"
+        ? resource.cwd
+        : agentFolderPath(options.sessionCwd(environmentId, paddockSessionIdOf(resource.threadId)));
+    return fileReadPath(agentSandboxPath(cwd, resource.path));
   };
 
   const readSpec = (
