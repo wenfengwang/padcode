@@ -1046,6 +1046,56 @@ describe("Server collaboration", () => {
         }),
     );
 
+    it.effect("shares only the total and refreshes all participants on joins and removal", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const fake = yield* FakePaddock;
+        const { b, c, owner, member, other, id, base, invite } = yield* collab;
+        yield* accept(member, invite);
+        yield* accept(other, invite);
+        for (const user of [owner, member, other]) {
+          assert.deepStrictEqual((yield* directory(user)).body, {
+            data: [
+              {
+                ...fake.agents.get(id),
+                role: user === owner ? "owner" : "member",
+                grants: ["sessions:manage", "files:read", "files:write", "terminal", "usage:read"],
+                memberCount: 3,
+              },
+            ],
+            unavailableAgentIds: [],
+          });
+        }
+
+        const entered = Promise.withResolvers<void>();
+        const resume = Promise.withResolvers<void>();
+        fake.state.holdGet = { agentId: id, entered: entered.resolve, resume: resume.promise };
+        const pending = yield* directory(other).pipe(Effect.forkChild);
+        yield* Effect.promise(() => entered.promise);
+        const removed = yield* request(owner, "DELETE", `${base}/members/${c}`);
+        resume.resolve();
+        assert.strictEqual(removed.status, 204);
+        assert.deepStrictEqual((yield* Fiber.join(pending)).body, {
+          data: [],
+          unavailableAgentIds: [],
+        });
+        for (const user of [owner, member]) {
+          assert.strictEqual((yield* directory(user)).body.data[0].memberCount, 2);
+        }
+        assert.strictEqual((yield* request(owner, "DELETE", `${base}/members/${b}`)).status, 204);
+        assert.strictEqual((yield* directory(owner)).body.data[0].memberCount, 1);
+        const updates = yield* sql`
+          SELECT user_id, count(*)::int AS changes FROM user_events
+          WHERE user_id IN ${sql.in([b, c])} AND event = '{"type":"servers.changed"}'::jsonb
+          GROUP BY user_id ORDER BY user_id
+        `;
+        assert.deepStrictEqual(updates, [
+          { user_id: b, changes: 4 },
+          { user_id: c, changes: 2 },
+        ]);
+      }),
+    );
+
     it.effect(
       "checks every server and session, signs as the caller in the owner's project and stops renewing after removal",
       () =>
@@ -1064,10 +1114,14 @@ describe("Server collaboration", () => {
           const signedInAgain = yield* signIn(b, `prj_${b}`);
           const listed = yield* directory(signedInAgain);
           assert.deepStrictEqual(
-            listed.body.data.map((agent: { id: string; role: string }) => [agent.id, agent.role]),
+            listed.body.data.map((agent: { id: string; role: string; memberCount: number }) => [
+              agent.id,
+              agent.role,
+              agent.memberCount,
+            ]),
             [
-              [own, "owner"],
-              [id, "member"],
+              [own, "owner", 1],
+              [id, "member", 2],
             ],
           );
           assert.isFalse(JSON.stringify(listed.body).includes("pdk_sk_"));

@@ -15,7 +15,7 @@ class ApiError {
 
 function harness(role: string | null = "owner") {
   const api = {
-    createAgent: vi.fn(async (_name: string): Promise<unknown> => ({})),
+    createAgent: vi.fn(async (_name: string) => ({ id: "agt_fresh" })),
     renameAgent: vi.fn(async (_agentId: string, _name: string): Promise<unknown> => ({})),
     deleteAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
     upgradeAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
@@ -31,7 +31,7 @@ function harness(role: string | null = "owner") {
     directory: { agentEntryAtom, refreshAgentDirectory } as never,
   });
   const registry = AtomRegistry.make();
-  const run = <W>(command: Parameters<typeof runAtomCommand<W, void, ApiError>>[1], input: W) =>
+  const run = <W, A>(command: Parameters<typeof runAtomCommand<W, A, ApiError>>[1], input: W) =>
     runAtomCommand(registry, command, input, { reportFailure: false });
   return { api, refreshAgentDirectory, commands, run };
 }
@@ -45,7 +45,10 @@ function failure(result: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>)
 describe("agent commands", () => {
   it("creates an agent with the trimmed name and reads the directory again", async () => {
     const { api, refreshAgentDirectory, commands, run } = harness();
-    expect((await run(commands.create, { name: "  Fresh " }))._tag).toBe("Success");
+    expect(await run(commands.create, { name: "  Fresh " })).toMatchObject({
+      _tag: "Success",
+      value: "agt_fresh",
+    });
     expect(api.createAgent).toHaveBeenCalledExactlyOnceWith("Fresh");
     expect(refreshAgentDirectory).toHaveBeenCalledOnce();
 

@@ -15,8 +15,10 @@ export const ServerRole = Schema.Literals(["owner", "member"]);
 export type ServerRole = typeof ServerRole.Type;
 
 /** The Padcode role controls server management, independently of the Paddock token's grants. */
-export const ListedAgentGrants = Schema.Struct({
+export const AgentDirectoryFields = Schema.Struct({
   role: ServerRole,
   grants: Schema.Array(AgentGrant),
+  /** Includes the owner. A missing count is unknown, not an owner-only server. */
+  memberCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
 });
-export type ListedAgentGrants = typeof ListedAgentGrants.Type;
+export type AgentDirectoryFields = typeof AgentDirectoryFields.Type;

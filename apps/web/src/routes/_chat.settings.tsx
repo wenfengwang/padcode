@@ -9,6 +9,7 @@ import { useSettingsRestore } from "../components/settings/SettingsPanels";
 import { AppRouteModal, AppRouteModalClose } from "../components/AppRouteModal";
 import { SettingsBreadcrumb } from "../components/settings/SettingsBreadcrumb";
 import { SettingsSidebarNav } from "../components/settings/SettingsSidebarNav";
+import { useServerSettingsNavigation } from "../components/settings/serverSettingsNavigation";
 import {
   SettingsScopeProvider,
   useSettingsScope,
@@ -99,12 +100,20 @@ function SettingsContentLayout() {
   const navPathname = useLocation({ select: (location) => location.pathname });
   const pathname = useRenderedSettingsPathname();
   const { search, environment } = useSettingsScope();
+  const { server, back } = useServerSettingsNavigation();
   const contentScopeKey =
-    pathname === "/settings/providers" ? environment?.environmentId : JSON.stringify(search);
+    pathname === "/settings/providers"
+      ? environment?.environmentId
+      : pathname === "/settings/connections"
+        ? JSON.stringify([search.project, search.machine, search.checkout])
+        : JSON.stringify(search);
   const [restoreSignal, setRestoreSignal] = useState(0);
 
   return (
-    <AppRouteModal label={gt`Settings`}>
+    <AppRouteModal
+      label={gt`Settings`}
+      onEscape={pathname === "/settings/connections" && server ? back : undefined}
+    >
       <div className="relative flex min-h-0 flex-1">
         <SettingsSidebarNav pathname={navPathname} />
         <div {...contentArea} className="flex min-h-0 min-w-0 flex-1 flex-col">

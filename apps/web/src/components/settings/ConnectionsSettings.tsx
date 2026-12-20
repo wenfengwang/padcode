@@ -2,7 +2,7 @@ import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime
 import { m as resolveMessage } from "~/i18n/messages";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { SessionPermissions } from "./SessionPermissions";
-import { Link, useSearch } from "@tanstack/react-router";
+import { useSearch } from "@tanstack/react-router";
 import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { type ReactNode, useState } from "react";
@@ -41,7 +41,12 @@ import {
 } from "./ConnectionsSettings.logic";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 import { useAccessEnvironment } from "./useAccessEnvironment";
-import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
+import {
+  SettingsPageContainer,
+  SettingsRow,
+  SettingsSection,
+  useSettingsSearchTargetId,
+} from "./settingsLayout";
 import { ManagedByOrganization } from "../ManagedPolicy";
 import { LocalEnvironmentSetting } from "./LocalEnvironmentSetting";
 import { useSearchableSetting } from "./settingsSearch";
@@ -156,7 +161,7 @@ import {
   type ConnectDeviceRevokeRequest,
   RevokeConnectDeviceDialog,
 } from "./RevokeConnectDeviceDialog";
-import { AddAgentDialog, AgentEnvironmentRows } from "./AgentSettings";
+import { ServerSettings } from "./AgentSettings";
 
 // Sessions T3 Connect minted for a device signed in to the linked account.
 const CLOUD_CONNECT_SESSION_SUBJECT = "cloud-connect";
@@ -188,7 +193,9 @@ export function ConnectionsSettings({ view }: { readonly view: "environments" | 
   return view === "access" ? (
     <AccessSettings />
   ) : (
-    <ConnectionsSettingsContent view="environments" accessEnvironmentId={null} />
+    <ServerSettings>
+      <ConnectionsSettingsContent view="environments" accessEnvironmentId={null} />
+    </ServerSettings>
   );
 }
 
@@ -345,6 +352,9 @@ function ConnectionsSettingsContent({
   const desktopAccessManagementMutationError: string | null = null;
   const revokingDesktopClientSessionId: string | null = null;
   const isRevokingOtherDesktopClients = false;
+  const targetId = useSettingsSearchTargetId();
+  const [showConnections, setShowConnections] = useState(false);
+  if (!showConnections && targetId === "add-environment") setShowConnections(true);
   const [addBackendDialogOpen, setAddBackendDialogOpen] = useState(false);
   const [routeTarget, setRouteTarget] = useState<EnvironmentPresentation | null>(null);
   const [savedBackendError, setSavedBackendError] = useState<string | null>(null);
@@ -1612,28 +1622,24 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
   );
 
   if (showsAccess) return <SettingsPageContainer>{primarySettings}</SettingsPageContainer>;
+  if (!showConnections && !desktopBridge && !hasCloudPublicConfig() && environments.length === 0)
+    return null;
 
   return (
-    <SettingsPageContainer>
+    <>
       {desktopBridge ? (
         <SettingsSection id="this-app" title={gt`This app`}>
           <LocalEnvironmentSetting />
         </SettingsSection>
       ) : null}
       <SettingsSection
-        {...searchableSetting("remote-environments")}
-        title={gt`Servers`}
+        {...searchableSetting("add-environment")}
+        title={gt`Remote connections`}
         headerAction={
           <div className="flex items-center gap-1">
             {savedServerUpdateTargets.length > 0 ? (
               <ServerUpdatesAction targets={savedServerUpdateTargets} variant="ghost-muted" />
             ) : null}
-            <Button
-              size="xs"
-              variant="outline"
-              render={<Link to="/join" />}
-            >{gt`Join server`}</Button>
-            <AddAgentDialog />
             <AddEnvironmentDialog
               open={addBackendDialogOpen}
               routeTarget={routeTarget}
@@ -1645,7 +1651,6 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
           </div>
         }
       >
-        <AgentEnvironmentRows />
         {listedEnvironments.map((environment) => (
           <SavedBackendListRow
             key={environment.environmentId}
@@ -1675,6 +1680,6 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       ) : null}
       <LoadBalancingSettings environments={loadBalancingEnvironments} />
       <PullRequestRoutingSettings environments={loadBalancingEnvironments} />
-    </SettingsPageContainer>
+    </>
   );
 }

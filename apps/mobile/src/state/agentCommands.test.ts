@@ -6,7 +6,7 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 import type { ConfirmDialogRequest, TextInputDialogRequest } from "../components/ui/Dialog.types";
 
 const harness = vi.hoisted(() => ({
-  createAgent: vi.fn(async (_name: string) => ({})),
+  createAgent: vi.fn(async (_name: string) => ({ id: "agt_fresh" })),
   renameAgent: vi.fn(async (_agentId: string, _name: string) => ({})),
   deleteAgent: vi.fn(async (_agentId: string) => {}),
   refreshAgents: vi.fn(),

@@ -8,7 +8,7 @@ import type { AgentDirectory, AgentEntry } from "./directory.ts";
 
 /** The Padcode API calls that create, rename, delete and upgrade the signed-in user's agents. */
 export interface AgentCommandsApi {
-  readonly createAgent: (name: string) => Promise<unknown>;
+  readonly createAgent: (name: string) => Promise<{ readonly id: string }>;
   readonly renameAgent: (agentId: string, name: string) => Promise<unknown>;
   readonly deleteAgent: (agentId: string) => Promise<unknown>;
   readonly upgradeAgent: (agentId: string) => Promise<unknown>;
@@ -27,7 +27,7 @@ export function createAgentCommands<E>(input: {
   readonly isGone: (error: E) => boolean;
   readonly directory: Pick<AgentDirectory<unknown>, "agentEntryAtom" | "refreshAgentDirectory">;
 }): {
-  readonly create: AtomCommand<{ readonly name: string }, void, E>;
+  readonly create: AtomCommand<{ readonly name: string }, string, E>;
   readonly rename: AtomCommand<
     { readonly environmentId: EnvironmentId; readonly name: string },
     void,
@@ -36,8 +36,7 @@ export function createAgentCommands<E>(input: {
   readonly remove: AtomCommand<{ readonly environmentId: EnvironmentId }, void, E>;
   readonly upgrade: AtomCommand<{ readonly environmentId: EnvironmentId }, void, E>;
 } {
-  const call = (run: () => Promise<unknown>) =>
-    Effect.tryPromise({ try: run, catch: input.toError });
+  const call = <A>(run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: input.toError });
   const resolve = input.resolve ?? mFallback;
   const requireOwner = (
     registry: AtomRegistry.AtomRegistry,
@@ -54,7 +53,7 @@ export function createAgentCommands<E>(input: {
       run: (registry, { name }) =>
         call(() => input.api.createAgent(name.trim())).pipe(
           Effect.tap(() => Effect.sync(() => input.directory.refreshAgentDirectory(registry))),
-          Effect.asVoid,
+          Effect.map((agent) => agent.id),
         ),
     },
     rename: {

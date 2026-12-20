@@ -1,7 +1,7 @@
 // @effect-diagnostics globalTimers:off - The directory shares the sandbox tracker’s request and foreground lifetime.
 import type { Agent, TokenScope } from "@paddockai/client";
 import type { UserEvent } from "@t3tools/padcode-api/contract/events";
-import type { ListedAgentGrants } from "@t3tools/padcode-api/contract/agents";
+import type { AgentDirectoryFields } from "@t3tools/padcode-api/contract/agents";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
@@ -12,8 +12,8 @@ import type { EnvironmentListState } from "../state/connections.ts";
 import type { AgentSandboxStatus, PaddockSandboxActivity } from "../state/paddockSandbox.ts";
 import { agentConnectionPhase } from "./sandboxStatus.ts";
 
-/** An agent as `GET /paddock/agents` lists it: the Paddock agent with its token's grants. */
-export type ListedAgent = Agent & ListedAgentGrants;
+/** `GET /paddock/agents` extends the Paddock agent with Padcode's server directory fields. */
+export type ListedAgent = Agent & AgentDirectoryFields;
 
 export interface AgentListing {
   readonly data: ReadonlyArray<ListedAgent>;

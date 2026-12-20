@@ -6,7 +6,7 @@ import type { ServerInvite, ServerInvitePreview, ServerMembers } from "./contrac
 import { randomToken, sha256 } from "./crypto.ts";
 import { ApiError } from "./http.ts";
 import { notFound, ownedAgent, paddockFor, type UserPaddock } from "./paddock.ts";
-import { notify, serverUnavailable } from "./servers.ts";
+import { changed, notify, serverUnavailable } from "./servers.ts";
 
 export const invalidInvite = new ApiError({
   status: 404,
@@ -79,13 +79,13 @@ export const revoke = Effect.fn("ServerInvites.revoke")(function* (
       WHERE agent_id = ${agentId} AND owner_id = ${owner.userId} RETURNING agent_id
     `;
       if (rows.length === 0) return yield* notFound;
-      if (memberId !== undefined) {
-        const removed = yield* sql`
+      if (memberId === undefined) return yield* notify([owner.userId]);
+      // Include the departing member; the events commit with the removal.
+      yield* changed(owner.userId, agentId);
+      const removed = yield* sql`
         DELETE FROM server_members WHERE agent_id = ${agentId} AND user_id = ${memberId} RETURNING user_id
       `;
-        if (removed.length === 0) return yield* notFound;
-      }
-      yield* notify(memberId === undefined ? [owner.userId] : [owner.userId, memberId]);
+      if (removed.length === 0) return yield* notFound;
     }),
   );
 });
@@ -121,7 +121,7 @@ export const open = Effect.fn("ServerInvites.open")(function* (
       const isOwner = target.owner_id === userId;
       if (action === "accept" && !row.joined && !isOwner) {
         yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${agent.id}, ${userId})`;
-        yield* notify([target.owner_id, userId]);
+        yield* changed(target.owner_id, agent.id);
       }
       return {
         agentId: agent.id,

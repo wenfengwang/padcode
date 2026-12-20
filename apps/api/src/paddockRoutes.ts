@@ -69,11 +69,7 @@ const mintToken = Effect.gen(function* () {
 });
 
 const listAgents = Effect.gen(function* () {
-  const { data, unavailableAgentIds } = yield* Servers.listServers(yield* userPaddock);
-  return json({
-    data: data.map(({ agent, role }) => ({ ...agent, role, grants: Servers.agentGrants })),
-    unavailableAgentIds,
-  });
+  return json(yield* Servers.directory(yield* userPaddock));
 });
 
 const listMembers = Effect.gen(function* () {

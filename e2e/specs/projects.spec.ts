@@ -117,10 +117,9 @@ test("lists each folder a server's sessions work in, one per repository, and sta
   await page.keyboard.press("Escape");
 
   await page.goto("/settings/connections");
-  await page
-    .getByRole("region", { name: "Settings content" })
-    .getByRole("button", { name: `New session on ${agentName}`, exact: true })
-    .click();
+  const settingsContent = page.getByRole("region", { name: "Settings content", exact: true });
+  await settingsContent.getByRole("button", { name: agentName, exact: true }).click();
+  await settingsContent.getByRole("button", { name: "New session", exact: true }).click();
   await expect(page).toHaveURL(/\/draft\//, { timeout: 60_000 });
   await page
     .getByRole("button", { name: `Working directory: ${workspace}`, exact: true })
