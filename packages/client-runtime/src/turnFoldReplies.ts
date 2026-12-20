@@ -54,6 +54,7 @@ export function turnItemFoldReplyEntry(
   return { kind: "work" };
 }
 
+const MAX_BRIEF_REPLY_LENGTH = 260;
 const RICH_STRUCTURE_RE = /(?:^#{1,6}\s+\S|^```|^\|.+\|\s*$)/m;
 const LIST_MARKER_RE = /^\s*(?:[-*+]|\d+\.)\s+(?=\S)/gm;
 
@@ -70,8 +71,8 @@ function substantive(text: string): boolean {
   );
 }
 
-// A tool following a reply says nothing about whether it answered the user. Compare unmarked
-// replies with the closing text in their own segment, not with work or a later steer’s answer.
+// A full structured reply can stand on its own even when the next reply is also an answer.
+// For less conclusive text, look at the steer or sign-off in this segment, not intervening tools.
 function retainSegment(replies: AssistantReply[], steered: boolean, retained: Set<string>) {
   const last = replies.at(-1);
   if (!last) return;
@@ -83,16 +84,15 @@ function retainSegment(replies: AssistantReply[], steered: boolean, retained: Se
     return;
   }
   const closing = last.text.trim();
-  const signOff = closing.length <= 260 && !structured(closing);
+  const signOff = closing.length <= MAX_BRIEF_REPLY_LENGTH && !structured(closing);
   for (const reply of replies) {
     if (reply.phase === "final_answer" || reply.interrupted) {
       retained.add(reply.id);
-    } else if (reply.phase === undefined) {
+    } else if (reply.phase === undefined && (reply !== last || steered)) {
       const text = reply.text.trim();
-      if (
-        (reply === last ? steered : signOff && text.length >= closing.length * 1.5) &&
-        substantive(text)
-      ) {
+      const standalone = text.length > MAX_BRIEF_REPLY_LENGTH && structured(text);
+      const beforeSignOff = signOff && text.length >= closing.length * 1.5;
+      if (standalone || ((reply === last || beforeSignOff) && substantive(text))) {
         retained.add(reply.id);
       }
     }

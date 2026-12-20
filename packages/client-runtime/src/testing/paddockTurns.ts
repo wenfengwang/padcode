@@ -25,7 +25,12 @@ export type PaddockTestStep =
         readonly state?: "unfinished";
       },
     ]
-  | readonly [kind: "tool", id: string, second: number, state?: "running" | "unfinished"];
+  | readonly [
+      kind: "tool" | "subagent",
+      id: string,
+      second: number,
+      state?: "running" | "unfinished",
+    ];
 
 export interface PaddockTestTurn {
   readonly id: string;
@@ -73,6 +78,74 @@ export const importAnswer = [
 export const decisionBeforeSteer =
   "The two options differ in who owns the import job. With the first, every open tab polls separately and shows its own completion notice. With the second, one worker owns the job and the tabs only refresh their tables.\n\nWe'll keep a single worker and one notification per job. Retrying a cancelled job still incurs another upload, so I'll document that trade-off and ask a second reviewer to check cancellation.";
 
+const importScenarios = [
+  "新建表格",
+  "覆盖导入",
+  "追加行",
+  "合并列",
+  "更新单元格",
+  "删除空行",
+  "恢复备份",
+  "批量重命名",
+  "合并工作表",
+  "切换账号",
+  "离线重试",
+];
+
+function importList(count: number, detail: string, separator = "\n") {
+  return importScenarios
+    .slice(0, count)
+    .map((name, index) => `${index + 1}. ${name}：${detail}`)
+    .join(separator);
+}
+
+export const importComparisons = [
+  {
+    name: "a short update",
+    answer: importList(
+      5,
+      "之前的理解是每次刷新都发送通知，实际要求是只有发起操作的窗口在任务完成时通知一次。其他窗口需要在后台自动更新数据，不需要重复提醒用户。",
+    ),
+    followUp:
+      "文档已经更新，五个场景分别补充了原来的行为和预期的结果，并附上了示例以及核对步骤。表格导入本身的校验逻辑保持不变，这次只调整了完成提示的说明。",
+  },
+  {
+    name: "a longer structured reply",
+    answer: importList(
+      4,
+      "之前按窗口分别统计导入任务，所以两个窗口会显示两次通知。实际应当按任务统计，每个任务结束后只在发起操作的页面显示一次完成通知。",
+    ),
+    followUp: importList(
+      6,
+      "文档和测试已更新，覆盖同时打开多个窗口以及重试时旧请求更晚返回的情况。所有窗口都能看到更新后的数据，没有重复的提示。",
+    ),
+  },
+];
+
+export const reportsAfterSteer = {
+  answer: [
+    "导入提示归发起操作的页面处理，不归统计组件处理。下面是各场景的具体行为和边界。",
+    "",
+    importList(
+      11,
+      "由任务记录保存开始时间和最终状态。成功时只有发起操作的窗口弹出一次提示，其他窗口可以刷新数据但不会跟着弹出通知。取消和失败也只影响当前任务，重试时旧请求即使更晚结束，也不能覆盖新任务的结果。",
+      "\n\n",
+    ),
+    "",
+    "这样处理后，同一任务就不会因为多个窗口同时刷新而重复发出通知。统计组件只需要关心当前数据，不需要记录已经处理过的提示。",
+    "下一步是把这些场景分给另一位同事交叉复核。",
+  ].join("\n"),
+  followUp: [
+    "复核已分成四组，每一组都保留了对应的操作记录和预期结果。处理结果将统一记录在检查表上，每次变更都能对应到具体场景。",
+    "",
+    importList(
+      4,
+      "检查任务完成和窗口刷新的先后关系，同时打开两个窗口，分别记录收到通知的次数和实际展示的状态。还需要检查取消后立即重试的结果，确保旧任务不会更新新任务对应的提示，也不会影响正在加载的内容。",
+    ),
+    "检查完成后，只需要查看失败的条目，不需要重新导入表格。",
+  ].join("\n"),
+};
+
 const TEST_USER = "Wen";
 
 function testItem(turnId: string, step: PaddockTestStep, position: string): Item {
@@ -101,14 +174,15 @@ function testItem(turnId: string, step: PaddockTestStep, position: string): Item
         phase: step[3]?.phase ?? null,
         stopReason: step[3]?.stopReason ?? null,
       } as Item;
+    case "subagent":
     case "tool": {
       const state = step[3] ?? "done";
       return {
         ...common,
         kind: "tool_call",
-        tool: "shell",
-        rawName: "Bash",
-        input: { command: id },
+        ...(kind === "subagent"
+          ? { tool: "subagent", rawName: "Task", input: { prompt: id } }
+          : { tool: "shell", rawName: "Bash", input: { command: id } }),
         state,
         result:
           state === "done"

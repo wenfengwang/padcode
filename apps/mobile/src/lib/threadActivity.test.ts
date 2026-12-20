@@ -20,8 +20,10 @@ import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timelin
 import {
   decisionBeforeSteer,
   importAnswer,
+  importComparisons,
   paddockTestLatestRun,
   paddockTestTimeline,
+  reportsAfterSteer,
   steeredProgress,
   type PaddockTestStep,
   type PaddockTestTurn,
@@ -2747,6 +2749,46 @@ describe("a Paddock turn's texts once it ends", () => {
         ]),
       ]),
     ).toEqual([ASK, "Worked for 5m 5s", ANSWER, FINAL]);
+  });
+
+  it.each(importComparisons)(
+    "keeps the comparison before two tools and $name (#232)",
+    ({ answer, followUp }) => {
+      const prompt = "说明导入通知的行为差异，并更新文档。";
+      const turn = done([
+        ["prompt", prompt, 0],
+        ["text", answer, 5],
+        ["tool", "rg onImport", 10],
+        ["tool", "git diff", 65],
+        ["text", followUp, 300],
+      ]);
+      expect(rows([turn])).toEqual([prompt, "Worked for 5m 5s", answer, followUp]);
+      expect(rows([turn], "zen")).toEqual([prompt, followUp]);
+    },
+  );
+
+  it("keeps both complete replies after a steer across tools and delegation (#247)", () => {
+    const prompt = "请核对导入流程。";
+    const update = "先给我各个场景的结论。";
+    const { answer, followUp } = reportsAfterSteer;
+    const turn = done([
+      ["prompt", prompt, 0],
+      ["tool", "ls src", 10],
+      ["steer", update, 201],
+      ["text", answer, 256],
+      ["tool", "git diff", 261],
+      ["subagent", "复核导入场景", 275],
+      ["text", followUp, 300],
+    ]);
+    expect(rows([turn])).toEqual([
+      prompt,
+      "Worked for 5m 5s",
+      update,
+      "Continued for 1m 39s",
+      answer,
+      followUp,
+    ]);
+    expect(rows([turn], "zen")).toEqual([prompt, update, followUp]);
   });
 
   it("keeps a decision between tools before a steer and a short closing note (#247)", () => {

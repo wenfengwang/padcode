@@ -88,6 +88,10 @@ describe("replies retained besides the turn's last text", () => {
 
   it("respects commentary, narration and full closing answers", () => {
     expect(retained([{ ...answer, phase: "commentary" }, watch, closing])).toEqual([]);
+    const report = `- ${answer.text}\n- ${answer.text}`;
+    expect(
+      retained([{ ...reply("note", report), phase: "commentary" }, work, reply("final", report)]),
+    ).toEqual([]);
     expect(retained([reply("note", "Pushed the fix."), watch, closing])).toEqual([]);
     expect(
       retained([
