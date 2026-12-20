@@ -12,7 +12,7 @@ import type { EnvironmentPresentation } from "../../state/environments";
 const agentId = EnvironmentId.make("agt_storage");
 const loadingAgentId = EnvironmentId.make("agt_storage_loading");
 const config = agentServerConfig({
-  agent: { environmentId: agentId, machineLabel: "Agent" },
+  agent: { environmentId: agentId, displayName: "Agent" },
   providers: [],
   version: "0.2.0",
 });

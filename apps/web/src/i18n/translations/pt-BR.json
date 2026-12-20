@@ -247,6 +247,14 @@
   "8cd41b03b9a9be63": ["Some settings did not apply: ", ["changes"], "."],
   "713092a202eb6690": ["The agent's runtime was upgraded from ", ["from"], " to ", ["to"], "."],
   "d0ce911006205e52": "Conecte o GitHub em Configurações → Controle de versão para clonar dele.",
+  "9787e58c66286923": "Executar o comando de configuração da árvore de trabalho?",
+  "c0f133fa35b6015b": "Este comando do t3.json é executado na nova árvore de trabalho no ambiente isolado do agente. Só o execute se confiar no código extraído.",
+  "6fb09a5183e78af7": "Pontos de partida remotos sempre exigem confirmação.",
+  "a4b3e9d51c4639ad": "Lembrar apenas neste dispositivo para esta conta, projeto, agente e repositório se os arquivos extraídos e o comando forem idênticos.",
+  "ce57aeb632059290": "Pular configuração",
+  "566bd45034e8eb90": "Executar uma vez",
+  "458139d42fea400d": "Executar e lembrar",
+  "e6a79eb73747b279": "A árvore de trabalho foi criada, mas a configuração não foi concluída.",
   "a4656c0da1840e7b": [
     "Usar ",
     ["names"],
@@ -3083,54 +3091,12 @@
   "17152036324b3d69": "Não foi possível carregar o arquivo. Tente novamente.",
   "811911c91d058ad2": "A pasta das threads sem espaço de trabalho ainda não chegou a este dispositivo. Tente novamente.",
   "85f68548b868602a": "Nenhum espaço de trabalho",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Remover o checkout \"", ["label"], "\" e excluir a ", ["count"], " thread dele?"],
-        "other": [
-          "Remover o checkout \"",
-          ["label"],
-          "\" e excluir as ",
-          ["count"],
-          " threads dele?"
-        ]
-      }
-    ]
-  ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Remover o espaço de trabalho \"",
-          ["label"],
-          "\" e excluir a ",
-          ["count"],
-          " thread dele?"
-        ],
-        "other": [
-          "Remover o espaço de trabalho \"",
-          ["label"],
-          "\" e excluir as ",
-          ["count"],
-          " threads dele?"
-        ]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Remover o checkout \"", ["label"], "\"?"],
-  "d3bb127650720249": ["Remover o espaço de trabalho \"", ["label"], "\"?"],
-  "94e485621988ab44": ["Caminho: ", ["path"]],
-  "ff56417bdb195448": ["Ambiente: ", ["environment"]],
-  "14ca9a3d07b283a2": ["Isto remove ", ["count"], " entradas de espaço de trabalho agrupadas."],
-  "3c44944d91906615": "Essas threads e as threads arquivadas são excluídas do Padcode.",
-  "8d60dc603c31195e": "As threads arquivadas são excluídas do Padcode.",
-  "8c92273df9fc00c9": "Isto remove apenas as entradas do espaço de trabalho, não os arquivos no disco.",
-  "6d85232bdf8f3368": "As outras entradas deste espaço de trabalho agrupado não são afetadas.",
-  "0e54bead1984a4c7": "Esta ação não pode ser desfeita.",
+  "8d9772a0282f0ffc": "Só é possível remover pastas salvas que não sejam a pasta padrão.",
+  "6397a6ec2d7e0124": "Remover checkout salvo",
+  "cdf510f59e5e62d3": "Remover pasta salva",
+  "01f9718741406bdb": "Remova os checkouts salvos acima, um de cada vez.",
+  "70bb868287c945f0": "As sessões, os arquivos e as configurações da pasta serão mantidos. As pastas com sessões continuarão visíveis.",
+  "7a3739017039c68a": ["Remover “", ["path"], "” das pastas salvas em ", ["server"], "?"],
   "3679c50be037d307": "Esta sessão do ambiente não é mais válida (invalid_credential). Atualize a página ou feche e reabra o Padcode.",
   "bc5b3e98befaf0e5": ["O ambiente ", ["environmentId"], " está offline."],
   "a73d2c3ed489108b": ["O ambiente ", ["environmentId"], " está bloqueado."],
@@ -6773,7 +6739,6 @@
   "84d76d3ec5a94203": "O clone falhou.",
   "6958c12e7c5bf16f": "Tentar novamente",
   "2722434ea4c58f16": "Falha ao tentar clonar novamente",
-  "b55bd6a96e78ebf0": "Remover espaço de trabalho",
   "f09f5d0ff34c855e": ["Também em ", ["labels"]],
   "b288326dbc315f0e": ["Em ", ["labels"]],
   "e201f553d62bbf4f": ["Desafixar ", ["name"]],
@@ -7272,8 +7237,8 @@
   "fa1a27475a879760": "Nenhum espaço de trabalho correspondente.",
   "2a15ddaa749288b7": "Não foi possível carregar as conversas. Tentando novamente…",
   "742345d232b19d26": "Nenhum espaço de trabalho ainda",
-  "db17461590368b97": "Mostrar todos os espaços de trabalho",
   "84fa7d3765db7e84": "Nenhuma thread ainda",
+  "db17461590368b97": "Mostrar todos os espaços de trabalho",
   "57f6a7a84e965183": [
     [
       "count",
@@ -8210,7 +8175,7 @@
   ],
   "3dbc99316ad469fa": "O pull request não está disponível neste ambiente.",
   "9133f5853fb54758": "Atualização do vínculo interrompida.",
-  "56ce2cacf0b1c470": "Falha ao remover o espaço de trabalho",
+  "c5fea50924727290": "Não foi possível remover a pasta salva",
   "77872157aa06ac0a": "Não foi possível começar sem espaço de trabalho",
   "926e277d3676123f": "O espaço de trabalho deste agente ainda não carregou. Tente novamente em instantes.",
   "8df2dbefb38f01e9": "Configuração não salva",
@@ -10687,7 +10652,6 @@
   "12af31d8b5db6957": "Repositório não clonado",
   "5beb2a689598f6b9": "Copiando arquivos",
   "1000b45bd0874a08": "Tente novamente para trazer o repositório.",
-  "765aa38a14626881": "Remover espaço de trabalho",
   "403ea72058c9e917": "Tentar novamente",
   "0b4734029bbd1829": "O script foi excluído, mas o atalho de teclado não pôde ser removido porque a permissão mudou.",
   "547d15c444d601ac": "O script foi salvo, mas esta conexão não pode mais alterar atalhos de teclado.",
@@ -15502,8 +15466,7 @@
   "30e6323eecbc868f": "O título do espaço de trabalho não pode ficar vazio",
   "e3b533fc09997762": "Falha ao renomear o espaço de trabalho",
   "937a62a7c07cedb0": "Falha ao atualizar o ícone do espaço de trabalho",
-  "e74d12d1f5e705c4": ["Falha ao remover \"", ["title"], "\""],
-  "f6847180c0cc3391": ["Remover o checkout ", ["path"]],
+  "dac5fd5eaedde6be": ["Remover checkout salvo ", ["path"]],
   "4e7cdd98c9610cee": "Remover",
   "8ae0bbf23e82945a": "Checkouts",
   "93b7ec1b229a1891": "As configurações compartilhadas exigem permissão para alterar todos os checkouts deste grupo.",
@@ -15522,25 +15485,6 @@
   "9c05bec146fa888e": "Falha ao arquivar o espaço de trabalho",
   "1e8868890c6605c5": "Arquivar",
   "49acdb7e15af8e7b": "Zona de perigo",
-  "a7e28cc09bb85621": "Remover checkout",
-  "557ab41746ac7983": "Remover este espaço de trabalho de todos os lugares",
-  "d58cd2a76b084587": "Exclui as entradas de checkout da máquina selecionada e as threads delas. Outras máquinas e os arquivos no disco não são afetados.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Exclui a entrada de checkout e as threads dela em todas as máquinas. Os arquivos no disco não são afetados.",
-        "other": [
-          "Exclui todas as ",
-          ["count"],
-          " entradas de checkout e as threads delas em todas as máquinas. Os arquivos no disco não são afetados."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Exclui a entrada do espaço de trabalho e as threads dela. Os arquivos no disco não são afetados.",
-  "c10045b02d70533f": "Remover todas as entradas",
   "49336f518559291d": "Usar o padrão global",
   "6c186272112b17a4": "Este checkout não está mais disponível no espaço de trabalho e no ambiente selecionados.",
   "4b70e5c9c9ad3924": "A regra de agrupamento define como cada checkout entra nos grupos de espaços de trabalho da barra lateral. Alterá-la pode mover um checkout para outro espaço de trabalho.",
@@ -19422,13 +19366,5 @@
   "8a7fde7c3ead39fc": "Guia de revisão pronto",
   "6d7f7e9d1c304fbf": "O guia de revisão falhou",
   "3c0251c48f1b09b1": "Abrir guia",
-  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
-  "9787e58c66286923": "Executar o comando de configuração da árvore de trabalho?",
-  "c0f133fa35b6015b": "Este comando do t3.json é executado na nova árvore de trabalho no ambiente isolado do agente. Só o execute se confiar no código extraído.",
-  "6fb09a5183e78af7": "Pontos de partida remotos sempre exigem confirmação.",
-  "a4b3e9d51c4639ad": "Lembrar apenas neste dispositivo para esta conta, projeto, agente e repositório se os arquivos extraídos e o comando forem idênticos.",
-  "ce57aeb632059290": "Pular configuração",
-  "566bd45034e8eb90": "Executar uma vez",
-  "458139d42fea400d": "Executar e lembrar",
-  "e6a79eb73747b279": "A árvore de trabalho foi criada, mas a configuração não foi concluída."
+  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão"
 }

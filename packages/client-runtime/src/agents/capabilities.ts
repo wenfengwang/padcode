@@ -129,7 +129,7 @@ function environmentCapabilities(
  * user's Padcode settings and keybindings in place of what T3 configured on its own server.
  */
 export function agentServerConfig(input: {
-  readonly agent: Pick<AgentEntry, "environmentId" | "machineLabel">;
+  readonly agent: Pick<AgentEntry, "environmentId" | "displayName">;
   readonly providers: ReadonlyArray<ServerProvider>;
   /** Padcode serves every agent, so its version is the app's own. */
   readonly version: string;
@@ -141,7 +141,7 @@ export function agentServerConfig(input: {
   return {
     environment: {
       environmentId: agent.environmentId,
-      label: agent.machineLabel,
+      label: agent.displayName,
       platform: { os: "linux", arch: "x64", machine: "cloud" },
       serverVersion: input.version,
       capabilities: environmentCapabilities(capabilities),
@@ -194,7 +194,7 @@ export function createAgentCapabilities<E>(input: {
       if (
         previous === null ||
         previous.environment.environmentId !== entry.environmentId ||
-        previous.environment.label !== entry.machineLabel
+        previous.environment.label !== entry.displayName
       ) {
         return agentServerConfig({
           agent: entry,

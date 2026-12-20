@@ -13,7 +13,7 @@ import type { EnvironmentPresentation } from "../../state/environments";
 const agentId = EnvironmentId.make("agt_scoped_switch");
 const laptopId = EnvironmentId.make("laptop");
 const agentConfig = agentServerConfig({
-  agent: { environmentId: agentId, machineLabel: "Agent" },
+  agent: { environmentId: agentId, displayName: "Agent" },
   providers: [],
   version: "0.2.0",
 });
