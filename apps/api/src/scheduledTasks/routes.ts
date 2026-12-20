@@ -251,7 +251,9 @@ const list = Effect.gen(function* () {
       taskAccess(user.userId, task.agentId, task.sessionId).pipe(
         Effect.as(true),
         Effect.catchIf(
-          (error) => error._tag === "ApiError" && error.status === 404,
+          (error) =>
+            error._tag === "ApiError" &&
+            (error.status === 404 || error.code === "server_unavailable"),
           () => Effect.succeed(false),
         ),
       ),

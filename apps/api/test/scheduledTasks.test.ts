@@ -202,7 +202,7 @@ const paddockError = (code: string, reason: string | null = null) => ({
 });
 
 const makeFakePaddock = Effect.gen(function* () {
-  const agents = new Map<string, { padcode: boolean }>();
+  const agents = new Map<string, { padcode: boolean; projectId: string }>();
   const sessions = new Map<string, FakeSession>();
   const writes: Array<Write> = [];
   const projects = new Map<string, string>();
@@ -218,6 +218,7 @@ const makeFakePaddock = Effect.gen(function* () {
     gate: null as Promise<void> | null,
     entered: () => {},
     signedOut: new Set<string>(),
+    unavailableAgent: null as string | null,
   };
 
   const view = (session: FakeSession) => ({
@@ -266,9 +267,10 @@ const makeFakePaddock = Effect.gen(function* () {
       const agent = agents.get(id);
       if (agent === undefined) return reply(res, 404, paddockError("not_found"));
       if (sub === undefined) {
+        if (id === state.unavailableAgent) return reply(res, 503, paddockError("unavailable"));
         return reply(res, 200, {
           id,
-          projectId: PROJECT,
+          projectId: agent.projectId,
           metadata: agent.padcode ? { app: "padcode" } : {},
         });
       }
@@ -349,9 +351,9 @@ const makeFakePaddock = Effect.gen(function* () {
           }),
       ),
   );
-  const addAgent = (padcode = true) => {
+  const addAgent = (projectId = PROJECT) => {
     const id = `agt_${NodeCrypto.randomBytes(8).toString("hex")}`;
-    agents.set(id, { padcode });
+    agents.set(id, { padcode: true, projectId });
     return id;
   };
   const addSession = (agentId: string, creator: string | null, sessionId?: string) => {
@@ -445,7 +447,7 @@ const sharedSession = Effect.gen(function* () {
   yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${agentId}, ${userId})`;
   yield* sql`INSERT INTO stream_cursors (user_id, session_id, agent_id, seq)
     VALUES (${owner.userId}, ${sessionId}, ${agentId}, 1)`;
-  return { owner, member: { userId, token, email }, agentId, sessionId };
+  return { owner, member: { userId, token, email, projectId }, agentId, sessionId };
 });
 
 const request = (
@@ -737,6 +739,64 @@ describe("scheduled tasks", () => {
             else assert.strictEqual(mint.body.session, sessionId);
           }
         }),
+    );
+
+    it.effect("lists healthy queues and tasks while a joined server is unavailable", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { member, agentId, sessionId } = yield* sharedSession;
+        const ownAgent = yield* seedServer(member.userId, fake.addAgent(member.projectId));
+        const ownSession = fake.addSession(ownAgent, member.userId);
+        for (const [agent, session] of [
+          [ownAgent, ownSession],
+          [agentId, sessionId],
+        ] as const) {
+          fake.sessions.get(session)!.running = true;
+          const task = yield* request(
+            member.token,
+            "POST",
+            "/scheduled-tasks",
+            taskInput(agent, { sessionId: session }),
+          );
+          yield* makeDue(task.body.id);
+        }
+        yield* runDueFor(member.userId);
+        const lists = Effect.all([
+          request(member.token, "GET", "/queue"),
+          request(member.token, "GET", "/scheduled-tasks"),
+        ]);
+        const before = yield* lists;
+        assert.lengthOf(before[0].body.queues, 2);
+        assert.lengthOf(before[1].body.tasks, 2);
+
+        fake.state.unavailableAgent = agentId;
+        const partial = yield* lists;
+        const single = yield* request(member.token, "GET", `/queue/${sessionId}`);
+        fake.state.unavailableAgent = null;
+        assert.deepStrictEqual(
+          partial.map((response) => response.status),
+          [200, 200],
+        );
+        assert.deepStrictEqual(
+          partial[0].body.queues.map((queue: { sessionId: string }) => queue.sessionId),
+          [ownSession],
+        );
+        assert.deepStrictEqual(
+          partial[1].body.tasks.map((task: { sessionId: string }) => task.sessionId),
+          [ownSession],
+        );
+        assert.strictEqual(single.status, 503);
+        assert.strictEqual(single.body.error.code, "server_unavailable");
+        assert.deepStrictEqual(yield* lists, before);
+
+        fake.state.unavailableAgent = ownAgent;
+        const errors = yield* lists;
+        fake.state.unavailableAgent = null;
+        for (const response of errors) {
+          assert.strictEqual(response.status, 503);
+          assert.strictEqual(response.body.error.code, "unavailable");
+        }
+      }),
     );
 
     it.effect("rechecks the saved target on reads, manual runs and background retries", () =>
@@ -1166,7 +1226,7 @@ describe("scheduled tasks", () => {
           "/scheduled-tasks",
           taskInput(unmarked),
         );
-        fake.agents.set(unmarked, { padcode: false });
+        fake.agents.get(unmarked)!.padcode = false;
         yield* makeDue(detached.body.id);
         yield* runDueFor(owner.userId);
         assert.isFalse((yield* taskRow(detached.body.id))!.enabled);

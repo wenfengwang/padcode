@@ -203,7 +203,9 @@ const layerList = HttpRouter.add(
         sessionAccess(user.userId, row.session_id).pipe(
           Effect.as(true),
           Effect.catchIf(
-            (error) => error._tag === "ApiError" && error.status === 404,
+            (error) =>
+              error._tag === "ApiError" &&
+              (error.status === 404 || error.code === "server_unavailable"),
             () => Effect.succeed(false),
           ),
         ),
