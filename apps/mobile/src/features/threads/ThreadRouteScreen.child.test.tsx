@@ -24,6 +24,7 @@ const harness = vi.hoisted(() => ({
   dispatch: vi.fn(),
   watermarks: 0,
   unavailable: 0,
+  readStates: new Map<string, unknown>(),
 }));
 
 vi.mock("react-native", () => ({
@@ -112,6 +113,10 @@ vi.mock("../../state/agents", async () => {
   const none = Atom.make(null);
   return { agentEntryAtom: () => none, useAgentSessionServerConfig: () => null };
 });
+vi.mock("../../state/readState", () => ({
+  useSessionReadState: (sessionId: string | null) =>
+    sessionId === null ? null : (harness.readStates.get(sessionId) ?? null),
+}));
 vi.mock("./ThreadVisitWatermark", () => ({
   ThreadVisitWatermark: () => {
     harness.watermarks += 1;
@@ -269,6 +274,7 @@ beforeEach(() => {
     askingThreads: new Map(),
     stopSessions: [],
     alerts: [],
+    readStates: new Map(),
   });
   harness.stop.mockReset();
   harness.dispatch.mockClear();
@@ -376,6 +382,43 @@ it("counts the session's subagents and their tasks as background work", () => {
     },
     { taskId: "task_sub", kind: "command", description: "sleep 240", command: "sleep 240" },
   ]);
+});
+
+it("places the session by the viewer's own read state, also when no list row holds it", () => {
+  harness.session = {
+    ...session,
+    metadata: { title: "Fix the build", pinned: "2026-12-14T09:00:00.000Z" },
+    summary: { ...session.summary, running: false },
+  };
+  const visit = {
+    sessionId: "ses_01m9",
+    lastVisitedAt: "2026-12-14T10:06:00.000Z",
+    markedUnread: false,
+  };
+  const placement = () => {
+    const thread = harness.binding!.selectedThread as {
+      readonly pinnedAt: string | null;
+      readonly settledOverride: string | null;
+      readonly snoozedUntil: string | null;
+      readonly lastVisitedAt?: string | null;
+    };
+    return [thread.pinnedAt, thread.settledOverride, thread.snoozedUntil, thread.lastVisitedAt];
+  };
+  harness.readStates.set("ses_01m9", {
+    ...visit,
+    settledAt: "2026-12-14T10:07:00.000Z",
+    snoozedUntil: "2999-01-01T00:00:00.000Z",
+  });
+  renderRoute("ses_01m9");
+  expect(placement()).toEqual([
+    null,
+    "settled",
+    "2999-01-01T00:00:00.000Z",
+    "2026-12-14T10:06:00.000Z",
+  ]);
+  harness.readStates.set("ses_01m9", { ...visit, pinnedAt: "2026-12-14T10:08:00.000Z" });
+  renderRoute("ses_01m9");
+  expect(placement()).toEqual(["2026-12-14T10:08:00.000Z", null, null, "2026-12-14T10:06:00.000Z"]);
 });
 
 it("lists only a subagent's own tasks as its background work", () => {

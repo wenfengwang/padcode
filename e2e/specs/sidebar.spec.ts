@@ -45,6 +45,15 @@ async function seedAgent(page: Page): Promise<string> {
   return ((await created.json()) as { id: string }).id;
 }
 
+async function readStateOf(page: Page, sessionId: string) {
+  const response = await page.request.get(`${stack.apiUrl}/read-state`);
+  expect(response.status()).toBe(200);
+  const { readState } = (await response.json()) as {
+    readState: { sessionId: string; pinnedAt?: string; pinOrder?: string }[];
+  };
+  return readState.find((entry) => entry.sessionId === sessionId) ?? null;
+}
+
 async function createThread(
   request: APIRequestContext,
   agentId: string,
@@ -73,10 +82,11 @@ test("lists the agent's threads from Paddock and follows metadata changes", asyn
   const second = `F2 second ${run}`;
   const archived = `F2 archived ${run}`;
   const firstId = await createThread(request, agentId, { title: first });
-  const secondId = await createThread(request, agentId, {
-    title: second,
-    pinned: "2026-12-09T10:00:00.000Z",
+  const secondId = await createThread(request, agentId, { title: second });
+  const pinned = await page.request.put(`${stack.apiUrl}/read-state/${secondId}`, {
+    data: { pinned: true, pinOrder: "n" },
   });
+  expect(pinned.status(), await pinned.text()).toBe(200);
   await createThread(request, agentId, { title: archived, archived: "true" });
 
   await page.goto("/");
@@ -108,20 +118,18 @@ test("lists the agent's threads from Paddock and follows metadata changes", asyn
   await secondRow.hover();
   await secondRow.getByRole("button", { name: "Unpin thread" }).click();
   await expect
-    .poll(
-      async () =>
-        (
-          await paddock<{ metadata: Record<string, unknown> }>(
-            request,
-            "GET",
-            `/sessions/${secondId}`,
-            undefined,
-          )
-        ).metadata.pinned ?? null,
-      { timeout: 30_000 },
-    )
+    .poll(async () => (await readStateOf(page, secondId))?.pinnedAt ?? null, { timeout: 30_000 })
     .toBeNull();
   await expect(secondRow.getByRole("button", { name: "Unpin thread" })).toHaveCount(0);
+  const shared = await paddock<{ metadata: Record<string, unknown> }>(
+    request,
+    "GET",
+    `/sessions/${secondId}`,
+    undefined,
+  );
+  expect(Object.keys(shared.metadata)).not.toContain("pinned");
+  expect(Object.keys(shared.metadata)).not.toContain("pinOrder");
+  expect(Object.keys(shared.metadata)).not.toContain("unsettled");
 
   const renamedRow = sidebar.locator("li", { has: page.getByText(renamed, { exact: true }) });
   const regenerated = page.waitForResponse((response) =>

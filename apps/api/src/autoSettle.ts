@@ -14,15 +14,13 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
 import { linkedPullRequests, PullRequestStatus } from "./contract/github.ts";
+import type { ReadState as SessionReadState } from "./contract/readState.ts";
 import { Settings } from "./contract/settings.ts";
-import {
-  AUTO_SETTLE_DISABLED_METADATA_KEY,
-  TEXT_GENERATION_PURPOSE,
-  UNSETTLED_METADATA_KEY,
-} from "./contract/threads.ts";
+import { TEXT_GENERATION_PURPOSE } from "./contract/threads.ts";
 import { PaddockCredentials } from "./credentials.ts";
 import { isApiError } from "./http.ts";
-import { call, collect, listPadcodeAgents, paddockFor, type UserPaddock } from "./paddock.ts";
+import { collect, listPadcodeAgents, paddockFor, type UserPaddock } from "./paddock.ts";
+import * as ReadState from "./readState.ts";
 import { sessionAccess } from "./servers.ts";
 import { sessionCreator } from "./sessionCreator.ts";
 import { LATEST_USER_MESSAGE_AT } from "./streams/userMessages.ts";
@@ -126,16 +124,17 @@ const hasBackgroundWork = (session: AutoSettleSession) => {
  */
 export function autoSettleAt(input: {
   readonly session: AutoSettleSession;
+  readonly readState: SessionReadState | undefined;
   readonly rules: AutoSettleRules;
   readonly clocks: AutoSettleClocks;
   readonly pullRequests: ReadonlyMap<string, TrackedPullRequest | null>;
   readonly nowMs: number;
 }): string | null {
-  const { session, rules, clocks, nowMs } = input;
+  const { session, readState, rules, clocks, nowMs } = input;
   const { metadata, summary } = session;
   if (session.deleted || metadata.purpose === TEXT_GENERATION_PURPOSE) return null;
-  if (time(metadata.archived) !== null || time(metadata.pinned) !== null) return null;
-  if (time(metadata[AUTO_SETTLE_DISABLED_METADATA_KEY]) !== null) return null;
+  if (time(metadata.archived) !== null || time(readState?.pinnedAt) !== null) return null;
+  if (time(readState?.autoSettleDisabledAt) !== null) return null;
   if (
     summary.running ||
     summary.queued > 0 ||
@@ -146,8 +145,8 @@ export function autoSettleAt(input: {
   }
   const pullRequest = finishedPullRequest(metadata, input.pullRequests);
   if (pullRequest === "wait") return null;
-  const unsettledAt = time(metadata[UNSETTLED_METADATA_KEY]);
-  if (holdsSince(session, time(metadata.settled))) return null;
+  const unsettledAt = time(readState?.unsettledAt);
+  if (holdsSince(session, time(readState?.settledAt))) return null;
   if (holdsSince(session, unsettledAt)) return null;
 
   const activityAt = time(summary.lastActivityAt) ?? time(session.createdAt);
@@ -173,7 +172,7 @@ export function autoSettleAt(input: {
     return settleAt(activityAt);
   }
 
-  const snoozedUntil = time(metadata.snoozedUntil);
+  const snoozedUntil = time(readState?.snoozedUntil);
   if (snoozedUntil !== null && snoozedUntil > nowMs) return null;
   if (rules.keepPullRequests && linkedPullRequests(metadata).length > 0) return null;
   if (rules.afterDays === null || clocks.idleSince === null) return null;
@@ -286,21 +285,17 @@ const make = Effect.gen(function* () {
   const settle = Effect.fn("AutoSettle.settle")(function* (
     userId: string,
     target: Session,
-    decide: (session: Session) => string | null,
+    decide: (session: Session, readState: SessionReadState | undefined) => string | null,
   ) {
-    const { session, owner, role } = yield* sessionAccess(userId, target.id, target.agentId).pipe(
+    const { session, role } = yield* sessionAccess(userId, target.id, target.agentId).pipe(
       Effect.provideService(PaddockCredentials, credentials),
       Effect.provideService(SqlClient.SqlClient, sql),
       Effect.catchTags({ SqlError: Effect.die }),
     );
     if (role !== "owner") return false;
-    const handle = owner.paddock.session(session.id);
-    const settledAt = decide(session);
-    if (settledAt === null) return false;
-    yield* call((signal) =>
-      handle.update({ metadata: { settled: settledAt, snoozedUntil: null } }, { signal }),
-    );
-    return true;
+    return yield* ReadState.settle(userId, session.agentId, session.id, (readState) =>
+      decide(session, readState),
+    ).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie);
   });
 
   const advanceClocks = Effect.fn("AutoSettle.advanceClocks")(function* (
@@ -357,10 +352,15 @@ const make = Effect.gen(function* () {
       );
       const pullRequests = yield* readPullRequests(userId);
       const sessions = yield* listSessions(user);
+      const readStates = yield* ReadState.read(
+        userId,
+        sessions.map((session) => session.id),
+      ).pipe(Effect.provideService(SqlClient.SqlClient, sql));
       const nowMs = yield* Clock.currentTimeMillis;
-      const decide = (session: Session) =>
+      const decide = (session: Session, readState: SessionReadState | undefined) =>
         autoSettleAt({
           session,
+          readState,
           rules,
           clocks,
           pullRequests: pullRequests.get(session.id) ?? NO_PULL_REQUESTS,
@@ -373,7 +373,9 @@ const make = Effect.gen(function* () {
           sessionId,
           code: error.code,
         }).pipe(Effect.as(false));
-      const due = sessions.filter((session) => decide(session) !== null);
+      const due = sessions.filter(
+        (session) => decide(session, readStates.get(session.id)) !== null,
+      );
       const owned = yield* Effect.forEach(
         due,
         (session) =>

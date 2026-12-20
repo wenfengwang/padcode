@@ -74,6 +74,15 @@ async function seedAgent(page: Page): Promise<string> {
   return ((await created.json()) as { id: string }).id;
 }
 
+async function settledAt(page: Page, sessionId: string) {
+  const response = await page.request.get(`${stack.apiUrl}/read-state`);
+  expect(response.status()).toBe(200);
+  const { readState } = (await response.json()) as {
+    readState: { sessionId: string; settledAt?: string }[];
+  };
+  return readState.find((entry) => entry.sessionId === sessionId)?.settledAt ?? null;
+}
+
 function watchConsole(page: Page) {
   const seen: string[] = [];
   page.on("console", (message) => {
@@ -165,17 +174,7 @@ test("an agent thread opens content-search matches, settles and un-settles, and 
     await conversation.click({ position: { x: 20, y: 20 } });
     await page.keyboard.press("ControlOrMeta+Shift+S");
     await expect
-      .poll(
-        async () =>
-          (
-            await paddock<{ metadata: Record<string, unknown> }>(
-              request,
-              "GET",
-              `/sessions/${session.id}`,
-            )
-          ).metadata.settled ?? null,
-        { timeout: 30_000 },
-      )
+      .poll(async () => await settledAt(page, session.id), { timeout: 30_000 })
       .not.toBeNull();
     if (!page.url().includes(session.id)) await page.goto(`/${agentId}/${session.id}`);
     const statusLine = page.locator("[data-chat-thread-status-line]");
@@ -186,18 +185,15 @@ test("an agent thread opens content-search matches, settles and un-settles, and 
     await unsettle.click();
     await expect(statusLine).toHaveCount(0, { timeout: 30_000 });
     await expect
-      .poll(
-        async () =>
-          (
-            await paddock<{ metadata: Record<string, unknown> }>(
-              request,
-              "GET",
-              `/sessions/${session.id}`,
-            )
-          ).metadata.settled ?? null,
-        { timeout: 30_000 },
-      )
+      .poll(async () => await settledAt(page, session.id), { timeout: 30_000 })
       .toBeNull();
+    const { metadata } = await paddock<{ metadata: Record<string, unknown> }>(
+      request,
+      "GET",
+      `/sessions/${session.id}`,
+    );
+    expect(Object.keys(metadata)).not.toContain("settled");
+    expect(Object.keys(metadata)).not.toContain("unsettled");
   } finally {
     await deleteSession(request, session.id);
     await request.delete(

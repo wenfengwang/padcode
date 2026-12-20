@@ -59,35 +59,73 @@ describe("createPaddockTitleRegeneration", () => {
   );
 });
 
-describe("createPaddockThreadCommands setAutoSettle", () => {
-  const run = (enabled: boolean) => {
+describe("createPaddockThreadCommands list placement", () => {
+  const setup = () => {
     const update = vi.fn((_patch: unknown, _options: unknown) => Promise.resolve({}));
     const session = vi.fn((_id: string) => ({ update }));
+    const list = vi.fn((_sessionId: string, _update: unknown) => Promise.resolve());
     const commands = createPaddockThreadCommands({
       client: () => ({ session }) as unknown as PaddockClient,
+      list,
     });
-    return commands.setAutoSettle
-      .run(AtomRegistry.make(), {
-        environmentId: EnvironmentId.make("agt_1"),
-        input: { threadId: ThreadId.make("ses_1"), enabled },
-      })
-      .pipe(Effect.as({ session, update }));
+    const target = <I>(input: I) => ({
+      environmentId: EnvironmentId.make("agt_1"),
+      input: { threadId: ThreadId.make("ses_1"), ...input },
+    });
+    return { update, list, commands, target, registry: AtomRegistry.make() };
   };
 
-  it.effect("stores when auto-settle was turned off in the session metadata", () =>
-    Effect.gen(function* () {
-      const { session, update } = yield* run(false);
-      expect(session).toHaveBeenCalledWith("ses_1");
-      const patch = update.mock.calls[0]?.[0] as { metadata: Record<string, string | null> };
-      expect(Object.keys(patch.metadata)).toEqual(["autoSettleDisabled"]);
-      expect(Number.isNaN(Date.parse(patch.metadata.autoSettleDisabled ?? ""))).toBe(false);
-    }),
+  it.effect(
+    "keeps pins, order, settle, snooze and auto-settle in the user's own list; archive stays shared",
+    () =>
+      Effect.gen(function* () {
+        const { update, list, commands, target, registry } = setup();
+        yield* commands.pin.run(registry, target({ orderKey: "m" }));
+        yield* commands.unpin.run(registry, target({}));
+        yield* commands.reorderPin.run(registry, target({ orderKey: "n" }));
+        yield* commands.reorderActive.run(registry, target({ orderKey: "c" }));
+        yield* commands.settle.run(registry, target({}));
+        yield* commands.unsettle.run(registry, target({}));
+        yield* commands.snooze.run(registry, target({ snoozedUntil: "2026-12-10T08:00:00.000Z" }));
+        yield* commands.unsnooze.run(registry, target({}));
+        yield* commands.setAutoSettle.run(registry, target({ enabled: false }));
+        yield* commands.setAutoSettle.run(registry, target({ enabled: true }));
+        yield* commands.archive.run(registry, target({}));
+        yield* commands.unarchive.run(registry, target({}));
+
+        expect(list.mock.calls).toEqual([
+          [
+            "ses_1",
+            { pinned: true, pinOrder: "m", settled: false, snoozedUntil: null, unsettled: true },
+          ],
+          ["ses_1", { pinned: false, pinOrder: null, unsettled: true }],
+          ["ses_1", { pinOrder: "n" }],
+          ["ses_1", { activeOrder: "c" }],
+          ["ses_1", { settled: true, snoozedUntil: null }],
+          ["ses_1", { settled: false, unsettled: true }],
+          ["ses_1", { snoozedUntil: "2026-12-10T08:00:00.000Z" }],
+          ["ses_1", { snoozedUntil: null, unsettled: true }],
+          ["ses_1", { autoSettle: false }],
+          ["ses_1", { autoSettle: true }],
+          ["ses_1", { unsettled: true }],
+        ]);
+        expect(update.mock.calls.map(([patch]) => patch)).toEqual([
+          { metadata: { archived: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) } },
+          { metadata: { archived: null } },
+        ]);
+      }),
   );
 
-  it.effect("removes it to turn auto-settle back on", () =>
+  it.effect("fails a list action the API refused, and unarchives nothing it could not place", () =>
     Effect.gen(function* () {
-      const { update } = yield* run(true);
-      expect(update.mock.calls[0]?.[0]).toEqual({ metadata: { autoSettleDisabled: null } });
+      const { update, list, commands, target, registry } = setup();
+      list.mockRejectedValue(new Error("no longer a member"));
+      const pin = yield* Effect.flip(commands.pin.run(registry, target({})));
+      expect(pin).toBeInstanceOf(PaddockSessionError);
+      expect(pin.message).toBe("no longer a member");
+      const unarchive = yield* Effect.flip(commands.unarchive.run(registry, target({})));
+      expect(unarchive.message).toBe("no longer a member");
+      expect(update).not.toHaveBeenCalled();
     }),
   );
 });
@@ -106,6 +144,7 @@ describe("createPaddockThreadCommands pull request and branch", () => {
         const session = vi.fn((_id: string) => ({ update }));
         const commands = createPaddockThreadCommands({
           client: () => ({ session }) as unknown as PaddockClient,
+          list: () => Promise.resolve(),
         });
         const registry = AtomRegistry.make();
         const url = "https://github.com/acme/widgets/pull/42";

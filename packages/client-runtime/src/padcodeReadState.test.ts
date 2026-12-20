@@ -5,6 +5,7 @@ import {
   createPadcodeReadState,
   isSessionUnread,
   type ReadStateEventsListener,
+  type SessionListUpdate,
   type SessionReadState,
   type SessionReadStateUpdate,
   sessionVisitWatermark,
@@ -155,5 +156,61 @@ describe("createPadcodeReadState", () => {
     h.readState.markSessionUnread("ses_1");
     await vi.runAllTimersAsync();
     expect(h.fetchReadState).toHaveBeenCalledTimes(1);
+  });
+
+  it("places a session in the user's own list at once; visits keep it; a refusal rejects and reloads", async () => {
+    const h = harness([visited("2026-12-09T11:00:00.000Z")]);
+    const stop = h.readState.startReadStateSync();
+    const authored = "2026-12-09T10:00:00.000Z";
+    h.listener().onChange({
+      ...visited("2026-12-09T11:00:00.000Z"),
+      latestUserAuthoredMessageAt: authored,
+    });
+    const pin: SessionListUpdate = {
+      pinned: true,
+      pinOrder: "m",
+      settled: false,
+      snoozedUntil: null,
+      unsettled: true,
+    };
+    await h.readState.updateSessionList("ses_1", pin);
+    expect(h.putReadState).toHaveBeenLastCalledWith("ses_1", pin);
+    const placed = {
+      sessionId: "ses_1",
+      lastVisitedAt: "2026-12-09T11:00:00.000Z",
+      markedUnread: false,
+      latestUserAuthoredMessageAt: authored,
+      pinnedAt: "2026-12-09T12:00:00.000Z",
+      pinOrder: "m",
+      unsettledAt: "2026-12-09T12:00:00.000Z",
+    };
+    expect(h.entry("ses_1")).toEqual(placed);
+
+    await h.readState.updateSessionList("ses_1", { snoozedUntil: "2026-12-10T08:00:00.000Z" });
+    h.readState.markSessionVisited("ses_1", null);
+    h.readState.markSessionUnread("ses_1");
+    expect(h.entry("ses_1")).toEqual({
+      ...placed,
+      lastVisitedAt: "2026-12-09T12:00:00.000Z",
+      markedUnread: true,
+      snoozedUntil: "2026-12-10T08:00:00.000Z",
+    });
+    await h.readState.updateSessionList("ses_1", {
+      pinned: false,
+      pinOrder: null,
+      autoSettle: false,
+    });
+    expect(h.entry("ses_1")?.pinnedAt).toBeUndefined();
+    expect(h.entry("ses_1")?.pinOrder).toBeUndefined();
+    expect(h.entry("ses_1")?.autoSettleDisabledAt).toBe("2026-12-09T12:00:00.000Z");
+
+    h.putReadState.mockRejectedValueOnce(new Error("no longer a member"));
+    await expect(h.readState.updateSessionList("ses_1", { settled: true })).rejects.toThrow(
+      "no longer a member",
+    );
+    await vi.runAllTimersAsync();
+    expect(h.fetchReadState).toHaveBeenCalledTimes(1);
+    expect(h.entry("ses_1")).toEqual(visited("2026-12-09T11:00:00.000Z"));
+    stop();
   });
 });

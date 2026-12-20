@@ -28,6 +28,7 @@ import {
   paddockSessionTakesModel,
   paddockShellSnapshot,
   paddockThreadShell,
+  sessionListPatch,
   sessionMetadataPatch,
   paddockUntimedQuestions,
   sessionsRetryDelayMs,
@@ -131,27 +132,13 @@ describe("paddockBackgroundWork", () => {
 });
 
 describe("paddockThreadShell", () => {
-  it("reads the thread attributes from metadata", () => {
+  it("reads the shared thread attributes from metadata", () => {
     const shell = paddockThreadShell(
       session({
-        metadata: {
-          title: "Fix the build",
-          pinned: "2026-12-09T09:00:00.000Z",
-          pinOrder: "a0",
-          activeOrder: "b1",
-          settled: "2026-12-09T09:30:00.000Z",
-          snoozedUntil: "2026-12-10T08:00:00.000Z",
-          tags: JSON.stringify(["infra", "ci"]),
-        },
+        metadata: { title: "Fix the build", tags: JSON.stringify(["infra", "ci"]) },
       }),
     );
     expect(shell.title).toBe("Fix the build");
-    expect(iso(shell.pinnedAt)).toBe("2026-12-09T09:00:00.000Z");
-    expect(shell.pinOrderKey).toBe("a0");
-    expect(shell.activeOrderKey).toBe("b1");
-    expect(shell.settledOverride).toBe("settled");
-    expect(iso(shell.settledAt)).toBe("2026-12-09T09:30:00.000Z");
-    expect(iso(shell.snoozedUntil)).toBe("2026-12-10T08:00:00.000Z");
     expect(shell.tags).toEqual(["infra", "ci"]);
     expect(shell.archivedAt).toBeNull();
   });
@@ -176,7 +163,12 @@ describe("paddockThreadShell", () => {
 
   it("leaves unset or unreadable attributes empty", () => {
     const shell = paddockThreadShell(
-      session({ metadata: { pinned: "not a time", tags: "not json", title: 3 } }),
+      session({ metadata: { tags: "not json", title: 3 } }),
+      undefined,
+      undefined,
+      undefined,
+      [],
+      { sessionId: "ses_1", lastVisitedAt: null, markedUnread: false, pinnedAt: "not a time" },
     );
     expect(shell.title).toBe("New thread");
     expect(shell.pinnedAt).toBeNull();
@@ -707,33 +699,28 @@ describe("settled", () => {
     endedAt: { occurredAt: startedAt, recordedAt: null },
   });
 
-  it("stays settled until a turn starts after the settle", () => {
-    const settled = { settled: "2026-12-09T12:00:00.000Z" };
-    const before = paddockThreadShell(
-      session({
-        metadata: settled,
-        summary: { ...session().summary, lastTurn: turn("2026-12-09T11:00:00.000Z") },
-      }),
-    );
-    expect(before.settledOverride).toBe("settled");
-    const after = paddockThreadShell(
-      session({
-        metadata: settled,
-        summary: { ...session().summary, lastTurn: turn("2026-12-09T13:00:00.000Z") },
-      }),
-    );
-    expect(after.settledOverride).toBeNull();
-    const running = paddockThreadShell(
-      session({ metadata: settled, summary: { ...session().summary, running: true } }),
-    );
-    expect(running.settledOverride).toBeNull();
+  it("stays settled until a turn starts after the settle, whoever started it", () => {
+    const settled = new Map([
+      [
+        "ses_1",
+        {
+          sessionId: "ses_1",
+          lastVisitedAt: null,
+          markedUnread: false,
+          settledAt: "2026-12-09T12:00:00.000Z",
+        },
+      ],
+    ]);
+    const shell = (summary: Partial<Session["summary"]>) =>
+      paddockShellSnapshot([session({ summary: { ...session().summary, ...summary } })], settled)
+        .threads[0];
+    expect(shell({ lastTurn: turn("2026-12-09T11:00:00.000Z") })?.settledOverride).toBe("settled");
+    expect(shell({ lastTurn: turn("2026-12-09T13:00:00.000Z") })?.settledOverride).toBeNull();
+    expect(shell({ running: true })?.settledOverride).toBeNull();
   });
 
   it("settling clears a snooze", () => {
-    expect(sessionMetadataPatch.settle("2026-12-09T12:00:00.000Z")).toEqual({
-      settled: "2026-12-09T12:00:00.000Z",
-      snoozedUntil: null,
-    });
+    expect(sessionListPatch.settle()).toEqual({ settled: true, snoozedUntil: null });
   });
 });
 
@@ -802,33 +789,99 @@ describe("paddockShellSnapshot visits", () => {
     ]);
     expect(paddockShellSnapshot(sessions).threads[0]?.lastVisitedAt).toBeUndefined();
   });
+
+  it("places one session in each viewer's own list, never by list keys left in its metadata", () => {
+    const shared = session({
+      metadata: {
+        title: "Shared work",
+        pinned: "2026-12-09T09:00:00.000Z",
+        pinOrder: "a",
+        activeOrder: "b",
+        settled: "2026-12-09T09:30:00.000Z",
+        snoozedUntil: "2999-01-01T00:00:00.000Z",
+        autoSettleDisabled: "2026-12-09T09:00:00.000Z",
+      },
+    });
+    const alice = {
+      sessionId: "ses_1",
+      lastVisitedAt: "2026-12-09T11:30:00.000Z",
+      markedUnread: false,
+      pinnedAt: "2026-12-09T11:10:00.000Z",
+      pinOrder: "m",
+      activeOrder: "c",
+      settledAt: "2026-12-09T11:20:00.000Z",
+      snoozedUntil: "2026-12-10T08:00:00.000Z",
+      autoSettleDisabledAt: "2026-12-09T11:30:00.000Z",
+    };
+    const placement = (readStates: ReadonlyMap<string, typeof alice>) => {
+      const [shell] = paddockShellSnapshot([shared], readStates).threads;
+      return {
+        title: shell?.title,
+        pinnedAt: iso(shell?.pinnedAt),
+        pinOrderKey: shell?.pinOrderKey,
+        activeOrderKey: shell?.activeOrderKey,
+        settledOverride: shell?.settledOverride,
+        settledAt: iso(shell?.settledAt),
+        snoozedUntil: iso(shell?.snoozedUntil),
+        autoSettleDisabledAt: iso(shell?.autoSettleDisabledAt),
+      };
+    };
+    expect(placement(new Map([["ses_1", alice]]))).toEqual({
+      title: "Shared work",
+      pinnedAt: alice.pinnedAt,
+      pinOrderKey: "m",
+      activeOrderKey: "c",
+      settledOverride: "settled",
+      settledAt: alice.settledAt,
+      snoozedUntil: alice.snoozedUntil,
+      autoSettleDisabledAt: alice.autoSettleDisabledAt,
+    });
+    expect(placement(new Map())).toEqual({
+      title: "Shared work",
+      pinnedAt: null,
+      pinOrderKey: null,
+      activeOrderKey: null,
+      settledOverride: null,
+      settledAt: null,
+      snoozedUntil: null,
+      autoSettleDisabledAt: null,
+    });
+  });
 });
 
-describe("sessionMetadataPatch", () => {
+describe("sessionListPatch", () => {
   it("pins at the given order and clears settle and snooze", () => {
-    expect(sessionMetadataPatch.pin("2026-12-09T12:00:00.000Z", "a0")).toEqual({
-      pinned: "2026-12-09T12:00:00.000Z",
-      pinOrder: "a0",
-      settled: null,
+    expect(sessionListPatch.pin("n")).toEqual({
+      pinned: true,
+      pinOrder: "n",
+      settled: false,
       snoozedUntil: null,
-      unsettled: "2026-12-09T12:00:00.000Z",
+      unsettled: true,
     });
   });
 
   it.each([
-    ["unpin", { pinned: null, pinOrder: null }],
+    ["unpin", { pinned: false, pinOrder: null }],
     ["unsnooze", { snoozedUntil: null }],
-    ["unarchive", { archived: null }],
-    ["unsettle", { settled: null }],
+    ["unarchive", {}],
+    ["unsettle", { settled: false }],
   ] as const)(
     "%s records when the user brought the thread back, so auto-settle leaves it until it runs",
     (action, cleared) => {
-      expect(sessionMetadataPatch[action]("2026-12-09T12:00:00.000Z")).toEqual({
-        ...cleared,
-        unsettled: "2026-12-09T12:00:00.000Z",
-      });
+      expect(sessionListPatch[action]()).toEqual({ ...cleared, unsettled: true });
     },
   );
+
+  it("turns the user's auto-settle off and on again", () => {
+    expect(sessionListPatch.setAutoSettle(false)).toEqual({ autoSettle: false });
+    expect(sessionListPatch.setAutoSettle(true)).toEqual({ autoSettle: true });
+  });
+});
+
+describe("sessionMetadataPatch", () => {
+  it("unarchives for everyone, leaving each member's own list alone", () => {
+    expect(sessionMetadataPatch.unarchive()).toEqual({ archived: null });
+  });
 
   it('archives with the time of archiving; the legacy "true" falls back to the last activity', () => {
     const at = "2026-12-13T08:00:00.000Z";
@@ -841,16 +894,6 @@ describe("sessionMetadataPatch", () => {
     );
     expect(paddockThreadShell(session({ metadata: { archived: "no" } })).archivedAt).toBeNull();
     expect(paddockThreadShell(session({ metadata: { archived: "2026" } })).archivedAt).toBeNull();
-  });
-
-  it("turns auto-settle off with the time it was turned off, and on again by removing it", () => {
-    const at = "2026-12-15T08:00:00.000Z";
-    const off = paddockThreadShell(
-      session({ metadata: sessionMetadataPatch.setAutoSettle(false, at) }),
-    );
-    expect(iso(off.autoSettleDisabledAt)).toBe(at);
-    expect(sessionMetadataPatch.setAutoSettle(true, at)).toEqual({ autoSettleDisabled: null });
-    expect(paddockThreadShell(session()).autoSettleDisabledAt).toBeNull();
   });
 });
 

@@ -115,6 +115,7 @@ vi.mock("../../state/github", async () => ({
   pullRequestStatusesAtom: (await import("effect/reactivity")).Atom.make(new Map()),
 }));
 vi.mock("../../state/threads", () => ({ paddockThreadFacts: {} }));
+vi.mock("../../state/readState", () => ({ useSessionReadState: () => null }));
 vi.mock("../../state/paddockThread", async (original) => ({
   ...(await original<object>()),
   usePublishPaddockThreadFacts: () => {},
