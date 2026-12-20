@@ -155,18 +155,33 @@ describe("buildComposerPromptHistoryEntries", () => {
     ]);
   });
 
-  it("skips messages sent by automations, agents, and T3 Code", () => {
-    const typed = buildComposerPromptHistoryEntries([
-      { id: "m1", role: "user", text: "typed" },
-      { id: "m2", role: "user", text: "scheduled", scheduledTaskId: ScheduledTaskId.make("task") },
-      {
-        id: "scheduled-task-message:task:1:scheduled",
-        role: "user",
-        text: "[Triggered by schedule task: Daily]\n\nlegacy scheduled",
-      },
-      { id: "m3", role: "user", text: "from agent", createdBy: "agent", creationSource: "mcp" },
-      { id: "m4", role: "user", text: "from server", createdBy: "agent", creationSource: "server" },
-    ]);
+  it("skips messages from other users, automations, agents, and T3 Code", () => {
+    const typed = buildComposerPromptHistoryEntries(
+      [
+        { id: "m1", role: "user", text: "typed", author: { userId: "me", name: "Sam" } },
+        { id: "peer", role: "user", text: "shared", author: { userId: "other", name: "Sam" } },
+        {
+          id: "m2",
+          role: "user",
+          text: "scheduled",
+          scheduledTaskId: ScheduledTaskId.make("task"),
+        },
+        {
+          id: "scheduled-task-message:task:1:scheduled",
+          role: "user",
+          text: "[Triggered by schedule task: Daily]\n\nlegacy scheduled",
+        },
+        { id: "m3", role: "user", text: "from agent", createdBy: "agent", creationSource: "mcp" },
+        {
+          id: "m4",
+          role: "user",
+          text: "from server",
+          createdBy: "agent",
+          creationSource: "server",
+        },
+      ],
+      "me",
+    );
     expect(typed.map((entry) => entry.id)).toEqual(["m1"]);
   });
 });

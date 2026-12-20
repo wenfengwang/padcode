@@ -1,3 +1,4 @@
+import type { UserMessageSender } from "@t3tools/client-runtime/user-message";
 import type {
   ThreadPendingApproval,
   ThreadPendingUserInput,
@@ -51,8 +52,6 @@ import { resolveT3McpToolPresentation } from "@t3tools/shared/t3McpToolPresentat
 import type {
   ChatAttachment,
   MessageId,
-  OrchestrationV2Actor,
-  OrchestrationV2CreationSource,
   OrchestrationV2ExecutionNode,
   OrchestrationMessageContext,
   OrchestrationV2ProjectedTurnItem,
@@ -62,7 +61,6 @@ import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserMessageInputIntent,
   RunAttemptId,
-  ScheduledTaskId,
   TurnItemId,
 } from "@t3tools/contracts";
 import { idleCompactionOf, isCompactionCommandMessage, RunId, ThreadId } from "@t3tools/contracts";
@@ -142,7 +140,7 @@ export interface ThreadFeedActivity {
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
 }
 
-export interface ThreadFeedMessage {
+export interface ThreadFeedMessage extends UserMessageSender {
   readonly context?: import("@t3tools/contracts").OrchestrationMessageContext | undefined;
   readonly id: MessageId;
   readonly role: "user" | "assistant";
@@ -151,9 +149,6 @@ export interface ThreadFeedMessage {
   readonly runId: RunId | null;
   readonly streaming: boolean;
   readonly inputIntent?: OrchestrationV2UserMessageInputIntent;
-  readonly createdBy?: OrchestrationV2Actor;
-  readonly creationSource?: OrchestrationV2CreationSource;
-  readonly scheduledTaskId?: ScheduledTaskId;
   readonly senderThreadId?: ThreadId;
   readonly linkedSender?: import("@t3tools/contracts").OrchestrationV2LinkedSender;
   readonly idleCompaction?: import("@t3tools/contracts").OrchestrationV2IdleCompaction;
@@ -2747,6 +2742,7 @@ export function buildThreadFeed(
                 inputIntent: item.inputIntent,
                 createdBy: item.createdBy,
                 creationSource: item.creationSource,
+                author: item.author,
                 ...(item.scheduledTaskId ? { scheduledTaskId: item.scheduledTaskId } : {}),
                 ...(item.senderThreadId ? { senderThreadId: item.senderThreadId } : {}),
                 ...(item.linkedSender ? { linkedSender: item.linkedSender } : {}),

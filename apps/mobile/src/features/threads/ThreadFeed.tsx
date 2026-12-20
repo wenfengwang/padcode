@@ -43,7 +43,7 @@ import {
   ThreadHandoffRow,
   ThreadModelSwitchDivider,
 } from "./thread-handoff-row";
-import { GuestBubbleTint, GuestMessageName } from "./guestMessageStyle";
+import { GuestBubbleTint, GuestMessageName, UserMessageName } from "./guestMessageStyle";
 import { ThreadGuestPendingMessage, useThreadGuestShare } from "./ThreadGuestShareBar";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -302,7 +302,9 @@ import { useEnvironmentPresentation } from "../../state/presentation";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useModelMentions } from "../../state/model-mentions";
 import { composerDocumentAttachmentRecord } from "../../lib/composerContext";
+import { useAtomValue } from "@effect/atom-react";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { padcodeUserIdAtom } from "../../state/padcodeAuthState";
 import { threadLinkAppUrl, useThreadLinkAppUrl } from "../../lib/threadLinkAppUrl";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { ThreadWorkflowOpening, useWorkflowOpening } from "./thread-workflow-opening";
@@ -1813,6 +1815,7 @@ function ThreadAutomationMessageRow(props: {
   readonly text: string;
   readonly context?: OrchestrationMessageContext;
   readonly scheduledTaskId: ScheduledTaskId | undefined;
+  readonly authorName: string | undefined;
   readonly timestampLabel: string;
   readonly expanded: boolean;
   readonly onToggle: () => void;
@@ -1832,6 +1835,7 @@ function ThreadAutomationMessageRow(props: {
 
   return (
     <View className="mb-2 items-end">
+      {props.authorName !== undefined ? <UserMessageName name={props.authorName} /> : null}
       <View
         className="min-w-0 rounded-[20px]"
         style={{
@@ -2115,6 +2119,7 @@ function renderFeedEntry(
     readonly contentWidth: number;
     readonly threadTitle: string;
     readonly workflowOpening: WorkflowOpening | null;
+    readonly viewerId: string | null;
     readonly userMessageGrouping: GroupedThreadFeedRow["userMessageGrouping"];
     readonly m: ReturnType<typeof useMessages>;
   },
@@ -2351,7 +2356,7 @@ function renderFeedEntry(
   if (entry.type === "message") {
     const { message } = entry;
     const isUser = message.role === "user";
-    const presentation = resolveUserMessagePresentation(message);
+    const presentation = resolveUserMessagePresentation(message, props.viewerId);
     const renderedText = presentation.text;
     const styles = isUser ? markdownStyles.user : markdownStyles.assistant;
     const attachments = message.attachments ?? [];
@@ -2413,7 +2418,10 @@ function renderFeedEntry(
           threadId={props.threadId}
           text={presentation.text}
           context={message.context}
-          scheduledTaskId={message.scheduledTaskId}
+          authorName={presentation.authorName}
+          scheduledTaskId={
+            presentation.authorName === undefined ? message.scheduledTaskId : undefined
+          }
           timestampLabel={props.formatMessageTime(message.createdAt)}
           expanded={props.expandedWorkRows[rowId] ?? false}
           onToggle={() => props.onToggleWorkRow(rowId, entry.id)}
@@ -2512,6 +2520,9 @@ function renderFeedEntry(
             <Text className="mb-1 pr-1 font-t3-medium text-2xs text-foreground-muted opacity-60">
               {m(msg("Sent by Padcode"))}
             </Text>
+          ) : null}
+          {presentation.authorName !== undefined ? (
+            <UserMessageName name={presentation.authorName} />
           ) : null}
           {presentation.guestName !== undefined ? (
             <GuestMessageName name={presentation.guestName} />
@@ -4034,8 +4045,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             entry.workingSince !== undefined,
         )?.id ?? null)
       : null;
+  const viewerId = useAtomValue(padcodeUserIdAtom);
   const [groupFeed] = useState(createThreadFeedGrouping);
   const groupedFeed = groupFeed(presentedFeed, {
+    viewerId,
     workflowOpeningMessageId: workflowOpening?.messageId,
     setupAnchorIndex: props.worktreeSetup || props.preparingWorktree ? setupAnchorIndex : undefined,
   });
@@ -4045,7 +4058,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       : feedEntryHistoryEndOrdinal(row),
   );
   const gapRowsKey = gapSeamsByRow.size === 0 ? "" : JSON.stringify([...gapSeamsByRow]);
-  const listExtraData = { appearance: listAppearanceData, gapRowsKey };
+  const listExtraData = { appearance: listAppearanceData, gapRowsKey, viewerId };
   const onLoadGap = props.historyControls?.onLoadGap;
   const gapControls = (rowId: string | null) =>
     onLoadGap
@@ -4414,6 +4427,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           ) : null}
           {renderFeedEntry(info, {
             m,
+            viewerId,
             userMessageGrouping: info.item.userMessageGrouping,
             formatMessageTime,
             environmentId: props.environmentId,

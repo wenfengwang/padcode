@@ -191,12 +191,13 @@ function recallComposerMessage(
 
 export function buildComposerPromptHistoryEntries(
   messages: ReadonlyArray<ComposerPromptHistoryMessage>,
+  viewerId: string | null = null,
 ): ComposerPromptHistoryEntry[] {
   const entries: ComposerPromptHistoryEntry[] = [];
   for (const message of messages) {
     if (message.role !== "user") continue;
     // Automations and other agents send user-role messages; recall only what the user typed.
-    if (resolveUserMessagePresentation(message).attribution !== null) continue;
+    if (resolveUserMessagePresentation(message, viewerId).attribution !== null) continue;
     const { prompt, mentions } = recallComposerMessage(message);
     if (prompt.length === 0) continue;
     const entry = { id: message.id, prompt, mentions };

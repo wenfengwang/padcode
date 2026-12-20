@@ -33,6 +33,7 @@ import { DraftComposerAttachmentSchema } from "../lib/composer-image-schema";
 import { withImplicitFastModeSelection } from "../lib/providerOptions";
 import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import type { PaddockQueuedInput } from "@t3tools/client-runtime/paddock-timeline";
+import type { UserMessageSender } from "@t3tools/client-runtime/user-message";
 import type { DraftComposerAttachment } from "../lib/composerImages";
 import { scopedThreadKey } from "../lib/scopedEntities";
 
@@ -97,7 +98,7 @@ export interface QueuedThreadCreation {
   readonly startsFromRepositoryDefaults?: boolean;
 }
 
-export interface QueuedThreadMessage {
+export interface QueuedThreadMessage extends UserMessageSender {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly messageId: MessageId;
