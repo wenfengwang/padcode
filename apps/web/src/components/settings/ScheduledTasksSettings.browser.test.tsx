@@ -158,7 +158,7 @@ describe("ScheduledTasksSettings", () => {
     await expect.element(dialog.getByText("Padcode does not run webhook tasks yet.")).toBeVisible();
     await expect
       .element(dialog.getByLabelText("Checkout"))
-      .toHaveTextContent("Use the workspace checkout");
+      .toHaveTextContent("Use the folder checkout");
   });
 
   it("keeps a new task's draft when the user clicks outside the editor", async () => {

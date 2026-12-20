@@ -415,8 +415,8 @@ function ProjectDetail({
     <SettingsSection title={gt`Checkouts`}>
       <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
         <T>
-          Grouping rule decides how each checkout joins workspace groups in the sidebar. Changing it
-          can move a checkout to a different workspace.
+          Grouping rule decides how each checkout joins other folders from the same repository on
+          its server. Changing it can move a checkout to a different folder.
         </T>
       </p>
       {Array.from(checkoutsByEnvironment, ([environmentId, members]) => {
