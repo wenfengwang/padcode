@@ -63,6 +63,7 @@ import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-
 import { agentSessionsAtom } from "./state/paddockSessions";
 import { shellCachesReadAtom } from "./state/shell";
 import { OverlayPortalHost } from "./components/ui/OverlayPortal";
+import { receiveAppLink } from "./features/connection/serverInvitation";
 import { shouldHandleAppLink, restoreDraftLinkState } from "./lib/appLinking";
 import { hasCloudPublicConfig } from "./features/cloud/publicConfig";
 import { takeScheduledTaskNewLink } from "./features/settings/scheduled-task-editor-state";
@@ -142,8 +143,16 @@ const appLinking = {
   prefixes: [Linking.createURL("/"), "padcode://", "padcode-dev://", "padcode-preview://"],
   config: { initialRouteName: "Home" },
   filter: (url: string) => shouldHandleAppLink(url, hasCloudPublicConfig()),
-  getInitialURL: async () =>
-    (await Linking.getInitialURL()) ?? (await launchWorkspaceURL(padcodeSession.restored)),
+  getInitialURL: async () => {
+    const url = await Linking.getInitialURL();
+    return url ? receiveAppLink(url) : launchWorkspaceURL(padcodeSession.restored);
+  },
+  subscribe: (listener: (url: string) => void) => {
+    const subscription = Linking.addEventListener("url", ({ url }) =>
+      listener(receiveAppLink(url)),
+    );
+    return () => subscription.remove();
+  },
   getActionFromState: (
     state: Parameters<typeof getActionFromState>[0],
     options: Parameters<typeof getActionFromState>[1],

@@ -318,9 +318,17 @@ export function AgentSecretsSettings({ agentId }: { readonly agentId?: string } 
       </SettingsSection>
     );
   }
-  return agentsResult.value
-    .filter(({ agent }) => agentId === undefined || agent.id === agentId)
-    .map(({ agent, displayName }) => (
-      <AgentSecretsSection key={agent.id} agentId={agent.id} label={displayName} />
-    ));
+  const owned = agentsResult.value.filter(
+    ({ agent }) => agent.role === "owner" && (agentId === undefined || agent.id === agentId),
+  );
+  if (agentId !== undefined && owned.length === 0) {
+    return (
+      <SettingsSection title={gt`Agent secrets`}>
+        <SettingsRow title={gt`Only the server owner can manage this server.`} />
+      </SettingsSection>
+    );
+  }
+  return owned.map(({ agent, displayName }) => (
+    <AgentSecretsSection key={agent.id} agentId={agent.id} label={displayName} />
+  ));
 }

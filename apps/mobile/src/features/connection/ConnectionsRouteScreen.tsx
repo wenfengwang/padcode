@@ -7,6 +7,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Button } from "../../components/ui/Button";
 import { AppBar } from "../../components/ui/AppBar";
 import { promptNewAgent } from "../../state/agentCommands";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
@@ -59,12 +60,16 @@ export function ConnectionsRouteScreen() {
           environments={connectedEnvironments}
           expandedId={expandedId}
           onToggle={handleToggle}
+          onMembers={(environmentId) => navigation.navigate("ServerMembers", { environmentId })}
           connectionReadOnly
           onReconnect={onReconnectEnvironment}
           onRemove={onRemoveEnvironmentPress}
           onSetEnabled={onSetEnvironmentEnabled}
           onUpdate={onUpdateEnvironment}
         />
+        <View className="mt-3">
+          <Button label={gt`Join server`} onPress={() => navigation.navigate("JoinServer")} />
+        </View>
         <PullRequestRoutingSettings />
       </ScrollView>
     </View>

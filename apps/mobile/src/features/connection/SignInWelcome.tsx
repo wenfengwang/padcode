@@ -92,6 +92,13 @@ export function SignInWelcome() {
             loading={isSigningIn}
             onPress={() => void signIn()}
           />
+          <Button
+            label={gt`Join server`}
+            tone="secondary"
+            fullWidth
+            disabled={isSigningIn}
+            onPress={() => navigation.navigate("JoinServer")}
+          />
           {error ? (
             <Text className="text-center text-sm leading-normal text-danger-foreground">
               {error}

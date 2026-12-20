@@ -1,3 +1,4 @@
+import { createPadcodeServers } from "@t3tools/client-runtime/padcode-servers";
 import type {
   Agent,
   ClientToken,
@@ -161,6 +162,7 @@ export const padcodeShares = createPadcodeShares(request);
 
 /** A Padcode API call with the app's token, for the clients in client-runtime. */
 export const padcodeRequest: PadcodeApiRequest = request;
+export const padcodeServers = createPadcodeServers(request);
 
 const json = (body: unknown): RequestInit => ({
   headers: { "content-type": "application/json" },

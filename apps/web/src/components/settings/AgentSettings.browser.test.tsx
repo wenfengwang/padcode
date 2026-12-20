@@ -21,6 +21,7 @@ function agent(id: string, name: string, version: number): Agent {
   return {
     id,
     projectId: "prj_settings",
+    role: "owner",
     template: { name: "padcode", version },
     templateStatus: null,
     metadata: { app: "padcode", name },
@@ -43,6 +44,7 @@ interface FakeApi {
   secrets: Map<string, SecretInfo[]>;
   providers: ModelProvider[];
   readonly config?: unknown;
+  readonly reads?: string[];
   readonly writes: Array<{
     readonly method: string;
     readonly path: string;
@@ -61,6 +63,7 @@ async function withApi(api: FakeApi, ui: ReactNode, body: () => Promise<void>) {
     if (url.origin !== API) return fetch(input, init);
     expect(init?.credentials).toBe("include");
     const path = url.pathname;
+    if (request.method === "GET") api.reads?.push(path);
     const payload =
       request.method === "GET"
         ? undefined
@@ -78,6 +81,20 @@ async function withApi(api: FakeApi, ui: ReactNode, body: () => Promise<void>) {
     if (agentMatch) {
       const [, id, rest = ""] = agentMatch;
       if (rest.startsWith("/config")) return Response.json(api.config);
+      if (rest === "/members")
+        return Response.json({
+          members: [{ userId: "person", name: "Teammate" }],
+          inviteExpiresAt: api.writes.some(({ path }) => path === `/paddock/agents/${id}/invite`)
+            ? "2099-01-01T00:00:00.000Z"
+            : null,
+        });
+      if (rest === "/invite" && request.method === "POST")
+        return Response.json({
+          url: `https://padcode.test/join#inv_${"a".repeat(43)}`,
+          expiresAt: "2099-01-01T00:00:00.000Z",
+        });
+      if (rest === "/invite" || rest === "/members/person")
+        return new Response(null, { status: 204 });
       const current = api.agents.find((candidate) => candidate.id === id)!;
       if (rest === "" && request.method === "PATCH") {
         const renamed = agent(id!, (payload as { name: string }).name, current.template!.version);
@@ -156,6 +173,85 @@ async function withApi(api: FakeApi, ui: ReactNode, body: () => Promise<void>) {
   await using _screen = await render(<RegistryProvider>{ui}</RegistryProvider>);
   await body();
 }
+
+it("manages reusable invitations and removes a member only after confirmation", async () => {
+  const api: FakeApi = {
+    agents: [agent("agt_box", "Build server", 3), agent("agt_test", "Test server", 2)],
+    secrets: new Map(),
+    providers: [],
+    writes: [],
+  };
+  using copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  const click = (name: string) => userEvent.click(page.getByRole("button", { name, exact: true }));
+  await withApi(api, <AgentEnvironmentRows />, async () => {
+    await click("Members of Build server");
+    await expect.element(page.getByText("Teammate")).toBeVisible();
+    await expect.element(page.getByText(/all past and future sessions/)).toBeVisible();
+    await click("Create invitation link");
+    await click("Copy link");
+    expect(copy).toHaveBeenCalledWith(`https://padcode.test/join#inv_${"a".repeat(43)}`);
+    await click("Replace link");
+    await click("Done");
+    await click("Members of Test server");
+    await expect
+      .element(page.getByRole("button", { name: "Create invitation link" }))
+      .toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+    await click("Done");
+    await click("Members of Build server");
+    await expect.element(page.getByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+    await click("Revoke link");
+    await expect.element(page.getByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+    await click("Create invitation link");
+    await click("Remove");
+    await click("Cancel");
+    await expect.element(page.getByText("Teammate")).toBeVisible();
+    await click("Remove");
+    await click("Remove member");
+    await expect.element(page.getByText("No other members yet")).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+    expect(
+      api.writes
+        .filter(({ path }) => path.startsWith("/paddock/agents/agt_box/"))
+        .map(({ method, path }) => `${method} ${path}`),
+    ).toEqual([
+      "POST /paddock/agents/agt_box/invite",
+      "POST /paddock/agents/agt_box/invite",
+      "DELETE /paddock/agents/agt_box/invite",
+      "POST /paddock/agents/agt_box/invite",
+      "DELETE /paddock/agents/agt_box/members/person",
+    ]);
+  });
+});
+
+it("shows joined servers without controls, config or secrets", async () => {
+  const api: FakeApi = {
+    agents: [Object.assign(agent("agt_joined", "Joined server", 1), { role: "member" })],
+    reads: [],
+    secrets: new Map(),
+    providers: [],
+    writes: [],
+  };
+  await withApi(
+    api,
+    <>
+      <AgentEnvironmentRows />
+      <AgentSecretsSettings agentId="agt_joined" />
+    </>,
+    async () => {
+      await expect.element(page.getByText("Joined server", { exact: true })).toBeVisible();
+      await expect
+        .element(page.getByText("Only the server owner can manage this server."))
+        .toBeVisible();
+      for (const label of ["Upgrade", "Rename", "Configure", "Delete", "Members", "Add secret"]) {
+        await expect
+          .element(page.getByRole("button", { name: new RegExp(label) }))
+          .not.toBeInTheDocument();
+      }
+      expect(api.reads).toEqual(["/paddock/agents"]);
+    },
+  );
+});
 
 it("adds, renames, upgrades and deletes agents through the Padcode API", async () => {
   const api: FakeApi = {

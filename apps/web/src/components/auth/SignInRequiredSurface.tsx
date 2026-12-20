@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
@@ -37,6 +38,7 @@ export function SignInRequiredSurface({
         <Button onClick={() => window.location.reload()} size="sm" variant="outline">
           <T>Reload app</T>
         </Button>
+        <Button size="sm" variant="outline" render={<Link to="/join" />}>{gt`Join server`}</Button>
       </div>
     </StandalonePage>
   );

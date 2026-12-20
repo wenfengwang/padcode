@@ -1,8 +1,10 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import type { AtomRegistry } from "effect/reactivity";
+import { mFallback, msg, type M } from "gt-i18n";
 
 import type { AtomCommand } from "../state/runtime.ts";
-import type { AgentDirectory } from "./directory.ts";
+import type { AgentDirectory, AgentEntry } from "./directory.ts";
 
 /** The Padcode API calls that create, rename, delete and upgrade the signed-in user's agents. */
 export interface AgentCommandsApi {
@@ -19,6 +21,7 @@ export interface AgentCommandsApi {
  */
 export function createAgentCommands<E>(input: {
   readonly api: AgentCommandsApi;
+  readonly resolve?: M;
   readonly toError: (cause: unknown) => E;
   /** Whether a failure says the agent no longer exists. */
   readonly isGone: (error: E) => boolean;
@@ -35,6 +38,16 @@ export function createAgentCommands<E>(input: {
 } {
   const call = (run: () => Promise<unknown>) =>
     Effect.tryPromise({ try: run, catch: input.toError });
+  const resolve = input.resolve ?? mFallback;
+  const requireOwner = (
+    registry: AtomRegistry.AtomRegistry,
+    environmentId: EnvironmentId,
+  ): Effect.Effect<AgentEntry, E> => {
+    const entry = registry.get(input.directory.agentEntryAtom(environmentId));
+    return entry?.agent.role === "owner"
+      ? Effect.succeed(entry)
+      : Effect.fail(input.toError(resolve(msg("Only the server owner can manage this server."))));
+  };
   return {
     create: {
       label: "agents:create",
@@ -46,31 +59,41 @@ export function createAgentCommands<E>(input: {
     },
     rename: {
       label: "agents:rename",
-      run: (registry, { environmentId, name }) => {
-        const next = name.trim();
-        const current = registry.get(input.directory.agentEntryAtom(environmentId))?.displayName;
-        if (next === "" || next === current) return Effect.void;
-        return call(() => input.api.renameAgent(environmentId, next)).pipe(
-          Effect.tap(() => Effect.sync(() => input.directory.refreshAgentDirectory(registry))),
-          Effect.asVoid,
-        );
-      },
+      run: (registry, { environmentId, name }) =>
+        requireOwner(registry, environmentId).pipe(
+          Effect.flatMap((entry) => {
+            const next = name.trim();
+            if (next === "" || next === entry.displayName) return Effect.void;
+            return call(() => input.api.renameAgent(environmentId, next)).pipe(
+              Effect.tap(() => Effect.sync(() => input.directory.refreshAgentDirectory(registry))),
+              Effect.asVoid,
+            );
+          }),
+        ),
     },
     remove: {
       label: "agents:delete",
       run: (registry, { environmentId }) =>
-        call(() => input.api.deleteAgent(environmentId)).pipe(
-          Effect.ensuring(Effect.sync(() => input.directory.refreshAgentDirectory(registry))),
-          Effect.catchIf(input.isGone, () => Effect.void),
-          Effect.asVoid,
+        requireOwner(registry, environmentId).pipe(
+          Effect.flatMap(() =>
+            call(() => input.api.deleteAgent(environmentId)).pipe(
+              Effect.ensuring(Effect.sync(() => input.directory.refreshAgentDirectory(registry))),
+              Effect.catchIf(input.isGone, () => Effect.void),
+              Effect.asVoid,
+            ),
+          ),
         ),
     },
     upgrade: {
       label: "agents:upgrade",
       run: (registry, { environmentId }) =>
-        call(() => input.api.upgradeAgent(environmentId)).pipe(
-          Effect.tap(() => Effect.sync(() => input.directory.refreshAgentDirectory(registry))),
-          Effect.asVoid,
+        requireOwner(registry, environmentId).pipe(
+          Effect.flatMap(() =>
+            call(() => input.api.upgradeAgent(environmentId)).pipe(
+              Effect.tap(() => Effect.sync(() => input.directory.refreshAgentDirectory(registry))),
+              Effect.asVoid,
+            ),
+          ),
         ),
     },
   };

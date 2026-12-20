@@ -274,7 +274,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   }
 
   function upgrade(label: string) {
-    if (upgradingRef.current) return;
+    if (agent?.role !== "owner" || !agentUpgradable || upgradingRef.current) return;
     upgradingRef.current = true;
     setUpgrading(true);
     void runAtomCommand(
@@ -324,6 +324,13 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 onSetEnabled={connections.onSetEnvironmentEnabled}
                 onUpdate={connections.onUpdateEnvironment}
               />
+              {agent?.role === "owner" ? (
+                <SettingsActionRow
+                  icon="person.2"
+                  label={gt`Members`}
+                  onPress={() => navigation.navigate("ServerMembers", { environmentId })}
+                />
+              ) : null}
             </SettingsSection>
             <EnvironmentRoutesSection environmentId={environmentId} connected={connected} />
             {outdated ? (
@@ -457,7 +464,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                       }}
                     />
                   )}
-                  {agentUpgradable ? (
+                  {agent?.role === "owner" && agentUpgradable ? (
                     <SettingsActionRow
                       icon="arrow.up.circle"
                       label={upgrading ? gt`Upgrading…` : gt`Upgrade`}
@@ -570,7 +577,8 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                           </Text>
                         ) : null}
                       </View>
-                      {canUpdateEnvironmentProvider(provider) ? (
+                      {(agent === null || agent.role === "owner") &&
+                      canUpdateEnvironmentProvider(provider) ? (
                         <SettingsActionRow
                           icon="arrow.up.circle"
                           label={gt`Update ${{ provider: provider.displayName ?? provider.driver }}`}

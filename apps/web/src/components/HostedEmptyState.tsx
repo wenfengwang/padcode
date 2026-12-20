@@ -56,6 +56,11 @@ export function HostedEmptyState() {
             ) : (
               <AddAgentDialog size="sm" variant="default" />
             )}
+            <Button
+              size="sm"
+              variant="outline"
+              render={<Link to="/join" />}
+            >{gt`Join server`}</Button>
           </EmptyContent>
         </Empty>
       </div>

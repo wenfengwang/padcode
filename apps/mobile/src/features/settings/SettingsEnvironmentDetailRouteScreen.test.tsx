@@ -98,7 +98,9 @@ vi.mock("./environmentUpdateCheck", () => ({
   releaseCheckValue: () => null,
 }));
 vi.mock("../../lib/openExternalUrl", () => ({ tryOpenExternalUrl: vi.fn() }));
-vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: { get: () => null } }));
+vi.mock("../../state/atom-registry", () => ({
+  appAtomRegistry: { get: () => ({ agent: { role: "owner" } }) },
+}));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => harness.runCommand }));
 vi.mock("../../state/server", () => ({
   serverEnvironment: {
@@ -204,6 +206,7 @@ beforeEach(() => {
           label: "Agent one",
           agent: {
             id: agentId,
+            role: "owner",
             template: { name: "padcode", version: 2 },
             sandbox: { state: "sleeping" },
           },
@@ -243,6 +246,26 @@ function mountDetail() {
     [...el.querySelectorAll("button")].find((candidate) => candidate.textContent === name);
   return { el, button, unmount: () => act(() => root.unmount()) };
 }
+
+it("keeps shared work available without showing management on a joined server", () => {
+  harness.values.set(
+    "agents",
+    AsyncResult.success([
+      {
+        environmentId: agentId,
+        agent: { id: agentId, role: "member", template: { name: "padcode", version: 2 } },
+      },
+    ]),
+  );
+  const detail = mountDetail();
+  try {
+    expect(detail.el.textContent).toContain("12 models");
+    expect(detail.button("Upgrade")).toBeUndefined();
+    expect(detail.button("Members")).toBeUndefined();
+  } finally {
+    detail.unmount();
+  }
+});
 
 it("an agent's detail page shows its template version, sandbox state and harnesses", () => {
   const detail = mountDetail();

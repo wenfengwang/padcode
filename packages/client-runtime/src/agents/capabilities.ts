@@ -165,6 +165,8 @@ export function agentServerConfig(input: {
   };
 }
 
+const MEMBER_CAPABILITIES: AgentCapabilities = { ...AGENT_CAPABILITIES, guestSharing: false };
+
 /** Each listed agent's capabilities and T3-shaped config; null for an id that is not a listed agent. */
 export function createAgentCapabilities<E>(input: {
   readonly directory: Pick<AgentDirectory<E>, "agentEntryAtom">;
@@ -176,9 +178,11 @@ export function createAgentCapabilities<E>(input: {
   readonly label: string;
 }) {
   const agentCapabilitiesAtom = Atom.family((environmentId: EnvironmentId) =>
-    Atom.make((get): AgentCapabilities | null =>
-      get(input.directory.agentEntryAtom(environmentId)) === null ? null : AGENT_CAPABILITIES,
-    ).pipe(Atom.withLabel(`${input.label}:capabilities:${environmentId}`)),
+    Atom.make((get): AgentCapabilities | null => {
+      const entry = get(input.directory.agentEntryAtom(environmentId));
+      if (entry === null) return null;
+      return entry.agent?.role === "owner" ? AGENT_CAPABILITIES : MEMBER_CAPABILITIES;
+    }).pipe(Atom.withLabel(`${input.label}:capabilities:${environmentId}`)),
   );
   const agentServerConfigAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get): ServerConfig | null => {
