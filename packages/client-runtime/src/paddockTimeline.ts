@@ -638,8 +638,28 @@ export function paddockTextPhases(
   }
   const stopped = texts.findLast((item) => item.stopReason === "stop");
   if (stopped !== undefined && !phases.has(stopped.id)) phases.set(stopped.id, "final_answer");
-  if (turn.state === "running" || [...phases.values()].includes("final_answer")) return phases;
-  const result = turn.results.findLast((entry) => text(entry.text) !== undefined)?.text?.trim();
+  if (turn.state === "running") return phases;
+  if (turn.results.length > 1) {
+    // Claude can report several results in a single turn. Equal text after a result belongs
+    // to a later response, so only match the last text in that result's position interval.
+    let cursor = 0;
+    for (const result of turn.results) {
+      const start = cursor;
+      while (cursor < texts.length && texts[cursor]!.position < result.position) cursor++;
+      const candidate = cursor > start ? texts[cursor - 1] : undefined;
+      if (
+        candidate?.state === "complete" &&
+        !phases.has(candidate.id) &&
+        result.subtype === "success" &&
+        !result.isError &&
+        candidate.text.trim() === text(result.text)?.trim()
+      ) {
+        phases.set(candidate.id, "final_answer");
+      }
+    }
+  }
+  if ([...phases.values()].includes("final_answer")) return phases;
+  const result = turn.results.length === 1 ? text(turn.results[0]?.text)?.trim() : undefined;
   const answer =
     (result === undefined ? undefined : texts.findLast((item) => item.text.trim() === result)) ??
     (turn.state === "completed" ? texts.findLast((item) => !phases.has(item.id)) : undefined);

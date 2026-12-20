@@ -1,4 +1,10 @@
 import type { UserMessageSender } from "@t3tools/client-runtime/user-message";
+import {
+  assistantFoldReplyEntry,
+  selectRetainedTurnFoldAssistantIds,
+  turnItemFoldReplyEntry,
+  type TurnFoldReplyEntry,
+} from "@t3tools/client-runtime/turn-fold-replies";
 import type {
   ThreadPendingApproval,
   ThreadPendingUserInput,
@@ -1315,6 +1321,22 @@ function feedRunGroupIsStreaming(group: FeedRunGroup): boolean {
   return group.entries.some((entry) => entry.type === "message" && entry.message.streaming);
 }
 
+function foldReplyEntries(entry: ThreadFeedEntry): TurnFoldReplyEntry[] {
+  if (entry.type === "message") {
+    return [
+      assistantFoldReplyEntry(entry.id, entry.message.text, entry.message.projectedItem?.item),
+    ];
+  }
+  if (entry.type === "activity-group") {
+    return entry.activities.map((activity) =>
+      activity.workEntry.questionAnswer !== undefined
+        ? { kind: "question-answer" }
+        : turnItemFoldReplyEntry(activity.projectedItem.item),
+    );
+  }
+  return [{ kind: "work" }];
+}
+
 function deriveThreadFeedRunFolds(
   feed: ReadonlyArray<ThreadFeedEntry>,
   latestRun: ThreadFeedLatestRun | null,
@@ -1352,11 +1374,15 @@ function deriveThreadFeedRunFolds(
     const visibleCompactionId = group.entries.findLast(
       (entry) => entry.type === "activity-group" && isContextCompactionActivityGroup(entry),
     )?.id;
+    const replies = stopped ? null : selectRetainedTurnFoldAssistantIds(group, foldReplyEntries);
     const hiddenEntryIds = new Set(
       group.entries
         .filter(
           (entry) =>
-            entry.type !== "message" && entry.id !== visibleCompactionId && !staysOutOfFold(entry),
+            entry.id !== terminalAssistantId &&
+            !(entry.type === "message" && (replies === null || replies.has(entry.id))) &&
+            entry.id !== visibleCompactionId &&
+            !staysOutOfFold(entry),
         )
         .map((entry) => entry.id),
     );

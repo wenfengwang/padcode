@@ -18,8 +18,11 @@ import {
 import { summarizeToolGroup } from "@t3tools/client-runtime/work-log/presentation";
 import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
 import {
+  decisionBeforeSteer,
+  importAnswer,
   paddockTestLatestRun,
   paddockTestTimeline,
+  steeredProgress,
   type PaddockTestStep,
   type PaddockTestTurn,
 } from "@t3tools/client-runtime/testing/paddock-turns";
@@ -713,22 +716,33 @@ describe("buildThreadFeed", () => {
       const feed = buildThreadFeed([
         projected(userMessage(), 0),
         projected(command(), 1),
-        projected(question, 2),
-        projected(assistantMessage(), 3),
+        projected(
+          {
+            ...assistantMessage("2026-06-20T00:00:02.250Z"),
+            id: TurnItemId.make("context"),
+            messageId: MessageId.make("context"),
+            text: "The accent color also applies to links.",
+          },
+          2,
+        ),
+        projected(question, 3),
+        projected(assistantMessage(), 4),
       ]);
       const presented = deriveThreadFeedPresentation(feed, null, new Set());
       expect(presented.map((entry) => entry.type)).toEqual([
         "message",
         "run-fold",
+        "message",
         "activity-group",
         "message",
       ]);
-      expect(presented[2]).toMatchObject({
+      expect(presented[2]?.id).toBe("context");
+      expect(presented[3]).toMatchObject({
         activities: [{ workEntry: { questionAnswer: question.questionAnswer } }],
       });
       expect(
         deriveThreadFeedPresentation(feed, null, new Set([runId])).map((entry) => entry.type),
-      ).toEqual(["message", "run-fold", "activity-group", "activity-group", "message"]);
+      ).toEqual(["message", "run-fold", "activity-group", "message", "activity-group", "message"]);
     },
   );
 
@@ -1004,7 +1018,7 @@ describe("buildThreadFeed", () => {
     },
   );
 
-  it("names the fold a progress message sits in, with or without a run, and leaves it in view", () => {
+  it("names the fold that hides a progress message, with or without a run", () => {
     const middle = {
       ...assistantMessage("2026-06-20T00:00:02.500Z"),
       id: TurnItemId.make("item-middle"),
@@ -1026,8 +1040,7 @@ describe("buildThreadFeed", () => {
         deriveThreadFeedPresentation(feed, null, new Set()),
       );
       expect(foldRunId, String(runless)).toBe(runless ? "runless:message-user" : runId);
-      expect(ids(new Set())).toContain(`run-fold:${foldRunId}`);
-      expect(ids(new Set())).toContain("message-middle");
+      expect(ids(new Set())).not.toContain("message-middle");
       expect(ids(new Set([foldRunId!]))).toContain("message-middle");
     }
     expect(
@@ -1035,7 +1048,7 @@ describe("buildThreadFeed", () => {
     ).toBe(null);
   });
 
-  it("folds settled work while keeping every assistant message visible", () => {
+  it("folds progress messages while keeping the final assistant answer visible", () => {
     const opening = {
       ...assistantMessage("2026-06-20T00:00:01.500Z"),
       id: TurnItemId.make("item-opening"),
@@ -1066,8 +1079,6 @@ describe("buildThreadFeed", () => {
     expect(collapsed.map((entry) => entry.id)).toEqual([
       "message-user",
       "run-fold:run-1",
-      "message-opening",
-      "message-middle",
       "message-assistant",
     ]);
     expect(collapsed[1]).toMatchObject({
@@ -1115,7 +1126,8 @@ describe("buildThreadFeed", () => {
     ]);
   });
 
-  it("leaves a settled response with no tool calls unfolded", () => {
+  // regression: #21393 show plans and fold settled progress notes
+  it("folds progress even when a response has no tool calls", () => {
     const feed = buildThreadFeed([
       projected(userMessage(), 0),
       projected(
@@ -1133,12 +1145,12 @@ describe("buildThreadFeed", () => {
     const presented = deriveThreadFeedPresentation(feed, null, new Set());
     expect(presented.map((entry) => entry.id)).toEqual([
       "message-user",
-      "message-opening",
+      "run-fold:run-1",
       "message-assistant",
     ]);
   });
 
-  it("drops blank replies and folds subagent items as work", () => {
+  it("drops blank replies and treats subagent items as real work", () => {
     const subagent: OrchestrationV2TurnItem = {
       ...base("item-subagent", "2026-06-20T00:00:02.000Z", 2),
       type: "subagent",
@@ -1156,7 +1168,11 @@ describe("buildThreadFeed", () => {
       messageId: MessageId.make(`message-${id}`),
       text,
     });
-    const plan = reply("plan", "2026-06-20T00:00:01.500Z", "Both reviewers get the same brief.");
+    const plan = reply(
+      "plan",
+      "2026-06-20T00:00:01.500Z",
+      "Round 2 scope covers the fold guard in client-runtime, the web and mobile timeline mappers, and the ACP closing-segment narration filter. Both reviewers get the same brief before we open the pull request.",
+    );
     const presentedIds = (...work: OrchestrationV2TurnItem[]) =>
       deriveThreadFeedPresentation(
         buildThreadFeed(
@@ -1250,14 +1266,7 @@ describe("buildThreadFeed", () => {
       deriveThreadFeedPresentation(feed, null, new Set()).map((entry) =>
         entry.type === "message" ? entry.id : entry.type,
       ),
-    ).toEqual([
-      "message-user",
-      "run-fold",
-      "message-steer",
-      "run-fold",
-      "message-progress",
-      "message-assistant",
-    ]);
+    ).toEqual(["message-user", "run-fold", "message-steer", "run-fold", "message-assistant"]);
     const foldRunId = messageFoldRunId(
       feed,
       "message-progress",
@@ -1759,7 +1768,7 @@ describe("buildThreadFeed", () => {
 
     const turn = [user, step, passed, failed, final];
     expect(rows(turn, "hideSuccessful")).toEqual(["user", "fold", "step", "failed", "final"]);
-    expect(rows(turn, "hideAll")).toEqual(["user", "step", "final"]);
+    expect(rows(turn, "hideAll")).toEqual(["user", "fold", "step", "final"]);
     expect(rows(turn, "zen")).toEqual(["user", "final"]);
     const [steer, answer] = [say("steer", 2, true, true), say("answer", 3)];
     expect(rows([user, steer, answer, final], "zen")).toEqual(["user", "steer", "answer", "final"]);
@@ -1774,7 +1783,7 @@ describe("buildThreadFeed", () => {
         deriveThreadFeedPresentation(interrupted, null, new Set()).some(
           (row) => row.type === "message" && row.message.id === answer.messageId,
         ),
-      ).toBe(true);
+      ).toBe(phase === "final_answer");
       expect(rows([user, partial, steer, final], "zen").includes("answer")).toBe(
         phase === "final_answer",
       );
@@ -2071,7 +2080,6 @@ describe("subagent continued by a later turn", () => {
       "answer-1",
       "prompt-2",
       `run-fold:${run2}`,
-      "answer-2",
       "closing-2",
     ]);
 
@@ -2634,12 +2642,13 @@ describe("a Paddock turn's texts once it ends", () => {
     turns: PaddockTestTurn[],
     toolCallVisibility: ToolCallVisibility = "showAll",
     harness?: string,
+    expandedRunIds: ReadonlySet<RunId> = new Set(),
   ) => {
     const latestRun = paddockTestLatestRun(turns);
     return deriveThreadFeedPresentation(
       buildThreadFeed(paddockVisibleTurnItems(paddockTestTimeline(turns, harness))),
       latestRun,
-      new Set(),
+      expandedRunIds,
       new Set(),
       latestRun.completedAt === null ? latestRun.startedAt : null,
       false,
@@ -2648,14 +2657,12 @@ describe("a Paddock turn's texts once it ends", () => {
     ).flatMap((row) => {
       if (row.type === "message") return [row.message.text];
       if (row.type === "run-fold") return [row.label];
-      if (row.type !== "activity-group" && row.type !== "work-toggle") return [];
-      const stop =
-        row.type === "activity-group"
-          ? row.activities.find(
-              (activity) => activity.projectedItem.item.type === "run_interrupt_result",
-            )
-          : undefined;
-      return [stop === undefined ? "work" : `stop: ${stop.detail}`];
+      if (row.type !== "activity-group") return row.type === "work-toggle" ? ["work"] : [];
+      return row.activities.map((activity) =>
+        activity.projectedItem.item.type === "run_interrupt_result"
+          ? `stop: ${activity.detail}`
+          : (activity.workEntry.command ?? "work"),
+      );
     });
   };
 
@@ -2663,27 +2670,68 @@ describe("a Paddock turn's texts once it ends", () => {
     ["claude-code", {}, {}],
     ["codex", { phase: "commentary" }, { phase: "final_answer" }],
     ["pi", { stopReason: "toolUse" }, { stopReason: "stop" }],
-  ] as const)("keeps every %s text and folds only thinking and tools", (harness, note, last) => {
+  ] as const)(
+    "folds %s progress with work regardless of tool visibility",
+    (harness, note, last) => {
+      const turn = done([
+        ask,
+        ["think", "Look at the log.", 2],
+        ["text", T1, 5, note],
+        ["tool", "gh run view --log-failed", 10],
+        ["text", T2, 60, note],
+        ["tool", "pnpm vitest run paddockTimeline", 65],
+        ["text", T3, 140, note],
+        ["tool", "pnpm -r test", 145],
+        ["text", FINAL, 300, last],
+      ]);
+      for (const visibility of ["showAll", "hideSuccessful", "hideAll"] as const) {
+        expect(rows([turn], visibility, harness)).toEqual([ASK, "Worked for 5m 5s", FINAL]);
+      }
+    },
+  );
+
+  it("restores interleaved progress and tools in order when only the continued segment opens", () => {
     const turn = done([
-      ask,
-      ["think", "Look at the log.", 2],
-      ["text", T1, 5, note],
-      ["tool", "gh run view --log-failed", 10],
-      ["text", T2, 60, note],
-      ["tool", "pnpm vitest run paddockTimeline", 65],
-      ["text", T3, 140, note],
-      ["tool", "pnpm -r test", 145],
-      ["text", FINAL, 300, last],
+      ["prompt", "为什么导入时提示两次？", 0],
+      ["tool", "ls src", 10],
+      ["steer", "取消后重试也检查一下。", 130],
+      ...steeredProgress,
+      ["text", importAnswer, 300, { result: true }],
     ]);
-    for (const visibility of ["showAll", "hideSuccessful", "hideAll"] as const) {
-      expect(rows([turn], visibility, harness)).toEqual([
+    const prefix = [
+      "为什么导入时提示两次？",
+      "Worked for 5m 5s",
+      "取消后重试也检查一下。",
+      "Continued for 2m 50s",
+    ];
+    expect(rows([turn])).toEqual([...prefix, importAnswer]);
+    const continued = RunId.make(`${turn.id}:steer:取消后重试也检查一下。`);
+    expect(rows([turn], "showAll", "claude-code", new Set([continued]))).toEqual([
+      ...prefix,
+      ...steeredProgress.map((step) => step[1]),
+      importAnswer,
+    ]);
+  });
+
+  it("keeps answers from separate Claude results and explicit final phases even when brief", () => {
+    for (const marks of [{ result: true }, { phase: "final_answer" }] as const) {
+      const turn = done([
+        ask,
+        ["text", "Pinned to v2.", 5, marks],
+        ["tool", "git diff", 10],
+        steer,
+        ["tool", "pnpm test", 145],
+        ["text", FINAL, 300, marks],
+      ]);
+      expect(rows([turn])).toEqual([
         ASK,
         "Worked for 5m 5s",
-        T1,
-        T2,
-        T3,
+        "Pinned to v2.",
+        STEER,
+        "Continued for 2m 50s",
         FINAL,
       ]);
+      expect(rows([turn], "zen")).toEqual([ASK, "Pinned to v2.", STEER, FINAL]);
     }
   });
 
@@ -2701,7 +2749,43 @@ describe("a Paddock turn's texts once it ends", () => {
     ).toEqual([ASK, "Worked for 5m 5s", ANSWER, FINAL]);
   });
 
-  it("keeps the texts on both sides of a steer (#247)", () => {
+  it("keeps a decision between tools before a steer and a short closing note (#247)", () => {
+    const turn = done([
+      ask,
+      ["tool", "rg onImport", 2],
+      ["text", decisionBeforeSteer, 5],
+      ["tool", "gh issue create", 10],
+      steer,
+      ["tool", "pnpm test", 145],
+      ["text", "Sorry for the delay. Filed the issue.", 300, { result: true }],
+    ]);
+    expect(rows([turn])).toEqual([
+      ASK,
+      "Worked for 5m 5s",
+      decisionBeforeSteer,
+      STEER,
+      "Continued for 2m 50s",
+      "Sorry for the delay. Filed the issue.",
+    ]);
+    const running: PaddockTestTurn = {
+      ...turn,
+      state: "running",
+      steps: [...turn.steps.slice(0, 3), ["tool", "gh issue create", 10, "running"]],
+    };
+    expect(rows([running])).toContain(decisionBeforeSteer);
+  });
+
+  it("does not fold a reply interrupted before the next text", () => {
+    const turn = done([
+      ask,
+      ["text", "The limit is", 5, { state: "unfinished" }],
+      ["tool", "rg limit", 10],
+      ["text", FINAL, 300, { result: true }],
+    ]);
+    expect(rows([turn])).toEqual([ASK, "Worked for 5m 5s", "The limit is", FINAL]);
+  });
+
+  it("folds short progress on both sides of a steer independently", () => {
     expect(
       rows([
         done([
@@ -2712,7 +2796,7 @@ describe("a Paddock turn's texts once it ends", () => {
           ["text", FINAL, 300],
         ]),
       ]),
-    ).toEqual([ASK, "Worked for 5m 5s", T1, T2, STEER, "Continued for 2m 50s", T3, FINAL]);
+    ).toEqual([ASK, "Worked for 5m 5s", STEER, "Continued for 2m 50s", FINAL]);
   });
 
   it("leaves a stopped turn unfolded until the next turn, then folds it as stopped", () => {
@@ -2721,7 +2805,17 @@ describe("a Paddock turn's texts once it ends", () => {
       ["text", T3, 140],
       ["tool", "pnpm -r test", 145, "unfinished"],
     ]);
-    expect(rows([turn])).toEqual([ASK, "work", T1, "work", T2, "work", T3, "work", STOP]);
+    expect(rows([turn])).toEqual([
+      ASK,
+      "work",
+      T1,
+      "gh run view --log-failed",
+      T2,
+      "pnpm vitest run paddockTimeline",
+      T3,
+      "pnpm -r test",
+      STOP,
+    ]);
     expect(rows([turn, nextTurn])).toEqual([
       ASK,
       "You stopped after 6m 8s",
