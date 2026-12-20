@@ -60,7 +60,6 @@ const agent = (id: string, name: string) => ({
   environmentId: EnvironmentId.make(id),
   agent: { id, metadata: { name }, createdAt: "2026-03-01T00:00:00.000Z" },
   displayName: name,
-  machineLabel: name,
 });
 
 vi.mock("@effect/atom-react", async (original) => ({

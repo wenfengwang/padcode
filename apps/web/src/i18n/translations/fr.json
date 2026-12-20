@@ -256,6 +256,14 @@
   "8cd41b03b9a9be63": ["Some settings did not apply: ", ["changes"], "."],
   "713092a202eb6690": ["The agent's runtime was upgraded from ", ["from"], " to ", ["to"], "."],
   "d0ce911006205e52": "Connectez GitHub dans Paramètres → Gestion de versions pour cloner depuis GitHub.",
+  "9787e58c66286923": "Exécuter la commande de configuration du worktree ?",
+  "c0f133fa35b6015b": "Cette commande de t3.json s’exécute dans le nouveau worktree du bac à sable de l’agent. Ne l’exécutez que si vous faites confiance au code extrait.",
+  "6fb09a5183e78af7": "Un point de départ distant nécessite toujours une confirmation.",
+  "a4b3e9d51c4639ad": "Mémoriser sur cet appareil uniquement, pour ce compte, ce projet, cet agent et ce dépôt, à condition que les fichiers extraits et la commande soient identiques.",
+  "ce57aeb632059290": "Ignorer la configuration",
+  "566bd45034e8eb90": "Exécuter une fois",
+  "458139d42fea400d": "Exécuter et mémoriser",
+  "e6a79eb73747b279": "Le worktree a été créé, mais sa configuration n’a pas abouti.",
   "a4656c0da1840e7b": [
     ["names"],
     " nécessite ",
@@ -3134,48 +3142,18 @@
   "17152036324b3d69": "Impossible de charger le fichier. Réessayez.",
   "811911c91d058ad2": "Le dossier des fils sans espace de travail n’est pas encore arrivé sur cet appareil. Réessayez.",
   "85f68548b868602a": "Aucun espace de travail",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Retirer le checkout « ", ["label"], " » et supprimer son fil (", ["count"], ") ?"],
-        "other": ["Retirer le checkout « ", ["label"], " » et supprimer ses ", ["count"], " fils ?"]
-      }
-    ]
+  "8d9772a0282f0ffc": "Seuls les dossiers enregistrés autres que le dossier par défaut peuvent être retirés.",
+  "6397a6ec2d7e0124": "Retirer le checkout enregistré",
+  "cdf510f59e5e62d3": "Retirer le dossier enregistré",
+  "01f9718741406bdb": "Retirez les checkouts enregistrés un par un ci-dessus.",
+  "70bb868287c945f0": "Les sessions, les fichiers et les paramètres du dossier sont conservés. Les dossiers avec des sessions restent visibles.",
+  "7a3739017039c68a": [
+    "Retirer « ",
+    ["path"],
+    " » des dossiers enregistrés sur ",
+    ["server"],
+    " ?"
   ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Retirer l’espace de travail « ",
-          ["label"],
-          " » et supprimer son fil (",
-          ["count"],
-          ") ?"
-        ],
-        "other": [
-          "Retirer l’espace de travail « ",
-          ["label"],
-          " » et supprimer ses ",
-          ["count"],
-          " fils ?"
-        ]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Retirer le checkout « ", ["label"], " » ?"],
-  "d3bb127650720249": ["Retirer l’espace de travail « ", ["label"], " » ?"],
-  "94e485621988ab44": ["Chemin : ", ["path"]],
-  "ff56417bdb195448": ["Environnement : ", ["environment"]],
-  "14ca9a3d07b283a2": ["Cela retire ", ["count"], " entrées d’espace de travail regroupées."],
-  "3c44944d91906615": "Ces fils et tous les fils archivés sont supprimés de Padcode.",
-  "8d60dc603c31195e": "Tous les fils archivés sont supprimés de Padcode.",
-  "8c92273df9fc00c9": "Cela retire uniquement les entrées d’espace de travail, pas les fichiers sur le disque.",
-  "6d85232bdf8f3368": "Les autres entrées de cet espace de travail regroupé ne sont pas affectées.",
-  "0e54bead1984a4c7": "Cette action est irréversible.",
   "3679c50be037d307": "Cette session d’environnement n’est plus valide (invalid_credential). Actualisez la page ou quittez et rouvrez Padcode.",
   "bc5b3e98befaf0e5": ["L’environnement ", ["environmentId"], " est hors ligne."],
   "a73d2c3ed489108b": ["L’environnement ", ["environmentId"], " est bloqué."],
@@ -6836,7 +6814,6 @@
   "84d76d3ec5a94203": "Le clonage a échoué.",
   "6958c12e7c5bf16f": "Réessayer",
   "2722434ea4c58f16": "Échec de la nouvelle tentative de clonage",
-  "b55bd6a96e78ebf0": "Retirer l’espace de travail",
   "f09f5d0ff34c855e": ["Aussi sur ", ["labels"]],
   "b288326dbc315f0e": ["Sur ", ["labels"]],
   "e201f553d62bbf4f": ["Désépingler ", ["name"]],
@@ -7335,8 +7312,8 @@
   "fa1a27475a879760": "Aucun espace de travail correspondant.",
   "2a15ddaa749288b7": "Impossible de charger les fils. Nouvelle tentative…",
   "742345d232b19d26": "Pas encore d’espace de travail",
-  "db17461590368b97": "Afficher tous les espaces de travail",
   "84fa7d3765db7e84": "Aucun fil pour l’instant",
+  "db17461590368b97": "Afficher tous les espaces de travail",
   "57f6a7a84e965183": [
     [
       "count",
@@ -8238,7 +8215,7 @@
   ],
   "3dbc99316ad469fa": "La pull request n’est pas disponible dans cet environnement.",
   "9133f5853fb54758": "Mise à jour de l’association interrompue.",
-  "56ce2cacf0b1c470": "Échec du retrait de l’espace de travail",
+  "c5fea50924727290": "Impossible de retirer le dossier enregistré",
   "77872157aa06ac0a": "Impossible de démarrer sans espace de travail",
   "926e277d3676123f": "L'espace de travail de cet agent n'est pas encore chargé. Réessayez dans un instant.",
   "8df2dbefb38f01e9": "Paramètre non enregistré",
@@ -10728,7 +10705,6 @@
   "12af31d8b5db6957": "Dépôt non cloné",
   "5beb2a689598f6b9": "Copie des fichiers",
   "1000b45bd0874a08": "Réessayez pour récupérer le dépôt.",
-  "765aa38a14626881": "Retirer l’espace de travail",
   "403ea72058c9e917": "Réessayer",
   "0b4734029bbd1829": "Le script a été supprimé, mais son raccourci clavier n’a pas pu être retiré car les autorisations ont changé.",
   "547d15c444d601ac": "Le script a été enregistré, mais cette connexion ne peut plus modifier les raccourcis clavier.",
@@ -15545,8 +15521,7 @@
   "30e6323eecbc868f": "Le titre de l’espace de travail ne peut pas être vide",
   "e3b533fc09997762": "Échec du renommage de l’espace de travail",
   "937a62a7c07cedb0": "Échec de la mise à jour de l’icône de l’espace de travail",
-  "e74d12d1f5e705c4": ["Échec de la suppression de « ", ["title"], " »"],
-  "f6847180c0cc3391": ["Supprimer le checkout ", ["path"]],
+  "dac5fd5eaedde6be": ["Retirer le checkout enregistré ", ["path"]],
   "4e7cdd98c9610cee": "Supprimer",
   "8ae0bbf23e82945a": "Checkouts",
   "93b7ec1b229a1891": "Les paramètres partagés nécessitent l’autorisation de modifier chaque checkout de ce groupe.",
@@ -15565,25 +15540,6 @@
   "9c05bec146fa888e": "Échec de l’archivage de l’espace de travail",
   "1e8868890c6605c5": "Archiver",
   "49acdb7e15af8e7b": "Zone dangereuse",
-  "a7e28cc09bb85621": "Supprimer le checkout",
-  "557ab41746ac7983": "Supprimer cet espace de travail partout",
-  "d58cd2a76b084587": "Supprime les entrées de checkout de la machine sélectionnée et leurs fils. Les autres machines et les fichiers sur le disque ne sont pas touchés.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Supprime l’entrée de checkout et ses fils sur chaque machine. Les fichiers sur le disque ne sont pas touchés.",
-        "other": [
-          "Supprime les ",
-          ["count"],
-          " entrées de checkout et leurs fils sur chaque machine. Les fichiers sur le disque ne sont pas touchés."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Supprime l’entrée de l’espace de travail et ses fils. Les fichiers sur le disque ne sont pas touchés.",
-  "c10045b02d70533f": "Supprimer toutes les entrées",
   "49336f518559291d": "Utiliser la valeur globale par défaut",
   "6c186272112b17a4": "Ce checkout n’est plus disponible dans l’espace de travail et l’environnement sélectionnés.",
   "4b70e5c9c9ad3924": "La règle de regroupement décide comment chaque checkout rejoint les groupes d’espaces de travail de la barre latérale. La modifier peut déplacer un checkout vers un autre espace de travail.",
@@ -19512,13 +19468,5 @@
   "8a7fde7c3ead39fc": "Guide de revue prêt",
   "6d7f7e9d1c304fbf": "Échec du guide de revue",
   "3c0251c48f1b09b1": "Ouvrir le guide",
-  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
-  "9787e58c66286923": "Exécuter la commande de configuration du worktree ?",
-  "c0f133fa35b6015b": "Cette commande de t3.json s’exécute dans le nouveau worktree du bac à sable de l’agent. Ne l’exécutez que si vous faites confiance au code extrait.",
-  "6fb09a5183e78af7": "Un point de départ distant nécessite toujours une confirmation.",
-  "a4b3e9d51c4639ad": "Mémoriser sur cet appareil uniquement, pour ce compte, ce projet, cet agent et ce dépôt, à condition que les fichiers extraits et la commande soient identiques.",
-  "ce57aeb632059290": "Ignorer la configuration",
-  "566bd45034e8eb90": "Exécuter une fois",
-  "458139d42fea400d": "Exécuter et mémoriser",
-  "e6a79eb73747b279": "Le worktree a été créé, mais sa configuration n’a pas abouti."
+  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue"
 }

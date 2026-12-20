@@ -4,7 +4,7 @@ import {
   worktreeSetupAgentStarted,
   worktreeSetupSettledTurn,
 } from "@t3tools/client-runtime/worktree-setup";
-import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import { resolveUserMessageGrouping } from "@t3tools/client-runtime/user-message";
 import {
   isLiveSubagentTurnItem,
   waitingOnSubagentsLabel,
@@ -1706,6 +1706,7 @@ function deriveTimelineTurnFolds(
 
 export function deriveMessagesTimelineRows(
   input: {
+    viewerId?: string | null;
     timelineEntries: ReadonlyArray<TimelineEntry>;
     pendingApprovalRequestIds?: ReadonlySet<RuntimeRequestId>;
     latestRun?: TimelineLatestRun | null;
@@ -2579,29 +2580,17 @@ export function deriveMessagesTimelineRows(
     if (timelineRowIsWorkLog(row) && timelineRowIsWorkLog(result[index + 1])) {
       return { ...row, continuesWorkLog: true };
     }
-    if (!timelineRowIsOwnUserMessage(row)) return row;
+    if (row.kind !== "message" || row.message.role !== "user") return row;
     const previous = result[index - 1];
-    const groupedWithNext = timelineRowIsOwnUserMessage(result[index + 1]);
-    const groupedWithPrevious = timelineRowIsOwnUserMessage(previous);
-    const continuesSteer =
-      groupedWithPrevious && messageIsSteer(row.message) && messageIsSteer(previous.message);
-    if (!groupedWithNext && !groupedWithPrevious) return row;
-    return { ...row, groupedWithNext, groupedWithPrevious, continuesSteer };
+    const next = result[index + 1];
+    const grouping = resolveUserMessageGrouping(
+      row.message,
+      previous?.kind === "message" ? previous.message : undefined,
+      next?.kind === "message" ? next.message : undefined,
+      input.viewerId,
+    );
+    return grouping.groupedWithPrevious || grouping.groupedWithNext ? { ...row, ...grouping } : row;
   });
-}
-
-function timelineRowIsOwnUserMessage(
-  row: MessagesTimelineRow | undefined,
-): row is Extract<MessagesTimelineRow, { kind: "message" }> {
-  return (
-    row?.kind === "message" &&
-    row.message.role === "user" &&
-    resolveUserMessagePresentation(row.message).attribution === null
-  );
-}
-
-function messageIsSteer(message: ChatMessage): boolean {
-  return message.inputIntent === "steer" || message.inputIntent === "promoted_queued_to_steer";
 }
 
 function timelineRowIsWorkLog(row: MessagesTimelineRow | undefined): boolean {

@@ -1,8 +1,6 @@
 import {
   type AgentSecretInput,
-  type ClientTokenRequest,
   type CreateModelProviderRequest,
-  type Grant,
   type MCPServerInput,
   PaddockError,
 } from "@paddockai/server";
@@ -20,29 +18,20 @@ import * as GitHubAccounts from "./github/accounts.ts";
 import {
   call,
   collect,
-  listPadcodeAgents,
   notFound,
   ownedAgent,
-  ownedSessionAgent,
   PADCODE_APP,
   PADCODE_APP_KEY,
   userPaddock,
 } from "./paddock.ts";
-import type { ListedAgentGrants } from "./contract/agents.ts";
+import { SessionId } from "./contract/readState.ts";
+import { ServerInviteRequest } from "./contract/servers.ts";
+import * as Servers from "./servers.ts";
+import * as ServerInvites from "./serverInvites.ts";
 import { ensureTemplate, withTemplate } from "./template.ts";
 import { firstMessage, titleFromMessage } from "./streams/titles.ts";
 
-const TOKEN_TTL_SECONDS = 3600;
 const MAX_TOKEN_AGENTS = 100;
-const AGENT_GRANTS: ReadonlyArray<Grant> = [
-  "sessions:manage",
-  "files:read",
-  "files:write",
-  "terminal",
-  "usage:read",
-];
-const SESSION_GRANTS: ReadonlyArray<Grant> = ["sessions:manage"];
-
 const noStore = { "cache-control": "no-store" };
 
 const StringMap = Schema.Record(Schema.String, Schema.String);
@@ -65,55 +54,56 @@ const pathParam = (name: string) =>
   });
 
 const TokenScopeBody = Schema.Union([
-  Schema.Struct({ sessionId: Schema.NonEmptyString }),
+  Schema.Struct({ sessionId: SessionId }),
   Schema.Struct({
-    agentIds: Schema.Array(Schema.NonEmptyString).check(
+    agentIds: Schema.Array(Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/))).check(
       Schema.isMinLength(1),
       Schema.isMaxLength(MAX_TOKEN_AGENTS),
     ),
   }),
 ]);
 
-/**
- * `POST /paddock/token`: the client SDK's token callback. The body is the SDK's scope:
- * `{sessionId}` (a session token with `sessions:manage`) or `{agentIds}` (a token of those agents,
- * 1 to 100, with every grant). The answer is a one-hour `ClientToken` with the user as author.
- */
 const mintToken = Effect.gen(function* () {
   const scope = yield* body(TokenScopeBody, "The body must be {sessionId} or {agentIds}");
-  const user = yield* userPaddock;
-  const author = { id: user.userId, name: user.email };
-  const mint = (request: ClientTokenRequest) =>
-    call((signal) => user.project.tokens.create(request, { signal }));
-  if ("sessionId" in scope) {
-    yield* ownedSessionAgent(user, scope.sessionId);
-    return json(
-      yield* mint({
-        session: scope.sessionId,
-        grants: [...SESSION_GRANTS],
-        author,
-        ttlSeconds: TOKEN_TTL_SECONDS,
-      }),
-    );
-  }
-  const owned = new Set((yield* listPadcodeAgents(user)).map((agent) => agent.id));
-  if (!scope.agentIds.every((agentId) => owned.has(agentId))) return yield* notFound;
-  return json(
-    yield* mint({
-      agents: [...scope.agentIds],
-      grants: [...AGENT_GRANTS],
-      author,
-      ttlSeconds: TOKEN_TTL_SECONDS,
-    }),
-  );
+  return json(yield* Servers.mintToken(yield* Auth.CurrentUser, scope));
 });
 
-/** `GET /paddock/agents`: the user's Padcode agents, each with the grants its agent token carries. */
 const listAgents = Effect.gen(function* () {
-  const user = yield* userPaddock;
-  const agents = yield* listPadcodeAgents(user);
-  const grants: ListedAgentGrants = { grants: AGENT_GRANTS };
-  return json({ data: agents.map((agent) => ({ ...agent, ...grants })) });
+  const { data, unavailableAgentIds } = yield* Servers.listServers(yield* userPaddock);
+  return json({
+    data: data.map(({ agent, role }) => ({ ...agent, role, grants: Servers.agentGrants })),
+    unavailableAgentIds,
+  });
+});
+
+const listMembers = Effect.gen(function* () {
+  return json(yield* ServerInvites.members(yield* userPaddock, yield* pathParam("agentId")));
+});
+
+const replaceInvite = Effect.gen(function* () {
+  return json(yield* ServerInvites.replace(yield* userPaddock, yield* pathParam("agentId")));
+});
+
+const revokeInvite = Effect.gen(function* () {
+  yield* ServerInvites.revoke(yield* userPaddock, yield* pathParam("agentId"));
+  return noContent;
+});
+
+const removeMember = Effect.gen(function* () {
+  yield* ServerInvites.revoke(
+    yield* userPaddock,
+    yield* pathParam("agentId"),
+    yield* pathParam("userId"),
+  );
+  return noContent;
+});
+
+const openInvite = Effect.fn("openInvite")(function* (action: "preview" | "accept") {
+  const { userId } = yield* Auth.CurrentUser;
+  const { token } = yield* HttpServerRequest.schemaBodyJson(ServerInviteRequest, {
+    onExcessProperty: "error",
+  }).pipe(Effect.mapError(() => ServerInvites.invalidInvite));
+  return json(yield* ServerInvites.open(userId, token, action));
 });
 
 const EXEC_MAX_TIMEOUT_SECONDS = 600;
@@ -144,10 +134,9 @@ const ExecBody = Schema.Struct({
 const execInAgent = Effect.gen(function* () {
   const agentId = yield* pathParam("agentId");
   const { command, ...rest } = yield* body(ExecBody, "The body must be an exec request");
-  const user = yield* userPaddock;
-  yield* ownedAgent(user, agentId);
+  const { owner } = yield* Servers.serverAccess((yield* Auth.CurrentUser).userId, agentId);
   const result = yield* call((signal) =>
-    user.paddock
+    owner.paddock
       .agent(agentId)
       .exec.run({ command: [...command], ...rest }, { signal })
       .catch((error: unknown) => {
@@ -189,6 +178,7 @@ const createAgent = Effect.gen(function* () {
       { signal },
     ),
   );
+  yield* Servers.created(user, agent);
   return json(agent);
 });
 
@@ -200,6 +190,7 @@ const renameAgent = Effect.gen(function* () {
   const agent = yield* call((signal) =>
     user.paddock.agent(agentId).update({ metadata: { name } }, { signal }),
   );
+  yield* Servers.changed(user.userId, agentId);
   return json(agent);
 });
 
@@ -260,14 +251,14 @@ const updateAgentProjects = Effect.gen(function* () {
       `Folders must be normalized absolute paths of at most ${MAX_PROJECT_PATH_CHARS} characters`,
     );
   }
-  const user = yield* userPaddock;
+  const { userId } = yield* Auth.CurrentUser;
   const sql = yield* SqlClient.SqlClient;
-  yield* ownedAgent(user, agentId);
+  yield* Servers.serverAccess(userId, agentId);
   const agent = yield* sql.withTransaction(
     Effect.gen(function* () {
       yield* sql`SET LOCAL lock_timeout = '10s'`;
       yield* sql`SELECT pg_advisory_xact_lock(hashtextextended(${`padcode:agent-projects:${agentId}`}, 0))`;
-      const current = yield* ownedAgent(user, agentId);
+      const { owner, agent: current } = yield* Servers.serverAccess(userId, agentId);
       const removed = new Set(remove);
       const folders = [...new Set([...agentProjectFolders(current.metadata), ...add])].filter(
         (path) => !removed.has(path),
@@ -281,11 +272,13 @@ const updateAgentProjects = Effect.gen(function* () {
           `An agent's project folders take at most ${MAX_PROJECTS_BYTES} bytes of metadata`,
         );
       }
-      return yield* call((signal) =>
-        user.paddock
+      const updated = yield* call((signal) =>
+        owner.paddock
           .agent(agentId)
           .update({ metadata: { [AGENT_PROJECTS_KEY]: value } }, { signal }),
       );
+      yield* Servers.changed(owner.userId, agentId);
+      return updated;
     }),
   );
   return json(agent);
@@ -293,9 +286,8 @@ const updateAgentProjects = Effect.gen(function* () {
 
 const regenerateTitle = Effect.gen(function* () {
   const sessionId = yield* pathParam("sessionId");
-  const user = yield* userPaddock;
-  yield* ownedSessionAgent(user, sessionId);
-  const message = yield* firstMessage(user.paddock, sessionId);
+  const { owner } = yield* Servers.sessionAccess((yield* Auth.CurrentUser).userId, sessionId);
+  const message = yield* firstMessage(owner.paddock, sessionId);
   const title = message === undefined ? undefined : titleFromMessage(message);
   if (title === undefined) {
     return yield* new ApiError({
@@ -305,7 +297,7 @@ const regenerateTitle = Effect.gen(function* () {
     });
   }
   yield* call((signal) =>
-    user.paddock.session(sessionId).update({ metadata: { title } }, { signal }),
+    owner.paddock.session(sessionId).update({ metadata: { title } }, { signal }),
   );
   return json({ title });
 });
@@ -313,8 +305,7 @@ const regenerateTitle = Effect.gen(function* () {
 const deleteAgent = Effect.gen(function* () {
   const agentId = yield* pathParam("agentId");
   const user = yield* userPaddock;
-  yield* ownedAgent(user, agentId);
-  yield* call((signal) => user.paddock.agent(agentId).delete({ signal }));
+  yield* Servers.deleteServer(user, agentId);
   return noContent;
 });
 
@@ -325,6 +316,7 @@ const upgradeAgent = Effect.gen(function* () {
   const agent = yield* withTemplate(user.project, (template, signal) =>
     user.paddock.agent(agentId).upgrade({ template, rerunSetup: true }, { signal }),
   );
+  yield* Servers.changed(user.userId, agentId);
   return json(agent);
 });
 
@@ -555,6 +547,12 @@ const testProvider = Effect.gen(function* () {
 
 export const layer = Layer.mergeAll(
   HttpRouter.add("POST", "/paddock/token", mintToken),
+  HttpRouter.add("GET", "/paddock/agents/:agentId/members", listMembers),
+  HttpRouter.add("DELETE", "/paddock/agents/:agentId/members/:userId", removeMember),
+  HttpRouter.add("POST", "/paddock/agents/:agentId/invite", replaceInvite),
+  HttpRouter.add("DELETE", "/paddock/agents/:agentId/invite", revokeInvite),
+  HttpRouter.add("POST", "/paddock/invites/preview", openInvite("preview")),
+  HttpRouter.add("POST", "/paddock/invites/accept", openInvite("accept")),
   HttpRouter.add("POST", "/paddock/template", currentTemplate),
   HttpRouter.add("GET", "/paddock/agents", listAgents),
   HttpRouter.add("POST", "/paddock/agents", createAgent),

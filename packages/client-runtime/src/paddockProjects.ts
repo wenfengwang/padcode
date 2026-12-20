@@ -17,16 +17,18 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import { mFallback, type M } from "gt-i18n";
 
 import { AGENT_WORKSPACE_PATH, agentFolderPath } from "./agentFiles.ts";
-import type { AgentSessionsRead } from "./agents/sessionLists.ts";
+import type { AgentDirectory } from "./agents/directory.ts";
 import { type GitExec, type GitRepositoryRemote, readGitRepositoryRemote } from "./paddockGit.ts";
 import { paddockSessionFolder } from "./paddockSessions.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
-import type { DeleteProjectInput, UpdateProjectInput } from "./operations/commands.ts";
+import type { UpdateProjectInput } from "./operations/commands.ts";
 import type { EnvironmentProject } from "./state/models.ts";
 import { backgroundRead, type PaddockSandboxActivity } from "./state/paddockSandbox.ts";
 import { gitEffect } from "./state/paddockVcs.ts";
+import { canRemoveSavedFolder, folderRemovalUnavailable } from "./state/projectRemoval.ts";
 import type { AtomCommand } from "./state/runtime.ts";
 
 const REPOSITORY_FOUND_TTL_MS = 15 * 60_000;
@@ -109,6 +111,29 @@ export type AgentWorkspaces = Readonly<Record<string, AgentWorkspace>>;
 export const agentWorkspaceKey = (environmentId: EnvironmentId, folder: string): string =>
   `${environmentId}:${folder}`;
 
+export function createAgentAddedProjectKeysAtom<E>(
+  directory: AgentDirectory<E>["agentDirectoryAtom"],
+) {
+  return Atom.make((get): ReadonlySet<string> => {
+    const agents = get(directory);
+    return new Set(
+      AsyncResult.isSuccess(agents)
+        ? agents.value.flatMap(({ environmentId, agent }) =>
+            agentAddedFolders(agent.metadata).map((folder) =>
+              agentWorkspaceKey(environmentId, folder),
+            ),
+          )
+        : [],
+    );
+  }).pipe(
+    Atom.withEquality(
+      (left: ReadonlySet<string>, right: ReadonlySet<string>) =>
+        left.size === right.size && [...left].every((key) => right.has(key)),
+    ),
+    Atom.withLabel("agent-added-project-keys"),
+  );
+}
+
 const decodeString = Schema.decodeUnknownOption(Schema.String);
 const decodeIcon = Schema.decodeUnknownOption(ProjectIconOverride);
 const decodeScripts = Schema.decodeUnknownOption(Schema.Array(ProjectScript));
@@ -166,9 +191,11 @@ interface AgentFolder {
   readonly createdAt: string;
 }
 
+type FolderSession = Pick<Session, "cwd" | "metadata" | "createdAt" | "deleted">;
+
 export function agentFolders(
   agent: Pick<AgentProjectOwner, "createdAt" | "folders">,
-  sessions: ReadonlyArray<Pick<Session, "cwd" | "metadata" | "createdAt" | "deleted">> | null,
+  sessions: ReadonlyArray<FolderSession> | null,
 ): ReadonlyArray<AgentFolder> {
   const folders = new Map<string, string>([[AGENT_WORKSPACE_PATH, agent.createdAt]]);
   for (const folder of agent.folders) folders.set(agentFolderPath(folder), agent.createdAt);
@@ -261,7 +288,9 @@ export function createAgentProjectAtoms(options: {
   readonly label: string;
   readonly agentsAtom: Atom.Atom<ReadonlyArray<AgentProjectOwner>>;
   readonly workspacesAtom: Atom.Atom<AgentWorkspaces>;
-  readonly sessionsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlyArray<Session> | null>;
+  readonly sessionsAtom: (
+    environmentId: EnvironmentId,
+  ) => Atom.Atom<ReadonlyArray<FolderSession> | null>;
   readonly exec: (environmentId: EnvironmentId) => GitExec;
   readonly sandbox: PaddockSandboxActivity;
 }) {
@@ -393,9 +422,8 @@ export function createAgentProjectCommands(options: {
   readonly refreshAgents: (registry: AtomRegistry.AtomRegistry) => void;
   readonly workspacesAtom: Atom.Atom<AgentWorkspaces>;
   readonly saveWorkspaces: (patch: WorkspacesPatch) => Promise<unknown>;
-  readonly sessionsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlyArray<Session> | null>;
-  readonly sessionsReadAtom: (environmentId: EnvironmentId) => Atom.Atom<AgentSessionsRead>;
-  readonly deleteSession: (sessionId: string) => Promise<unknown>;
+  readonly addedProjectKeysAtom: Atom.Atom<ReadonlySet<string>>;
+  readonly resolve?: M;
 }): {
   readonly addFolder: AtomCommand<
     { readonly environmentId: EnvironmentId; readonly folder: string },
@@ -407,8 +435,8 @@ export function createAgentProjectCommands(options: {
     void,
     AgentProjectsUpdateError
   >;
-  readonly removeWorkspace: AtomCommand<
-    { readonly environmentId: EnvironmentId; readonly input: DeleteProjectInput },
+  readonly removeFolder: AtomCommand<
+    { readonly environmentId: EnvironmentId; readonly input: { readonly projectId: ProjectId } },
     void,
     AgentProjectsUpdateError
   >;
@@ -418,14 +446,6 @@ export function createAgentProjectCommands(options: {
       folder,
       detail: cause instanceof Error ? cause.message : String(cause),
     });
-  const folderSessions = (
-    registry: AtomRegistry.AtomRegistry,
-    environmentId: EnvironmentId,
-    folder: string,
-  ) =>
-    (registry.get(options.sessionsAtom(environmentId)) ?? []).filter(
-      (session) => !session.deleted && paddockSessionFolder(session) === folder,
-    );
   return {
     updateWorkspace: {
       label: "agent-projects:update",
@@ -459,31 +479,24 @@ export function createAgentProjectCommands(options: {
         );
       },
     },
-    removeWorkspace: {
+    removeFolder: {
       label: "agent-projects:remove",
-      run: Effect.fn("agent-projects:remove")(function* (registry, { environmentId, input }) {
+      run: (registry, { environmentId, input }) => {
         const folder = agentFolderPath(input.projectId);
-        const refused = (detail: string) =>
-          Effect.fail(new AgentProjectsUpdateError({ folder, detail }));
-        if (folder === AGENT_WORKSPACE_PATH) {
-          return yield* refused("The agent's own workspace cannot be removed.");
+        const ref = { environmentId, projectId: ProjectId.make(folder) };
+        if (!canRemoveSavedFolder(registry.get(options.addedProjectKeysAtom), ref)) {
+          return Effect.fail(
+            new AgentProjectsUpdateError({
+              folder,
+              detail: folderRemovalUnavailable(options.resolve ?? mFallback),
+            }),
+          );
         }
-        if (registry.get(options.sessionsReadAtom(environmentId)) !== "read") {
-          return yield* refused("The workspace's threads could not all be read yet.");
-        }
-        const sessions = folderSessions(registry, environmentId, folder);
-        if (sessions.length > 0 && input.force !== true) {
-          return yield* refused("The workspace still has threads.");
-        }
-        yield* Effect.tryPromise({
-          try: async () => {
-            for (const session of sessions) await options.deleteSession(session.id);
-            await options.update(environmentId, { remove: [folder] });
-            await options.saveWorkspaces({ [agentWorkspaceKey(environmentId, folder)]: null });
-          },
+        return Effect.tryPromise({
+          try: () => options.update(environmentId, { remove: [folder] }),
           catch: failure(folder),
-        }).pipe(Effect.ensuring(Effect.sync(() => options.refreshAgents(registry))));
-      }),
+        }).pipe(Effect.ensuring(Effect.sync(() => options.refreshAgents(registry))), Effect.asVoid);
+      },
     },
     addFolder: {
       label: "agent-projects:add",

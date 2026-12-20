@@ -28,6 +28,7 @@ import * as GitHubMedia from "../src/github/media.ts";
 import * as Server from "../src/server.ts";
 import * as SignedUrls from "../src/signedUrls.ts";
 import * as Store from "../src/store.ts";
+import { seedServer } from "./fakes.ts";
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -329,8 +330,8 @@ describe("signed agent file URLs", () => {
     it.effect("reads a page without credentials", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
-        const { token } = yield* signIn("page");
-        const agentId = fake.addAgent();
+        const { token, userId } = yield* signIn("page");
+        const agentId = yield* seedServer(userId, fake.addAgent());
         const minted = yield* mintFile(token, agentId, { path: PAGE });
         assert.strictEqual(minted.status, 200);
         const url = minted.body.url as string;
@@ -350,8 +351,8 @@ describe("signed agent file URLs", () => {
     it.effect("reads a file whose name needs encoding", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
-        const { token } = yield* signIn("odd");
-        const agentId = fake.addAgent();
+        const { token, userId } = yield* signIn("odd");
+        const agentId = yield* seedServer(userId, fake.addAgent());
         const minted = yield* mintFile(token, agentId, { path: ODD_PAGE });
         assert.strictEqual(minted.status, 200);
         const page = yield* read(minted.body.url as string);
@@ -374,8 +375,8 @@ describe("signed agent file URLs", () => {
     it.effect("lets every URL read only its own file, refusing others with signed headers", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
-        const { token } = yield* signIn("scope");
-        const agentId = fake.addAgent();
+        const { token, userId } = yield* signIn("scope");
+        const agentId = yield* seedServer(userId, fake.addAgent());
         const refused = (url: string) =>
           Effect.gen(function* () {
             const reply = yield* read(url);
@@ -403,8 +404,8 @@ describe("signed agent file URLs", () => {
     it.effect("answers byte ranges with 206 and an unsatisfiable one with 416", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
-        const { token } = yield* signIn("ranges");
-        const agentId = fake.addAgent();
+        const { token, userId } = yield* signIn("ranges");
+        const agentId = yield* seedServer(userId, fake.addAgent());
         const { body } = yield* mintFile(token, agentId, { path: STYLE });
         const size = Buffer.byteLength(FILES[STYLE] ?? "");
 
@@ -440,8 +441,8 @@ describe("signed agent file URLs", () => {
     it.effect("streams a long range after reading its head", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
-        const { token } = yield* signIn("long");
-        const agentId = fake.addAgent();
+        const { token, userId } = yield* signIn("long");
+        const agentId = yield* seedServer(userId, fake.addAgent());
         const { body } = yield* mintFile(token, agentId, { path: LOG });
         const size = LOG_TEXT.length;
         assert.isAbove(size, 64 * 1024);
@@ -486,8 +487,8 @@ describe("signed agent file URLs", () => {
     it.effect("refuses any path other than the signed file", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
-        const { token } = yield* signIn("escape");
-        const agentId = fake.addAgent();
+        const { token, userId } = yield* signIn("escape");
+        const agentId = yield* seedServer(userId, fake.addAgent());
         const { body } = yield* mintFile(token, agentId, { path: PAGE });
         const prefix = (body.url as string).slice(0, -"/report/index.html".length);
         const reads = fake.reads.length;
@@ -509,7 +510,7 @@ describe("signed agent file URLs", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { token, userId } = yield* signIn("forged");
-        const agentId = fake.addAgent();
+        const agentId = yield* seedServer(userId, fake.addAgent());
         const { body } = yield* mintFile(token, agentId, { path: PAGE });
         const url = body.url as string;
         const [, signature = ""] = /\/paddock\/files\/([^/]+)\//.exec(url) ?? [];
@@ -549,8 +550,8 @@ describe("signed agent file URLs", () => {
     it.effect("signs only the user's agents and absolute files, never a caller-chosen scope", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
-        const { token } = yield* signIn("mint");
-        const agentId = fake.addAgent();
+        const { token, userId } = yield* signIn("mint");
+        const agentId = yield* seedServer(userId, fake.addAgent());
 
         const anonymous = yield* post(undefined, `/paddock/agents/${agentId}/files/url`, {
           path: PAGE,

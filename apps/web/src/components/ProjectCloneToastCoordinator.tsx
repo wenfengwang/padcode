@@ -215,7 +215,7 @@ function EnvironmentCloneToasts({ environmentId }: { environmentId: EnvironmentI
         data: {
           ...(cancelled ? { hideCopyButton: true } : {}),
           secondaryActionProps: {
-            children: m(msg("Remove workspace")),
+            children: m(msg("Remove saved folder")),
             onClick: () => {
               void removeClonedProject({ environmentId, projectId: clone.projectId });
             },

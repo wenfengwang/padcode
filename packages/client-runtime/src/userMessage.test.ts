@@ -173,6 +173,17 @@ describe("resolveUserMessagePresentation", () => {
     }
   });
 
+  it("keeps a subagent's identity even when quoting a schedule header", () => {
+    expect(
+      resolveUserMessagePresentation({
+        role: "user",
+        text: legacyText,
+        createdBy: "agent",
+        creationSource: "provider",
+      }),
+    ).toEqual({ text: legacyText, attribution: "agent" });
+  });
+
   it("hides the prompt that stands in for an attachment-only message", () => {
     for (const text of [
       ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,

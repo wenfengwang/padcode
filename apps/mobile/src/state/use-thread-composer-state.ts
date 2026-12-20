@@ -27,7 +27,6 @@ import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/mod
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
-  type ChatAttachment,
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
@@ -363,19 +362,19 @@ export function useThreadComposerState(input: {
   const queuedMessage = (
     id: string,
     createdAt: string,
-    view: ReturnType<typeof paddockMessageView> & {
-      readonly attachments: ReadonlyArray<ChatAttachment>;
-    },
+    {
+      attachments,
+      ...message
+    }: ReturnType<typeof paddockInputMessage | typeof queuedFollowUpMessage>,
     held: Pick<QueuedThreadMessage, "followUpUpdatedAt" | "paddockDelivery">,
   ): QueuedThreadMessage => ({
     environmentId: thread.environmentId,
     threadId: thread.id,
     messageId: MessageId.make(id),
     commandId: CommandId.make(id),
-    text: view.text,
-    ...(view.context ? { context: view.context } : {}),
+    ...message,
     attachments: [],
-    sentAttachments: view.attachments,
+    sentAttachments: attachments,
     ...held,
     createdAt,
   });

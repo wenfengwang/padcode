@@ -31,7 +31,10 @@ import {
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
-import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import {
+  resolveUserMessagePresentation,
+  type UserMessageSender,
+} from "@t3tools/client-runtime/user-message";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUpIcon,
@@ -71,6 +74,7 @@ import { TimelineRowTimestamp } from "./TimelineRowParts";
 import {
   FoldedMessageHeader,
   UserMessageIntentMarker,
+  UserMessageName,
   useScheduledTaskTitle,
 } from "./TimelineUserMessageRow";
 import { buildExpandedImagePreview, type ExpandedImagePreview } from "./ExpandedImagePreview";
@@ -98,6 +102,7 @@ export function QueuedRunsControl({
   ...props
 }: {
   readonly ref?: Ref<QueuedRunsControlHandle>;
+  readonly viewerId?: string | null;
   readonly steerShortcutLabel?: string | null;
   readonly editShortcutLabel?: string | null;
   readonly environmentId: EnvironmentId;
@@ -172,8 +177,7 @@ export function QueuedRunsControl({
       runId: null as RunId | null,
       messageId: null as MessageId | null,
       serverIndex: null as number | null,
-      text: view.text,
-      context: view.context,
+      view,
       editable: false,
       attachments: view.attachments,
       thumbnails: view.attachments
@@ -193,7 +197,7 @@ export function QueuedRunsControl({
       runId: message.messageId as RunId,
       messageId: message.messageId as MessageId,
       serverIndex: index,
-      ...paddockMessageView(message.text, message.metadata),
+      view: paddockMessageView(message.text, message.metadata),
       editable: !message.sending,
       updatedAt: message.updatedAt,
       attachments,
@@ -289,14 +293,17 @@ export function QueuedRunsControl({
       </span>
       <ol className="flex flex-col items-end gap-3" id={queueListId}>
         {visibleItems.map((item, position) => {
-          const previewText = isAttachmentOnlyBootstrapPrompt(item.text)
+          const previewText = isAttachmentOnlyBootstrapPrompt(item.view.text)
             ? ""
             : composerFileLinksToPlainText(
-                replaceComposerContextReferences(item.text, (reference) => reference.label),
+                replaceComposerContextReferences(item.view.text, (reference) => reference.label),
               ).trim();
           const isEditing = item.runId !== null && item.runId === props.editingRunId;
           // The server decides on the agent's text, and a goal command can stop the turn.
-          const sentText = { text: item.message?.text ?? item.text, attachments: item.attachments };
+          const sentText = {
+            text: item.message?.text ?? item.view.text,
+            attachments: item.attachments,
+          };
           const movesCommandFirst = isSlashCommand(sentText) && parseGoalCommand(sentText) === null;
           return (
             <li
@@ -317,7 +324,8 @@ export function QueuedRunsControl({
               <QueuedMessage
                 environmentId={props.environmentId}
                 message={item.message}
-                context={item.context}
+                viewerId={props.viewerId ?? null}
+                view={item.view}
                 steer={item.steer}
                 previewText={previewText}
                 thumbnails={item.thumbnails}
@@ -405,7 +413,7 @@ export function QueuedRunsControl({
                             props.onEditQueuedRun({
                               runId: item.runId,
                               messageId: item.messageId,
-                              text: item.text,
+                              text: item.view.text,
                               attachments: item.attachments,
                               updatedAt: item.updatedAt,
                             });
@@ -496,7 +504,11 @@ function QueuedMessageText({ text }: { readonly text: string }) {
 function QueuedMessage(props: {
   readonly environmentId: EnvironmentId;
   readonly message: QueuedRunMessage | undefined;
-  readonly context: OrchestrationMessageContext | undefined;
+  readonly viewerId: string | null;
+  readonly view: UserMessageSender & {
+    readonly text: string;
+    readonly context?: OrchestrationMessageContext | undefined;
+  };
   readonly steer: boolean;
   readonly previewText: string;
   readonly thumbnails: ReadonlyArray<ChatImageAttachment>;
@@ -507,11 +519,11 @@ function QueuedMessage(props: {
   readonly onImageExpand: (preview: ExpandedImagePreview) => void;
 }) {
   const gt = useGT();
-  const presentation = resolveUserMessagePresentation(
-    props.message ?? { role: "user", text: props.previewText, context: props.context },
-  );
+  const message = props.message ?? { ...props.view, role: "user" };
+  const presentation = resolveUserMessagePresentation(message, props.viewerId);
   const attribution = presentation.attribution;
-  const scheduledTaskId = props.message?.scheduledTaskId;
+  const scheduledTaskId =
+    presentation.authorName === undefined ? message.scheduledTaskId : undefined;
   const senderThreadId = props.message?.senderThreadId;
   // A linked environment's agent sent it from a thread there.
   const senderRef =
@@ -555,6 +567,9 @@ function QueuedMessage(props: {
           <T>Sent by Padcode</T>
         </p>
       ) : null}
+      {presentation.authorName === undefined ? null : (
+        <UserMessageName name={presentation.authorName} />
+      )}
       {presentation.guestName === undefined ? null : (
         <GuestMessageName name={presentation.guestName} />
       )}

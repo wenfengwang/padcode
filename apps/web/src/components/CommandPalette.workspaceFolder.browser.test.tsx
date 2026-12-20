@@ -49,7 +49,6 @@ vi.mock("../state/agents", async (original) => {
           environmentId: "local",
           agent: { id: "local", metadata: { name: "Local" }, createdAt: "2026-03-01T00:00:00Z" },
           displayName: "Local",
-          machineLabel: "Local",
         },
       ]),
     ),

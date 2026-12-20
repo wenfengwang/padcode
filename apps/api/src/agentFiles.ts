@@ -12,7 +12,8 @@ import * as Mime from "effect/http/Mime";
 import * as Auth from "./auth.ts";
 import { AgentFileUrlRequest } from "./contract/files.ts";
 import { ApiError } from "./http.ts";
-import { call, notFound, ownedAgent, paddockFor, userPaddock } from "./paddock.ts";
+import { call, notFound } from "./paddock.ts";
+import { serverAccess } from "./servers.ts";
 import * as SignedUrls from "./signedUrls.ts";
 
 const PURPOSE = "agent-file";
@@ -82,8 +83,8 @@ const routes = Effect.gen(function* () {
       onExcessProperty: "error",
     }).pipe(Effect.mapError(() => invalid("The body must be {path}: an absolute path")));
     if (path === "/") return yield* invalid("path must be a file");
-    const user = yield* userPaddock;
-    yield* ownedAgent(user, agentId);
+    const user = yield* Auth.CurrentUser;
+    yield* serverAccess(user.userId, agentId);
     const signed = yield* signer.sign(
       PURPOSE,
       { u: user.userId, a: agentId, p: path },
@@ -94,7 +95,7 @@ const routes = Effect.gen(function* () {
 
   /**
    * `GET /paddock/files/<token>/<path>`: the file, read from the agent's sandbox as the user who
-   * signed the URL, while that user still owns the agent. A `Range` request reads that range.
+   * signed the URL, while that user still has access. A `Range` request reads that range.
    */
   const readFile = Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
@@ -102,9 +103,8 @@ const routes = Effect.gen(function* () {
     if (target === undefined) return yield* invalid("The URL does not name a file");
     const grant = yield* signer.open(PURPOSE, decodeGrant, target.token);
     if (target.path !== grant.p) return yield* forbidden;
-    const user = yield* paddockFor(grant.u, null);
-    yield* ownedAgent(user, grant.a);
-    const files = user.paddock.agent(grant.a).files;
+    const { owner } = yield* serverAccess(grant.u, grant.a);
+    const files = owner.paddock.agent(grant.a).files;
     const headers = { "accept-ranges": "bytes", "cache-control": "private, no-cache" };
     const contentType = contentTypeOf(target.path);
     const range = SignedUrls.requestedRange(request.headers.range);

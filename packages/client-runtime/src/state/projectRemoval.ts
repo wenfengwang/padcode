@@ -1,80 +1,50 @@
-import { isListedThreadLineage } from "@t3tools/contracts";
+import type { ScopedProjectRef } from "@t3tools/contracts";
+import { mFallback, msg, type M } from "gt-i18n";
 
-import type { EnvironmentProject, EnvironmentThreadShell } from "./models.ts";
-import { mFallback, msg, plural, part } from "gt-i18n";
-import type { M } from "gt-i18n";
+import { AGENT_WORKSPACE_PATH } from "../agentFiles.ts";
+import { scopedProjectKey } from "../environment/scoped.ts";
+import type { EnvironmentProject } from "./models.ts";
+
+export function canRemoveSavedFolder(saved: ReadonlySet<string>, ref: ScopedProjectRef) {
+  return ref.projectId !== AGENT_WORKSPACE_PATH && saved.has(scopedProjectKey(ref));
+}
+
+export const folderRemovalUnavailable = (resolve: M) =>
+  resolve(msg("Only saved folders other than the default can be removed."));
 
 export function planProjectRemoval<
-  Thread extends Pick<EnvironmentThreadShell, "environmentId" | "projectId" | "lineage">,
+  Member extends Pick<EnvironmentProject, "id" | "environmentId" | "workspaceRoot"> & {
+    readonly environmentLabel?: string | null;
+  },
 >(
   options: {
-    readonly members: ReadonlyArray<
-      Pick<EnvironmentProject, "id" | "environmentId" | "title" | "workspaceRoot"> & {
-        readonly environmentLabel?: string | null;
-      }
-    >;
-    readonly groupMemberCount: number;
+    readonly members: ReadonlyArray<Member>;
     readonly hasOtherMembers: boolean;
-    readonly displayName: string;
-    readonly threads: ReadonlyArray<Thread>;
-    /** The members' threads this client does not hold: older settled threads its shell left out. */
-    readonly unloadedThreadCount?: number;
+    readonly savedFolderKeys: ReadonlySet<string>;
   },
   resolve: M = mFallback,
 ) {
-  const { members, groupMemberCount, hasOtherMembers, displayName, threads } = options;
-  const memberKeys = new Set(members.map((member) => `${member.environmentId}:${member.id}`));
-  const projectThreads = threads.filter((thread) =>
-    memberKeys.has(`${thread.environmentId}:${thread.projectId}`),
+  const { members, hasOtherMembers, savedFolderKeys } = options;
+  const title = hasOtherMembers
+    ? resolve(msg("Remove saved checkout"))
+    : resolve(msg("Remove saved folder"));
+  if (members.length !== 1) {
+    return {
+      title,
+      description: resolve(msg("Remove saved checkouts one at a time above.")),
+      target: null,
+    };
+  }
+  const member = members[0]!;
+  const ref = { environmentId: member.environmentId, projectId: member.id };
+  if (!canRemoveSavedFolder(savedFolderKeys, ref)) {
+    return { title, description: folderRemovalUnavailable(resolve), target: null };
+  }
+  const description = resolve(
+    msg("Sessions, files and folder settings are kept. Folders with sessions remain visible."),
   );
-  // Side chats and subagents go with their parent but never show in thread lists.
-  const threadCount =
-    projectThreads.filter((thread) => isListedThreadLineage(thread.lineage)).length +
-    (options.unloadedThreadCount ?? 0);
-  const isWholeGroup = members.length === groupMemberCount;
-  const targetKind = hasOtherMembers || !isWholeGroup ? "checkout" : "project";
-  const singleMember = members.length === 1 ? members[0]! : null;
-  const targetLabel = singleMember?.title ?? displayName;
-  const confirmationMessage = [
-    threadCount > 0
-      ? targetKind === "checkout"
-        ? resolve(
-            msg`${plural(
-              { count: threadCount },
-              {
-                one: part`Remove checkout "${{ label: targetLabel }}" and delete its ${{ count: threadCount }} thread?`,
-                other: part`Remove checkout "${{ label: targetLabel }}" and delete its ${{ count: threadCount }} threads?`,
-              },
-            )}`,
-          )
-        : resolve(
-            msg`${plural(
-              { count: threadCount },
-              {
-                one: part`Remove workspace "${{ label: targetLabel }}" and delete its ${{ count: threadCount }} thread?`,
-                other: part`Remove workspace "${{ label: targetLabel }}" and delete its ${{ count: threadCount }} threads?`,
-              },
-            )}`,
-          )
-      : targetKind === "checkout"
-        ? resolve(msg`Remove checkout "${{ label: targetLabel }}"?`)
-        : resolve(msg`Remove workspace "${{ label: targetLabel }}"?`),
-    ...(singleMember
-      ? [
-          resolve(msg`Path: ${{ path: singleMember.workspaceRoot }}`),
-          ...(singleMember.environmentLabel
-            ? [resolve(msg`Environment: ${{ environment: singleMember.environmentLabel }}`)]
-            : []),
-        ]
-      : [resolve(msg`This removes ${{ count: members.length }} grouped workspace entries.`)]),
-    ...(threadCount > 0
-      ? [resolve(msg("Those threads and any archived threads are deleted from Padcode."))]
-      : [resolve(msg("Any archived threads are deleted from Padcode."))]),
-    isWholeGroup && !hasOtherMembers
-      ? resolve(msg("This removes only the workspace entries, not the files on disk."))
-      : resolve(msg("Other entries in this grouped workspace are unaffected.")),
-    resolve(msg("This action cannot be undone.")),
-  ].join("\n");
-
-  return { projectThreads, isWholeGroup, targetKind, confirmationMessage };
+  const question = resolve(
+    msg`Remove "${{ path: member.workspaceRoot }}" from saved folders on ${{ server: member.environmentLabel ?? member.environmentId }}?`,
+  );
+  return { title, description, target: member, confirmationMessage: `${question}\n${description}` };
 }
