@@ -14,7 +14,7 @@ import { m } from "~/i18n/messages";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { readAgentFilesAccess, writeAgentFile } from "~/state/agentFiles";
-import { agentAccessAtom } from "~/state/agents";
+import { agentAccessAtom, agentScopeAtom } from "~/state/agents";
 
 import { FileSaveCoordinator } from "./fileSaveCoordinator";
 import {
@@ -32,6 +32,7 @@ export type FilePendingListener = (relativePath: string, pending: boolean) => vo
 
 export interface FileSaveSessionDeps {
   readonly debounceMs: number;
+  readonly access: (target: FileSaveTarget) => AbortSignal | null;
   readonly canPersist: (target: FileSaveTarget) => boolean;
   /** Calls `onWritable` each time the target environment regains write access. */
   readonly subscribeWritable: (target: FileSaveTarget, onWritable: () => void) => () => void;
@@ -79,11 +80,11 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
     if (unsaved !== null) coordinator.change(unsaved);
   };
 
-  const create = (key: string, target: FileSaveTarget): FileSaveSession => {
+  const create = (key: string, target: FileSaveTarget, access: AbortSignal): FileSaveSession => {
     const listeners = new Map<FilePendingListener, number>();
     const coordinator: FileSaveCoordinator = new FileSaveCoordinator({
       debounceMs: deps.debounceMs,
-      canPersist: () => deps.canPersist(target),
+      canPersist: () => !access.aborted && deps.canPersist(target),
       // The last surface's listeners outlive it: a flush that settles after
       // the session is released still has to clear the pending marker.
       onPendingChange: (pending) => {
@@ -92,6 +93,7 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       persist: (contents) => deps.persist(target, contents),
       // A successful write means the file saves again, so an earlier failure is outdated.
       onConfirmed: (contents) => {
+        if (access.aborted) return false;
         const dismissFailure = visibleFailures.get(key);
         visibleFailures.delete(key);
         dismissFailure?.();
@@ -99,7 +101,7 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       },
       // One visible error per file: a draft that keeps failing while the user types does not stack errors.
       onFailed: (result) => {
-        if (visibleFailures.has(key)) return;
+        if (access.aborted || visibleFailures.has(key)) return;
         const dismiss = deps.reportFailure(target, result, () => {
           if (visibleFailures.get(key) === dismiss) visibleFailures.delete(key);
         });
@@ -117,7 +119,20 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
         }
       },
     });
-    const unsubscribeWritable = deps.subscribeWritable(target, () => recover(target, coordinator));
+    const stop = deps.subscribeWritable(target, () => recover(target, coordinator));
+    const retire = () => {
+      if (sessions.get(key) !== session) return;
+      sessions.delete(key);
+      stop();
+      coordinator.dispose();
+      visibleFailures.get(key)?.();
+      visibleFailures.delete(key);
+    };
+    access.addEventListener("abort", retire, { once: true });
+    const unsubscribeWritable = () => {
+      access.removeEventListener("abort", retire);
+      stop();
+    };
     const session: FileSaveSession = {
       coordinator,
       listeners,
@@ -129,9 +144,11 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
   };
 
   const acquire = (target: FileSaveTarget, onPendingChange: FilePendingListener): (() => void) => {
+    const access = deps.access(target);
+    if (!access || access.aborted) return () => {};
     const key = fileSaveKey(target);
     const existing = sessions.get(key);
-    const session = existing ?? create(key, target);
+    const session = existing ?? create(key, target, access);
     sessions.set(key, session);
     session.leases += 1;
     session.listeners.set(onPendingChange, (session.listeners.get(onPendingChange) ?? 0) + 1);
@@ -142,7 +159,7 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
 
     let released = false;
     return () => {
-      if (released) return;
+      if (released || access.aborted) return;
       released = true;
       session.leases -= 1;
       if (session.leases > 0) {
@@ -173,6 +190,7 @@ function fileSaveKey({ environmentId, cwd, relativePath }: FileSaveTarget): stri
 
 const fileSaveSessions = createFileSaveSessions({
   debounceMs: 500,
+  access: ({ environmentId }) => appAtomRegistry.get(agentScopeAtom(environmentId))?.signal ?? null,
   canPersist: ({ environmentId }) => readAgentFilesAccess(environmentId),
   subscribeWritable: ({ environmentId }, onWritable) => {
     let writable = readAgentFilesAccess(environmentId);

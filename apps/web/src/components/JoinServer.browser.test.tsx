@@ -1,4 +1,5 @@
-import { RegistryProvider } from "@effect/atom-react";
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { installPadcodeAccount } from "../../test/paddockApp";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -37,11 +38,13 @@ it("keeps an invitation out of the login URL and waits for consent and the joine
   let joined = false;
   using _api = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     Response.json({
+      unavailableAgentIds: [],
       data: joined
         ? [
             {
               id: server.agentId,
               role: "member",
+              grants: ["sessions:manage"],
               metadata: { name: server.name },
               sandbox: { state: "sleeping" },
             },
@@ -66,10 +69,11 @@ it("keeps an invitation out of the login URL and waits for consent and the joine
   expect(form.action).toBe("https://api.test/auth/paddock/start");
   expect(new FormData(form).get("token")).toBe(token);
   expect(preview).not.toHaveBeenCalled();
+  using _account = installPadcodeAccount(me);
   await screen.rerender(
-    <RegistryProvider>
+    <AppAtomRegistryProvider>
       <JoinServer me={me} />
-    </RegistryProvider>,
+    </AppAtomRegistryProvider>,
   );
   await expect.element(page.getByText(server.name)).toBeVisible();
   expect(accept).not.toHaveBeenCalled();
@@ -83,13 +87,14 @@ it("rejects other origins and shows an invitation revoked between preview and co
   using _env = setup();
   using _api = vi
     .spyOn(globalThis, "fetch")
-    .mockImplementation(async () => Response.json({ data: [] }));
+    .mockImplementation(async () => Response.json({ data: [], unavailableAgentIds: [] }));
   using preview = vi.spyOn(padcodeServers, "preview").mockResolvedValue(server);
   using accept = vi.spyOn(padcodeServers, "accept").mockRejectedValue({ status: 404 });
+  using _account = installPadcodeAccount(me);
   await using _screen = await render(
-    <RegistryProvider>
+    <AppAtomRegistryProvider>
       <JoinServer me={me} />
-    </RegistryProvider>,
+    </AppAtomRegistryProvider>,
   );
   const paste = async (value: string) => {
     await userEvent.fill(page.getByLabelText("Invitation link"), value);
@@ -114,7 +119,7 @@ it("retries desktop sign-in in place for a pasted trusted link and cancels witho
   });
   using _api = vi
     .spyOn(globalThis, "fetch")
-    .mockImplementation(async () => Response.json({ data: [] }));
+    .mockImplementation(async () => Response.json({ data: [], unavailableAgentIds: [] }));
   using preview = vi.spyOn(padcodeServers, "preview").mockResolvedValue(server);
   using accept = vi.spyOn(padcodeServers, "accept");
   await using screen = await render(<JoinServer me={null} />, { router: "/join" });
@@ -131,10 +136,11 @@ it("retries desktop sign-in in place for a pasted trusted link and cancels witho
   await userEvent.click(signInButton);
   await vi.waitFor(() => expect(invalidated).toHaveBeenCalledOnce());
   expect(signIn.mock.calls).toEqual([[], []]);
+  using _account = installPadcodeAccount(me);
   await screen.rerender(
-    <RegistryProvider>
+    <AppAtomRegistryProvider>
       <JoinServer me={me} />
-    </RegistryProvider>,
+    </AppAtomRegistryProvider>,
   );
   await expect.element(page.getByText(server.name)).toBeVisible();
   expect(preview).toHaveBeenCalledWith(token);

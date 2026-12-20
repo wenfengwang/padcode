@@ -8,7 +8,7 @@ import {
 import { Atom } from "effect/reactivity";
 
 import { fetchReadState, putReadState } from "../padcodeApi";
-import { subscribePadcodeEvents } from "../padcodeEvents";
+import { subscribeServerEvents } from "./agents";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 
 export { isSessionUnread, sessionVisitWatermark };
@@ -19,7 +19,7 @@ const readState = createPadcodeReadState({
   fetchReadState,
   putReadState,
   subscribe: ({ onChange, onLoad }) =>
-    subscribePadcodeEvents({
+    subscribeServerEvents({
       onEvent: (event) => {
         if (event.type === "readState.changed") onChange(event.readState);
       },

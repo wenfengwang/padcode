@@ -1,4 +1,5 @@
 // @effect-diagnostics globalTimers:off - The file watch throttle runs in an atom, outside an Effect runtime.
+import { scopedResult, type AgentScopeAtom } from "../agents/directory.ts";
 import {
   type ExecRequest,
   type ExecResult,
@@ -108,8 +109,25 @@ const errorMessage = (cause: unknown) => (cause instanceof Error ? cause.message
 const targetKey = (target: AgentFilesTarget<unknown>) =>
   JSON.stringify({ environmentId: target.environmentId, input: target.input });
 
+function scopedFileRead<A, E>(
+  access: AgentScopeAtom | undefined,
+  environmentId: EnvironmentId,
+  read: (get: Atom.AtomContext) => Effect.Effect<A, E>,
+) {
+  if (access === undefined) return Atom.make(read);
+  return scopedResult(
+    (get) => get(access(environmentId))?.signal,
+    (refresh) =>
+      Atom.make((get) => {
+        get(refresh);
+        return read(get);
+      }),
+  );
+}
+
 function queryFamily<I, A, E>(options: {
   readonly sandbox: PaddockSandboxActivity;
+  readonly access: AgentScopeAtom | undefined;
   readonly label: string;
   readonly staleTimeMs: number;
   readonly idleTtlMs: number;
@@ -118,7 +136,7 @@ function queryFamily<I, A, E>(options: {
 }) {
   const family = Atom.family((key: string) => {
     const target = JSON.parse(key) as AgentFilesTarget<I>;
-    return Atom.make((get) =>
+    return scopedFileRead(options.access, target.environmentId, (get) =>
       backgroundRead(
         options.sandbox,
         get,
@@ -187,17 +205,23 @@ export function createPaddockAgentFileAtoms(
     signal: AbortSignal,
   ) => Promise<ExecResult>,
   sandbox: PaddockSandboxActivity,
+  access?: AgentScopeAtom,
 ) {
   const agent = (environmentId: EnvironmentId) => client().agent(environmentId);
 
   const runRg = (environmentId: EnvironmentId, request: ExecRequest, signal: AbortSignal) =>
     exec(environmentId, { timeoutSeconds: EXEC_TIMEOUT_SECONDS, ...request }, signal);
 
-  const optimisticFileFamily = Atom.family((key: string) =>
-    Atom.make<OptimisticProjectFile | null>(null).pipe(
-      Atom.withLabel(`agent-files:optimistic-file:${key}`),
-    ),
-  );
+  const optimisticFileFamily = Atom.family((key: string) => {
+    const [id] = JSON.parse(key) as [EnvironmentId, string, string];
+    return Atom.writable<OptimisticProjectFile | null, OptimisticProjectFile | null>(
+      (get) => {
+        if (access) get(access(id));
+        return null;
+      },
+      (ctx, value) => ctx.setSelf(value),
+    ).pipe(Atom.withLabel(`agent-files:optimistic-file:${key}`));
+  });
 
   const optimisticAgentFile = (target: {
     readonly environmentId: EnvironmentId;
@@ -212,6 +236,7 @@ export function createPaddockAgentFileAtoms(
     ProjectListEntriesError
   >({
     sandbox,
+    access,
     label: "agent-files:list",
     staleTimeMs: 30_000,
     idleTtlMs: 5 * 60_000,
@@ -242,6 +267,7 @@ export function createPaddockAgentFileAtoms(
 
   const browseAgentFolders = queryFamily<FilesystemBrowseInput, FilesystemBrowseResult, Error>({
     sandbox,
+    access,
     label: "agent-files:browse-folders",
     staleTimeMs: 0,
     idleTtlMs: 30_000,
@@ -333,6 +359,7 @@ export function createPaddockAgentFileAtoms(
     ProjectListEntriesError
   >({
     sandbox,
+    access,
     label: "agent-files:folder-metadata",
     staleTimeMs: METADATA_STALE_MS,
     idleTtlMs: 60_000,
@@ -381,6 +408,7 @@ export function createPaddockAgentFileAtoms(
     Error
   >({
     sandbox,
+    access,
     label: "agent-files:repositories",
     staleTimeMs: 0,
     idleTtlMs: 30_000,
@@ -448,7 +476,7 @@ export function createPaddockAgentFileAtoms(
     const { environmentId, input } = JSON.parse(key) as AgentFilesTarget<ProjectReadFileInput>;
     const overlay = optimisticAgentFile({ environmentId, ...input });
     const atom: Atom.Atom<AsyncResult.AsyncResult<ProjectReadFileResult, ProjectReadFileError>> =
-      Atom.make((get) =>
+      scopedFileRead(access, environmentId, (get) =>
         backgroundRead(
           sandbox,
           get,
@@ -477,7 +505,7 @@ export function createPaddockAgentFileAtoms(
 
   const fileListFamily = Atom.family((key: string) => {
     const [environmentId, cwd] = JSON.parse(key) as [EnvironmentId, string];
-    return Atom.make((get) =>
+    return scopedFileRead(access, environmentId, (get) =>
       backgroundRead(
         sandbox,
         get,
@@ -612,6 +640,7 @@ export function createPaddockAgentFileAtoms(
     ProjectSearchContentsError
   >({
     sandbox,
+    access,
     label: "agent-files:search-contents",
     staleTimeMs: 5_000,
     idleTtlMs: 60_000,
@@ -646,8 +675,9 @@ export function createPaddockAgentFileAtoms(
     ProjectWriteFileError
   > = {
     label: "agent-files:write",
-    run: (registry, { environmentId, input }) =>
-      writeScheduler.schedule(
+    run: (registry, { environmentId, input }) => {
+      const scope = access && registry.get(access(environmentId));
+      return writeScheduler.schedule(
         registry,
         {
           mode: "serial",
@@ -656,14 +686,17 @@ export function createPaddockAgentFileAtoms(
         },
         { environmentId, input },
         Effect.tryPromise({
-          try: (signal) =>
-            inAwakeSandbox(sandbox, environmentId, () =>
+          try: (signal) => {
+            if (scope === null || scope?.signal.aborted)
+              throw new Error("This agent is not available.");
+            return inAwakeSandbox(sandbox, environmentId, () =>
               agent(environmentId).files.write(
                 agentSandboxPath(input.cwd, input.relativePath),
                 input.contents,
                 { signal },
               ),
-            ),
+            );
+          },
           catch: (cause) =>
             new ProjectWriteFileError({
               cwd: input.cwd,
@@ -673,7 +706,8 @@ export function createPaddockAgentFileAtoms(
               cause,
             }),
         }).pipe(Effect.map(() => ({ relativePath: input.relativePath }))),
-      ),
+      );
+    },
   };
 
   let filesRevision = 0;
@@ -681,6 +715,9 @@ export function createPaddockAgentFileAtoms(
   const filesRevisionFamily = Atom.family((key: string) => {
     const [environmentId, cwd] = JSON.parse(key) as [EnvironmentId, string];
     return Atom.make((get): string | null => {
+      const scope = access && get(access(environmentId));
+      if (scope === null) return null;
+      let stopped = false;
       const watch = agent(environmentId).files.watch({ path: agentSandboxPath(cwd, "") });
       let synced = false;
       let pending: ReturnType<typeof setTimeout> | undefined;
@@ -692,12 +729,14 @@ export function createPaddockAgentFileAtoms(
         }, WATCH_THROTTLE_MS);
       };
       get.addFinalizer(() => {
+        stopped = true;
         clearTimeout(pending);
         clearTimeout(retry);
         watch.close();
       });
       void (async () => {
         for await (const event of watch) {
+          if (stopped) return;
           if (event.kind === "resync") {
             if (synced) bump();
             synced = true;
@@ -706,6 +745,7 @@ export function createPaddockAgentFileAtoms(
           }
         }
       })().catch(() => {
+        if (stopped) return;
         bump();
         retry = setTimeout(() => get.refreshSelf(), WATCH_RETRY_MS);
       });

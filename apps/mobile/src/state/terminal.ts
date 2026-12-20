@@ -13,10 +13,16 @@ import {
 } from "@t3tools/contracts";
 
 import { m } from "../i18n/messages";
+import { agentScopeAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
 import { sandboxActivity } from "./sandboxActivity";
 
-const paddockTerminals = createPaddockTerminalAtoms(readPaddockClient, sandboxActivity, m);
+const paddockTerminals = createPaddockTerminalAtoms(
+  readPaddockClient,
+  sandboxActivity,
+  m,
+  agentScopeAtom,
+);
 
 export function paddockTerminalLaunch(
   input: TerminalAttachInput | TerminalOpenInput,

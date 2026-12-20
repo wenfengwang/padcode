@@ -197,7 +197,7 @@ function handleNavigationStateChange(state: NavigationState | undefined): void {
   const { pathname } = workspaceLocationFromState(state);
   setAgentNotificationPathname(pathname);
   const openThread = parseActiveThreadPath(pathname);
-  if (openThread !== null) openRecentPaddockSession(openThread.threadId);
+  if (openThread !== null) openRecentPaddockSession(openThread);
   recordAppShortcutNavigationState(state);
   pruneNewTaskFlowStates(state);
   pruneNewTaskBranchCheckouts(state);

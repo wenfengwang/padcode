@@ -31,8 +31,9 @@ const api = vi.hoisted(() => ({
     >(),
 }));
 
-vi.mock("../padcodeEvents", () => ({
-  subscribePadcodeEvents: (listener: typeof api.listener) => {
+vi.mock("./agents", () => ({
+  agentScopeFor: () => ({ userId: "one", signal: new AbortController().signal }),
+  subscribeServerEvents: (listener: typeof api.listener) => {
     api.listener = listener;
     return api.unsubscribe;
   },
@@ -257,7 +258,7 @@ describe("queued attachment images", () => {
   it("loads a queued image with the app's token, cached per revision of its message", () => {
     expect(queuedAttachmentImageSource("ses_1", MESSAGE_A, 2, "2026-12-10T00:00:00.000Z")).toEqual({
       uri: `https://api.test/sessions/ses_1/queue/${MESSAGE_A}/attachments/2`,
-      cacheKey: `https://api.test/sessions/ses_1/queue/${MESSAGE_A}/attachments/2@2026-12-10T00:00:00.000Z`,
+      cacheKey: `one:https://api.test/sessions/ses_1/queue/${MESSAGE_A}/attachments/2@2026-12-10T00:00:00.000Z`,
       headers: { authorization: "Bearer padcode-token" },
     });
   });
@@ -283,7 +284,7 @@ describe("queued attachment files", () => {
       url: url(1),
       headers: { authorization: "Bearer padcode-token" },
       attachment: video,
-      signal,
+      signal: expect.any(AbortSignal),
     });
     expect(lease?.url).toBe("file:///cache/clip.mp4");
     lease?.release();

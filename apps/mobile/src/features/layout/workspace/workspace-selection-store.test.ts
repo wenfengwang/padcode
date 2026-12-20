@@ -36,7 +36,10 @@ vi.mock("expo/internal/bundle-origin", () => ({ getBundleOrigin: () => null }));
 vi.mock("expo-linking", () => import(expoLinking.createURL));
 vi.mock("../../../persistence/imperative", () => ({
   loadPreferences: async () => ({
-    workspaceSelections: { threads: { environmentId: ENVIRONMENT_ID, threadId: MCP_THREAD_ID } },
+    workspaceSelections: {
+      userId: "one",
+      threads: { environmentId: ENVIRONMENT_ID, threadId: MCP_THREAD_ID },
+    },
   }),
   savePreferencesPatch: async () => undefined,
 }));
@@ -51,8 +54,20 @@ vi.mock("../../../native/NativeWorkspaceColumns", () => ({
 const readLayout = vi.hoisted(() => vi.fn(() => ({ usesSplitView: true })));
 vi.mock("../../../lib/layout", () => ({ deriveLayout: readLayout }));
 // The agent list and the chat's sessions have not been read yet, as on a cold start.
-const agents = vi.hoisted(() => ({ isReady: false }));
-vi.mock("../../../state/agents", () => ({ agentListAtom: agents }));
+const agents = vi.hoisted(() => ({
+  isReady: false,
+  userId: "one" as string | null,
+  unavailable: false,
+}));
+vi.mock("../../../state/padcodeAuthState", () => ({
+  get padcodeUserIdAtom() {
+    return agents.userId;
+  },
+}));
+vi.mock("../../../state/agents", () => ({
+  agentListAtom: agents,
+  agentUnavailableAtom: () => agents.unavailable,
+}));
 vi.mock("../../../state/presentation", () => ({
   environmentPresentations: { presentationsAtom: new Map() },
 }));
@@ -130,4 +145,23 @@ it("forgets a remembered chat only once its agent's sessions are read in full wi
   agentThreads.index = new Set([MCP_THREAD_ID]);
   expect(workspaceSelectionCheck.thread(selection)).toBe(true);
   agentThreads.read = false;
+});
+
+it("does not restore another user's workspace, even if the new user can access the same server", async () => {
+  try {
+    agents.userId = "two";
+    expect(await launchWorkspaceURL(Promise.resolve())).toBeNull();
+    agents.userId = null;
+    expect(await launchWorkspaceURL(Promise.resolve())).toBeNull();
+    agents.userId = "one";
+    agents.isReady = true;
+    agents.unavailable = true;
+    expect(await launchWorkspaceURL(Promise.resolve())).toContain(
+      MCP_THREAD_ID.replace(":", "%3A"),
+    );
+  } finally {
+    agents.userId = "one";
+    agents.isReady = false;
+    agents.unavailable = false;
+  }
 });

@@ -1,6 +1,7 @@
+import type { AgentScope } from "../agents/directory.ts";
 import { PaddockError, type PaddockClient } from "@paddockai/client";
 import { EnvironmentId, ProjectListEntriesError } from "@t3tools/contracts";
-import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
 import { agentRepositoryFolders, createPaddockAgentFileAtoms } from "./paddockAgentFiles.ts";
@@ -9,7 +10,12 @@ import { createPaddockSandboxActivity } from "./paddockSandbox.ts";
 const agentId = EnvironmentId.make("agt_1");
 const workspace = "/home/user/workspace";
 
-function fakeClient(state: string, file: Uint8Array | null, onGet: () => void = () => undefined) {
+function fakeClient(
+  state: string,
+  file: Uint8Array | null,
+  onGet: () => void = () => undefined,
+  scope?: Atom.Atom<AgentScope | null>,
+) {
   const calls: string[] = [];
   const client = {
     agent: (id: string) => {
@@ -39,6 +45,7 @@ function fakeClient(state: string, file: Uint8Array | null, onGet: () => void = 
     createPaddockSandboxActivity({
       readAgents: async () => [{ ...(await client.agent(agentId).get()), id: agentId }],
     }),
+    scope ? () => scope : undefined,
   );
   return { atoms, calls };
 }
@@ -52,6 +59,29 @@ async function settle(atom: Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>
 }
 
 describe("readAgentFileQuery", () => {
+  it("hides cached contents when the server leaves the directory", async () => {
+    const controller = new AbortController();
+    const scope = Atom.make<AgentScope | null>({
+      userId: "one",
+      role: "member",
+      sessions: new Set<string>(),
+      environmentId: agentId,
+      signal: controller.signal,
+    });
+    const { atoms } = fakeClient("awake", new TextEncoder().encode("private"), undefined, scope);
+    const atom = atoms.readAgentFileQuery({ environmentId: agentId, input: t3Json });
+    const { registry } = await settle(atom);
+    await expect.poll(() => AsyncResult.isSuccess(registry.get(atom))).toBe(true);
+    const optimistic = atoms.optimisticAgentFile({ environmentId: agentId, ...t3Json });
+    registry.mount(optimistic);
+    registry.set(optimistic, { saved: false, data: AsyncResult.getOrThrow(registry.get(atom)) });
+    controller.abort();
+    registry.set(scope, null);
+    expect(AsyncResult.isSuccess(registry.get(atom))).toBe(false);
+    expect(registry.get(optimistic)).toBeNull();
+    registry.dispose();
+  });
+
   it("reads an optional config file once the sandbox is awake; a missing one is no config", async () => {
     const { atoms, calls } = fakeClient("awake", null);
     const atom = atoms.readAgentFileQuery({ environmentId: agentId, input: t3Json });

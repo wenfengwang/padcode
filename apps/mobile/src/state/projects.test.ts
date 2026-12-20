@@ -44,6 +44,8 @@ vi.mock("./sandboxActivity", () => ({
     reportFailure: () => false,
     observe: () => undefined,
     listing: () => api.fetchAgents(),
+    reset: () => {},
+    isActive: () => true,
     onListing: () => () => undefined,
     status: () => ({ state: "awake" }),
     watchStatus: () => () => undefined,

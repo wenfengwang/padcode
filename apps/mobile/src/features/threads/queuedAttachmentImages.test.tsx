@@ -61,7 +61,10 @@ vi.mock("../../lib/environmentRequestHeaders", () => ({
     url === null ? {} : { authorization: "Bearer agent-token" },
 }));
 vi.mock("../../lib/attachmentDownload", () => ({ downloadAttachmentForPreview: vi.fn() }));
-vi.mock("../../padcodeEvents", () => ({ subscribePadcodeEvents: () => () => {} }));
+vi.mock("../../state/agents", () => ({
+  subscribeServerEvents: () => () => {},
+  agentScopeFor: () => ({ userId: "one", signal: new AbortController().signal }),
+}));
 vi.mock("../../state/queued-run-edit", () => ({ beginQueuedRunEdit: () => {} }));
 vi.mock("../../padcodeApi", () => ({
   fetchQueues: async () => [],
@@ -136,16 +139,16 @@ it("lists a queued message's first images, cached per revision, and counts the r
     image("d.png"),
   ]);
   expect(rendered.images.map((source) => source.cacheKey)).toEqual([
-    `${url(0)}@2026-12-15T10:00:00.000Z`,
-    `${url(2)}@2026-12-15T10:00:00.000Z`,
-    `${url(3)}@2026-12-15T10:00:00.000Z`,
+    `one:${url(0)}@2026-12-15T10:00:00.000Z`,
+    `one:${url(2)}@2026-12-15T10:00:00.000Z`,
+    `one:${url(3)}@2026-12-15T10:00:00.000Z`,
   ]);
   expect(rendered.images[0]?.headers).toEqual({ authorization: "Bearer padcode-token" });
   expect(list.container.textContent).toBe("+2");
 
   rendered.images = [];
   list.render("2026-12-15T11:00:00.000Z");
-  expect(rendered.images[0]?.cacheKey).toBe(`${url(0)}@2026-12-15T11:00:00.000Z`);
+  expect(rendered.images[0]?.cacheKey).toBe(`one:${url(0)}@2026-12-15T11:00:00.000Z`);
   list.unmount();
 });
 

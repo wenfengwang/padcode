@@ -95,7 +95,12 @@ export function setProjectFileQueryData(
 ): void {
   const atom = optimisticFileAtom(environmentId, cwd, relativePath);
   if (!unsavedFileMounts.has(atom)) {
-    unsavedFileMounts.set(atom, appAtomRegistry.mount(atom));
+    unsavedFileMounts.set(
+      atom,
+      appAtomRegistry.subscribe(atom, (value) => {
+        if (value === null) releaseUnsavedFile(atom);
+      }),
+    );
   }
   appAtomRegistry.set(atom, {
     saved: false,

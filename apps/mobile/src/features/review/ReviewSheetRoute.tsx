@@ -1,22 +1,21 @@
 import { useAtomValue } from "@effect/atom-react";
-import { SessionScope } from "@paddockai/react";
+import { SessionScope, useSession } from "@paddockai/react";
 import { parsePaddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
 import { useGT } from "gt-react-native";
 
 import { LoadingScreen } from "../../components/LoadingScreen";
-import { agentListAtom, isAgentAtom } from "../../state/agents";
+import { agentSessionTargetAtom } from "../../state/paddockSessions";
 import { ReviewSheet, type ReviewSheetRouteProps } from "./ReviewSheet";
 import { usePaddockReviewTurns } from "./usePaddockReviewTurns";
 
 export function ReviewSheetRoute(props: ReviewSheetRouteProps) {
   const gt = useGT();
   const { environmentId, threadId } = props.route.params;
-  const agentsReady = useAtomValue(agentListAtom, (agents) => agents.isReady);
-  const isAgent = useAtomValue(isAgentAtom(environmentId));
-  if (!agentsReady) {
+  const target = useAtomValue(agentSessionTargetAtom(environmentId, threadId));
+  if (target === "pending") {
     return <LoadingScreen message={gt`Loading diff…`} messagePlacement="above-spinner" />;
   }
-  if (!isAgent) return <ReviewSheet {...props} cwd={null} paddockTurns={null} />;
+  if (target !== "available") return <ReviewSheet {...props} cwd={null} paddockTurns={null} />;
   const child = parsePaddockChildThreadId(threadId);
   return (
     <SessionScope key={threadId} sessionId={child?.sessionId ?? threadId}>
@@ -28,8 +27,16 @@ export function ReviewSheetRoute(props: ReviewSheetRouteProps) {
 function AgentReviewSheet(
   props: ReviewSheetRouteProps & { readonly childThreadId: string | undefined },
 ) {
+  const { session } = useSession();
+  const { environmentId, threadId } = props.route.params;
   const { childThreadId, ...route } = props;
   const { cwd, turns, sources } = usePaddockReviewTurns(childThreadId);
+  if (
+    session !== null &&
+    (session.agentId !== environmentId ||
+      session.id !== (parsePaddockChildThreadId(threadId)?.sessionId ?? threadId))
+  )
+    return <ReviewSheet {...route} cwd={null} paddockTurns={null} />;
   return (
     <>
       {sources}

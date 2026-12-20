@@ -47,7 +47,7 @@ import { BackgroundThreadContext } from "./backgroundThread";
 import { closeThreadFindIn } from "./threadFindStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { PaddockSubagentPaneHeader, SubagentPaneHeader } from "./SubagentPaneHeader";
-import { PaddockThreadScope } from "../../state/paddockThread";
+import { AgentThreadScope } from "../../state/paddockThread";
 
 interface SideThreadPaneProps {
   /** The thread whose panel shows the tab. */
@@ -97,7 +97,7 @@ function PaddockSubagentPane(props: SideThreadPaneProps) {
       data-testid="side-thread-pane"
       className="flex h-full min-h-0 flex-col"
     >
-      <PaddockThreadScope
+      <AgentThreadScope
         environmentId={parentRef.environmentId}
         threadId={threadId}
         missing={
@@ -117,7 +117,7 @@ function PaddockSubagentPane(props: SideThreadPaneProps) {
             />
           </ComposerHandleContext>
         </BackgroundThreadContext>
-      </PaddockThreadScope>
+      </AgentThreadScope>
     </div>
   );
 }

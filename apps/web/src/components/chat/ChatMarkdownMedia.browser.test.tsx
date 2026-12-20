@@ -1,3 +1,5 @@
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { installAgentDirectory } from "../../../test/paddockApp";
 import { MISSING_FILE_ACCESS_MESSAGE } from "@t3tools/client-runtime/state/assets";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { markdownTree } from "~/markdown/wordsHast";
@@ -50,21 +52,24 @@ vi.mock(import("~/state/agentFiles"), async (original) => ({
 
 describe("ChatMarkdownAssetImage", () => {
   it("loads a sandbox image through the thread's file cache only with read access", async () => {
+    using _directory = await installAgentDirectory();
     reads.length = 0;
     const text = '![Sample](sandbox:/mnt/data/sample%20%252F%23%3F.png?v=1%2F2#layer "Preview")';
     const message = (environmentId?: string, markdown = text) => (
-      <ChatMarkdown
-        cwd={undefined}
-        text={markdown}
-        threadRef={
-          environmentId
-            ? {
-                environmentId: EnvironmentId.make(environmentId),
-                threadId: ThreadId.make("thread-1"),
-              }
-            : undefined
-        }
-      />
+      <AppAtomRegistryProvider>
+        <ChatMarkdown
+          cwd={undefined}
+          text={markdown}
+          threadRef={
+            environmentId
+              ? {
+                  environmentId: EnvironmentId.make(environmentId),
+                  threadId: ThreadId.make("thread-1"),
+                }
+              : undefined
+          }
+        />
+      </AppAtomRegistryProvider>
     );
     await using screen = await render(message("environment-1"));
     const image = screen.getByAltText("Sample");
@@ -82,6 +87,7 @@ describe("ChatMarkdownAssetImage", () => {
   });
 
   it("does not re-mint an unchanged workspace image's URL on remount", async () => {
+    using _directory = await installAgentDirectory();
     reads.length = 0;
     const image = (
       <ChatMarkdownAssetImage
@@ -97,12 +103,16 @@ describe("ChatMarkdownAssetImage", () => {
     );
 
     {
-      await using screen = await render(image);
+      await using screen = await render(<AppAtomRegistryProvider>{image}</AppAtomRegistryProvider>);
       await expect.element(screen.getByRole("img", { name: "diagram" })).toBeInTheDocument();
     }
     expect(reads).toHaveLength(1);
 
-    await using screen = await render(<ChatMarkdownAssetImage {...image.props} />);
+    await using screen = await render(
+      <AppAtomRegistryProvider>
+        <ChatMarkdownAssetImage {...image.props} />
+      </AppAtomRegistryProvider>,
+    );
     await expect.element(screen.getByRole("img", { name: "diagram" })).toBeInTheDocument();
     expect(reads).toHaveLength(1);
   });

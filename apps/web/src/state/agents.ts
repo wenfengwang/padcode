@@ -34,12 +34,19 @@ import {
 import { APP_VERSION } from "../branding";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { padcodeUserIdAtom } from "./padcodeAuth";
+import { subscribePadcodeEvents } from "../padcodeEvents";
 import { whenPaddockClient } from "./paddockClient";
 import { userKeybindingsAtom, userServerSettingsAtom } from "./userSettings";
 import { sandboxActivity } from "./sandboxActivity";
 
 export const {
   agentDirectoryAtom,
+  agentScopeAtom,
+  scopeFor,
+  subscribeServerEvents: subscribe,
+  suspendAgent,
+  agentUnavailableAtom,
   agentEntryAtom,
   agentListAtom,
   agentEnvironmentIdsAtom,
@@ -50,6 +57,8 @@ export const {
 } = createAgentDirectory({
   toError: toPadcodeApiError,
   sandbox: sandboxActivity,
+  subscribe: subscribePadcodeEvents,
+  userIdAtom: padcodeUserIdAtom,
   label: "web-agent-directory",
 });
 
@@ -83,6 +92,10 @@ export async function runAgentCommand<W>(
 
 const agentDirectory = {
   agentDirectoryAtom,
+  scopeFor,
+  suspendAgent,
+  agentScopeAtom,
+  agentUnavailableAtom,
   agentListAtom,
   agentEntryAtom,
   refreshAgentDirectory,
@@ -103,10 +116,16 @@ export const { agentCapabilitiesAtom, agentServerConfigAtom } = createAgentCapab
   label: "web-agent-capabilities",
 });
 
+export const subscribeServerEvents = subscribe.bind(null, appAtomRegistry);
+export const agentScopeFor = scopeFor.bind(null, appAtomRegistry);
+
 export const fetchAgentToken = agentAccess.tokenCallback({
   registry: appAtomRegistry,
   fetchToken: fetchPaddockToken,
-  refusal: (cause) => agentTokenRefusal(toPadcodeApiError(cause).status),
+  refusal: (cause) => {
+    const { status, code } = toPadcodeApiError(cause);
+    return agentTokenRefusal(status, code);
+  },
 });
 
 /**
@@ -142,6 +161,8 @@ export const {
   refreshAgentModels,
 } = createAgentModelCatalog({
   client: whenPaddockClient,
+  agentScopeAtom,
+  userIdAtom: padcodeUserIdAtom,
   fetchAgentConfig,
   fetchModelProviders,
   toConfigError: toPadcodeApiError,

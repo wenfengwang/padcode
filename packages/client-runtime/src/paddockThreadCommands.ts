@@ -34,25 +34,40 @@ export function toPaddockSessionError(cause: unknown): PaddockSessionError {
   });
 }
 
+interface SessionAccess {
+  readonly scopeFor: (target: {
+    readonly sessionId: string;
+  }) => { readonly environmentId: EnvironmentId } | null;
+}
+
+function requireSession(access: SessionAccess, environmentId: EnvironmentId, sessionId: string) {
+  if (access.scopeFor({ sessionId })?.environmentId !== environmentId)
+    throw new Error("This session is not available on this server.");
+}
+
 /**
  * Thread actions on Paddock sessions: attributes through `ses.update`, delete through
  * `ses.delete`, the transcript from `ses.history`. `client` returns the signed-in user's client.
  */
-export function createPaddockThreadCommands(input: { readonly client: () => PaddockClient }) {
+export function createPaddockThreadCommands(
+  input: SessionAccess & { readonly client: () => PaddockClient },
+) {
   const metadataCommand = <I = object>(
     label: string,
     patch: (command: I, now: string) => SessionMetadataPatch | null,
   ): AtomCommand<ThreadCommandInput<I>, Session, PaddockSessionError> => ({
     label: `paddock:thread:${label}`,
-    run: (_registry, { input: command }) =>
+    run: (_registry, { environmentId, input: command }) =>
       DateTime.now.pipe(
         Effect.flatMap((now) => {
           const metadata = patch(command, DateTime.formatIso(now));
           return metadata === null
             ? Effect.fail(toPaddockSessionError(new Error("That is not a pull request link.")))
             : Effect.tryPromise({
-                try: (signal) =>
-                  input.client().session(command.threadId).update({ metadata }, { signal }),
+                try: (signal) => {
+                  requireSession(input, environmentId, command.threadId);
+                  return input.client().session(command.threadId).update({ metadata }, { signal });
+                },
                 catch: toPaddockSessionError,
               });
         }),
@@ -104,17 +119,23 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
     ),
     delete: {
       label: "paddock:thread:delete",
-      run: (_registry, { input: command }) =>
+      run: (_registry, { environmentId, input: command }) =>
         Effect.tryPromise({
-          try: (signal) => input.client().session(command.threadId).delete({ signal }),
+          try: (signal) => {
+            requireSession(input, environmentId, command.threadId);
+            return input.client().session(command.threadId).delete({ signal });
+          },
           catch: toPaddockSessionError,
         }),
     } satisfies AtomCommand<ThreadCommandInput<object>, void, PaddockSessionError>,
     transcript: {
       label: "paddock:thread:transcript",
-      run: (_registry, { input: command }) =>
+      run: (_registry, { environmentId, input: command }) =>
         Effect.tryPromise({
-          try: (signal) => readPaddockThreadTranscript(input.client(), command.threadId, signal),
+          try: (signal) => {
+            requireSession(input, environmentId, command.threadId);
+            return readPaddockThreadTranscript(input.client(), command.threadId, signal);
+          },
           catch: (cause) =>
             isThreadTranscriptTooLargeError(cause) ? cause : toPaddockSessionError(cause),
         }),
@@ -128,21 +149,26 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
 
 export type PaddockThreadCommands = ReturnType<typeof createPaddockThreadCommands>;
 
-export function createPaddockTitleRegeneration(input: {
-  readonly regenerate: (
-    sessionId: string,
-    signal: AbortSignal,
-  ) => Promise<{ readonly title: string }>;
-}): AtomCommand<
+export function createPaddockTitleRegeneration(
+  input: SessionAccess & {
+    readonly regenerate: (
+      sessionId: string,
+      signal: AbortSignal,
+    ) => Promise<{ readonly title: string }>;
+  },
+): AtomCommand<
   ThreadCommandInput<{ readonly currentTitle: string }>,
   ThreadTitleRegenerationOutcome,
   PaddockSessionError
 > {
   return {
     label: "paddock:thread:regenerate-title",
-    run: (_registry, { input: command }) =>
+    run: (_registry, { environmentId, input: command }) =>
       Effect.tryPromise({
-        try: (signal) => input.regenerate(command.threadId, signal),
+        try: (signal) => {
+          requireSession(input, environmentId, command.threadId);
+          return input.regenerate(command.threadId, signal);
+        },
         catch: toPaddockSessionError,
       }).pipe(
         Effect.map(({ title }) => ({

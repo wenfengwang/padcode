@@ -13,6 +13,7 @@ const paddock = vi.hoisted(() => ({
   delete: vi.fn(async (_sessionId: string) => undefined),
 }));
 
+vi.mock("./agents", () => ({ agentScopeFor: () => ({ environmentId: "agt_1" }) }));
 vi.mock("./paddockClient", () => ({
   whenPaddockClient: () => new Promise(() => {}),
 

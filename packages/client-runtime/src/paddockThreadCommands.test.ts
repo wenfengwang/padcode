@@ -13,6 +13,7 @@ import {
   PaddockSessionError,
 } from "./paddockThreadCommands.ts";
 
+const scopeFor = () => ({ environmentId: EnvironmentId.make("agt_1") });
 const target = (currentTitle: string) => ({
   environmentId: EnvironmentId.make("agt_1"),
   input: { threadId: ThreadId.make("ses_1"), currentTitle },
@@ -24,7 +25,7 @@ describe("createPaddockTitleRegeneration", () => {
       const regenerate = vi.fn((_sessionId: string, _signal: AbortSignal) =>
         Promise.resolve({ title: "Fix the login bug" }),
       );
-      const command = createPaddockTitleRegeneration({ regenerate });
+      const command = createPaddockTitleRegeneration({ scopeFor, regenerate });
 
       const outcome = yield* command.run(AtomRegistry.make(), target("Old title"));
 
@@ -36,6 +37,7 @@ describe("createPaddockTitleRegeneration", () => {
   it.effect("reports the same title as unchanged", () =>
     Effect.gen(function* () {
       const command = createPaddockTitleRegeneration({
+        scopeFor,
         regenerate: () => Promise.resolve({ title: "Fix the login bug" }),
       });
 
@@ -48,6 +50,7 @@ describe("createPaddockTitleRegeneration", () => {
   it.effect("fails with the API error message", () =>
     Effect.gen(function* () {
       const command = createPaddockTitleRegeneration({
+        scopeFor,
         regenerate: () => Promise.reject(new Error("The thread has no message to title yet")),
       });
 
@@ -64,6 +67,7 @@ describe("createPaddockThreadCommands setAutoSettle", () => {
     const update = vi.fn((_patch: unknown, _options: unknown) => Promise.resolve({}));
     const session = vi.fn((_id: string) => ({ update }));
     const commands = createPaddockThreadCommands({
+      scopeFor,
       client: () => ({ session }) as unknown as PaddockClient,
     });
     return commands.setAutoSettle
@@ -105,6 +109,7 @@ describe("createPaddockThreadCommands pull request and branch", () => {
         const update = vi.fn((_patch: unknown, _options: unknown) => Promise.resolve({}));
         const session = vi.fn((_id: string) => ({ update }));
         const commands = createPaddockThreadCommands({
+          scopeFor,
           client: () => ({ session }) as unknown as PaddockClient,
         });
         const registry = AtomRegistry.make();

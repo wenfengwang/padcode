@@ -101,11 +101,26 @@ export function createPadcodeFollowUpQueues(input: {
     registry.set(queuesAtom, new Map(current).set(queue.sessionId, queue));
   };
 
+  let account = 0;
+  let duringLoad: FollowUpQueue[] | null = null;
+  const changed = (queue: FollowUpQueue) => {
+    duringLoad?.push(queue);
+    applyQueue(queue);
+  };
+  const updateQueue = async <A extends FollowUpQueue | { readonly queue: FollowUpQueue }>(
+    call: Promise<A>,
+  ): Promise<A> => {
+    const current = account;
+    const answer = await call;
+    if (account !== current) throw new Error("This account is no longer signed in.");
+    changed("queue" in answer ? answer.queue : answer);
+    return answer;
+  };
+
   /** Loads the user's queues and keeps them current from `/events` until the returned stop runs. */
   const startFollowUpQueueSync = (): (() => void) => {
     let stopped = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    let duringLoad: FollowUpQueue[] | null = null;
     const load = () => {
       clearTimeout(retry);
       const received: FollowUpQueue[] = [];
@@ -123,21 +138,20 @@ export function createPadcodeFollowUpQueues(input: {
       );
     };
     const unsubscribe = input.subscribe({
-      onChange: (queue) => {
-        duringLoad?.push(queue);
-        applyQueue(queue);
-      },
+      onChange: changed,
       onLoad: load,
     });
     return () => {
       stopped = true;
+      account += 1;
+      duringLoad = null;
       clearTimeout(retry);
       unsubscribe();
       registry.set(queuesAtom, empty);
     };
   };
 
-  return { queuesAtom, sessionQueueAtom, applyQueue, startFollowUpQueueSync };
+  return { queuesAtom, sessionQueueAtom, applyQueue, updateQueue, startFollowUpQueueSync };
 }
 
 /** The same two session facts that keep the dispatcher from starting a follow-up. */

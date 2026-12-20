@@ -17,6 +17,7 @@ import { saveBlob } from "../lib/saveFile";
 import { m } from "../i18n/messages";
 import { signAgentFileUrl, signGitHubMediaUrl } from "../padcodeApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { agentScopeAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
 import { agentSessionsAtom } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
@@ -84,6 +85,7 @@ function createBlobStore(): PaddockResourceStore {
 
 export const paddockResourceUrls = createPaddockResourceUrls({
   paddock: readPaddockClient,
+  access: { registry: appAtomRegistry, agentScopeAtom },
   gate: sandboxActivity,
   signer: { file: signAgentFileUrl, gitHubMedia: signGitHubMediaUrl },
   sessionCwd: (environmentId, sessionId) =>

@@ -1,3 +1,4 @@
+import type { AgentScope } from "../agents/directory.ts";
 import {
   PaddockError,
   type PaddockClient,
@@ -5,7 +6,7 @@ import {
   type TerminalMessage,
 } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -134,6 +135,51 @@ describe("paddock terminal ids", () => {
 });
 
 describe("createPaddockTerminalAtoms", () => {
+  it("detaches mounted and input-only connections without stopping anyone's terminal on removal", async () => {
+    const fake = fakeClient([output("late")]);
+    const registry = AtomRegistry.make();
+    const controller = new AbortController();
+    const scope = Atom.make<AgentScope | null>({
+      userId: "one",
+      environmentId: agentId,
+      role: "member",
+      signal: controller.signal,
+      sessions: new Set([target.threadId]),
+    });
+    const atoms = createPaddockTerminalAtoms(
+      () => fake.client,
+      undefined,
+      undefined,
+      () => scope,
+    );
+    const attach = atoms.attach({ environmentId: agentId, input: target });
+    registry.mount(attach);
+    await until(
+      registry,
+      attach,
+      (result) => AsyncResult.isSuccess(result) && result.value.status === "running",
+    );
+    await runAtomCommand(registry, atoms.write, {
+      environmentId: agentId,
+      input: { ...target, terminalId: "other", data: "ls" },
+    });
+    controller.abort();
+    registry.set(scope, null);
+    fake.release();
+    expect(fake.connections.map((c) => c.closed)).toEqual([true, true]);
+    expect(fake.closed).toEqual([]);
+    const denied = await runAtomCommand(
+      registry,
+      atoms.write,
+      { environmentId: agentId, input: { ...target, data: "no" } },
+      { reportFailure: false },
+    );
+    expect(denied._tag).toBe("Failure");
+    expect(AsyncResult.isSuccess(registry.get(attach))).toBe(false);
+    expect(fake.connections).toHaveLength(2);
+    registry.dispose();
+  });
+
   it("opens, attaches, and reads the connection that took input written before the attach", async () => {
     const fake = fakeClient([output("$ "), { kind: "exit", exitCode: 0 }]);
     const atoms = createPaddockTerminalAtoms(() => fake.client);

@@ -14,6 +14,16 @@ const listOf = (environmentId: EnvironmentId) =>
 
 const reads = vi.hoisted(() => [] as string[]);
 
+vi.mock(import("./agents"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  const scope = Atom.make({
+    userId: "user",
+    signal: new AbortController().signal,
+    sessions: new Set(["ses_1"]),
+  });
+  return { ...(await original()), agentScopeAtom: () => scope as never };
+});
+
 vi.mock(import("./paddockClient"), async (original) => ({
   ...(await original()),
   readPaddockClient: () =>

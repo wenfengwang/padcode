@@ -22,6 +22,7 @@ import { render } from "../../test/render";
 const paddock = vi.hoisted(() => {
   const agent = {
     id: "agt_sidebar",
+    role: "owner",
     projectId: "prj_sidebar",
     template: null,
     templateStatus: null,
@@ -119,6 +120,12 @@ const paddock = vi.hoisted(() => {
     loadMore,
     reconnect: vi.fn(),
     update: vi.fn(async () => ({})),
+    visit: vi.fn(async (sessionId: string) => ({
+      sessionId,
+      lastVisitedAt: null,
+      markedUnread: false,
+    })),
+    config: vi.fn(async (_agentId: string) => ({ merged: { model: null } }) as never),
   };
 });
 
@@ -134,6 +141,8 @@ vi.mock(import("~/padcodeApi"), async (original) => ({
     },
   }),
   fetchAgents: async () => paddock.agents,
+  putReadState: paddock.visit,
+  fetchAgentConfig: paddock.config,
 }));
 
 vi.mock(import("~/state/paddockClient"), async (original) => ({
@@ -361,6 +370,9 @@ it("keeps all folders of one server visible as later pages arrive, excluding the
 it.each([false, true])(
   "opens the joined server's sessions and draft after login (previous server: %s)",
   async (previous) => {
+    using _focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    paddock.visit.mockClear();
+    paddock.config.mockClear();
     const token = `inv_${"y".repeat(43)}`;
     serverInvitation.receive(`${window.location.origin}/join#${token}`, window.location.origin);
     const scopes = previous ? ["server:agt_other"] : [];
@@ -409,5 +421,7 @@ it.each([false, true])(
       .element(page.getByRole("button", { name: "New session on Sidebar agent" }))
       .toBeVisible();
     expect(accept).toHaveBeenCalledExactlyOnceWith(token);
+    expect(paddock.visit).not.toHaveBeenCalled();
+    expect(paddock.config).not.toHaveBeenCalledWith(paddock.agent.id);
   },
 );

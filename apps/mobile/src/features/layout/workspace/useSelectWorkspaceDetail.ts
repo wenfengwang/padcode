@@ -19,7 +19,10 @@ export function startOpeningDetail(detail: WorkspaceDetail) {
   const threadId = first(detail.params?.threadId);
   if (environmentId && threadId) {
     startOpeningEnvironmentThread(EnvironmentId.make(environmentId), ThreadId.make(threadId));
-    openRecentPaddockSession(threadId);
+    openRecentPaddockSession({
+      environmentId: EnvironmentId.make(environmentId),
+      threadId: ThreadId.make(threadId),
+    });
   }
 }
 

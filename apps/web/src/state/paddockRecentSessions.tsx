@@ -1,5 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useLive } from "@paddockai/react";
+import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import {
   RECENT_PADDOCK_SESSIONS,
   withRecentThread,
@@ -9,6 +11,7 @@ import { Atom } from "effect/reactivity";
 import { useState } from "react";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { agentSessionTargetAtom } from "./paddockSessions";
 
 const HEAP_PRESSURE = 0.7;
 
@@ -24,6 +27,11 @@ function recentSessionLimit(): number {
     : RECENT_PADDOCK_SESSIONS;
 }
 
+function CheckedSession({ target }: { readonly target: ScopedThreadRef }) {
+  const status = useAtomValue(agentSessionTargetAtom(target.environmentId, target.threadId));
+  return status === "available" ? <OpenSession sessionId={target.threadId} /> : null;
+}
+
 function OpenSession({ sessionId }: { readonly sessionId: string }) {
   useLive(sessionId);
   return null;
@@ -36,7 +44,8 @@ const warmSessionsAtom = Atom.make<ReadonlyMap<string, number>>(new Map()).pipe(
 );
 
 /** Holds the session open, so opening it shows its timeline at once, until the release. */
-export function warmPaddockSession(sessionId: string): () => void {
+export function warmPaddockSession(ref: ScopedThreadRef): () => void {
+  const sessionId = scopedThreadKey(ref);
   const change = (delta: number) => {
     const next = new Map(appAtomRegistry.get(warmSessionsAtom));
     const count = (next.get(sessionId) ?? 0) + delta;
@@ -55,14 +64,19 @@ export function warmPaddockSession(sessionId: string): () => void {
 
 export function PaddockRecentSessions() {
   // A child thread's route keeps its session open.
-  const threadId = useParams({ strict: false, select: (params) => params.threadId ?? null });
+  const { environmentId, threadId } = useParams({ strict: false });
   const [recent, setRecent] = useState<readonly string[]>([]);
-  if (threadId !== null) {
-    const next = withRecentThread(recent, threadId, recentSessionLimit());
+  if (threadId && environmentId) {
+    const key = scopedThreadKey({
+      environmentId: EnvironmentId.make(environmentId),
+      threadId: ThreadId.make(threadId),
+    });
+    const next = withRecentThread(recent, key, recentSessionLimit());
     if (next[0] !== recent[0]) setRecent(next);
   }
   const warm = useAtomValue(warmSessionsAtom);
-  return [...new Set([...recent, ...warm.keys()])].map((sessionId) => (
-    <OpenSession key={sessionId} sessionId={sessionId} />
-  ));
+  return [...new Set([...recent, ...warm.keys()])].map((key) => {
+    const target = parseScopedThreadKey(key);
+    return target === null ? null : <CheckedSession key={key} target={target} />;
+  });
 }

@@ -1,5 +1,6 @@
 import type { PaddockClient } from "@paddockai/client";
 import { PaddockProvider, useLive } from "@paddockai/react";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -13,6 +14,12 @@ import { expect, it, vi } from "vite-plus/test";
 import { act, fakeTimers, render } from "../../test/render";
 import { AppAtomRegistryProvider } from "../rpc/atomRegistry";
 import { PaddockRecentSessions, warmPaddockSession } from "./paddockRecentSessions";
+
+vi.mock("./paddockSessions", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const allowed = Atom.make("available");
+  return { agentSessionTargetAtom: () => allowed };
+});
 
 const STORE_CLOSED_MS = 1_200;
 
@@ -111,8 +118,18 @@ it("holds a warmed session open until its last hold lets go, so opening it reuse
   using _timers = fakeTimers();
   const { screen: rendered, open, watches } = await renderThreads();
   await using _screen = rendered;
-  const release = await act(() => warmPaddockSession("ses_warm"));
-  const second = await act(() => warmPaddockSession("ses_warm"));
+  const release = await act(() =>
+    warmPaddockSession({
+      environmentId: EnvironmentId.make("agt"),
+      threadId: ThreadId.make("ses_warm"),
+    }),
+  );
+  const second = await act(() =>
+    warmPaddockSession({
+      environmentId: EnvironmentId.make("agt"),
+      threadId: ThreadId.make("ses_warm"),
+    }),
+  );
   expect(watches("ses_warm")).toBe(1);
   await act(() => release());
   await act(() => release());

@@ -5,6 +5,7 @@ vi.mock("./paddockClient", () => ({
   whenPaddockClient: () => new Promise(() => {}),
   readPaddockClient: () => ({}),
 }));
+vi.mock("./agents", () => ({ agentScopeAtom: vi.fn() }));
 vi.mock("./sandboxActivity", () => ({ sandboxActivity: undefined }));
 
 import { paddockTerminalLaunch } from "./terminal";

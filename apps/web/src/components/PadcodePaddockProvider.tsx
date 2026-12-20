@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { startDefaultThemeAdoption } from "../hooks/useDefaultTheme";
 import type { Me } from "../padcodeApi";
-import { agentDirectoryAtom, fetchAgentToken } from "../state/agents";
+import { agentDirectoryAtom, agentScopeFor, fetchAgentToken } from "../state/agents";
 import { paddockClientFor } from "../state/paddockClient";
 import { PaddockRecentSessions } from "../state/paddockRecentSessions";
 import { agentSessionListsAtom } from "../state/paddockSessions";
@@ -21,7 +21,7 @@ export function PadcodePaddockProvider({
   readonly me: Me;
   readonly children: ReactNode;
 }) {
-  const [client] = useState(() => paddockClientFor(me, fetchAgentToken));
+  const [client] = useState(() => paddockClientFor(me, fetchAgentToken, agentScopeFor));
   useAtomMount(agentDirectoryAtom);
   useAtomMount(agentSessionListsAtom);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the signed-in user's settings in step with the API and /events while the shell is mounted

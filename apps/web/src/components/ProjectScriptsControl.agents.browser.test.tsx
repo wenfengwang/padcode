@@ -1,3 +1,4 @@
+import { installAgentDirectory } from "../../test/paddockApp";
 import { useAtomValue } from "@effect/atom-react";
 import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
@@ -115,6 +116,7 @@ const mod = isMacPlatform(navigator.platform) ? "Meta" : "Control";
 
 describe("actions on an agent workspace", () => {
   it("saves a new action in the workspace record and its shortcut in the user's keybindings", async () => {
+    using _directory = await installAgentDirectory();
     await using _screen = await renderActions({});
     await page.getByRole("button", { name: "Add action" }).click();
     const dialog = page.getByRole("dialog");
@@ -149,6 +151,7 @@ describe("actions on an agent workspace", () => {
   });
 
   it("deletes an action from the workspace record with its shortcut", async () => {
+    using _directory = await installAgentDirectory();
     await using _screen = await renderActions(
       { keybindings: [{ key: "mod+shift+l", command: "script.lint.run" }] },
       {
@@ -184,6 +187,7 @@ describe("actions on an agent workspace", () => {
   });
 
   it("keeps an action from taking the id and shortcut of one in a workspace no longer listed", async () => {
+    using _directory = await installAgentDirectory();
     const hidden = `agt_hidden:${WORKSPACE}`;
     await using _screen = await renderActions(
       { keybindings: [{ key: "mod+shift+t", command: "script.test.run" }] },
@@ -229,6 +233,7 @@ describe("actions on an agent workspace", () => {
   });
 
   it("offers no worktree or settle roles, which nothing runs for an agent", async () => {
+    using _directory = await installAgentDirectory();
     await using _screen = await renderActions({});
     await page.getByRole("button", { name: "Add action" }).click();
     const dialog = page.getByRole("dialog");
@@ -249,6 +254,7 @@ describe("actions on an agent workspace", () => {
   });
 
   it("keeps actions closed to a user who cannot operate the agent", async () => {
+    using _directory = await installAgentDirectory();
     paddock.grants = ["terminal"];
     try {
       await using _screen = await renderActions({});

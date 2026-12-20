@@ -1,3 +1,4 @@
+import { installAgentDirectory } from "../../../test/paddockApp";
 import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import { DEFAULT_SERVER_SETTINGS, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import {
@@ -92,6 +93,7 @@ function Probe(props: { onResult: (settings: ProjectScriptSettings) => void }) {
 
 describe("useProjectScriptSettings on an agent workspace", () => {
   it("adds and removes an action in the workspace record, with its shortcut", async () => {
+    using _directory = await installAgentDirectory();
     paddock.saves.length = 0;
     clearUserSettings();
     __setUserSettingsForTests({});

@@ -191,6 +191,9 @@ vi.mock("../../../state/agents", async () => {
       ),
     ),
     agentAccessAtom: () => access,
+    agentScopeAtom: reactivity.Atom.family(() =>
+      reactivity.Atom.make({ signal: new AbortController().signal }),
+    ),
     isAgentAtom: (environmentId: string | null) =>
       reactivity.Atom.make(environmentId !== null && harness.agents.includes(environmentId)),
   };
@@ -247,6 +250,7 @@ function statusAtom(cwd: string) {
 }
 
 import { appAtomRegistry } from "../../../state/atom-registry";
+import { padcodeAuthAtom } from "../../../state/padcodeAuthState";
 import { sandboxActivity } from "../../../state/sandboxActivity";
 import { GitOverviewSheet } from "./GitOverviewSheet";
 
@@ -268,6 +272,15 @@ function openSheet(
   repository?: { readonly repositoryCwd: string; readonly repositoryName: string },
 ) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  appAtomRegistry.set(padcodeAuthAtom, {
+    status: "signedIn",
+    me: {
+      userId: "user",
+      email: "user@example.test",
+      projectId: "prj",
+      paddockBaseUrl: "https://example.test",
+    },
+  });
   harness.environmentId = agent;
   harness.threadCwd = folder.cwd;
   harness.projectId = folder.projectId ?? folder.cwd;

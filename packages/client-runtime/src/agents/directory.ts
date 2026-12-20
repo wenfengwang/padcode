@@ -1,12 +1,11 @@
-import type { Agent } from "@paddockai/client";
+// @effect-diagnostics globalTimers:off - The directory shares the sandbox tracker’s request and foreground lifetime.
+import type { Agent, TokenScope } from "@paddockai/client";
+import type { UserEvent } from "@t3tools/padcode-api/contract/events";
 import type { ListedAgentGrants } from "@t3tools/padcode-api/contract/agents";
 import { EnvironmentId } from "@t3tools/contracts";
-import * as Duration from "effect/Duration";
-import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
-import * as Schedule from "effect/Schedule";
 
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import type { EnvironmentListState } from "../state/connections.ts";
@@ -15,6 +14,51 @@ import { agentConnectionPhase } from "./sandboxStatus.ts";
 
 /** An agent as `GET /paddock/agents` lists it: the Paddock agent with its token's grants. */
 export type ListedAgent = Agent & ListedAgentGrants;
+
+export interface AgentListing {
+  readonly data: ReadonlyArray<ListedAgent>;
+  readonly unavailableAgentIds: ReadonlyArray<string>;
+}
+
+type AgentReport = ListedAgent | { readonly id: string; readonly sandbox: null };
+
+export function agentReports({
+  data,
+  unavailableAgentIds,
+}: AgentListing): ReadonlyArray<AgentReport> {
+  return [...data, ...unavailableAgentIds.map((id) => ({ id, sandbox: null }))];
+}
+
+/** One uninterrupted listing for this user and server. A rejoin gets a new scope. */
+export interface AgentScope {
+  readonly userId: string;
+  readonly environmentId: EnvironmentId;
+  readonly sessions: Set<string>;
+  readonly role: ListedAgent["role"];
+  readonly signal: AbortSignal;
+}
+
+export type AgentScopeAtom = (id: EnvironmentId) => Atom.Atom<AgentScope | null>;
+
+/** A fresh result per authority. Refresh keeps its last success; changing accounts or losing
+ * a server drops the old atom, including its previous success and retry timer. */
+export function scopedResult<A, E>(
+  access: (get: Atom.AtomContext) => string | AbortSignal | null | undefined,
+  create: (
+    refresh: Atom.Atom<object>,
+    scope: string | AbortSignal,
+  ) => Atom.Atom<AsyncResult.AsyncResult<A, E>>,
+) {
+  const refresh = Atom.make(() => ({}));
+  const byScope = Atom.family((scope: string | AbortSignal) => create(refresh, scope));
+  return Atom.readable(
+    (get) => {
+      const scope = access(get);
+      return scope == null ? AsyncResult.initial<A, E>() : get(byScope(scope));
+    },
+    (reload) => reload(refresh),
+  );
+}
 
 /**
  * A Paddock agent in the slot of a T3 environment: `environmentId` is the agent id. Its sandbox
@@ -26,13 +70,6 @@ export interface AgentEntry {
   readonly displayName: string;
 }
 
-const RETRY = Duration.seconds(5);
-/** A failing read backs off to the tracker's pace: every agent is read at most once a minute. */
-const RETRY_MAX = Duration.minutes(1);
-
-const retryDelay = (failures: number) =>
-  Duration.min(Duration.times(RETRY, 2 ** Math.min(failures, 4)), RETRY_MAX);
-
 function trimmedText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
@@ -41,124 +78,239 @@ export function agentDisplayName(agent: Pick<Agent, "id" | "metadata">): string 
   return trimmedText(agent.metadata.name) || trimmedText(agent.metadata.machineName) || agent.id;
 }
 
-const withoutSandbox = (agents: ReadonlyArray<ListedAgent>) =>
-  agents.map(({ sandbox: _sandbox, ...agent }) => agent);
-
-function sameEntry(left: AgentEntry, right: AgentEntry): boolean {
-  return left.agent === right.agent && left.displayName === right.displayName;
+interface DirectoryState<E> {
+  readonly result: AsyncResult.AsyncResult<ReadonlyArray<AgentEntry>, E>;
+  readonly unavailable: ReadonlySet<string>;
+  readonly projection: number;
+  readonly scopes: ReadonlyMap<string, AgentScope>;
+  readonly refresh: () => void;
+  readonly suspend: (scope: AgentScope) => void;
 }
 
-/**
- * The one directory of the signed-in user's agents (`GET /paddock/agents`), read per user. A first
- * read that fails is a failure, not an empty list, and is read again after a pause; once read, the
- * list stays while a refresh retries until it answers. `refresh` reads it again at once. A list the
- * sandbox tracker reads on its own replaces it when more than sandbox states differ.
- */
 export function createAgentDirectory<E>(input: {
   readonly toError: (cause: unknown) => E;
   readonly sandbox: Pick<
-    PaddockSandboxActivity<ListedAgent>,
-    "listing" | "onListing" | "status" | "watchStatus" | "subscribe"
+    PaddockSandboxActivity<AgentReport>,
+    "listing" | "onListing" | "status" | "watchStatus" | "subscribe" | "reset" | "isActive"
   >;
-  /** The signed-in user: undefined while sign-in is unknown, null when signed out. Absent: signed in. */
   readonly userIdAtom?: Atom.Atom<string | null | undefined>;
+  readonly subscribe?: (listener: {
+    readonly onLoad?: () => void;
+    readonly onEvent: (event: UserEvent) => void;
+  }) => () => void;
   readonly label: string;
 }) {
-  const agentsAtom = Atom.family((userId: string) => {
+  const stateAtom = Atom.make((get): DirectoryState<E> => {
+    const userId = input.userIdAtom === undefined ? "" : get(input.userIdAtom);
+    input.sandbox.reset(typeof userId === "string");
+    if (typeof userId !== "string") {
+      return {
+        result: userId === undefined ? AsyncResult.initial() : AsyncResult.success([]),
+        unavailable: new Set(),
+        scopes: new Map(),
+        projection: 0,
+        refresh: () => {},
+        suspend: () => {},
+      };
+    }
+    const scopes = new Map<
+      string,
+      AgentScope & { readonly grants: ListedAgent["grants"]; readonly revoke: () => void }
+    >();
+    let closed = false;
+    let pending = false;
+    let dirty = false;
     let failures = 0;
-    return Atom.make((get) => {
-      get.addFinalizer(
-        input.sandbox.onListing((agents) => {
-          const listed = Option.flatMap(
-            get.self<AsyncResult.AsyncResult<ReadonlyArray<ListedAgent>, E>>(),
-            AsyncResult.value,
-          );
-          if (
-            Option.isNone(listed) ||
-            !Equal.equals(withoutSandbox(listed.value), withoutSandbox(agents))
-          ) {
-            get.setSelf(AsyncResult.success(agents));
-          }
-        }),
-      );
-      // The tracker makes the request, so it counts as its read of every agent's state.
-      const read = Effect.tryPromise({
-        try: () => input.sandbox.listing(),
-        catch: input.toError,
-      }).pipe(
-        Effect.tap(() => Effect.sync(() => (failures = 0))),
-        Effect.tapError(() => Effect.sync(() => (failures += 1))),
-      );
-      if (
-        Option.exists(
-          get.self<AsyncResult.AsyncResult<ReadonlyArray<ListedAgent>, E>>(),
-          AsyncResult.isSuccess,
-        )
-      ) {
-        return read.pipe(
-          Effect.retry(
-            Schedule.spaced(RETRY).pipe(
-              Schedule.modifyDelay(() => Effect.succeed(retryDelay(failures - 1))),
-            ),
-          ),
-        );
-      }
-      return read.pipe(
-        Effect.tapError(() =>
-          Effect.sleep(retryDelay(failures - 1)).pipe(
-            Effect.andThen(Effect.sync(() => get.refreshSelf())),
-            Effect.forkScoped,
-          ),
-        ),
-      );
-    }).pipe(Atom.withLabel(`${input.label}:agents:${userId}`));
-  });
-  const unknownUser = AsyncResult.initial<ReadonlyArray<ListedAgent>, E>();
-  const signedOut = AsyncResult.success<ReadonlyArray<ListedAgent>, E>([]);
-
-  const agentDirectoryAtom = Atom.make(
-    (get): AsyncResult.AsyncResult<ReadonlyArray<AgentEntry>, E> => {
-      const userId = input.userIdAtom === undefined ? "" : get(input.userIdAtom);
-      const agents =
-        userId === undefined ? unknownUser : userId === null ? signedOut : get(agentsAtom(userId));
-      const previous = Option.getOrNull(
-        get.self<AsyncResult.AsyncResult<ReadonlyArray<AgentEntry>, E>>(),
-      );
-      const known = new Map(
-        Option.getOrElse(
-          previous === null ? Option.none() : AsyncResult.value(previous),
-          () => [],
-        ).map((entry) => [entry.environmentId, entry] as const),
-      );
-      const next = AsyncResult.map(agents, (agents) => {
-        const entries = agents.map(({ sandbox: _sandbox, ...agent }): AgentEntry => {
-          const environmentId = EnvironmentId.make(agent.id);
-          const entry: AgentEntry = {
-            environmentId,
-            agent,
-            displayName: agentDisplayName(agent),
-          };
-          const prior = known.get(environmentId);
-          return prior !== undefined && sameEntry(prior, entry) ? prior : entry;
+    let projection = 0;
+    let resync = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let entries: ReadonlyArray<AgentEntry> | null = null;
+    let state: DirectoryState<E> = {
+      result: AsyncResult.initial(true),
+      unavailable: new Set(),
+      scopes,
+      projection,
+      refresh,
+      suspend,
+    };
+    const publish = (result: DirectoryState<E>["result"], unavailable = state.unavailable) => {
+      state = { result, unavailable, scopes, projection, refresh, suspend };
+      get.setSelf(state);
+    };
+    const schedule = (delay: number) => {
+      clearTimeout(retry);
+      retry = setTimeout(() => {
+        if (input.sandbox.isActive()) refresh();
+        else schedule(60_000);
+      }, delay);
+    };
+    function suspend(scope: AgentScope) {
+      const id = scope.environmentId;
+      if (closed || scope.role !== "member" || scopes.get(id) !== scope || entries === null) return;
+      const current = scopes.get(id)!;
+      scopes.delete(id);
+      current.revoke();
+      entries = entries.filter((entry) => entry.environmentId !== id);
+      if (projection > 0) projection += 1;
+      publish(AsyncResult.success(entries), new Set([...state.unavailable, id]));
+      if (pending) dirty = true;
+      else schedule(60_000);
+    }
+    const accept = (reports: ReadonlyArray<AgentReport>, tracked: boolean) => {
+      if (closed) return;
+      clearTimeout(retry);
+      failures = 0;
+      const unavailable = new Set<string>();
+      const next = new Map<string, AgentEntry>();
+      for (const report of reports) {
+        if (report.sandbox === null) {
+          unavailable.add(report.id);
+          continue;
+        }
+        const { sandbox: _, ...agent } = report;
+        next.set(agent.id, {
+          agent,
+          environmentId: EnvironmentId.make(agent.id),
+          displayName: agentDisplayName(agent),
         });
-        const priorEntries =
-          previous === null ? null : Option.getOrNull(AsyncResult.value(previous));
-        return priorEntries !== null &&
-          priorEntries.length === entries.length &&
-          entries.every((entry, index) => entry === priorEntries[index])
-          ? priorEntries
-          : entries;
-      });
-      return previous !== null &&
-        previous._tag === next._tag &&
-        previous.waiting === next.waiting &&
-        AsyncResult.isSuccess(previous) &&
-        AsyncResult.isSuccess(next) &&
-        previous.value === next.value
-        ? previous
-        : next;
+      }
+      if (unavailable.size > 0) schedule(60_000);
+      const listed = Array.from(next.values());
+      if (
+        !resync &&
+        tracked &&
+        Equal.equals(entries, listed) &&
+        Equal.equals(state.unavailable, unavailable)
+      )
+        return;
+      let changed = false;
+      for (const [id, scope] of scopes) {
+        const after = next.get(id);
+        if (
+          after === undefined ||
+          scope.role !== after.agent.role ||
+          !Equal.equals(scope.grants, after.agent.grants)
+        ) {
+          changed = true;
+          scopes.delete(id);
+          scope.revoke();
+        }
+      }
+      for (const { agent } of listed) {
+        if (scopes.has(agent.id)) continue;
+        changed = true;
+        const controller = new AbortController();
+        scopes.set(agent.id, {
+          userId,
+          environmentId: EnvironmentId.make(agent.id),
+          sessions: new Set(),
+          role: agent.role,
+          grants: agent.grants,
+          signal: controller.signal,
+          revoke: () => controller.abort(),
+        });
+      }
+      if (resync || (changed && projection > 0)) projection += 1;
+      resync = false;
+      entries = listed;
+      publish(AsyncResult.success(listed), unavailable);
+    };
+    function refresh() {
+      if (closed) return;
+      if (pending) {
+        dirty = true;
+        return;
+      }
+      clearTimeout(retry);
+      pending = true;
+      if (entries !== null) publish(AsyncResult.success(entries, { waiting: true }));
+      const superseded = () => {
+        pending = false;
+        if (closed) return true;
+        if (!dirty) return false;
+        dirty = false;
+        refresh();
+        return true;
+      };
+      void input.sandbox.listing().then(
+        (reports) => {
+          if (!superseded()) accept(reports, false);
+        },
+        (error: unknown) => {
+          if (superseded()) return;
+          if (entries === null) publish(AsyncResult.fail(input.toError(error)));
+          schedule(Math.min(5_000 * 2 ** failures++, 60_000));
+        },
+      );
+    }
+    const stop = input.sandbox.onListing((reports) => accept(reports, true));
+    const unsubscribe = input.subscribe?.({
+      onLoad: () => {
+        resync = true;
+        refresh();
+      },
+      onEvent: (event) => {
+        if (event.type === "servers.changed") refresh();
+      },
+    });
+    get.addFinalizer(() => {
+      closed = true;
+      clearTimeout(retry);
+      stop();
+      unsubscribe?.();
+      for (const scope of scopes.values()) scope.revoke();
+      scopes.clear();
+    });
+    if (!pending) refresh();
+    return state;
+  }).pipe(Atom.withLabel(`${input.label}:account`));
+
+  // Resolve resync and membership changes at the same listing, so a single replay gap cannot
+  // trigger two full reloads of each per-user projection.
+  const projectionAtom = Atom.make((get) => get(stateAtom).projection);
+  const subscribeServerEvents = (
+    registry: AtomRegistry.AtomRegistry,
+    listener: {
+      readonly onEvent: (event: UserEvent) => void;
+      readonly onLoad: () => void;
     },
-  ).pipe(Atom.withLabel(`${input.label}:directory`));
+  ) => {
+    const stop = registry.subscribe(
+      projectionAtom,
+      (revision) => {
+        if (revision !== 0) listener.onLoad();
+      },
+      { immediate: true },
+    );
+    const unsubscribe = input.subscribe?.({ onEvent: listener.onEvent });
+    return () => {
+      stop();
+      unsubscribe?.();
+    };
+  };
+
+  const agentDirectoryAtom = Atom.make((get) => get(stateAtom).result).pipe(
+    Atom.withLabel(`${input.label}:directory`),
+  );
+  const agentUnavailableAtom = Atom.family((id: EnvironmentId) =>
+    Atom.make((get) => get(stateAtom).unavailable.has(id)),
+  );
+  const agentScopeAtom = Atom.family((id: EnvironmentId) =>
+    Atom.make((get): AgentScope | null => get(stateAtom).scopes.get(id) ?? null),
+  );
+
+  const scopeFor = (registry: AtomRegistry.AtomRegistry, target: TokenScope): AgentScope | null => {
+    const scopes = registry.get(stateAtom).scopes;
+    if ("agentIds" in target)
+      return target.agentIds.length === 1 ? (scopes.get(target.agentIds[0]!) ?? null) : null;
+    for (const scope of scopes.values()) {
+      if (scope.sessions.has(target.sessionId)) return scope;
+    }
+    return null;
+  };
+
+  const suspendAgent = (registry: AtomRegistry.AtomRegistry, scope: AgentScope) =>
+    registry.get(stateAtom).suspend(scope);
 
   const agentEntryAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get): AgentEntry | null => {
@@ -230,7 +382,8 @@ export function createAgentDirectory<E>(input: {
    */
   const agentSandboxStatusAtom = Atom.family((environmentId: EnvironmentId | null) =>
     Atom.make((get): AgentSandboxStatus | null => {
-      if (environmentId !== null) get(sandboxWatchAtom(environmentId));
+      if (environmentId !== null && get(isAgentAtom(environmentId)))
+        get(sandboxWatchAtom(environmentId));
       return get(sandboxStatusAtom(environmentId));
     }).pipe(Atom.withLabel(`${input.label}:shown-sandbox-status:${environmentId}`)),
   );
@@ -244,12 +397,16 @@ export function createAgentDirectory<E>(input: {
   );
 
   const refreshAgentDirectory = (registry: AtomRegistry.AtomRegistry): void => {
-    const userId = input.userIdAtom === undefined ? "" : registry.get(input.userIdAtom);
-    if (typeof userId === "string") registry.refresh(agentsAtom(userId));
+    registry.get(stateAtom).refresh();
   };
 
   return {
     agentDirectoryAtom,
+    agentScopeAtom,
+    scopeFor,
+    subscribeServerEvents,
+    suspendAgent,
+    agentUnavailableAtom,
     agentEntryAtom,
     agentListAtom,
     agentEnvironmentIdsAtom,
