@@ -1,3 +1,4 @@
+import { groupBy } from "effect/Array";
 import type {
   EnvironmentId,
   ScopedProjectRef,
@@ -6,11 +7,15 @@ import type {
 import {
   buildProjectGroups,
   derivePhysicalProjectKey,
+  deriveLogicalProjectKeyFromSettings,
+  type ProjectGroup,
   isPickableProjectMember,
   resolveScratchProjectScopeKey,
   selectGroupDefaultProject,
   type ProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
+import { agentScratchProject } from "@t3tools/client-runtime/paddock-workspace-commands";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { msg, type Msg } from "gt-react";
 
 import { m, type MessageResolver } from "./i18n/messages";
@@ -42,6 +47,7 @@ export interface SidebarProjectGroupMember extends Project {
 
 export interface SidebarProjectSnapshot extends Project {
   projectKey: string;
+  serverScope?: boolean;
   displayName: string;
   groupedProjectCount: number;
   environmentPresence: EnvironmentPresence;
@@ -79,7 +85,7 @@ export function getSidebarProjectSettingsKey(
   projects: ReadonlyArray<Project>,
   projectRef?: ScopedProjectRef,
 ): string {
-  if (!group.isScratch) return group.projectKey;
+  if (!group.isScratch && !group.serverScope) return group.projectKey;
   const project =
     group.memberProjects.find(
       (member) =>
@@ -123,13 +129,75 @@ export function resolveSidebarProjectScopeKeys(input: {
   ];
 }
 
+const SERVER_SCOPE_PREFIX = "server:";
+
+export function serverScopeKey(environmentId: EnvironmentId) {
+  return `${SERVER_SCOPE_PREFIX}${environmentId}`;
+}
+
+/** null means all servers; an empty selection has no loaded target and must not fall back. */
+export function selectedServerItems<T extends { readonly environmentId: EnvironmentId }>(
+  keys: readonly string[],
+  items: readonly T[],
+): T[] | null {
+  const scopes = keys.filter((key) => key.startsWith(SERVER_SCOPE_PREFIX));
+  return scopes.length === 0
+    ? null
+    : items.filter((item) => scopes.includes(serverScopeKey(item.environmentId)));
+}
+
+function buildServerGroups(
+  projects: ReadonlyArray<Project>,
+  label: (environmentId: EnvironmentId) => string | null,
+): ProjectGroup<Project>[] {
+  return Object.values(groupBy(projects, (project) => project.environmentId)).map((folders) => {
+    const environmentId = folders[0].environmentId;
+    const root = agentScratchProject(folders, environmentId) ?? folders[0]!;
+    return {
+      key: serverScopeKey(environmentId),
+      label: label(environmentId) ?? root.title,
+      representative: root,
+      members: folders.map((project) => ({
+        project,
+        physicalProjectKey: derivePhysicalProjectKey(project),
+      })),
+      memberProjectRefs: folders.map((project) => scopeProjectRef(environmentId, project.id)),
+      pinned: root.pinnedAt != null,
+      archived: false,
+    };
+  });
+}
+
+// Repository preferences group folders on the same server only.
+function folderGroupKey(project: Project, key: string) {
+  return key === derivePhysicalProjectKey(project) ? key : `${project.environmentId}:${key}`;
+}
+
+export function folderSettingsKey(project: Project, settings: ProjectGroupingSettings) {
+  return folderGroupKey(project, deriveLogicalProjectKeyFromSettings(project, settings));
+}
+
+function buildFolderGroups(
+  input: Parameters<typeof buildProjectGroups<Project>>[0],
+  resolve: MessageResolver = m,
+) {
+  if (input.groupScratchProjects) return buildProjectGroups(input, resolve);
+  return Object.values(groupBy(input.projects, (project) => project.environmentId)).flatMap(
+    (projects) =>
+      buildProjectGroups({ ...input, projects }, resolve).map((group) => ({
+        ...group,
+        key: folderGroupKey(group.representative, group.key),
+      })),
+  );
+}
+
 export function buildPhysicalToLogicalProjectKeyMap(input: {
   projects: ReadonlyArray<Project>;
   settings: ProjectGroupingSettings;
   primaryEnvironmentId: EnvironmentId | null;
 }): Map<string, string> {
   const mapping = new Map<string, string>();
-  const groups = buildProjectGroups({
+  const groups = buildFolderGroups({
     projects: input.projects,
     settings: input.settings,
     preferredEnvironmentId: input.primaryEnvironmentId,
@@ -142,27 +210,41 @@ export function buildPhysicalToLogicalProjectKeyMap(input: {
   return mapping;
 }
 
+interface SnapshotDisplay {
+  primaryEnvironmentId: EnvironmentId | null;
+  resolveEnvironmentLabel: (environmentId: EnvironmentId) => string | null;
+  isDesktopLocalEnvironment?: (environmentId: EnvironmentId) => boolean;
+  isWslEnvironment?: (environmentId: EnvironmentId) => boolean;
+  byServer?: boolean;
+}
+
 export function buildSidebarProjectSnapshots(
-  input: {
+  input: SnapshotDisplay & {
     projects: ReadonlyArray<Project>;
     settings: ProjectGroupingSettings;
     groupScratchProjects?: boolean;
-    primaryEnvironmentId: EnvironmentId | null;
-    resolveEnvironmentLabel: (environmentId: EnvironmentId) => string | null;
-    isDesktopLocalEnvironment?: (environmentId: EnvironmentId) => boolean;
-    isWslEnvironment?: (environmentId: EnvironmentId) => boolean;
   },
   resolve: MessageResolver = m,
 ): SidebarProjectSnapshot[] {
-  return buildProjectGroups(
-    {
-      projects: input.projects,
-      groupScratchProjects: input.groupScratchProjects ?? false,
-      settings: input.settings,
-      preferredEnvironmentId: input.primaryEnvironmentId,
-    },
-    resolve,
-  ).map((group): SidebarProjectSnapshot => {
+  const groups = input.byServer
+    ? buildServerGroups(input.projects, input.resolveEnvironmentLabel)
+    : buildFolderGroups(
+        {
+          projects: input.projects,
+          groupScratchProjects: input.groupScratchProjects ?? false,
+          settings: input.settings,
+          preferredEnvironmentId: input.primaryEnvironmentId,
+        },
+        resolve,
+      );
+  return sidebarSnapshotsFromGroups(groups, input);
+}
+
+export function sidebarSnapshotsFromGroups(
+  groups: ReadonlyArray<ProjectGroup<Project>>,
+  input: SnapshotDisplay,
+): SidebarProjectSnapshot[] {
+  return groups.map((group): SidebarProjectSnapshot => {
     const members = group.members.map(
       ({ physicalProjectKey, project }): SidebarProjectGroupMember => ({
         ...project,
@@ -202,6 +284,7 @@ export function buildSidebarProjectSnapshots(
     return {
       ...representative,
       projectKey: group.key,
+      ...(input.byServer ? { serverScope: true } : {}),
       displayName: group.label,
       groupedProjectCount: members.length,
       environmentPresence:
@@ -223,7 +306,9 @@ export function buildSidebarProjectPickerEntries(input: {
 }) {
   const preferredProjectRef = input.preferredProjectRef;
   const entries = input.groups.flatMap((group): SidebarProjectPickerEntry[] => {
-    const members = group.memberProjects.filter(isPickableProjectMember);
+    const members = group.memberProjects.filter(
+      (member) => isPickableProjectMember(member) || (group.serverScope && group.id === member.id),
+    );
     const isPreferred = preferredProjectRef
       ? group.memberProjectRefs.some(
           (projectRef) =>
@@ -237,9 +322,13 @@ export function buildSidebarProjectPickerEntries(input: {
             project.environmentId === preferredProjectRef.environmentId &&
             project.id === preferredProjectRef.projectId,
         ) ??
-        selectGroupDefaultProject(
-          members.filter((project) => project.environmentId === preferredProjectRef.environmentId),
-        ))
+        (group.serverScope
+          ? null
+          : selectGroupDefaultProject(
+              members.filter(
+                (project) => project.environmentId === preferredProjectRef.environmentId,
+              ),
+            )))
       : null;
     const targetProject =
       preferredProject ??

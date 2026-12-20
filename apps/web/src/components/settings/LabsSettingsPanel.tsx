@@ -39,12 +39,12 @@ function BoringSidebarRow() {
     <SettingsRow
       {...searchableSetting("boring-sidebar")}
       settingKeys={["boringSidebarEnabled"]}
-      description={gt`Group sidebar threads into workspace folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.`}
+      description={gt`Group sidebar sessions by server. Pinned sessions stay on top, and Snoozed and Settled stay below the folders.`}
       control={
         <Switch
           checked={settings.boringSidebarEnabled}
           onCheckedChange={(checked) => updateSettings({ boringSidebarEnabled: Boolean(checked) })}
-          aria-label={gt`Boring sidebar (group by workspace)`}
+          aria-label={gt`Boring sidebar (group by server)`}
         />
       }
     >
@@ -67,7 +67,7 @@ function BoringSidebarMultilineRow() {
       {...searchableSetting("boring-sidebar-multiline")}
       settingKeys={["boringSidebarMultilineRows"]}
       className="px-0 py-2 sm:px-0"
-      description={gt`Show folder threads on two lines: the title, then the items you place on the sidebar thread card in Appearance.`}
+      description={gt`Show sessions on two lines: the title, then the items you place on the sidebar session card in Appearance.`}
       control={
         <Switch
           checked={settings.boringSidebarMultilineRows}
@@ -92,7 +92,7 @@ function GuestLinksRowWithSignIn() {
   return (
     <SettingsRow
       {...searchableSetting("guest-links")}
-      description={gt`Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to T3 Connect to use guest links.`}
+      description={gt`Share a session with a guest who watches it live in a browser and sends messages you approve. Sign in to T3 Connect to use guest links.`}
       control={
         <Button size="sm" variant="outline" onClick={openAuthPrompt}>
           <T>Sign in</T>
@@ -156,7 +156,7 @@ function PromptSuggestionsRow() {
       serverScoped
       {...searchableSetting("prompt-suggestions-beta")}
       settingKeys={["promptSuggestionsEnabled"]}
-      description={gt`Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.`}
+      description={gt`Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude sessions update on restart.`}
       control={
         <ScopedSwitch
           settingKeys={["promptSuggestionsEnabled"]}

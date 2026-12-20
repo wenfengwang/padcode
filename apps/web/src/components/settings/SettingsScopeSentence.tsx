@@ -316,7 +316,7 @@ function EnvironmentScopeMenu({
     : environments;
   return (
     <ScopeMenu
-      ariaLabel={gt`Environment scope`}
+      ariaLabel={gt`Server scope`}
       icon={
         selected ? (
           <EnvironmentMachineIcon
@@ -330,20 +330,20 @@ function EnvironmentScopeMenu({
         selected
           ? settingsScopeEnvironmentLabel(selected, environments)
           : environmentValue !== ALL_ENVIRONMENTS_VALUE
-            ? gt`Unavailable environment`
+            ? gt`Unavailable server`
             : singleEnvironment
-              ? gt`No environments`
-              : gt`All environments`
+              ? gt`No servers`
+              : gt`All servers`
       }
       value={environmentValue}
       onChange={(next) => onChange(selectEnvironmentAxis(value, next))}
-      searchLabel={gt`Search environments`}
+      searchLabel={gt`Search servers`}
       allOption={
         singleEnvironment
           ? null
           : {
               value: ALL_ENVIRONMENTS_VALUE,
-              label: gt`All environments`,
+              label: gt`All servers`,
               icon: <LayersIcon aria-hidden className="size-3.5 shrink-0" />,
             }
       }
@@ -416,15 +416,13 @@ function ProjectScopeMenu({ value, groups, environments, onChange }: SettingsSco
   }));
   return (
     <ScopeMenu
-      ariaLabel={gt`Workspace scope`}
+      ariaLabel={gt`Folder scope`}
       icon={selected ? <ProjectFavicon project={selected} className="size-3.5 shrink-0" /> : null}
-      label={
-        selected?.displayName ?? (value.project ? gt`Unavailable workspace` : gt`All workspaces`)
-      }
+      label={selected?.displayName ?? (value.project ? gt`Unavailable folder` : gt`All folders`)}
       value={projectAxisValue(value)}
       onChange={(next) => onChange(selectProjectAxis(value, next))}
-      searchLabel={gt`Search workspaces`}
-      allOption={{ value: ALL_PROJECTS_VALUE, label: gt`All workspaces` }}
+      searchLabel={gt`Search folders`}
+      allOption={{ value: ALL_PROJECTS_VALUE, label: gt`All folders` }}
       options={projects.map(({ group, machines }) => {
         const sameName = projects.filter(
           (other) =>

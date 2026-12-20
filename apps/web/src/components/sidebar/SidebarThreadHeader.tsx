@@ -53,8 +53,8 @@ export function SidebarThreadHeader({
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
   const newThreadLabel = newThreadShortcutLabel
-    ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
-    : gt`New thread`;
+    ? gt`New session (${{ shortcut: newThreadShortcutLabel }})`
+    : gt({ context: "start a conversation" })`New session`;
 
   return (
     <div className="flex items-center gap-1">
@@ -68,7 +68,7 @@ export function SidebarThreadHeader({
           onChange={(event) => onSearchQueryChange(event.currentTarget.value)}
           onKeyDown={onSearchKeyDown}
           placeholder={gt({ context: "search field placeholder" })`Search`}
-          aria-label={gt`Search threads`}
+          aria-label={gt`Search sessions`}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={resultsVisible}
@@ -86,7 +86,7 @@ export function SidebarThreadHeader({
             size="icon-micro"
             variant="ghost-muted"
             className="shrink-0"
-            aria-label={gt`Clear thread search`}
+            aria-label={gt`Clear session search`}
             onClick={() => {
               onClearSearch();
               searchInputRef.current?.focus();
@@ -99,15 +99,15 @@ export function SidebarThreadHeader({
       <div className="flex shrink-0 items-center">
         {hasProjects ? projectScope : null}
         <SidebarHeaderIconButton
-          label={gt`New thread`}
+          label={gt({ context: "start a conversation" })`New session`}
           tooltip={
             showNewThreadInProjectHint ? (
               <span className="flex flex-col gap-0.5">
                 <span>{newThreadLabel}</span>
                 <span className="text-muted-foreground">
                   {newThreadInProjectShortcutLabel
-                    ? gt`New thread in current workspace: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
-                    : gt`New thread in current workspace: Shift+click`}
+                    ? gt`New session on current server: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
+                    : gt`New session on current server: Shift+click`}
                 </span>
               </span>
             ) : (

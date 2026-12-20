@@ -240,7 +240,7 @@ function EnvAndRules({
       await updateAgentConfig(agentId, patch);
       onChanged();
     } catch (cause) {
-      toastApiError(gt`Could not save the agent config`, cause);
+      toastApiError(gt`Could not save the server configuration`, cause);
     }
     setSaving(false);
   };

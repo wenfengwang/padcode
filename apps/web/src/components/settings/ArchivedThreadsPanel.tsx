@@ -36,14 +36,14 @@ const ARCHIVE_ACTIONS = [
     action: "unarchive",
     label: msg("Unarchive"),
     threadLabel: ({ title }: { title: string }) => msg`Unarchive ${{ title }}`,
-    failureTitle: msg("Failed to unarchive thread"),
+    failureTitle: msg("Failed to unarchive session"),
     Icon: ArchiveX,
   },
   {
     action: "delete",
     label: msg({ context: "verb, deletes a thread" })`Delete`,
     threadLabel: ({ title }: { title: string }) => msg`Delete ${{ title }}`,
-    failureTitle: msg("Failed to delete thread"),
+    failureTitle: msg("Failed to delete session"),
     Icon: Trash2Icon,
   },
 ] as const;
@@ -204,7 +204,7 @@ export function ArchivedThreadsPanel() {
       if (clicked === "unarchive" || clicked === "delete")
         await handleThreadAction(clicked, thread);
     });
-    reportFailure(result, gt`Archived thread action failed`);
+    reportFailure(result, gt`Archived session action failed`);
   };
 
   const renderRow = (thread: ArchivedThread) => {
@@ -273,16 +273,16 @@ export function ArchivedThreadsPanel() {
                   <ArchiveIcon className="size-3.5 text-muted-foreground" />
                 )}
                 {isLoadingArchive
-                  ? gt`Loading archived threads`
+                  ? gt`Loading archived sessions`
                   : archiveError
-                    ? gt`Could not load archived threads`
-                    : gt`No archived threads`}
+                    ? gt`Could not load archived sessions`
+                    : gt`No archived sessions`}
               </span>
             }
             description={
               isLoadingArchive
                 ? gt`Checking your agents.`
-                : (archiveError ?? gt`Archived threads will appear here.`)
+                : (archiveError ?? gt`Archived sessions will appear here.`)
             }
           />
         </SettingsSection>

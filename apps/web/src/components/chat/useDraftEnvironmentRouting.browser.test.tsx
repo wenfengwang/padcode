@@ -12,7 +12,6 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { createModelSelection } from "@t3tools/shared/model";
-import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import {
   EnvironmentId,
   ProjectId,
@@ -218,8 +217,6 @@ function setup() {
     selectedProvider: provider.driver,
     composerHasAttachments: false,
     activeProjectKey: "project",
-    activeProjectIsScratch: false,
-    projectGroupingSettings: DEFAULT_UNIFIED_SETTINGS,
     sendInFlightRef: { current: false },
   };
   resources.refreshSelection.mockImplementation(async (ids) => (ids.includes(b) ? b : null));

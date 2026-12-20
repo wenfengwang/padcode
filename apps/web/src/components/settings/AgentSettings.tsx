@@ -41,6 +41,9 @@ import { Label } from "../ui/label";
 import { Spinner } from "../ui/spinner";
 import { ServerMembersDialog } from "./ServerMembersDialog";
 import { AgentConfigDialog } from "./AgentConfigDialog";
+import { useScratchProject } from "../../hooks/useScratchProject";
+import { serverScopeKey } from "../../sidebarProjectGrouping";
+import { useUiStateStore } from "../../uiStateStore";
 import { apiFailureMessage, toastApiError } from "./apiFeedback";
 import { EnvironmentRow } from "./EnvironmentRow";
 import { SettingsRow } from "./settingsLayout";
@@ -67,7 +70,7 @@ export function AddAgentDialog({
       setOpen(false);
       setName("");
     } catch (cause) {
-      toastApiError(gt`Could not add agent`, cause);
+      toastApiError(gt`Could not create server`, cause);
     }
     setSaving(false);
   };
@@ -76,7 +79,7 @@ export function AddAgentDialog({
     <>
       <Button size={size} variant={variant} onClick={() => setOpen(true)}>
         <PlusIcon className={size === "xs" ? "size-3" : "size-4"} aria-hidden />
-        <T>Add agent</T>
+        <T>New server</T>
       </Button>
       <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
         <DialogPopup className="max-w-md">
@@ -89,7 +92,7 @@ export function AddAgentDialog({
           >
             <DialogHeader>
               <DialogTitle>
-                <T>Add agent</T>
+                <T>New server</T>
               </DialogTitle>
             </DialogHeader>
             <DialogPanel>
@@ -143,7 +146,7 @@ function DeleteAgentButton({
       });
       setOpen(false);
     } catch (cause) {
-      toastApiError(gt`Could not delete agent`, cause);
+      toastApiError(gt`Could not delete server`, cause);
     }
     setDeleting(false);
   };
@@ -167,8 +170,8 @@ function DeleteAgentButton({
             </AlertDialogTitle>
             <AlertDialogDescription>
               <T>
-                The agent, its sandbox, its files and all of its threads are deleted. This cannot be
-                undone.
+                The server, its sandbox, its files and all of its sessions are deleted. This cannot
+                be undone.
               </T>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -178,7 +181,7 @@ function DeleteAgentButton({
             </AlertDialogClose>
             <Button variant="destructive" disabled={deleting} onClick={() => void confirm()}>
               {deleting ? <Spinner size="sm" /> : null}
-              <T>Delete agent</T>
+              <T>Delete server</T>
             </Button>
           </AlertDialogFooter>
         </AlertDialogPopup>
@@ -212,7 +215,7 @@ function RenameAgentDialog({
       });
       onClose();
     } catch (cause) {
-      toastApiError(gt`Could not rename agent`, cause);
+      toastApiError(gt`Could not rename server`, cause);
     }
     setSaving(false);
   };
@@ -229,7 +232,7 @@ function RenameAgentDialog({
         >
           <DialogHeader>
             <DialogTitle>
-              <T>Rename agent</T>
+              <T>Rename server</T>
             </DialogTitle>
           </DialogHeader>
           <DialogPanel>
@@ -274,7 +277,9 @@ function AgentSettingsRow({
   const gt = useGT();
   const m = useMessages();
   const registry = useContext(RegistryContext);
-  const sandbox = useAtomValue(agentSandboxStatusAtom(EnvironmentId.make(agent.id)));
+  const environmentId = EnvironmentId.make(agent.id);
+  const sandbox = useAtomValue(agentSandboxStatusAtom(environmentId));
+  const { startScratchThread } = useScratchProject();
   const [renaming, setRenaming] = useState(false);
   const [members, setMembers] = useState(false);
   const [configuring, setConfiguring] = useState(false);
@@ -298,7 +303,20 @@ function AgentSettingsRow({
   return (
     <EnvironmentRow
       kind="cloud"
-      label={label}
+      label={
+        <button
+          type="button"
+          className="max-w-full cursor-pointer truncate hover:underline"
+          id={serverScopeKey(environmentId)}
+          aria-label={gt`New session on ${{ project: label }}`}
+          onClick={() => {
+            useUiStateStore.getState().setSidebarProjectScopeKeys([serverScopeKey(environmentId)]);
+            void startScratchThread(environmentId);
+          }}
+        >
+          {label}
+        </button>
+      }
       subtitle={
         <span data-testid="agent-row-subtitle">
           {version === null ? gt`No template` : gt`Template v${{ version }}`}
@@ -377,16 +395,16 @@ export function AgentEnvironmentRows() {
   const template = AsyncResult.getOrElse(useAtomValue(padcodeTemplateAtom), () => null);
   const error = apiFailureMessage(agentsResult);
   if (error !== null) {
-    return <SettingsRow title={gt`Could not load agents`} description={error} />;
+    return <SettingsRow title={gt`Could not load servers`} description={error} />;
   }
   if (!AsyncResult.isSuccess(agentsResult)) {
-    return <SettingsRow title={gt`Loading agents…`} />;
+    return <SettingsRow title={gt`Loading servers…`} />;
   }
   if (agentsResult.value.length === 0) {
     return (
       <SettingsRow
-        title={gt`No agents yet`}
-        description={gt`Add an agent to start threads in its own sandbox.`}
+        title={gt`No servers yet`}
+        description={gt`Create a server to start your first session.`}
       />
     );
   }

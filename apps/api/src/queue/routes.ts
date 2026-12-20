@@ -24,7 +24,8 @@ import {
 } from "../contract/queue.ts";
 import { SessionId } from "../contract/readState.ts";
 import { ApiError } from "../http.ts";
-import { call, notFound, ownedAgent, type UserPaddock, userPaddock } from "../paddock.ts";
+import { notFound } from "../paddock.ts";
+import { sessionAccess } from "../servers.ts";
 import * as UserMessages from "../streams/userMessages.ts";
 import * as Queue from "./queue.ts";
 
@@ -166,28 +167,20 @@ const lockMessage = Effect.fn("Queue.lockMessage")(function* (
   if (ifUpdatedAt !== undefined && ifUpdatedAt !== row.updated_at) return yield* queueChanged;
 });
 
-const ownedSession = Effect.fn("Queue.ownedSession")(function* (
-  user: UserPaddock,
-  sessionId: string,
-) {
-  const session = yield* call((signal) => user.paddock.session(sessionId).get({ signal })).pipe(
-    Effect.catchIf(
-      (error) => error.status === 400 || error.status === 404,
-      () => Effect.fail(notFound),
-    ),
-  );
-  if (session.deleted) return yield* notFound;
-  yield* ownedAgent(user, session.agentId);
+const queueAccess = Effect.fn("Queue.access")(function* (sessionId: string) {
+  const user = yield* Auth.CurrentUser;
+  const { owner, session, role } = yield* sessionAccess(user.userId, sessionId);
   const turn = session.summary.lastTurn;
-  return { endedTurn: turn !== null && turn.state !== "running" ? turn.id : null };
+  const endedTurn = turn !== null && turn.state !== "running" ? turn.id : null;
+  return { user, owner, role, endedTurn };
 });
 
 const dispatchAfter = Effect.fn("Queue.dispatchAfter")(function* (
-  user: UserPaddock,
+  userId: string,
   sessionId: string,
 ) {
-  yield* Queue.dispatch(user.paddock, user.userId, sessionId);
-  return yield* Queue.read(user.userId, sessionId);
+  if ((yield* Queue.dispatch(userId, sessionId)) === "gone") return yield* notFound;
+  return yield* Queue.read(userId, sessionId);
 });
 
 const layerList = HttpRouter.add(
@@ -204,7 +197,21 @@ const layerList = HttpRouter.add(
       ))
       ORDER BY session_id
     `;
-    const queues = yield* Effect.forEach(rows, (row) => Queue.read(user.userId, row.session_id));
+    const visible = yield* Effect.filter(
+      rows,
+      (row) =>
+        sessionAccess(user.userId, row.session_id).pipe(
+          Effect.as(true),
+          Effect.catchIf(
+            (error) =>
+              error._tag === "ApiError" &&
+              (error.status === 404 || error.code === "server_unavailable"),
+            () => Effect.succeed(false),
+          ),
+        ),
+      { concurrency: 4 },
+    );
+    const queues = yield* Effect.forEach(visible, (row) => Queue.read(user.userId, row.session_id));
     return json({ queues });
   }),
 );
@@ -213,8 +220,8 @@ const layerGet = HttpRouter.add(
   "GET",
   "/queue/:sessionId",
   Effect.gen(function* () {
-    const user = yield* Auth.CurrentUser;
     const sessionId = yield* sessionParam;
+    const { user } = yield* queueAccess(sessionId);
     return json(yield* Queue.read(user.userId, sessionId));
   }),
 );
@@ -225,8 +232,7 @@ const layerAppend = HttpRouter.add(
   Effect.gen(function* () {
     const sessionId = yield* sessionParam;
     const { upload } = yield* readInput(QueueMessageInput);
-    const user = yield* userPaddock;
-    const { endedTurn } = yield* ownedSession(user, sessionId);
+    const { user, owner, role, endedTurn } = yield* queueAccess(sessionId);
     const sql = yield* SqlClient.SqlClient;
     const messageId = newMessageId();
     yield* sql.withTransaction(
@@ -258,8 +264,8 @@ const layerAppend = HttpRouter.add(
         return yield* Queue.publish(user.userId, sessionId);
       }),
     );
-    yield* UserMessages.queuedByUser(user.paddock, sessionId);
-    const settled = yield* dispatchAfter(user, sessionId);
+    if (role === "owner") yield* UserMessages.queuedByUser(owner.paddock, sessionId);
+    const settled = yield* dispatchAfter(user.userId, sessionId);
     return json({ messageId, queue: settled }, 201);
   }),
 );
@@ -268,8 +274,8 @@ const layerEdit = HttpRouter.add(
   "PUT",
   "/queue/:sessionId/messages/:messageId",
   Effect.gen(function* () {
-    const user = yield* Auth.CurrentUser;
     const { sessionId, messageId } = yield* messageParams;
+    const { user } = yield* queueAccess(sessionId);
     const { upload, ifUpdatedAt } = yield* readInput(QueueMessageEdit);
     const sql = yield* SqlClient.SqlClient;
     const queue = yield* sql.withTransaction(
@@ -293,8 +299,8 @@ const layerDelete = HttpRouter.add(
   "DELETE",
   "/queue/:sessionId/messages/:messageId",
   Effect.gen(function* () {
-    const user = yield* Auth.CurrentUser;
     const { sessionId, messageId } = yield* messageParams;
+    const { user } = yield* queueAccess(sessionId);
     const sql = yield* SqlClient.SqlClient;
     const queue = yield* sql.withTransaction(
       Effect.gen(function* () {
@@ -311,8 +317,8 @@ const layerAttachment = HttpRouter.add(
   "GET",
   "/queue/:sessionId/messages/:messageId/attachments/:index",
   Effect.gen(function* () {
-    const user = yield* Auth.CurrentUser;
     const { sessionId, messageId } = yield* messageParams;
+    const { user } = yield* queueAccess(sessionId);
     const { index } = yield* HttpRouter.params;
     if (index === undefined || !/^\d{1,2}$/.test(index)) return yield* notQueued;
     const sql = yield* SqlClient.SqlClient;
@@ -339,22 +345,17 @@ const layerSendNow = HttpRouter.add(
   "/queue/:sessionId/messages/:messageId/send",
   Effect.gen(function* () {
     const { sessionId, messageId } = yield* messageParams;
-    const user = yield* userPaddock;
+    const user = yield* Auth.CurrentUser;
     const sql = yield* SqlClient.SqlClient;
     const [row] = yield* sql`
       SELECT 1 FROM queued_messages
       WHERE message_id = ${messageId} AND user_id = ${user.userId} AND session_id = ${sessionId}
     `;
     if (row === undefined) return yield* notQueued;
-    const outcome = yield* Queue.sendNow(user.paddock, user.userId, sessionId, messageId);
+    const outcome = yield* Queue.sendNow(user.userId, sessionId, messageId);
     if (outcome === undefined) return yield* sending;
-    if (outcome === "signed_out") {
-      return yield* new ApiError({
-        status: 409,
-        code: "no_paddock_credential",
-        message: "Sign in again to reconnect Padcode to Paddock",
-      });
-    }
+    if (outcome === "signed_out") return yield* Queue.signedOut;
+    if (outcome === "gone") return yield* notFound;
     if (outcome !== "sent") {
       return yield* new ApiError({
         status: 502,
@@ -370,8 +371,8 @@ const layerOrder = HttpRouter.add(
   "PUT",
   "/queue/:sessionId/order",
   Effect.gen(function* () {
-    const user = yield* Auth.CurrentUser;
     const sessionId = yield* sessionParam;
+    const { user } = yield* queueAccess(sessionId);
     const order = yield* HttpServerRequest.schemaBodyJson(QueueOrder, {
       onExcessProperty: "error",
     }).pipe(Effect.mapError(() => invalid("invalid_queue_order", "Expected {messageIds}")));
@@ -422,8 +423,7 @@ const layerResume = HttpRouter.add(
   Effect.gen(function* () {
     const sessionId = yield* sessionParam;
     const { afterSend } = yield* readResume;
-    const user = yield* userPaddock;
-    const { endedTurn } = yield* ownedSession(user, sessionId);
+    const { user, endedTurn } = yield* queueAccess(sessionId);
     const sql = yield* SqlClient.SqlClient;
     const queue = yield* sql.withTransaction(
       Effect.gen(function* () {
@@ -442,7 +442,7 @@ const layerResume = HttpRouter.add(
       }),
     );
     if (afterSend || queue.messages.length === 0) return json(queue);
-    return json(yield* dispatchAfter(user, sessionId));
+    return json(yield* dispatchAfter(user.userId, sessionId));
   }),
 );
 

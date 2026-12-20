@@ -166,11 +166,11 @@ it("shows and saves an agent workspace's own new-thread workspace", async () => 
     { router: "/settings/general" },
   );
 
-  const trigger = screen.getByRole("combobox", { name: "Default workspace" });
+  const trigger = screen.getByRole("combobox", { name: "Default folder" });
   await expect.element(trigger).toHaveTextContent("Current checkout");
   const row = trigger.element().closest('[data-slot="settings-row"]')!;
   expect(trigger.element().closest("[inert]")).toBeNull();
-  expect(row.textContent).not.toContain("Applies to all workspaces");
+  expect(row.textContent).not.toContain("Applies to all folders");
 
   await trigger.click();
   await page.getByRole("option", { name: "New worktree" }).click();
@@ -181,7 +181,7 @@ it("shows and saves an agent workspace's own new-thread workspace", async () => 
       input: { projectId, defaultThreadEnvMode: "worktree" },
     });
 
-  await screen.getByRole("button", { name: "Reset Workspace to default" }).click();
+  await screen.getByRole("button", { name: "Reset Folder to default" }).click();
   await expect
     .poll(() => saved)
     .toContainEqual({
@@ -244,7 +244,7 @@ it("shows T3-only defaults as unavailable, not mixed, when only agents are selec
   );
 
   await expect
-    .element(screen.getByRole("combobox", { name: "Default workspace" }))
+    .element(screen.getByRole("combobox", { name: "Default folder" }))
     .toHaveTextContent("Unavailable");
   await expect
     .element(screen.getByRole("combobox", { name: "Worktree submodules" }))
@@ -278,7 +278,7 @@ it("keeps the settings Padcode does not keep inert and without a value", async (
   expect(screen.container.textContent).not.toContain("Mixed");
 });
 
-it("says the agent's models are being read, or could not be read, instead of No providers available", async () => {
+it("says the server's models are being read, or could not be read, instead of No providers available", async () => {
   await ensureClientSettingsHydrated();
   const modelRow = async (state: typeof catalog.state) => {
     catalog.state = state;
@@ -294,11 +294,11 @@ it("says the agent's models are being read, or could not be read, instead of No 
     return row?.textContent ?? "";
   };
 
-  expect(await modelRow("reading")).toContain("Reading the agent's models.");
-  expect(await modelRow("failed")).toContain("Could not read the agent's models.");
+  expect(await modelRow("reading")).toContain("Reading the server's models.");
+  expect(await modelRow("failed")).toContain("Could not read the server's models.");
   const loaded = await modelRow("loaded");
   expect(loaded).toContain("No providers available");
-  expect(loaded).not.toContain("Reading the agent's models.");
+  expect(loaded).not.toContain("Reading the server's models.");
   catalog.state = "loaded";
 });
 
@@ -318,9 +318,9 @@ it("reads on a cold page load until the agent list arrives, never saying No prov
     const row = [...screen.container.querySelectorAll('[data-slot="settings-row"]')].find(
       (element) => element.textContent?.startsWith("Model"),
     );
-    expect(row?.textContent).toContain("Reading the agent's models.");
+    expect(row?.textContent).toContain("Reading the server's models.");
     expect(row?.textContent).not.toContain("No providers available");
-    expect(row?.textContent).not.toContain("Could not read the agent's models.");
+    expect(row?.textContent).not.toContain("Could not read the server's models.");
   } finally {
     catalog.directory = "loaded";
   }

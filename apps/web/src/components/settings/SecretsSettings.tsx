@@ -73,7 +73,7 @@ export function SecretsSettingsPanel() {
         <SettingsSection {...setting("secret-providers")}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
             {environments.length === 0 ? (
-              <T>Add an agent to manage its secrets.</T>
+              <T>Create a server to manage its secrets.</T>
             ) : (
               <T>
                 Connect an environment to manage the secret providers its provider variables read
@@ -135,7 +135,7 @@ function EnvironmentSecretProviders({
       >
         {projectScoped ? (
           <p className="px-4 pt-3 text-xs text-muted-foreground">
-            <T>Environment-wide setting. Select an environment to change it.</T>
+            <T>Server-wide setting. Select a server to change it.</T>
           </p>
         ) : null}
         {entries.length === 0 ? (

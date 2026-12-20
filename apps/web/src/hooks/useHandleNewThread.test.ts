@@ -48,7 +48,7 @@ const testState = vi.hoisted(() => {
       openDraftRoute === null
         ? { ...draftSession, promotedTo: null, startFromOrigin: false }
         : {
-            logicalProjectKey: "remote-project",
+            logicalProjectKey: "environment-ssh:project-remote",
             promotedTo: null,
             threadId: "thread-open",
             createdAt: "2026-01-01T00:00:00.000Z",
@@ -315,7 +315,7 @@ describe.each([
 
     expect(testState.router.navigate).toHaveBeenCalledOnce();
     expect(testState.draftStore.setLogicalProjectDraftThreadId).toHaveBeenCalledWith(
-      "remote-project",
+      "environment-ssh:project-remote",
       expect.anything(),
       opened?.draftId,
       expect.objectContaining({ envMode: "local" }),
@@ -450,7 +450,7 @@ describe("useNewThreadHandler on an agent", () => {
 
     expect(readPendingWorkspaceDefault(opened!.draftId)).toBeNull();
     expect(testState.draftStore.setLogicalProjectDraftThreadId).toHaveBeenCalledWith(
-      "remote-project",
+      "environment-ssh:project-remote",
       expect.anything(),
       opened?.draftId,
       expect.objectContaining({ envMode: "local" }),

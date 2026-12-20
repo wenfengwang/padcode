@@ -80,22 +80,19 @@ export function resolveSettingsScope(
   if (search.checkout && !search.project) {
     return unavailable(
       "project-required",
-      resolve(msg("Select a workspace to choose one of its checkouts.")),
+      resolve(msg("Select a folder to choose one of its checkouts.")),
     );
   }
 
   const environment = environments.find((candidate) => candidate.environmentId === search.machine);
   if (search.machine && !environment) {
-    return unavailable(
-      "environment-missing",
-      resolve(msg("This environment is no longer available.")),
-    );
+    return unavailable("environment-missing", resolve(msg("This server is no longer available.")));
   }
 
   if (search.project) {
     const group = groups.find((candidate) => candidate.projectKey === search.project);
     if (!group)
-      return unavailable("project-missing", resolve(msg("This workspace is no longer available.")));
+      return unavailable("project-missing", resolve(msg("This folder is no longer available.")));
     const members = group.memberProjects.filter(
       (member) =>
         (search.machine === undefined || member.environmentId === search.machine) &&
@@ -110,7 +107,7 @@ export function resolveSettingsScope(
                 "This checkout is no longer available in the selected workspace and environment.",
               ),
             )
-          : resolve(msg("This workspace has no checkout on this environment.")),
+          : resolve(msg("This folder has no checkout on this server.")),
       );
     }
     if (search.checkout) {
@@ -121,7 +118,7 @@ export function resolveSettingsScope(
       if (!checkoutEnvironment) {
         return unavailable(
           "environment-missing",
-          resolve(msg("This checkout's environment is no longer available.")),
+          resolve(msg("This checkout's server is no longer available.")),
         );
       }
       const sharesEnvironment = group.memberProjects.some(
@@ -159,7 +156,7 @@ export function resolveSettingsScope(
   }
   return {
     kind: "all",
-    label: resolve(msg("All environments")),
+    label: resolve(msg("All servers")),
     members: [],
     environmentIds: environments.map((candidate) => candidate.environmentId),
   };

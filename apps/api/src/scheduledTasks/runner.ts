@@ -13,8 +13,9 @@ import { ApiConfig } from "../config.ts";
 import { SCHEDULED_TASK_METADATA_KEY } from "../contract/scheduledTasks.ts";
 import { deriveKey, randomToken } from "../crypto.ts";
 import { ApiError, isApiError } from "../http.ts";
-import { call, isPadcodeAgent, notFound, paddockFor, type UserPaddock } from "../paddock.ts";
+import { call, notFound } from "../paddock.ts";
 import * as Queue from "../queue/queue.ts";
+import { type serverAccess, serverUnavailable, type sessionAccess } from "../servers.ts";
 import { sessionCreator } from "../sessionCreator.ts";
 import { handler } from "../streams/handlers.ts";
 import { fireMessageId, fireTime, followingRunAt, retryLimit, timeZoneOf } from "./schedule.ts";
@@ -24,6 +25,7 @@ import {
   publishRun,
   publishTasks,
   TASK_COLUMNS,
+  taskAccess,
   type TaskRow,
   toTask,
 } from "./store.ts";
@@ -138,23 +140,16 @@ const messageOf = (row: TaskRow, messageId: string) => ({
   metadata: { [SCHEDULED_TASK_METADATA_KEY]: row.task_id },
 });
 
-/**
- * A run that starts a thread: on an agent still one of the user's Padcode agents, with an
- * external id only the server can tell in advance; a thread the id already names must be the
- * user's own.
- */
+/** Only a session this task's user created may satisfy a retry of its private external id. */
 const startThread = Effect.fn("ScheduledTasks.startThread")(function* (
-  user: UserPaddock,
+  access: Effect.Success<ReturnType<typeof serverAccess>>,
   row: TaskRow,
   messageId: string,
 ) {
-  const agent = yield* call((signal) => user.paddock.agent(row.agent_id).get({ signal }));
-  if (agent.projectId !== user.projectId || !isPadcodeAgent(agent)) {
-    return { kind: "failed", error: AGENT_LEFT, permanent: true } satisfies Delivery;
-  }
   const { harness, config } = decodeNewSession(row.new_session);
+  const { paddock, options } = yield* Queue.writerFor(row.user_id, access);
   const result = yield* call((signal) =>
-    user.paddock.agent(row.agent_id).sessions.create(
+    paddock.agent(access.agent.id).sessions.create(
       {
         externalId: messageId,
         ...(harness === undefined ? {} : { harness }),
@@ -163,10 +158,14 @@ const startThread = Effect.fn("ScheduledTasks.startThread")(function* (
         metadata: { title: row.title },
         message: messageOf(row, messageId),
       },
-      { signal, author: { id: user.userId } },
+      { signal, ...options },
     ),
   ).pipe(Effect.timeout(SEND_TIMEOUT));
-  if (!result.created && (yield* sessionCreator(user, result.session.id)) !== user.userId) {
+  if (
+    result.session.agentId !== row.agent_id ||
+    result.session.deleted ||
+    (!result.created && (yield* sessionCreator(access.owner, result.session.id)) !== row.user_id)
+  ) {
     return { kind: "failed", error: NOT_YOURS, permanent: true } satisfies Delivery;
   }
   return { kind: "sent" } satisfies Delivery;
@@ -179,14 +178,12 @@ const startThread = Effect.fn("ScheduledTasks.startThread")(function* (
  * and fails while the queue is held with it.
  */
 const sendToThread = Effect.fn("ScheduledTasks.sendToThread")(function* (
-  user: UserPaddock,
+  access: Effect.Success<ReturnType<typeof sessionAccess>>,
   row: TaskRow,
   messageId: string,
   skipWhileQueued: boolean,
 ) {
-  const sessionId = row.session_id!;
-  const session = yield* call((signal) => user.paddock.session(sessionId).get({ signal }));
-  if (session.deleted) return { kind: "threadGone" } satisfies Delivery;
+  const { id: sessionId, summary } = access.session;
   const queued = yield* Queue.queuedWith(
     row.user_id,
     sessionId,
@@ -198,7 +195,6 @@ const sendToThread = Effect.fn("ScheduledTasks.sendToThread")(function* (
       ? ({ kind: "failed", error: HELD, permanent: false } satisfies Delivery)
       : ({ kind: "skipped" } satisfies Delivery);
   }
-  const { summary } = session;
   if (summary.running || summary.queued > 0 || queued.waiting > 0) {
     const turn = summary.lastTurn;
     const added = yield* Queue.appendMessage(
@@ -211,10 +207,9 @@ const sendToThread = Effect.fn("ScheduledTasks.sendToThread")(function* (
       ? ({ kind: "sent" } satisfies Delivery)
       : ({ kind: "failed", error: QUEUE_FULL, permanent: false } satisfies Delivery);
   }
+  const { paddock, options } = yield* Queue.writerFor(row.user_id, access);
   yield* call((signal) =>
-    user.paddock
-      .session(sessionId)
-      .send(messageOf(row, messageId), { signal, author: { id: user.userId } }),
+    paddock.session(sessionId).send(messageOf(row, messageId), { signal, ...options }),
   ).pipe(Effect.timeout(SEND_TIMEOUT));
   return { kind: "sent" } satisfies Delivery;
 });
@@ -222,19 +217,19 @@ const sendToThread = Effect.fn("ScheduledTasks.sendToThread")(function* (
 /** Sends the task's prompt as its user while the task still holds this run's claim. */
 const deliver = Effect.fn("ScheduledTasks.deliver")(
   function* (row: TaskRow, claim: string, messageId: string, skipWhileQueued: boolean) {
-    const user = yield* paddockFor(row.user_id, null);
+    const access = yield* taskAccess(row.user_id, row.agent_id, row.session_id);
     if (!(yield* holdsClaim(row.task_id, claim))) return { kind: "lost" } satisfies Delivery;
-    return row.session_id === null
-      ? yield* startThread(user, row, messageId)
-      : yield* sendToThread(user, row, messageId, skipWhileQueued);
-  },
-  (effect, row) =>
-    effect.pipe(
-      Effect.timeout(DELIVER_TIMEOUT),
+    return yield* Effect.gen(function* () {
+      return "session" in access
+        ? yield* sendToThread(access, row, messageId, skipWhileQueued)
+        : yield* startThread(access, row, messageId);
+    }).pipe(
       Effect.catch((error) =>
-        Effect.map(Clock.currentTimeMillis, (now): Delivery => classify(row, error, now)),
+        Effect.map(Clock.currentTimeMillis, (now) => classify(row, error, now)),
       ),
-    ),
+    );
+  },
+  Effect.timeoutOrElse({ duration: DELIVER_TIMEOUT, orElse: () => Effect.fail(serverUnavailable) }),
 );
 
 const iso = (at: number | null) =>
@@ -372,7 +367,7 @@ const runScheduled = Effect.fn("ScheduledTasks.runScheduled")(function* (
     claim,
     fireMessageId(key, row.task_id, fireAt),
     row.session_id !== null && schedule.type !== "once",
-  );
+  ).pipe(Effect.catch((error) => Effect.succeed(classify(row, error, now))));
   switch (delivery.kind) {
     case "lost":
       return;
@@ -496,7 +491,7 @@ export const runNow = Effect.fn("ScheduledTasks.runNow")(function* (
     return yield* exists === undefined ? notFound : running;
   }
   const delivery = yield* deliver(row, claim, newMessageId(), false).pipe(
-    Effect.onInterrupt(() => releaseClaim(taskId, claim)),
+    Effect.onError(() => releaseClaim(taskId, claim)),
   );
   const now = yield* Clock.currentTimeMillis;
   const done = (outcome: Outcome) => finish(row, claim, outcome, null, now, true);
@@ -509,6 +504,9 @@ export const runNow = Effect.fn("ScheduledTasks.runNow")(function* (
     case "threadGone":
       yield* done({ kind: "remove" });
       return yield* threadGone;
+    case "agentGone":
+      yield* done(delivery);
+      return yield* notFound;
     case "transient":
       yield* done({ kind: "failed", error: delivery.error, permanent: false });
       break;
@@ -516,7 +514,8 @@ export const runNow = Effect.fn("ScheduledTasks.runNow")(function* (
       yield* done(delivery);
   }
   const [updated] = yield* sql<TaskRow>`
-    SELECT ${sql.unsafe(TASK_COLUMNS)} FROM scheduled_tasks t WHERE t.task_id = ${taskId}
+    SELECT ${sql.unsafe(TASK_COLUMNS)} FROM scheduled_tasks t
+    WHERE t.task_id = ${taskId} AND t.user_id = ${userId}
   `;
   if (updated === undefined) return yield* notFound;
   return toTask(updated);

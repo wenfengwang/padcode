@@ -165,11 +165,13 @@ export const sessionAccess = Effect.fn("Servers.sessionAccess")(function* (
 
 export const mintToken = Effect.fn("Servers.mintToken")(function* (
   actor: SessionUser,
-  scope: { readonly sessionId: string } | { readonly agentIds: ReadonlyArray<string> },
+  scope:
+    | { readonly sessionId: string; readonly agentId?: string }
+    | { readonly agentIds: ReadonlyArray<string> },
 ) {
   const targets =
     "sessionId" in scope
-      ? [yield* sessionAccess(actor.userId, scope.sessionId)]
+      ? [yield* sessionAccess(actor.userId, scope.sessionId, scope.agentId)]
       : yield* Effect.forEach(new Set(scope.agentIds), (id) => serverAccess(actor.userId, id), {
           concurrency: 4,
         });
@@ -213,6 +215,7 @@ export const mintToken = Effect.fn("Servers.mintToken")(function* (
         ),
       );
       if (
+        !token.token?.trim() ||
         token.projectId !== owner.projectId ||
         token.session !== ("sessionId" in scope ? scope.sessionId : null) ||
         token.author.id !== actor.userId ||

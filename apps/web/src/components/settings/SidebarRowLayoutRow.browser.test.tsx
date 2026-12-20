@@ -16,7 +16,7 @@ describe("SidebarRowLayoutRow", () => {
     __resetUserSettingsForTests();
     await using screen = await render(<SidebarRowLayoutRow />);
     await userEvent.click(screen.getByRole("button", { name: "Customize" }));
-    const dialog = page.getByRole("dialog", { name: "Sidebar thread rows" });
+    const dialog = page.getByRole("dialog", { name: "Sidebar session rows" });
     await expect.element(dialog).toBeVisible();
 
     const releases: EventTarget[] = [];

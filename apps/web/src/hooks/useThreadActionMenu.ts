@@ -37,11 +37,10 @@ import {
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { readLocalApi } from "../localApi";
 import {
-  deriveLogicalProjectKeyFromSettings,
   derivePhysicalProjectKey,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import { buildPhysicalToLogicalProjectKeyMap } from "../sidebarProjectGrouping";
+import { buildPhysicalToLogicalProjectKeyMap, folderSettingsKey } from "../sidebarProjectGrouping";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { useCopyToClipboard } from "./useCopyToClipboard";
 import { useNewThreadHandler } from "./useHandleNewThread";
@@ -108,7 +107,7 @@ export function useThreadActionMenu(input: {
     onError: (error) => failureToast(m(msg("Failed to copy branch")), error),
   });
   const { copyToClipboard: copyThreadIdToClipboard } = useCopyToClipboard<{ threadId: ThreadId }>({
-    onError: (error) => failureToast(m(msg("Failed to copy thread ID")), error),
+    onError: (error) => failureToast(m(msg("Failed to copy session ID")), error),
   });
 
   /** The thread's menu as of now, and a runner for its actions. Null until the thread loads. */
@@ -159,7 +158,7 @@ export function useThreadActionMenu(input: {
         if (!preset) return;
         const result = await snoozeThread(threadRef, preset.snoozedUntil);
         if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-          failureToast(m(msg("Failed to snooze thread")), squashAtomCommandFailure(result));
+          failureToast(m(msg("Failed to snooze session")), squashAtomCommandFailure(result));
         }
         return;
       }
@@ -184,7 +183,7 @@ export function useThreadActionMenu(input: {
           if (!project) return;
           const projectKey =
             logicalProjectKeyByPhysicalKey.get(derivePhysicalProjectKey(project)) ??
-            deriveLogicalProjectKeyFromSettings(project, projectGroupingSettings);
+            folderSettingsKey(project, projectGroupingSettings);
           void router.navigate({
             to: "/projects/$projectKey",
             params: { projectKey },
@@ -201,26 +200,26 @@ export function useThreadActionMenu(input: {
             }),
           );
           if (result._tag === "Failure") {
-            failureToast(m(msg("Could not create thread")), squashAtomCommandFailure(result));
+            failureToast(m(msg("Could not create session")), squashAtomCommandFailure(result));
           }
           return;
         }
         case "settle":
-          await reportFailure(m(msg("Failed to settle thread")), () => settleThread(threadRef));
+          await reportFailure(m(msg("Failed to settle session")), () => settleThread(threadRef));
           return;
         case "unsettle":
-          await reportFailure(m(msg("Failed to un-settle thread")), () =>
+          await reportFailure(m(msg("Failed to un-settle session")), () =>
             unsettleThread(threadRef),
           );
           return;
         case "unsnooze":
-          await reportFailure(m(msg("Failed to wake thread")), () => unsnoozeThread(threadRef));
+          await reportFailure(m(msg("Failed to wake session")), () => unsnoozeThread(threadRef));
           return;
         case "pin":
-          await reportFailure(m(msg("Failed to pin thread")), () => pinThread(threadRef));
+          await reportFailure(m(msg("Failed to pin session")), () => pinThread(threadRef));
           return;
         case "unpin": {
-          await reportFailure(m(msg("Failed to unpin thread")), () =>
+          await reportFailure(m(msg("Failed to unpin session")), () =>
             confirmAndUnpinThread(threadRef),
           );
           return;
@@ -259,12 +258,12 @@ export function useThreadActionMenu(input: {
           if (result._tag === "Success") {
             toastManager.add({
               type: "success",
-              title: m(msg("Workspace created")),
+              title: m(msg("Folder saved")),
               description: thread.title,
             });
           } else if (!isAtomCommandInterrupted(result)) {
             failureToast(
-              m(msg("Could not turn thread into a workspace")),
+              m(msg("Could not save the session folder")),
               squashAtomCommandFailure(result),
             );
           }
@@ -277,7 +276,7 @@ export function useThreadActionMenu(input: {
               stackedThreadToast({
                 type: "error",
                 title: m(msg("Path unavailable")),
-                description: m(msg("This thread does not have a workspace path to copy.")),
+                description: m(msg("This session does not have a folder path to copy.")),
               }),
             );
             return;
@@ -301,7 +300,7 @@ export function useThreadActionMenu(input: {
         case "archive": {
           if (confirmThreadArchive) {
             const confirmed = await settlePromise(() =>
-              api.dialogs.confirm(m(msg`Archive thread "${{ title: thread.title }}"?`)),
+              api.dialogs.confirm(m(msg`Archive session "${{ title: thread.title }}"?`)),
             );
             if (confirmed._tag === "Failure" || !confirmed.value) return;
           }
@@ -314,8 +313,8 @@ export function useThreadActionMenu(input: {
           if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
             failureToast(
               didArchive
-                ? m(msg("Thread archived, but navigation failed"))
-                : m(msg("Failed to archive thread")),
+                ? m(msg("Session archived, but navigation failed"))
+                : m(msg("Failed to archive session")),
               squashAtomCommandFailure(result),
             );
           }
@@ -326,8 +325,8 @@ export function useThreadActionMenu(input: {
             const confirmed = await settlePromise(() =>
               api.dialogs.confirm(
                 [
-                  m(msg`Delete thread "${{ title: thread.title }}"?`),
-                  m(msg("This permanently clears conversation history for this thread.")),
+                  m(msg`Delete session "${{ title: thread.title }}"?`),
+                  m(msg("This permanently clears conversation history for this session.")),
                 ].join("\n"),
                 { variant: "destructive" },
               ),
@@ -341,7 +340,7 @@ export function useThreadActionMenu(input: {
             // A missing thread means cleanup failed after deletion; deleteThread already toasted that failure.
             readThreadShell(threadRef) !== null
           ) {
-            failureToast(m(msg("Failed to delete thread")), squashAtomCommandFailure(deleted));
+            failureToast(m(msg("Failed to delete session")), squashAtomCommandFailure(deleted));
           }
           return;
         }
@@ -359,8 +358,8 @@ export function useThreadActionMenu(input: {
       const menu = readMenu();
       if (!menu) {
         failureToast(
-          m(msg("Thread actions unavailable")),
-          new Error(m(msg("This thread has not loaded yet."))),
+          m(msg("Session actions unavailable")),
+          new Error(m(msg("This session has not loaded yet."))),
         );
         return;
       }

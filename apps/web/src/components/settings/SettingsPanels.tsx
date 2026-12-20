@@ -533,29 +533,29 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Time format`]
       : []),
     ...(settings.notificationMode !== DEFAULT_UNIFIED_SETTINGS.notificationMode
-      ? [gt`Thread notifications`]
+      ? [gt`Session notifications`]
       : []),
     ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
       ? [gt`In-app notifications`]
       : []),
     ...(settings.sidebarProjectGroupingMode !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode
-      ? [gt`Workspace Grouping`]
+      ? [gt`Folder grouping`]
       : []),
     ...(settings.sidebarProjectSortOrder !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder
-      ? [gt`Workspace order`]
+      ? [gt`Server order`]
       : []),
     ...(settings.sidebarWorkingShelfEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled
       ? [gt`Working section`]
       : []),
     ...(settings.sidebarAutoSettleAfterDays !== DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays
-      ? [gt`Auto-settle inactive threads`]
+      ? [gt`Auto-settle inactive sessions`]
       : []),
     ...(settings.sidebarAutoSettleKeepPullRequests !==
     DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests
-      ? [gt`Keep threads with a PR`]
+      ? [gt`Keep sessions with a PR`]
       : []),
     ...(settings.sidebarAutoSettleOnMerge !== DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge
-      ? [gt`Auto-settle merged threads`]
+      ? [gt`Auto-settle merged sessions`]
       : []),
     ...(settings.autoResumeLimitedThreads !== DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads
       ? [gt`Resume after usage limits`]
@@ -573,11 +573,11 @@ export function useSettingsRestore(onRestored?: () => void) {
       : []),
     ...getChangedTypographySettingLabels(settings, messages),
     ...(!isDefaultSidebarRowLayout(resolveSidebarRowLayout(settings.sidebarRowLayout))
-      ? [gt`Sidebar thread rows`]
+      ? [gt`Sidebar session rows`]
       : []),
     ...(!isDefaultThreadDetailsVisibility(resolveThreadDetailsVisibility(settings)) ||
     !isDefaultThreadDetailsOrder(resolveThreadDetailsOrder(settings))
-      ? [gt`Thread details`]
+      ? [gt`Session details`]
       : []),
     ...(settings.diffFilesCollapsed !== DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed
       ? [gt`Default diff file state`]
@@ -629,21 +629,21 @@ export function useSettingsRestore(onRestored?: () => void) {
       : []),
     ...(settings.continueThreadsAfterServerUpdate !==
     DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate
-      ? [gt`Continue threads after restarts`]
+      ? [gt`Continue sessions after restarts`]
       : []),
     ...(isBackgroundActivityDirty ? [gt`Background activity`] : []),
     ...(settings.keepAwakeWhileAgentsWork !== DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork
       ? [gt`Keep awake while agents work`]
       : []),
     ...(settings.defaultThreadEnvMode !== DEFAULT_UNIFIED_SETTINGS.defaultThreadEnvMode
-      ? [gt`New thread mode`]
+      ? [gt`New session mode`]
       : []),
     ...(settings.newWorktreesStartFromOrigin !==
     DEFAULT_UNIFIED_SETTINGS.newWorktreesStartFromOrigin
       ? [gt`New worktrees start from remote`]
       : []),
     ...(settings.addProjectBaseDirectory !== DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory
-      ? [gt`Add workspace base directory`]
+      ? [gt`Base directory for folders`]
       : []),
     ...(settings.ghqCloneLayout !== DEFAULT_UNIFIED_SETTINGS.ghqCloneLayout
       ? [gt`Clone into host folders`]
@@ -663,7 +663,7 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.confirmQuit !== DEFAULT_UNIFIED_SETTINGS.confirmQuit ? [gt`Quit shortcut`] : []),
     ...(isTextGenerationModelDirty ? [gt`Text generation model`] : []),
     ...(settings.threadTitleInstructions !== DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions
-      ? [gt`Thread title instructions`]
+      ? [gt`Session title instructions`]
       : []),
     ...getChangedBrowserSettingLabels(settings, messages),
   ];
@@ -904,12 +904,12 @@ export function GeneralSettingsPanel() {
       <SettingsSection id="sidebar" title={gt`Sidebar`}>
         <SettingsRow
           {...setting("project-grouping")}
-          description={<T>Combine matching repositories across environments.</T>}
+          description={<T>Group folders from the same repository on one server.</T>}
           resetAction={
             settings.sidebarProjectGroupingMode !==
             DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode ? (
               <SettingResetButton
-                ariaLabel={gt`Reset workspace grouping to default`}
+                ariaLabel={gt`Reset folder grouping to default`}
                 onClick={() =>
                   updateSettings({
                     sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
@@ -933,20 +933,18 @@ export function GeneralSettingsPanel() {
                   ),
                 });
               }}
-              aria-label={gt`Workspace grouping`}
+              aria-label={gt`Folder grouping`}
             />
           }
         />
         <SettingsRow
           {...setting("project-order")}
-          description={
-            <T>Order of workspaces in the sidebar workspace picker and command palette.</T>
-          }
+          description={<T>Server order in the sidebar and command palette.</T>}
           resetAction={
             settings.sidebarProjectSortOrder !==
             DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder ? (
               <SettingResetButton
-                ariaLabel={gt`Reset workspace order to default`}
+                ariaLabel={gt`Reset server order to default`}
                 onClick={() =>
                   updateSettings({
                     sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
@@ -964,7 +962,7 @@ export function GeneralSettingsPanel() {
                 }
               }}
             >
-              <SelectTrigger size="sm" className="w-full sm:w-44" aria-label={gt`Workspace order`}>
+              <SelectTrigger size="sm" className="w-full sm:w-44" aria-label={gt`Server order`}>
                 <SelectValue>
                   {m(SIDEBAR_PROJECT_SORT_ORDER_LABELS[settings.sidebarProjectSortOrder])}
                 </SelectValue>
@@ -1015,7 +1013,7 @@ export function GeneralSettingsPanel() {
       <SettingsSection id="confirmations" title={gt`Confirmations`}>
         <SettingsRow
           {...setting("unpin-confirmation")}
-          description={<T>Ask before unpinning a thread from the pinned section.</T>}
+          description={<T>Ask before unpinning a session from the pinned section.</T>}
           resetAction={
             settings.confirmThreadUnpin !== DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin ? (
               <SettingResetButton
@@ -1034,14 +1032,14 @@ export function GeneralSettingsPanel() {
               onCheckedChange={(checked) =>
                 updateSettings({ confirmThreadUnpin: Boolean(checked) })
               }
-              aria-label={gt`Confirm thread unpinning`}
+              aria-label={gt`Confirm session unpinning`}
             />
           }
         />
         <SettingsRow
           {...setting("archive-confirmation")}
           description={
-            <T>Require a second click on the inline archive action before a thread is archived.</T>
+            <T>Require a second click on the inline archive action before a session is archived.</T>
           }
           resetAction={
             settings.confirmThreadArchive !== DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive ? (
@@ -1061,13 +1059,13 @@ export function GeneralSettingsPanel() {
               onCheckedChange={(checked) =>
                 updateSettings({ confirmThreadArchive: Boolean(checked) })
               }
-              aria-label={gt`Confirm thread archiving`}
+              aria-label={gt`Confirm session archiving`}
             />
           }
         />
         <SettingsRow
           {...setting("delete-confirmation")}
-          description={<T>Ask before deleting a thread and its chat history.</T>}
+          description={<T>Ask before deleting a session and its chat history.</T>}
           resetAction={
             settings.confirmThreadDelete !== DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete ? (
               <SettingResetButton
@@ -1086,7 +1084,7 @@ export function GeneralSettingsPanel() {
               onCheckedChange={(checked) =>
                 updateSettings({ confirmThreadDelete: Boolean(checked) })
               }
-              aria-label={gt`Confirm thread deletion`}
+              aria-label={gt`Confirm session deletion`}
             />
           }
         />
@@ -1480,7 +1478,7 @@ export function ChatSettingsPanel() {
           id="sandbox-sleep-wake-notices"
           setting="showSandboxSleepWakeNotices"
           label={gt`Sandbox sleep and wake`}
-          description={gt`Show a notice in the chat when the agent's sandbox goes to sleep or wakes up.`}
+          description={gt`Show a notice in the chat when the server's sandbox goes to sleep or wakes up.`}
         />
         <RoutineNoticeRow
           id="sandbox-restart-notices"
@@ -1492,7 +1490,7 @@ export function ChatSettingsPanel() {
           id="runtime-upgrade-notices"
           setting="showRuntimeUpgradeNotices"
           label={gt`Runtime upgrades`}
-          description={gt`Show a notice when the agent's runtime is upgraded. Notices that need you, such as a lost sandbox, always show.`}
+          description={gt`Show a notice when the server's runtime is upgraded. Notices that need you, such as a lost sandbox, always show.`}
         />
       </SettingsSection>
 
@@ -1611,7 +1609,7 @@ function ScreenReaderAnnouncementsRow() {
   return (
     <SettingsRow
       {...setting("screen-reader-announcements")}
-      description={gt`What a screen reader hears from the open thread: a turn starting, needing you, and ending. Status and messages adds what the agent writes before its last message. Everything adds each step.`}
+      description={gt`What a screen reader hears from the open session: a turn starting, needing you, and ending. Status and messages adds what the agent writes before its last message. Everything adds each step.`}
       resetAction={
         settings.screenReaderAnnouncements !==
         DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements ? (
@@ -1664,7 +1662,7 @@ function ScreenReaderWindowTitleRow() {
   return (
     <SettingsRow
       {...setting("screen-reader-window-title")}
-      description={gt`Start the window title with the thread's status, like Needs approval, and its name, so screen readers read them first when you switch apps. Taskbars, shared screens, and time trackers see it too.`}
+      description={gt`Start the window title with the session's status, like Needs approval, and its name, so screen readers read them first when you switch apps. Taskbars, shared screens, and time trackers see it too.`}
       resetAction={
         settings.screenReaderWindowTitle !== DEFAULT_UNIFIED_SETTINGS.screenReaderWindowTitle ? (
           <SettingResetButton
@@ -1963,17 +1961,17 @@ export function ThreadsSettingsPanel() {
 
   return (
     <SettingsPageContainer>
-      <SettingsSection id="new-projects" title={gt`New workspaces`}>
+      <SettingsSection id="new-projects" title={gt`New folders`}>
         <SettingsRow
           serverScoped
           settingKeys={["addProjectBaseDirectory"]}
           {...setting("add-project-starts-in")}
-          description={gt`Leave empty to use "~/" when the Add Workspace browser opens.`}
+          description={gt`Leave empty to start the folder browser in "~/".`}
           resetAction={
             settings.addProjectBaseDirectory !==
             DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory ? (
               <SettingResetButton
-                ariaLabel={gt`Reset add workspace base directory to default`}
+                ariaLabel={gt`Reset base directory for folders to default`}
                 onClick={() =>
                   updateSettings({
                     addProjectBaseDirectory: DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory,
@@ -1991,7 +1989,7 @@ export function ThreadsSettingsPanel() {
               normalizeDraft={resolvePastedPath}
               placeholder={mixedAddProjectBaseDirectory ? gt`Mixed` : "~/"}
               spellCheck={false}
-              aria-label={gt`Add workspace base directory`}
+              aria-label={gt`Base directory for folders`}
             />
           }
         />
@@ -2033,7 +2031,7 @@ export function ThreadsSettingsPanel() {
         <SettingsRow
           serverScoped
           {...setting("auto-resume-limited-threads")}
-          description={gt`Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.`}
+          description={gt`Automatically resume sessions when their usage limits reset. You can cancel auto-resume in each session.`}
           settingKeys={["autoResumeLimitedThreads"]}
           control={
             <ScopedSwitch
@@ -2049,7 +2047,7 @@ export function ThreadsSettingsPanel() {
         <SettingsRow
           serverScoped
           {...setting("snooze-limited-threads")}
-          description={gt`Snooze threads until their usage limits reset. Enable auto-resume to continue the agent after the reset.`}
+          description={gt`Snooze sessions until their usage limits reset. Enable auto-resume to continue the agent after the reset.`}
           settingKeys={["snoozeLimitedThreads"]}
           control={
             <ScopedSwitch
@@ -2069,7 +2067,7 @@ export function ThreadsSettingsPanel() {
           serverScoped
           settingKeys={["sidebarAutoSettleOnMerge"]}
           {...setting("auto-settle-merged-threads")}
-          description={gt`Settle a thread you started when its pull request merges. Closed pull requests still settle automatically.`}
+          description={gt`Settle a session you started when its pull request merges. Closed pull requests still settle automatically.`}
           resetAction={
             settings.sidebarAutoSettleOnMerge !==
             DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge ? (
@@ -2090,7 +2088,7 @@ export function ThreadsSettingsPanel() {
               onCheckedChange={(checked) =>
                 updateSettings({ sidebarAutoSettleOnMerge: Boolean(checked) })
               }
-              aria-label={gt`Auto-settle merged threads`}
+              aria-label={gt`Auto-settle merged sessions`}
             />
           }
         />
@@ -2099,7 +2097,7 @@ export function ThreadsSettingsPanel() {
           serverScoped
           settingKeys={["sidebarAutoSettleAfterDays"]}
           {...setting("auto-settle-inactive-threads")}
-          description={gt`Threads you started with no activity for this long settle automatically.`}
+          description={gt`Sessions you started with no activity for this long settle automatically.`}
           resetAction={
             settings.sidebarAutoSettleAfterDays !==
             DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays ? (
@@ -2122,7 +2120,7 @@ export function ThreadsSettingsPanel() {
                   sidebarAutoSettleAfterDays: checked ? AUTO_SETTLE_DEFAULT_DAYS : null,
                 })
               }
-              aria-label={gt`Auto-settle inactive threads`}
+              aria-label={gt`Auto-settle inactive sessions`}
             />
           }
         />
@@ -2131,7 +2129,7 @@ export function ThreadsSettingsPanel() {
             serverScoped
             settingKeys={["sidebarAutoSettleAfterDays"]}
             title={setting("days-before-auto-settle").title}
-            description={gt`Any new activity un-settles a thread automatically.`}
+            description={gt`Any new activity un-settles a session automatically.`}
             control={
               <AutoSettleDaysInput
                 value={settings.sidebarAutoSettleAfterDays}
@@ -2146,8 +2144,8 @@ export function ThreadsSettingsPanel() {
           <SettingsRow
             serverScoped
             settingKeys={["sidebarAutoSettleKeepPullRequests"]}
-            title={gt`Keep threads with a PR`}
-            description={gt`Inactivity does not settle threads with a pull request. Merge and close still do.`}
+            title={gt`Keep sessions with a PR`}
+            description={gt`Inactivity does not settle sessions with a pull request. Merge and close still do.`}
             control={
               <ScopedSwitch
                 settingKeys={["sidebarAutoSettleKeepPullRequests"]}
@@ -2155,7 +2153,7 @@ export function ThreadsSettingsPanel() {
                 onCheckedChange={(checked) =>
                   updateSettings({ sidebarAutoSettleKeepPullRequests: checked })
                 }
-                aria-label={gt`Keep threads with a PR`}
+                aria-label={gt`Keep sessions with a PR`}
               />
             }
           />
@@ -2167,7 +2165,7 @@ export function ThreadsSettingsPanel() {
           serverScoped
           settingKeys={["textGenerationModelSelection"]}
           {...setting("text-generation-model")}
-          description={gt`For thread titles and other generated text. Source control has its own setting. Text generators from Providers also appear here.`}
+          description={gt`For session titles and other generated text. Source control has its own setting. Text generators from Providers also appear here.`}
           resetAction={
             hasServerTargets && isTextGenerationModelDirty ? (
               <SettingResetButton
@@ -2184,7 +2182,7 @@ export function ThreadsSettingsPanel() {
           control={
             !hasServerTargets ? (
               <span className="text-sm text-muted-foreground">
-                <T>Connect an environment to choose its text generation model.</T>
+                <T>Connect a server to choose its text generation model.</T>
               </span>
             ) : !hasTextGenerationProvider ? (
               <span className="text-sm text-muted-foreground">
@@ -2377,10 +2375,10 @@ export function MaintenanceSettingsPanel() {
           {...setting("continue-threads-after-server-update")}
           serverScoped
           settingKeys={["continueThreadsAfterServerUpdate"]}
-          description={gt`Automatically resume interrupted threads after an update, crash, or machine restart on the selected environments.`}
+          description={gt`Automatically resume interrupted sessions after an update, crash, or server restart on the selected servers.`}
           status={
             !hasServerTargets
-              ? gt`All selected connected environments must support restart continuation.`
+              ? gt`All selected connected servers must support restart continuation.`
               : undefined
           }
           resetAction={
@@ -2388,7 +2386,7 @@ export function MaintenanceSettingsPanel() {
             settings.continueThreadsAfterServerUpdate !==
               DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate ? (
               <SettingResetButton
-                ariaLabel={gt`Reset continue threads after restarts to default`}
+                ariaLabel={gt`Reset continue sessions after restarts to default`}
                 onClick={() =>
                   updateSettings({
                     continueThreadsAfterServerUpdate:
@@ -2406,7 +2404,7 @@ export function MaintenanceSettingsPanel() {
               onCheckedChange={(checked) =>
                 updateSettings({ continueThreadsAfterServerUpdate: Boolean(checked) })
               }
-              aria-label={gt`Continue threads after restarts`}
+              aria-label={gt`Continue sessions after restarts`}
             />
           }
         />

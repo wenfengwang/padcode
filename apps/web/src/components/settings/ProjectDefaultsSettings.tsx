@@ -172,14 +172,14 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       title={gt`Model`}
       description={
         !unavailable && modelSource !== "project" && automaticModel
-          ? gt`Default model for new threads, selected automatically. Workspaces can override it.`
-          : gt`Default model for new threads. Workspaces can override it.`
+          ? gt`Default model for new sessions, selected automatically. Folders can override it.`
+          : gt`Default model for new sessions. Folders can override it.`
       }
       status={
         mixedModel
           ? automaticModel
-            ? gt`Automatic defaults differ. Select one environment or choose a shared model to edit effort.`
-            : gt`Defaults differ. Select one environment or choose a shared model to edit effort.`
+            ? gt`Automatic defaults differ. Select one server or choose a shared model to edit effort.`
+            : gt`Defaults differ. Select one server or choose a shared model to edit effort.`
           : presentation.providerNote
       }
       resetAction={
@@ -238,9 +238,9 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             {mixedModel
               ? gt({ context: "values differ across targets" })`Mixed`
               : defaultScope.catalogReading
-                ? gt`Reading the agent's models.`
+                ? gt`Reading the server's models.`
                 : defaultScope.catalogFailed
-                  ? gt`Could not read the agent's models.`
+                  ? gt`Could not read the server's models.`
                   : gt`No providers available`}
           </span>
         )
@@ -253,16 +253,16 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       settingKeys={["defaultThreadEnvMode"]}
       mixed={workspaceScope.mixed}
       id={searchableSetting("new-threads").id}
-      title={gt`Workspace`}
+      title={gt`Folder`}
       description={
         isProjectScope
-          ? gt`Where new threads in this workspace start.`
-          : gt`Where new threads start. Workspaces and their t3.json can override it.`
+          ? gt`Where new sessions in this folder start.`
+          : gt`Where new sessions start. Folders and their t3.json can override it.`
       }
       resetAction={
         !isProjectScope && settings.defaultThreadEnvMode !== null ? (
           <SettingResetButton
-            ariaLabel={gt`Reset default workspace to default`}
+            ariaLabel={gt`Reset default folder to default`}
             onClick={() => updateSettings({ defaultThreadEnvMode: null })}
           />
         ) : null
@@ -275,7 +275,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
               updateSettings({ defaultThreadEnvMode: value });
           }}
         >
-          <SelectTrigger size="sm" aria-label={gt`Default workspace`}>
+          <SelectTrigger size="sm" aria-label={gt`Default folder`}>
             <SelectValue>
               {(value: string | null) =>
                 value === "local" || value === "worktree"
@@ -301,7 +301,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       unsupported
       settingKeys={["fallbackModelSelection"]}
       {...searchableSetting("fallback-model")}
-      description={gt`Used for new threads when the default model's provider is out of usage.`}
+      description={gt`Used for new sessions when the default model's provider is out of usage.`}
       resetAction={
         mixedFallback || settings.fallbackModelSelection !== null ? (
           <SettingResetButton
@@ -373,7 +373,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   return (
     <SettingsSection
       id={category === "source-control" ? "source-control-defaults" : "project-defaults"}
-      title={category === "source-control" ? gt`Repositories` : gt`New threads`}
+      title={category === "source-control" ? gt`Repositories` : gt`New sessions`}
     >
       {category === "project" ? (
         <>
@@ -392,8 +392,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             {...searchableSetting("default-permissions")}
             description={
               isProjectScope
-                ? gt`Permissions for new threads in this workspace.`
-                : gt`Default permissions for new threads. Workspaces can override them.`
+                ? gt`Permissions for new sessions in this folder.`
+                : gt`Default permissions for new sessions. Folders can override them.`
             }
             resetAction={
               settings.defaultRuntimeMode !== DEFAULT_SERVER_SETTINGS.defaultRuntimeMode ? (
@@ -462,8 +462,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             title={gt`Automatically pull`}
             description={
               isProjectScope
-                ? gt`Keeps this workspace's default branch current when the checkout has no local changes or commits.`
-                : gt`Keeps the default branch current when the checkout has no local changes or commits. Workspaces can override it.`
+                ? gt`Keeps this folder's default branch current when the checkout has no local changes or commits.`
+                : gt`Keeps the default branch current when the checkout has no local changes or commits. Folders can override it.`
             }
             resetAction={
               settings.defaultAutoPull ? (
@@ -584,8 +584,8 @@ export function WorktreeSubmodulesRow() {
       {...searchableSetting("worktree-submodules")}
       description={
         isProjectScope
-          ? gt`How new worktrees in this workspace populate git submodules.`
-          : gt`How new worktrees populate git submodules. Workspaces and their t3.json can override it.`
+          ? gt`How new worktrees in this folder populate git submodules.`
+          : gt`How new worktrees populate git submodules. Folders and their t3.json can override it.`
       }
       resetAction={
         !isProjectScope && settings.worktreeSubmodules !== null ? (

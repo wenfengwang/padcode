@@ -28,10 +28,11 @@ function actions(agents: ReadonlyArray<EnvironmentId>, lastUsed: EnvironmentId |
 }
 
 describe("scratchEnvironmentId", () => {
-  it("keeps the agent on screen, else the agent the user last used, else the only one", () => {
+  it("never falls back from an explicit server, even when another server is the only one loaded", () => {
     expect(actions([first, second], second).scratchEnvironmentId(first)).toBe(first);
     expect(actions([first, second], second).scratchEnvironmentId(null)).toBe(second);
-    expect(actions([first]).scratchEnvironmentId("gone" as EnvironmentId)).toBe(first);
+    expect(actions([first]).scratchEnvironmentId(second)).toBeNull();
+    expect(actions([first], first).scratchEnvironmentId(second)).toBeNull();
     expect(actions([first, second]).scratchEnvironmentId(null)).toBeNull();
     expect(actions([]).scratchEnvironmentId(null)).toBeNull();
   });

@@ -448,9 +448,9 @@ export function SettingsRow({
         : unavailable && control
           ? inertControl(m(UNSUPPORTED_SETTING_MESSAGE))
           : environmentWide && control
-            ? inertControl(gt`Environment-wide setting. Select an environment to change it.`)
+            ? inertControl(gt`Server-wide setting. Select a server to change it.`)
             : deviceReadOnly && control
-              ? inertControl(gt`Saved on this device. Select All workspaces to change it.`)
+              ? inertControl(gt`Saved on this device. Select All folders to change it.`)
               : control;
   const customized =
     context !== null &&
@@ -464,9 +464,9 @@ export function SettingsRow({
       }),
     );
   const inheritance: { state: SettingInheritanceState; summary: string } = mixed
-    ? { state: "mixed", summary: gt`Mixed across selected environments` }
+    ? { state: "mixed", summary: gt`Mixed across selected servers` }
     : source === "project"
-      ? { state: "overridden", summary: gt`Overridden for this workspace` }
+      ? { state: "overridden", summary: gt`Overridden for this folder` }
       : source === "t3.json"
         ? { state: "inherited", summary: gt`Inherited from the repository's t3.json` }
         : source === "environment" && workspaceLevel
@@ -476,11 +476,11 @@ export function SettingsRow({
                 state: "inherited",
                 summary:
                   inheritedFrom === null
-                    ? gt`Inherited from environment`
+                    ? gt`Inherited from server`
                     : gt`Inherited from ${{ environment: inheritedFrom }}`,
               }
             : customized
-              ? { state: "environment", summary: gt`Set on the environment` }
+              ? { state: "environment", summary: gt`Set on the server` }
               : { state: "default", summary: gt`Built-in default` };
   const renderedInheritance =
     context && serverScoped && serverKeys.length > 0 && !userLevel && !unsupported ? (
@@ -542,7 +542,7 @@ export function SettingsRow({
             <div className="pt-0.5 text-xs text-muted-foreground">{renderedStatus}</div>
           ) : null}
           {userLevel && workspaceSelected ? (
-            <div className="pt-0.5 text-xs text-muted-foreground">{gt`Applies to all workspaces`}</div>
+            <div className="pt-0.5 text-xs text-muted-foreground">{gt`Applies to all folders`}</div>
           ) : null}
         </div>
         {renderedControl ? (

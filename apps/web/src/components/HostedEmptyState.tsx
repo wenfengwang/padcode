@@ -38,20 +38,20 @@ export function HostedEmptyState() {
         <Empty className="flex-1">
           <EmptyHeader>
             <EmptyTitle>
-              {localEnvironmentOff ? <T>This computer is off</T> : gt`No agents yet`}
+              {localEnvironmentOff ? <T>This computer is off</T> : gt`No servers yet`}
             </EmptyTitle>
             <EmptyDescription>
               {localEnvironmentOff ? (
                 <T>Turn it back on, or connect a different computer.</T>
               ) : (
-                gt`Add an agent to start threads in its own sandbox.`
+                gt`Create a server to start your first session.`
               )}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             {localEnvironmentOff ? (
               <Button render={<Link to="/settings/connections" />} size="sm">
-                <T>Open Environments</T>
+                <T>Open Servers</T>
               </Button>
             ) : (
               <AddAgentDialog size="sm" variant="default" />

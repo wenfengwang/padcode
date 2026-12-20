@@ -155,7 +155,7 @@ export function parseWhenExpressionDraft(
 
 export const KEYBINDING_SOURCE_LABELS = {
   Custom: msg({ context: "keybinding source badge" })`Custom`,
-  Project: msg({ context: "keybinding source badge" })`Workspace`,
+  Project: msg({ context: "keybinding source badge" })`Folder`,
 };
 
 function sourceForBinding(binding: ResolvedKeybindingRule): KeybindingSource {
@@ -273,7 +273,7 @@ const KEYBINDING_GROUPS = [
       "editor",
     ],
   },
-  { id: "threads", title: msg("Threads"), prefixes: ["thread", "chat", "pullRequest"] },
+  { id: "threads", title: msg("Sessions"), prefixes: ["thread", "chat", "pullRequest"] },
   { id: "composer", title: msg("Composer"), prefixes: ["composer", "modelPicker"] },
   { id: "terminal", title: msg("Terminal"), prefixes: ["terminal"] },
   { id: "preview", title: msg("Preview & diff"), prefixes: ["preview", "diff"] },
@@ -282,7 +282,7 @@ const KEYBINDING_GROUPS = [
     title: msg("Appearance"),
     prefixes: ["theme", "appearance", "themeEditor"],
   },
-  { id: "scripts", title: msg("Workspace scripts"), prefixes: ["script"] },
+  { id: "scripts", title: msg("Folder scripts"), prefixes: ["script"] },
 ] as const;
 const OTHER_KEYBINDING_GROUP = {
   id: "other",
@@ -492,11 +492,11 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "workspace.focusPrevious": msg("Focus Previous Workspace Area"),
   "composer.sendAlternate": msg("Composer: Opposite Queue or Steer Action"),
   "composer.sendBackground": msg("Composer: Start in Background"),
-  "composer.sendAndNewThread": msg("Composer: Send and Start New Thread"),
+  "composer.sendAndNewThread": msg("Composer: Send and Start New Session"),
   "composer.dictation": msg("Composer: Start or Finish Dictation"),
   "thread.steerQueuedMessage": msg("Queue: Send First Queued Message"),
   "thread.editQueuedMessage": msg("Queue: Edit Last Queued Message"),
-  "thread.copyReference": msg("Pull Request: Copy Link or Thread"),
+  "thread.copyReference": msg("Pull Request: Copy Link or Session"),
   "sidebar.toggle": msg("Sidebar: Toggle"),
   "navigation.back": msg("Navigation: Back"),
   "navigation.forward": msg("Navigation: Forward"),
@@ -509,7 +509,7 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "terminal.next": msg("Terminal: Next"),
   "rightPanel.toggle": msg("Right Panel: Toggle"),
   "rightPanel.new": msg("Right Panel: New"),
-  "threadPanel.toggle": msg("Thread Panel: Toggle"),
+  "threadPanel.toggle": msg("Session Panel: Toggle"),
   "rightPanel.toggleMaximized": msg("Right Panel: Toggle Maximized"),
   "rightPanel.close": msg("Right Panel: Close"),
   "pullRequest.copyNumber": msg("Pull Request: Copy Number"),
@@ -521,7 +521,7 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "preview.resetZoom": msg("Preview: Reset Zoom"),
   "commandPalette.toggle": msg("Command Palette: Toggle"),
   "filePicker.toggle": msg("File Picker: Toggle"),
-  "projectSearch.toggle": msg("Workspace Search: Toggle"),
+  "projectSearch.toggle": msg("Folder Search: Toggle"),
   "usage.open": msg("Usage: Toggle"),
   "theme.select": msg("Theme: Select"),
   "appearance.cycle": msg("Appearance: Cycle"),
@@ -533,23 +533,23 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "composer.increaseEffort": msg("Composer: Increase Effort"),
   "composer.decreaseEffort": msg("Composer: Decrease Effort"),
   "composer.mode": msg("Composer: Mode"),
-  "composer.workspace": msg("Composer: Workspace"),
+  "composer.workspace": msg("Composer: Folder"),
   "composer.previousWorktree": msg("Composer: Previous Worktree"),
   "composer.branch": msg("Composer: Branch"),
-  "chat.new": msg("Chat: New"),
-  "chat.newLocal": msg("Chat: New Local"),
-  "chat.newWithoutProject": msg("Chat: New Without Workspace"),
-  "chat.find": msg("Chat: Find"),
+  "chat.new": msg("Session: New"),
+  "chat.newLocal": msg("Session: New in Current Folder"),
+  "chat.newWithoutProject": msg("Session: New in Default Folder"),
+  "chat.find": msg("Session: Find"),
   "modelPicker.toggle": msg("Model Picker: Toggle"),
   "modelPicker.previousProvider": msg("Model Picker: Previous Provider"),
   "modelPicker.nextProvider": msg("Model Picker: Next Provider"),
-  "thread.stop": msg("Thread: Stop"),
-  "thread.previous": msg("Thread: Previous"),
-  "thread.next": msg("Thread: Next"),
-  "thread.settle": msg("Thread: Settle"),
-  "thread.pin": msg("Thread: Pin"),
-  "thread.regenerateTitle": msg("Thread: Regenerate Title"),
-  "thread.undo": msg("Thread: Undo"),
+  "thread.stop": msg("Session: Stop"),
+  "thread.previous": msg("Session: Previous"),
+  "thread.next": msg("Session: Next"),
+  "thread.settle": msg("Session: Settle"),
+  "thread.pin": msg("Session: Pin"),
+  "thread.regenerateTitle": msg("Session: Regenerate Title"),
+  "thread.undo": msg("Session: Undo"),
 };
 
 // Whole labels: search titles keep the encoded message, which cannot nest another one.
@@ -581,7 +581,7 @@ export function commandLabel(command: KeybindingCommand, resolve: MessageResolve
   if (lateLabel) return resolve(lateLabel);
   const raw = String(command);
   if (raw.startsWith("thread.jump.")) {
-    return resolve(msg`Thread: Jump: ${{ n: raw.slice("thread.jump.".length) }}`);
+    return resolve(msg`Session: Jump: ${{ n: raw.slice("thread.jump.".length) }}`);
   }
   if (raw.startsWith("modelPicker.jump.")) {
     return resolve(msg`Model Picker: Jump: ${{ n: raw.slice("modelPicker.jump.".length) }}`);
