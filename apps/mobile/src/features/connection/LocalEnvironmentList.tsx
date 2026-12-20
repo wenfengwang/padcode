@@ -12,7 +12,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { agentDirectoryAtom, refreshAgents } from "../../state/agents";
-import { useOpenServerSessions } from "../layout/workspace/useSelectWorkspaceTab";
+import { useOpenServerSessions } from "../layout/workspace/useOpenServerSessions";
 import { ConnectionEnvironmentRow } from "./ConnectionEnvironmentRow";
 
 type EnvironmentRowProps = ComponentProps<typeof ConnectionEnvironmentRow>;

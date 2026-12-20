@@ -30,7 +30,7 @@ vi.mock("../../components/ui/Button", () => ({
     <button onClick={onPress}>{label}</button>
   ),
 }));
-vi.mock("../layout/workspace/useSelectWorkspaceTab", () => ({
+vi.mock("../layout/workspace/useOpenServerSessions", () => ({
   useOpenServerSessions: () => vi.fn(),
 }));
 vi.mock("./ConnectionEnvironmentRow", () => ({ ConnectionEnvironmentRow: () => null }));
