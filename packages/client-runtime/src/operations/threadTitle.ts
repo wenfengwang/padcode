@@ -8,6 +8,9 @@ import { truncate } from "@t3tools/shared/String";
 
 import { collectComposerModelMentions } from "../composerModelMentions.ts";
 
+/** What a session is called until it has a title: its draft's name, which a sent draft keeps. */
+export const UNTITLED_SESSION_TITLE = msg({ context: "start a conversation" })`New session`;
+
 export interface ThreadTitleSeedInput {
   readonly text: string;
   readonly attachments: ReadonlyArray<Pick<ChatAttachment, "type" | "name">>;
@@ -71,5 +74,5 @@ export function deriveThreadTitleSeed(input: ThreadTitleSeedInput, resolve: M = 
     }
   }
 
-  return resolve(msg("New thread"));
+  return resolve(UNTITLED_SESSION_TITLE);
 }

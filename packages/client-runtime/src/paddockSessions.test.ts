@@ -10,6 +10,7 @@ import * as DateTime from "effect/DateTime";
 import { AtomRegistry } from "effect/reactivity";
 import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import { mFallback, type M } from "gt-i18n";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -141,6 +142,9 @@ describe("paddockThreadShell", () => {
     expect(shell.title).toBe("Fix the build");
     expect(shell.tags).toEqual(["infra", "ci"]);
     expect(shell.archivedAt).toBeNull();
+    expect(paddockThreadShell(session({ metadata: { title: "New thread" } })).title).toBe(
+      "New thread",
+    );
   });
 
   it("uses only shared activity from metadata, never a shared author timestamp", () => {
@@ -170,7 +174,9 @@ describe("paddockThreadShell", () => {
       [],
       { sessionId: "ses_1", lastVisitedAt: null, markedUnread: false, pinnedAt: "not a time" },
     );
-    expect(shell.title).toBe("New thread");
+    expect(shell.title).toBe("New session");
+    const german = ((message, values) => `de: ${mFallback(message, values)}`) as M;
+    expect(paddockThreadShell(session(), undefined, null, german).title).toBe("de: New session");
     expect(shell.pinnedAt).toBeNull();
     expect(shell.settledOverride).toBeNull();
     expect(shell.tags).toEqual([]);

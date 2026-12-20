@@ -4,7 +4,7 @@ import {
   type FollowUpAlertState,
   followUpAlertState,
 } from "@t3tools/client-runtime/padcode-follow-up-queue";
-import { UNTITLED_THREAD_TITLE } from "@t3tools/client-runtime/paddock-sessions";
+import { UNTITLED_SESSION_TITLE } from "@t3tools/client-runtime/operations";
 import {
   type EnvironmentThreadShell,
   type PendingSubagentRequest,
@@ -163,7 +163,7 @@ export function startThreadNotifications(
     const { title, body } = threadAlertCopy(
       {
         kind: kind === "completion" ? "completed" : failed ? "failed" : "question",
-        threadTitle: thread.title === UNTITLED_THREAD_TITLE ? null : thread.title,
+        threadTitle: thread.title === m(UNTITLED_SESSION_TITLE) ? null : thread.title,
         detail: failed ? turnFailureLabel(thread.runtime?.lastErrorCode ?? null, m) : null,
       },
       m,

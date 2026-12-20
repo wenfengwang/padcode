@@ -12,6 +12,7 @@ import {
 import {
   deriveThreadTitleSeed,
   threadTitleTextFromPrompt,
+  UNTITLED_SESSION_TITLE,
 } from "@t3tools/client-runtime/operations";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { trimCutPrefix } from "@t3tools/shared/String";
@@ -96,7 +97,7 @@ export function buildProjectThreadStartTurnInput(spec: ProjectThreadStartTurnSpe
 }
 
 export function deriveThreadTitleFromPrompt(value: string, resolve: MessageResolver = m): string {
-  const title = threadTitleTextFromPrompt(value, resolve) || resolve(msg("New thread"));
+  const title = threadTitleTextFromPrompt(value, resolve) || resolve(UNTITLED_SESSION_TITLE);
   if (title.length <= 72) return title;
   const end = splitsSurrogatePair(title, 69) ? 68 : 69;
   return `${trimCutPrefix(title.slice(0, end), title.slice(end))}...`;
