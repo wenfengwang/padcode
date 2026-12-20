@@ -22,7 +22,7 @@ import * as Titles from "../src/streams/titles.ts";
 import * as CreatedPullRequests from "../src/streams/createdPullRequests.ts";
 import { githubPullRequestKey, pullRequestMetadataKey } from "../src/contract/github.ts";
 import * as UserMessages from "../src/streams/userMessages.ts";
-import { fakeSessionsPaddock } from "./fakes.ts";
+import { fakeSessionsPaddock, seedServer } from "./fakes.ts";
 
 const prKey = (url: string) => pullRequestMetadataKey(githubPullRequestKey(url) ?? url);
 
@@ -88,6 +88,7 @@ const bindUser = Effect.gen(function* () {
   const projectId = `prj_${PREFIX}${n}`;
   const agentId = `agt_${PREFIX}${n}`;
   yield* Store.bindUser({ userId, email: null, projectId });
+  yield* seedServer(userId, agentId);
   fake.addAgent(projectId, agentId);
   return { userId, projectId, agentId };
 });
@@ -437,6 +438,121 @@ describe("agent session watch consumer", () => {
       }),
     );
 
+    it.effect(
+      "a member does not receive live notifications for events between binding and joining",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const sql = yield* SqlClient.SqlClient;
+          const owner = yield* bindUser;
+          const member = yield* bindUser;
+          yield* sql`UPDATE users SET bound_at = '2019-01-01' WHERE user_id = ${member.userId}`;
+          const session = fake.startSession(owner.agentId, "Before joining", {}, BEFORE_START);
+          yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${owner.agentId}, ${member.userId})`;
+          const live = fake.message(session, "user.text", "After joining");
+          const received: Array<string | undefined> = [];
+          const notify = handler({
+            name: "notify-member",
+            types: ["message.queued"],
+            handle: (event, context) =>
+              Effect.sync(() => {
+                if (context.userId !== member.userId) return;
+                received.push(event.id);
+                if (event.id === live.id) fake.signals.signal(`member:${live.id}`);
+              }),
+          });
+          yield* startConsumer("joined", [notify]);
+          yield* fake.signals.waitFor(`member:${live.id}`);
+          assert.deepStrictEqual(received, [live.id]);
+        }),
+    );
+
+    it.effect(
+      "resumes existing cursors without adopting shared author time and backfills a new member",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const sql = yield* SqlClient.SqlClient;
+          const owner = yield* bindUser;
+          const member = yield* bindUser;
+          const sessionId = fake.startSession(
+            owner.agentId,
+            "Old thread",
+            {
+              latestUserAuthoredMessageAt: "2099-01-01T00:00:00.000Z",
+            },
+            BEFORE_START,
+          );
+          const author = (id: string) => ({ kind: "user", id });
+          const old = fake.message(
+            sessionId,
+            "user.text",
+            "Old owner message",
+            null,
+            BEFORE_START,
+            {},
+            author(owner.userId),
+          );
+          const reply = fake.message(
+            sessionId,
+            "user.text",
+            "Old reply",
+            null,
+            BEFORE_START,
+            {},
+            author(member.userId),
+          );
+          yield* sql`INSERT INTO stream_cursors (user_id, session_id, agent_id, seq)
+          VALUES (${owner.userId}, ${sessionId}, ${owner.agentId}, ${reply.seq})`;
+          yield* sql`INSERT INTO stream_agent_watches (user_id, agent_id, cursor)
+          VALUES (${owner.userId}, ${owner.agentId}, '0')`;
+          yield* sql`INSERT INTO read_state (user_id, session_id, agent_id, marked_unread)
+          VALUES (${owner.userId}, ${sessionId}, ${owner.agentId}, true)`;
+          yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${owner.agentId}, ${member.userId})`;
+          const marker = fake.message(sessionId, "user.text", "From a service");
+          const seen: Array<string | undefined> = [];
+          const after = handler({
+            name: "after-activity",
+            types: ["message.queued"],
+            history: true,
+            handle: (event, { userId }) =>
+              Effect.sync(() => {
+                if (userId === owner.userId) seen.push(event.id);
+                fake.signals.signal(`activity:${userId}:${event.id}`);
+              }),
+          });
+          const activity = (userId: string) => sql<{ at: Date | null; marked_unread: boolean }>`
+          SELECT latest_user_authored_message_at AS at, marked_unread FROM read_state
+          WHERE user_id = ${userId} AND session_id = ${sessionId}
+        `;
+          yield* startConsumer("resume-activity", [yield* UserMessages.personal, after]);
+          for (const { userId } of [owner, member]) {
+            yield* fake.signals.waitFor(`activity:${userId}:${marker.id}`);
+          }
+          assert.notInclude(seen, old.id);
+          assert.deepStrictEqual(yield* activity(owner.userId), [
+            { at: null, marked_unread: true },
+          ]);
+          assert.strictEqual(
+            (yield* activity(member.userId))[0]?.at?.toISOString(),
+            reply.recordedAt,
+          );
+          const next = fake.message(
+            sessionId,
+            "user.text",
+            "New message",
+            null,
+            undefined,
+            {},
+            author(owner.userId),
+          );
+          yield* fake.signals.waitFor(`activity:${owner.userId}:${next.id}`);
+          const [saved] = yield* activity(owner.userId);
+          assert.strictEqual(saved?.at?.toISOString(), next.recordedAt);
+          assert.isTrue(saved?.marked_unread);
+        }),
+    );
+
     it.effect("transient handler failures redeliver the event; others skip it", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
@@ -551,7 +667,7 @@ describe("agent session watch consumer", () => {
     it.effect("follows agents created later and ignores other apps' agents", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
-        const { projectId, agentId } = yield* bindUser;
+        const { userId, projectId, agentId } = yield* bindUser;
         const other = `${agentId}_other`;
         fake.addAgent(projectId, other, "other-app");
         const foreignSession = fake.startSession(other, "Not a Padcode thread");
@@ -561,6 +677,7 @@ describe("agent session watch consumer", () => {
             yield* startConsumer("six");
             const first = fake.startSession(agentId, "Known agent");
             yield* fake.titled(first);
+            yield* seedServer(userId, later);
             fake.addAgent(projectId, later);
             const session = fake.startSession(later, "Later agent");
             yield* fake.titled(session);
@@ -666,61 +783,73 @@ describe("agent session watch consumer", () => {
       }),
     );
 
-    it.effect("keeps the newest user message times in metadata, the user's own apart", () =>
-      Effect.gen(function* () {
-        const fake = yield* FakePaddock;
-        const { userId, agentId } = yield* bindUser;
-        const session = fake.startSession(agentId, "Started by someone else");
-        const own = { kind: "user", id: userId };
-        fake.message(session, "user.text", "First", null, undefined, {}, own);
-        const second = fake.message(session, "user.text", "Second", null, undefined, {}, own);
-        fake.message(session, "user.text", "From a subagent", "thr_child", undefined, {}, own);
-        const agent = fake.message(
-          session,
-          "user.text",
-          "Posted by an agent",
-          null,
-          undefined,
-          {},
-          {
-            kind: "agent",
-            id: "agt_other",
-          },
-        );
-        const userMessages = yield* UserMessages.make;
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            yield* startConsumer("times", [userMessages]);
-            yield* fake.signals.waitFor(`delivered:${agent.id}`);
-            yield* Effect.repeat(
-              Effect.sync(() => fake.sessions.get(session)?.metadata),
-              {
-                until: (metadata) =>
-                  metadata?.latestUserMessageAt !== undefined &&
-                  metadata?.latestUserAuthoredMessageAt !== undefined,
-              },
-            );
-          }),
-        );
-        const metadata = fake.sessions.get(session)?.metadata;
-        assert.strictEqual(metadata?.latestUserMessageAt, agent.recordedAt);
-        assert.strictEqual(metadata?.latestUserAuthoredMessageAt, second.recordedAt);
-        const timePatches = fake.patches.filter(
-          (patch) =>
-            patch.sessionId === session &&
-            ("latestUserMessageAt" in patch.metadata ||
-              "latestUserAuthoredMessageAt" in patch.metadata),
-        );
-        assert.deepStrictEqual(
-          timePatches.map((patch) => patch.metadata),
-          [
+    it.effect(
+      "writes the shared time and title once, and personal times only for the actual authors",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const sql = yield* SqlClient.SqlClient;
+          const owner = yield* bindUser;
+          const member = yield* bindUser;
+          const session = fake.startSession(owner.agentId, "Started by someone else");
+          const own = { kind: "user", id: owner.userId };
+          const other = { kind: "user", id: member.userId };
+          const sent = fake.message(session, "user.text", "First", null, undefined, {}, own);
+          const reply = fake.message(session, "user.text", "Second", null, undefined, {}, other);
+          fake.message(session, "user.text", "From a subagent", "thr_child", undefined, {}, own);
+          const agent = fake.message(
+            session,
+            "user.text",
+            "Posted by an agent",
+            null,
+            undefined,
+            {},
             {
-              latestUserMessageAt: agent.recordedAt,
-              latestUserAuthoredMessageAt: second.recordedAt,
+              kind: "agent",
+              id: "agt_other",
             },
-          ],
-        );
-      }),
+          );
+          yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${owner.agentId}, ${member.userId})`;
+          const after = handler({
+            name: "after",
+            types: ["message.queued"],
+            history: true,
+            handle: (event, context) =>
+              Effect.sync(() => {
+                if (event.id === agent.id)
+                  fake.signals.signal(`after:${context.userId}:${context.projectId}`);
+              }),
+          });
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* startConsumer("times", [
+                yield* UserMessages.make,
+                yield* UserMessages.personal,
+                after,
+              ]);
+              for (const { userId } of [owner, member]) {
+                yield* fake.signals.waitFor(`after:${userId}:${owner.projectId}`);
+              }
+            }),
+          );
+          const rows = yield* sql<{ user_id: string; at: Date }>`
+          SELECT user_id, latest_user_authored_message_at AS at FROM read_state
+          WHERE session_id = ${session}
+        `;
+          assert.deepStrictEqual(
+            Object.fromEntries(rows.map((row) => [row.user_id, row.at.toISOString()])),
+            {
+              [owner.userId]: sent.recordedAt,
+              [member.userId]: reply.recordedAt,
+            },
+          );
+          assert.deepStrictEqual(
+            fake.patches
+              .filter((patch) => patch.sessionId === session)
+              .map((patch) => patch.metadata),
+            [{ title: "Started by someone else" }, { latestUserMessageAt: agent.recordedAt }],
+          );
+        }),
     );
 
     it.effect(
@@ -920,6 +1049,7 @@ describe("agent session watch consumer", () => {
             fake.setApp(agentId, "other-app");
             yield* fake.signals.waitFor(`closed:${agentId}:${closed}`);
             const probe = `${agentId}_probe`;
+            yield* seedServer(userId, probe);
             fake.addAgent(projectId, probe);
             yield* Effect.repeat(
               Effect.sync(() => fake.openWatches(probe)),

@@ -5,7 +5,6 @@ import {
   type AgentSessionListFailure,
   createAgentSessionLists,
 } from "@t3tools/client-runtime/agents/session-lists";
-import { sessionVisitWatermark } from "@t3tools/client-runtime/padcode-read-state";
 import {
   createPaddockQuestionTimes,
   paddockArchivedShellSnapshot,
@@ -90,10 +89,9 @@ export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId)
   Atom.make((get) => {
     const sessions = get(agentSessionsAtom(environmentId));
     if (sessions === null) return null;
-    const readState = get(readStateAtom);
     return paddockShellSnapshot(
       sessions,
-      (sessionId) => sessionVisitWatermark(readState.get(sessionId) ?? null) ?? null,
+      get(readStateAtom),
       get(paddockQuestionTimes.times),
       undefined,
       undefined,
@@ -119,6 +117,8 @@ export function useAgentSessionListFailure(
 /** An agent's archived sessions (metadata `archived` set), read from its live session list. */
 export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot, string> =>
-    AsyncResult.map(get(agentSessionsResultAtom(environmentId)), paddockArchivedShellSnapshot),
+    AsyncResult.map(get(agentSessionsResultAtom(environmentId)), (sessions) =>
+      paddockArchivedShellSnapshot(sessions, undefined, get(readStateAtom)),
+    ),
   ).pipe(Atom.withLabel(`mobile-agent-archived-shell-snapshot:${environmentId}`)),
 );

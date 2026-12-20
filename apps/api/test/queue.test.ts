@@ -416,7 +416,7 @@ const texts = (queue: any) => queue.messages.map((message: any) => message.text)
 
 describe("follow-up queue", () => {
   it.layer(layerApp, { excludeTestServices: true })((it) => {
-    it.effect("a queued message moves its thread up like a sent one", () =>
+    it.effect("a queued message moves its thread up only for its author", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { userId, token } = yield* signIn;
@@ -426,11 +426,13 @@ describe("follow-up queue", () => {
           text: "later",
         });
         assert.strictEqual(queued.status, 201);
-        const metadata = fake.patched.get(sessionId);
-        const at = metadata?.latestUserMessageAt;
-        assert.isString(at);
-        assert.isAtLeast(Date.parse(String(at)), before);
-        assert.strictEqual(metadata?.latestUserAuthoredMessageAt, at);
+        assert.isUndefined(fake.patched.get(sessionId));
+        const sql = yield* SqlClient.SqlClient;
+        const [row] = yield* sql<{ at: Date }>`
+          SELECT latest_user_authored_message_at AS at FROM read_state
+          WHERE user_id = ${userId} AND session_id = ${sessionId}
+        `;
+        assert.isAtLeast(row!.at.getTime(), before);
       }),
     );
 
@@ -563,12 +565,24 @@ describe("follow-up queue", () => {
     it.effect("keeps a member's queue private and sends now and on wake as that member", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
-        const { owner, member, sessionId, path } = yield* sharedSession;
+        const { owner, member, agentId, sessionId, path } = yield* sharedSession;
+        const sql = yield* SqlClient.SqlClient;
+        const before = yield* Clock.currentTimeMillis;
         const queued = yield* request(member.token, "POST", `${path}/messages`, {
           text: "private until sent",
           attachments: [{ name: "a.txt", mediaType: "text/plain", data: "QQ==" }],
         });
         assert.strictEqual(queued.status, 201);
+        assert.isUndefined(fake.patched.get(sessionId));
+        const activity = yield* sql<{ user_id: string; agent_id: string; at: Date }>`
+          SELECT user_id, agent_id, latest_user_authored_message_at AS at FROM read_state
+          WHERE session_id = ${sessionId}
+        `;
+        assert.deepStrictEqual(
+          activity.map((row) => [row.user_id, row.agent_id]),
+          [[member.userId, agentId]],
+        );
+        assert.isAtLeast(activity[0]!.at.getTime(), before);
         const message = `${path}/messages/${queued.body.messageId}`;
         assert.strictEqual(
           (yield* request(member.token, "GET", `${message}/attachments/0`)).body,

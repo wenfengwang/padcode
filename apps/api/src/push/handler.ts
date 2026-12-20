@@ -15,7 +15,9 @@ import {
   threadAlertCopy,
   turnFailureLabel,
 } from "../contract/threadAlerts.ts";
-import { call, paddockFor } from "../paddock.ts";
+import { PaddockCredentials } from "../credentials.ts";
+import { call } from "../paddock.ts";
+import { sessionAccess } from "../servers.ts";
 import * as Queue from "../queue/queue.ts";
 import { handler, type StreamContext } from "../streams/handlers.ts";
 import {
@@ -128,6 +130,7 @@ const resultText = (snapshot: SessionSnapshot, turnId: string | null) =>
 
 const makePushes = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const access = yield* Effect.context<SqlClient.SqlClient | PaddockCredentials>();
   const senders = yield* PushSenders;
   const enabled = Option.isSome(senders.apns) || Option.isSome(senders.fcm);
 
@@ -146,11 +149,59 @@ const makePushes = Effect.gen(function* () {
       apns.send({ token: device.token, topic: device.app_id, environment }, notification);
   };
 
-  const deliver = (deliveryId: string, device: DeviceRow, send: Send, notification: Notification) =>
-    send(notification).pipe(
-      Effect.retry(RETRY),
-      Effect.tap(
-        (outcome) => sql`
+  const sendIfCurrent = Effect.fn("Push.sendIfCurrent")(function* (
+    userId: string,
+    device: DeviceRow,
+    send: Send,
+    notification: Notification,
+    recordedAt: string,
+  ) {
+    const { agentId, sessionId } = notification.data;
+    const target = yield* sessionAccess(userId, sessionId, agentId).pipe(
+      Effect.provide(access),
+      Effect.catchIf(
+        (error) => error._tag === "ApiError" && error.status === 404,
+        () => Effect.undefined,
+      ),
+    );
+    if (!target) return;
+    // Fence the final send, including a provider retry, against device moves and removal.
+    return yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const devices = yield* sql`
+          SELECT 1 FROM push_devices d, servers s
+          WHERE d.user_id = ${userId} AND d.device_id = ${device.device_id} AND d.updated_at::text = ${device.version}
+            AND s.agent_id = ${agentId} AND s.owner_id = ${target.owner.userId}
+          FOR SHARE
+        `;
+        if (devices.length === 0) return;
+        if (target.role === "member") {
+          const joined = yield* sql`
+            SELECT 1 FROM server_members WHERE user_id = ${userId} AND agent_id = ${agentId}
+              AND date_trunc('milliseconds', joined_at) <= ${recordedAt}::timestamptz FOR SHARE
+          `;
+          if (joined.length === 0) return;
+        }
+        return yield* send(notification);
+      }),
+    );
+  });
+
+  const deliver = (
+    userId: string,
+    deliveryId: string,
+    device: DeviceRow,
+    send: Send,
+    notification: Notification,
+    recordedAt: string,
+  ) =>
+    sendIfCurrent(userId, device, send, notification, recordedAt).pipe(
+      Effect.retry({ ...RETRY, while: (error) => error._tag === "PushUnavailable" }),
+      Effect.tapError(() => release(deliveryId, device.device_id)),
+      Effect.tap((outcome) =>
+        outcome === undefined
+          ? release(deliveryId, device.device_id)
+          : sql`
           UPDATE push_deliveries SET outcome = ${outcome}
           WHERE event_id = ${deliveryId} AND device_id = ${device.device_id}
         `,
@@ -175,7 +226,7 @@ const makePushes = Effect.gen(function* () {
             service: error.service,
             status: error.status,
             reason: error.reason,
-          }).pipe(Effect.andThen(release(deliveryId, device.device_id)), Effect.as(false)),
+          }).pipe(Effect.as(false)),
       }),
     );
 
@@ -219,6 +270,7 @@ const makePushes = Effect.gen(function* () {
   const push = Effect.fn("Push.push")(function* (input: {
     readonly userId: string;
     readonly deliveryId: string;
+    readonly recordedAt: string;
     readonly snapshot: SessionSnapshot;
     readonly alert: Omit<ThreadAlert, "threadTitle">;
     readonly kind: PushKind;
@@ -254,7 +306,8 @@ const makePushes = Effect.gen(function* () {
     };
     const settled = yield* Effect.forEach(
       targets,
-      ({ device, send }) => deliver(input.deliveryId, device, send, notification),
+      ({ device, send }) =>
+        deliver(input.userId, input.deliveryId, device, send, notification, input.recordedAt),
       { concurrency: "unbounded" },
     );
     yield* sql`DELETE FROM push_deliveries WHERE delivered_at < now() - interval '1 day'`;
@@ -267,20 +320,25 @@ const makePushes = Effect.gen(function* () {
     return settled.every(Boolean) && sending.length === 0;
   });
 
-  const defer = (userId: string, sessionId: string, turnId: string | null) => sql`
+  const defer = (
+    userId: string,
+    sessionId: string,
+    turnId: string | null,
+    recordedAt: string | null,
+  ) => sql`
     UPDATE queue_sessions SET deferred_turn = ${turnId}, deferred_retry_at = NULL,
-      deferred_at = CASE WHEN ${turnId}::text IS NULL THEN NULL ELSE now() END
+      deferred_at = ${recordedAt}::timestamptz
     WHERE user_id = ${userId} AND session_id = ${sessionId}
       AND deferred_turn IS DISTINCT FROM ${turnId}
   `;
 
   const handle = Effect.fn("Push.handle")(function* (
     event: PushEvent,
-    { userId, paddock }: StreamContext,
+    { userId, agentId, paddock }: StreamContext,
   ) {
     if (!enabled) return;
     const { sessionId, id: eventId } = event;
-    if (sessionId === null || eventId === undefined) return;
+    if (sessionId === null || eventId === undefined || event.agentId !== agentId) return;
     const kind = kindOf(event);
     if (kind === undefined) return;
     const now = yield* Clock.currentTimeMillis;
@@ -295,7 +353,13 @@ const makePushes = Effect.gen(function* () {
       ));
 
     const snapshot = yield* readSnapshot(paddock, sessionId);
-    if (snapshot === undefined || snapshot.deleted) return;
+    if (
+      snapshot === undefined ||
+      snapshot.deleted ||
+      snapshot.agentId !== agentId ||
+      snapshot.id !== sessionId
+    )
+      return;
     const background =
       isBackgroundEnd(event) ||
       (event.type === "session.turn.ended" && event.threadId !== MAIN_THREAD);
@@ -313,10 +377,10 @@ const makePushes = Effect.gen(function* () {
         event.type === "session.thread.ended" || event.type === "session.thread.killed";
       if (threadEnd && event.threadId === MAIN_THREAD) return;
       if (completion && followUpsPending) {
-        if (turnKey != null) yield* defer(userId, sessionId, turnKey);
+        if (turnKey != null) yield* defer(userId, sessionId, turnKey, event.recordedAt);
         return;
       }
-      if (mainTurnEnd) yield* defer(userId, sessionId, null);
+      if (mainTurnEnd) yield* defer(userId, sessionId, null, null);
       if (completion && (snapshot.summary.queued > 0 || holdsCompletion(snapshot))) return;
       const ended = lastTurn === null ? undefined : stampTime(lastTurn.endedAt);
       if (background) {
@@ -344,6 +408,7 @@ const makePushes = Effect.gen(function* () {
 
     yield* push({
       userId,
+      recordedAt: event.recordedAt,
       deliveryId: !completion || turnKey == null ? eventId : `turn:${turnKey}`,
       snapshot,
       kind: background ? "turn.completed" : kind,
@@ -357,14 +422,28 @@ const makePushes = Effect.gen(function* () {
   });
 
   const releaseOne = Effect.fn("Push.releaseOne")(function* (
-    paddock: Paddock,
     userId: string,
     sessionId: string,
     turnId: string,
+    recordedAt: string,
   ) {
     if (!(yield* hasDevices(userId))) return true;
-    const snapshot = yield* readSnapshot(paddock, sessionId);
-    if (snapshot === undefined || snapshot.deleted) return true;
+    const target = yield* sessionAccess(userId, sessionId).pipe(
+      Effect.provide(access),
+      Effect.catchIf(
+        (error) => error._tag === "ApiError" && error.status === 404,
+        () => Effect.undefined,
+      ),
+    );
+    if (!target) return true;
+    const snapshot = yield* readSnapshot(target.owner.paddock, sessionId);
+    if (
+      !snapshot ||
+      snapshot.deleted ||
+      snapshot.agentId !== target.agent.id ||
+      snapshot.id !== sessionId
+    )
+      return true;
     const lastTurn = snapshot.summary.lastTurn;
     if (lastTurn?.id !== turnId || lastTurn.state !== "completed") return true;
     if (snapshot.summary.running || snapshot.summary.queued > 0 || holdsCompletion(snapshot)) {
@@ -382,6 +461,7 @@ const makePushes = Effect.gen(function* () {
     if (stillHeld.length === 0) return false;
     return yield* push({
       userId,
+      recordedAt,
       deliveryId: `turn:${turnId}`,
       snapshot,
       kind: "turn.completed",
@@ -409,21 +489,23 @@ const makePushes = Effect.gen(function* () {
       due,
       (row) =>
         Effect.gen(function* () {
-          const [leased] = yield* sql<{ readonly deferred_turn: string }>`
+          const [leased] = yield* sql<{
+            readonly deferred_turn: string;
+            readonly deferred_at: string;
+          }>`
             UPDATE queue_sessions
             SET deferred_retry_at = now() + ${DEFERRED_RETRY_SECONDS} * interval '1 second'
             WHERE user_id = ${row.user_id} AND session_id = ${row.session_id}
               AND held AND deferred_turn IS NOT NULL
               AND (deferred_retry_at IS NULL OR deferred_retry_at <= now())
-            RETURNING deferred_turn
+            RETURNING deferred_turn, deferred_at::text
           `;
           if (leased === undefined) return;
-          const user = yield* paddockFor(row.user_id, null);
           const done = yield* releaseOne(
-            user.paddock,
             row.user_id,
             row.session_id,
             leased.deferred_turn,
+            leased.deferred_at,
           );
           if (!done) return;
           yield* sql`

@@ -14,11 +14,15 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
 
 import * as Auth from "./auth.ts";
 import { ApiConfig } from "./config.ts";
 import { type EventMessage, UserEvent } from "./contract/events.ts";
+import { PaddockCredentials } from "./credentials.ts";
 import { ApiError } from "./http.ts";
+import { notFound } from "./paddock.ts";
+import { serverAccess, sessionAccess } from "./servers.ts";
 import * as Store from "./store.ts";
 
 const CHANNEL = "padcode_user_events";
@@ -26,6 +30,8 @@ const RETENTION_DAYS = 7;
 const HEARTBEAT = Duration.seconds(25);
 const RECONNECT_MS = 3_000;
 const PAGE = 100;
+const MAX_DELIVERY_CHECKS = 8;
+const DELIVERY_TIMEOUT = Duration.seconds(2);
 const MAX_STREAMS_PER_USER = 16;
 const LISTEN_TIMEOUT = Duration.seconds(10);
 
@@ -137,8 +143,82 @@ const message = (cursor: number, data: unknown) =>
 interface Page {
   readonly head: string;
   readonly seq: string | null;
-  readonly event: unknown;
+  readonly event: UserEvent;
 }
+
+// A reconnect must not put access changes behind a long chain of upstream reads. If the
+// whole page cannot be verified within one budget, clients reload the current projections.
+const canDeliver = Effect.fn("Events.canDeliver")(
+  function* (userId: string, events: ReadonlyArray<Page>) {
+    const sql = yield* SqlClient.SqlClient;
+    const checks: Array<
+      Effect.Effect<unknown, ApiError | SqlError.SqlError, SqlClient.SqlClient | PaddockCredentials>
+    > = [];
+    for (const { event } of events) {
+      switch (event.type) {
+        case "readState.changed":
+          checks.push(sessionAccess(userId, event.readState.sessionId));
+          break;
+        case "queue.changed":
+          checks.push(sessionAccess(userId, event.queue.sessionId));
+          break;
+        case "github.pr.status": {
+          const { agentId, sessionId, key, url } = event.pullRequest;
+          checks.push(
+            Effect.gen(function* () {
+              const { role } = yield* sessionAccess(userId, sessionId, agentId);
+              if (role !== "owner") return yield* notFound;
+              const rows = yield* sql`
+              SELECT 1 FROM github_pull_requests p JOIN github_accounts a USING (user_id)
+              WHERE p.user_id = ${userId} AND p.agent_id = ${agentId} AND p.session_id = ${sessionId}
+                AND p.pr_key = ${key} AND p.url = ${url} AND NOT p.missing
+            `;
+              if (!rows.length) return yield* notFound;
+            }),
+          );
+          break;
+        }
+        case "github.pr.removed":
+          checks.push(
+            Effect.gen(function* () {
+              if ((yield* sessionAccess(userId, event.sessionId)).role !== "owner")
+                return yield* notFound;
+            }),
+          );
+          break;
+        case "scheduledTasks.changed":
+          if (checks.length + event.list.tasks.length > MAX_DELIVERY_CHECKS) return false;
+          for (const { agentId, sessionId } of event.list.tasks) {
+            checks.push(
+              sessionId === null
+                ? serverAccess(userId, agentId)
+                : sessionAccess(userId, sessionId, agentId),
+            );
+          }
+          break;
+        case "scheduledTasks.run":
+          checks.push(
+            Effect.gen(function* () {
+              const [task] = yield* sql<{ agent_id: string; session_id: string | null }>`
+              SELECT agent_id, session_id FROM scheduled_tasks WHERE user_id = ${userId} AND task_id = ${event.run.id}
+            `;
+              if (!task) return yield* notFound;
+              if (task.session_id === null) yield* serverAccess(userId, task.agent_id);
+              else yield* sessionAccess(userId, task.session_id, task.agent_id);
+            }),
+          );
+          break;
+      }
+      if (checks.length > MAX_DELIVERY_CHECKS) return false;
+    }
+    if (!checks.length) return true;
+    if (events.some(({ event }) => event.type === "servers.changed")) return false;
+    yield* Effect.all(checks, { concurrency: 4, discard: true });
+    return true;
+  },
+  Effect.timeout(DELIVERY_TIMEOUT),
+  Effect.orElseSucceed(() => false),
+);
 
 const layerStream = (hub: EventHub["Service"]) =>
   HttpRouter.add(
@@ -148,6 +228,7 @@ const layerStream = (hub: EventHub["Service"]) =>
       const user = yield* Auth.CurrentUser;
       const config = yield* ApiConfig;
       const request = yield* HttpServerRequest.HttpServerRequest;
+      const access = yield* Effect.context<SqlClient.SqlClient | PaddockCredentials>();
       const search = yield* HttpServerRequest.ParsedSearchParams;
       const sql = yield* SqlClient.SqlClient;
 
@@ -190,14 +271,16 @@ const layerStream = (hub: EventHub["Service"]) =>
               FROM user_event_cursors c
               LEFT JOIN LATERAL (
                 SELECT seq, event FROM user_events
-                WHERE user_id = c.user_id AND seq > ${last}
+                WHERE user_id = c.user_id AND seq > ${last} AND c.seq <= ${last + PAGE}
                 ORDER BY seq LIMIT ${PAGE}
               ) e ON true
               WHERE c.user_id = ${user.userId}
             `;
             const head = Number(rows[0]?.head ?? 0);
             const events = rows.filter((row) => row.seq !== null);
-            if (last > head || (events.length === 0 && last < head)) return resync(head);
+            if (events.length !== head - last) return resync(head);
+            if (!(yield* canDeliver(user.userId, events).pipe(Effect.provide(access))))
+              return resync(head);
             let out = "";
             for (const row of events) {
               const seq = Number(row.seq);
@@ -205,7 +288,6 @@ const layerStream = (hub: EventHub["Service"]) =>
               last = seq;
               out += message(seq, row.event);
             }
-            if (events.length === PAGE) Queue.offerUnsafe(wakeups, undefined);
             return out;
           });
 

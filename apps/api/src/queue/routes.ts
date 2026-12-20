@@ -169,10 +169,10 @@ const lockMessage = Effect.fn("Queue.lockMessage")(function* (
 
 const queueAccess = Effect.fn("Queue.access")(function* (sessionId: string) {
   const user = yield* Auth.CurrentUser;
-  const { owner, session, role } = yield* sessionAccess(user.userId, sessionId);
+  const { session } = yield* sessionAccess(user.userId, sessionId);
   const turn = session.summary.lastTurn;
   const endedTurn = turn !== null && turn.state !== "running" ? turn.id : null;
-  return { user, owner, role, endedTurn };
+  return { user, agentId: session.agentId, endedTurn };
 });
 
 const dispatchAfter = Effect.fn("Queue.dispatchAfter")(function* (
@@ -232,7 +232,7 @@ const layerAppend = HttpRouter.add(
   Effect.gen(function* () {
     const sessionId = yield* sessionParam;
     const { upload } = yield* readInput(QueueMessageInput);
-    const { user, owner, role, endedTurn } = yield* queueAccess(sessionId);
+    const { user, agentId, endedTurn } = yield* queueAccess(sessionId);
     const sql = yield* SqlClient.SqlClient;
     const messageId = newMessageId();
     yield* sql.withTransaction(
@@ -261,10 +261,10 @@ const layerAppend = HttpRouter.add(
             ${upload.text}, ${upload.metadata}::jsonb)
         `;
         yield* writeAttachments(messageId, upload);
+        yield* UserMessages.queuedByUser(user.userId, agentId, sessionId);
         return yield* Queue.publish(user.userId, sessionId);
       }),
     );
-    if (role === "owner") yield* UserMessages.queuedByUser(owner.paddock, sessionId);
     const settled = yield* dispatchAfter(user.userId, sessionId);
     return json({ messageId, queue: settled }, 201);
   }),

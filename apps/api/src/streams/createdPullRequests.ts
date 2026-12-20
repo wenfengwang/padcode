@@ -44,6 +44,7 @@ const shellResult = (message: CreatedMessage) =>
 export const make = Effect.sync(() =>
   handler({
     name: "created-pull-requests",
+    shared: true,
     types: ["message.created"],
     handle: Effect.fn("CreatedPullRequests.handle")(function* (event, { paddock }) {
       const { sessionId, seq } = event;

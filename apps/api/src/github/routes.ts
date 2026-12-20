@@ -36,6 +36,7 @@ import {
   tokenKey,
 } from "./accounts.ts";
 import { GitHubApi } from "./api.ts";
+import { currentLink } from "./tracker.ts";
 
 const CALLBACK_PATH = "/github/connect/callback";
 const APP_CALLBACK_PATH = "/github/connect/app-callback";
@@ -353,9 +354,14 @@ const routes = Effect.gen(function* () {
     const rows = yield* sql<{ readonly status: unknown }>`
       SELECT p.status FROM github_pull_requests p JOIN github_accounts a USING (user_id)
       WHERE p.user_id = ${user.userId} AND p.status IS NOT NULL AND NOT p.missing
+        AND p.agent_id = p.status->>'agentId' AND p.session_id = p.status->>'sessionId'
+        AND p.pr_key = p.status->>'key' AND p.url = p.status->>'url'
       ORDER BY p.session_id
     `;
-    const data = rows.flatMap((row) => Option.toArray(decodeStatus(row.status)));
+    const statuses = rows.flatMap((row) => Option.toArray(decodeStatus(row.status)));
+    const data = yield* Effect.filter(statuses, (status) => currentLink(user.userId, status), {
+      concurrency: 4,
+    });
     return json({ data });
   });
 

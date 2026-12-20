@@ -23,6 +23,7 @@ import {
 import { PaddockCredentials } from "./credentials.ts";
 import { isApiError } from "./http.ts";
 import { call, collect, listPadcodeAgents, paddockFor, type UserPaddock } from "./paddock.ts";
+import { sessionAccess } from "./servers.ts";
 import { sessionCreator } from "./sessionCreator.ts";
 import { LATEST_USER_MESSAGE_AT } from "./streams/userMessages.ts";
 
@@ -278,17 +279,23 @@ const make = Effect.gen(function* () {
         user.project.sessions.list({ agents: [...batch], limit: 200 }, { signal }),
       ),
     );
-    return pages.flat() as ReadonlyArray<Session>;
+    const owned = new Set(agents);
+    return pages.flat().filter((session) => owned.has(session.agentId));
   });
 
   const settle = Effect.fn("AutoSettle.settle")(function* (
-    user: UserPaddock,
-    sessionId: string,
+    userId: string,
+    target: Session,
     decide: (session: Session) => string | null,
   ) {
-    const handle = user.paddock.session(sessionId);
-    const current = yield* call((signal) => handle.get({ signal }));
-    const settledAt = decide(current);
+    const { session, owner, role } = yield* sessionAccess(userId, target.id, target.agentId).pipe(
+      Effect.provideService(PaddockCredentials, credentials),
+      Effect.provideService(SqlClient.SqlClient, sql),
+      Effect.catchTags({ SqlError: Effect.die }),
+    );
+    if (role !== "owner") return false;
+    const handle = owner.paddock.session(session.id);
+    const settledAt = decide(session);
     if (settledAt === null) return false;
     yield* call((signal) =>
       handle.update({ metadata: { settled: settledAt, snoozedUntil: null } }, { signal }),
@@ -378,7 +385,7 @@ const make = Effect.gen(function* () {
       );
       const settled = yield* Effect.forEach(
         due.filter((_, index) => owned[index]),
-        (session) => settle(user, session.id, decide).pipe(Effect.catch(skip(session.id))),
+        (session) => settle(userId, session, decide).pipe(Effect.catch(skip(session.id))),
       );
       return settled.filter(Boolean).length;
     },

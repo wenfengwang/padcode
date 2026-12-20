@@ -43,6 +43,7 @@ import { Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg, type M } from "gt-i18n";
 
 import { agentFolderPath, agentSessionCwd } from "./agentFiles.ts";
+import { sessionVisitWatermark, type SessionReadState } from "./padcodeReadState.ts";
 import { BACKGROUND_TASK_KIND, paddockFailureClass, stampTime } from "./paddockTimeline.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
 import {
@@ -543,6 +544,7 @@ export function paddockThreadShell(
   live?: { readonly model: LiveFacts["model"]; readonly effort?: LiveFacts["effort"] } | null,
   resolve: M = mFallback,
   pullRequestStatuses: ReadonlyArray<PaddockPullRequestStatus> = [],
+  readState?: SessionReadState | null,
 ): OrchestrationV2ThreadShell {
   const id = ThreadId.make(session.id);
   const createdAt = DateTime.makeUnsafe(session.createdAt);
@@ -556,6 +558,8 @@ export function paddockThreadShell(
   const projectId = ProjectId.make(folder);
   const pullRequests = paddockPullRequestLinks(session, pullRequestStatuses);
   const pullRequest = resolveThreadCurrentPullRequestLink(pullRequests);
+  const visited = sessionVisitWatermark(readState ?? null);
+  const authored = readState?.latestUserAuthoredMessageAt;
   return {
     createdBy: "user",
     creationSource: "web",
@@ -605,7 +609,10 @@ export function paddockThreadShell(
       : null,
     latestVisibleMessage: null,
     latestUserMessageAt: metadataTime(session, "latestUserMessageAt"),
-    latestUserAuthoredMessageAt: metadataTime(session, "latestUserAuthoredMessageAt"),
+    latestUserAuthoredMessageAt: authored === undefined ? null : DateTime.makeUnsafe(authored),
+    ...(readState === undefined
+      ? {}
+      : { lastVisitedAt: visited === undefined ? null : DateTime.makeUnsafe(visited) }),
     hasActionableProposedPlan: false,
     pendingBackgroundTasks: paddockBackgroundWork(session),
     providerInstanceHistory: [instanceId],
@@ -639,12 +646,12 @@ export function sessionsRetryDelayMs(failures: number): number {
 
 /**
  * An agent's sessions as its shell snapshot: no projects, archived threads apart. By session id:
- * `visitedAt` the read watermark (`lastVisitedAt`), `liveModels` the harness-reported model and
+ * `readStates` the viewer’s visits and authored messages, `liveModels` the harness-reported model and
  * `pullRequestStatuses` the tracked linked pull requests; `questionAskedAt` by question id.
  */
 export function paddockShellSnapshot(
   sessions: ReadonlyArray<Session>,
-  visitedAt?: (sessionId: string) => string | null,
+  readStates?: ReadonlyMap<string, SessionReadState>,
   questionAskedAt?: ReadonlyMap<string, string>,
   resolve: M = mFallback,
   liveModels?: ReadonlyMap<string, string>,
@@ -654,17 +661,11 @@ export function paddockShellSnapshot(
   const archivedThreads: OrchestrationV2ThreadShell[] = [];
   for (const session of sessions) {
     if (session.deleted || metadataText(session, "purpose") === TEXT_GENERATION_PURPOSE) continue;
-    const visited = visitedAt?.(session.id);
+    const readState = readStates === undefined ? undefined : (readStates.get(session.id) ?? null);
     const liveModel = liveModels?.get(session.id);
     const live = liveModel === undefined ? null : { model: liveModel };
     const statuses = pullRequestStatuses?.get(session.id);
-    const shell =
-      visited === undefined
-        ? paddockThreadShell(session, questionAskedAt, live, resolve, statuses)
-        : {
-            ...paddockThreadShell(session, questionAskedAt, live, resolve, statuses),
-            lastVisitedAt: visited === null ? null : DateTime.makeUnsafe(visited),
-          };
+    const shell = paddockThreadShell(session, questionAskedAt, live, resolve, statuses, readState);
     (shell.archivedAt === null ? threads : archivedThreads).push(shell);
   }
   return { schemaVersion: 1, snapshotSequence: 0, threads, archivedThreads, projects: [] };
@@ -673,8 +674,9 @@ export function paddockShellSnapshot(
 export function paddockArchivedShellSnapshot(
   sessions: ReadonlyArray<Session>,
   resolve: M = mFallback,
+  readStates?: ReadonlyMap<string, SessionReadState>,
 ): OrchestrationV2ArchivedShellSnapshot {
-  const { archivedThreads } = paddockShellSnapshot(sessions, undefined, undefined, resolve);
+  const { archivedThreads } = paddockShellSnapshot(sessions, readStates, undefined, resolve);
   return { schemaVersion: 1, snapshotSequence: 0, threads: archivedThreads, projects: [] };
 }
 

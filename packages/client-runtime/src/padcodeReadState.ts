@@ -6,6 +6,7 @@ export interface SessionReadState {
   readonly sessionId: string;
   readonly lastVisitedAt: string | null;
   readonly markedUnread: boolean;
+  readonly latestUserAuthoredMessageAt?: string;
 }
 
 export interface SessionReadStateUpdate {
@@ -115,6 +116,9 @@ export function createPadcodeReadState(input: {
       clearTimeout(retry);
       if (reload === load) reload = null;
       unsubscribe();
+      for (const visit of trailingVisits.values()) clearTimeout(visit);
+      trailingVisits.clear();
+      lastVisitSentAt.clear();
       registry.set(readStateAtom, empty);
     };
   };
@@ -126,6 +130,7 @@ export function createPadcodeReadState(input: {
   const applyLocally = (sessionId: string, update: SessionReadStateUpdate): void => {
     const previous = registry.get(readStateAtom).get(sessionId) ?? null;
     apply({
+      ...previous,
       sessionId,
       lastVisitedAt: later(previous?.lastVisitedAt ?? null, update.lastVisitedAt ?? null),
       markedUnread: update.markedUnread ?? previous?.markedUnread ?? false,

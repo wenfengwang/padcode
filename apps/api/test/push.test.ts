@@ -1294,6 +1294,47 @@ describe("push", () => {
         }),
     );
 
+    it.effect("does not deliver a held or in-flight completion after removal, even on rejoin", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const held = yield* startSession("Held", "Private reply");
+        yield* queueFollowUp(userId, held.sessionId);
+        yield* handle(yield* turnEnded(held, "completed"), userId);
+        yield* holdQueue(held.sessionId);
+        const viewRead = Promise.withResolvers<void>();
+        const answer = Promise.withResolvers<void>();
+        fakes.beforeView.set(held.sessionId, () => {
+          viewRead.resolve();
+          return answer.promise;
+        });
+        const release = yield* Effect.forkChild(Push.releaseHeldCompletions);
+        yield* Effect.promise(() => viewRead.promise);
+        yield* sql`DELETE FROM server_members WHERE user_id = ${userId}`;
+        answer.resolve();
+        yield* Fiber.join(release);
+        yield* handle(yield* questionAsked(held), userId);
+        assert.deepStrictEqual(
+          fakes.apnsRequests.filter((r) => r.token === token),
+          [],
+        );
+        yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${`agt_${PREFIX}`}, ${userId})`;
+        yield* sql`
+          UPDATE queue_sessions SET deferred_turn = ${held.turnId}, deferred_retry_at = NULL,
+            deferred_at = now() - interval '1 minute' WHERE user_id = ${userId}
+        `;
+        yield* Push.releaseHeldCompletions;
+        assert.isNull(yield* deferredTurn(held.sessionId));
+        assert.deepStrictEqual(
+          fakes.apnsRequests.filter((r) => r.token === token),
+          [],
+        );
+      }),
+    );
+
     it.effect("drops a held-back turn older than a push lives, without pushing it", () =>
       Effect.gen(function* () {
         const fakes = yield* Fakes;
@@ -1527,6 +1568,8 @@ describe("push", () => {
         const token = apnsToken();
         yield* registerIos(headers, token);
         const session = yield* startSession(null, null);
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE server_members SET joined_at = now() - interval '2 days' WHERE user_id = ${userId}`;
         const waiting = yield* questionAsked(session, 30 * 60_000);
         const answered = yield* questionAsked(session, 30 * 60_000);
         const expired = yield* questionAsked(session, 25 * 60 * 60_000);

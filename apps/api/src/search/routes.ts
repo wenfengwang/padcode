@@ -15,6 +15,8 @@ import {
   type SearchSession,
 } from "../contract/search.ts";
 import { ApiError } from "../http.ts";
+import { userPaddock } from "../paddock.ts";
+import { listServers } from "../servers.ts";
 
 const DEFAULT_LIMIT = 20;
 const MAX_WORDS = 8;
@@ -95,7 +97,6 @@ const layerSearch = HttpRouter.add(
   "GET",
   "/search",
   Effect.gen(function* () {
-    const user = yield* Auth.CurrentUser;
     const sql = yield* SqlClient.SqlClient;
     const request = yield* HttpServerRequest.HttpServerRequest;
     const params = new URL(request.url, "http://localhost").searchParams;
@@ -115,6 +116,9 @@ const layerSearch = HttpRouter.add(
       );
     }
 
+    const user = yield* userPaddock;
+    const { data } = yield* listServers(user);
+    const agentIds = data.map(({ agent }) => agent.id);
     const matches = words.map((word) => sql`body ILIKE ${`%${escapeLike(word)}%`}`);
     const quality = words
       .map((word) => {
@@ -129,7 +133,7 @@ const layerSearch = HttpRouter.add(
           (${quality}) / ${words.length}::float8
             + CASE WHEN kind = 'title' THEN 0.25 ELSE 0 END AS quality
         FROM search_docs d
-        WHERE user_id = ${user.userId} AND ${sql.and(matches)}
+        WHERE user_id = ${user.userId} AND agent_id = ANY(${agentIds}::text[]) AND ${sql.and(matches)}
           AND NOT EXISTS (
             SELECT 1 FROM search_deleted_sessions x
             WHERE x.user_id = d.user_id AND x.session_id = d.session_id
@@ -148,16 +152,16 @@ const layerSearch = HttpRouter.add(
       ),
       ranked AS (
         SELECT hits.*, row_number() OVER (
-          PARTITION BY session_id ORDER BY quality DESC, at DESC, doc_id
+          PARTITION BY agent_id, session_id ORDER BY quality DESC, at DESC, doc_id
         ) AS rank
         FROM hits WHERE session_id IN (SELECT session_id FROM sessions)
       )
       SELECT s.agent_id, s.session_id, s.score, s.hit_count, ${sql.literal(iso("s.latest_at"))} AS latest_at,
         NULLIF(t.body, '') AS title, r.doc_id, r.kind, r.body, r.quality, ${sql.literal(iso("r.at"))} AS at
       FROM sessions s
-      JOIN ranked r ON r.session_id = s.session_id AND r.rank <= ${HITS_PER_SESSION}
+      JOIN ranked r ON r.agent_id = s.agent_id AND r.session_id = s.session_id AND r.rank <= ${HITS_PER_SESSION}
       LEFT JOIN search_docs t
-        ON t.user_id = ${user.userId} AND t.session_id = s.session_id AND t.doc_id = 'title'
+        ON t.user_id = ${user.userId} AND t.agent_id = s.agent_id AND t.session_id = s.session_id AND t.doc_id = 'title'
       ORDER BY s.score DESC, s.latest_at DESC, s.session_id, r.rank
     `;
 
