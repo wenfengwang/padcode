@@ -1536,6 +1536,53 @@ describe("Paddock facts on the timeline", () => {
     expect(paddockTextPhases({ ...head, state: "running" } as TurnHead, []).size).toBe(0);
   });
 
+  it("matches Claude results to completed text in their own position interval", () => {
+    const result = (position: string, text: string) => ({
+      ...head.results[0]!,
+      position,
+      subtype: "success",
+      isError: false,
+      text,
+    });
+    const items = [
+      textItem("first", { position: "a", text: "Same words" }),
+      textItem("progress", { position: "c", text: "Same words" }),
+      textItem("second", { position: "d", text: "Done" }),
+      textItem("partial", { position: "f", state: "unfinished" }),
+      textItem("comment", { position: "h", phase: "commentary" }),
+      textItem("last", { position: "j", phase: "final_answer" }),
+    ];
+    const results = [
+      result("b", "Same words"),
+      result("e", "Done"),
+      result("g", "partial"),
+      result("i", "comment"),
+      result("k", "last"),
+    ];
+    expect(phaseOf(rows([turnOf(items, { results })]))).toEqual([
+      "final_answer",
+      null,
+      "final_answer",
+      null,
+      "commentary",
+      "final_answer",
+    ]);
+    expect(phaseOf(rows([turnOf(items, { results, state: "running", endedAt: null })]))).toEqual([
+      null,
+      null,
+      null,
+      null,
+      "commentary",
+      "final_answer",
+    ]);
+    const unmatched = [result("b", "not loaded"), result("bb", "Same words")];
+    expect(phaseOf(rows([turnOf(items.slice(0, 3), { results: unmatched })]))).toEqual([
+      null,
+      null,
+      "final_answer",
+    ]);
+  });
+
   it("shows an unfinished reply as interrupted, not complete", () => {
     expect(rows([turnOf([textItem("cut", { state: "unfinished" })])])[0]).toMatchObject({
       type: "assistant_message",
