@@ -81,13 +81,14 @@ export const agentCommands = createAgentCommands({
 });
 
 /** Runs an agent command for a view that reports its failure itself: a failure is thrown. */
-export async function runAgentCommand<W>(
+export async function runAgentCommand<W, A>(
   registry: AtomRegistry.AtomRegistry,
-  command: AtomCommand<W, void, PadcodeApiError>,
+  command: AtomCommand<W, A, PadcodeApiError>,
   input: W,
-): Promise<void> {
+): Promise<A> {
   const result = await runAtomCommand(registry, command, input, { reportFailure: false });
   if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+  return result.value;
 }
 
 const agentDirectory = {

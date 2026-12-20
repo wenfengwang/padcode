@@ -2,7 +2,7 @@ import type { Agent, ClientTokenRequest } from "@paddockai/server";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import type { ServerRole } from "./contract/agents.ts";
+import type { AgentDirectoryFields, ServerRole } from "./contract/agents.ts";
 import * as Events from "./events.ts";
 import { ApiError } from "./http.ts";
 import {
@@ -85,6 +85,29 @@ export const listServers = Effect.fn("Servers.listServers")(function* (user: Use
     ],
     unavailableAgentIds: joined.filter((entry) => typeof entry === "string"),
   };
+});
+
+export const directory = Effect.fn("Servers.directory")(function* (user: UserPaddock) {
+  const { data, unavailableAgentIds } = yield* listServers(user);
+  if (data.length === 0) return { data: [], unavailableAgentIds };
+
+  // A membership can be revoked while listServers is reading the agent from Paddock.
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ agent_id: string; member_count: number }>`
+    SELECT s.agent_id, count(m.user_id)::int + 1 AS member_count
+    FROM servers s LEFT JOIN server_members m USING (agent_id)
+    WHERE s.agent_id IN ${sql.in(data.map(({ agent }) => agent.id))}
+    GROUP BY s.agent_id
+    HAVING s.owner_id = ${user.userId} OR bool_or(m.user_id = ${user.userId})
+  `;
+  const counts = new Map(rows.map((row) => [row.agent_id, row.member_count]));
+  const listed: Array<Agent & Required<AgentDirectoryFields>> = [];
+  for (const { agent, role } of data) {
+    const memberCount = counts.get(agent.id);
+    if (memberCount !== undefined)
+      listed.push({ ...agent, role, grants: agentGrants, memberCount });
+  }
+  return { data: listed, unavailableAgentIds };
 });
 
 const sessionOnServer = Effect.fn("Servers.sessionOnServer")(function* (
@@ -229,7 +252,7 @@ export const mintToken = Effect.fn("Servers.mintToken")(function* (
   );
 });
 
-export const agentGrants = [
+const agentGrants = [
   "sessions:manage",
   "files:read",
   "files:write",

@@ -11,7 +11,13 @@ import {
 import * as Equal from "effect/Equal";
 import { useGT } from "gt-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { createContext, type ComponentPropsWithoutRef, type ReactNode, useContext } from "react";
+import {
+  createContext,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+  type Ref,
+  useContext,
+} from "react";
 
 import { UNSUPPORTED_SETTING_MESSAGE } from "../../hooks/useSettings";
 import { m } from "../../i18n/messages";
@@ -607,11 +613,13 @@ export function SettingsPageContainer({
   className,
   width = "readable",
   searchTargetFallbacks,
+  scrollRef,
 }: {
   children: ReactNode;
   className?: string;
   width?: WorkspacePageWidth;
   searchTargetFallbacks?: Readonly<Record<string, string | undefined>>;
+  scrollRef?: Ref<HTMLDivElement> | undefined;
 }) {
   const navigate = useNavigate();
   const hash = useLocation({ select: (location) => location.hash });
@@ -637,6 +645,7 @@ export function SettingsPageContainer({
     >
       <div
         className="topbar-scroll-fade scrollbar-gutter-both flex-1 overflow-y-auto"
+        ref={scrollRef}
         data-settings-page-scroll
       >
         <WorkspacePageContainer width={width} className={cn("gap-8", className)}>

@@ -1,4 +1,6 @@
-import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { AppAtomRegistryProvider, appAtomRegistry } from "~/rpc/atomRegistry";
+import { refreshAgentDirectory } from "~/state/agents";
+import { padcodeServers } from "~/padcodeApi";
 import { installPadcodeAccount } from "../../../test/paddockApp";
 import type { Agent, SecretInfo } from "@paddockai/client";
 import type { ModelProvider } from "@paddockai/server";
@@ -8,19 +10,42 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
-import { render } from "../../../test/render";
+import { render, type Screen } from "../../../test/render";
+import { AppRouteModal } from "../AppRouteModal";
 import { HostedEmptyState } from "../HostedEmptyState";
 import { SidebarProvider } from "../ui/sidebar";
-import { AgentConfigDialog } from "./AgentConfigDialog";
+import { ServerConfiguration } from "./AgentConfigDialog";
 import { AgentSecretsSettings } from "./AgentSecretsSettings";
-import { AddAgentDialog, AgentEnvironmentRows } from "./AgentSettings";
+import { ServerSettings } from "./AgentSettings";
 import { ModelProvidersSettings } from "./ModelProvidersSettings";
+import { SettingsBreadcrumb } from "./SettingsBreadcrumb";
+import { useServerSettingsNavigation } from "./serverSettingsNavigation";
 
 const API = "https://api.padcode.test";
+const startScratchThread = vi.hoisted(() => vi.fn());
+vi.mock("../../hooks/useScratchProject", () => ({
+  useScratchProject: () => ({ startScratchThread }),
+}));
+vi.mock("../chat/GlobalVoiceInputIndicator", () => ({ GlobalVoiceInputIndicator: () => null }));
 
-function agent(id: string, name: string, version: number): Agent {
+function Servers() {
+  const { server, back } = useServerSettingsNavigation();
+  return (
+    <AppRouteModal label="Settings" onEscape={server ? back : undefined}>
+      <SettingsBreadcrumb pathname="/settings/connections" />
+      <ServerSettings />
+    </AppRouteModal>
+  );
+}
+
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+const click = (name: string) => userEvent.click(button(name));
+const breadcrumb = () => page.getByRole("navigation", { name: "Settings breadcrumb" });
+
+function agent(id: string, name: string, version: number, memberCount = 1): Agent {
   return {
     id,
+    memberCount,
     projectId: "prj_settings",
     role: "owner",
     grants: ["sessions:manage", "files:read", "files:write", "terminal", "usage:read"],
@@ -43,6 +68,7 @@ function agent(id: string, name: string, version: number): Agent {
 
 interface FakeApi {
   agents: Agent[];
+  directoryError?: string;
   secrets: Map<string, SecretInfo[]>;
   providers: ModelProvider[];
   readonly config?: unknown;
@@ -54,7 +80,13 @@ interface FakeApi {
   }>;
 }
 
-async function withApi(api: FakeApi, ui: ReactNode, body: () => Promise<void>) {
+async function withApi(
+  api: FakeApi,
+  ui: ReactNode,
+  body: (screen: Screen) => Promise<void>,
+  route = "/settings/connections",
+) {
+  startScratchThread.mockClear();
   vi.stubEnv("VITE_PADCODE_API_URL", API);
   using cleanup = new DisposableStack();
   cleanup.defer(() => vi.unstubAllEnvs());
@@ -72,8 +104,14 @@ async function withApi(api: FakeApi, ui: ReactNode, body: () => Promise<void>) {
         : await request.text().then((text) => (text ? JSON.parse(text) : undefined));
     if (request.method !== "GET") api.writes.push({ method: request.method, path, body: payload });
     if (path === "/paddock/template") return Response.json({ name: "padcode", version: 3 });
-    if (path === "/paddock/agents" && request.method === "GET")
+    if (path === "/paddock/agents" && request.method === "GET") {
+      if (api.directoryError)
+        return Response.json(
+          { error: { code: "unavailable", message: api.directoryError } },
+          { status: 503 },
+        );
       return Response.json({ data: api.agents, unavailableAgentIds: [] });
+    }
     if (path === "/paddock/agents" && request.method === "POST") {
       const created = agent(`agt_${api.agents.length + 1}`, (payload as { name: string }).name, 3);
       api.agents = [...api.agents, created];
@@ -82,7 +120,13 @@ async function withApi(api: FakeApi, ui: ReactNode, body: () => Promise<void>) {
     const agentMatch = /^\/paddock\/agents\/([^/]+)(\/.*)?$/.exec(path);
     if (agentMatch) {
       const [, id, rest = ""] = agentMatch;
-      if (rest.startsWith("/config")) return Response.json(api.config);
+      if (rest.startsWith("/config"))
+        return Response.json(
+          api.config ?? {
+            agent: { env: {}, mcpServers: [], rules: null },
+            merged: { mcpServers: [] },
+          },
+        );
       if (rest === "/members")
         return Response.json({
           members: [{ userId: "person", name: "Teammate" }],
@@ -173,46 +217,56 @@ async function withApi(api: FakeApi, ui: ReactNode, body: () => Promise<void>) {
     return Response.json({ error: { code: "not_found", message: path } }, { status: 404 });
   });
   using _account = installPadcodeAccount();
-  await using _screen = await render(<AppAtomRegistryProvider>{ui}</AppAtomRegistryProvider>);
-  await body();
+  await using screen = await render(<AppAtomRegistryProvider>{ui}</AppAtomRegistryProvider>, {
+    router: route,
+  });
+  await body(screen);
 }
 
 it("manages reusable invitations and removes a member only after confirmation", async () => {
   const api: FakeApi = {
-    agents: [agent("agt_box", "Build server", 3), agent("agt_test", "Test server", 2)],
+    agents: [agent("agt_box", "Build server", 3, 3), agent("agt_test", "Test server", 2, 1)],
     secrets: new Map(),
     providers: [],
     writes: [],
   };
   using copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
-  const click = (name: string) => userEvent.click(page.getByRole("button", { name, exact: true }));
-  await withApi(api, <AgentEnvironmentRows />, async () => {
-    await click("Members of Build server");
+  await withApi(api, <Servers />, async () => {
+    await expect
+      .element(button("Build server").getByText("3 members", { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(button("Test server").getByText("1 member", { exact: true }))
+      .toBeVisible();
+    await click("Build server");
     await expect.element(page.getByText("Teammate")).toBeVisible();
+    await click("Invite by link");
     await expect.element(page.getByText(/all past and future sessions/)).toBeVisible();
-    await click("Create invitation link");
+    await click("Create link");
     await click("Copy link");
     expect(copy).toHaveBeenCalledWith(`https://padcode.test/join#inv_${"a".repeat(43)}`);
     await click("Replace link");
-    await click("Done");
-    await click("Members of Test server");
-    await expect
-      .element(page.getByRole("button", { name: "Create invitation link" }))
-      .toBeVisible();
-    await expect.element(page.getByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
-    await click("Done");
-    await click("Members of Build server");
-    await expect.element(page.getByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+    await click("Replace link");
+    await click("Servers");
+    await click("Test server");
+    await click("Invite by link");
+    await expect.element(button("Create link")).toBeVisible();
+    await expect.element(button("Copy link")).not.toBeInTheDocument();
+    await click("Servers");
+    await click("Build server");
+    await click("Manage link");
+    await expect.element(button("Copy link")).not.toBeInTheDocument();
     await click("Revoke link");
-    await expect.element(page.getByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
-    await click("Create invitation link");
-    await click("Remove");
+    await click("Revoke link");
+    await expect.element(button("Copy link")).not.toBeInTheDocument();
+    await click("Create link");
+    await click("Manage Teammate");
     await click("Cancel");
     await expect.element(page.getByText("Teammate")).toBeVisible();
+    await click("Manage Teammate");
     await click("Remove");
-    await click("Remove member");
-    await expect.element(page.getByText("No other members yet")).toBeVisible();
-    await expect.element(page.getByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+    await expect.element(page.getByText("Teammate")).not.toBeInTheDocument();
+    await expect.element(button("Copy link")).not.toBeInTheDocument();
     expect(
       api.writes
         .filter(({ path }) => path.startsWith("/paddock/agents/agt_box/"))
@@ -229,7 +283,7 @@ it("manages reusable invitations and removes a member only after confirmation", 
 
 it("shows joined servers without controls, config or secrets", async () => {
   const api: FakeApi = {
-    agents: [Object.assign(agent("agt_joined", "Joined server", 1), { role: "member" })],
+    agents: [Object.assign(agent("agt_joined", "Joined server", 1, 3), { role: "member" })],
     reads: [],
     secrets: new Map(),
     providers: [],
@@ -238,13 +292,22 @@ it("shows joined servers without controls, config or secrets", async () => {
   await withApi(
     api,
     <>
-      <AgentEnvironmentRows />
+      <ServerSettings />
       <AgentSecretsSettings agentId="agt_joined" />
     </>,
     async () => {
       await expect
-        .element(page.getByRole("button", { name: "New session on Joined server" }))
-        .toBeEnabled();
+        .element(button("Joined server").getByText("3 members", { exact: true }))
+        .toBeVisible();
+      await click("Joined server");
+      await expect.element(page.getByText("Shared with you")).toBeVisible();
+      await expect.element(button("New session")).toBeEnabled();
+      await expect
+        .element(page.getByRole("heading", { name: /Members|Configuration/ }))
+        .not.toBeInTheDocument();
+      expect(startScratchThread).not.toHaveBeenCalled();
+      await click("New session");
+      expect(startScratchThread).toHaveBeenCalledExactlyOnceWith("agt_joined");
       await expect
         .element(page.getByText("Only the server owner can manage this server."))
         .toBeVisible();
@@ -254,6 +317,7 @@ it("shows joined servers without controls, config or secrets", async () => {
           .not.toBeInTheDocument();
       }
       expect(api.reads).toEqual(["/paddock/agents"]);
+      expect(api.writes).toEqual([]);
     },
   );
 });
@@ -265,53 +329,203 @@ it("adds, renames, upgrades and deletes agents through the Padcode API", async (
     providers: [],
     writes: [],
   };
+  await withApi(api, <Servers />, async (screen) => {
+    await expect.element(button("Old agent").getByText("Sleeping", { exact: true })).toBeVisible();
+    await click("Old agent");
+    expect(startScratchThread).not.toHaveBeenCalled();
+    await expect.element(page.getByText("Template v2")).toBeVisible();
+    await click("Upgrade Old agent");
+    await expect.element(page.getByText("Template v3")).toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: "Upgrade Old agent" }))
+      .not.toBeInTheDocument();
+
+    expect(api.writes).toContainEqual({
+      method: "POST",
+      path: "/paddock/agents/agt_old/upgrade",
+      body: undefined,
+    });
+
+    await click("Servers");
+    await click("New server");
+    await expect.element(button("Create server")).toBeDisabled();
+    await userEvent.fill(page.getByLabelText("Server name"), "  Fresh agent ");
+    await expect.element(page.getByText("1 member")).toBeVisible();
+    await click("Create server");
+    await expect
+      .element(page.getByRole("heading", { name: "Fresh agent", level: 2 }))
+      .toBeVisible();
+    expect(screen.router!.state.location.search).toEqual({ server: "agt_2" });
+    expect(startScratchThread).not.toHaveBeenCalled();
+    expect(api.writes).toContainEqual({
+      method: "POST",
+      path: "/paddock/agents",
+      body: { name: "Fresh agent" },
+    });
+
+    await click("Rename server");
+    await userEvent.fill(page.getByLabelText("Server name"), "Unsaved");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(breadcrumb().getByText("Fresh agent")).toBeVisible();
+    await click("Rename server");
+    await userEvent.fill(page.getByLabelText("Server name"), "Renamed agent");
+    await click("Save name");
+    await expect.element(breadcrumb().getByText("Renamed agent")).toBeVisible();
+    await expect.element(page.getByRole("heading", { name: "Renamed agent" })).toBeVisible();
+    expect(api.writes).toContainEqual({
+      method: "PATCH",
+      path: "/paddock/agents/agt_2",
+      body: { name: "Renamed agent" },
+    });
+
+    await click("Delete server");
+    await expect.element(page.getByText(/Everyone will lose access/)).toBeVisible();
+    await click("Cancel");
+    expect(api.agents).toHaveLength(2);
+    await click("Delete server");
+    await click("Delete server");
+    await expect.element(button("Old agent")).toBeVisible();
+    await expect.element(page.getByText("Renamed agent")).not.toBeInTheDocument();
+    expect(screen.router!.state.location.href).toBe("/settings/connections");
+    expect(api.agents.map((entry) => entry.id)).toEqual(["agt_old"]);
+  });
+});
+
+it("restores a long list with browser Back and the breadcrumb, and unwinds the form before closing settings", async () => {
+  const api: FakeApi = {
+    agents: Array.from({ length: 60 }, (_, i) => agent(`agt_${i}`, `Server ${i}`, 3)),
+    reads: [],
+    secrets: new Map(),
+    providers: [],
+    writes: [],
+  };
+  await withApi(api, <Servers />, async (screen) => {
+    const last = button("Server 59");
+    await expect.element(last).toBeInTheDocument();
+    const viewport = () => document.querySelector<HTMLElement>("[data-settings-page-scroll]")!;
+    viewport().scrollTop = viewport().scrollHeight;
+    const top = viewport().scrollTop;
+    expect(top).toBeGreaterThan(0);
+    await userEvent.click(last);
+    await expect.element(breadcrumb().getByText("Server 59")).toBeVisible();
+    expect(viewport().scrollTop).toBe(0);
+    screen.router!.history.back();
+    await expect.element(last).toBeInTheDocument();
+    expect(viewport().scrollTop).toBe(top);
+    screen.router!.history.forward();
+    await expect.element(breadcrumb().getByText("Server 59")).toBeVisible();
+    await click("Servers");
+    await expect.element(last).toBeInTheDocument();
+    expect(viewport().scrollTop).toBe(top);
+    await click("New server");
+    await expect.element(page.getByLabelText("Server name")).toHaveFocus();
+    await click("Cancel");
+    await click("New server");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(button("New server")).toBeVisible();
+    expect(startScratchThread).not.toHaveBeenCalled();
+    expect(api.agents).toHaveLength(60);
+  });
+});
+
+it("keeps inline invitations out of history and never opens another server when access is lost", async () => {
+  const api: FakeApi = {
+    agents: [agent("agt_other", "Other", 3)],
+    reads: [],
+    secrets: new Map(),
+    providers: [],
+    writes: [],
+  };
+  const token = `inv_${"k".repeat(43)}`;
+  const invitation = {
+    name: "Team",
+    agentId: "agt_team",
+    role: null,
+    expiresAt: "2099-01-01T00:00:00Z",
+  };
+  using preview = vi.spyOn(padcodeServers, "preview").mockResolvedValue(invitation);
+  using accept = vi.spyOn(padcodeServers, "accept").mockImplementation(async () => {
+    api.agents.push(Object.assign(agent("agt_team", "Team", 3, 3), { role: "member" }));
+    return { ...invitation, role: "member" };
+  });
+  await withApi(api, <Servers />, async (screen) => {
+    const router = screen.router!;
+    await click("Join server");
+    await expect.element(breadcrumb().getByText("Join server")).toBeVisible();
+    await userEvent.fill(
+      page.getByLabelText("Invite link"),
+      `${window.location.origin}/join#${token}`,
+    );
+    await click("Preview");
+    await expect.element(button("Join server")).toBeVisible();
+    expect(preview).toHaveBeenCalledExactlyOnceWith(token);
+    expect(accept).not.toHaveBeenCalled();
+    expect(router.state.location.href).toBe("/settings/connections?server=join");
+    expect(JSON.stringify(router.state.location.state)).not.toContain(token);
+    await click("Join server");
+    await expect.element(breadcrumb().getByText("Team")).toBeVisible();
+    expect(router.state.location.href).toBe("/settings/connections?server=agt_team");
+    expect(startScratchThread).not.toHaveBeenCalled();
+    api.agents = api.agents.slice(0, 1);
+    refreshAgentDirectory(appAtomRegistry);
+    await expect.element(page.getByText("Server unavailable")).toBeVisible();
+    await expect.element(button("New session")).not.toBeInTheDocument();
+    expect(api.reads?.some((path) => /\/(members|config)$/.test(path))).toBe(false);
+    router.history.back();
+    await expect.element(button("Other")).toBeVisible();
+    expect(router.state.location.href).toBe("/settings/connections");
+  });
+});
+
+it("reports a directory failure instead of an empty account and resumes the requested server after refresh", async () => {
+  const api: FakeApi = {
+    agents: [agent("agt_box", "Build server", 3)],
+    directoryError: "Unable to read the directory",
+    secrets: new Map(),
+    providers: [],
+    reads: [],
+    writes: [],
+  };
   await withApi(
     api,
-    <div>
-      <AddAgentDialog />
-      <AgentEnvironmentRows />
-    </div>,
+    <Servers />,
     async () => {
-      await expect.element(page.getByText("Old agent")).toBeVisible();
-      await expect.element(page.getByText("Template v2 · Sleeping")).toBeVisible();
-
-      await userEvent.click(page.getByRole("button", { name: "Upgrade Old agent" }));
-      await expect.element(page.getByText("Template v3 · Sleeping")).toBeVisible();
-      await expect
-        .element(page.getByRole("button", { name: "Upgrade Old agent" }))
-        .not.toBeInTheDocument();
-
-      expect(api.writes).toContainEqual({
-        method: "POST",
-        path: "/paddock/agents/agt_old/upgrade",
-        body: undefined,
-      });
-
-      await userEvent.click(page.getByRole("button", { name: "New server" }));
-      await userEvent.fill(page.getByLabelText("Name"), "  Fresh agent ");
-      await userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
-      await expect.element(page.getByText("Fresh agent")).toBeVisible();
-      expect(api.writes).toContainEqual({
-        method: "POST",
-        path: "/paddock/agents",
-        body: { name: "Fresh agent" },
-      });
-
-      await userEvent.click(page.getByRole("button", { name: "Rename Fresh agent" }));
-      await userEvent.fill(page.getByLabelText("Name", { exact: true }), "Renamed agent");
-      await userEvent.click(page.getByRole("button", { name: "Save" }));
-      await expect.element(page.getByText("Renamed agent")).toBeVisible();
-      expect(api.writes).toContainEqual({
-        method: "PATCH",
-        path: "/paddock/agents/agt_2",
-        body: { name: "Renamed agent" },
-      });
-
-      await userEvent.click(page.getByRole("button", { name: "Delete Renamed agent" }));
-      await userEvent.click(page.getByRole("button", { name: "Delete server" }));
-      await expect.element(page.getByText("Renamed agent")).not.toBeInTheDocument();
-      expect(api.agents.map((entry) => entry.id)).toEqual(["agt_old"]);
+      await expect.element(page.getByText("Could not load servers")).toBeVisible();
+      await expect.element(page.getByText("Unable to read the directory")).toBeVisible();
+      await expect.element(page.getByText("No servers yet")).not.toBeInTheDocument();
+      expect(api.reads).toEqual(["/paddock/agents"]);
+      delete api.directoryError;
+      refreshAgentDirectory(appAtomRegistry);
+      await expect.element(breadcrumb().getByText("Build server")).toBeVisible();
+      await expect.element(button("New session")).toBeEnabled();
+      expect(startScratchThread).not.toHaveBeenCalled();
     },
+    "/settings/connections?server=agt_box",
+  );
+});
+
+it("does not infer a member count or fall back to another server for an unknown deep link", async () => {
+  const other = Object.assign(agent("agt_other", "Other", 3), { memberCount: undefined });
+  const api: FakeApi = {
+    agents: [other],
+    secrets: new Map(),
+    providers: [],
+    reads: [],
+    writes: [],
+  };
+  await withApi(
+    api,
+    <Servers />,
+    async (screen) => {
+      await expect.element(page.getByText("Server unavailable")).toBeVisible();
+      await expect.element(button("New session")).not.toBeInTheDocument();
+      expect(api.reads).toEqual(["/paddock/agents"]);
+      await click("Servers");
+      await expect.element(button("Other")).toBeVisible();
+      await expect.element(button("Other").getByText("1 member")).not.toBeInTheDocument();
+      expect(screen.router!.state.location.href).toBe("/settings/connections");
+    },
+    "/settings/connections?server=agt_missing",
   );
 });
 
@@ -545,50 +759,48 @@ it("edits an agent's MCP servers, environment and rules", async () => {
     config,
     writes: [],
   };
-  await withApi(
-    api,
-    <AgentConfigDialog agentId="agt_cfg" label="Config agent" onClose={() => {}} />,
-    async () => {
-      await expect
-        .element(page.getByText("https://docs.example.com/mcp", { exact: false }))
-        .toBeVisible();
-      await userEvent.click(page.getByRole("switch", { name: "Enable docs" }));
-      await userEvent.fill(page.getByRole("textbox", { name: "MCP server name" }), "local");
-      await userEvent.fill(
-        page.getByRole("textbox", { name: "MCP server command" }),
-        "npx -y mcp-local",
-      );
-      await userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
-      await userEvent.fill(
-        page.getByRole("textbox", { name: "Environment variables" }),
-        "EXISTING=1\nNEW=two=2",
-      );
-      await userEvent.click(page.getByRole("button", { name: "Save variables" }));
-      await userEvent.fill(page.getByLabelText("Deny"), "Bash(rm *)");
-      await userEvent.click(page.getByRole("button", { name: "Save rules" }));
-      await expect.poll(() => api.writes.length).toBe(4);
-      expect(api.writes).toEqual([
-        {
-          method: "PUT",
-          path: "/paddock/agents/agt_cfg/config/mcp-servers/docs/enabled",
-          body: { enabled: false },
-        },
-        {
-          method: "PUT",
-          path: "/paddock/agents/agt_cfg/config/mcp-servers/local",
-          body: { kind: "stdio", command: "npx", args: ["-y", "mcp-local"] },
-        },
-        {
-          method: "PATCH",
-          path: "/paddock/agents/agt_cfg/config",
-          body: { env: { EXISTING: "1", NEW: "two=2" } },
-        },
-        {
-          method: "PATCH",
-          path: "/paddock/agents/agt_cfg/config",
-          body: { rules: { allow: [], deny: ["Bash(rm *)"] } },
-        },
-      ]);
-    },
-  );
+  await withApi(api, <ServerConfiguration agentId="agt_cfg" />, async () => {
+    await userEvent.click(page.getByRole("button", { name: /MCP servers/ }));
+    await expect
+      .element(page.getByText("https://docs.example.com/mcp", { exact: false }))
+      .toBeVisible();
+    await userEvent.click(page.getByRole("switch", { name: "Enable docs" }));
+    await userEvent.fill(page.getByRole("textbox", { name: "MCP server name" }), "local");
+    await userEvent.fill(
+      page.getByRole("textbox", { name: "MCP server command" }),
+      "npx -y mcp-local",
+    );
+    await userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
+    await userEvent.click(page.getByRole("button", { name: /Environment variables/ }));
+    await click("Add variable");
+    await userEvent.fill(page.getByLabelText("Variable name 2"), "NEW");
+    await userEvent.fill(page.getByLabelText("Variable value 2"), "two=2");
+    await userEvent.click(page.getByRole("button", { name: "Save variables" }));
+    await userEvent.click(page.getByRole("button", { name: /Permissions/ }));
+    await userEvent.fill(page.getByLabelText("Deny"), "Bash(rm *)");
+    await userEvent.click(page.getByRole("button", { name: "Save rules" }));
+    await expect.poll(() => api.writes.length).toBe(4);
+    expect(api.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/paddock/agents/agt_cfg/config/mcp-servers/docs/enabled",
+        body: { enabled: false },
+      },
+      {
+        method: "PUT",
+        path: "/paddock/agents/agt_cfg/config/mcp-servers/local",
+        body: { kind: "stdio", command: "npx", args: ["-y", "mcp-local"] },
+      },
+      {
+        method: "PATCH",
+        path: "/paddock/agents/agt_cfg/config",
+        body: { env: { EXISTING: "1", NEW: "two=2" } },
+      },
+      {
+        method: "PATCH",
+        path: "/paddock/agents/agt_cfg/config",
+        body: { rules: { allow: [], deny: ["Bash(rm *)"] } },
+      },
+    ]);
+  });
 });

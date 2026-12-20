@@ -16,7 +16,7 @@ function agent(
   metadata: Record<string, unknown> = {},
   state: "awake" | "sleeping" | "lost" = "awake",
 ): ListedAgent {
-  return { id, metadata, grants: [], sandbox: { state } } as unknown as ListedAgent;
+  return { id, metadata, role: "owner", grants: [], sandbox: { state } } as unknown as ListedAgent;
 }
 
 function harness(
@@ -58,7 +58,10 @@ describe("agent directory", () => {
     const owner = EnvironmentId.make("agt_owner");
     const shared = EnvironmentId.make("agt_shared");
     const both = {
-      data: [agent(owner), { ...agent(shared), role: "member" as const }],
+      data: [
+        { ...agent(owner), memberCount: 3 },
+        { ...agent(shared), role: "member" as const },
+      ],
       unavailableAgentIds: [],
     };
     const partial = { data: [agent(owner)], unavailableAgentIds: [shared] };
@@ -101,6 +104,7 @@ describe("agent directory", () => {
     expect(access(owner)).not.toBe(self);
     late.resolve(both);
     await vi.advanceTimersByTimeAsync(0);
+    expect(registry.get(directory.agentEntryAtom(owner))?.agent.memberCount).toBeUndefined();
     expect(access(shared)).toBeNull();
     expect(sandbox.status(shared).state).toBe("unknown");
     expect(registry.get(directory.agentUnavailableAtom(shared))).toBe(false);
@@ -190,7 +194,7 @@ describe("agent directory", () => {
     registry.dispose();
   });
 
-  it("reloads server projections once per access change or resync, not for names, status or unrelated events", async () => {
+  it("reloads server projections for access changes or resync, not for counts, names or status", async () => {
     vi.useFakeTimers();
     let listing = { data: [agent("a"), agent("b")], unavailableAgentIds: [] as string[] };
     const sandbox = createPaddockSandboxActivity({ readAgents: async () => agentReports(listing) });
@@ -214,6 +218,16 @@ describe("agent directory", () => {
     load();
     await vi.advanceTimersByTimeAsync(0);
     expect(refresh).toHaveBeenCalledTimes(1);
+    const id = EnvironmentId.make("a");
+    const scope = registry.get(directory.agentScopeAtom(id))!;
+    expect(registry.get(directory.agentEntryAtom(id))?.agent.memberCount).toBeUndefined();
+    listing = { data: [{ ...agent(id), memberCount: 3 }, agent("b")], unavailableAgentIds: [] };
+    changed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(registry.get(directory.agentEntryAtom(id))?.agent.memberCount).toBe(3);
+    expect(registry.get(directory.agentScopeAtom(id))).toBe(scope);
+    expect(scope.signal.aborted).toBe(false);
+    expect(refresh).toHaveBeenCalledTimes(1);
     listing = {
       data: [agent("a", { name: "new" }), agent("b", {}, "sleeping")],
       unavailableAgentIds: [],
@@ -221,6 +235,7 @@ describe("agent directory", () => {
     changed();
     await vi.advanceTimersByTimeAsync(0);
     expect(refresh).toHaveBeenCalledTimes(1);
+    expect(registry.get(directory.agentEntryAtom(id))?.agent.memberCount).toBeUndefined();
     listing = { data: [agent("a")], unavailableAgentIds: ["b"] };
     changed();
     await vi.advanceTimersByTimeAsync(0);

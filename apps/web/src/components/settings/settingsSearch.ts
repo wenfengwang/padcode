@@ -1425,8 +1425,14 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Servers"),
     to: "/settings/connections",
     searchTerms: [
-      msg("new server create rename configure upgrade delete pair backend ssh tunnel t3 connect"),
+      msg("new server create join invite link members rename configure upgrade delete"),
     ],
+  },
+  {
+    id: "add-environment",
+    title: msg("Add environment"),
+    to: "/settings/connections",
+    searchTerms: [msg("remote connections pair backend ssh tunnel t3 connect")],
   },
   {
     id: "load-balancing",

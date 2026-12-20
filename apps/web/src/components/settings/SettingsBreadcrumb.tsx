@@ -1,4 +1,10 @@
+import { useAtomValue } from "@effect/atom-react";
+import { EnvironmentId } from "@t3tools/contracts";
 import { msg, useGT, useMessages } from "gt-react";
+
+import { agentEntryAtom } from "../../state/agents";
+import { InlineButton } from "../ui/button";
+import { useServerSettingsNavigation } from "./serverSettingsNavigation";
 
 import {
   WorkspaceBreadcrumb,
@@ -19,10 +25,18 @@ function settingsBreadcrumbLabel(pathname: string): string | null {
   return SETTINGS_BREADCRUMB_LABELS[normalizedPathname] ?? null;
 }
 
+function ServerName({ id }: { id: string }) {
+  const gt = useGT();
+  const entry = useAtomValue(agentEntryAtom(EnvironmentId.make(id)));
+  return entry?.displayName ?? gt`Server`;
+}
+
 export function SettingsBreadcrumb({ pathname }: { pathname: string }) {
   const gt = useGT();
   const m = useMessages();
   const sectionLabel = settingsBreadcrumbLabel(pathname);
+  const { server, back } = useServerSettingsNavigation();
+  const target = pathname === "/settings/connections" ? server : undefined;
 
   return (
     <WorkspaceBreadcrumb ariaLabel={gt`Settings breadcrumb`}>
@@ -32,8 +46,28 @@ export function SettingsBreadcrumb({ pathname }: { pathname: string }) {
           <WorkspaceBreadcrumbSeparator />
         </>
       ) : null}
-      <WorkspaceBreadcrumbItem current className="truncate">
-        {m(sectionLabel ?? SETTINGS_LABEL)}
+      {target ? (
+        <>
+          <WorkspaceBreadcrumbItem>
+            <InlineButton tone="muted" onClick={back}>
+              {m(SETTINGS_SECTION_LABELS["/settings/connections"])}
+            </InlineButton>
+          </WorkspaceBreadcrumbItem>
+          <WorkspaceBreadcrumbSeparator />
+        </>
+      ) : null}
+      <WorkspaceBreadcrumbItem current>
+        <span className="truncate">
+          {!target ? (
+            m(sectionLabel ?? SETTINGS_LABEL)
+          ) : target === "new" ? (
+            gt`New server`
+          ) : target === "join" ? (
+            gt`Join server`
+          ) : (
+            <ServerName id={target} />
+          )}
+        </span>
       </WorkspaceBreadcrumbItem>
     </WorkspaceBreadcrumb>
   );

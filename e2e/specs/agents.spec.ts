@@ -45,17 +45,25 @@ test("adds, renames, sets a secret for and deletes an agent from settings", asyn
   await expect(page).toHaveURL((url) => url.href.startsWith(stack.webUrl));
 
   await page.goto("/settings/connections");
-  await page.getByRole("button", { name: "New server" }).click();
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByText(name, { exact: true })).toBeVisible({ timeout: 120_000 });
+  const settings = page.getByRole("region", { name: "Settings content", exact: true });
+  const newServer = settings.getByRole("button", { name: "New server", exact: true });
+  const serverName = settings.getByLabel("Server name", { exact: true });
+  const renameServer = settings.getByRole("button", { name: "Rename server", exact: true });
+  await newServer.click();
+  await serverName.fill(name);
+  await settings.getByRole("button", { name: "Create server", exact: true }).click();
+  await expect(renameServer).toBeVisible({ timeout: 120_000 });
   const agentId = (await listedAgents(page)).find((agent) => agent.metadata.name === name)?.id;
   expect(agentId).toBeDefined();
   try {
-    await page.getByRole("button", { name: `Rename ${name}` }).click();
-    await page.getByLabel("Name", { exact: true }).fill(renamed);
-    await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText(renamed, { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(settings.getByText(name, { exact: true }).first()).toBeVisible();
+    await renameServer.click();
+    await serverName.fill(renamed);
+    await settings.getByRole("button", { name: "Save name", exact: true }).click();
+    await expect(renameServer).toBeVisible({ timeout: 30_000 });
+    await settings.getByRole("button", { name: "Servers", exact: true }).click();
+    const renamedCard = settings.getByRole("button", { name: renamed, exact: true });
+    await expect(renamedCard).toBeVisible({ timeout: 30_000 });
     expect((await listedAgents(page)).find((agent) => agent.id === agentId)?.metadata.name).toBe(
       renamed,
     );
@@ -94,9 +102,14 @@ test("adds, renames, sets a secret for and deletes an agent from settings", asyn
     });
 
     await page.goto("/settings/connections");
-    await page.getByRole("button", { name: `Delete ${renamed}` }).click();
-    await page.getByRole("button", { name: "Delete server" }).click();
-    await expect(page.getByText(renamed, { exact: true })).toHaveCount(0, { timeout: 60_000 });
+    await renamedCard.click();
+    const deleteServer = settings.getByRole("button", { name: "Delete server", exact: true });
+    await deleteServer.click();
+    await expect(settings.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+    await expect(settings.getByText(renamed, { exact: true }).first()).toBeVisible();
+    await deleteServer.click();
+    await expect(newServer).toBeVisible({ timeout: 60_000 });
+    await expect(settings.getByText(renamed, { exact: true })).toHaveCount(0, { timeout: 60_000 });
     expect((await listedAgents(page)).some((agent) => agent.id === agentId)).toBe(false);
   } finally {
     if ((await listedAgents(page)).some((agent) => agent.id === agentId))

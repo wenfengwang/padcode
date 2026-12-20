@@ -13,6 +13,7 @@ import { retainSettingsScope, validateSettingsRouteSearch } from "./settingsScop
 
 import { Route as ProvidersRoute } from "../../routes/_chat.settings.providers";
 import { validateScheduledTasksSearch } from "./scheduledTasksSettings.logic";
+import { validateServerSettingsSearch } from "./serverSettingsNavigation";
 
 const checkoutSearch = {
   project: "repository:t3code",
@@ -34,6 +35,11 @@ function createSettingsRouter(initialEntry = "/settings/general") {
     },
   });
   const general = createRoute({ getParentRoute: () => settings, path: "general" });
+  const connections = createRoute({
+    getParentRoute: () => settings,
+    path: "connections",
+    validateSearch: validateServerSettingsSearch,
+  });
   const projects = createRoute({ getParentRoute: () => settings, path: "projects" });
   const integrations = createRoute({ getParentRoute: () => settings, path: "integrations" });
   const sourceControl = createRoute({ getParentRoute: () => settings, path: "source-control" });
@@ -62,6 +68,7 @@ function createSettingsRouter(initialEntry = "/settings/general") {
     routeTree: root.addChildren([
       settings.addChildren([
         general,
+        connections,
         projects,
         integrations,
         sourceControl,
@@ -145,6 +152,32 @@ describe("settings scope navigation", () => {
       expect(router.state.location.hash).toBe("requested-setting");
     },
   );
+
+  it("keeps the settings scope through server drill-down and drops the server on section and search jumps", async () => {
+    const router = createSettingsRouter();
+    await router.navigate({ to: "/settings/connections", search: checkoutSearch });
+    for (const server of ["new", "join", "agt_42"]) {
+      await router.navigate({ to: "/settings/connections", search: { server } });
+      const deepLink = router.state.location.href;
+      const reloaded = createSettingsRouter(deepLink);
+      await reloaded.load();
+      expect(reloaded.state.matches.at(-1)?.search).toEqual({ ...checkoutSearch, server });
+      await reloaded.navigate({ to: "/settings/general", replace: true });
+      expect(reloaded.state.location.search).toEqual(checkoutSearch);
+      router.history.back();
+      await router.load();
+      expect(router.state.location.search).toEqual(checkoutSearch);
+      router.history.forward();
+      await router.load();
+      expect(router.state.location.href).toBe(deepLink);
+      await router.navigate({
+        to: "/settings/connections",
+        hash: "remote-environments",
+        replace: true,
+      });
+      expect(router.state.location.search).toEqual(checkoutSearch);
+    }
+  });
 
   it("honors an explicit provider environment and drops its instance on category navigation", async () => {
     const router = createSettingsRouter();

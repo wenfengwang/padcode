@@ -94,10 +94,11 @@ test("starts a session in a new worktree of the folder's repository", async ({ p
   });
 
   await page.goto("/settings/connections");
-  await page
-    .getByRole("region", { name: "Settings content" })
-    .getByRole("button", { name: `New session on ${agentName}`, exact: true })
+  const settingsContent = page.getByRole("region", { name: "Settings content", exact: true });
+  await settingsContent
+    .getByRole("button", { name: agentName, exact: true })
     .click({ timeout: 60_000 });
+  await settingsContent.getByRole("button", { name: "New session", exact: true }).click();
   await expect(page).toHaveURL(/\/draft\//, { timeout: 60_000 });
   await page
     .getByRole("button", { name: `Working directory: ${workspace}`, exact: true })
