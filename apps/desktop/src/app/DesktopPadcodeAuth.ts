@@ -33,6 +33,19 @@ export class DesktopPadcodeAuthError extends Schema.TaggedError<DesktopPadcodeAu
   { message: Schema.String },
 ) {}
 
+/** The stored app token once read, and the user `/me` named for it. */
+interface TokenState {
+  readonly token: string | null;
+  readonly userId?: string;
+}
+
+/** A user `/me` named for the stored app token. */
+export interface ConfirmedAccount {
+  readonly userId: string;
+  /** False once a sign-in or sign-out replaces that token. */
+  readonly current: Effect.Effect<boolean>;
+}
+
 /**
  * Desktop sign-in to the Padcode API: one-time code + PKCE, exchanged for an app bearer token
  * that the renderer sends as `Authorization: Bearer`.
@@ -41,8 +54,8 @@ export class DesktopPadcodeAuth extends Context.Service<
   DesktopPadcodeAuth,
   {
     readonly getAccessToken: Effect.Effect<string | null>;
-    /** The user `/me` names for the stored app token; none while signed out or unconfirmed. */
-    readonly confirmedUserId: Effect.Effect<Option.Option<string>>;
+    /** The account `/me` names for the stored app token; none while signed out or unconfirmed. */
+    readonly confirmedAccount: Effect.Effect<Option.Option<ConfirmedAccount>>;
     readonly signIn: Effect.Effect<string | null, DesktopPadcodeAuthError>;
     readonly signOut: Effect.Effect<void>;
   }
@@ -77,10 +90,7 @@ export const make = Effect.gen(function* () {
     typeof __PADCODE_API_URL__ === "string" ? __PADCODE_API_URL__ : undefined,
   );
   const tokenPath = environment.path.join(environment.stateDir, TOKEN_FILE);
-  const tokenRef = yield* Ref.make<Option.Option<string | null>>(Option.none());
-  const confirmedRef = yield* Ref.make<
-    { readonly token: string; readonly userId: string } | undefined
-  >(undefined);
+  const tokenRef = yield* Ref.make<Option.Option<TokenState>>(Option.none());
   const signInLock = yield* Semaphore.make(1);
   const confirmLock = yield* Semaphore.make(1);
 
@@ -94,7 +104,8 @@ export const make = Effect.gen(function* () {
   });
 
   const storeToken = Effect.fn("desktop.padcodeAuth.storeToken")(function* (token: string | null) {
-    yield* Ref.set(tokenRef, Option.some(token));
+    // A new state also forgets the old token's user, and ends confirmations still in flight.
+    yield* Ref.set(tokenRef, Option.some({ token }));
     if (token === null) {
       yield* fileSystem.remove(tokenPath, { force: true }).pipe(Effect.ignore);
       return;
@@ -117,23 +128,27 @@ export const make = Effect.gen(function* () {
     );
   });
 
-  const getAccessToken = Effect.gen(function* () {
-    const cached = yield* Ref.get(tokenRef);
-    if (Option.isSome(cached)) return cached.value;
-    const stored = yield* readStoredToken;
-    yield* Ref.set(tokenRef, Option.some(stored));
-    return stored;
+  // A sign-in or sign-out while the file is still being read wins over what the read found.
+  const loadToken = Effect.gen(function* () {
+    const loaded = yield* Ref.get(tokenRef);
+    if (Option.isSome(loaded)) return loaded.value;
+    const stored: TokenState = { token: yield* readStoredToken };
+    return yield* Ref.modify(tokenRef, (current) =>
+      Option.isSome(current) ? [current.value, current] : [stored, Option.some(stored)],
+    );
   });
 
-  // A token belongs to one user, so `/me` is asked once per token, not on every read.
-  const confirmedUserId = Effect.gen(function* () {
-    const token = yield* getAccessToken;
-    if (token === null || apiUrl === null) return Option.none<string>();
-    const confirmed = yield* Ref.get(confirmedRef);
-    if (confirmed?.token === token) return Option.some(confirmed.userId);
+  const getAccessToken = Effect.map(loadToken, (state) => state.token);
+
+  // The answer counts only if the token state `/me` was asked about is still the stored one.
+  const confirmToken = Effect.fn("desktop.padcodeAuth.confirmToken")(function* (
+    api: URL,
+    token: string,
+    asked: TokenState,
+  ) {
     const me = yield* client
       .execute(
-        HttpClientRequest.get(new URL("/me", apiUrl).href).pipe(
+        HttpClientRequest.get(new URL("/me", api).href).pipe(
           HttpClientRequest.acceptJson,
           HttpClientRequest.bearerToken(token),
         ),
@@ -143,16 +158,46 @@ export const make = Effect.gen(function* () {
         Effect.flatMap(HttpClientResponse.schemaBodyJson(MeResponse)),
         Effect.timeout("10 seconds"),
       );
-    yield* Ref.set(confirmedRef, { token, userId: me.userId });
-    return Option.some(me.userId);
+    const answered: TokenState = { token, userId: me.userId };
+    return yield* Ref.modify(
+      tokenRef,
+      (current): readonly [TokenState | undefined, Option.Option<TokenState>] =>
+        Option.isSome(current) && current.value === asked
+          ? [answered, Option.some(answered)]
+          : [undefined, current],
+    );
+  });
+
+  // A token belongs to one user, so `/me` is asked once per token.
+  const confirmedAccount = Effect.gen(function* () {
+    const state = yield* loadToken;
+    if (state.token === null || apiUrl === null) return Option.none<ConfirmedAccount>();
+    const confirmed =
+      state.userId === undefined ? yield* confirmToken(apiUrl, state.token, state) : state;
+    const userId = confirmed?.userId;
+    if (confirmed === undefined || userId === undefined) return Option.none<ConfirmedAccount>();
+    return Option.some<ConfirmedAccount>({
+      userId,
+      current: Effect.map(
+        Ref.get(tokenRef),
+        (current) => Option.isSome(current) && current.value === confirmed,
+      ),
+    });
   }).pipe(
     Effect.catch((error) =>
-      logWarning("the signed-in account could not be confirmed", { reason: error.message }).pipe(
-        Effect.as(Option.none<string>()),
-      ),
+      logWarning(
+        "the signed-in account could not be confirmed",
+        // Response bodies and transport messages come from upstream and may carry secrets.
+        error._tag === "HttpClientError"
+          ? {
+              reason: error.reason._tag,
+              ...(error.response ? { status: error.response.status } : {}),
+            }
+          : { reason: error._tag },
+      ).pipe(Effect.as(Option.none<ConfirmedAccount>())),
     ),
     confirmLock.withPermits(1),
-    Effect.withSpan("desktop.padcodeAuth.confirmedUserId"),
+    Effect.withSpan("desktop.padcodeAuth.confirmedAccount"),
   );
 
   const awaitAppCode = Effect.fn("desktop.padcodeAuth.awaitAppCode")(function* (
@@ -279,7 +324,7 @@ export const make = Effect.gen(function* () {
       );
   }).pipe(Effect.withSpan("desktop.padcodeAuth.signOut"));
 
-  return DesktopPadcodeAuth.of({ getAccessToken, confirmedUserId, signIn, signOut });
+  return DesktopPadcodeAuth.of({ getAccessToken, confirmedAccount, signIn, signOut });
 });
 
 export const layer = Layer.effect(DesktopPadcodeAuth, make);

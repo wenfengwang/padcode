@@ -303,6 +303,13 @@ function macCommandFailure(cause: unknown) {
     : ({ status: "failed" } as const);
 }
 
+/** The signed-in Padcode account's capture folder, for as long as that sign-in lasts. */
+interface CaptureAccount {
+  readonly directory: string;
+  /** False once a sign-in or sign-out replaces it. */
+  readonly current: Effect.Effect<boolean>;
+}
+
 type SnapShotSystemAnimationSettings = Pick<
   ReturnType<typeof Electron.systemPreferences.getAnimationSettings>,
   "prefersReducedMotion" | "shouldRenderRichAnimation"
@@ -792,24 +799,34 @@ export const make = Effect.gen(function* () {
   const captureRoot = path.join(environment.stateDir, "snap-shots");
   // Pending captures hold window titles and screen text, so each Padcode account has its own
   // folder. Captures saved before that stay in the root, where no account reads or removes them.
-  const accountDirectory = padcodeAuth.confirmedUserId.pipe(
+  const captureAccount = padcodeAuth.confirmedAccount.pipe(
     Effect.map(
-      Option.map((userId) =>
-        path.join(captureRoot, NodeCrypto.createHash("sha256").update(userId).digest("hex")),
-      ),
+      Option.map((account): CaptureAccount => ({
+        directory: path.join(
+          captureRoot,
+          NodeCrypto.createHash("sha256").update(account.userId).digest("hex"),
+        ),
+        current: account.current,
+      })),
     ),
   );
-  // A read returns what it found only if the same account was signed in before and after it.
+  // A read returns what it found only if the sign-in it started under is still current.
   const readForAccount = Effect.fn("desktop.snapShot.readForAccount")(function* <A, E>(
     read: (directory: string) => Effect.Effect<A, E>,
   ) {
-    const directory = Option.getOrUndefined(yield* accountDirectory);
-    if (directory === undefined) return Option.none<A>();
-    const result = yield* read(directory);
-    return Option.getOrUndefined(yield* accountDirectory) === directory
-      ? Option.some(result)
-      : Option.none<A>();
+    const account = Option.getOrUndefined(yield* captureAccount);
+    if (account === undefined) return Option.none<A>();
+    const result = yield* read(account.directory);
+    return (yield* account.current) ? Option.some(result) : Option.none<A>();
   });
+  // Whoever signed in since the shortcut may be at the screen already, so a capture that outlives
+  // its sign-in is dropped before it is saved or announced as started.
+  const ensureSignedIn = (account: CaptureAccount, captureId: string) =>
+    Effect.flatMap(account.current, (current) =>
+      current
+        ? Effect.void
+        : Effect.fail(new DesktopSnapShotError({ operation: "signed-out", captureId })),
+    );
   const linuxAppId = environment.linuxDesktopEntryName.replace(/\.desktop$/, "");
   const home = yield* HostProcess.HomeDirectory;
   // Shell discovery can replace XDG_CURRENT_DESKTOP after startup, so read the live env per state.
@@ -944,21 +961,21 @@ export const make = Effect.gen(function* () {
 
   const prepareCapture = Effect.fn("desktop.snapShot.prepareCapture")(function* (
     settings: ClientSettings,
-    directory: string,
+    account: CaptureAccount,
   ) {
     const id = yield* random.uuidV4().pipe(Effect.mapError((cause) => captureFailure(cause)));
     const mode = captureMode(environment.platform);
     if (mode === "unavailable") {
       return yield* new DesktopSnapShotError({ operation: "unsupported", captureId: id });
     }
-    const imageTempPath = path.join(directory, `${id}.tmp.png`);
+    const imageTempPath = path.join(account.directory, `${id}.tmp.png`);
 
     return yield* Effect.gen(function* () {
       // Retire feedback before capture so rapid captures cannot photograph the previous overlay.
       closeLinuxFeedback();
       flash.dispose();
       transition.dispose();
-      yield* fileSystem.makeDirectory(directory, { recursive: true });
+      yield* fileSystem.makeDirectory(account.directory, { recursive: true });
       yield* emit({ type: "requested", id: id as DesktopSnapShotId });
       const snapshot = yield* Effect.tryPromise({
         try: () =>
@@ -982,6 +999,7 @@ export const make = Effect.gen(function* () {
           }),
         catch: (cause) => captureFailure(cause, id),
       });
+      yield* ensureSignedIn(account, id);
       const capturedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
       if (snapshot.linuxActivationFailure) {
         yield* Effect.logWarning(
@@ -1000,13 +1018,13 @@ export const make = Effect.gen(function* () {
 
   const persistCapture = Effect.fn("desktop.snapShot.persistCapture")(function* (
     capture: Effect.Success<ReturnType<typeof prepareCapture>>,
-    directory: string,
+    account: CaptureAccount,
   ) {
     const { id, capturedAt, source, active, linuxWindow, contextPromise, png, imageTempReady } =
       capture;
-    const imagePath = path.join(directory, `${id}.png`);
-    const imageTempPath = path.join(directory, `${id}.tmp.png`);
-    const metadataPath = path.join(directory, `${id}.json`);
+    const imagePath = path.join(account.directory, `${id}.png`);
+    const imageTempPath = path.join(account.directory, `${id}.tmp.png`);
+    const metadataPath = path.join(account.directory, `${id}.json`);
 
     yield* Effect.gen(function* () {
       const accessibilityContext = yield* Effect.promise(() => contextPromise);
@@ -1043,6 +1061,7 @@ export const make = Effect.gen(function* () {
           ...(appIconDataUrl ? { appIconDataUrl } : {}),
         },
       });
+      yield* ensureSignedIn(account, id);
       if (!imageTempReady) yield* fileSystem.writeFile(imageTempPath, png);
       yield* fileSystem.rename(imageTempPath, imagePath);
       yield* fileSystem.writeFileString(
@@ -1058,31 +1077,41 @@ export const make = Effect.gen(function* () {
     if (!settings.snapShotEnabled) {
       return yield* new DesktopSnapShotError({ operation: "disabled" });
     }
-    // The account signed in now owns the capture, even if another signs in before it is saved.
-    const directory = Option.getOrUndefined(yield* accountDirectory);
-    if (directory === undefined) {
+    // The sign-in current at the shortcut owns the capture; a dropped one is not reported, since
+    // the failure would reach whoever signed in since.
+    const account = Option.getOrUndefined(yield* captureAccount);
+    if (account === undefined) {
       return yield* new DesktopSnapShotError({ operation: "signed-out" });
     }
-    const prepared = yield* prepareCapture(settings, directory).pipe(
+    const prepared = yield* prepareCapture(settings, account).pipe(
       Effect.tapError((error) =>
-        (error.captureId ? discardCapture(directory, error.captureId) : Effect.void).pipe(
-          Effect.andThen(setFailure(error.message, error.captureId)),
+        (error.captureId ? discardCapture(account.directory, error.captureId) : Effect.void).pipe(
+          Effect.andThen(
+            error.operation === "signed-out"
+              ? Effect.void
+              : setFailure(error.message, error.captureId),
+          ),
         ),
       ),
       snapshotMutex.withPermitsIfAvailable(1),
     );
     if (Option.isNone(prepared)) return;
     const capture = prepared.value;
-    yield* persistCapture(capture, directory).pipe(
+    yield* persistCapture(capture, account).pipe(
       Effect.tap(() =>
         Ref.update(stateRef, (state) => ({ ...state, message: null })).pipe(
           Effect.andThen(emit({ type: "ready", id: capture.id as DesktopSnapShotId })),
         ),
       ),
       Effect.tapError((error) =>
-        discardCapture(directory, capture.id).pipe(
-          Effect.andThen(Ref.update(stateRef, (state) => ({ ...state, message: error.message }))),
-          Effect.andThen(emit({ type: "failed", id: capture.id as DesktopSnapShotId })),
+        discardCapture(account.directory, capture.id).pipe(
+          Effect.andThen(
+            error.operation === "signed-out"
+              ? Effect.void
+              : Ref.update(stateRef, (state) => ({ ...state, message: error.message })).pipe(
+                  Effect.andThen(emit({ type: "failed", id: capture.id as DesktopSnapShotId })),
+                ),
+          ),
         ),
       ),
     );
@@ -1837,9 +1866,9 @@ export const make = Effect.gen(function* () {
         await completeLinuxFeedback(id);
         await transition.complete(id);
       }).pipe(
-        Effect.andThen(accountDirectory),
-        Effect.flatMap((directory) => Effect.fromOption(directory)),
-        Effect.flatMap((directory) =>
+        Effect.andThen(captureAccount),
+        Effect.flatMap((account) => Effect.fromOption(account)),
+        Effect.flatMap(({ directory }) =>
           Effect.all(
             [
               fileSystem.remove(path.join(directory, `${id}.json`), { force: true }),
