@@ -6,7 +6,7 @@ import type * as NodeNet from "node:net";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { type Event, Paddock, type Session } from "@paddockai/server";
+import { type ClientTokenRequest, type Event, Paddock, type Session } from "@paddockai/server";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Clock from "effect/Clock";
@@ -32,8 +32,9 @@ if (!databaseUrl) {
 }
 
 const run = NodeCrypto.randomBytes(4).toString("hex");
-const PROJECT = `prj_q1_${run}`;
 const agentFor = (userId: string) => `agt_${userId}`;
+const projectFor = (agentId: string) => `prj_${agentId}`;
+const credentialFor = (agentId: string) => `pdk_sk_${agentId}`;
 
 type TurnState = "running" | "completed" | "stopped" | "failed";
 
@@ -51,6 +52,7 @@ interface Received {
   readonly messageId: string;
   readonly text: string;
   readonly author: string | undefined;
+  readonly authorization: string | undefined;
   readonly attachments: ReadonlyArray<{ name: string; type: string; text: string }>;
 }
 
@@ -94,7 +96,9 @@ const makeFakePaddock = Effect.gen(function* () {
   const received: Array<Received> = [];
   const patched = new Map<string, Record<string, unknown>>();
   const known = new Map<string, string>();
+  const issued: Array<{ token: string; body: ClientTokenRequest }> = [];
   const state = {
+    emptyToken: false,
     refuseNext: null as null | {
       status: number;
       code: string;
@@ -139,13 +143,25 @@ const makeFakePaddock = Effect.gen(function* () {
     const url = new URL(req.url ?? "/", "http://localhost");
     const [root, id, sub] = url.pathname.split("/").filter(Boolean).slice(1);
     const method = req.method ?? "GET";
+    const owns = (agentId: string) =>
+      req.headers.authorization === `Bearer ${credentialFor(agentId)}`;
+    if (root === "projects" && sub === "tokens" && method === "POST") {
+      const body = JSON.parse((await readBody(req)).toString()) as ClientTokenRequest;
+      const session = sessions.get(body.session ?? "");
+      if (!session || !owns(session.agentId) || id !== projectFor(session.agentId)) {
+        return reply(res, 403, paddockError(403, "forbidden"));
+      }
+      const token = state.emptyToken ? "" : `pdk_at_${issued.length}`;
+      issued.push({ token, body });
+      return reply(res, 200, { ...body, agents: [session.agentId], projectId: id, token });
+    }
     if (root === "agents" && method === "GET") {
-      if (![...sessions.values()].some((session) => session.agentId === id))
+      if (!id || !owns(id) || ![...sessions.values()].some((session) => session.agentId === id))
         return reply(res, 404, paddockError(404, "not_found"));
-      return reply(res, 200, { id, projectId: PROJECT, metadata: { app: "padcode" } });
+      return reply(res, 200, { id, projectId: projectFor(id), metadata: { app: "padcode" } });
     }
     const session = root === "sessions" ? sessions.get(id ?? "") : undefined;
-    if (session === undefined || session.deleted) {
+    if (session === undefined || session.deleted || (method === "GET" && !owns(session.agentId))) {
       return reply(res, 404, paddockError(404, "not_found"));
     }
     if (sub === undefined && method === "GET") return reply(res, 200, view(session));
@@ -203,6 +219,7 @@ const makeFakePaddock = Effect.gen(function* () {
           messageId: message.messageId,
           text: message.text,
           author: req.headers["paddock-author"] as string | undefined,
+          authorization: req.headers.authorization,
           attachments,
         });
         if (!session.running) {
@@ -261,6 +278,7 @@ const makeFakePaddock = Effect.gen(function* () {
     url: `http://127.0.0.1:${port}`,
     sessions,
     received,
+    issued,
     patched,
     state,
     addSession,
@@ -283,11 +301,11 @@ const layerApp = HttpRouter.serve(Server.layerRoutes).pipe(
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         return Credentials.PaddockCredentials.of({
-          forUser: () =>
+          forUser: (userId) =>
             Effect.succeed({
               baseUrl: fake.url,
-              projectId: PROJECT,
-              credential: () => Promise.resolve("pdk_sk_user"),
+              projectId: projectFor(agentFor(userId)),
+              credential: () => Promise.resolve(credentialFor(agentFor(userId))),
             }),
         });
       }),
@@ -317,10 +335,23 @@ const layerApp = HttpRouter.serve(Server.layerRoutes).pipe(
 let users = 0;
 const signIn = Effect.gen(function* () {
   const userId = `q1_user_${run}_${++users}`;
-  yield* Store.bindUser({ userId, email: null, projectId: PROJECT });
+  yield* Store.bindUser({ userId, email: null, projectId: projectFor(agentFor(userId)) });
   yield* seedServer(userId, agentFor(userId));
   const token = yield* Store.createSession({ userId, kind: "app" });
   return { userId, token };
+});
+
+const sharedSession = Effect.gen(function* () {
+  const fake = yield* FakePaddock;
+  const sql = yield* SqlClient.SqlClient;
+  const owner = yield* signIn;
+  const member = yield* signIn;
+  const sessionId = fake.addSession(owner.userId);
+  const agentId = agentFor(owner.userId);
+  yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${agentId}, ${member.userId})`;
+  yield* sql`INSERT INTO stream_cursors (user_id, session_id, agent_id, seq)
+    VALUES (${owner.userId}, ${sessionId}, ${agentId}, 1)`;
+  return { owner, member, sessionId, agentId, path: `/queue/${sessionId}` };
 });
 
 const request = (
@@ -351,7 +382,7 @@ const turnEnded = (userId: string, session: Session) =>
   Effect.gen(function* () {
     const fake = yield* FakePaddock;
     const queueHandler = yield* FollowUps.make;
-    const paddock = new Paddock({ credential: "pdk_sk_user", baseUrl: fake.url });
+    const paddock = new Paddock({ credential: credentialFor(session.agentId), baseUrl: fake.url });
     const event = {
       id: `evt_${session.id}`,
       seq: 1,
@@ -363,7 +394,7 @@ const turnEnded = (userId: string, session: Session) =>
     } as unknown as Event;
     yield* queueHandler.handle!(event, {
       userId,
-      projectId: PROJECT,
+      projectId: projectFor(session.agentId),
       paddock,
       agentId: session.agentId,
     });
@@ -490,7 +521,7 @@ describe("follow-up queue", () => {
 
         const other = yield* signIn;
         const foreign = yield* request(other.token, "GET", `/queue/${sessionId}`);
-        assert.isTrue(empty(foreign.body));
+        assert.strictEqual(foreign.status, 404);
         const foreignEdit = yield* request(
           other.token,
           "PUT",
@@ -526,6 +557,100 @@ describe("follow-up queue", () => {
         });
         assert.strictEqual(sameName.status, 400);
         assert.include(JSON.stringify(sameName.body), "Two attachments are named image.png");
+      }),
+    );
+
+    it.effect("keeps a member's queue private and sends now and on wake as that member", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { owner, member, sessionId, path } = yield* sharedSession;
+        const queued = yield* request(member.token, "POST", `${path}/messages`, {
+          text: "private until sent",
+          attachments: [{ name: "a.txt", mediaType: "text/plain", data: "QQ==" }],
+        });
+        assert.strictEqual(queued.status, 201);
+        const message = `${path}/messages/${queued.body.messageId}`;
+        assert.strictEqual(
+          (yield* request(member.token, "GET", `${message}/attachments/0`)).body,
+          "A",
+        );
+        assert.isTrue(empty((yield* request(owner.token, "GET", path)).body));
+        assert.deepStrictEqual(yield* queueEvents(owner.userId), []);
+        for (const [method, url, body] of [
+          ["GET", `${message}/attachments/0`],
+          ["PUT", message, { text: "overwrite" }],
+          ["POST", `${message}/send`],
+          ["DELETE", message],
+        ] as const) {
+          assert.strictEqual((yield* request(owner.token, method, url, body)).status, 404);
+        }
+        const sent = yield* request(member.token, "POST", `${message}/send`);
+        assert.strictEqual(sent.status, 200);
+        const later = yield* request(member.token, "POST", `${path}/messages`, { text: "later" });
+        fake.state.emptyToken = true;
+        yield* turnEnded(member.userId, fake.endTurn(sessionId));
+        fake.state.emptyToken = false;
+        assert.deepStrictEqual(fake.sent(sessionId), ["private until sent"]);
+        const waiting = yield* request(member.token, "GET", path);
+        assert.strictEqual(waiting.body.messages[0].messageId, later.body.messageId);
+        assert.isFalse(waiting.body.held);
+        yield* turnEnded(member.userId, fake.view(sessionId));
+        yield* turnEnded(owner.userId, fake.view(sessionId));
+        const writes = fake.received.filter((item) => item.sessionId === sessionId);
+        assert.deepStrictEqual(
+          writes.map((item) => item.messageId),
+          [queued.body.messageId, later.body.messageId],
+        );
+        assert.strictEqual(writes[0]!.attachments[0]!.text, "A");
+        const tokens = fake.issued.filter(
+          ({ body }) => body.session === sessionId && body.author.id === member.userId,
+        );
+        assert.lengthOf(tokens, 3);
+        assert.strictEqual(tokens[1]!.token, "");
+        assert.deepStrictEqual(
+          writes.map((item) => [item.authorization, item.author]),
+          [
+            [`Bearer ${tokens[0]!.token}`, undefined],
+            [`Bearer ${tokens[2]!.token}`, undefined],
+          ],
+        );
+      }),
+    );
+
+    it.effect("revocation blocks the old queue, including attachments, steering and retry", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const { member, agentId, sessionId, path } = yield* sharedSession;
+        const queued = yield* request(member.token, "POST", `${path}/messages`, {
+          text: "unsent",
+          attachments: [{ name: "a.txt", mediaType: "text/plain", data: "QQ==" }],
+        });
+        assert.strictEqual(queued.status, 201);
+        const message = `${path}/messages/${queued.body.messageId}`;
+        fake.state.refuseNext = { status: 503, code: "unavailable", reason: "wake_failed" };
+        yield* turnEnded(member.userId, fake.endTurn(sessionId));
+        const attempts = fake.state.attempts;
+        const issued = fake.issued.length;
+        yield* sql`DELETE FROM server_members WHERE agent_id = ${agentId} AND user_id = ${member.userId}`;
+        assert.deepStrictEqual((yield* request(member.token, "GET", "/queue")).body.queues, []);
+        for (const [method, url, body] of [
+          ["GET", path],
+          ["GET", `${message}/attachments/0`],
+          ["POST", `${message}/send`],
+          ["PUT", message, { text: "change" }],
+          ["PUT", `${path}/order`, { messageIds: [queued.body.messageId] }],
+          ["POST", `${path}/resume`],
+          ["DELETE", message],
+          ["POST", `${path}/messages`, { text: "try again" }],
+        ] as const) {
+          assert.strictEqual((yield* request(member.token, method, url, body)).status, 404, url);
+        }
+        yield* sql`UPDATE queue_sessions SET retry_at = now() WHERE session_id = ${sessionId}`;
+        yield* Queue.dispatchDue();
+        assert.strictEqual(fake.issued.length, issued);
+        assert.strictEqual(fake.state.attempts, attempts);
+        assert.deepStrictEqual(fake.sent(sessionId), []);
       }),
     );
 
@@ -624,9 +749,8 @@ describe("follow-up queue", () => {
         });
         yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "later" });
         fake.endTurn(sessionId);
-        const paddock = new Paddock({ credential: "pdk_sk_user", baseUrl: fake.url });
         yield* Effect.all(
-          Array.from({ length: 5 }, () => Queue.dispatch(paddock, userId, sessionId)),
+          Array.from({ length: 5 }, () => Queue.dispatch(userId, sessionId)),
           { concurrency: "unbounded" },
         );
         assert.deepStrictEqual(fake.sent(sessionId), ["only once"]);
@@ -638,7 +762,7 @@ describe("follow-up queue", () => {
           VALUES (${first.body.messageId}, ${userId}, ${sessionId}, 0, 'only once', '{}'::jsonb,
             now() - interval '1 second')
         `;
-        yield* Queue.dispatch(paddock, userId, sessionId);
+        yield* Queue.dispatch(userId, sessionId);
         assert.deepStrictEqual(fake.sent(sessionId), ["only once", "later"]);
         assert.isTrue(empty((yield* request(token, "GET", `/queue/${sessionId}`)).body));
 
@@ -648,7 +772,7 @@ describe("follow-up queue", () => {
           VALUES (${first.body.messageId}, ${userId}, ${sessionId}, 0, 'edited after send',
             '{}'::jsonb)
         `;
-        yield* Queue.dispatch(paddock, userId, sessionId);
+        yield* Queue.dispatch(userId, sessionId);
         assert.deepStrictEqual(fake.sent(sessionId), ["only once", "later"]);
         assert.isTrue(empty((yield* request(token, "GET", `/queue/${sessionId}`)).body));
       }),
@@ -804,8 +928,7 @@ describe("follow-up queue", () => {
         fake.endTurn(doomed);
         fake.sessions.get(doomed)!.deleted = true;
         yield* turnEnded(userId, fake.view(doomed));
-        const dropped = (yield* request(token, "GET", `/queue/${doomed}`)).body;
-        assert.isTrue(empty(dropped));
+        assert.strictEqual((yield* request(token, "GET", `/queue/${doomed}`)).status, 404);
         const dropEvent = (yield* queueEvents(userId)).findLast(
           (event: any) => event.queue.sessionId === doomed,
         );
