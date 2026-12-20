@@ -1,4 +1,6 @@
 import * as MacPermissions from "../permissions/MacPermissions.ts";
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   DEFAULT_CLIENT_SETTINGS,
@@ -423,6 +425,7 @@ vi.mock("electron", () => {
 });
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as DesktopPadcodeAuth from "../app/DesktopPadcodeAuth.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
 import * as DesktopSnapShot from "./DesktopSnapShot.ts";
@@ -477,6 +480,40 @@ const decodePendingMetadata = Schema.decodeUnknownEffect(
 );
 
 import { SnapShotTransition, snapShotAnimationDisplayBounds } from "./SnapShotTransition.ts";
+const testEnvironment = (platform: NodeJS.Platform, stateDir = "/state") =>
+  Layer.succeed(
+    DesktopEnvironment.DesktopEnvironment,
+    DesktopEnvironment.DesktopEnvironment.of({
+      platform,
+      displayName: "T3 Code (Dev)",
+      stateDir,
+      linuxDesktopEntryName: "com.t3tools.T3Code.desktop",
+      appRoot: "/repo",
+      linuxApplicationsDir: "/test-data/applications",
+    } as DesktopEnvironment.DesktopEnvironment["Service"]),
+  );
+
+/** A sign-in tests can replace; replacing it ends the old one, as a new app token does. */
+const testSignIn = (userId: string | null) => {
+  let session = { userId };
+  return {
+    signIn: (next: string | null) => {
+      session = { userId: next };
+    },
+    layer: Layer.mock(DesktopPadcodeAuth.DesktopPadcodeAuth, {
+      confirmedAccount: Effect.sync(() => {
+        const signedIn = session;
+        return signedIn.userId === null
+          ? Option.none()
+          : Option.some({
+              userId: signedIn.userId,
+              current: Effect.sync(() => session === signedIn),
+            });
+      }),
+    }),
+  };
+};
+
 const layerTest = (
   platform: NodeJS.Platform,
   fileSystemOverrides: Parameters<typeof FileSystem.layerNoop>[0] = {},
@@ -489,17 +526,8 @@ const layerTest = (
   MacPermissions.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
-        Layer.succeed(
-          DesktopEnvironment.DesktopEnvironment,
-          DesktopEnvironment.DesktopEnvironment.of({
-            platform,
-            displayName: "T3 Code (Dev)",
-            stateDir: "/state",
-            linuxDesktopEntryName: "com.t3tools.T3Code.desktop",
-            appRoot: "/repo",
-            linuxApplicationsDir: "/test-data/applications",
-          } as DesktopEnvironment.DesktopEnvironment["Service"]),
-        ),
+        testEnvironment(platform),
+        testSignIn("user-a").layer,
         Layer.succeed(
           DesktopClientSettings.DesktopClientSettings,
           DesktopClientSettings.DesktopClientSettings.of({
@@ -531,6 +559,62 @@ const enabledSettings = (overrides: Partial<ClientSettings> = {}): ClientSetting
   snapShotEnabled: true,
   ...overrides,
 });
+
+const mockWindowsCapture = (accessibleText: Promise<{ accessibleText: string }>) => {
+  activeWindowMock.mockReset().mockResolvedValue({
+    platform: "windows",
+    id: 42,
+    title: "Payroll",
+    owner: { name: "Sheets", processId: 123 },
+    bounds: { x: 0, y: 0, width: 800, height: 600 },
+  });
+  regionCaptureMock
+    .mockReset()
+    .mockResolvedValue({ width: 800, height: 600, png: Buffer.from([1, 2, 3]) });
+  const read = Promise.withResolvers<void>();
+  accessibilityProcessReadMock.mockImplementationOnce(() => {
+    read.resolve();
+    return { started: Promise.resolve(), result: accessibleText };
+  });
+  return read.promise;
+};
+
+/** Windows captures saved as real files under `stateDir`, for whoever `signIn` names. */
+const accountLayer = (
+  stateDir: string,
+  signIn: ReturnType<typeof testSignIn>,
+  onEvent: (event: DesktopSnapShotEvent) => void,
+  fileSystem: Layer.Layer<FileSystem.FileSystem> = NodeFileSystem.layer,
+) => {
+  let randomByte = 0;
+  return Layer.mergeAll(
+    layerTest("win32"),
+    testEnvironment("win32", stateDir),
+    signIn.layer,
+    fileSystem,
+    Layer.succeed(
+      SecureRandom.SecureRandom,
+      SecureRandom.make((size) => new Uint8Array(size).fill(++randomByte)),
+    ),
+    Layer.succeed(
+      DesktopWindow.DesktopWindow,
+      DesktopWindow.DesktopWindow.of({
+        activate: Effect.void,
+        prepareCaptureReveal: Effect.void,
+        dispatchMenuAction: () => Effect.void,
+        dispatchSnapShotEvent: (event: DesktopSnapShotEvent) => Effect.sync(() => onEvent(event)),
+      } as unknown as DesktopWindow.DesktopWindow["Service"]),
+    ),
+  );
+};
+
+const accountSettings = enabledSettings({ snapShotFlash: false, snapShotAnimations: false });
+
+const readyId = (events: ReadonlyArray<DesktopSnapShotEvent>) => {
+  const ready = events.find((event) => event.type === "ready");
+  assert(ready?.type === "ready");
+  return ready.id;
+};
 
 function concurrentCaptureFixture(platform: NodeJS.Platform, animations: boolean) {
   vi.stubEnv("XDG_SESSION_TYPE", "wayland");
@@ -864,6 +948,199 @@ it.effect.each([
     ).pipe(Effect.provide(layer));
   },
 );
+
+it.effect("keeps a pending snapshot with the Padcode account that took it", () => {
+  const auth = testSignIn("user-a");
+  const events: Array<DesktopSnapShotEvent> = [];
+  void mockWindowsCapture(Promise.resolve({ accessibleText: "Salaries for A" }));
+  return Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const stateDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-snap-shot-" });
+    const root = path.join(stateDir, "snap-shots");
+    // Saved before snapshots had an owner.
+    const unowned = "00000000-0000-4000-8000-0000000000aa";
+    yield* fileSystem.makeDirectory(root, { recursive: true });
+    yield* fileSystem.writeFileString(
+      path.join(root, `${unowned}.json`),
+      JSON.stringify({
+        id: unowned,
+        name: "window.png",
+        mimeType: "image/png",
+        sizeBytes: 3,
+        source: {
+          kind: "snap-shot",
+          capturedAt: "2026-01-01T00:00:00.000Z",
+          appName: "Mail",
+          windowTitle: "Inbox",
+        },
+      }),
+    );
+    yield* fileSystem.writeFile(path.join(root, `${unowned}.png`), new Uint8Array([4, 5, 6]));
+    const layer = accountLayer(stateDir, auth, (event) => events.push(event));
+    const session = <A, E>(
+      use: (service: DesktopSnapShot.DesktopSnapShot["Service"]) => Effect.Effect<A, E>,
+    ) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const service = yield* DesktopSnapShot.make;
+          yield* service.configure(accountSettings);
+          return yield* use(service);
+        }),
+      ).pipe(Effect.provide(layer));
+
+    yield* session((service) => service.capture);
+    const id = readyId(events);
+
+    auth.signIn("user-b");
+    yield* session((service) =>
+      Effect.gen(function* () {
+        assert.deepEqual(yield* service.listPending, []);
+        assert.equal((yield* Effect.flip(service.read(id))).operation, "read");
+        yield* Effect.ignore(service.acknowledge(id));
+      }),
+    );
+
+    // A finds it again after restarting, and nobody claims or removes the unowned snapshot.
+    auth.signIn("user-a");
+    yield* session((service) =>
+      Effect.gen(function* () {
+        assert.deepEqual(
+          (yield* service.listPending).map((capture) => capture.id),
+          [id],
+        );
+        assert.equal((yield* service.read(id)).source.accessibleText, "Salaries for A");
+        yield* service.acknowledge(id);
+        yield* Effect.ignore(service.acknowledge(unowned));
+        assert.deepEqual(yield* service.listPending, []);
+      }),
+    );
+    assert.isTrue(yield* fileSystem.exists(path.join(root, `${unowned}.json`)));
+    assert.isTrue(yield* fileSystem.exists(path.join(root, `${unowned}.png`)));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+});
+
+it.effect.each(["the window is captured", "the capture is saved"] as const)(
+  "drops a snapshot when another account signs in before %s",
+  (moment) => {
+    const auth = testSignIn("user-a");
+    const events: Array<DesktopSnapShotEvent> = [];
+    const started = Promise.withResolvers<void>();
+    const accessibility = Promise.withResolvers<{ accessibleText: string }>();
+    void mockWindowsCapture(accessibility.promise);
+    if (moment === "the window is captured") {
+      regionCaptureMock.mockImplementationOnce(async () => {
+        auth.signIn("user-b");
+        return { width: 800, height: 600, png: Buffer.from([4, 5, 6]) };
+      });
+      accessibility.resolve({ accessibleText: "B's screen" });
+    }
+    flashWindows.length = 0;
+    animationSettingsMock.mockReturnValue({
+      prefersReducedMotion: false,
+      shouldRenderRichAnimation: true,
+    });
+    return Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const stateDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-snap-shot-" });
+      const layer = accountLayer(stateDir, auth, (event) => {
+        events.push(event);
+        if (event.type === "started") started.resolve();
+      });
+      const session = <A, E>(
+        use: (service: DesktopSnapShot.DesktopSnapShot["Service"]) => Effect.Effect<A, E>,
+      ) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const service = yield* DesktopSnapShot.make;
+            yield* service.configure(enabledSettings({ snapShotFlash: false }));
+            return yield* use(service);
+          }),
+        ).pipe(Effect.provide(layer));
+
+      yield* session((service) =>
+        Effect.gen(function* () {
+          const capture = yield* service.capture.pipe(Effect.forkChild({ startImmediately: true }));
+          if (moment === "the capture is saved") {
+            yield* Effect.promise(() => started.promise);
+            auth.signIn("user-b");
+            accessibility.resolve({ accessibleText: "Salaries for A" });
+          }
+          assert.equal((yield* Effect.flip(Fiber.join(capture))).operation, "signed-out");
+          assert.deepEqual(yield* service.listPending, []);
+        }),
+      );
+      assert.deepEqual(
+        events.map((event) => event.type),
+        moment === "the window is captured" ? ["requested"] : ["requested", "started"],
+      );
+      assert.isTrue(flashWindows.every((window) => window.destroyed));
+      const files = yield* fileSystem.readDirectory(path.join(stateDir, "snap-shots"), {
+        recursive: true,
+      });
+      assert.deepEqual(
+        files.filter((name) => name.endsWith(".png") || name.endsWith(".json")),
+        [],
+      );
+      auth.signIn("user-a");
+      assert.deepEqual(yield* session((service) => service.listPending), []);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(NodeServices.layer),
+      Effect.ensuring(
+        Effect.sync(() => {
+          animationSettingsMock.mockReturnValue({
+            prefersReducedMotion: true,
+            shouldRenderRichAnimation: false,
+          });
+        }),
+      ),
+    );
+  },
+);
+
+it.effect("does not hand a snapshot to an account that signs in while it is listed or read", () => {
+  const auth = testSignIn("user-a");
+  const events: Array<DesktopSnapShotEvent> = [];
+  const during = { read: () => {} };
+  void mockWindowsCapture(Promise.resolve({ accessibleText: "Salaries for A" }));
+  return Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const stateDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-snap-shot-" });
+    const switchingFileSystem = Layer.succeed(
+      FileSystem.FileSystem,
+      FileSystem.FileSystem.of({
+        ...fileSystem,
+        readDirectory: (path, options) =>
+          fileSystem.readDirectory(path, options).pipe(Effect.tap(() => Effect.sync(during.read))),
+        readFile: (path) =>
+          fileSystem.readFile(path).pipe(Effect.tap(() => Effect.sync(during.read))),
+      }),
+    );
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const service = yield* DesktopSnapShot.make;
+        yield* service.configure(accountSettings);
+        yield* service.capture;
+        const id = readyId(events);
+
+        during.read = () => auth.signIn("user-b");
+        assert.deepEqual(yield* service.listPending, []);
+        auth.signIn("user-a");
+        assert.equal((yield* Effect.flip(service.read(id))).operation, "read");
+
+        during.read = () => {};
+        auth.signIn("user-a");
+        assert.equal((yield* service.read(id)).source.accessibleText, "Salaries for A");
+      }),
+    ).pipe(
+      Effect.provide(
+        accountLayer(stateDir, auth, (event) => events.push(event), switchingFileSystem),
+      ),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+});
 
 it.effect.each([
   { platform: "win32", animations: true },
@@ -1852,7 +2129,10 @@ it.effect("an unrelated client-setting change keeps the registered shortcut", ()
   ).pipe(Effect.provide(layerTest("win32")));
 });
 
-it.effect("capture fails closed while snapshots are disabled", () => {
+it.effect.each([
+  { while: "snapshots are disabled", enabled: false, userId: "user-a" },
+  { while: "no Padcode account is confirmed", enabled: true, userId: null },
+])("capture fails closed while $while", ({ enabled, userId }) => {
   activeWindowMock.mockClear();
   getSourcesMock.mockClear();
   regionCaptureMock.mockClear();
@@ -1860,14 +2140,14 @@ it.effect("capture fails closed while snapshots are disabled", () => {
   return Effect.scoped(
     Effect.gen(function* () {
       const service = yield* DesktopSnapShot.make;
-      yield* service.configure({ ...DEFAULT_CLIENT_SETTINGS, snapShotEnabled: false });
+      yield* service.configure({ ...DEFAULT_CLIENT_SETTINGS, snapShotEnabled: enabled });
       const failure = yield* Effect.flip(service.capture);
-      assert.equal(failure.operation, "disabled");
+      assert.equal(failure.operation, enabled ? "signed-out" : "disabled");
       assert.lengthOf(activeWindowMock.mock.calls, 0);
       assert.lengthOf(getSourcesMock.mock.calls, 0);
       assert.lengthOf(regionCaptureMock.mock.calls, 0);
     }),
-  ).pipe(Effect.provide(layerTest("win32")));
+  ).pipe(Effect.provide(Layer.mergeAll(layerTest("win32"), testSignIn(userId).layer)));
 });
 
 it.effect("points capture setup failures at SnapShot settings", () => {

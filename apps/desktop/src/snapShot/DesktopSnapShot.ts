@@ -1,5 +1,7 @@
 // @effect-diagnostics globalTimers:off -- Capture timeouts and Electron overlay animation timers run at native callback boundaries outside Effect fibers.
+// @effect-diagnostics nodeBuiltinImport:off -- Account folder names are SHA-256 digests of user IDs.
 
+import * as NodeCrypto from "node:crypto";
 import { pipe } from "effect/Function";
 import {
   DEFAULT_CLIENT_SETTINGS,
@@ -39,6 +41,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Electron from "electron";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as DesktopPadcodeAuth from "../app/DesktopPadcodeAuth.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
 import { startGlobalShiftShortcutProcess } from "./GlobalShiftShortcutProcess.ts";
@@ -129,6 +132,7 @@ const DesktopSnapShotOperation = Schema.Literals([
   "acknowledge",
   "unsupported",
   "disabled",
+  "signed-out",
   "no-window-selected",
   "window-unavailable",
   "setup-required",
@@ -155,6 +159,8 @@ export class DesktopSnapShotError extends Schema.TaggedError<DesktopSnapShotErro
         return "SnapShots are not supported here.";
       case "disabled":
         return "Enable SnapShots in Settings first.";
+      case "signed-out":
+        return "Sign in to take snapshots.";
       case "no-window-selected":
         return "No window was selected.";
       case "window-unavailable":
@@ -295,6 +301,13 @@ function macCommandFailure(cause: unknown) {
   return "code" in failure && typeof failure.code === "number"
     ? ({ status: "exited", exitCode: failure.code } as const)
     : ({ status: "failed" } as const);
+}
+
+/** The signed-in Padcode account's capture folder, for as long as that sign-in lasts. */
+interface CaptureAccount {
+  readonly directory: string;
+  /** False once a sign-in or sign-out replaces it. */
+  readonly current: Effect.Effect<boolean>;
 }
 
 type SnapShotSystemAnimationSettings = Pick<
@@ -765,6 +778,7 @@ export const make = Effect.gen(function* () {
   const permissions = yield* MacPermissions.MacPermissions;
   const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
   const desktopWindow = yield* DesktopWindow.DesktopWindow;
+  const padcodeAuth = yield* DesktopPadcodeAuth.DesktopPadcodeAuth;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
@@ -782,7 +796,37 @@ export const make = Effect.gen(function* () {
     DesktopEnvironment.DesktopEnvironment | DesktopWindow.DesktopWindow
   >();
   const runPromise = Effect.runPromiseWith(context);
-  const captureDirectory = path.join(environment.stateDir, "snap-shots");
+  const captureRoot = path.join(environment.stateDir, "snap-shots");
+  // Pending captures hold window titles and screen text, so each Padcode account has its own
+  // folder. Captures saved before that stay in the root, where no account reads or removes them.
+  const captureAccount = padcodeAuth.confirmedAccount.pipe(
+    Effect.map(
+      Option.map((account): CaptureAccount => ({
+        directory: path.join(
+          captureRoot,
+          NodeCrypto.createHash("sha256").update(account.userId).digest("hex"),
+        ),
+        current: account.current,
+      })),
+    ),
+  );
+  // A read returns what it found only if the sign-in it started under is still current.
+  const readForAccount = Effect.fn("desktop.snapShot.readForAccount")(function* <A, E>(
+    read: (directory: string) => Effect.Effect<A, E>,
+  ) {
+    const account = Option.getOrUndefined(yield* captureAccount);
+    if (account === undefined) return Option.none<A>();
+    const result = yield* read(account.directory);
+    return (yield* account.current) ? Option.some(result) : Option.none<A>();
+  });
+  // Whoever signed in since the shortcut may be at the screen already, so a capture that outlives
+  // its sign-in is dropped before it is saved or announced as started.
+  const ensureSignedIn = (account: CaptureAccount, captureId: string) =>
+    Effect.flatMap(account.current, (current) =>
+      current
+        ? Effect.void
+        : Effect.fail(new DesktopSnapShotError({ operation: "signed-out", captureId })),
+    );
   const linuxAppId = environment.linuxDesktopEntryName.replace(/\.desktop$/, "");
   const home = yield* HostProcess.HomeDirectory;
   // Shell discovery can replace XDG_CURRENT_DESKTOP after startup, so read the live env per state.
@@ -902,32 +946,36 @@ export const make = Effect.gen(function* () {
       Effect.andThen(emit({ type: "failed" })),
     );
 
-  const discardCapture = Effect.fn("desktop.snapShot.discardCapture")(function* (id: string) {
+  const discardCapture = Effect.fn("desktop.snapShot.discardCapture")(function* (
+    directory: string,
+    id: string,
+  ) {
     closeLinuxFeedback(id);
     transition.dismiss(id);
     yield* Effect.forEach(
       [`${id}.png`, `${id}.tmp.png`, `${id}.json`, `${id}.json.tmp`],
-      (name) => fileSystem.remove(path.join(captureDirectory, name), { force: true }),
+      (name) => fileSystem.remove(path.join(directory, name), { force: true }),
       { concurrency: "unbounded", discard: true },
     ).pipe(Effect.ignore);
   });
 
   const prepareCapture = Effect.fn("desktop.snapShot.prepareCapture")(function* (
     settings: ClientSettings,
+    account: CaptureAccount,
   ) {
     const id = yield* random.uuidV4().pipe(Effect.mapError((cause) => captureFailure(cause)));
     const mode = captureMode(environment.platform);
     if (mode === "unavailable") {
       return yield* new DesktopSnapShotError({ operation: "unsupported", captureId: id });
     }
-    const imageTempPath = path.join(captureDirectory, `${id}.tmp.png`);
+    const imageTempPath = path.join(account.directory, `${id}.tmp.png`);
 
     return yield* Effect.gen(function* () {
       // Retire feedback before capture so rapid captures cannot photograph the previous overlay.
       closeLinuxFeedback();
       flash.dispose();
       transition.dispose();
-      yield* fileSystem.makeDirectory(captureDirectory, { recursive: true });
+      yield* fileSystem.makeDirectory(account.directory, { recursive: true });
       yield* emit({ type: "requested", id: id as DesktopSnapShotId });
       const snapshot = yield* Effect.tryPromise({
         try: () =>
@@ -951,6 +999,7 @@ export const make = Effect.gen(function* () {
           }),
         catch: (cause) => captureFailure(cause, id),
       });
+      yield* ensureSignedIn(account, id);
       const capturedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
       if (snapshot.linuxActivationFailure) {
         yield* Effect.logWarning(
@@ -969,12 +1018,13 @@ export const make = Effect.gen(function* () {
 
   const persistCapture = Effect.fn("desktop.snapShot.persistCapture")(function* (
     capture: Effect.Success<ReturnType<typeof prepareCapture>>,
+    account: CaptureAccount,
   ) {
     const { id, capturedAt, source, active, linuxWindow, contextPromise, png, imageTempReady } =
       capture;
-    const imagePath = path.join(captureDirectory, `${id}.png`);
-    const imageTempPath = path.join(captureDirectory, `${id}.tmp.png`);
-    const metadataPath = path.join(captureDirectory, `${id}.json`);
+    const imagePath = path.join(account.directory, `${id}.png`);
+    const imageTempPath = path.join(account.directory, `${id}.tmp.png`);
+    const metadataPath = path.join(account.directory, `${id}.json`);
 
     yield* Effect.gen(function* () {
       const accessibilityContext = yield* Effect.promise(() => contextPromise);
@@ -1011,6 +1061,7 @@ export const make = Effect.gen(function* () {
           ...(appIconDataUrl ? { appIconDataUrl } : {}),
         },
       });
+      yield* ensureSignedIn(account, id);
       if (!imageTempReady) yield* fileSystem.writeFile(imageTempPath, png);
       yield* fileSystem.rename(imageTempPath, imagePath);
       yield* fileSystem.writeFileString(
@@ -1026,26 +1077,41 @@ export const make = Effect.gen(function* () {
     if (!settings.snapShotEnabled) {
       return yield* new DesktopSnapShotError({ operation: "disabled" });
     }
-    const prepared = yield* prepareCapture(settings).pipe(
+    // The sign-in current at the shortcut owns the capture; a dropped one is not reported, since
+    // the failure would reach whoever signed in since.
+    const account = Option.getOrUndefined(yield* captureAccount);
+    if (account === undefined) {
+      return yield* new DesktopSnapShotError({ operation: "signed-out" });
+    }
+    const prepared = yield* prepareCapture(settings, account).pipe(
       Effect.tapError((error) =>
-        (error.captureId ? discardCapture(error.captureId) : Effect.void).pipe(
-          Effect.andThen(setFailure(error.message, error.captureId)),
+        (error.captureId ? discardCapture(account.directory, error.captureId) : Effect.void).pipe(
+          Effect.andThen(
+            error.operation === "signed-out"
+              ? Effect.void
+              : setFailure(error.message, error.captureId),
+          ),
         ),
       ),
       snapshotMutex.withPermitsIfAvailable(1),
     );
     if (Option.isNone(prepared)) return;
     const capture = prepared.value;
-    yield* persistCapture(capture).pipe(
+    yield* persistCapture(capture, account).pipe(
       Effect.tap(() =>
         Ref.update(stateRef, (state) => ({ ...state, message: null })).pipe(
           Effect.andThen(emit({ type: "ready", id: capture.id as DesktopSnapShotId })),
         ),
       ),
       Effect.tapError((error) =>
-        discardCapture(capture.id).pipe(
-          Effect.andThen(Ref.update(stateRef, (state) => ({ ...state, message: error.message }))),
-          Effect.andThen(emit({ type: "failed", id: capture.id as DesktopSnapShotId })),
+        discardCapture(account.directory, capture.id).pipe(
+          Effect.andThen(
+            error.operation === "signed-out"
+              ? Effect.void
+              : Ref.update(stateRef, (state) => ({ ...state, message: error.message })).pipe(
+                  Effect.andThen(emit({ type: "failed", id: capture.id as DesktopSnapShotId })),
+                ),
+          ),
         ),
       ),
     );
@@ -1725,39 +1791,48 @@ export const make = Effect.gen(function* () {
     checkShortcut,
     setShortcutSuppressed,
     capture,
-    listPending: fileSystem.readDirectory(captureDirectory).pipe(
-      Effect.catchTags({
-        PlatformError: (cause) =>
-          cause.reason._tag === "NotFound" ? Effect.succeed([]) : Effect.fail(cause),
-      }),
-      Effect.flatMap((names) =>
-        Effect.forEach(
-          names.filter((name) => name.endsWith(".json") && !name.endsWith(".json.tmp")),
-          (name) =>
-            fileSystem.readFileString(path.join(captureDirectory, name)).pipe(
-              Effect.flatMap(decodePendingCaptureJson),
-              Effect.orElseSucceed(() => undefined),
-            ),
-          { concurrency: "unbounded" },
+    listPending: readForAccount((directory) =>
+      fileSystem.readDirectory(directory).pipe(
+        Effect.catchTags({
+          PlatformError: (cause) =>
+            cause.reason._tag === "NotFound" ? Effect.succeed([]) : Effect.fail(cause),
+        }),
+        Effect.flatMap((names) =>
+          Effect.forEach(
+            names.filter((name) => name.endsWith(".json") && !name.endsWith(".json.tmp")),
+            (name) =>
+              fileSystem.readFileString(path.join(directory, name)).pipe(
+                Effect.flatMap(decodePendingCaptureJson),
+                Effect.orElseSucceed(() => undefined),
+              ),
+            { concurrency: "unbounded" },
+          ),
+        ),
+        Effect.map((captures) =>
+          captures
+            .filter((capture) => capture !== undefined)
+            .sort((left, right) => left.source.capturedAt.localeCompare(right.source.capturedAt)),
         ),
       ),
-      Effect.map((captures) =>
-        captures
-          .filter((capture) => capture !== undefined)
-          .sort((left, right) => left.source.capturedAt.localeCompare(right.source.capturedAt)),
-      ),
+    ).pipe(
+      Effect.map(Option.getOrElse(() => [])),
       Effect.mapError((cause) => new DesktopSnapShotError({ operation: "list-pending", cause })),
     ),
     read: Effect.fn("DesktopSnapShot.read")(
       function* (id) {
-        const metadata = yield* fileSystem
-          .readFileString(path.join(captureDirectory, `${id}.json`))
-          .pipe(Effect.flatMap(decodePendingCaptureJson));
-        const png = yield* fileSystem.readFile(path.join(captureDirectory, `${id}.png`));
-        return {
-          ...metadata,
-          dataUrl: `data:image/png;base64,${Base64.encode(png)}`,
-        };
+        const capture = yield* readForAccount((directory) =>
+          Effect.gen(function* () {
+            const metadata = yield* fileSystem
+              .readFileString(path.join(directory, `${id}.json`))
+              .pipe(Effect.flatMap(decodePendingCaptureJson));
+            const png = yield* fileSystem.readFile(path.join(directory, `${id}.png`));
+            return {
+              ...metadata,
+              dataUrl: `data:image/png;base64,${Base64.encode(png)}`,
+            };
+          }),
+        );
+        return yield* Effect.fromOption(capture);
       },
       (effect, id) =>
         effect.pipe(
@@ -1791,11 +1866,13 @@ export const make = Effect.gen(function* () {
         await completeLinuxFeedback(id);
         await transition.complete(id);
       }).pipe(
-        Effect.andThen(
+        Effect.andThen(captureAccount),
+        Effect.flatMap((account) => Effect.fromOption(account)),
+        Effect.flatMap(({ directory }) =>
           Effect.all(
             [
-              fileSystem.remove(path.join(captureDirectory, `${id}.json`), { force: true }),
-              fileSystem.remove(path.join(captureDirectory, `${id}.png`), { force: true }),
+              fileSystem.remove(path.join(directory, `${id}.json`), { force: true }),
+              fileSystem.remove(path.join(directory, `${id}.png`), { force: true }),
             ],
             { concurrency: "unbounded", discard: true },
           ),
