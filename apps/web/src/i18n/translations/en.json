@@ -237,6 +237,14 @@
   "8cd41b03b9a9be63": ["Some settings did not apply: ", ["changes"], "."],
   "713092a202eb6690": ["The agent's runtime was upgraded from ", ["from"], " to ", ["to"], "."],
   "d0ce911006205e52": "Connect GitHub in Settings → Source control to clone from it.",
+  "9787e58c66286923": "Run the worktree setup command?",
+  "c0f133fa35b6015b": "This command from t3.json runs in the new worktree in the agent's sandbox. Only run it if you trust the checked-out code.",
+  "6fb09a5183e78af7": "Remote starting points always require confirmation.",
+  "a4b3e9d51c4639ad": "Remember only on this device for this account, project, agent and repository, with identical checked-out files and command.",
+  "ce57aeb632059290": "Skip setup",
+  "566bd45034e8eb90": "Run once",
+  "458139d42fea400d": "Run and remember",
+  "e6a79eb73747b279": "Worktree created, but setup did not complete.",
   "a4656c0da1840e7b": [
     "Using ",
     ["names"],
@@ -3024,36 +3032,12 @@
   "17152036324b3d69": "The file could not be loaded. Try again.",
   "811911c91d058ad2": "The folder for threads without a workspace has not reached this device yet. Try again.",
   "85f68548b868602a": "No workspace",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Remove checkout \"", ["label"], "\" and delete its ", ["count"], " thread?"],
-        "other": ["Remove checkout \"", ["label"], "\" and delete its ", ["count"], " threads?"]
-      }
-    ]
-  ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Remove workspace \"", ["label"], "\" and delete its ", ["count"], " thread?"],
-        "other": ["Remove workspace \"", ["label"], "\" and delete its ", ["count"], " threads?"]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Remove checkout \"", ["label"], "\"?"],
-  "d3bb127650720249": ["Remove workspace \"", ["label"], "\"?"],
-  "94e485621988ab44": ["Path: ", ["path"]],
-  "ff56417bdb195448": ["Environment: ", ["environment"]],
-  "14ca9a3d07b283a2": ["This removes ", ["count"], " grouped workspace entries."],
-  "3c44944d91906615": "Those threads and any archived threads are deleted from Padcode.",
-  "8d60dc603c31195e": "Any archived threads are deleted from Padcode.",
-  "8c92273df9fc00c9": "This removes only the workspace entries, not the files on disk.",
-  "6d85232bdf8f3368": "Other entries in this grouped workspace are unaffected.",
-  "0e54bead1984a4c7": "This action cannot be undone.",
+  "8d9772a0282f0ffc": "Only saved folders other than the default can be removed.",
+  "6397a6ec2d7e0124": "Remove saved checkout",
+  "cdf510f59e5e62d3": "Remove saved folder",
+  "01f9718741406bdb": "Remove saved checkouts one at a time above.",
+  "70bb868287c945f0": "Sessions, files and folder settings are kept. Folders with sessions remain visible.",
+  "7a3739017039c68a": ["Remove \"", ["path"], "\" from saved folders on ", ["server"], "?"],
   "3679c50be037d307": "This environment session is no longer valid (invalid_credential). Refresh the page or quit and reopen Padcode.",
   "bc5b3e98befaf0e5": ["Environment ", ["environmentId"], " is offline."],
   "a73d2c3ed489108b": ["Environment ", ["environmentId"], " is blocked."],
@@ -6665,7 +6649,6 @@
   "84d76d3ec5a94203": "The clone failed.",
   "6958c12e7c5bf16f": "Retry",
   "2722434ea4c58f16": "Failed to retry clone",
-  "b55bd6a96e78ebf0": "Remove workspace",
   "f09f5d0ff34c855e": ["Also on ", ["labels"]],
   "b288326dbc315f0e": ["On ", ["labels"]],
   "e201f553d62bbf4f": ["Unpin ", ["name"]],
@@ -7159,8 +7142,8 @@
   "fa1a27475a879760": "No matching workspaces.",
   "2a15ddaa749288b7": "Could not load threads. Retrying…",
   "742345d232b19d26": "No workspaces yet",
-  "db17461590368b97": "Show all workspaces",
   "84fa7d3765db7e84": "No threads yet",
+  "db17461590368b97": "Show all workspaces",
   "57f6a7a84e965183": [
     [
       "count",
@@ -8049,7 +8032,7 @@
   "b719f07ff036aabd": ["This connection cannot change workspaces in ", ["environment"], "."],
   "3dbc99316ad469fa": "The pull request is not available in this environment.",
   "9133f5853fb54758": "Link update interrupted.",
-  "56ce2cacf0b1c470": "Failed to remove workspace",
+  "c5fea50924727290": "Failed to remove saved folder",
   "77872157aa06ac0a": "Could not start without a workspace",
   "926e277d3676123f": "This agent's workspace has not loaded yet. Try again in a moment.",
   "8df2dbefb38f01e9": "Setting not saved",
@@ -10484,7 +10467,6 @@
   "12af31d8b5db6957": "Repository not cloned",
   "5beb2a689598f6b9": "Copying files",
   "1000b45bd0874a08": "Retry to bring in the repository.",
-  "765aa38a14626881": "Remove workspace",
   "403ea72058c9e917": "Retry",
   "0b4734029bbd1829": "The script was deleted, but its keyboard shortcut could not be removed because permission changed.",
   "547d15c444d601ac": "The script was saved, but this connection can no longer change keyboard shortcuts.",
@@ -15286,8 +15268,7 @@
   "30e6323eecbc868f": "Workspace title cannot be empty",
   "e3b533fc09997762": "Failed to rename workspace",
   "937a62a7c07cedb0": "Failed to update workspace icon",
-  "e74d12d1f5e705c4": ["Failed to remove \"", ["title"], "\""],
-  "f6847180c0cc3391": ["Remove checkout ", ["path"]],
+  "dac5fd5eaedde6be": ["Remove saved checkout ", ["path"]],
   "4e7cdd98c9610cee": "Remove",
   "8ae0bbf23e82945a": "Checkouts",
   "93b7ec1b229a1891": "Shared settings require permission to change every checkout in this group.",
@@ -15306,24 +15287,6 @@
   "9c05bec146fa888e": "Failed to archive workspace",
   "1e8868890c6605c5": "Archive",
   "49acdb7e15af8e7b": "Danger",
-  "a7e28cc09bb85621": "Remove checkout",
-  "557ab41746ac7983": "Remove this workspace everywhere",
-  "d58cd2a76b084587": "Deletes the selected machine's checkout entries and their threads. Other machines and files on disk are not touched.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [
-          "Deletes all ",
-          ["count"],
-          " checkout entries and their threads on every machine. Files on disk are not touched."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Deletes the workspace entry and its threads. Files on disk are not touched.",
-  "c10045b02d70533f": "Remove all entries",
   "49336f518559291d": "Use global default",
   "6c186272112b17a4": "This checkout is no longer available in the selected workspace and environment.",
   "4b70e5c9c9ad3924": "Grouping rule decides how each checkout joins workspace groups in the sidebar. Changing it can move a checkout to a different workspace.",
@@ -19155,13 +19118,5 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide",
-  "9787e58c66286923": "Run the worktree setup command?",
-  "c0f133fa35b6015b": "This command from t3.json runs in the new worktree in the agent's sandbox. Only run it if you trust the checked-out code.",
-  "6fb09a5183e78af7": "Remote starting points always require confirmation.",
-  "a4b3e9d51c4639ad": "Remember only on this device for this account, project, agent and repository, with identical checked-out files and command.",
-  "ce57aeb632059290": "Skip setup",
-  "566bd45034e8eb90": "Run once",
-  "458139d42fea400d": "Run and remember",
-  "e6a79eb73747b279": "Worktree created, but setup did not complete."
+  "f105ebba00bd4f07": "Could not start a review guide"
 }

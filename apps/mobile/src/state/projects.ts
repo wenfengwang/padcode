@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type AgentProjectOwner,
   agentAddedFolders,
+  createAgentAddedProjectKeysAtom,
   createAgentProjectAtoms,
   createAgentProjectCommands,
   decodeAgentWorkspaces,
@@ -14,9 +15,9 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { updateAgentProjects } from "../padcodeApi";
 import { agentDirectoryAtom, refreshAgents } from "./agents";
-import { agentSessionsAtom, agentSessionsReadAtom } from "./paddockSessions";
+import { agentSessionsAtom } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
-import { readPaddockClient } from "./paddockClient";
+import { m } from "../i18n/messages";
 import { updateUserWorkspaces, userWorkspaceRecordsAtom } from "./userSettings";
 import { agentGitExec } from "./vcs";
 
@@ -44,14 +45,16 @@ export const environmentProjects = createAgentProjectAtoms({
   exec: agentGitExec,
   sandbox: sandboxActivity,
 });
+
+export const agentAddedProjectKeysAtom = createAgentAddedProjectKeysAtom(agentDirectoryAtom);
+
 export const agentProjectCommands = createAgentProjectCommands({
   update: (environmentId, change) => updateAgentProjects(environmentId, change),
   refreshAgents,
   workspacesAtom: userWorkspacesAtom,
   saveWorkspaces: updateUserWorkspaces,
-  sessionsAtom: agentSessionsAtom,
-  sessionsReadAtom: agentSessionsReadAtom,
-  deleteSession: (sessionId) => readPaddockClient().session(sessionId).delete(),
+  addedProjectKeysAtom: agentAddedProjectKeysAtom,
+  resolve: m,
 });
 
 export const projectEnvironment = {
@@ -59,7 +62,7 @@ export const projectEnvironment = {
     projectAtom: environmentProjects.projectAtom,
   }),
   update: agentProjectCommands.updateWorkspace,
-  delete: agentProjectCommands.removeWorkspace,
+  delete: agentProjectCommands.removeFolder,
 };
 
 export function useAgentProjects(): ReadonlyArray<EnvironmentProject> {

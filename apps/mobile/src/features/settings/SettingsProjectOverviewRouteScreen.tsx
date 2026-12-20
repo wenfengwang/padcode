@@ -1,5 +1,6 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { T, useGT, plural, part } from "gt-react-native";
+import { useAtomValue } from "@effect/atom-react";
+import { T, useGT, useMessages, plural, part } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -21,15 +22,7 @@ import { useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { projectEnvironment } from "../../state/projects";
-import { useThreadShells } from "../../state/entities";
-import { appAtomRegistry } from "../../state/atom-registry";
-import {
-  clearComposerDraft,
-  composerDraftsAtom,
-  findNewTaskDraftKeys,
-  waitForComposerDraftsLoaded,
-} from "../../state/use-composer-drafts";
+import { agentAddedProjectKeysAtom, projectEnvironment } from "../../state/projects";
 import {
   readEnvironmentScope,
   useEnvironmentScope,
@@ -46,7 +39,6 @@ import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-en
 import { leaveSettingsPage } from "./settings-navigation";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
 import { DEFAULT_SETTINGS_PAGE } from "../layout/workspace/workspace-tab-navigation";
-import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
 import { m } from "../../i18n/messages";
 
 export function SettingsProjectOverviewRouteScreen() {
@@ -155,13 +147,14 @@ function ProjectOverviewContent(props: {
   });
   const [draftName, setDraftName] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const threads = useThreadShells();
+  const savedFolderKeys = useAtomValue(agentAddedProjectKeysAtom);
+  const messages = useMessages();
   const allMembers = props.group.members.map((member) => member.project);
   const removableEnvironments = useEnvironmentsWithScope(allMembers, AuthOrchestrationOperateScope);
   const canRemoveGroup = props.members.every((member) =>
     removableEnvironments.has(member.environmentId),
   );
-  const deleteProject = useAtomCommand(projectEnvironment.delete, { reportFailure: false });
+  const removeFolder = useAtomCommand(projectEnvironment.delete, { reportFailure: false });
   const updateProject = useAtomCommand(projectEnvironment.update, {
     label: "project name update",
     reportFailure: true,
@@ -217,27 +210,14 @@ function ProjectOverviewContent(props: {
   const nextName = (draftName ?? displayName).trim();
   const canSave = !isSaving && nextName.length > 0 && nextName !== displayName;
 
-  const checkRemovalAccess = (members: readonly EnvironmentProject[]) => {
-    const denied = members.find(
-      (member) => !readEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope),
-    );
-    if (!denied) return true;
-    const environment = props.environments.find(
-      (entry) => entry.environmentId === denied.environmentId,
-    );
-    Dialog.alert(
-      gt`Failed to remove workspace`,
-      environment
-        ? gt`This connection cannot change workspaces in ${{ environment: environment.label }}.`
-        : gt`This connection cannot change workspaces here.`,
-    );
+  const checkRemovalAccess = (member: EnvironmentProject) => {
+    if (readEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope)) return true;
+    Dialog.alert(gt`Failed to remove saved folder`, gt`This connection can no longer change it.`);
     return false;
   };
 
-  const removeMembers = (members: readonly EnvironmentProject[]) => {
-    if (!checkRemovalAccess(members) || !startRemoval()) return;
-    const projectKey = props.projectKey;
-    const plan = planProjectRemoval(
+  const planRemoval = (members: readonly EnvironmentProject[]) =>
+    planProjectRemoval(
       {
         members: members.map((member) => ({
           ...member,
@@ -245,60 +225,43 @@ function ProjectOverviewContent(props: {
             (entry) => entry.environmentId === member.environmentId,
           )?.label,
         })),
-        groupMemberCount: props.members.length,
-        hasOtherMembers: props.hasOtherMembers,
-        displayName,
-        threads,
-        unloadedThreadCount: readUnloadedThreadCount(members, threads),
+        hasOtherMembers: members.length < allMembers.length,
+        savedFolderKeys,
       },
-      m,
+      messages,
     );
+  const removal = planRemoval(props.members);
+  const confirmRemoval = (plan: ReturnType<typeof planRemoval>) => {
+    const member = plan.target;
+    if (!member || !checkRemovalAccess(member) || !startRemoval()) return;
+    const projectKey = props.projectKey;
     Dialog.confirm({
-      title: plan.targetKind === "checkout" ? gt`Remove checkout` : gt`Remove workspace`,
+      title: plan.title,
       message: plan.confirmationMessage,
-      confirmText: plan.targetKind === "checkout" ? gt`Remove checkout` : gt`Remove workspace`,
+      confirmText: plan.title,
       destructive: true,
       onCancel: finishRemoval,
       onConfirm: () => {
         void (async () => {
           setIsRemoving(true);
-          if (!checkRemovalAccess(members)) return;
-          for (const member of members) {
-            if (!checkRemovalAccess([member])) return;
-            const result = await deleteProject({
-              environmentId: member.environmentId,
-              input: { projectId: member.id, force: true },
-            });
-            if (result._tag === "Failure") {
-              if (!isAtomCommandInterrupted(result)) {
-                const error = squashAtomCommandFailure(result);
-                Dialog.alert(
-                  gt`Failed to remove "${{ project: member.title }}"`,
-                  error instanceof Error
-                    ? (errorDisplayMessage(error, m) ?? error.message)
-                    : gt`An error occurred.`,
-                );
-              }
-              return;
+          if (!checkRemovalAccess(member)) return;
+          const result = await removeFolder({
+            environmentId: member.environmentId,
+            input: { projectId: member.id },
+          });
+          if (result._tag === "Failure") {
+            if (!isAtomCommandInterrupted(result)) {
+              const error = squashAtomCommandFailure(result);
+              Dialog.alert(
+                gt`Failed to remove saved folder`,
+                error instanceof Error
+                  ? (errorDisplayMessage(error, m) ?? error.message)
+                  : gt`An error occurred.`,
+              );
             }
-            await waitForComposerDraftsLoaded()
-              .then(() => {
-                for (const draftKey of findNewTaskDraftKeys(
-                  appAtomRegistry.get(composerDraftsAtom),
-                  {
-                    environmentId: member.environmentId,
-                    projectId: member.id,
-                  },
-                )) {
-                  clearComposerDraft(draftKey);
-                }
-              })
-              .catch((error) => {
-                console.warn("[project-removal] could not clear composer drafts", error);
-              });
+            return;
           }
-          // Nothing is left to show once the whole project is gone.
-          if (plan.targetKind === "project") props.onProjectRemoved(projectKey);
+          if (allMembers.length === 1) props.onProjectRemoved(projectKey);
         })().finally(finishRemoval);
       },
     });
@@ -405,6 +368,7 @@ function ProjectOverviewContent(props: {
 
       <SettingsSection title={gt`Checkouts`}>
         {props.members.map((member, index) => {
+          const checkout = planRemoval([member]);
           const environment = props.environments.find(
             (entry) => entry.environmentId === member.environmentId,
           );
@@ -433,8 +397,8 @@ function ProjectOverviewContent(props: {
               {props.members.length > 1 || props.hasOtherMembers ? (
                 <RemoveCheckoutAction
                   member={member}
-                  disabled={isRemoving}
-                  onPress={() => removeMembers([member])}
+                  disabled={isRemoving || !checkout.target}
+                  onPress={() => confirmRemoval(checkout)}
                 />
               ) : null}
             </View>
@@ -460,29 +424,12 @@ function ProjectOverviewContent(props: {
       <SettingsSection title={gt({ context: "section heading for destructive actions" })`Danger`}>
         <SettingsActionRow
           icon="trash"
-          label={
-            props.hasOtherMembers
-              ? gt`Remove checkout`
-              : props.members.length > 1
-                ? gt`Remove this workspace everywhere`
-                : gt`Remove workspace`
-          }
-          description={
-            props.hasOtherMembers
-              ? gt`Deletes the selected machine's checkout entries and their threads. Other machines and files on disk are not touched.`
-              : props.members.length > 1
-                ? gt`${plural(
-                    { count: props.members.length },
-                    {
-                      other: part`Deletes all ${{ count: props.members.length }} checkout entries and their threads on every machine. Files on disk are not touched.`,
-                    },
-                  )}`
-                : gt`Deletes the workspace entry and its threads. Files on disk are not touched.`
-          }
+          label={removal.title}
+          description={removal.description}
           tone="danger"
-          disabled={!canRemoveGroup || isRemoving}
+          disabled={!removal.target || !canRemoveGroup || isRemoving}
           loading={isRemoving}
-          onPress={() => removeMembers(props.members)}
+          onPress={() => confirmRemoval(removal)}
         />
       </SettingsSection>
     </>
@@ -499,13 +446,13 @@ function RemoveCheckoutAction(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={gt`Remove checkout ${{ path: props.member.workspaceRoot }}`}
+      accessibilityLabel={gt`Remove saved checkout ${{ path: props.member.workspaceRoot }}`}
       disabled={props.disabled || !canRemove}
       onPress={props.onPress}
       className="self-start rounded-full border border-border bg-card px-3 py-1.5 disabled:opacity-40"
     >
       <Text className="font-t3-medium text-xs text-danger-foreground">
-        <T>Remove checkout</T>
+        {gt`Remove saved checkout`}
       </Text>
     </Pressable>
   );

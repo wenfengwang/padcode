@@ -68,7 +68,7 @@ export function HomeRouteScreen() {
     () =>
       new Map(
         AsyncResult.isSuccess(agents)
-          ? agents.value.map(({ environmentId, machineLabel }) => [environmentId, machineLabel])
+          ? agents.value.map(({ environmentId, displayName }) => [environmentId, displayName])
           : [],
       ),
     [agents],

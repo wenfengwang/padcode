@@ -145,7 +145,7 @@ describe("draft upload scope and offline submission", () => {
 describe("agent threads", () => {
   it("send attachments with the message instead of uploading them first", () => {
     const config = agentServerConfig({
-      agent: { environmentId: EnvironmentId.make("agt-1"), machineLabel: "Sandbox" },
+      agent: { environmentId: EnvironmentId.make("agt-1"), displayName: "Sandbox" },
       version: "1.0.0",
       providers: [],
     });

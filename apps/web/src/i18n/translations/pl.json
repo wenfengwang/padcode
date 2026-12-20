@@ -256,6 +256,14 @@
   "8cd41b03b9a9be63": ["Some settings did not apply: ", ["changes"], "."],
   "713092a202eb6690": ["The agent's runtime was upgraded from ", ["from"], " to ", ["to"], "."],
   "d0ce911006205e52": "Połącz GitHub w Ustawienia → Kontrola wersji, aby z niego klonować.",
+  "9787e58c66286923": "Uruchomić polecenie konfiguracji drzewa roboczego?",
+  "c0f133fa35b6015b": "To polecenie z t3.json działa w nowym drzewie roboczym w piaskownicy agenta. Uruchom je tylko wtedy, gdy ufasz pobranemu kodowi.",
+  "6fb09a5183e78af7": "Zdalny punkt początkowy zawsze wymaga potwierdzenia.",
+  "a4b3e9d51c4639ad": "Zapamiętaj tylko na tym urządzeniu dla tego konta, projektu, agenta i repozytorium, gdy pobrane pliki i polecenie są identyczne.",
+  "ce57aeb632059290": "Pomiń konfigurację",
+  "566bd45034e8eb90": "Uruchom raz",
+  "458139d42fea400d": "Uruchom i zapamiętaj",
+  "e6a79eb73747b279": "Utworzono drzewo robocze, ale nie ukończono konfiguracji.",
   "a4656c0da1840e7b": [
     "Używanie ",
     ["names"],
@@ -3719,40 +3727,18 @@
   "17152036324b3d69": "Nie udało się wczytać pliku. Spróbuj ponownie.",
   "811911c91d058ad2": "Folder dla wątków bez obszaru roboczego nie dotarł jeszcze na to urządzenie. Spróbuj ponownie.",
   "85f68548b868602a": "Brak obszaru roboczego",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Usunąć checkout \"", ["label"], "\" wraz z ", ["count"], " wątkami?"],
-        "many": ["Usunąć checkout \"", ["label"], "\" wraz z ", ["count"], " wątkami?"],
-        "one": ["Usunąć checkout \"", ["label"], "\" wraz z ", ["count"], " wątkiem?"],
-        "other": ["Usunąć checkout \"", ["label"], "\" wraz z ", ["count"], " wątkami?"]
-      }
-    ]
+  "8d9772a0282f0ffc": "Można usuwać tylko zapisane foldery inne niż folder domyślny.",
+  "6397a6ec2d7e0124": "Usuń zapisany checkout",
+  "cdf510f59e5e62d3": "Usuń folder z zapisanych",
+  "01f9718741406bdb": "Usuń zapisane checkouty pojedynczo z listy powyżej.",
+  "70bb868287c945f0": "Sesje, pliki i ustawienia folderu zostaną zachowane. Foldery z sesjami pozostaną widoczne.",
+  "7a3739017039c68a": [
+    "Usunąć „",
+    ["path"],
+    "” z listy zapisanych folderów na serwerze ",
+    ["server"],
+    "?"
   ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątki?"],
-        "many": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątków?"],
-        "one": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątek?"],
-        "other": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątków?"]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Usunąć checkout \"", ["label"], "\"?"],
-  "d3bb127650720249": ["Usunąć obszar roboczy „", ["label"], "”?"],
-  "94e485621988ab44": ["Ścieżka: ", ["path"]],
-  "ff56417bdb195448": ["Środowisko: ", ["environment"]],
-  "14ca9a3d07b283a2": ["To usuwa ", ["count"], " zgrupowanych wpisów obszarów roboczych."],
-  "3c44944d91906615": "Te wątki i wszystkie zarchiwizowane wątki zostaną usunięte z Padcode.",
-  "8d60dc603c31195e": "Wszystkie zarchiwizowane wątki zostaną usunięte z Padcode.",
-  "8c92273df9fc00c9": "To usuwa tylko wpisy obszarów roboczych, a nie pliki na dysku.",
-  "6d85232bdf8f3368": "Inne wpisy w tym zgrupowanym obszarze roboczym pozostają bez zmian.",
-  "0e54bead1984a4c7": "Tego działania nie można cofnąć.",
   "3679c50be037d307": "Ta sesja środowiska nie jest już ważna (invalid_credential). Odśwież stronę lub zamknij i otwórz ponownie Padcode.",
   "bc5b3e98befaf0e5": ["Środowisko ", ["environmentId"], " jest offline."],
   "a73d2c3ed489108b": ["Środowisko ", ["environmentId"], " jest zablokowane."],
@@ -7499,7 +7485,6 @@
   "84d76d3ec5a94203": "Klonowanie nie powiodło się.",
   "6958c12e7c5bf16f": "Ponów",
   "2722434ea4c58f16": "Nie udało się ponowić klonowania",
-  "b55bd6a96e78ebf0": "Usuń obszar roboczy",
   "f09f5d0ff34c855e": ["Również na ", ["labels"]],
   "b288326dbc315f0e": ["Na ", ["labels"]],
   "e201f553d62bbf4f": ["Odepnij ", ["name"]],
@@ -8013,8 +7998,8 @@
   "fa1a27475a879760": "Brak pasujących obszarów roboczych.",
   "2a15ddaa749288b7": "Nie udało się wczytać wątków. Ponawianie…",
   "742345d232b19d26": "Nie ma jeszcze obszarów roboczych",
-  "db17461590368b97": "Pokaż wszystkie obszary robocze",
   "84fa7d3765db7e84": "Nie ma jeszcze wątków",
+  "db17461590368b97": "Pokaż wszystkie obszary robocze",
   "57f6a7a84e965183": [
     [
       "count",
@@ -9082,7 +9067,7 @@
   ],
   "3dbc99316ad469fa": "Pull request nie jest dostępny w tym środowisku.",
   "9133f5853fb54758": "Aktualizacja powiązania przerwana.",
-  "56ce2cacf0b1c470": "Nie udało się usunąć obszaru roboczego",
+  "c5fea50924727290": "Nie udało się usunąć zapisanego folderu z listy",
   "77872157aa06ac0a": "Nie udało się uruchomić bez obszaru roboczego",
   "926e277d3676123f": "Obszar roboczy tego agenta jeszcze się nie wczytał. Spróbuj ponownie za chwilę.",
   "8df2dbefb38f01e9": "Ustawienie niezapisane",
@@ -11659,7 +11644,6 @@
   "12af31d8b5db6957": "Repozytorium nie zostało sklonowane",
   "5beb2a689598f6b9": "Kopiowanie plików",
   "1000b45bd0874a08": "Ponów, aby sprowadzić repozytorium.",
-  "765aa38a14626881": "Usuń obszar roboczy",
   "403ea72058c9e917": "Ponów",
   "0b4734029bbd1829": "Skrypt został usunięty, ale nie udało się usunąć jego skrótu klawiszowego, bo zmieniły się uprawnienia.",
   "547d15c444d601ac": "Skrypt został zapisany, ale to połączenie nie może już zmieniać skrótów klawiszowych.",
@@ -16767,8 +16751,7 @@
   "30e6323eecbc868f": "Tytuł obszaru roboczego nie może być pusty",
   "e3b533fc09997762": "Nie udało się zmienić nazwy obszaru roboczego",
   "937a62a7c07cedb0": "Nie udało się zaktualizować ikony obszaru roboczego",
-  "e74d12d1f5e705c4": ["Nie udało się usunąć \"", ["title"], "\""],
-  "f6847180c0cc3391": ["Usuń checkout ", ["path"]],
+  "dac5fd5eaedde6be": ["Usuń zapisany checkout ", ["path"]],
   "4e7cdd98c9610cee": "Usuń",
   "8ae0bbf23e82945a": "Checkouty",
   "93b7ec1b229a1891": "Ustawienia współdzielone wymagają uprawnienia do zmiany każdego checkoutu w tej grupie.",
@@ -16787,24 +16770,6 @@
   "9c05bec146fa888e": "Nie udało się zarchiwizować obszaru roboczego",
   "1e8868890c6605c5": "Archiwizuj",
   "49acdb7e15af8e7b": "Niebezpieczeństwo",
-  "a7e28cc09bb85621": "Usuń checkout",
-  "557ab41746ac7983": "Usuń ten obszar roboczy wszędzie",
-  "d58cd2a76b084587": "Usuwa wpisy checkoutu wybranego komputera wraz z ich wątkami. Inne komputery i pliki na dysku pozostają nienaruszone.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [
-          "Usuwa wszystkie wpisy checkoutu (",
-          ["count"],
-          ") i ich wątki na każdym komputerze. Pliki na dysku pozostają nienaruszone."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Usuwa wpis obszaru roboczego i jego wątki. Pliki na dysku pozostają nietknięte.",
-  "c10045b02d70533f": "Usuń wszystkie wpisy",
   "49336f518559291d": "Użyj globalnej wartości domyślnej",
   "6c186272112b17a4": "Ten checkout nie jest już dostępny w wybranym obszarze roboczym i środowisku.",
   "4b70e5c9c9ad3924": "Reguła grupowania decyduje, jak każdy checkout dołącza do grup obszarów roboczych na pasku bocznym. Jej zmiana może przenieść checkout do innego obszaru roboczego.",
@@ -20843,13 +20808,5 @@
   "8a7fde7c3ead39fc": "Przewodnik przeglądu gotowy",
   "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
   "3c0251c48f1b09b1": "Otwórz przewodnik",
-  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
-  "9787e58c66286923": "Uruchomić polecenie konfiguracji drzewa roboczego?",
-  "c0f133fa35b6015b": "To polecenie z t3.json działa w nowym drzewie roboczym w piaskownicy agenta. Uruchom je tylko wtedy, gdy ufasz pobranemu kodowi.",
-  "6fb09a5183e78af7": "Zdalny punkt początkowy zawsze wymaga potwierdzenia.",
-  "a4b3e9d51c4639ad": "Zapamiętaj tylko na tym urządzeniu dla tego konta, projektu, agenta i repozytorium, gdy pobrane pliki i polecenie są identyczne.",
-  "ce57aeb632059290": "Pomiń konfigurację",
-  "566bd45034e8eb90": "Uruchom raz",
-  "458139d42fea400d": "Uruchom i zapamiętaj",
-  "e6a79eb73747b279": "Utworzono drzewo robocze, ale nie ukończono konfiguracji."
+  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu"
 }

@@ -247,6 +247,14 @@
   "8cd41b03b9a9be63": ["Some settings did not apply: ", ["changes"], "."],
   "713092a202eb6690": ["The agent's runtime was upgraded from ", ["from"], " to ", ["to"], "."],
   "d0ce911006205e52": "Conecta GitHub en Ajustes → Control de versiones para clonar desde allí.",
+  "9787e58c66286923": "¿Ejecutar el comando de configuración del árbol de trabajo?",
+  "c0f133fa35b6015b": "Este comando de t3.json se ejecuta en el nuevo árbol de trabajo en el entorno aislado del agente. Ejecútalo solo si confías en el código extraído.",
+  "6fb09a5183e78af7": "Los puntos de partida remotos siempre requieren confirmación.",
+  "a4b3e9d51c4639ad": "Recordar solo en este dispositivo para esta cuenta, proyecto, agente y repositorio si los archivos extraídos y el comando son idénticos.",
+  "ce57aeb632059290": "Omitir configuración",
+  "566bd45034e8eb90": "Ejecutar una vez",
+  "458139d42fea400d": "Ejecutar y recordar",
+  "e6a79eb73747b279": "Se creó el árbol de trabajo, pero no se completó la configuración.",
   "a4656c0da1840e7b": [
     "Usar ",
     ["names"],
@@ -3090,48 +3098,12 @@
   "17152036324b3d69": "No se pudo cargar el archivo. Vuelve a intentarlo.",
   "811911c91d058ad2": "La carpeta de hilos sin espacio de trabajo aún no ha llegado a este dispositivo. Inténtalo de nuevo.",
   "85f68548b868602a": "Sin espacio de trabajo",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["¿Quitar el checkout \"", ["label"], "\" y eliminar su ", ["count"], " hilo?"],
-        "other": ["¿Quitar el checkout \"", ["label"], "\" y eliminar sus ", ["count"], " hilos?"]
-      }
-    ]
-  ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "¿Quitar el espacio de trabajo \"",
-          ["label"],
-          "\" y eliminar su ",
-          ["count"],
-          " hilo?"
-        ],
-        "other": [
-          "¿Quitar el espacio de trabajo \"",
-          ["label"],
-          "\" y eliminar sus ",
-          ["count"],
-          " hilos?"
-        ]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["¿Quitar el checkout \"", ["label"], "\"?"],
-  "d3bb127650720249": ["¿Quitar el espacio de trabajo \"", ["label"], "\"?"],
-  "94e485621988ab44": ["Ruta: ", ["path"]],
-  "ff56417bdb195448": ["Entorno: ", ["environment"]],
-  "14ca9a3d07b283a2": ["Esto quita ", ["count"], " entradas de espacio de trabajo agrupadas."],
-  "3c44944d91906615": "Esos hilos y los hilos archivados se eliminan de Padcode.",
-  "8d60dc603c31195e": "Los hilos archivados se eliminan de Padcode.",
-  "8c92273df9fc00c9": "Esto solo quita las entradas del espacio de trabajo, no los archivos del disco.",
-  "6d85232bdf8f3368": "Las demás entradas de este espacio de trabajo agrupado no se ven afectadas.",
-  "0e54bead1984a4c7": "Esta acción no se puede deshacer.",
+  "8d9772a0282f0ffc": "Solo se pueden quitar carpetas guardadas que no sean la predeterminada.",
+  "6397a6ec2d7e0124": "Quitar checkout guardado",
+  "cdf510f59e5e62d3": "Quitar carpeta guardada",
+  "01f9718741406bdb": "Quita los checkouts guardados de uno en uno en la sección anterior.",
+  "70bb868287c945f0": "Se conservan las sesiones, los archivos y los ajustes de la carpeta. Las carpetas con sesiones siguen visibles.",
+  "7a3739017039c68a": ["¿Quitar «", ["path"], "» de las carpetas guardadas en ", ["server"], "?"],
   "3679c50be037d307": "Esta sesión del entorno ya no es válida (invalid_credential). Actualiza la página o cierra y vuelve a abrir Padcode.",
   "bc5b3e98befaf0e5": ["El entorno ", ["environmentId"], " está sin conexión."],
   "a73d2c3ed489108b": ["El entorno ", ["environmentId"], " está bloqueado."],
@@ -6786,7 +6758,6 @@
   "84d76d3ec5a94203": "Falló la clonación.",
   "6958c12e7c5bf16f": "Reintentar",
   "2722434ea4c58f16": "No se pudo reintentar la clonación",
-  "b55bd6a96e78ebf0": "Quitar espacio de trabajo",
   "f09f5d0ff34c855e": ["También en ", ["labels"]],
   "b288326dbc315f0e": ["En ", ["labels"]],
   "e201f553d62bbf4f": ["Desfijar ", ["name"]],
@@ -7285,8 +7256,8 @@
   "fa1a27475a879760": "No hay espacios de trabajo que coincidan.",
   "2a15ddaa749288b7": "No se pudieron cargar los hilos. Reintentando…",
   "742345d232b19d26": "Aún no hay espacios de trabajo",
-  "db17461590368b97": "Mostrar todos los espacios de trabajo",
   "84fa7d3765db7e84": "Aún no hay hilos",
+  "db17461590368b97": "Mostrar todos los espacios de trabajo",
   "57f6a7a84e965183": [
     [
       "count",
@@ -8186,7 +8157,7 @@
   ],
   "3dbc99316ad469fa": "La pull request no está disponible en este entorno.",
   "9133f5853fb54758": "Se interrumpió la actualización del vínculo.",
-  "56ce2cacf0b1c470": "No se pudo quitar el espacio de trabajo",
+  "c5fea50924727290": "No se pudo quitar la carpeta guardada",
   "77872157aa06ac0a": "No se pudo empezar sin espacio de trabajo",
   "926e277d3676123f": "El espacio de trabajo de este agente aún no se ha cargado. Inténtalo de nuevo en un momento.",
   "8df2dbefb38f01e9": "Ajuste no guardado",
@@ -10656,7 +10627,6 @@
   "12af31d8b5db6957": "Repositorio no clonado",
   "5beb2a689598f6b9": "Copiando archivos",
   "1000b45bd0874a08": "Vuelve a intentarlo para traer el repositorio.",
-  "765aa38a14626881": "Quitar espacio de trabajo",
   "403ea72058c9e917": "Reintentar",
   "0b4734029bbd1829": "El script se eliminó, pero no se pudo quitar su atajo de teclado porque cambiaron los permisos.",
   "547d15c444d601ac": "El script se guardó, pero esta conexión ya no puede cambiar los atajos de teclado.",
@@ -15449,8 +15419,7 @@
   "30e6323eecbc868f": "El título del espacio de trabajo no puede estar vacío",
   "e3b533fc09997762": "No se pudo renombrar el espacio de trabajo",
   "937a62a7c07cedb0": "No se pudo actualizar el icono del espacio de trabajo",
-  "e74d12d1f5e705c4": ["No se pudo quitar \"", ["title"], "\""],
-  "f6847180c0cc3391": ["Quitar el checkout ", ["path"]],
+  "dac5fd5eaedde6be": ["Quitar el checkout guardado ", ["path"]],
   "4e7cdd98c9610cee": "Quitar",
   "8ae0bbf23e82945a": "Checkouts",
   "93b7ec1b229a1891": "Los ajustes compartidos requieren permiso para cambiar todos los checkouts de este grupo.",
@@ -15469,25 +15438,6 @@
   "9c05bec146fa888e": "No se pudo archivar el espacio de trabajo",
   "1e8868890c6605c5": "Archivar",
   "49acdb7e15af8e7b": "Peligro",
-  "a7e28cc09bb85621": "Quitar checkout",
-  "557ab41746ac7983": "Quitar este espacio de trabajo en todas partes",
-  "d58cd2a76b084587": "Elimina las entradas de checkout de la máquina seleccionada y sus hilos. No se tocan las demás máquinas ni los archivos en disco.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Elimina la entrada de checkout y sus hilos en todas las máquinas. No se tocan los archivos en disco.",
-        "other": [
-          "Elimina las ",
-          ["count"],
-          " entradas de checkout y sus hilos en todas las máquinas. No se tocan los archivos en disco."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Elimina la entrada del espacio de trabajo y sus hilos. No se tocan los archivos en disco.",
-  "c10045b02d70533f": "Quitar todas las entradas",
   "49336f518559291d": "Usar el valor global predeterminado",
   "6c186272112b17a4": "Este checkout ya no está disponible en el espacio de trabajo y entorno seleccionados.",
   "4b70e5c9c9ad3924": "La regla de agrupación decide cómo se une cada checkout a los grupos de espacios de trabajo de la barra lateral. Cambiarla puede mover un checkout a otro espacio de trabajo.",
@@ -19387,13 +19337,5 @@
   "8a7fde7c3ead39fc": "Guía de revisión lista",
   "6d7f7e9d1c304fbf": "Falló la guía de revisión",
   "3c0251c48f1b09b1": "Abrir guía",
-  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
-  "9787e58c66286923": "¿Ejecutar el comando de configuración del árbol de trabajo?",
-  "c0f133fa35b6015b": "Este comando de t3.json se ejecuta en el nuevo árbol de trabajo en el entorno aislado del agente. Ejecútalo solo si confías en el código extraído.",
-  "6fb09a5183e78af7": "Los puntos de partida remotos siempre requieren confirmación.",
-  "a4b3e9d51c4639ad": "Recordar solo en este dispositivo para esta cuenta, proyecto, agente y repositorio si los archivos extraídos y el comando son idénticos.",
-  "ce57aeb632059290": "Omitir configuración",
-  "566bd45034e8eb90": "Ejecutar una vez",
-  "458139d42fea400d": "Ejecutar y recordar",
-  "e6a79eb73747b279": "Se creó el árbol de trabajo, pero no se completó la configuración."
+  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión"
 }

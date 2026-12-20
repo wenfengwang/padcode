@@ -2,12 +2,7 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import {
-  agentDisplayName,
-  agentMachineLabel,
-  createAgentDirectory,
-  type ListedAgent,
-} from "./directory.ts";
+import { agentDisplayName, createAgentDirectory, type ListedAgent } from "./directory.ts";
 import { createPaddockSandboxActivity } from "../state/paddockSandbox.ts";
 
 function agent(
@@ -42,18 +37,18 @@ afterEach(() => {
 });
 
 describe("agent labels", () => {
-  it("falls back from the machine name to the name to the id, trimmed", () => {
-    expect(agentMachineLabel(agent("agt_1", { machineName: "  box  ", name: "Main" }))).toBe("box");
-    expect(agentMachineLabel(agent("agt_1", { machineName: "  ", name: " Main " }))).toBe("Main");
-    expect(agentMachineLabel(agent("agt_1", { machineName: 3, name: "" }))).toBe("agt_1");
-    expect(agentDisplayName(agent("agt_1", { name: " Main " }))).toBe("Main");
+  it("uses the trimmed server name, then the machine name, then the id", () => {
+    expect(agentDisplayName(agent("agt_1", { machineName: "box", name: " Main " }))).toBe("Main");
+    expect(agentDisplayName(agent("agt_1", { machineName: "  box  ", name: " " }))).toBe("box");
+    expect(agentDisplayName(agent("agt_1", { machineName: 3, name: "" }))).toBe("agt_1");
     expect(agentDisplayName(agent("agt_1"))).toBe("agt_1");
   });
 });
 
 describe("agent directory", () => {
   it("is ready once the list has been read, with entries per agent", async () => {
-    const h = harness(async () => [agent("agt_1", { name: "One", machineName: "box" })]);
+    let name = "One";
+    const h = harness(async () => [agent("agt_1", { name, machineName: "box" })]);
     const stop = h.registry.mount(h.directory.agentDirectoryAtom);
     expect(h.registry.get(h.directory.agentListAtom).isReady).toBe(false);
     await vi.waitFor(() =>
@@ -67,8 +62,12 @@ describe("agent directory", () => {
     expect(h.registry.get(h.directory.agentEntryAtom(id))).toMatchObject({
       environmentId: id,
       displayName: "One",
-      machineLabel: "box",
     });
+    name = "Renamed";
+    h.directory.refreshAgentDirectory(h.registry);
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.directory.agentEntryAtom(id))?.displayName).toBe("Renamed"),
+    );
     expect(h.registry.get(h.directory.agentEnvironmentIdsAtom)).toEqual(new Set([id]));
     expect(h.registry.get(h.directory.agentEntryAtom(EnvironmentId.make("agt_2")))).toBeNull();
     stop();
