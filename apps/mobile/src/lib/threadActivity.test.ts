@@ -2551,6 +2551,43 @@ it.each([false, true])(
   },
 );
 
+it.each([
+  ["**Checking staging allowlist source**", "Checking staging allowlist source"],
+  ["**Checking `src/**/*.ts` and 3 * 4**\n\nMore detail.", "Checking src/**/*.ts and 3 * 4"],
+  ["**Calculate 2 ** 3 and 4 * 5**", "Calculate 2 ** 3 and 4 * 5"],
+])(
+  "keeps a plain thought title as it settles and expands the original Markdown: %s",
+  (text, summary) => {
+    const at = "2026-06-20T00:00:02.000Z";
+    const thought: OrchestrationV2TurnItem = {
+      ...base("thought", at, 1),
+      type: "reasoning",
+      streaming: false,
+      text,
+    };
+    const live = deriveThreadFeedPresentation(
+      buildThreadFeed([
+        projected(userMessage(), 0),
+        projected({ ...thought, streaming: true, status: "running", completedAt: null }, 1),
+      ]),
+      { runId, status: "running", startedAt: at, completedAt: null },
+      new Set(),
+      new Set(),
+      at,
+    );
+    expect(live.find((row) => row.type === "work-toggle")?.thought).toBe(summary);
+    const feed = buildThreadFeed([projected(userMessage(), 0), projected(thought, 1)]);
+    const rows = (groups = new Set<string>()) =>
+      deriveThreadFeedPresentation(feed, null, new Set([runId]), groups);
+    const header = rows().find((row) => row.type === "work-toggle");
+    expect(header?.summary).toBe(summary);
+    const expanded = rows(new Set([header!.groupId]));
+    expect(expanded.find((row) => row.type === "activity-group")).toMatchObject({
+      activities: [{ workEntry: { detail: text } }],
+    });
+  },
+);
+
 it("caps live thought previews while preserving reasoning detail", () => {
   const at = "2026-06-20T00:00:02.000Z";
   const text = "Considering the pending approval\n".repeat(100);
