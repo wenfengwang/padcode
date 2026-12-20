@@ -47,7 +47,8 @@ const layerPut = HttpRouter.add(
           new ApiError({
             status: 400,
             code: "invalid_read_state",
-            message: "Expected {lastVisitedAt?: ISO 8601 timestamp, markedUnread?: boolean}",
+            message:
+              "Expected {lastVisitedAt?: ISO 8601 timestamp, markedUnread?: boolean} or a list placement",
           }),
       ),
     );

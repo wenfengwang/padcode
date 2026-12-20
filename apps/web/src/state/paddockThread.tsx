@@ -54,6 +54,7 @@ import { agentAccessAtom } from "./agents";
 import { pullRequestStatusesAtom } from "./github";
 import { PaddockNoQuestions, PaddockQuestionsProvider } from "./paddockQuestions";
 import { agentSessionTargetAtom, recordSessionLiveModel } from "./paddockSessions";
+import { useSessionReadState } from "./readState";
 import { paddockThreadFacts } from "./threads";
 
 import type { SessionPhase } from "../types";
@@ -229,6 +230,7 @@ function PaddockThreadGate({
     pullRequestStatusesAtom,
     (statuses) => statuses.get(sessionId) ?? NO_PULL_REQUEST_STATUSES,
   );
+  const readState = useSessionReadState(sessionId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the model the harness reports for the open session, so its sidebar row and hover card name the same model as the thread
   useEffect(() => {
     if (session !== null && liveModel !== null)
@@ -237,7 +239,14 @@ function PaddockThreadGate({
   const shell =
     session === null
       ? null
-      : paddockThreadShell(session, undefined, live?.facts ?? null, m, pullRequestStatuses);
+      : paddockThreadShell(
+          session,
+          undefined,
+          live?.facts ?? null,
+          m,
+          pullRequestStatuses,
+          readState,
+        );
   const thread: Omit<PaddockThread, "backgroundTasks" | "tokenUsage"> | null =
     session === null || shell === null
       ? null

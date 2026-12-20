@@ -68,7 +68,7 @@ it("retires cached SDK credentials, pending tokens and existing handles on remov
   expect(token).toHaveBeenCalledTimes(3);
 });
 
-it("never renames, deletes, exports or retitles B’s session through A when both are authorized", async () => {
+it("never renames, deletes, exports, retitles, places or restores B’s session through A when both are authorized", async () => {
   const other = EnvironmentId.make("agt_personal");
   const me = "user";
   const registry = AtomRegistry.make();
@@ -116,7 +116,8 @@ it("never renames, deletes, exports or retitles B’s session through A when bot
     fetch,
     maxRetries: 0,
   });
-  const commands = createPaddockThreadCommands({ client: () => client, scopeFor });
+  const list = vi.fn(async (_sessionId: string, _update: unknown) => undefined);
+  const commands = createPaddockThreadCommands({ client: () => client, scopeFor, list });
   const regenerate = vi.fn(async () => ({ title: "new" }));
   const title = createPaddockTitleRegeneration({ regenerate, scopeFor });
   const target = {
@@ -130,6 +131,11 @@ it("never renames, deletes, exports or retitles B’s session through A when bot
     "Failure",
   );
   expect((await runAtomCommand(registry, title, target, options))._tag).toBe("Failure");
+  expect((await runAtomCommand(registry, commands.pin, target, options))._tag).toBe("Failure");
+  expect((await runAtomCommand(registry, commands.unarchive, target, options))._tag).toBe(
+    "Failure",
+  );
+  expect(list).not.toHaveBeenCalled();
   expect(regenerate).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
   expect(token).not.toHaveBeenCalled();
@@ -139,5 +145,10 @@ it("never renames, deletes, exports or retitles B’s session through A when bot
   ).toBe("Success");
   expect(token).toHaveBeenCalledWith({ sessionId: session });
   expect(fetch).toHaveBeenCalledOnce();
+  expect(
+    (await runAtomCommand(registry, commands.pin, { ...target, environmentId: agent }, options))
+      ._tag,
+  ).toBe("Success");
+  expect(list).toHaveBeenCalledExactlyOnceWith(session, expect.objectContaining({ pinned: true }));
   registry.dispose();
 });

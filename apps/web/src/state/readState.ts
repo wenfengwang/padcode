@@ -37,6 +37,7 @@ export const {
   markSessionVisited,
   trackSessionVisit,
   markSessionUnread,
+  updateSessionList,
 } = readState;
 
 export function useSessionReadState(sessionId: string | null): SessionReadState | null {

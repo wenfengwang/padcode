@@ -440,6 +440,113 @@ describe("user data", () => {
       }),
     );
 
+    it.effect("keeps each member's list placement of a shared session to themselves", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const alice = yield* signUp;
+        const bob = yield* signUp;
+        yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${alice.agentId}, ${bob.userId})`;
+        const path = `/read-state/${alice.sessionId}`;
+        const visit = { lastVisitedAt: "2026-12-01T10:00:00.000000Z", markedUnread: false };
+        yield* call("PUT", path, alice.headers, visit);
+        yield* call("PUT", path, bob.headers, visit);
+
+        const pinned = yield* call("PUT", path, alice.headers, {
+          pinned: true,
+          pinOrder: "m",
+          settled: false,
+          snoozedUntil: null,
+          unsettled: true,
+        });
+        assert.strictEqual(pinned.status, 200);
+        const { pinnedAt, unsettledAt, ...rest } = pinned.body;
+        assert.deepStrictEqual(rest, { sessionId: alice.sessionId, ...visit, pinOrder: "m" });
+        assert.strictEqual(pinnedAt, unsettledAt);
+        const [stamped] = yield* sql<{ readonly fresh: boolean }>`
+          SELECT ${pinnedAt}::timestamptz BETWEEN now() - interval '1 minute' AND now() AS fresh
+        `;
+        assert.isTrue(stamped?.fresh);
+
+        const bobs = yield* call("PUT", path, bob.headers, {
+          settled: true,
+          activeOrder: "c",
+          snoozedUntil: "2999-01-01T00:00:00.000Z",
+          autoSettle: false,
+        });
+        assert.strictEqual(bobs.body.pinnedAt, undefined);
+        assert.strictEqual(bobs.body.activeOrder, "c");
+        assert.strictEqual(bobs.body.snoozedUntil, "2999-01-01T00:00:00.000Z");
+        assert.isString(bobs.body.settledAt);
+        assert.isString(bobs.body.autoSettleDisabledAt);
+
+        const listed = (headers: Record<string, string>) =>
+          Effect.map(call("GET", "/read-state", headers), ({ body }) => body.readState[0]);
+        assert.deepStrictEqual(yield* listed(alice.headers), pinned.body);
+        assert.deepStrictEqual(yield* listed(bob.headers), bobs.body);
+
+        const visited = yield* call("PUT", path, alice.headers, {
+          lastVisitedAt: "2026-12-02T10:00:00.000000Z",
+          markedUnread: true,
+        });
+        assert.deepStrictEqual(visited.body, {
+          ...pinned.body,
+          lastVisitedAt: "2026-12-02T10:00:00.000000Z",
+          markedUnread: true,
+        });
+        const unpinned = yield* call("PUT", path, alice.headers, {
+          pinned: false,
+          pinOrder: null,
+          autoSettle: true,
+        });
+        assert.strictEqual(unpinned.body.pinnedAt, undefined);
+        assert.strictEqual(unpinned.body.pinOrder, undefined);
+        assert.strictEqual(unpinned.body.unsettledAt, unsettledAt);
+        assert.deepStrictEqual(yield* listed(bob.headers), bobs.body);
+
+        for (const key of ["n", "aan", "gn", "0lhqzrkdmbcn", "0n"]) {
+          const reordered = yield* call("PUT", path, alice.headers, {
+            pinOrder: key,
+            activeOrder: key,
+          });
+          assert.deepStrictEqual([reordered.body.pinOrder, reordered.body.activeOrder], [key, key]);
+        }
+        const carol = yield* signUp;
+        for (const [headers, sessionId] of [
+          [carol.headers, alice.sessionId],
+          [bob.headers, carol.sessionId],
+        ] as const) {
+          const refused = yield* call("PUT", `/read-state/${sessionId}`, headers, { pinned: true });
+          assert.strictEqual(refused.status, 404);
+        }
+        assert.deepStrictEqual(
+          (yield* call("GET", "/read-state", carol.headers)).body.readState,
+          [],
+        );
+        assert.deepStrictEqual(yield* listed(bob.headers), bobs.body);
+
+        for (const body of [
+          { userId: bob.userId, pinned: true },
+          { latestUserAuthoredMessageAt: "2026-12-02T10:00:00.000Z" },
+          { pinnedAt: "2026-12-02T10:00:00.000Z" },
+          { settledAt: "2026-12-02T10:00:00.000Z" },
+          { unsettled: false },
+          { pinOrder: "M" },
+          { pinOrder: "ba" },
+          { pinOrder: "0" },
+          { activeOrder: "00n" },
+          { activeOrder: "" },
+          { snoozedUntil: "tomorrow" },
+        ]) {
+          assert.strictEqual(
+            (yield* call("PUT", path, bob.headers, body)).status,
+            400,
+            JSON.stringify(body),
+          );
+        }
+        assert.deepStrictEqual(yield* listed(bob.headers), bobs.body);
+      }),
+    );
+
     it.effect("keeps visits personal and resyncs instead of replaying revoked session state", () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
@@ -540,7 +647,10 @@ describe("user data", () => {
         const patched = yield* call("PATCH", "/settings", alice.headers, { chatWidth: "full" });
         assert.strictEqual(patched.cursor, "1");
         yield* call("PUT", `/read-state/${bob.sessionId}`, bob.headers, { markedUnread: true });
-        yield* call("PUT", `/read-state/${alice.sessionId}`, alice.headers, { markedUnread: true });
+        const pinned = yield* call("PUT", `/read-state/${alice.sessionId}`, alice.headers, {
+          pinned: true,
+          pinOrder: "m",
+        });
         assert.strictEqual((yield* call("GET", "/settings", alice.headers)).cursor, "2");
 
         for (const next of [first, second]) {
@@ -548,6 +658,9 @@ describe("user data", () => {
           assert.strictEqual(frame.id, patched.cursor);
           assert.strictEqual(frame.data.type, "settings.changed");
           assert.strictEqual(frame.data.settings.chatWidth, "full");
+          const placed = yield* next;
+          assert.strictEqual(placed.data.type, "readState.changed");
+          assert.deepStrictEqual(placed.data.readState, pinned.body);
         }
         const bobs = yield* other;
         assert.strictEqual(bobs.data.type, "readState.changed");

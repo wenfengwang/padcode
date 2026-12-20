@@ -350,7 +350,7 @@ const signUp = Effect.gen(function* () {
 });
 
 const request = (
-  method: "GET" | "POST" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   headers: Record<string, string>,
   body?: unknown,
@@ -1184,31 +1184,70 @@ describe("push", () => {
       }),
     );
 
-    it.effect("skips settled threads and completions while snoozed", () =>
-      Effect.gen(function* () {
-        const fakes = yield* Fakes;
-        const { userId, headers } = yield* signUp;
-        const token = apnsToken();
-        yield* registerIos(headers, token);
-        const settled = yield* startSession(null, "Done");
-        (fakes.sessions.get(settled.sessionId)! as Record<string, any>).metadata = {
-          settled: "2026-12-09T00:00:05.000Z",
-        };
-        yield* handle(yield* turnEnded(settled, "completed"), userId);
-        yield* handle(yield* turnEnded(settled, "failed", 0, "harness_failed"), userId);
-        const snoozed = yield* startSession(null, "Done");
-        (fakes.sessions.get(snoozed.sessionId)! as Record<string, any>).metadata = {
-          snoozedUntil: "2999-01-01T00:00:00.000Z",
-        };
-        yield* handle(yield* turnEnded(snoozed, "completed"), userId);
-        yield* handle(yield* turnEnded(snoozed, "failed", 0, "harness_failed"), userId);
-        assert.deepStrictEqual(
-          fakes.apnsRequests
-            .filter((r) => r.token === token)
-            .map((r) => [r.body.body.kind, r.body.aps.alert.body]),
-          [["turn.failed", "Failed: Agent failed"]],
-        );
-      }),
+    it.effect(
+      "skips settled threads and snoozed completions only for the member who placed them, held ones too",
+      () =>
+        Effect.gen(function* () {
+          const fakes = yield* Fakes;
+          const alice = yield* signUp;
+          const bob = yield* signUp;
+          const tokens = new Map([
+            [alice.userId, apnsToken()],
+            [bob.userId, apnsToken()],
+          ]);
+          for (const user of [alice, bob])
+            yield* registerIos(user.headers, tokens.get(user.userId));
+          const pushed = (user: { readonly userId: string }) =>
+            fakes.apnsRequests
+              .filter((r) => r.token === tokens.get(user.userId))
+              .map((r) => [r.body.body.kind, r.body.body.sessionId]);
+          const place = (
+            user: { readonly headers: Record<string, string> },
+            sessionId: string,
+            body: Record<string, unknown>,
+          ) =>
+            Effect.map(request("PUT", `/read-state/${sessionId}`, user.headers, body), (reply) =>
+              assert.strictEqual(reply.status, 200),
+            );
+
+          const legacy = yield* startSession(null, "Done");
+          (fakes.sessions.get(legacy.sessionId)! as Record<string, any>).metadata = {
+            settled: "2026-12-09T00:00:05.000Z",
+            snoozedUntil: "2999-01-01T00:00:00.000Z",
+          };
+          const settled = yield* startSession(null, "Done");
+          yield* place(alice, settled.sessionId, { settled: true });
+          const snoozed = yield* startSession(null, "Done");
+          yield* place(bob, snoozed.sessionId, { snoozedUntil: "2999-01-01T00:00:00.000Z" });
+          for (const user of [alice, bob]) {
+            for (const session of [legacy, settled, snoozed]) {
+              yield* handle(yield* turnEnded(session, "completed"), user.userId);
+            }
+            yield* handle(yield* turnEnded(snoozed, "failed", 0, "harness_failed"), user.userId);
+          }
+
+          const held = yield* startSession("Held", "Held reply");
+          for (const user of [alice, bob]) {
+            yield* queueFollowUp(user.userId, held.sessionId);
+            yield* handle(yield* turnEnded(held, "completed"), user.userId);
+          }
+          yield* place(bob, held.sessionId, { settled: true });
+          yield* holdQueue(held.sessionId);
+          yield* Push.releaseHeldCompletions;
+
+          assert.deepStrictEqual(pushed(alice), [
+            ["turn.completed", legacy.sessionId],
+            ["turn.completed", snoozed.sessionId],
+            ["turn.failed", snoozed.sessionId],
+            ["turn.completed", held.sessionId],
+          ]);
+          assert.deepStrictEqual(pushed(bob), [
+            ["turn.completed", legacy.sessionId],
+            ["turn.completed", settled.sessionId],
+            ["turn.failed", snoozed.sessionId],
+          ]);
+          assert.isNull(yield* deferredTurn(held.sessionId));
+        }),
     );
 
     it.effect("holds a finished turn while queued follow-ups are still to be sent", () =>

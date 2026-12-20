@@ -20,7 +20,8 @@ Two kinds of state exist before the switch: Paddock's (the owner's agents, their
 files, and their sessions) and Padcode's own from the router era (a per-user T3 SQLite with
 projects, conversation titles, pins, archive, settled and snooze times, order, tags, PR links,
 read state, settings, keybindings, project scripts, voice settings and schedules). 0.2 has no T3
-SQLite; it reads a conversation's attributes from its Paddock session's `metadata`.
+SQLite; it reads a conversation's shared attributes from its Paddock session's `metadata`, and
+each person's pins, order, settle and snooze from their own read state in Padcode's database.
 
 The owner names the sessions that stay in use; the agents that hold them carry over with their
 sandboxes and files. Every other session in the project is archived at the cut-over

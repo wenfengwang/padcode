@@ -58,13 +58,22 @@ async function createThread(
   return session.id;
 }
 
+async function readStateOf(page: Page, sessionId: string) {
+  const response = await page.request.get(`${stack.apiUrl}/read-state`);
+  expect(response.status()).toBe(200);
+  const { readState } = (await response.json()) as {
+    readState: { sessionId: string; autoSettleDisabledAt?: string }[];
+  };
+  return readState.find((entry) => entry.sessionId === sessionId) ?? null;
+}
+
 async function signIn(page: Page): Promise<string> {
   await page.goto(`${stack.apiUrl}/auth/dev`);
   await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
   return seedAgent(page);
 }
 
-test("turning auto-settle off for a thread is stored on its session and survives a reload", async ({
+test("turning auto-settle off for a thread is kept in the user's own list and survives a reload", async ({
   page,
   request,
 }) => {
@@ -86,12 +95,9 @@ test("turning auto-settle off for a thread is stored on its session and survives
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect
-    .poll(
-      async () =>
-        (await paddock<{ metadata: Record<string, unknown> }>(request, "GET", `/sessions/${id}`))
-          .metadata.autoSettleDisabled ?? null,
-      { timeout: 30_000 },
-    )
+    .poll(async () => (await readStateOf(page, id))?.autoSettleDisabledAt ?? null, {
+      timeout: 30_000,
+    })
     .not.toBeNull();
 
   await page.reload();
@@ -100,13 +106,16 @@ test("turning auto-settle off for a thread is stored on its session and survives
   await expect(page.getByRole("menuitemradio", { name: "Never" })).toBeChecked();
   await page.getByRole("menuitemradio", { name: "Follow settings" }).click();
   await expect
-    .poll(
-      async () =>
-        (await paddock<{ metadata: Record<string, unknown> }>(request, "GET", `/sessions/${id}`))
-          .metadata.autoSettleDisabled ?? null,
-      { timeout: 30_000 },
-    )
+    .poll(async () => (await readStateOf(page, id))?.autoSettleDisabledAt ?? null, {
+      timeout: 30_000,
+    })
     .toBeNull();
+  const { metadata } = await paddock<{ metadata: Record<string, unknown> }>(
+    request,
+    "GET",
+    `/sessions/${id}`,
+  );
+  expect(Object.keys(metadata)).not.toContain("autoSettleDisabled");
 });
 
 test("the command palette does not offer Restart agent session on an agent thread", async ({

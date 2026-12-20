@@ -7,9 +7,27 @@ export interface SessionReadState {
   readonly lastVisitedAt: string | null;
   readonly markedUnread: boolean;
   readonly latestUserAuthoredMessageAt?: string;
+  readonly pinnedAt?: string;
+  readonly pinOrder?: string;
+  readonly activeOrder?: string;
+  readonly settledAt?: string;
+  readonly unsettledAt?: string;
+  readonly snoozedUntil?: string;
+  readonly autoSettleDisabledAt?: string;
 }
 
-export interface SessionReadStateUpdate {
+/** Where the signed-in user keeps a session in their own list; the API stamps the times. */
+export interface SessionListUpdate {
+  readonly pinned?: boolean;
+  readonly pinOrder?: string | null;
+  readonly activeOrder?: string | null;
+  readonly settled?: boolean;
+  readonly unsettled?: true;
+  readonly snoozedUntil?: string | null;
+  readonly autoSettle?: boolean;
+}
+
+export interface SessionReadStateUpdate extends SessionListUpdate {
   readonly lastVisitedAt?: string;
   readonly markedUnread?: boolean;
 }
@@ -26,6 +44,34 @@ const MARKED_UNREAD_WATERMARK = new Date(0).toISOString();
 
 const later = (left: string | null, right: string | null): string | null =>
   left === null ? right : right === null || Date.parse(left) >= Date.parse(right) ? left : right;
+
+type ListField = Exclude<
+  keyof SessionReadState,
+  "sessionId" | "lastVisitedAt" | "markedUnread" | "latestUserAuthoredMessageAt"
+>;
+
+function placed(
+  readState: SessionReadState,
+  update: SessionListUpdate,
+  now: string,
+): SessionReadState {
+  const next: { -readonly [K in keyof SessionReadState]: SessionReadState[K] } = { ...readState };
+  const set = (field: ListField, value: string | null | undefined) => {
+    if (value === null) delete next[field];
+    else if (value !== undefined) next[field] = value;
+  };
+  set("pinnedAt", update.pinned === undefined ? undefined : update.pinned ? now : null);
+  set("pinOrder", update.pinOrder);
+  set("activeOrder", update.activeOrder);
+  set("settledAt", update.settled === undefined ? undefined : update.settled ? now : null);
+  set("unsettledAt", update.unsettled ? now : undefined);
+  set("snoozedUntil", update.snoozedUntil);
+  set(
+    "autoSettleDisabledAt",
+    update.autoSettle === undefined ? undefined : update.autoSettle ? null : now,
+  );
+  return next;
+}
 
 /**
  * Unread means the user marked the session unread, or it had activity after their last visit. A
@@ -51,8 +97,8 @@ export function sessionVisitWatermark(readState: SessionReadState | null): strin
 }
 
 /**
- * The signed-in user's read state (visits, marked unread) kept in atoms: loaded from the API,
- * kept current from `/events`, and written through the API with the local state ahead of it.
+ * The signed-in user's read state (visits, marked unread, own list placement) kept in atoms: loaded
+ * from the API, kept current from `/events`, and written through the API with the local state ahead.
  */
 export function createPadcodeReadState(input: {
   readonly registry: AtomRegistry.AtomRegistry;
@@ -129,12 +175,18 @@ export function createPadcodeReadState(input: {
 
   const applyLocally = (sessionId: string, update: SessionReadStateUpdate): void => {
     const previous = registry.get(readStateAtom).get(sessionId) ?? null;
-    apply({
-      ...previous,
-      sessionId,
-      lastVisitedAt: later(previous?.lastVisitedAt ?? null, update.lastVisitedAt ?? null),
-      markedUnread: update.markedUnread ?? previous?.markedUnread ?? false,
-    });
+    apply(
+      placed(
+        {
+          ...previous,
+          sessionId,
+          lastVisitedAt: later(previous?.lastVisitedAt ?? null, update.lastVisitedAt ?? null),
+          markedUnread: update.markedUnread ?? previous?.markedUnread ?? false,
+        },
+        update,
+        new Date().toISOString(),
+      ),
+    );
   };
 
   const visitUpdate = (lastActivityAt: string | null): SessionReadStateUpdate => {
@@ -183,6 +235,20 @@ export function createPadcodeReadState(input: {
       cancelTrailingVisit(sessionId);
       applyLocally(sessionId, { markedUnread: true });
       send(sessionId, { markedUnread: true });
+    },
+    /**
+     * Places the session in the user's own list. The local state follows at once on this device's
+     * clock; the API's event brings the times it stamped. A refusal reloads and rejects.
+     */
+    updateSessionList: (sessionId: string, update: SessionListUpdate): Promise<void> => {
+      applyLocally(sessionId, update);
+      return input.putReadState(sessionId, update).then(
+        () => undefined,
+        (error: unknown) => {
+          reload?.();
+          throw error;
+        },
+      );
     },
   };
 }

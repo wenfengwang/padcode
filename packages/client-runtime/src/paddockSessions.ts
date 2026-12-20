@@ -32,18 +32,18 @@ import {
   interruptedTurnContinues,
   turnFailureLabel,
 } from "@t3tools/padcode-api/contract/threadAlerts";
-import {
-  AUTO_SETTLE_DISABLED_METADATA_KEY,
-  TEXT_GENERATION_PURPOSE,
-  UNSETTLED_METADATA_KEY,
-} from "@t3tools/padcode-api/contract/threads";
+import { TEXT_GENERATION_PURPOSE } from "@t3tools/padcode-api/contract/threads";
 import { draftModelPickMatchesThread } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg, type M } from "gt-i18n";
 
 import { agentFolderPath, agentSessionCwd } from "./agentFiles.ts";
-import { sessionVisitWatermark, type SessionReadState } from "./padcodeReadState.ts";
+import {
+  sessionVisitWatermark,
+  type SessionListUpdate,
+  type SessionReadState,
+} from "./padcodeReadState.ts";
 import { BACKGROUND_TASK_KIND, paddockFailureClass, stampTime } from "./paddockTimeline.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
 import {
@@ -52,9 +52,8 @@ import {
 } from "./threadPullRequests.ts";
 
 /**
- * Thread attributes in session metadata, a removed key unset: title; archived (ISO time, legacy
- * "true"); pinned, settled, unsettled, snoozedUntil, autoSettleDisabled (ISO times); pinOrder,
- * activeOrder; tags (JSON array); one key per linked pull request (`threadPullRequestMetadataKey`);
+ * Shared thread attributes in session metadata, a removed key unset: title; archived (ISO time,
+ * legacy "true"); tags (JSON array); one key per linked pull request (`threadPullRequestMetadataKey`);
  * branch; worktreeOf (project folder of a worktree cwd); clearedFrom (the session `/clear` began it).
  */
 export type SessionMetadataPatch = Readonly<Record<string, string | PullRequestLink | null>>;
@@ -76,34 +75,7 @@ function pullRequestLinkMetadata(
 export const sessionMetadataPatch = {
   rename: (title: string): SessionMetadataPatch => ({ title }),
   archive: (now: string): SessionMetadataPatch => ({ archived: now }),
-  unarchive: (now: string): SessionMetadataPatch => ({
-    archived: null,
-    [UNSETTLED_METADATA_KEY]: now,
-  }),
-  settle: (now: string): SessionMetadataPatch => ({ settled: now, snoozedUntil: null }),
-  unsettle: (now: string): SessionMetadataPatch => ({
-    settled: null,
-    [UNSETTLED_METADATA_KEY]: now,
-  }),
-  snooze: (snoozedUntil: string): SessionMetadataPatch => ({ snoozedUntil }),
-  unsnooze: (now: string): SessionMetadataPatch => ({
-    snoozedUntil: null,
-    [UNSETTLED_METADATA_KEY]: now,
-  }),
-  pin: (now: string, orderKey: string | null): SessionMetadataPatch => ({
-    pinned: now,
-    pinOrder: orderKey,
-    settled: null,
-    snoozedUntil: null,
-    [UNSETTLED_METADATA_KEY]: now,
-  }),
-  unpin: (now: string): SessionMetadataPatch => ({
-    pinned: null,
-    pinOrder: null,
-    [UNSETTLED_METADATA_KEY]: now,
-  }),
-  reorderPin: (orderKey: string): SessionMetadataPatch => ({ pinOrder: orderKey }),
-  reorderActive: (orderKey: string): SessionMetadataPatch => ({ activeOrder: orderKey }),
+  unarchive: (): SessionMetadataPatch => ({ archived: null }),
   linkPullRequest: (
     url: string,
     source: PullRequestLink["source"],
@@ -116,11 +88,31 @@ export const sessionMetadataPatch = {
     const linked = pullRequestLinkMetadata(url, "manual", now);
     return linked === null ? null : { [key]: null, [linked.key]: linked.link };
   },
-  setAutoSettle: (enabled: boolean, now: string): SessionMetadataPatch => ({
-    [AUTO_SETTLE_DISABLED_METADATA_KEY]: enabled ? null : now,
-  }),
   unlinkPullRequest: (key: string): SessionMetadataPatch => ({ [key]: null }),
   branch: (branch: string | null): SessionMetadataPatch => ({ branch }),
+};
+
+/**
+ * Where the signed-in user keeps a session in their own list, written to their read state; other
+ * members keep theirs. Bringing it back records `unsettled`, so auto-settle leaves it until it runs.
+ */
+export const sessionListPatch = {
+  settle: (): SessionListUpdate => ({ settled: true, snoozedUntil: null }),
+  unsettle: (): SessionListUpdate => ({ settled: false, unsettled: true }),
+  snooze: (snoozedUntil: string): SessionListUpdate => ({ snoozedUntil }),
+  unsnooze: (): SessionListUpdate => ({ snoozedUntil: null, unsettled: true }),
+  pin: (orderKey: string | null): SessionListUpdate => ({
+    pinned: true,
+    pinOrder: orderKey,
+    settled: false,
+    snoozedUntil: null,
+    unsettled: true,
+  }),
+  unpin: (): SessionListUpdate => ({ pinned: false, pinOrder: null, unsettled: true }),
+  reorderPin: (orderKey: string): SessionListUpdate => ({ pinOrder: orderKey }),
+  reorderActive: (orderKey: string): SessionListUpdate => ({ activeOrder: orderKey }),
+  setAutoSettle: (enabled: boolean): SessionListUpdate => ({ autoSettle: enabled }),
+  unarchive: (): SessionListUpdate => ({ unsettled: true }),
 };
 
 /**
@@ -402,8 +394,12 @@ function metadataTags(session: Session): ReadonlyArray<string> {
   }
 }
 
-function settledSince(session: Session): DateTime.Utc | null {
-  const settledAt = metadataTime(session, "settled");
+function listTime(value: string | undefined): DateTime.Utc | null {
+  return value === undefined || Number.isNaN(Date.parse(value)) ? null : DateTime.makeUnsafe(value);
+}
+
+function settledSince(session: Session, readState: SessionReadState | null | undefined) {
+  const settledAt = listTime(readState?.settledAt);
   if (settledAt === null || session.summary.running) return null;
   const lastTurn = session.summary.lastTurn;
   return lastTurn &&
@@ -534,9 +530,10 @@ export function paddockSessionTakesModel(session: Session, pick: ModelSelection)
 }
 
 /**
- * A Paddock session as the T3 thread shell: the agent is the environment, metadata the thread
- * attributes, the summary the status and last turn. The model is the harness-reported one
- * (`live`, open session only), else the session's, else the default (paddockModelIsDefault).
+ * A Paddock session as the T3 thread shell: the agent is the environment, metadata the shared
+ * attributes, `readState` the viewer's visits and list placement, the summary the status and last
+ * turn. The model is the harness-reported one (`live`, open session only), else the session's,
+ * else the default (paddockModelIsDefault).
  */
 export function paddockThreadShell(
   session: Session,
@@ -552,7 +549,7 @@ export function paddockThreadShell(
   const lastTurn = shownLastTurn(session);
   const instanceId = ProviderInstanceId.make(session.harness);
   const question = session.summary.pendingQuestions[0];
-  const settledAt = settledSince(session);
+  const settledAt = settledSince(session, readState);
   const failure = turnFailure(session, resolve);
   const folder = paddockSessionFolder(session);
   const projectId = ProjectId.make(folder);
@@ -623,11 +620,11 @@ export function paddockThreadShell(
     archivedAt: archivedSince(session),
     settledOverride: settledAt === null ? null : "settled",
     settledAt,
-    snoozedUntil: metadataTime(session, "snoozedUntil"),
-    pinnedAt: metadataTime(session, "pinned"),
-    autoSettleDisabledAt: metadataTime(session, AUTO_SETTLE_DISABLED_METADATA_KEY),
-    pinOrderKey: metadataText(session, "pinOrder"),
-    activeOrderKey: metadataText(session, "activeOrder"),
+    snoozedUntil: listTime(readState?.snoozedUntil),
+    pinnedAt: listTime(readState?.pinnedAt),
+    autoSettleDisabledAt: listTime(readState?.autoSettleDisabledAt),
+    pinOrderKey: readState?.pinOrder ?? null,
+    activeOrderKey: readState?.activeOrder ?? null,
     tags: metadataTags(session),
     deletedAt: session.deleted ? updatedAt : null,
   };
@@ -646,8 +643,9 @@ export function sessionsRetryDelayMs(failures: number): number {
 
 /**
  * An agent's sessions as its shell snapshot: no projects, archived threads apart. By session id:
- * `readStates` the viewer’s visits and authored messages, `liveModels` the harness-reported model and
- * `pullRequestStatuses` the tracked linked pull requests; `questionAskedAt` by question id.
+ * `readStates` the viewer’s visits, authored messages and list placement, `liveModels` the
+ * harness-reported model and `pullRequestStatuses` the tracked linked pull requests;
+ * `questionAskedAt` by question id.
  */
 export function paddockShellSnapshot(
   sessions: ReadonlyArray<Session>,

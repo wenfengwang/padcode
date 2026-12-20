@@ -12,9 +12,11 @@ vi.mock(import("./agents"), async (original) => ({
 
 import "~/index.css";
 
-import { render } from "../../test/render";
+import { act, render } from "../../test/render";
 import { OpeningThreadState } from "../components/OpeningThreadState";
+import { AppAtomRegistryProvider } from "../rpc/atomRegistry";
 import { PaddockThreadScope, usePaddockThread, usePaddockThreadOpening } from "./paddockThread";
+import { updateSessionList } from "./readState";
 
 const environmentId = EnvironmentId.make("agt_opening");
 const sessionId = "ses_opening";
@@ -82,6 +84,8 @@ function ThreadProbe() {
   return (
     <>
       <p>{thread?.shell.title}</p>
+      {thread?.shell.pinnedAt != null ? <p>Pinned</p> : null}
+      {thread?.shell.snoozedUntil != null ? <p>Snoozed</p> : null}
       {thread?.canStop ? <p>Can stop</p> : null}
       {thread?.backgroundTasks.map((task) => (
         <p key={task.taskId}>Running {task.description}</p>
@@ -135,6 +139,35 @@ it("offers a retry when the watch fails before a snapshot, and opens the thread 
 
   await expect.element(screen.getByText("Opened thread")).toBeVisible();
   expect(watch).toHaveBeenCalledTimes(2);
+});
+
+it("places the open session by the viewer's own read state and follows it while open", async () => {
+  access.atom = Atom.make({ canOperateThreads: true });
+  const shared = {
+    title: "Opened thread",
+    pinned: stamp,
+    snoozedUntil: "2999-01-01T00:00:00.000Z",
+  };
+  const fake = fakeClient(["open"], { ...snapshot, metadata: shared } as never);
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <PaddockProvider client={fake.client}>
+        <PaddockThreadScope environmentId={environmentId} threadId={sessionId} missing={null}>
+          <ThreadProbe />
+        </PaddockThreadScope>
+      </PaddockProvider>
+    </AppAtomRegistryProvider>,
+  );
+  await expect.element(screen.getByText("Opened thread")).toBeVisible();
+  expect(screen.getByText("Pinned").elements()).toHaveLength(0);
+  expect(screen.getByText("Snoozed").elements()).toHaveLength(0);
+
+  await act(() => updateSessionList(sessionId, { pinned: true, pinOrder: "n" }));
+  await expect.element(screen.getByText("Pinned")).toBeVisible();
+  await act(() => updateSessionList(sessionId, { snoozedUntil: "2999-01-01T00:00:00.000Z" }));
+  await expect.element(screen.getByText("Snoozed")).toBeVisible();
+  await act(() => updateSessionList(sessionId, { pinned: false, pinOrder: null }));
+  await expect.element(screen.getByText("Pinned")).not.toBeInTheDocument();
 });
 
 it("counts a task a subagent started as the thread's background work", async () => {

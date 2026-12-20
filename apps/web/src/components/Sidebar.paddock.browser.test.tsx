@@ -56,16 +56,18 @@ const paddock = vi.hoisted(() => {
     },
   });
   const firstPage = [
-    session("ses_alpha", { title: "Alpha thread" }),
-    {
-      ...session("ses_bravo", {
-        title: "Bravo thread",
-        pinned: "2026-12-09T10:30:00.000Z",
-        pinOrder: "a0",
-      }),
-      cwd: "other",
-    },
+    session("ses_alpha", { title: "Alpha thread", pinned: "2026-12-09T10:30:00.000Z" }),
+    { ...session("ses_bravo", { title: "Bravo thread" }), cwd: "other" },
     session("ses_charlie", { title: "Charlie thread", archived: "true" }),
+  ];
+  const readStates = [
+    {
+      sessionId: "ses_bravo",
+      lastVisitedAt: null,
+      markedUnread: false,
+      pinnedAt: "2026-12-09T10:30:00.000Z",
+      pinOrder: "n",
+    },
   ];
   const secondPage = [{ ...session("ses_delta", { title: "Delta thread" }), cwd: "later" }];
   // What each next-page read does: fail, read the second (last) page, or read it once released.
@@ -114,13 +116,14 @@ const paddock = vi.hoisted(() => {
       close: () => {},
     } satisfies SessionsFollow,
     firstPage,
+    readStates,
     follow,
     pages,
     held,
     loadMore,
     reconnect: vi.fn(),
     update: vi.fn(async () => ({})),
-    visit: vi.fn(async (sessionId: string) => ({
+    visit: vi.fn(async (sessionId: string, _update?: unknown) => ({
       sessionId,
       lastVisitedAt: null,
       markedUnread: false,
@@ -141,6 +144,7 @@ vi.mock(import("~/padcodeApi"), async (original) => ({
     },
   }),
   fetchAgents: async () => paddock.agents,
+  fetchReadState: async () => paddock.readStates,
   putReadState: paddock.visit,
   fetchAgentConfig: paddock.config,
 }));
@@ -203,6 +207,7 @@ async function renderApp(
     }));
   }
   paddock.update.mockClear();
+  paddock.visit.mockClear();
   paddock.loadMore.mockClear();
   paddock.reconnect.mockClear();
   paddock.follow.sessions = next.error ? [] : paddock.firstPage;
@@ -220,16 +225,18 @@ async function renderApp(
   return render(<AppRoot router={router} />, { router: false, locale: false });
 }
 
-it("lists the agent's sessions as threads, pinned and archived from their metadata", async () => {
+it("lists the agent's sessions as threads, archived from their metadata and pinned from the user's own list", async () => {
   await using _app = await renderApp();
   const sidebar = page.getByRole("navigation", { name: "Sessions" });
-  await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
   const bravo = sidebar.getByTestId("sidebar-row-card").filter({ hasText: "Bravo thread" });
   await expect.element(bravo.getByRole("button", { name: "Unpin session" })).toBeInTheDocument();
+  const alpha = sidebar.getByTestId("sidebar-row-card").filter({ hasText: "Alpha thread" });
+  await expect.element(alpha).toBeInTheDocument();
+  expect(alpha.getByRole("button", { name: "Unpin session" }).elements()).toHaveLength(0);
   expect(sidebar.getByText("Charlie thread").elements()).toHaveLength(0);
 });
 
-it("unpins a thread through its session metadata", async () => {
+it("unpins a thread in the user's own list, leaving the shared session alone", async () => {
   await using _app = await renderApp();
   const sidebar = page.getByRole("navigation", { name: "Sessions" });
   const bravo = sidebar.getByTestId("sidebar-row-card").filter({ hasText: "Bravo thread" });
@@ -237,17 +244,12 @@ it("unpins a thread through its session metadata", async () => {
   await userEvent.hover(bravo);
   await userEvent.click(bravo.getByRole("button", { name: "Unpin session" }));
   await expect
-    .poll(() => paddock.update.mock.calls[0])
-    .toEqual([
-      {
-        metadata: {
-          pinned: null,
-          pinOrder: null,
-          unsettled: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
-        },
-      },
-      expect.anything(),
-    ]);
+    .poll(() => paddock.visit.mock.calls)
+    .toContainEqual(["ses_bravo", { pinned: false, pinOrder: null, unsettled: true }]);
+  await expect
+    .element(bravo.getByRole("button", { name: "Unpin session" }))
+    .not.toBeInTheDocument();
+  expect(paddock.update).not.toHaveBeenCalled();
 });
 
 it.each([false, true])(

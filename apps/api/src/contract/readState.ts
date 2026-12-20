@@ -23,26 +23,44 @@ const isTimestamp = (value: string) => {
 const Timestamp = Schema.String.check(Schema.makeFilter(isTimestamp));
 
 /**
- * What one user has seen of one session. A session is unread when `markedUnread` is set or its
- * `summary.lastActivityAt` is later than `lastVisitedAt`; clients compute that themselves.
- * `lastVisitedAt` is an ISO 8601 UTC timestamp with microseconds and never moves backwards.
+ * What one user has seen of one session and where they keep it in their own list; each member of
+ * its server has their own. Unread: `markedUnread`, or `summary.lastActivityAt` later than
+ * `lastVisitedAt` (ISO with microseconds, never moves back). List fields are absent when unset;
+ * `settledAt` holds, and `unsettledAt` keeps auto-settle off, until a turn starts after it.
  */
 export const ReadState = Schema.Struct({
   sessionId: SessionId,
   lastVisitedAt: Schema.NullOr(Schema.String),
   latestUserAuthoredMessageAt: Schema.optionalKey(Schema.String),
   markedUnread: Schema.Boolean,
+  pinnedAt: Schema.optionalKey(Schema.String),
+  pinOrder: Schema.optionalKey(Schema.String),
+  activeOrder: Schema.optionalKey(Schema.String),
+  settledAt: Schema.optionalKey(Schema.String),
+  unsettledAt: Schema.optionalKey(Schema.String),
+  snoozedUntil: Schema.optionalKey(Schema.String),
+  autoSettleDisabledAt: Schema.optionalKey(Schema.String),
 });
 export type ReadState = typeof ReadState.Type;
 
+// The keys `@t3tools/shared/pinOrderKey` makes: a trailing "a" leaves no room above the key.
+const OrderKey = Schema.String.check(Schema.isPattern(/^0?[a-z]*[b-z]$/), Schema.isMaxLength(256));
+
 /**
- * Body of `PUT /read-state/:sessionId`. A visit sends `{lastVisitedAt: <now>, markedUnread: false}`,
- * "mark unread" sends `{markedUnread: true}`. An omitted field keeps its stored value; an older
- * `lastVisitedAt` than the stored one is ignored. Send the later of the device clock and the
- * session's `summary.lastActivityAt`; values more than 5 minutes ahead of the server are clamped.
+ * Body of `PUT /read-state/:sessionId`; an omitted field keeps its value. `lastVisitedAt` is the
+ * later of the device clock and `summary.lastActivityAt`; it never moves back and is clamped to
+ * 5 minutes ahead. `pinned`, `settled`, `unsettled` and `autoSettle: false` stamp the server's
+ * time, `false` (`true` for `autoSettle`) clears it; null clears the order keys and the snooze.
  */
 export const ReadStateUpdate = Schema.Struct({
   lastVisitedAt: Schema.optionalKey(Timestamp),
   markedUnread: Schema.optionalKey(Schema.Boolean),
+  pinned: Schema.optionalKey(Schema.Boolean),
+  pinOrder: Schema.optionalKey(Schema.NullOr(OrderKey)),
+  activeOrder: Schema.optionalKey(Schema.NullOr(OrderKey)),
+  settled: Schema.optionalKey(Schema.Boolean),
+  unsettled: Schema.optionalKey(Schema.Literal(true)),
+  snoozedUntil: Schema.optionalKey(Schema.NullOr(Timestamp)),
+  autoSettle: Schema.optionalKey(Schema.Boolean),
 });
 export type ReadStateUpdate = typeof ReadStateUpdate.Type;

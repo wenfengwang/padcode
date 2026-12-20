@@ -79,6 +79,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { agentSessionTargetAtom } from "../../state/paddockSessions";
 import { agentEntryAtom, refreshAgents, useAgentSessionServerConfig } from "../../state/agents";
 import { pullRequestStatusesAtom } from "../../state/github";
+import { useSessionReadState } from "../../state/readState";
 import { usePaddockAskingThreads } from "@t3tools/client-runtime/paddock-timeline-sources";
 import { usePaddockThreadTimeline, usePublishPaddockThreadFacts } from "../../state/paddockThread";
 import { useThreadSelection } from "../../state/use-thread-selection";
@@ -811,6 +812,7 @@ function PaddockThreadRoute(
       ? NO_PULL_REQUEST_STATUSES
       : (statuses.get(session.id) ?? NO_PULL_REQUEST_STATUSES),
   );
+  const readState = useSessionReadState(session?.id ?? null);
   const [shownSessionId, setShownSessionId] = useState<string | null>(null);
   if (session !== null && shownSessionId !== session.id) setShownSessionId(session.id);
   const withInspectorHeader = (content: ReactNode) =>
@@ -868,14 +870,10 @@ function PaddockThreadRoute(
       ),
     );
   }
-  const shell = presentThreadShell(
+  const thread = presentThreadShell(
     EnvironmentId.make(session.agentId),
-    paddockThreadShell(session, undefined, null, undefined, pullRequestStatuses),
+    paddockThreadShell(session, undefined, null, undefined, pullRequestStatuses, readState),
   );
-  const thread: EnvironmentThreadShell =
-    listedThread?.id === session.id
-      ? { ...shell, lastVisitedAt: listedThread.lastVisitedAt }
-      : shell;
   return (
     <InspectorHeaderShownContext value={props.inspectorPresentation !== undefined}>
       <ThreadRouteContent

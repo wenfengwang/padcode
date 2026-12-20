@@ -9,7 +9,12 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { sessionMetadataPatch, type SessionMetadataPatch } from "./paddockSessions.ts";
+import type { SessionListUpdate } from "./padcodeReadState.ts";
+import {
+  sessionListPatch,
+  sessionMetadataPatch,
+  type SessionMetadataPatch,
+} from "./paddockSessions.ts";
 import {
   readPaddockThreadTranscript,
   isThreadTranscriptTooLargeError,
@@ -41,16 +46,22 @@ interface SessionAccess {
 }
 
 function requireSession(access: SessionAccess, environmentId: EnvironmentId, sessionId: string) {
-  if (access.scopeFor({ sessionId })?.environmentId !== environmentId)
+  const scope = access.scopeFor({ sessionId });
+  if (scope?.environmentId !== environmentId)
     throw new Error("This session is not available on this server.");
+  return scope;
 }
 
 /**
- * Thread actions on Paddock sessions: attributes through `ses.update`, delete through
- * `ses.delete`, the transcript from `ses.history`. `client` returns the signed-in user's client.
+ * Thread actions on Paddock sessions: shared attributes through `ses.update`, the user's own list
+ * placement through `list` (their read state), delete through `ses.delete`, the transcript from
+ * `ses.history`. `client` returns the signed-in user's client.
  */
 export function createPaddockThreadCommands(
-  input: SessionAccess & { readonly client: () => PaddockClient },
+  input: SessionAccess & {
+    readonly client: () => PaddockClient;
+    readonly list: (sessionId: string, update: SessionListUpdate) => Promise<unknown>;
+  },
 ) {
   const metadataCommand = <I = object>(
     label: string,
@@ -74,32 +85,62 @@ export function createPaddockThreadCommands(
       ),
   });
 
+  const listCommand = <I = object>(
+    label: string,
+    patch: (command: I) => SessionListUpdate,
+  ): AtomCommand<ThreadCommandInput<I>, void, PaddockSessionError> => ({
+    label: `paddock:thread:${label}`,
+    run: (_registry, { environmentId, input: command }) =>
+      Effect.tryPromise({
+        try: async () => {
+          requireSession(input, environmentId, command.threadId);
+          await input.list(command.threadId, patch(command));
+        },
+        catch: toPaddockSessionError,
+      }),
+  });
+
   return {
     rename: metadataCommand<{ readonly title: string }>("rename", ({ title }) =>
       sessionMetadataPatch.rename(title),
     ),
     archive: metadataCommand("archive", (_command, now) => sessionMetadataPatch.archive(now)),
-    unarchive: metadataCommand("unarchive", (_command, now) => sessionMetadataPatch.unarchive(now)),
-    settle: metadataCommand("settle", (_command, now) => sessionMetadataPatch.settle(now)),
-    unsettle: metadataCommand("unsettle", (_command, now) => sessionMetadataPatch.unsettle(now)),
-    snooze: metadataCommand<{ readonly snoozedUntil: string }>("snooze", ({ snoozedUntil }) =>
-      sessionMetadataPatch.snooze(snoozedUntil),
+    unarchive: {
+      label: "paddock:thread:unarchive",
+      run: (_registry, { environmentId, input: command }) =>
+        Effect.tryPromise({
+          try: async (signal) => {
+            const scope = requireSession(input, environmentId, command.threadId);
+            await input.list(command.threadId, sessionListPatch.unarchive());
+            // The shared write runs only for the account and server listing that allowed the first.
+            if (input.scopeFor({ sessionId: command.threadId }) !== scope)
+              throw new Error("This session is not available on this server.");
+            return input
+              .client()
+              .session(command.threadId)
+              .update({ metadata: sessionMetadataPatch.unarchive() }, { signal });
+          },
+          catch: toPaddockSessionError,
+        }),
+    } satisfies AtomCommand<ThreadCommandInput<object>, Session, PaddockSessionError>,
+    settle: listCommand("settle", () => sessionListPatch.settle()),
+    unsettle: listCommand("unsettle", () => sessionListPatch.unsettle()),
+    snooze: listCommand<{ readonly snoozedUntil: string }>("snooze", ({ snoozedUntil }) =>
+      sessionListPatch.snooze(snoozedUntil),
     ),
-    unsnooze: metadataCommand("unsnooze", (_command, now) => sessionMetadataPatch.unsnooze(now)),
-    pin: metadataCommand<{ readonly orderKey?: string }>("pin", ({ orderKey }, now) =>
-      sessionMetadataPatch.pin(now, orderKey ?? null),
+    unsnooze: listCommand("unsnooze", () => sessionListPatch.unsnooze()),
+    pin: listCommand<{ readonly orderKey?: string }>("pin", ({ orderKey }) =>
+      sessionListPatch.pin(orderKey ?? null),
     ),
-    unpin: metadataCommand("unpin", (_command, now) => sessionMetadataPatch.unpin(now)),
-    reorderPin: metadataCommand<{ readonly orderKey: string }>("reorder-pin", ({ orderKey }) =>
-      sessionMetadataPatch.reorderPin(orderKey),
+    unpin: listCommand("unpin", () => sessionListPatch.unpin()),
+    reorderPin: listCommand<{ readonly orderKey: string }>("reorder-pin", ({ orderKey }) =>
+      sessionListPatch.reorderPin(orderKey),
     ),
-    reorderActive: metadataCommand<{ readonly orderKey: string }>(
-      "reorder-active",
-      ({ orderKey }) => sessionMetadataPatch.reorderActive(orderKey),
+    reorderActive: listCommand<{ readonly orderKey: string }>("reorder-active", ({ orderKey }) =>
+      sessionListPatch.reorderActive(orderKey),
     ),
-    setAutoSettle: metadataCommand<{ readonly enabled: boolean }>(
-      "set-auto-settle",
-      ({ enabled }, now) => sessionMetadataPatch.setAutoSettle(enabled, now),
+    setAutoSettle: listCommand<{ readonly enabled: boolean }>("set-auto-settle", ({ enabled }) =>
+      sessionListPatch.setAutoSettle(enabled),
     ),
     linkPullRequest: metadataCommand<{
       readonly url: string;

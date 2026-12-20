@@ -9,6 +9,7 @@ import * as Schedule from "effect/Schedule";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import type { PushKind } from "../contract/push.ts";
+import type { ReadState as SessionReadState } from "../contract/readState.ts";
 import {
   interruptedTurnContinues,
   type ThreadAlert,
@@ -17,6 +18,7 @@ import {
 } from "../contract/threadAlerts.ts";
 import { PaddockCredentials } from "../credentials.ts";
 import { call } from "../paddock.ts";
+import * as ReadState from "../readState.ts";
 import { sessionAccess } from "../servers.ts";
 import * as Queue from "../queue/queue.ts";
 import { handler, type StreamContext } from "../streams/handlers.ts";
@@ -86,9 +88,8 @@ const kindOf = (event: PushEvent): PushKind | undefined => {
   }
 };
 
-const metadataTime = (metadata: Readonly<Record<string, unknown>>, key: string) => {
-  const value = metadata[key];
-  const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
+const listTime = (value: string | undefined) => {
+  const time = value === undefined ? Number.NaN : Date.parse(value);
   return Number.isNaN(time) ? undefined : time;
 };
 
@@ -109,15 +110,18 @@ const holdsCompletion = (snapshot: {
 const nonEmpty = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value : undefined;
 
-const settledSinceLastTurn = (snapshot: SessionSnapshot) => {
-  const settled = metadataTime(snapshot.metadata, "settled");
+const settledSinceLastTurn = (
+  readState: SessionReadState | undefined,
+  snapshot: SessionSnapshot,
+) => {
+  const settled = listTime(readState?.settledAt);
   const lastTurn = snapshot.summary.lastTurn;
   const started = lastTurn === null ? undefined : stampTime(lastTurn.startedAt);
   return settled !== undefined && (started === undefined || settled >= started);
 };
 
-const snoozedPast = (snapshot: SessionSnapshot, completedAt: number) => {
-  const snoozedUntil = metadataTime(snapshot.metadata, "snoozedUntil");
+const snoozedPast = (readState: SessionReadState | undefined, completedAt: number) => {
+  const snoozedUntil = listTime(readState?.snoozedUntil);
   return snoozedUntil !== undefined && snoozedUntil > completedAt;
 };
 
@@ -237,6 +241,12 @@ const makePushes = Effect.gen(function* () {
   const hasDevices = (userId: string) =>
     sql`SELECT 1 FROM push_devices WHERE user_id = ${userId} LIMIT 1`.pipe(
       Effect.map((rows) => rows.length > 0),
+    );
+
+  const readStateOf = (userId: string, sessionId: string) =>
+    ReadState.read(userId, [sessionId]).pipe(
+      Effect.provideService(SqlClient.SqlClient, sql),
+      Effect.map((readStates) => readStates.get(sessionId)),
     );
 
   const readOrMissing = <A>(read: (signal: AbortSignal) => Promise<A>) =>
@@ -383,6 +393,7 @@ const makePushes = Effect.gen(function* () {
       if (mainTurnEnd) yield* defer(userId, sessionId, null, null);
       if (completion && (snapshot.summary.queued > 0 || holdsCompletion(snapshot))) return;
       const ended = lastTurn === null ? undefined : stampTime(lastTurn.endedAt);
+      const readState = yield* readStateOf(userId, sessionId);
       if (background) {
         if (lastTurn === null || lastTurn.state !== "completed") return;
         if (ended === undefined || !(Date.parse(event.recordedAt) >= ended)) return;
@@ -393,10 +404,10 @@ const makePushes = Effect.gen(function* () {
             : yield* readThread(paddock, snapshot, event.threadId));
         const itemStarted = stampTime(item?.startedAt ?? null);
         if (itemStarted === undefined || !(itemStarted < ended)) return;
-      } else if (settledSinceLastTurn(snapshot)) {
+      } else if (settledSinceLastTurn(readState, snapshot)) {
         return;
       }
-      if (completion && snoozedPast(snapshot, ended ?? Date.parse(event.occurredAt))) return;
+      if (completion && snoozedPast(readState, ended ?? Date.parse(event.occurredAt))) return;
     }
     if (
       question &&
@@ -450,7 +461,11 @@ const makePushes = Effect.gen(function* () {
       return true;
     }
     const ended = stampTime(lastTurn.endedAt);
-    if (settledSinceLastTurn(snapshot) || (ended !== undefined && snoozedPast(snapshot, ended))) {
+    const readState = yield* readStateOf(userId, sessionId);
+    if (
+      settledSinceLastTurn(readState, snapshot) ||
+      (ended !== undefined && snoozedPast(readState, ended))
+    ) {
       return true;
     }
     const stillHeld = yield* sql`

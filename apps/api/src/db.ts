@@ -31,6 +31,7 @@ import Migration022 from "./migrations/022_PullRequestLinks.ts";
 import Migration023 from "./migrations/023_ScheduledTaskRunner.ts";
 import Migration024 from "./migrations/024_Servers.ts";
 import Migration025 from "./migrations/025_ServerActivity.ts";
+import Migration026 from "./migrations/026_PersonalLists.ts";
 
 const migrations = Migrator.fromRecord({
   "001_Baseline": Migration001,
@@ -58,6 +59,7 @@ const migrations = Migrator.fromRecord({
   "023_ScheduledTaskRunner": Migration023,
   "024_Servers": Migration024,
   "025_ServerActivity": Migration025,
+  "026_PersonalLists": Migration026,
 });
 
 export const MIGRATIONS_TABLE = "padcode_api_migrations";
