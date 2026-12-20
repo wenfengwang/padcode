@@ -1075,8 +1075,6 @@ function OpenCommandPaletteDialog(props: {
         pin: projectPin,
         runProject: async (project) => {
           const group = projectGroupByTargetKey.get(`${project.environmentId}:${project.id}`);
-          if (group?.serverScope)
-            useUiStateStore.getState().setSidebarProjectScopeKeys([group.projectKey]);
           const contextualProjectIsEligible =
             contextualProjectRef !== null &&
             group?.memberProjects.some(

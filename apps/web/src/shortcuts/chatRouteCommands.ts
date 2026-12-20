@@ -13,18 +13,13 @@ import { dispatchPreviewAction, type PreviewAction } from "../components/preview
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { isBrowserSurfaceFocused, isPanelFindAvailable } from "../lib/previewFocus";
 import {
-  resolveScopedNewThreadProjectRef,
-  shouldCreateNewThreadInCurrentProject,
-} from "../components/Sidebar.logic";
-import {
   createNewThreadHandler,
   readLastUsedProjectKey,
   resolveDefaultProjectRef,
 } from "../hooks/useHandleNewThread";
 import { createScratchProjectActions, readLastUsedAgent } from "../hooks/useScratchProject";
 import { getClientSettings } from "../hooks/useSettings";
-import { startNewThreadFromContext } from "../lib/chatThreadActions";
-import { reportDefaultProjectWait } from "../components/defaultProjectWait";
+import { startNewThreadOrPickServer } from "../components/defaultProjectWait";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -121,21 +116,13 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
     event.stopPropagation();
   };
 
-  const startNewLocal: CommandHandler = (event) => {
+  const readSelectedServers = () => {
+    const scope = useUiStateStore.getState().sidebarProjectScopeKeys;
+    return scope.length === 0 ? null : selectedServerItems(scope, readProjectGroups());
+  };
+  const startNew = (event: KeyboardEvent, preferCurrent: boolean) => {
     claim(event);
-    if (
-      selectedServerItems(useUiStateStore.getState().sidebarProjectScopeKeys, readProjects())
-        ?.length === 0
-    ) {
-      openCommandPalette({ open: "new-thread-in" });
-      return;
-    }
-    // With no current or open project, such as when every project is archived, pick one.
-    void startNewThreadFromContext(readThreadContext()).then((started) => {
-      if (started) return;
-      reportDefaultProjectWait();
-      openCommandPalette({ open: "new-thread-in" });
-    });
+    startNewThreadOrPickServer(readThreadContext(), readSelectedServers(), preferCurrent);
   };
 
   const previewCommand =
@@ -155,11 +142,11 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
 
   return registerCommands(
     {
-      "chat.newLocal": startNewLocal,
+      "chat.new": (event) => startNew(event, false),
+      "chat.newLocal": (event) => startNew(event, true),
       "chat.newWithoutProject": (event) => {
         const { activeThread, activeDraftThread } = readThreadContext();
-        const scope = useUiStateStore.getState().sidebarProjectScopeKeys;
-        const targets = selectedServerItems(scope, readProjectGroups());
+        const targets = readSelectedServers();
         if (targets?.length === 0) {
           claim(event);
           openCommandPalette({ open: "new-thread-in" });
@@ -175,33 +162,6 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
         if (environmentId === null) return;
         claim(event);
         void scratch.startScratchThread(environmentId);
-      },
-      "chat.new": (event) => {
-        const groups = readProjectGroups();
-        const scope = useUiStateStore.getState().sidebarProjectScopeKeys;
-        const context = readThreadContext();
-        const selected = resolveScopedNewThreadProjectRef({
-          shiftKey: false,
-          scopedProjectGroups: selectedServerItems(scope, groups) ?? [],
-          viewed: context.activeThread ?? context.activeDraftThread,
-        });
-        if (selected) {
-          claim(event);
-          void handleNewThread(selected);
-          return;
-        }
-        if (
-          !shouldCreateNewThreadInCurrentProject(
-            false,
-            groups.filter((group) => !group.archived).length,
-            groups.length,
-          )
-        ) {
-          claim(event);
-          openCommandPalette({ open: "new-thread-in" });
-          return;
-        }
-        startNewLocal(event);
       },
       "preview.toggle": (event) => {
         claim(event);

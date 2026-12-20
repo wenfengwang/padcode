@@ -161,6 +161,7 @@ describe("CommandPalette open intents", () => {
       environmentId: "Other server",
       projectId: "Other server",
     });
+    expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual(["server:pending"]);
   });
 
   it("opens New session on... with focus in the search input, not the Back button", async () => {
@@ -339,6 +340,7 @@ describe("CommandPalette open intents", () => {
         projectId: ProjectId.make("lima"),
       }),
     );
+    expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual([]);
   });
 
   it("leaves a submenu only on a fresh, unmodified Backspace", async () => {

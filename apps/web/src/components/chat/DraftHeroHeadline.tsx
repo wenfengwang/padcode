@@ -8,8 +8,6 @@ import { FolderPlusIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 
-import { useUiStateStore } from "~/uiStateStore";
-import { serverScopeKey } from "~/sidebarProjectGrouping";
 import { useNavigate } from "@tanstack/react-router";
 import { openCommandPalette } from "~/commandPaletteBus";
 import { shortcutLabelForCommand } from "~/keybindings";
@@ -188,11 +186,10 @@ export function DraftHeroHeadline({
       return;
     }
     pendingScratchRef.current = null;
-    if (project.environmentId !== activeProjectRef?.environmentId) {
-      useUiStateStore
-        .getState()
-        .setSidebarProjectScopeKeys([serverScopeKey(project.environmentId)]);
-    } else if (moveDraftToProject(draftId, project)) {
+    if (
+      project.environmentId === activeProjectRef?.environmentId &&
+      moveDraftToProject(draftId, project)
+    ) {
       return;
     }
     void openProjectDraft(scopeProjectRef(project.environmentId, project.id));
