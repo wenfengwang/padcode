@@ -63,6 +63,7 @@ import { useAtomCommand } from "../state/use-atom-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
+import { useUiStateStore } from "../uiStateStore";
 import { readLocalApi } from "../localApi";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
@@ -129,12 +130,17 @@ function project(id: string): Project {
 
 describe("sidebar header new thread", () => {
   it.each([
-    { mode: "normal", count: 2, shift: false, picker: true },
-    { mode: "boring", count: 2, shift: false, picker: true },
-    { mode: "boring", count: 2, shift: true, picker: false },
-    { mode: "boring", count: 1, shift: false, picker: false },
-  ] as const)("$mode sidebar, $count projects, shift=$shift: picker=$picker", async (scenario) => {
+    { mode: "normal", count: 2, shift: false, scope: [], target: "local" },
+    { mode: "boring", count: 2, shift: false, scope: [], target: "local" },
+    { mode: "normal", count: 2, shift: false, scope: ["server:pending"], target: null },
+    { mode: "normal", count: 2, shift: false, scope: ["server:remote"], target: "remote" },
+    { mode: "boring", count: 2, shift: true, scope: ["server:remote"], target: "local" },
+    { mode: "boring", count: 1, shift: false, scope: [], target: "local" },
+  ] as const)("$mode sidebar, $count servers, shift=$shift, scope=$scope", async (scenario) => {
     using stack = new DisposableStack();
+    const previousScope = useUiStateStore.getState().sidebarProjectScopeKeys;
+    stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: previousScope }));
+    useUiStateStore.setState({ sidebarProjectScopeKeys: [...scenario.scope] });
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests({
@@ -145,16 +151,17 @@ describe("sidebar header new thread", () => {
       project("active"),
       { ...project("idle"), environmentId: EnvironmentId.make("remote") },
     ].slice(0, scenario.count);
-    const currentProjectRef = {
-      environmentId: projects[0]!.environmentId,
-      projectId: projects[0]!.id,
-    };
+    const current = projects[0]!;
+    const last = projects.at(-1)!;
     const startThread = vi.fn().mockResolvedValue(null);
     vi.mocked(useProjects).mockReturnValue(projects);
     vi.mocked(useHandleNewThread).mockReturnValue({
       activeDraftThread: null,
-      activeThread: null,
-      defaultProjectRef: currentProjectRef,
+      activeThread: makeThreadFixture({
+        environmentId: current.environmentId,
+        projectId: current.id,
+      }),
+      defaultProjectRef: scopeProjectRef(last.environmentId, last.id),
       defaultProjectFallbackReady: true,
       handleNewThread: startThread,
       routeDraftId: null,
@@ -171,12 +178,16 @@ describe("sidebar header new thread", () => {
       modifiers: scenario.shift ? ["Shift"] : [],
     });
 
-    if (scenario.picker) {
+    expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual(scenario.scope);
+    if (scenario.target === null) {
       expect(openCommandPalette).toHaveBeenCalledExactlyOnceWith({ open: "new-thread-in" });
       expect(startThread).not.toHaveBeenCalled();
     } else {
       expect(openCommandPalette).not.toHaveBeenCalled();
-      expect(startThread).toHaveBeenCalledExactlyOnceWith(currentProjectRef);
+      const target = scenario.target === "local" ? current : last;
+      expect(startThread).toHaveBeenCalledExactlyOnceWith(
+        scopeProjectRef(target.environmentId, target.id),
+      );
     }
   });
 });

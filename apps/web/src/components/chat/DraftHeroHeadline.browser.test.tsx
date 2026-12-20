@@ -51,8 +51,10 @@ it("the new-thread workspace picker follows the manual sidebar order", async () 
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
     sidebarProjectSortOrder: "manual",
   });
+  const scope = ["server:agt_alpha", "server:agt_render"];
   useUiStateStore.setState({
     projectOrder: [workspaceKey("agt_beta"), workspaceKey("agt_render"), workspaceKey("agt_alpha")],
+    sidebarProjectScopeKeys: scope,
   });
   using _order = {
     [Symbol.dispose]: () =>
@@ -98,9 +100,12 @@ it("the new-thread workspace picker follows the manual sidebar order", async () 
   });
   await userEvent.click(page.getByRole("option", { name: /beta/ }));
   await expect.element(page.getByRole("button", { name: "New session on beta" })).toBeVisible();
+  expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual(scope);
   expect(store.getDraftSession(draftId)?.environmentId).toBe("agt_render");
   expect(store.getComposerDraft(draftId)?.prompt).toBe("Only for the render server");
-  expect(router.state.location.pathname).not.toBe(`/draft/${draftId}`);
+  const betaDraft = store.getDraftSessionByLogicalProjectKey(workspaceKey("agt_beta"))!;
+  expect(router.state.location.pathname).toBe(`/draft/${betaDraft.draftId}`);
+  expect(store.getComposerDraft(betaDraft.draftId)?.prompt ?? "").toBe("");
 });
 
 it("starts a draft in a folder over in the agent's own workspace without a workspace", async () => {

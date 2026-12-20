@@ -10,7 +10,6 @@ import {
   ADD_PROJECT_SCOPE_ITEM_VALUE,
   filterSidebarProjectScopeItems,
   filterSidebarV2VisibleThreads,
-  shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
   deleteSelectedThreadEntries,
   getFallbackThreadIdAfterDelete,
@@ -1769,16 +1768,6 @@ describe("resolveSidebarFolderDot", () => {
   });
 });
 
-describe("shouldCreateNewThreadInCurrentProject", () => {
-  it("opens the picker when several projects are open, or only archived ones exist", () => {
-    expect(shouldCreateNewThreadInCurrentProject(false, 2, 3)).toBe(false);
-    expect(shouldCreateNewThreadInCurrentProject(false, 0, 2)).toBe(false);
-    expect(shouldCreateNewThreadInCurrentProject(false, 1, 3)).toBe(true);
-    expect(shouldCreateNewThreadInCurrentProject(false, 0, 0)).toBe(true);
-    expect(shouldCreateNewThreadInCurrentProject(true, 2, 2)).toBe(true);
-  });
-});
-
 describe("resolveScopedNewThreadProjectRef", () => {
   const local = { environmentId: "env-local", projectId: "api" };
   const remote = { environmentId: "env-remote", projectId: "api-remote" };
@@ -1817,7 +1806,7 @@ describe("resolveScopedNewThreadProjectRef", () => {
     ).toBe(remote);
   });
 
-  it("leaves Shift+click, no scope and several scoped projects to the existing rule", () => {
+  it("uses the current context for Shift+click, no scope or multiple scoped servers", () => {
     expect(
       resolveScopedNewThreadProjectRef({
         shiftKey: true,

@@ -8,7 +8,7 @@ import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import * as previewActions from "../components/preview/previewActionBus";
 import * as settings from "../hooks/useSettings";
 import * as storage from "../hooks/useLocalStorage";
-import * as threadActions from "../lib/chatThreadActions";
+import * as newThread from "../hooks/useHandleNewThread";
 import * as previewFocus from "../lib/previewFocus";
 import { useUiStateStore } from "../uiStateStore";
 import { useRightPanelStore } from "../rightPanelStore";
@@ -35,62 +35,68 @@ function project(id: string): Project {
 }
 
 describe("new thread commands", () => {
+  const local = project("active");
+  const idle = project("idle");
+  const remote = { ...idle, environmentId: EnvironmentId.make("remote") };
+  const folders = [local, idle];
+  const servers = [local, remote];
+  const selected = ["server:remote"];
+  const multi = ["server:remote", "server:local"];
+
   it.each([
-    { mode: "normal", count: 2, command: "chat.new", picker: false },
-    { mode: "selected-server-pending", count: 1, command: "chat.new", picker: true },
-    { mode: "boring", count: 2, command: "chat.new", picker: false },
-    { mode: "multiple-servers", count: 2, command: "chat.new", picker: true },
-    { mode: "boring", count: 1, command: "chat.new", picker: false },
-    { mode: "boring", count: 2, command: "chat.newLocal", picker: false },
-  ] as const)("$mode sidebar, $count projects, $command: picker=$picker", (scenario) => {
+    { mode: "normal", projects: folders, command: "chat.new", scope: [], target: idle },
+    { mode: "boring", projects: folders, command: "chat.new", scope: [], target: idle },
+    { mode: "boring", projects: [local], command: "chat.new", scope: [], target: local },
+    { mode: "boring", projects: folders, command: "chat.newLocal", scope: [], target: idle },
+    { mode: "recent", projects: servers, command: "chat.new", scope: [], target: remote },
+    { mode: "draft", projects: servers, command: "chat.new", scope: selected, target: remote },
+    { mode: "draft", projects: servers, command: "chat.new", scope: multi, target: local },
+    { mode: "draft", projects: servers, command: "chat.newLocal", scope: selected, target: local },
+    { mode: "draft", projects: [local], command: "chat.new", scope: selected, target: null },
+  ] as const)("$command: $mode, scope=$scope, target=$target.id", (scenario) => {
     using _settings = vi.spyOn(settings, "getClientSettings").mockReturnValue({
       ...DEFAULT_CLIENT_SETTINGS,
       boringSidebarEnabled: scenario.mode === "boring",
     });
-    using _projects = vi.spyOn(entities, "readProjects").mockReturnValue(
-      [
-        project("active"),
-        {
-          ...project("idle"),
-          environmentId: EnvironmentId.make(
-            scenario.mode === "multiple-servers" ? "remote" : "local",
-          ),
-        },
-      ].slice(0, scenario.count),
-    );
+    using _projects = vi.spyOn(entities, "readProjects").mockReturnValue(scenario.projects);
     using _ready = vi
       .spyOn(projectsState, "defaultProjectFallbackReadyAtom")
       .mockReturnValue(Atom.make(true));
     using storedProject = vi.spyOn(storage, "getLocalStorageItem").mockReturnValue("local:active");
     using openPicker = vi.spyOn(commandPalette, "openCommandPalette").mockImplementation(() => {});
-    using startLocal = vi.spyOn(threadActions, "startNewThreadFromContext").mockResolvedValue(true);
+    const startThread = vi.fn<newThread.NewThreadHandler>().mockResolvedValue(null);
+    using _handler = vi.spyOn(newThread, "createNewThreadHandler").mockReturnValue(startThread);
     using register = vi.spyOn(dispatcher, "registerCommands").mockReturnValue(() => {});
-    const router = { state: { matches: [] } } as unknown as AnyRouter;
     using stack = new DisposableStack();
-    if (scenario.mode === "selected-server-pending") {
-      const previous = useUiStateStore.getState().sidebarProjectScopeKeys;
-      stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: previous }));
-      useUiStateStore.setState({ sidebarProjectScopeKeys: ["server:remote"] });
+    const previous = useUiStateStore.getState().sidebarProjectScopeKeys;
+    stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: previous }));
+    const draftId = DraftId.make("draft-current");
+    const matches = scenario.mode === "draft" ? [{ params: { draftId } }] : [];
+    if (scenario.mode === "draft") {
+      useComposerDraftStore
+        .getState()
+        .setProjectDraftThreadId(
+          { environmentId: local.environmentId, projectId: local.id },
+          draftId,
+        );
+      stack.defer(() => useComposerDraftStore.getState().clearDraftThread(draftId));
     }
+    const router = { state: { matches } } as unknown as AnyRouter;
     stack.defer(installChatRouteCommands(router));
-    const commands = register.mock.calls[0]![0];
-    const event = {
-      preventDefault: vi.fn(),
-      stopPropagation: vi.fn(),
-    } as unknown as KeyboardEvent;
+    useUiStateStore.setState({ sidebarProjectScopeKeys: [...scenario.scope] });
+    storedProject.mockReturnValue(`${scenario.projects.at(1)?.environmentId ?? "local"}:idle`);
+    const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as KeyboardEvent;
+    register.mock.calls[0]![0][scenario.command]!(event);
 
-    storedProject.mockReturnValue("local:idle");
-    commands[scenario.command]!(event);
-
-    if (scenario.picker) {
-      expect(openPicker).toHaveBeenCalledWith({ open: "new-thread-in" });
-      expect(startLocal).not.toHaveBeenCalled();
+    expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual(scenario.scope);
+    if (scenario.target === null) {
+      expect(openPicker).toHaveBeenCalledExactlyOnceWith({ open: "new-thread-in" });
+      expect(startThread).not.toHaveBeenCalled();
     } else {
       expect(openPicker).not.toHaveBeenCalled();
-      expect(startLocal).toHaveBeenCalledOnce();
-      expect(startLocal.mock.calls[0]![0].defaultProjectRef).toEqual({
-        environmentId: "local",
-        projectId: scenario.count === 1 ? "active" : "idle",
+      expect(startThread).toHaveBeenCalledExactlyOnceWith({
+        environmentId: scenario.target.environmentId,
+        projectId: scenario.target.id,
       });
     }
   });
