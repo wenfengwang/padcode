@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import type * as Electron from "electron";
 
 import * as ElectronSafeStorage from "../electron/ElectronSafeStorage.ts";
@@ -23,6 +24,7 @@ const APP_CALLBACK_PATH = "/auth/app/callback";
 const TOKEN_FILE = "padcode-app-token";
 
 const AppTokenResponse = Schema.Struct({ access_token: Schema.String });
+const MeResponse = Schema.Struct({ userId: Schema.NonEmptyString });
 
 const { logWarning } = DesktopObservability.makeComponentLogger("desktop-padcode-auth");
 
@@ -39,6 +41,8 @@ export class DesktopPadcodeAuth extends Context.Service<
   DesktopPadcodeAuth,
   {
     readonly getAccessToken: Effect.Effect<string | null>;
+    /** The user `/me` names for the stored app token; none while signed out or unconfirmed. */
+    readonly confirmedUserId: Effect.Effect<Option.Option<string>>;
     readonly signIn: Effect.Effect<string | null, DesktopPadcodeAuthError>;
     readonly signOut: Effect.Effect<void>;
   }
@@ -74,7 +78,11 @@ export const make = Effect.gen(function* () {
   );
   const tokenPath = environment.path.join(environment.stateDir, TOKEN_FILE);
   const tokenRef = yield* Ref.make<Option.Option<string | null>>(Option.none());
+  const confirmedRef = yield* Ref.make<
+    { readonly token: string; readonly userId: string } | undefined
+  >(undefined);
   const signInLock = yield* Semaphore.make(1);
+  const confirmLock = yield* Semaphore.make(1);
 
   const readStoredToken = Effect.gen(function* () {
     const bytes = yield* fileSystem.readFile(tokenPath).pipe(Effect.option);
@@ -116,6 +124,36 @@ export const make = Effect.gen(function* () {
     yield* Ref.set(tokenRef, Option.some(stored));
     return stored;
   });
+
+  // A token belongs to one user, so `/me` is asked once per token, not on every read.
+  const confirmedUserId = Effect.gen(function* () {
+    const token = yield* getAccessToken;
+    if (token === null || apiUrl === null) return Option.none<string>();
+    const confirmed = yield* Ref.get(confirmedRef);
+    if (confirmed?.token === token) return Option.some(confirmed.userId);
+    const me = yield* client
+      .execute(
+        HttpClientRequest.get(new URL("/me", apiUrl).href).pipe(
+          HttpClientRequest.acceptJson,
+          HttpClientRequest.bearerToken(token),
+        ),
+      )
+      .pipe(
+        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(MeResponse)),
+        Effect.timeout("10 seconds"),
+      );
+    yield* Ref.set(confirmedRef, { token, userId: me.userId });
+    return Option.some(me.userId);
+  }).pipe(
+    Effect.catch((error) =>
+      logWarning("the signed-in account could not be confirmed", { reason: error.message }).pipe(
+        Effect.as(Option.none<string>()),
+      ),
+    ),
+    confirmLock.withPermits(1),
+    Effect.withSpan("desktop.padcodeAuth.confirmedUserId"),
+  );
 
   const awaitAppCode = Effect.fn("desktop.padcodeAuth.awaitAppCode")(function* (
     api: URL,
@@ -241,7 +279,7 @@ export const make = Effect.gen(function* () {
       );
   }).pipe(Effect.withSpan("desktop.padcodeAuth.signOut"));
 
-  return DesktopPadcodeAuth.of({ getAccessToken, signIn, signOut });
+  return DesktopPadcodeAuth.of({ getAccessToken, confirmedUserId, signIn, signOut });
 });
 
 export const layer = Layer.effect(DesktopPadcodeAuth, make);
