@@ -33,7 +33,7 @@ export interface SignedInUser {
 }
 
 export type GrantLookup =
-  | { readonly _tag: "Granted"; readonly projectId: string }
+  | { readonly _tag: "Granted"; readonly projectId: string; readonly id: string }
   | { readonly _tag: "GrantRequired"; readonly grantUrl: string | undefined }
   | { readonly _tag: "Refused"; readonly status: number; readonly code: string };
 
@@ -59,7 +59,7 @@ const IdTokenClaims = Schema.Struct({
   sub: Schema.optionalKey(Schema.Unknown),
   email: Schema.optionalKey(Schema.Unknown),
 });
-const Grant = Schema.Struct({ projectId: Schema.String });
+const Grant = Schema.Struct({ id: Schema.NonEmptyString, projectId: Schema.String });
 const CloudError = Schema.Struct({
   error: Schema.optionalKey(
     Schema.Struct({
@@ -270,6 +270,7 @@ export const make = Effect.fn("PaddockLogin.make")(function* (config: PaddockLog
         );
         return {
           _tag: "Granted",
+          id: granted.id,
           projectId: granted.projectId,
         } satisfies GrantLookup as GrantLookup;
       }

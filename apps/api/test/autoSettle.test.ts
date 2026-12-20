@@ -23,6 +23,7 @@ import * as ApiConfig from "../src/config.ts";
 import * as Credentials from "../src/credentials.ts";
 import * as Db from "../src/db.ts";
 import * as Store from "../src/store.ts";
+import { seedServer } from "./fakes.ts";
 
 const prKey = (url: string) => pullRequestMetadataKey(githubPullRequestKey(url) ?? url);
 
@@ -361,7 +362,7 @@ const send = (res: NodeHttp.ServerResponse, status: number, body: unknown) => {
 };
 
 const makeFakePaddock = Effect.gen(function* () {
-  const agentId = `agt_${run}`;
+  const agentIds = new Set<string>();
   const sessions = new Map<string, FakeSession>();
   const failing = new Set<string>();
   const failingWrites = new Set<string>();
@@ -384,7 +385,11 @@ const makeFakePaddock = Effect.gen(function* () {
             const method = req.method ?? "GET";
             if (root === "projects" && id === PROJECT && sub === "agents") {
               return send(res, 200, {
-                data: [{ id: agentId, projectId: PROJECT, metadata: { app: "padcode" } }],
+                data: [...agentIds].map((id) => ({
+                  id,
+                  projectId: PROJECT,
+                  metadata: { app: "padcode" },
+                })),
                 nextCursor: null,
               });
             }
@@ -410,7 +415,7 @@ const makeFakePaddock = Effect.gen(function* () {
                 data: [
                   {
                     type: "session.lifecycle.created",
-                    agentId,
+                    agentId: fake.agentId,
                     sessionId: fake.id,
                     threadId: null,
                     turnId: null,
@@ -459,10 +464,11 @@ const makeFakePaddock = Effect.gen(function* () {
     createdBy: FakeSession["createdBy"],
   ) => {
     const id = `ses_${NodeCrypto.randomBytes(6).toString("hex")}`;
+    const agentId = `agt_${createdBy.id}`;
     sessions.set(id, { id, agentId, metadata, lastActivityAt, createdBy });
     return id;
   };
-  return { url, sessions, failing, failingWrites, add };
+  return { url, sessions, failing, failingWrites, add, agentIds };
 });
 
 class FakePaddock extends Context.Service<FakePaddock, Effect.Success<typeof makeFakePaddock>>()(
@@ -514,6 +520,7 @@ const signUp = (settings: Record<string, unknown>) =>
     const sql = yield* SqlClient.SqlClient;
     const userId = `user_as_${run}_${++users}`;
     yield* Store.bindUser({ userId, email: null, projectId: PROJECT });
+    (yield* FakePaddock).agentIds.add(yield* seedServer(userId, `agt_${userId}`));
     yield* sql`
       INSERT INTO user_settings (user_id, schema_version, settings)
       VALUES (${userId}, 1, ${JSON.stringify(settings)}::jsonb)
@@ -526,6 +533,7 @@ const decodeSettings = Schema.decodeSync(Settings);
 const signUpWithDefaults = Effect.gen(function* () {
   const userId = `user_as_${run}_${++users}`;
   yield* Store.bindUser({ userId, email: null, projectId: PROJECT });
+  (yield* FakePaddock).agentIds.add(yield* seedServer(userId, `agt_${userId}`));
   return userId;
 });
 

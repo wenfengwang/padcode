@@ -214,6 +214,8 @@ describe("Login with Paddock", () => {
         });
 
         assert.match(yield* accessToken(alice), new RegExp(`^clerk-access:${alice}:\\d+$`));
+        const credential = yield* (yield* Credentials.PaddockCredentials).forUser(alice);
+        assert.strictEqual(yield* credential.grantId!, `grt_${alice}`);
         const sql = yield* SqlClient.SqlClient;
         const [stored] = yield* sql<{
           readonly access_ciphertext: Uint8Array;
