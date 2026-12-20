@@ -10,7 +10,7 @@ import { JoinServer } from "./JoinServer";
 
 const enter = vi.hoisted(() => vi.fn());
 vi.mock("../hooks/useScratchProject", () => ({
-  useScratchProject: () => ({ startScratchThread: enter }),
+  useStartServerSession: () => enter,
 }));
 const token = `inv_${"b".repeat(43)}`;
 const link = `${window.location.origin}/join#${token}`;

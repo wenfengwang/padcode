@@ -323,7 +323,7 @@ export function AgentSecretsSettings({ agentId }: { readonly agentId?: string } 
   );
   if (agentId !== undefined && owned.length === 0) {
     return (
-      <SettingsSection title={gt`Agent secrets`}>
+      <SettingsSection title={gt`Server secrets`}>
         <SettingsRow title={gt`Only the server owner can manage this server.`} />
       </SettingsSection>
     );

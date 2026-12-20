@@ -41,9 +41,8 @@ import { Label } from "../ui/label";
 import { Spinner } from "../ui/spinner";
 import { ServerMembersDialog } from "./ServerMembersDialog";
 import { AgentConfigDialog } from "./AgentConfigDialog";
-import { useScratchProject } from "../../hooks/useScratchProject";
+import { useStartServerSession } from "../../hooks/useScratchProject";
 import { serverScopeKey } from "../../sidebarProjectGrouping";
-import { useUiStateStore } from "../../uiStateStore";
 import { apiFailureMessage, toastApiError } from "./apiFeedback";
 import { EnvironmentRow } from "./EnvironmentRow";
 import { SettingsRow } from "./settingsLayout";
@@ -279,7 +278,7 @@ function AgentSettingsRow({
   const registry = useContext(RegistryContext);
   const environmentId = EnvironmentId.make(agent.id);
   const sandbox = useAtomValue(agentSandboxStatusAtom(environmentId));
-  const { startScratchThread } = useScratchProject();
+  const startServerSession = useStartServerSession();
   const [renaming, setRenaming] = useState(false);
   const [members, setMembers] = useState(false);
   const [configuring, setConfiguring] = useState(false);
@@ -309,10 +308,7 @@ function AgentSettingsRow({
           className="max-w-full cursor-pointer truncate hover:underline"
           id={serverScopeKey(environmentId)}
           aria-label={gt`New session on ${{ project: label }}`}
-          onClick={() => {
-            useUiStateStore.getState().setSidebarProjectScopeKeys([serverScopeKey(environmentId)]);
-            void startScratchThread(environmentId);
-          }}
+          onClick={() => startServerSession(environmentId)}
         >
           {label}
         </button>

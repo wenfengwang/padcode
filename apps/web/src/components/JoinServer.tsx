@@ -8,7 +8,7 @@ import {
 import { useGT, useMessages } from "gt-react";
 import { useContext, useState } from "react";
 
-import { useScratchProject } from "../hooks/useScratchProject";
+import { useStartServerSession } from "../hooks/useScratchProject";
 import { type Me, padcodeApiUrl, padcodeServers, signInToDesktop } from "../padcodeApi";
 import { receiveServerInvitation, serverInvitation } from "../serverInvitation";
 import { agentEnvironmentIdsAtom, refreshAgentDirectory } from "../state/agents";
@@ -116,13 +116,13 @@ function InvitePreview({ token, me }: { readonly token: string; readonly me: Me 
   const gt = useGT();
   const m = useMessages();
   const registry = useContext(RegistryContext);
-  const { startScratchThread } = useScratchProject();
+  const startServerSession = useStartServerSession();
   const { state, confirm, retry } = useServerInvite({
     token,
     servers: padcodeServers,
     available: useAtomValue(agentEnvironmentIdsAtom),
     refresh: () => refreshAgentDirectory(registry),
-    enter: (environmentId) => void startScratchThread(environmentId),
+    enter: startServerSession,
   });
   if (state.status === "unauthorized") return <InviteSignIn token={token} />;
   if (state.status === "pending") return <Spinner />;

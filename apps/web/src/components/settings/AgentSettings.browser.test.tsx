@@ -239,7 +239,9 @@ it("shows joined servers without controls, config or secrets", async () => {
       <AgentSecretsSettings agentId="agt_joined" />
     </>,
     async () => {
-      await expect.element(page.getByText("Joined server", { exact: true })).toBeVisible();
+      await expect
+        .element(page.getByRole("button", { name: "New session on Joined server" }))
+        .toBeEnabled();
       await expect
         .element(page.getByText("Only the server owner can manage this server."))
         .toBeVisible();
@@ -319,6 +321,9 @@ it("the home screen without agents adds the first agent instead of pairing a com
     </SidebarProvider>,
     async () => {
       await expect.element(page.getByText("No servers yet")).toBeVisible();
+      await expect
+        .element(page.getByRole("link", { name: "Join server" }))
+        .toHaveAttribute("href", "/join");
       await expect
         .element(page.getByText("Create a server to start your first session."))
         .toBeVisible();
