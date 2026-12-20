@@ -108,6 +108,11 @@ vi.mock("../../state/paddockThread", () => ({
 vi.mock("@t3tools/client-runtime/paddock-timeline-sources", () => ({
   usePaddockAskingThreads: () => ({ threads: harness.askingThreads, sources: null }),
 }));
+vi.mock("../../state/paddockSessions", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const available = Atom.make("available");
+  return { agentSessionTargetAtom: () => available };
+});
 vi.mock("../../state/agents", async () => {
   const { Atom } = await import("effect/reactivity");
   const none = Atom.make(null);
@@ -129,7 +134,8 @@ vi.mock("../../components/ui/AppActivityIndicator", () => ({ AppActivityIndicato
 vi.mock("../../components/ui/AppBar", () => ({ AppBar: () => null }));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: { children: ReactNode }) => {
-    if (children === "Thread not found") harness.unavailable += 1;
+    if (children === "Thread not found" || children === "Session not found")
+      harness.unavailable += 1;
     return <span>{children}</span>;
   },
 }));
@@ -295,6 +301,19 @@ const renderRoute = (threadId: string) =>
       />,
     ),
   );
+
+it.each(["ses_01m9", "ses_01m9~a8cb82871a275031c"])(
+  "rejects a mismatched watch for %s before rendering a composer, recording a visit or starting a draft",
+  (id) => {
+    harness.session = { ...session, agentId: "agt_other" };
+    renderRoute(id);
+    expect(harness.unavailable).toBeGreaterThan(0);
+    expect(harness.binding).toBeNull();
+    expect(harness.publishedThreadIds).toEqual([]);
+    expect(harness.watermarks).toBe(0);
+    expect(harness.dispatch).not.toHaveBeenCalled();
+  },
+);
 
 it("opens a subagent's thread read only, in its session, with the subagent bar's facts", async () => {
   renderRoute("ses_01m9~a8cb82871a275031c");

@@ -65,7 +65,12 @@ import {
   scheduleUnusedComposerAttachmentCleanup,
 } from "../../state/use-composer-drafts";
 import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
-import { agentDirectoryAtom, agentSandboxStatusAtom, refreshAgents } from "../../state/agents";
+import {
+  agentDirectoryAtom,
+  agentSandboxStatusAtom,
+  agentScopeAtom,
+  refreshAgents,
+} from "../../state/agents";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useAgentProjects } from "../../state/projects";
 import { useProjectClone } from "../../state/projectClones";
@@ -87,6 +92,7 @@ import {
   draftSessionHarness,
 } from "@t3tools/client-runtime/paddock-session-config";
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
+import { composerAccount, composerAccountAtom } from "../../state/composerAccount";
 import { prepareNewTaskCheckout, settleFailedNewTask } from "../../state/newTaskCheckout";
 import { usePaddock } from "@paddockai/react";
 import { paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
@@ -189,6 +195,7 @@ export function NewTaskDraftScreen(props: {
   const [creationMetadata] = useState(makeTurnCommandMetadata);
   const submission = useThreadSubmission();
   const paddock = usePaddock();
+  const owner = useAtomValue(composerAccountAtom);
   const projects = useAgentProjects();
   const flow = useNewTaskFlow();
   const navigation = useNavigation();
@@ -727,8 +734,16 @@ export function NewTaskDraftScreen(props: {
     const sent = uniquelyNamedDraft(message);
     const metadata = paddockMessageMetadata(sent.text, sent.context);
     const agents = appAtomRegistry.get(agentDirectoryAtom);
+    if (owner === null || owner !== composerAccount()) return null;
+    const scope = appAtomRegistry.get(agentScopeAtom(message.environmentId));
+    if (scope === null) return null;
     flow.setSubmitting(true);
     const attachments = await settlePromise(() => readDraftAttachmentInputs(sent.attachments));
+    if (owner !== composerAccount()) return null;
+    if (scope.signal.aborted) {
+      flow.setSubmitting(false);
+      return null;
+    }
     if (AsyncResult.isFailure(attachments)) {
       flow.setSubmitting(false);
       Dialog.alert(
@@ -758,6 +773,7 @@ export function NewTaskDraftScreen(props: {
       send.checkout === null
         ? await prepareNewTaskCheckout(message.environmentId, target)
         : AsyncResult.success(send.checkout);
+    if (owner !== composerAccount()) return null;
     if (AsyncResult.isFailure(checkout)) {
       endFreshSessionSend(draftKey, true);
       flow.setSubmitting(false);
@@ -765,6 +781,11 @@ export function NewTaskDraftScreen(props: {
         gt`Could not create the worktree`,
         errorDisplayMessage(squashAtomCommandFailure(checkout), m) ?? gt`Try again.`,
       );
+      return null;
+    }
+    if (scope.signal.aborted) {
+      endFreshSessionSend(draftKey, true);
+      flow.setSubmitting(false);
       return null;
     }
     const { messageId } = send;
@@ -790,13 +811,21 @@ export function NewTaskDraftScreen(props: {
         },
       }),
     );
+    if (owner !== composerAccount()) return null;
+    if (scope.signal.aborted) {
+      endFreshSessionSend(draftKey, true);
+      flow.setSubmitting(false);
+      return null;
+    }
     const failure = AsyncResult.isFailure(created) ? squashAtomCommandFailure(created) : null;
     const session = AsyncResult.isSuccess(created)
       ? created.value.session
       : await settleFailedNewTask(message.environmentId, checkout.value, messageId, failure);
+    if (owner !== composerAccount()) return null;
     endFreshSessionSend(draftKey, session !== null || paddockSendRefused(failure), checkout.value);
     flow.setSubmitting(false);
-    if (session === null) {
+    if (scope.signal.aborted) return null;
+    if (session === null || session.agentId !== message.environmentId) {
       Dialog.alert(
         gt`Could not start the session`,
         errorDisplayMessage(failure, m) ?? gt`Try again.`,
@@ -806,6 +835,7 @@ export function NewTaskDraftScreen(props: {
     const id = MessageId.make(
       (AsyncResult.isSuccess(created) ? created.value.messageId : null) ?? messageId,
     );
+    scope.sessions.add(session.id);
     submission.save({
       paddock,
       session,

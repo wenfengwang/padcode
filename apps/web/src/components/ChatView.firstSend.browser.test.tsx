@@ -31,6 +31,7 @@ const fake = vi.hoisted(() => ({
   firstLoad: Promise.withResolvers<void>(),
   listed: [] as ReadonlyArray<Session>,
   listeners: new Set<() => void>(),
+  visits: [] as string[],
 }));
 
 vi.mock(import("~/padcodeApi"), async (original) => {
@@ -39,6 +40,14 @@ vi.mock(import("~/padcodeApi"), async (original) => {
     ...(await original()),
     resolveAuthGateState: async () => ({ status: "authenticated" as const, me: SIGNED_IN }),
     fetchAgents: async () => [...installedAgents()],
+    putReadState: async (sessionId, update) => {
+      fake.visits.push(sessionId);
+      return {
+        sessionId,
+        lastVisitedAt: update.lastVisitedAt ?? null,
+        markedUnread: update.markedUnread ?? false,
+      };
+    },
   };
 });
 
@@ -171,6 +180,7 @@ function setup() {
   fake.firstLoad = Promise.withResolvers<void>();
   fake.listed = [];
   fake.listeners.clear();
+  fake.visits.length = 0;
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
@@ -200,6 +210,7 @@ function watchThreadView() {
 
 it("a new thread's first send keeps its bubble and composer, never the opening spinner, until the thread's first load", async () => {
   setup();
+  using _focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
   using _paddock = installPaddockApp([paddockAgent(AGENT_ID, "render")], []);
   const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
   await router.load();
@@ -218,6 +229,7 @@ it("a new thread's first send keeps its bubble and composer, never the opening s
     )
     .toBeVisible();
   const draftPath = router.state.location.pathname;
+  expect(fake.visits).toEqual([]);
   // As appInit does: drafts also promote as their threads show up in the agent's list.
   using _promotion = {
     [Symbol.dispose]: subscribeDraftThreadPromotion({
@@ -250,13 +262,46 @@ it("a new thread's first send keeps its bubble and composer, never the opening s
   expect(router.state.location.pathname).toBe(draftPath);
   await expect.element(page.getByText(TEXT)).toBeVisible();
 
+  expect(fake.visits).toEqual([]);
   await act(() => fake.firstLoad.resolve());
   await vi.waitFor(() =>
     expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${SESSION_ID}`),
   );
   await expect.element(page.getByText(TEXT)).toBeVisible();
   expect(composerEditor()).toBe(editor);
+  await vi.waitFor(() => expect(fake.visits).toEqual([SESSION_ID]));
   const seen = threadView.seen();
   expect(seen.filter((state) => !state.composer || state.opening)).toEqual([]);
   expect(seen.slice(sessionCreated).filter((state) => !state.bubble)).toEqual([]);
+});
+
+it("only visits the real main session, not a child route", async () => {
+  setup();
+  using _focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const main = sessionWithHistory("existing", 1);
+  const child = {
+    id: "child",
+    kind: "subagent",
+    parentThreadId: "main",
+    startedAt: null,
+    endedAt: null,
+    openTurnId: null,
+    state: "completed",
+    description: "Inspect documents",
+    position: "90",
+    error: null,
+    model: null,
+  };
+  const snapshot = { ...main, threads: [child] } as unknown as SessionSnapshot;
+  using _paddock = installPaddockApp([paddockAgent(AGENT_ID, "render")], [snapshot]);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/existing~child`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false, locale: false });
+  await expect.element(page.getByText("Inspect documents").first()).toBeVisible();
+  expect(fake.visits).toEqual([]);
+  await act(() => router.navigate({ to: `/${ENVIRONMENT_ID}/existing` }));
+  await expect.element(page.getByText("Answer 0 for existing.")).toBeVisible();
+  await vi.waitFor(() => expect(fake.visits).toEqual(["existing"]));
 });

@@ -9,7 +9,7 @@ import { msg } from "gt-react";
 import { m } from "../i18n/messages";
 import { execInAgent, isPadcodeApiError } from "../padcodeApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { agentAccessAtom } from "./agents";
+import { agentAccessAtom, agentScopeAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
 import { sandboxActivity } from "./sandboxActivity";
 
@@ -31,6 +31,7 @@ const files = createPaddockAgentFileAtoms(
       throw cause;
     }),
   sandboxActivity,
+  agentScopeAtom,
 );
 
 export const optimisticAgentFile = files.optimisticAgentFile;

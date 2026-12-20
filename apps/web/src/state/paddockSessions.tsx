@@ -17,7 +17,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { agentEntryAtom, agentListAtom } from "./agents";
+import { agentEntryAtom, agentListAtom, agentScopeAtom, agentUnavailableAtom } from "./agents";
 import { pullRequestStatusesAtom } from "./github";
 import { readPaddockClient } from "./paddockClient";
 import { readStateAtom } from "./readState";
@@ -28,6 +28,7 @@ export const paddockQuestionTimes = createPaddockQuestionTimes(readPaddockClient
 export const {
   agentSessionListsAtom,
   agentSessionListAtom,
+  agentSessionTargetAtom,
   agentSessionsAtom,
   agentSessionsReadAtom,
   agentSessionsResultAtom,
@@ -38,7 +39,7 @@ export const {
   retryFailedAgentSessionLists,
 } = createAgentSessionLists({
   client: readPaddockClient,
-  directory: { agentListAtom, agentEntryAtom },
+  directory: { agentListAtom, agentEntryAtom, agentScopeAtom, agentUnavailableAtom },
   onSessions: paddockQuestionTimes.read,
   sandbox: sandboxActivity,
   label: "web-agent-sessions",
@@ -100,14 +101,26 @@ export function sessionQueuedAtom(environmentId: EnvironmentId, sessionId: strin
 }
 
 /** The model each opened session's harness last reported, by session id. */
-const sessionLiveModelsAtom = Atom.make<ReadonlyMap<string, string>>(
-  new Map<string, string>(),
-).pipe(Atom.keepAlive, Atom.withLabel("web-session-live-models"));
+const sessionLiveModelsAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.writable<ReadonlyMap<string, string>, ReadonlyMap<string, string>>(
+    (get) => {
+      get(agentScopeAtom(environmentId));
+      return new Map();
+    },
+    (ctx, next) => ctx.setSelf(next),
+  ).pipe(Atom.keepAlive, Atom.withLabel(`web-session-live-models:${environmentId}`)),
+);
 
-export function recordSessionLiveModel(sessionId: string, model: string): void {
-  const known = appAtomRegistry.get(sessionLiveModelsAtom);
+export function recordSessionLiveModel(
+  environmentId: EnvironmentId,
+  sessionId: string,
+  model: string,
+): void {
+  if (!appAtomRegistry.get(agentScopeAtom(environmentId))?.sessions.has(sessionId)) return;
+  const atom = sessionLiveModelsAtom(environmentId);
+  const known = appAtomRegistry.get(atom);
   if (known.get(sessionId) === model) return;
-  appAtomRegistry.set(sessionLiveModelsAtom, new Map(known).set(sessionId, model));
+  appAtomRegistry.set(atom, new Map(known).set(sessionId, model));
 }
 
 export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
@@ -120,7 +133,7 @@ export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId)
           get(readStateAtom),
           get(paddockQuestionTimes.times),
           m,
-          get(sessionLiveModelsAtom),
+          get(sessionLiveModelsAtom(environmentId)),
           get(pullRequestStatusesAtom),
         );
   }).pipe(Atom.withLabel(`web-agent-shell-snapshot:${environmentId}`)),

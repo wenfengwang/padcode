@@ -4,10 +4,12 @@ import { useEffect } from "react";
 
 import { isAppActive } from "../lib/appState";
 import { fetchAgents } from "../padcodeApi";
+import { appAtomRegistry } from "./atom-registry";
+import { padcodeUserIdAtom } from "./padcodeAuthState";
 
 export const sandboxActivity = createPaddockSandboxActivity({
   readAgents: fetchAgents,
-  isActive: () => isAppActive(),
+  isActive: () => isAppActive() && appAtomRegistry.get(padcodeUserIdAtom) !== null,
 });
 
 export function useSandboxUserAction(environmentIds: ReadonlyArray<EnvironmentId>): void {

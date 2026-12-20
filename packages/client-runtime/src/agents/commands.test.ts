@@ -13,7 +13,7 @@ class ApiError {
   }
 }
 
-function harness() {
+function harness(role: string | null = "owner") {
   const api = {
     createAgent: vi.fn(async (_name: string): Promise<unknown> => ({})),
     renameAgent: vi.fn(async (_agentId: string, _name: string): Promise<unknown> => ({})),
@@ -22,7 +22,7 @@ function harness() {
   };
   const refreshAgentDirectory = vi.fn();
   const agentEntryAtom = Atom.family((_environmentId: EnvironmentId) =>
-    Atom.make({ displayName: "Agent one" }),
+    Atom.make(role === null ? null : { displayName: "Agent one", agent: { role } }),
   );
   const commands = createAgentCommands({
     api,
@@ -52,6 +52,16 @@ describe("agent commands", () => {
     api.createAgent.mockRejectedValueOnce(new ApiError(409));
     expect(failure(await run(commands.create, { name: "Fresh" }))).toEqual(new ApiError(409));
     expect(refreshAgentDirectory).toHaveBeenCalledOnce();
+  });
+
+  it.each(["member", null])("refuses management without listed ownership (%s)", async (role) => {
+    const { api, commands, run } = harness(role);
+    expect((await run(commands.rename, { environmentId, name: "Other" }))._tag).toBe("Failure");
+    expect((await run(commands.upgrade, { environmentId }))._tag).toBe("Failure");
+    expect((await run(commands.remove, { environmentId }))._tag).toBe("Failure");
+    expect(api.renameAgent).not.toHaveBeenCalled();
+    expect(api.upgradeAgent).not.toHaveBeenCalled();
+    expect(api.deleteAgent).not.toHaveBeenCalled();
   });
 
   it("renames only to a new, non-empty name", async () => {

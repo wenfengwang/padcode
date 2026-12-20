@@ -9,7 +9,8 @@ import {
 } from "@t3tools/client-runtime/padcode-follow-up-queue";
 
 import { fetchFollowUpAttachment, fetchFollowUpQueues } from "../padcodeApi";
-import { subscribePadcodeEvents } from "../padcodeEvents";
+import { padcodeAccountSignal } from "./padcodeAuth";
+import { agentScopeFor, subscribeServerEvents } from "./agents";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 
 const followUpQueues = createPadcodeFollowUpQueues({
@@ -17,7 +18,7 @@ const followUpQueues = createPadcodeFollowUpQueues({
   label: "web",
   fetchQueues: fetchFollowUpQueues,
   subscribe: ({ onChange, onLoad }) =>
-    subscribePadcodeEvents({
+    subscribeServerEvents({
       onEvent: (event) => {
         if (event.type === "queue.changed") onChange(event.queue);
       },
@@ -31,15 +32,18 @@ export const {
   queuesAtom: followUpQueuesAtom,
 } = followUpQueues;
 
-export function useFollowUpQueue(sessionId: string): FollowUpQueue {
-  return useAtomValue(followUpQueues.sessionQueueAtom(sessionId));
+export function updateFollowUpQueue(call: Promise<FollowUpQueue>): Promise<FollowUpQueue> {
+  const account = padcodeAccountSignal();
+  return followUpQueues.updateQueue(
+    call.then((queue) => {
+      account?.throwIfAborted();
+      return queue;
+    }),
+  );
 }
 
-/** Runs a queue call and shows its answer right away; `/events` brings the same queue to other devices. */
-export async function updateFollowUpQueue(call: Promise<FollowUpQueue>): Promise<FollowUpQueue> {
-  const queue = await call;
-  applyFollowUpQueue(queue);
-  return queue;
+export function useFollowUpQueue(sessionId: string): FollowUpQueue {
+  return useAtomValue(followUpQueues.sessionQueueAtom(sessionId));
 }
 
 /** The queued follow-ups as queued runs, for the queued-message edit that watches them. */
@@ -61,26 +65,37 @@ export interface FollowUpImage {
 }
 
 const MAX_IMAGE_URLS = 64;
-const imageUrls = new Map<string, Promise<string | null>>();
+const imageUrls = new Map<
+  string,
+  { readonly url: Promise<string | null>; readonly release: () => void }
+>();
 
 export const followUpImageKey = (sessionId: string, image: FollowUpImage) =>
   `${sessionId}/${image.messageId}/${image.index}/${image.updatedAt}`;
 
 function followUpImageUrl(sessionId: string, image: FollowUpImage): Promise<string | null> {
+  const scope = agentScopeFor({ sessionId });
+  if (scope === null) return Promise.resolve(null);
   const key = followUpImageKey(sessionId, image);
   const known = imageUrls.get(key);
-  if (known !== undefined) return known;
+  if (known !== undefined) return known.url;
   const url = fetchFollowUpAttachment(sessionId, image.messageId, image)
-    .then((file) => URL.createObjectURL(new Blob([file], { type: image.mediaType })))
+    .then((file) =>
+      scope.signal.aborted
+        ? null
+        : URL.createObjectURL(new Blob([file], { type: image.mediaType })),
+    )
     .catch(() => null);
-  imageUrls.set(key, url);
-  if (imageUrls.size > MAX_IMAGE_URLS) {
-    const [oldest, evicted] = imageUrls.entries().next().value!;
-    imageUrls.delete(oldest);
-    void evicted.then((stale) => {
+  const release = () => {
+    scope.signal.removeEventListener("abort", release);
+    imageUrls.delete(key);
+    void url.then((stale) => {
       if (stale !== null) URL.revokeObjectURL(stale);
     });
-  }
+  };
+  scope.signal.addEventListener("abort", release, { once: true });
+  imageUrls.set(key, { url, release });
+  if (imageUrls.size > MAX_IMAGE_URLS) imageUrls.values().next().value?.release();
   return url;
 }
 

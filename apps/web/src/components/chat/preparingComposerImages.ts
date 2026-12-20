@@ -12,6 +12,8 @@ import {
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { padcodeUserIdAtom } from "../../state/padcodeAuth";
 import { composerDraftContentChanged } from "./composerSend.logic";
 
 export interface PreparingComposerImage {
@@ -257,6 +259,15 @@ export function holdComposerSend(
     }));
   });
 }
+
+appAtomRegistry.subscribe(
+  padcodeUserIdAtom,
+  () => {
+    for (const key of Object.keys(usePreparingComposerImageStore.getState().byTargetKey))
+      cancelPreparingComposerImages(key);
+  },
+  { immediate: true },
+);
 
 /** Drops every image still preparing for the target, so its compression result is discarded. */
 export function cancelPreparingComposerImages(targetKey: string): void {

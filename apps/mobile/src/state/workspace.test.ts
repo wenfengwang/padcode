@@ -23,6 +23,8 @@ vi.mock("./agents", async () => {
         ["agt_b", { enabled: true }],
       ]),
     }),
+    agentScopeAtom: () => Atom.make(null),
+    agentUnavailableAtom: () => Atom.make(false),
     agentEntryAtom: Atom.family((id: string) =>
       Atom.make({ displayName: id === "agt_a" ? "Agent A" : "Agent B" }),
     ),

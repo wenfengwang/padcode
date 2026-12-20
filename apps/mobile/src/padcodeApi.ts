@@ -1,3 +1,4 @@
+import { createPadcodeServers } from "@t3tools/client-runtime/padcode-servers";
 import type {
   Agent,
   ClientToken,
@@ -7,7 +8,7 @@ import type {
   TemplateRef,
   TokenScope,
 } from "@paddockai/client";
-import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
+import { agentReports, type AgentListing } from "@t3tools/client-runtime/agents/directory";
 import type { ModelProviderHealth } from "@t3tools/client-runtime/agents/models";
 import { parseSettingsCursor, type SettingsAt } from "@t3tools/client-runtime/user-settings";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
@@ -161,6 +162,7 @@ export const padcodeShares = createPadcodeShares(request);
 
 /** A Padcode API call with the app's token, for the clients in client-runtime. */
 export const padcodeRequest: PadcodeApiRequest = request;
+export const padcodeServers = createPadcodeServers(request);
 
 const json = (body: unknown): RequestInit => ({
   headers: { "content-type": "application/json" },
@@ -195,8 +197,8 @@ export function fetchPaddockToken(scope: TokenScope): Promise<ClientToken> {
   return request<ClientToken>("/paddock/token", { method: "POST", ...json(scope) });
 }
 
-export async function fetchAgents(): Promise<ReadonlyArray<ListedAgent>> {
-  return (await request<{ readonly data: ReadonlyArray<ListedAgent> }>("/paddock/agents")).data;
+export async function fetchAgents() {
+  return agentReports(await request<AgentListing>("/paddock/agents"));
 }
 
 const decodeSettings = Schema.decodeUnknownSync(Settings);

@@ -14,7 +14,7 @@ import {
   stripSlashPrefixedWindowsDrive,
 } from "@t3tools/shared/path";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { type M, msg } from "gt-i18n";
 
 import {
@@ -25,6 +25,7 @@ import {
 } from "../agentFiles.ts";
 import { paddockSessionIdOf } from "../paddockChildThreadRef.ts";
 import { paddockAttachmentMessageId } from "../paddockTimeline.ts";
+import type { AgentScope, AgentScopeAtom } from "../agents/directory.ts";
 import { agentSandboxLabel } from "../agents/sandboxStatus.ts";
 import type { PaddockSandboxActivity } from "./paddockSandbox.ts";
 
@@ -233,6 +234,8 @@ type EntryState =
 
 interface Entry {
   readonly key: string;
+  readonly storeKey: string;
+  readonly stopAccess: () => void;
   readonly spec: ReadSpec;
   readonly renews: boolean;
   state: EntryState;
@@ -275,6 +278,10 @@ const SIGNED_URL_HOLDS_NOTHING = () => {};
  */
 export function createPaddockResourceUrls(options: {
   readonly paddock: () => PaddockClient;
+  readonly access?: {
+    readonly agentScopeAtom: AgentScopeAtom;
+    readonly registry: AtomRegistry.AtomRegistry;
+  };
   readonly gate: PaddockResourceGate;
   /**
    * Makes an agent file asked for with `signing`, and GitHub media, an entry of a signed URL that
@@ -443,7 +450,7 @@ export function createPaddockResourceUrls(options: {
     const current = begin(entry, false);
     try {
       if (ref.kind === "attachment" && !fresh) {
-        const kept = await store.kept(entry.key);
+        const kept = await store.kept(entry.storeKey);
         if (kept !== null) {
           if (current()) show(entry, kept);
           else kept.free();
@@ -459,7 +466,7 @@ export function createPaddockResourceUrls(options: {
       setState(entry, { _tag: "reading" });
       const chunks = readChunks(spec, reading.signal);
       const file = isKeptImage(spec)
-        ? await store.keep(entry.key, specFile(spec), chunks)
+        ? await store.keep(entry.storeKey, specFile(spec), chunks)
         : await store.write(specFile(spec), chunks);
       if (!current()) return file.free();
       entry.stop = null;
@@ -537,6 +544,8 @@ export function createPaddockResourceUrls(options: {
 
   const drop = (entry: Entry) => {
     if (entries.get(entry.key) === entry) entries.delete(entry.key);
+    entry.stopAccess();
+    if (entry.freeTimer !== null) clearTimeout(entry.freeTimer);
     entry.generation += 1;
     entry.stop?.();
     entry.stop = null;
@@ -545,11 +554,34 @@ export function createPaddockResourceUrls(options: {
     if (entry.state._tag === "ready") letGo(entry, entry.state.held);
   };
 
-  const acquire = (key: string, spec: ReadSpec, renews: boolean): Entry => {
+  const accessFor = (
+    registry: AtomRegistry.AtomRegistry,
+    spec: ReadSpec,
+  ): AgentScope | null | undefined => {
+    if (options.access === undefined || spec.ref.kind === "github-media") return undefined;
+    const scope = registry.get(options.access.agentScopeAtom(spec.environmentId));
+    if (scope === null || scope.signal.aborted) return null;
+    if (spec.ref.kind === "attachment" && !scope.sessions.has(spec.ref.sessionId)) return null;
+    return scope;
+  };
+
+  const acquire = (
+    key: string,
+    spec: ReadSpec,
+    renews: boolean,
+    scope: AgentScope | undefined,
+  ): Entry => {
     let entry = entries.get(key);
     if (entry === undefined) {
+      const revoke = () => {
+        if (entry === undefined) return;
+        drop(entry);
+        fail(entry, new StoppedError());
+      };
       entry = {
         key,
+        storeKey: scope === undefined ? key : JSON.stringify([scope.userId, key]),
+        stopAccess: () => scope?.signal.removeEventListener("abort", revoke),
         spec,
         renews,
         state: { _tag: "checking" },
@@ -560,6 +592,7 @@ export function createPaddockResourceUrls(options: {
         freeTimer: null,
         renewTimer: null,
       };
+      scope?.signal.addEventListener("abort", revoke, { once: true });
       entries.set(key, entry);
       void load(entry, false);
     } else if (entry.state._tag === "failed") {
@@ -609,7 +642,11 @@ export function createPaddockResourceUrls(options: {
   const viewFamily = Atom.family((member: string) => {
     const [key, spec] = JSON.parse(member) as [string, ReadSpec];
     return Atom.make((get): AsyncResult.AsyncResult<PaddockResourceUrl, PaddockResourceError> => {
-      const entry = acquire(key, spec, true);
+      if (options.access !== undefined && spec.ref.kind !== "github-media")
+        get(options.access.agentScopeAtom(spec.environmentId));
+      const scope = accessFor(get.registry, spec);
+      if (scope === null) return AsyncResult.initial();
+      const entry = acquire(key, spec, true, scope);
       const sync = () => get.setSelf(viewResult(entry));
       entry.listeners.add(sync);
       get.addFinalizer(() => {
@@ -680,6 +717,9 @@ export function createPaddockResourceUrls(options: {
     const spec = readSpec(environmentId, resource, request.signing);
     const { signal } = request;
     if (signal?.aborted) return Promise.reject(signal.reason);
+    const scope =
+      options.access === undefined ? undefined : accessFor(options.access.registry, spec);
+    if (scope === null) return Promise.reject(new StoppedError());
     const fresh = wake && (spec.ref.kind === "file" || spec.ref.kind === "signed-file");
     if (fresh) gate.userAction(environmentId);
     const entry = acquire(
@@ -688,6 +728,7 @@ export function createPaddockResourceUrls(options: {
         : sharedKey(spec, request.revision ?? null),
       spec,
       !fresh,
+      scope,
     );
     return new Promise((resolve, reject) => {
       let settled = false;

@@ -15,7 +15,7 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { PaddockThreadScope } from "../state/paddockThread";
+import { AgentThreadScope } from "../state/paddockThread";
 import { environmentThreadShells, threadFamilies } from "../state/threads";
 import { buildThreadRouteParams, type ThreadRouteTarget } from "../threadRoutes";
 
@@ -59,7 +59,12 @@ export function ThreadRouteView({
   );
   const serverThreadRef = target.kind === "server" ? target.threadRef : null;
   const environmentUnreachable = useAtomValue(
-    environmentUnreachableAtom(serverThreadRef?.environmentId ?? null),
+    environmentUnreachableAtom(
+      serverThreadRef?.environmentId ??
+        draftSession?.environmentId ??
+        draftRedirect?.environmentId ??
+        null,
+    ),
   );
   // Reached from the sidebar before finalize, the thread still has its draft.
   const serverThreadDraftId = useComposerDraftStore((store) =>
@@ -87,7 +92,13 @@ export function ThreadRouteView({
   const hiddenByTagFilter = serverThreadRef !== null && hiddenKeys.has(threadKey(serverThreadRef));
   let view: React.ReactNode = null;
   let redirect: React.ReactNode = null;
-  if (target.kind === "draft") {
+  if (
+    environmentUnreachable ||
+    (draftSession?.promotedTo &&
+      draftSession.promotedTo.environmentId !== draftSession.environmentId)
+  ) {
+    view = <UnreachableEnvironmentState />;
+  } else if (target.kind === "draft") {
     if (
       draftSession &&
       hiddenKeys.has(
@@ -100,10 +111,10 @@ export function ThreadRouteView({
       // Once its session exists, the same slot, scope and key as the redirect, so the swap keeps
       // this instance and the session it has open.
       view = (
-        <PaddockThreadScope
+        <AgentThreadScope
           environmentId={draftSession.promotedTo.environmentId}
           threadId={draftSession.promotedTo.threadId}
-          missing={null}
+          missing={<UnreachableEnvironmentState />}
         >
           <ChatView
             key={target.draftId}
@@ -113,7 +124,7 @@ export function ThreadRouteView({
             routeKind="draft"
             forceExpandedMobileComposer
           />
-        </PaddockThreadScope>
+        </AgentThreadScope>
       );
     } else if (draftSession) {
       view = (
@@ -141,10 +152,10 @@ export function ThreadRouteView({
     } else if (draftRedirect) {
       // Same slot and key as the server route renders, so the swap keeps this instance.
       view = (
-        <PaddockThreadScope
+        <AgentThreadScope
           environmentId={draftRedirect.environmentId}
           threadId={draftRedirect.threadId}
-          missing={null}
+          missing={<UnreachableEnvironmentState />}
         >
           <ChatView
             key={target.draftId}
@@ -152,7 +163,7 @@ export function ThreadRouteView({
             threadId={draftRedirect.threadId}
             routeKind="server"
           />
-        </PaddockThreadScope>
+        </AgentThreadScope>
       );
       redirect = (
         <Navigate
@@ -164,16 +175,14 @@ export function ThreadRouteView({
     } else {
       redirect = <Navigate to="/" replace />;
     }
-  } else if (environmentUnreachable) {
-    view = <UnreachableEnvironmentState />;
   } else if (hiddenByTagFilter) {
     redirect = <Navigate to="/" replace />;
   } else {
     view = (
-      <PaddockThreadScope
+      <AgentThreadScope
         environmentId={target.threadRef.environmentId}
         threadId={target.threadRef.threadId}
-        missing={<Navigate to="/" replace />}
+        missing={<UnreachableEnvironmentState />}
       >
         <ChatView
           key={nextHandoffKey?.key}
@@ -181,7 +190,7 @@ export function ThreadRouteView({
           threadId={target.threadRef.threadId}
           routeKind="server"
         />
-      </PaddockThreadScope>
+      </AgentThreadScope>
     );
   }
 

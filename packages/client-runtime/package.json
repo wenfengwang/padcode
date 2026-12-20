@@ -671,6 +671,10 @@
       "types": "./src/padcodeScheduledTasks.ts",
       "default": "./src/padcodeScheduledTasks.ts"
     },
+    "./padcode-servers": {
+      "types": "./src/padcodeServers.ts",
+      "default": "./src/padcodeServers.ts"
+    },
     "./padcode-shares": {
       "types": "./src/padcodeShares.ts",
       "default": "./src/padcodeShares.ts"
@@ -682,6 +686,10 @@
     "./paddock-background": {
       "types": "./src/paddockBackground.ts",
       "default": "./src/paddockBackground.ts"
+    },
+    "./agents/client": {
+      "types": "./src/agents/client.ts",
+      "default": "./src/agents/client.ts"
     },
     "./agents/commands": {
       "types": "./src/agents/commands.ts",

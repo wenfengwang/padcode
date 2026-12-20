@@ -51,6 +51,7 @@ import {
   deriveCenteredContentHorizontalPadding,
 } from "../../lib/layout";
 import { EmptyState } from "../../components/ui/EmptyState";
+import { JoinServerButton } from "../connection/JoinServerButton";
 import { FloatingActionButton } from "../../components/ui/FloatingActionButton";
 import type { WorkspaceEnvironment, WorkspaceState } from "../../state/workspaceModel";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
@@ -712,6 +713,11 @@ export function HomeScreen(props: HomeScreenProps) {
                 }
                 variant="plain"
               />
+              {!props.catalogState.hasConnections && emptyState.showsAction ? (
+                <View className="mt-3">
+                  <JoinServerButton />
+                </View>
+              ) : null}
               {emptyState.loading ? (
                 <View className="mt-4 items-center">
                   <AppActivityIndicator colorClassName="accent-icon-muted" />

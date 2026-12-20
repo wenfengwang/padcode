@@ -51,6 +51,7 @@ import { isComposerImageAttachment } from "../lib/composerImageAttachment";
 import type { DraftComposerAttachment, FileBackedComposerAttachment } from "../lib/composerImages";
 import { SerializedAsyncQueue } from "../lib/serialized-async-queue";
 import { appAtomRegistry } from "./atom-registry";
+import { composerAccountAtom, type ComposerAccount } from "./composerAccount";
 import {
   abortComposerDraftOperations,
   abortComposerDraftOperationsWhere,
@@ -606,12 +607,16 @@ export const composerCloudDraftsAtom = Atom.make<ComposerCloudDraftState>({
   signedOut: {},
 }).pipe(Atom.keepAlive);
 
-let loadPromise: Promise<void> | null = null;
+type SavedComposerState = ReturnType<typeof decodePersistedComposerState>;
+let activeAccount: ComposerAccount | null = null;
+let loadPromise: Promise<SavedComposerState> | null = null;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let persistRetryNeeded = false;
 const persistenceQueue = new SerializedAsyncQueue();
 
 export function resetComposerDraftsLoadState(): void {
+  if (persistTimer !== null) clearTimeout(persistTimer);
+  persistTimer = null;
   loadPromise = null;
   appAtomRegistry.set(composerDraftsLoadedAtom, false);
   persistRetryNeeded = false;
@@ -805,19 +810,17 @@ export function decodePersistedComposerState(value: unknown): {
   };
 }
 
-async function getComposerDraftsFile() {
+async function getComposerDraftsFile(account: ComposerAccount) {
   const { Directory, File, Paths } = await import("expo-file-system");
-  const directory = new Directory(Paths.document, COMPOSER_DRAFTS_DIRECTORY);
+  const directory = new Directory(Paths.document, COMPOSER_DRAFTS_DIRECTORY, account.directory);
   directory.create({ idempotent: true, intermediates: true });
   return new File(directory, COMPOSER_DRAFTS_FILE);
 }
 
-async function loadPersistedComposerState(): Promise<
-  ReturnType<typeof decodePersistedComposerState>
-> {
+async function loadPersistedComposerState(account: ComposerAccount): Promise<SavedComposerState> {
   let operation: ComposerDraftPersistenceError["operation"] = "open";
   try {
-    const file = await getComposerDraftsFile();
+    const file = await getComposerDraftsFile(account);
     if (!file.exists) {
       return {
         drafts: {},
@@ -841,13 +844,12 @@ async function loadPersistedComposerState(): Promise<
 }
 
 async function writePersistedComposerState(
-  drafts: Record<string, ComposerDraft>,
-  stickyModelSelection: ModelSelection | null,
-  cloudDrafts = appAtomRegistry.get(composerCloudDraftsAtom),
+  account: ComposerAccount,
+  { drafts, stickyModelSelection, modelOptionMemory, cloudDrafts }: SavedComposerState,
 ): Promise<void> {
   let operation: ComposerDraftPersistenceError["operation"] = "open";
   try {
-    const file = await getComposerDraftsFile();
+    const file = await getComposerDraftsFile(account);
     operation = "encode";
     const nonEmptyDrafts = Object.fromEntries(
       Object.entries(drafts).filter(([, draft]) => !isEmptyDraft(draft)),
@@ -856,9 +858,7 @@ async function writePersistedComposerState(
       schemaVersion: COMPOSER_DRAFTS_SCHEMA_VERSION,
       drafts: nonEmptyDrafts,
       ...(stickyModelSelection ? { stickyModelSelection } : {}),
-      ...(Object.keys(appAtomRegistry.get(modelOptionMemoryAtom)).length > 0
-        ? { modelOptionMemory: appAtomRegistry.get(modelOptionMemoryAtom) }
-        : {}),
+      ...(Object.keys(modelOptionMemory).length > 0 ? { modelOptionMemory } : {}),
       ...(cloudDrafts.accountId ? { cloudAccountId: cloudDrafts.accountId } : {}),
       ...(Object.keys(cloudDrafts.signedOut).length > 0
         ? {
@@ -887,34 +887,68 @@ async function writePersistedComposerState(
   }
 }
 
+function currentComposerState(): SavedComposerState {
+  return {
+    drafts: appAtomRegistry.get(composerDraftsAtom),
+    stickyModelSelection: appAtomRegistry.get(stickyComposerModelSelectionAtom),
+    modelOptionMemory: appAtomRegistry.get(modelOptionMemoryAtom),
+    cloudDrafts: appAtomRegistry.get(composerCloudDraftsAtom),
+  };
+}
+
+function mergeLoadedComposerState(
+  persisted: SavedComposerState,
+  edits: SavedComposerState,
+): SavedComposerState {
+  return {
+    drafts: { ...persisted.drafts, ...edits.drafts },
+    stickyModelSelection: edits.stickyModelSelection ?? persisted.stickyModelSelection,
+    modelOptionMemory: {
+      ...persisted.modelOptionMemory,
+      ...Object.fromEntries(
+        Object.entries(edits.modelOptionMemory).map(([instanceId, models]) => [
+          instanceId,
+          { ...persisted.modelOptionMemory[instanceId], ...models },
+        ]),
+      ),
+    },
+    cloudDrafts: persisted.cloudDrafts,
+  };
+}
+
+// Capture every field before yielding. A sign-out can detach this account before its initial read finishes.
+function persistComposerState(): Promise<void> {
+  const account = activeAccount;
+  if (account === null) return Promise.resolve();
+  ensureComposerDraftsLoaded();
+  const edits = currentComposerState();
+  const pending = appAtomRegistry.get(composerDraftsLoadedAtom) ? null : loadPromise;
+  return persistenceQueue.run(async () => {
+    const state = pending === null ? edits : mergeLoadedComposerState(await pending, edits);
+    await writePersistedComposerState(account, state);
+  });
+}
+
 /** Propagates write failures so callers can decide whether to restart. */
 export async function flushComposerDrafts(): Promise<void> {
-  // Hydrate before writing or partial atom state would clobber persisted drafts.
-  ensureComposerDraftsLoaded();
-  if (loadPromise !== null) {
-    await loadPromise;
-  }
-  // Edits during writes schedule more debounces; drain until none remain.
+  const account = activeAccount;
+  const hasPendingEdits = () =>
+    account === activeAccount && (persistTimer !== null || persistRetryNeeded);
+  await waitForComposerDraftsLoaded();
   do {
-    while (persistTimer !== null || persistRetryNeeded) {
+    while (hasPendingEdits()) {
       if (persistTimer !== null) clearTimeout(persistTimer);
       persistTimer = null;
       persistRetryNeeded = false;
       try {
-        await persistenceQueue.run(() =>
-          writePersistedComposerState(
-            appAtomRegistry.get(composerDraftsAtom),
-            appAtomRegistry.get(stickyComposerModelSelectionAtom),
-          ),
-        );
+        await persistComposerState();
       } catch (error) {
-        persistRetryNeeded = true;
+        if (account === activeAccount) persistRetryNeeded = true;
         throw error;
       }
     }
-    // Draining includes fired debounce writes still awaiting hydration inside the queue.
     await persistenceQueue.run(() => Promise.resolve());
-  } while (persistTimer !== null || persistRetryNeeded);
+  } while (hasPendingEdits());
 }
 
 function signedOutAttachmentOwners() {
@@ -1017,6 +1051,8 @@ export async function releaseUnusedComposerAttachmentFiles(
   }
 
   // Hydrate before scanning references; cold-start atoms would otherwise mark owned files unused.
+  const account = activeAccount;
+  if (account === null) return;
   await waitForComposerDraftsLoaded();
   await flushComposerDrafts();
   if (!(await threadOutboxManager.load())) {
@@ -1025,6 +1061,7 @@ export async function releaseUnusedComposerAttachmentFiles(
   }
   await flushThreadOutbox();
 
+  if (activeAccount !== account) return;
   const allFilesReferenced = [...candidates].every(isComposerAttachmentFileReferenced);
   const allUploadsReferenced = [...uploadCandidates].every(([environmentId, attachmentIds]) =>
     [...attachmentIds].every((attachmentId) =>
@@ -1055,6 +1092,7 @@ export async function releaseUnusedComposerAttachmentFiles(
 
   const { removePersistedComposerAttachmentFile } = await import("../lib/composerImages");
   for (const fileUri of candidates) {
+    if (activeAccount !== account) return;
     // Re-check immediately before deletion; restores or edits can acquire ownership after scanning.
     if (
       isComposerAttachmentFileReferenced(fileUri) ||
@@ -1069,6 +1107,7 @@ export async function releaseUnusedComposerAttachmentFiles(
     const { releasePendingAttachmentUploads } = await import("../lib/attachmentUpload");
     for (const [environmentId, attachmentIds] of uploadCandidates) {
       for (const attachmentId of attachmentIds) {
+        if (activeAccount !== account) return;
         if (isComposerAttachmentUploadReferenced(environmentId, attachmentId)) {
           continue;
         }
@@ -1103,67 +1142,76 @@ export function scheduleUnusedComposerAttachmentCleanup(
   });
 }
 
-registerComposerAttachmentUnusedHandler((attachment) => {
-  scheduleUnusedComposerAttachmentCleanup([attachment]);
-});
+function savePendingDrafts(): void {
+  const account = activeAccount;
+  persistTimer = null;
+  void persistComposerState().then(
+    () => {
+      if (activeAccount === account) persistRetryNeeded = false;
+    },
+    (error) => {
+      if (activeAccount === account) persistRetryNeeded = true;
+      console.warn("[composer-drafts] failed to persist drafts", error);
+    },
+  );
+}
 
 export function schedulePersistComposerState(): void {
-  if (persistTimer !== null) {
-    clearTimeout(persistTimer);
-  }
-  persistTimer = setTimeout(() => {
-    persistTimer = null;
-    // Enqueue before awaiting hydration so flushComposerDrafts cannot drain ahead of this write.
-    void persistenceQueue.run(async () => {
-      try {
-        await waitForComposerDraftsLoaded();
-        await writePersistedComposerState(
-          appAtomRegistry.get(composerDraftsAtom),
-          appAtomRegistry.get(stickyComposerModelSelectionAtom),
-        );
-        persistRetryNeeded = false;
-      } catch (error) {
-        // Failed debounces leave no timer; final flush must retry after reading persisted ownership.
-        persistRetryNeeded = true;
-        console.warn("[composer-drafts] failed to persist drafts", error);
-      }
-    });
-  }, PERSIST_DEBOUNCE_MS);
+  if (activeAccount === null) return;
+  if (persistTimer !== null) clearTimeout(persistTimer);
+  persistTimer = setTimeout(savePendingDrafts, PERSIST_DEBOUNCE_MS);
+}
+
+function activateComposerAccount(account: ComposerAccount | null): void {
+  if (account === activeAccount) return;
+  if (persistTimer !== null) clearTimeout(persistTimer);
+  if (persistTimer !== null || persistRetryNeeded) savePendingDrafts();
+  activeAccount = account;
+  resetComposerDraftsLoadState();
+  abortComposerDraftOperationsWhere(() => true);
+  appAtomRegistry.set(composerContextImportsAtom, {});
+  appAtomRegistry.set(composerDraftsAtom, {});
+  appAtomRegistry.set(composerCloudDraftsAtom, { accountId: null, signedOut: {} });
+  appAtomRegistry.set(stickyComposerModelSelectionAtom, null);
+  appAtomRegistry.set(modelOptionMemoryAtom, {});
+  registerComposerAttachmentUnusedHandler((attachment) => {
+    if (account === activeAccount) scheduleUnusedComposerAttachmentCleanup([attachment]);
+  });
+}
+
+export function installComposerDrafts(startWorkers?: () => () => void): () => void {
+  let stop: (() => void) | undefined;
+  const unsubscribe = appAtomRegistry.subscribe(
+    composerAccountAtom,
+    (account) => {
+      stop?.();
+      activateComposerAccount(account);
+      stop = account === null ? undefined : startWorkers?.();
+    },
+    { immediate: true },
+  );
+  return () => {
+    unsubscribe();
+    stop?.();
+    activateComposerAccount(null);
+  };
 }
 
 export function ensureComposerDraftsLoaded(): void {
-  if (loadPromise !== null) {
-    return;
-  }
-  const loading = loadPersistedComposerState().then((persisted) => {
-    appAtomRegistry.set(composerCloudDraftsAtom, persisted.cloudDrafts);
-    if (Object.keys(persisted.drafts).length > 0) {
-      const current = appAtomRegistry.get(composerDraftsAtom);
-      appAtomRegistry.set(composerDraftsAtom, {
-        ...persisted.drafts,
-        ...current,
-      });
-    }
-    if (
-      persisted.stickyModelSelection !== null &&
-      appAtomRegistry.get(stickyComposerModelSelectionAtom) === null
-    ) {
-      appAtomRegistry.set(stickyComposerModelSelectionAtom, persisted.stickyModelSelection);
-    }
-    if (Object.keys(persisted.modelOptionMemory).length > 0) {
-      const current = appAtomRegistry.get(modelOptionMemoryAtom);
-      appAtomRegistry.set(modelOptionMemoryAtom, {
-        ...persisted.modelOptionMemory,
-        ...Object.fromEntries(
-          Object.entries(current).map(([instanceId, models]) => [
-            instanceId,
-            { ...persisted.modelOptionMemory[instanceId], ...models },
-          ]),
-        ),
-      });
-    }
-    appAtomRegistry.set(composerDraftsLoadedAtom, true);
-  });
+  const account = activeAccount;
+  if (account === null || loadPromise !== null) return;
+  const loading = persistenceQueue
+    .run(() => loadPersistedComposerState(account))
+    .then((persisted) => {
+      if (loadPromise !== loading) return persisted;
+      const state = mergeLoadedComposerState(persisted, currentComposerState());
+      appAtomRegistry.set(composerCloudDraftsAtom, state.cloudDrafts);
+      appAtomRegistry.set(composerDraftsAtom, state.drafts);
+      appAtomRegistry.set(stickyComposerModelSelectionAtom, state.stickyModelSelection);
+      appAtomRegistry.set(modelOptionMemoryAtom, state.modelOptionMemory);
+      appAtomRegistry.set(composerDraftsLoadedAtom, true);
+      return persisted;
+    });
   loadPromise = loading;
   void loading.catch((cause) => {
     if (loadPromise === loading) loadPromise = null;
@@ -1865,10 +1913,9 @@ export async function mergeComposerDraftContent(
   draftKey: string,
   content: ComposerDraftContent,
 ): Promise<{ readonly skippedAttachmentCount: number }> {
-  ensureComposerDraftsLoaded();
-  if (loadPromise !== null) {
-    await loadPromise;
-  }
+  const account = activeAccount;
+  await waitForComposerDraftsLoaded();
+  if (!account || activeAccount !== account) throw new Error("The composer account changed.");
   if (persistTimer !== null) {
     clearTimeout(persistTimer);
     persistTimer = null;
@@ -1889,9 +1936,7 @@ export async function mergeComposerDraftContent(
   if (next !== current) {
     appAtomRegistry.set(composerDraftsAtom, next);
   }
-  await persistenceQueue.run(() =>
-    writePersistedComposerState(next, appAtomRegistry.get(stickyComposerModelSelectionAtom)),
-  );
+  await persistComposerState();
   return { skippedAttachmentCount };
 }
 
@@ -1966,10 +2011,9 @@ export async function undoComposerDraftMerge(
   snapshot: ComposerDraft,
   merged: ComposerDraft,
 ): Promise<void> {
-  ensureComposerDraftsLoaded();
-  if (loadPromise !== null) {
-    await loadPromise;
-  }
+  const account = activeAccount;
+  await waitForComposerDraftsLoaded();
+  if (!account || activeAccount !== account) throw new Error("The composer account changed.");
   if (persistTimer !== null) {
     clearTimeout(persistTimer);
     persistTimer = null;
@@ -1981,9 +2025,7 @@ export async function undoComposerDraftMerge(
     merged,
   );
   appAtomRegistry.set(composerDraftsAtom, next);
-  await persistenceQueue.run(() =>
-    writePersistedComposerState(next, appAtomRegistry.get(stickyComposerModelSelectionAtom)),
-  );
+  await persistComposerState();
 }
 
 export function clearComposerDraftContent(
@@ -2103,8 +2145,14 @@ export async function retargetSavedNewTaskDraft(
   project: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId },
   signal?: AbortSignal,
 ): Promise<boolean> {
+  const account = activeAccount;
   await waitForComposerDraftsLoaded();
-  if (signal?.aborted || appAtomRegistry.get(composerDraftsAtom)[draftKey] === undefined)
+  if (
+    !account ||
+    activeAccount !== account ||
+    signal?.aborted ||
+    appAtomRegistry.get(composerDraftsAtom)[draftKey] === undefined
+  )
     return false;
   retargetNewTaskDraft(draftKey, project);
   return true;
@@ -2128,10 +2176,9 @@ export function findNewTaskDraftKeys(
 }
 
 export async function clearComposerDraftsEnvironment(environmentId: EnvironmentId): Promise<void> {
-  ensureComposerDraftsLoaded();
-  if (loadPromise !== null) {
-    await loadPromise;
-  }
+  const account = activeAccount;
+  await waitForComposerDraftsLoaded();
+  if (!account || activeAccount !== account) return;
 
   const current = appAtomRegistry.get(composerDraftsAtom);
   const next = removeComposerDraftsForEnvironment(current, environmentId);
@@ -2151,10 +2198,8 @@ export async function clearComposerDraftsEnvironment(environmentId: EnvironmentI
     persistTimer = null;
   }
   appAtomRegistry.set(composerDraftsAtom, next);
-  await persistenceQueue.run(() =>
-    writePersistedComposerState(next, appAtomRegistry.get(stickyComposerModelSelectionAtom)),
-  );
-  await releaseUnusedComposerAttachmentFiles(removedAttachments);
+  await persistComposerState();
+  if (activeAccount === account) await releaseUnusedComposerAttachmentFiles(removedAttachments);
 }
 
 const composerDraftAtom = Atom.family((draftKey: string) =>

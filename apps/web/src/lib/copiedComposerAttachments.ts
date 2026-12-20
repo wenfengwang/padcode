@@ -4,6 +4,10 @@ import type { EnvironmentId } from "@t3tools/contracts";
 // Replacing the copy releases the previous files instead of accumulating draft attachments.
 let latestCopy: { environmentId: EnvironmentId; files: ReadonlyMap<string, File> } | null = null;
 
+export function clearCopiedComposerAttachments(): void {
+  latestCopy = null;
+}
+
 export function rememberCopiedComposerAttachments(
   environmentId: EnvironmentId,
   files: ReadonlyMap<string, File>,

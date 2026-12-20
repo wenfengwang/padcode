@@ -56,25 +56,25 @@ function messageFileName(messageId: MessageId): string {
   return `${encodeURIComponent(messageId)}.json`;
 }
 
-async function getOutboxDirectory() {
+async function getOutboxDirectory(directoryName: string) {
   const { Directory, Paths } = await import("expo-file-system");
-  const directory = new Directory(Paths.document, THREAD_OUTBOX_DIRECTORY);
+  const directory = new Directory(Paths.document, THREAD_OUTBOX_DIRECTORY, directoryName);
   directory.create({ idempotent: true, intermediates: true });
   return directory;
 }
 
-async function getMessageFile(messageId: MessageId) {
+async function getMessageFile(directoryName: string, messageId: MessageId) {
   const { File } = await import("expo-file-system");
-  return new File(await getOutboxDirectory(), messageFileName(messageId));
+  return new File(await getOutboxDirectory(directoryName), messageFileName(messageId));
 }
 
-export const expoThreadOutboxStorage: ThreadOutboxStorage = {
-  load: async () => {
+export const expoThreadOutboxStorage = {
+  load: async (directoryName: string) => {
     const messages: QueuedThreadMessage[] = [];
     const errors: ThreadOutboxStorageError[] = [];
     try {
       const { File } = await import("expo-file-system");
-      const directory = await getOutboxDirectory();
+      const directory = await getOutboxDirectory(directoryName);
 
       for (const entry of directory.list()) {
         if (!(entry instanceof File) || !entry.name.endsWith(".json")) {
@@ -107,12 +107,12 @@ export const expoThreadOutboxStorage: ThreadOutboxStorage = {
     }
     return { messages, errors };
   },
-  write: async (message) => {
+  write: async (directoryName: string, message: QueuedThreadMessage) => {
     const fileName = messageFileName(message.messageId);
     try {
       await trackInFlightWrite(
         (async () => {
-          const file = await getMessageFile(message.messageId);
+          const file = await getMessageFile(directoryName, message.messageId);
           await writeFileAtomically(file, JSON.stringify(encodeQueuedThreadMessage(message)));
         })(),
       );
@@ -127,10 +127,10 @@ export const expoThreadOutboxStorage: ThreadOutboxStorage = {
       });
     }
   },
-  remove: async (message) => {
+  remove: async (directoryName: string, message: QueuedThreadMessage) => {
     const fileName = messageFileName(message.messageId);
     try {
-      const file = await getMessageFile(message.messageId);
+      const file = await getMessageFile(directoryName, message.messageId);
       if (file.exists) {
         file.delete();
       }
@@ -146,3 +146,11 @@ export const expoThreadOutboxStorage: ThreadOutboxStorage = {
     }
   },
 };
+
+export function threadOutboxStorage(directory: string): ThreadOutboxStorage {
+  return {
+    load: () => expoThreadOutboxStorage.load(directory),
+    write: (message) => expoThreadOutboxStorage.write(directory, message),
+    remove: (message) => expoThreadOutboxStorage.remove(directory, message),
+  };
+}

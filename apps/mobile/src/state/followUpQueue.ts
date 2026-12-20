@@ -29,8 +29,9 @@ import {
 } from "../padcodeApi";
 import { m } from "../i18n/messages";
 import { downloadAttachmentForPreview } from "../lib/attachmentDownload";
-import { subscribePadcodeEvents } from "../padcodeEvents";
+import { agentScopeFor, subscribeServerEvents } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
+import { composerAccount } from "./composerAccount";
 import { beginQueuedRunEdit, type QueuedRunEdit } from "./queued-run-edit";
 
 const followUpQueues = createPadcodeFollowUpQueues({
@@ -38,7 +39,7 @@ const followUpQueues = createPadcodeFollowUpQueues({
   label: "mobile",
   fetchQueues,
   subscribe: ({ onChange, onLoad }) =>
-    subscribePadcodeEvents({
+    subscribeServerEvents({
       onEvent: (event) => {
         if (event.type === "queue.changed") onChange(event.queue);
       },
@@ -55,11 +56,6 @@ export function useFollowUpQueue(sessionId: string): FollowUpQueue {
 export function getFollowUpQueue(sessionId: string): FollowUpQueue {
   return appAtomRegistry.get(sessionQueueAtom(sessionId));
 }
-
-const applied = (queue: FollowUpQueue): FollowUpQueue => {
-  followUpQueues.applyQueue(queue);
-  return queue;
-};
 
 /** The files of a follow-up as the Padcode API takes them: base64, read from bytes or a Blob. */
 export async function queuedAttachmentUploads(
@@ -97,13 +93,17 @@ export async function queueFollowUp(
   files: ReadonlyArray<AttachmentInput>,
   metadata?: Record<string, unknown>,
 ): Promise<MessageId> {
+  const owner = composerAccount();
+  const scope = agentScopeFor({ sessionId });
   const attachments = await queuedAttachmentUploads(files);
+  if (!owner || owner !== composerAccount() || !scope || scope.signal.aborted)
+    throw new Error(m(msg("Message not sent")));
   const { messageId, queue } = await appendQueuedMessage(sessionId, {
     text,
     ...(metadata === undefined ? {} : { metadata }),
     ...(attachments.length > 0 ? { attachments } : {}),
   });
-  applied(queue);
+  if (owner === composerAccount() && !scope.signal.aborted) followUpQueues.applyQueue(queue);
   return MessageId.make(messageId);
 }
 
@@ -115,26 +115,30 @@ export async function replaceFollowUp(
   files: ReadonlyArray<AttachmentInput>,
   ifUpdatedAt?: string,
 ): Promise<FollowUpQueue> {
+  const owner = composerAccount();
+  const scope = agentScopeFor({ sessionId });
   const attachments = await queuedAttachmentUploads(files);
-  return applied(
-    await replaceQueuedMessage(sessionId, messageId, {
-      text,
-      metadata,
-      attachments,
-      ...(ifUpdatedAt === undefined ? {} : { ifUpdatedAt }),
-    }),
-  );
+  if (!owner || owner !== composerAccount() || !scope || scope.signal.aborted)
+    throw new Error(m(msg("Message not sent")));
+  const queue = await replaceQueuedMessage(sessionId, messageId, {
+    text,
+    metadata,
+    attachments,
+    ...(ifUpdatedAt === undefined ? {} : { ifUpdatedAt }),
+  });
+  if (owner === composerAccount() && !scope.signal.aborted) followUpQueues.applyQueue(queue);
+  return queue;
 }
 
 export async function removeFollowUp(sessionId: string, messageId: string): Promise<FollowUpQueue> {
-  return applied(await deleteQueuedMessage(sessionId, messageId));
+  return followUpQueues.updateQueue(deleteQueuedMessage(sessionId, messageId));
 }
 
 export async function sendFollowUpNow(
   sessionId: string,
   messageId: string,
 ): Promise<FollowUpQueue> {
-  return applied(await sendQueuedMessageNow(sessionId, messageId));
+  return followUpQueues.updateQueue(sendQueuedMessageNow(sessionId, messageId));
 }
 
 /** `afterSend` follows a steer the user just sent: the queue continues after that turn. */
@@ -142,7 +146,7 @@ export async function resumeFollowUpQueue(
   sessionId: string,
   options?: { readonly afterSend: true },
 ): Promise<FollowUpQueue> {
-  return applied(await resumeQueue(sessionId, options));
+  return followUpQueues.updateQueue(resumeQueue(sessionId, options));
 }
 
 /** The kept attachments of an edit, read back from the server as they were queued. */
@@ -173,7 +177,8 @@ export function queuedAttachmentImageSource(
   updatedAt: string,
 ) {
   const { url, headers } = queuedAttachmentRequest(sessionId, messageId, index);
-  return { uri: url, cacheKey: `${url}@${updatedAt}`, headers };
+  const scope = agentScopeFor({ sessionId });
+  return { uri: url, cacheKey: `${scope?.userId ?? ""}:${url}@${updatedAt}`, headers };
 }
 
 export type QueuedAttachmentImageSource = ReturnType<typeof queuedAttachmentImageSource>;
@@ -190,11 +195,17 @@ export async function openQueuedAttachment(
   attachment: QueuedAttachmentFile,
   signal: AbortSignal,
 ): Promise<{ readonly url: string; readonly release: () => void } | null> {
+  const scope = agentScopeFor({ sessionId });
+  if (scope === null) return null;
   const file = await downloadAttachmentForPreview({
     ...queuedAttachmentRequest(sessionId, messageId, queuedAttachmentIndex(attachment.id)),
     attachment,
-    signal,
+    signal: AbortSignal.any([signal, scope.signal]),
   });
+  if (scope.signal.aborted) {
+    file?.dispose();
+    return null;
+  }
   return file === null ? null : { url: file.uri, release: file.dispose };
 }
 

@@ -18,6 +18,7 @@ const paddock = vi.hoisted(() => ({
   })),
 }));
 
+vi.mock("./agents", () => ({ agentScopeFor: () => ({ environmentId: "agt_1" }) }));
 vi.mock("./paddockClient", () => ({
   whenPaddockClient: () => new Promise(() => {}),
 

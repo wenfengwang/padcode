@@ -1,3 +1,4 @@
+import { createPadcodeServers } from "@t3tools/client-runtime/padcode-servers";
 import type {
   Agent,
   AttachmentInput,
@@ -12,7 +13,7 @@ import type {
   TokenScope,
 } from "@paddockai/client";
 import type { ModelProvider, ProviderTest } from "@paddockai/server";
-import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
+import { agentReports, type AgentListing } from "@t3tools/client-runtime/agents/directory";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import {
   createPadcodeShares,
@@ -39,6 +40,7 @@ import type {
 } from "@t3tools/padcode-api/contract/voice";
 import type { DesktopBridge, SpeechTranscriptionOptions } from "@t3tools/contracts";
 import { encodeSpeechPcmRequest } from "@t3tools/shared/speech";
+import { padcodeAccountSignal } from "./state/padcodeAuth";
 import * as Schema from "effect/Schema";
 
 export interface Me {
@@ -139,13 +141,20 @@ export function resolveAuthGateState(): Promise<AuthGateState> {
   return authGate;
 }
 
+export async function signInToDesktop(): Promise<boolean> {
+  if (!window.desktopBridge || (await window.desktopBridge.padcodeAuth.signIn()) === null)
+    return false;
+  authGate = null;
+  return true;
+}
+
 export async function signInWithPaddock(): Promise<void> {
   const desktopBridge = window.desktopBridge;
   if (!desktopBridge) {
     window.location.assign(padcodeApiUrl("/auth/paddock/start"));
     return;
   }
-  if ((await desktopBridge.padcodeAuth.signIn()) !== null) window.location.reload();
+  if (await signInToDesktop()) window.location.reload();
 }
 
 export async function signOutOfWeb(onSignedOut: () => void): Promise<void> {
@@ -174,8 +183,10 @@ export function fetchPaddockToken(scope: TokenScope): Promise<ClientToken> {
   });
 }
 
-export async function fetchAgents(): Promise<ReadonlyArray<ListedAgent>> {
-  return (await request<{ readonly data: ReadonlyArray<ListedAgent> }>("/paddock/agents")).data;
+export async function fetchAgents() {
+  const signal = padcodeAccountSignal();
+  if (!signal) throw new Error("No signed-in account");
+  return agentReports(await request<AgentListing>("/paddock/agents", { signal }));
 }
 
 export function execInAgent(
@@ -307,11 +318,15 @@ export async function queueFollowUp(
     readonly metadata: Record<string, unknown> | undefined;
   },
 ): Promise<SessionQueue> {
+  const signal = padcodeAccountSignal();
+  if (!signal) throw new Error("No signed-in account");
   const attachments = await encodeAttachments(message.files);
+  signal.throwIfAborted();
   const answer = await request<{ readonly queue: SessionQueue }>(
     queuePath(sessionId, "/messages"),
     {
       method: "POST",
+      signal,
       ...jsonBody({
         text: message.text,
         ...(message.metadata === undefined ? {} : { metadata: message.metadata }),
@@ -332,9 +347,13 @@ export async function editFollowUp(
     readonly ifUpdatedAt: string;
   },
 ): Promise<SessionQueue> {
+  const signal = padcodeAccountSignal();
+  if (!signal) throw new Error("No signed-in account");
   const attachments = await encodeAttachments(message.files);
+  signal.throwIfAborted();
   return request<SessionQueue>(queueMessagePath(sessionId, messageId), {
     method: "PUT",
+    signal,
     ...jsonBody({
       text: message.text,
       metadata: message.metadata,
@@ -623,6 +642,7 @@ export const {
 
 /** A Padcode API call with the user's session, for the clients in client-runtime. */
 export const padcodeRequest: PadcodeApiRequest = request;
+export const padcodeServers = createPadcodeServers(request);
 
 export interface GuestToken {
   readonly token: ClientToken;

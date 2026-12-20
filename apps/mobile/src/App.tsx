@@ -59,10 +59,17 @@ import { DEFAULT_LOCALE } from "./i18n/locales";
 import { appAtomRegistry } from "./state/atom-registry";
 import { openRecentPaddockSession } from "./state/paddockRecentSessions";
 import { parseActiveThreadPath } from "./features/keyboard/hardwareKeyboardCommands";
-import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-drafts";
+import {
+  installComposerDrafts,
+  subscribeComposerDraftModelReconciliation,
+} from "./state/use-composer-drafts";
+import { resetQueuedRunEdits } from "./state/queued-run-edit";
+import { resetFreshSessionSends } from "./state/freshSessionSends";
+import { pendingThreadCreationOutcomesAtom } from "./state/pending-thread-creation";
 import { agentSessionsAtom } from "./state/paddockSessions";
 import { shellCachesReadAtom } from "./state/shell";
 import { OverlayPortalHost } from "./components/ui/OverlayPortal";
+import { receiveAppLink } from "./features/connection/serverInvitation";
 import { shouldHandleAppLink, restoreDraftLinkState } from "./lib/appLinking";
 import { hasCloudPublicConfig } from "./features/cloud/publicConfig";
 import { takeScheduledTaskNewLink } from "./features/settings/scheduled-task-editor-state";
@@ -142,8 +149,16 @@ const appLinking = {
   prefixes: [Linking.createURL("/"), "padcode://", "padcode-dev://", "padcode-preview://"],
   config: { initialRouteName: "Home" },
   filter: (url: string) => shouldHandleAppLink(url, hasCloudPublicConfig()),
-  getInitialURL: async () =>
-    (await Linking.getInitialURL()) ?? (await launchWorkspaceURL(padcodeSession.restored)),
+  getInitialURL: async () => {
+    const url = await Linking.getInitialURL();
+    return url ? receiveAppLink(url) : launchWorkspaceURL(padcodeSession.restored);
+  },
+  subscribe: (listener: (url: string) => void) => {
+    const subscription = Linking.addEventListener("url", ({ url }) =>
+      listener(receiveAppLink(url)),
+    );
+    return () => subscription.remove();
+  },
   getActionFromState: (
     state: Parameters<typeof getActionFromState>[0],
     options: Parameters<typeof getActionFromState>[1],
@@ -182,7 +197,7 @@ function handleNavigationStateChange(state: NavigationState | undefined): void {
   const { pathname } = workspaceLocationFromState(state);
   setAgentNotificationPathname(pathname);
   const openThread = parseActiveThreadPath(pathname);
-  if (openThread !== null) openRecentPaddockSession(openThread.threadId);
+  if (openThread !== null) openRecentPaddockSession(openThread);
   recordAppShortcutNavigationState(state);
   pruneNewTaskFlowStates(state);
   pruneNewTaskBranchCheckouts(state);
@@ -212,8 +227,17 @@ const appServiceDisposers = [
   installSubscriptionUsageRefresh(),
   installPermissionUpdateNotice(),
   installThreadLinkAppUrls(),
-  installThreadOutboxDelivery(),
-  installComposerAttachmentUploads(),
+  installComposerDrafts(() => {
+    const stopDelivery = installThreadOutboxDelivery();
+    const stopUploads = installComposerAttachmentUploads();
+    return () => {
+      stopDelivery();
+      stopUploads();
+      resetQueuedRunEdits();
+      resetFreshSessionSends();
+      appAtomRegistry.set(pendingThreadCreationOutcomesAtom, {});
+    };
+  }),
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
   installAppShortcuts(linkToAppPath),

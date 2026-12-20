@@ -1,3 +1,5 @@
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { installAgentDirectory } from "../../../test/paddockApp";
 import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -44,10 +46,11 @@ vi.mock(import("~/state/agentFiles"), async (original) => ({
 }));
 
 it("shows an agent file's size and none for its folder, from one listing", async () => {
+  using _directory = await installAgentDirectory();
   const environmentId = EnvironmentId.make("agt_chips");
   const cwd = "/home/user/workspace/app";
   await using screen = await render(
-    <>
+    <AppAtomRegistryProvider>
       <p data-testid="file">
         <WorkspaceEntryTooltip environmentId={environmentId} cwd={cwd} path="report.pdf" />
       </p>
@@ -63,7 +66,7 @@ it("shows an agent file's size and none for its folder, from one listing", async
       <span data-testid="file-icon">
         <PierreEntryIcon pathValue="src" kind="file" theme="light" />
       </span>
-    </>,
+    </AppAtomRegistryProvider>,
   );
   await expect.element(screen.getByTestId("file")).toHaveTextContent("report.pdf · 2 KB");
   await expect.element(screen.getByTestId("folder")).toHaveTextContent("src");

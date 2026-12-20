@@ -26,7 +26,8 @@ vi.mock("../padcodeApi", async (importOriginal) => ({
 vi.mock("./agents", async () => {
   const reactivity = await import("effect/reactivity");
   const access = reactivity.Atom.make({ canWriteFiles: false });
-  return { agentAccessAtom: () => access };
+  const scope = reactivity.Atom.make({ signal: new AbortController().signal });
+  return { agentAccessAtom: () => access, agentScopeAtom: () => scope };
 });
 vi.mock("../rpc/atomRegistry", async () => {
   const reactivity = await import("effect/reactivity");

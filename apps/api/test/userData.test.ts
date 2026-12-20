@@ -510,6 +510,20 @@ describe("user data", () => {
           });
           assert.deepStrictEqual([reordered.body.pinOrder, reordered.body.activeOrder], [key, key]);
         }
+        const carol = yield* signUp;
+        for (const [headers, sessionId] of [
+          [carol.headers, alice.sessionId],
+          [bob.headers, carol.sessionId],
+        ] as const) {
+          const refused = yield* call("PUT", `/read-state/${sessionId}`, headers, { pinned: true });
+          assert.strictEqual(refused.status, 404);
+        }
+        assert.deepStrictEqual(
+          (yield* call("GET", "/read-state", carol.headers)).body.readState,
+          [],
+        );
+        assert.deepStrictEqual(yield* listed(bob.headers), bobs.body);
+
         for (const body of [
           { userId: bob.userId, pinned: true },
           { latestUserAuthoredMessageAt: "2026-12-02T10:00:00.000Z" },

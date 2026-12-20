@@ -27,7 +27,6 @@ import {
   partitionStashAttachments,
   usePromptStashStore,
 } from "../../promptStashStore";
-import { stashFiles } from "../../promptStashFiles";
 import type { PendingUserInputProgress } from "../../pendingUserInput";
 import { type PendingUserInput } from "../../session-logic";
 import { type ReviewCommentContext } from "../../reviewCommentContext";
@@ -180,6 +179,7 @@ export function useComposerStash(input: {
   const [stashPulseKey, setStashPulseKey] = useState(0);
   const stashInFlightRef = useRef<Set<string>>(new Set());
 
+  const stashFiles = usePromptStashStore((state) => state.files);
   const stashQueue = usePromptStashStore((state) => state.entries);
   const stashEntryToQueue = usePromptStashStore((state) => state.stashEntry);
   const takeStashEntry = usePromptStashStore((state) => state.takeEntry);
@@ -238,6 +238,7 @@ export function useComposerStash(input: {
     }
 
     if (
+      usePromptStashStore.getState().files !== stashFiles ||
       isRevertingCheckpoint() ||
       !isComposerDraftTargetOpen(composerTargetKey(composerDraftTarget)) ||
       refuseRestoreDuringQuestion(menuEntry)

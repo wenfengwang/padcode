@@ -82,6 +82,11 @@ vi.mock("../connection/LocalEnvironmentList", () => ({
     );
   },
 }));
+vi.mock("../../components/ui/Button", () => ({
+  Button: ({ label, onPress }: { label: string; onPress: () => void }) => (
+    <button onClick={onPress}>{label}</button>
+  ),
+}));
 vi.mock("./components/SettingsScreen", () => ({
   SettingsScreen: ({
     children,
@@ -120,6 +125,12 @@ it("Servers lists each agent once, read-only for connection settings, and + adds
     act(() => add.click());
     expect(harness.promptNewAgent).toHaveBeenCalledOnce();
     expect(harness.navigate).not.toHaveBeenCalled();
+    act(() =>
+      [...el.querySelectorAll("button")]
+        .find((button) => button.textContent === "Join server")!
+        .click(),
+    );
+    expect(harness.navigate).toHaveBeenCalledWith("JoinServer");
   } finally {
     act(() => root.unmount());
   }

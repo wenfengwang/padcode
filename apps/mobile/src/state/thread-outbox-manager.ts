@@ -8,6 +8,7 @@ import {
   type QueuedThreadMessage,
 } from "./thread-outbox-model";
 import type { ThreadOutboxStorage } from "./thread-outbox-storage";
+import { SerializedAsyncQueue } from "../lib/serialized-async-queue";
 
 export class ThreadOutboxManagerError extends Schema.TaggedError<ThreadOutboxManagerError>()(
   "ThreadOutboxManagerError",
@@ -34,6 +35,7 @@ export class ThreadOutboxManagerError extends Schema.TaggedError<ThreadOutboxMan
 export interface ThreadOutboxManagerOptions {
   readonly registry: AtomRegistry.AtomRegistry;
   readonly storage: ThreadOutboxStorage;
+  readonly mutations?: SerializedAsyncQueue;
   readonly warn?: (message: string, error: unknown) => void;
 }
 
@@ -47,20 +49,13 @@ export function createThreadOutboxManager(options: ThreadOutboxManagerOptions) {
       console.warn(message, error);
     });
   let loadPromise: Promise<boolean> | null = null;
-  let mutationQueue: Promise<void> = Promise.resolve();
+  const mutations = options.mutations ?? new SerializedAsyncQueue();
   const revisions = new Map<MessageId, number>();
   const bumpRevision = (messageId: MessageId): void => {
     revisions.set(messageId, (revisions.get(messageId) ?? 0) + 1);
   };
 
-  const serialize = <A>(mutation: () => Promise<A>): Promise<A> => {
-    const result = mutationQueue.then(mutation, mutation);
-    mutationQueue = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    return result;
-  };
+  const serialize = <A>(mutation: () => Promise<A>): Promise<A> => mutations.run(mutation);
 
   const currentMessages = (): ReadonlyArray<QueuedThreadMessage> =>
     flattenQueuedThreadMessages(options.registry.get(queuedMessagesByThreadKeyAtom));

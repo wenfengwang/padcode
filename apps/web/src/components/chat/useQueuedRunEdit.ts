@@ -59,6 +59,7 @@ import { composerDraftContentChanged } from "./composerSend.logic";
 import { discardQueuedEditDraft, recoverQueuedMessageEdit } from "./queuedMessageEdit";
 import type { EditQueuedRunRequest } from "./QueuedRunsControl";
 import type { QueuedMessageStashMove } from "./useComposerStash";
+import { padcodeUserIdAtom } from "../../state/padcodeAuth";
 
 interface EditingQueuedRun {
   readonly threadId: ThreadId;
@@ -75,6 +76,16 @@ const queuedRunEdits = makeQueuedRunEditStore<EditingQueuedRun>({
   registry: appAtomRegistry,
   label: "web-queued-run-edits",
 });
+
+appAtomRegistry.subscribe(
+  padcodeUserIdAtom,
+  () => {
+    for (const key of Object.keys(appAtomRegistry.get(queuedRunEdits.atom)))
+      queuedRunEdits.end(key);
+    appAtomRegistry.set(queuedRunEdits.savingAtom, {});
+  },
+  { immediate: true },
+);
 
 interface QueuedRunEditContent {
   readonly modelSelection: ModelSelection;

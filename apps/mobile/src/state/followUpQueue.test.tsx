@@ -31,8 +31,9 @@ const api = vi.hoisted(() => ({
     >(),
 }));
 
-vi.mock("../padcodeEvents", () => ({
-  subscribePadcodeEvents: (listener: typeof api.listener) => {
+vi.mock("./agents", () => ({
+  agentScopeFor: () => ({ userId: "one", signal: new AbortController().signal }),
+  subscribeServerEvents: (listener: typeof api.listener) => {
     api.listener = listener;
     return api.unsubscribe;
   },
@@ -58,6 +59,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 
 import { appAtomRegistry } from "./atom-registry";
+import { signInComposer } from "../testing/composerAccount";
 import {
   beginFollowUpEdit,
   createQueuedAttachmentOpener,
@@ -99,6 +101,7 @@ const queue = (
 let stop: (() => void) | null = null;
 
 beforeEach(() => {
+  signInComposer();
   stop?.();
   stop = null;
   for (const mock of Object.values(api)) if (typeof mock === "function") mock.mockReset();
@@ -158,6 +161,17 @@ describe("follow-up queue commands", () => {
       attachments: [{ name: "a.txt", mediaType: "text/plain", data: "aGk=" }],
     });
     expect(getFollowUpQueue("ses_2").messages).toHaveLength(1);
+  });
+
+  it("never hands an unsent draft or edit to the next account during attachment encoding", async () => {
+    const files = [{ name: "private.txt", data: new Uint8Array([65]) }];
+    const sending = queueFollowUp("ses_shared", "A", files);
+    const saving = replaceFollowUp("ses_shared", MESSAGE_A, "A", {}, files);
+    signInComposer("other");
+    await expect(sending).rejects.toThrow("Message not sent");
+    await expect(saving).rejects.toThrow("Message not sent");
+    expect(api.appendQueuedMessage).not.toHaveBeenCalled();
+    expect(api.replaceQueuedMessage).not.toHaveBeenCalled();
   });
 
   it("queues text alone without an attachments field", async () => {
@@ -244,7 +258,7 @@ describe("queued attachment images", () => {
   it("loads a queued image with the app's token, cached per revision of its message", () => {
     expect(queuedAttachmentImageSource("ses_1", MESSAGE_A, 2, "2026-12-10T00:00:00.000Z")).toEqual({
       uri: `https://api.test/sessions/ses_1/queue/${MESSAGE_A}/attachments/2`,
-      cacheKey: `https://api.test/sessions/ses_1/queue/${MESSAGE_A}/attachments/2@2026-12-10T00:00:00.000Z`,
+      cacheKey: `one:https://api.test/sessions/ses_1/queue/${MESSAGE_A}/attachments/2@2026-12-10T00:00:00.000Z`,
       headers: { authorization: "Bearer padcode-token" },
     });
   });
@@ -270,7 +284,7 @@ describe("queued attachment files", () => {
       url: url(1),
       headers: { authorization: "Bearer padcode-token" },
       attachment: video,
-      signal,
+      signal: expect.any(AbortSignal),
     });
     expect(lease?.url).toBe("file:///cache/clip.mp4");
     lease?.release();

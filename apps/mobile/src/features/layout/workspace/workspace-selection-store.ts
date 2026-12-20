@@ -17,7 +17,8 @@ import { rootStackState, type RootStackNavigation } from "../../../lib/root-stac
 import { workspaceRoutesOf } from "../workspace-overlay-routes";
 import type { WorkspaceSelections } from "../../../persistence/mobile-preferences";
 import { appAtomRegistry } from "../../../state/atom-registry";
-import { agentListAtom } from "../../../state/agents";
+import { agentListAtom, agentUnavailableAtom } from "../../../state/agents";
+import { padcodeUserIdAtom } from "../../../state/padcodeAuthState";
 import { environmentPresentations } from "../../../state/presentation";
 import { agentSessionsReadAtom } from "../../../state/paddockSessions";
 import { environmentThreadShells, startOpeningEnvironmentThread } from "../../../state/threads";
@@ -83,8 +84,8 @@ export function hydrateWorkspaceSelections() {
   return hydration;
 }
 
-export function currentWorkspaceSelections() {
-  return selections;
+export function currentWorkspaceSelections(): WorkspaceSelections {
+  return selections.userId === appAtomRegistry.get(padcodeUserIdAtom) ? selections : {};
 }
 
 /**
@@ -93,12 +94,17 @@ export function currentWorkspaceSelections() {
  */
 export function recordWorkspaceSelections(state: NavigationState | undefined) {
   if (!REMEMBERS || !state) return;
-  selections = workspaceSelectionsIn(state.routes.slice(0, state.index + 1), selections);
+  const userId = appAtomRegistry.get(padcodeUserIdAtom);
+  if (userId === null) return;
+  const previous = currentWorkspaceSelections();
+  const next = workspaceSelectionsIn(state.routes.slice(0, state.index + 1), previous);
+  if (previous !== next) selections = { ...next, userId };
 }
 
 function environmentRemoved(environmentId: string) {
   return (
     appAtomRegistry.get(agentListAtom).isReady &&
+    !appAtomRegistry.get(agentUnavailableAtom(environmentId as EnvironmentId)) &&
     !appAtomRegistry
       .get(environmentPresentations.presentationsAtom)
       .has(environmentId as EnvironmentId)
@@ -136,7 +142,9 @@ export function workspaceHasColumns() {
 
 /** The Settings page a bare `settings` link opens beside the list when there are columns. */
 export function settingsLinkPage() {
-  return REMEMBERS && workspaceHasColumns() ? rememberedSettingsPage(selections) : undefined;
+  return REMEMBERS && workspaceHasColumns()
+    ? rememberedSettingsPage(currentWorkspaceSelections())
+    : undefined;
 }
 
 /**
@@ -148,11 +156,11 @@ export async function launchWorkspaceURL(sessionRestored: Promise<void>): Promis
   if (!REMEMBERS) return null;
   const metrics = firstNativeLayoutMetrics(NATIVE_METRICS_TIMEOUT_MS);
   await hydrateWorkspaceSelections();
-  const thread = selections.threads;
   await metrics;
-  if (!thread || !workspaceHasColumns()) return null;
+  if (!workspaceHasColumns()) return null;
   await sessionRestored;
-  if (!workspaceSelectionCheck.thread(thread)) return null;
+  const thread = currentWorkspaceSelections().threads;
+  if (!thread || !workspaceSelectionCheck.thread(thread)) return null;
   startOpeningEnvironmentThread(thread.environmentId as EnvironmentId, thread.threadId as ThreadId);
   // createURL runs encodeURI over its path, which would encode each segment a second time.
   return `${Linking.createURL("/")}threads/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.threadId)}`;

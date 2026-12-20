@@ -39,39 +39,48 @@ export function toPaddockSessionError(cause: unknown): PaddockSessionError {
   });
 }
 
+interface SessionAccess {
+  readonly scopeFor: (target: {
+    readonly sessionId: string;
+  }) => { readonly environmentId: EnvironmentId } | null;
+}
+
+function requireSession(access: SessionAccess, environmentId: EnvironmentId, sessionId: string) {
+  const scope = access.scopeFor({ sessionId });
+  if (scope?.environmentId !== environmentId)
+    throw new Error("This session is not available on this server.");
+  return scope;
+}
+
 /**
  * Thread actions on Paddock sessions: shared attributes through `ses.update`, the user's own list
  * placement through `list` (their read state), delete through `ses.delete`, the transcript from
  * `ses.history`. `client` returns the signed-in user's client.
  */
-export function createPaddockThreadCommands(input: {
-  readonly client: () => PaddockClient;
-  readonly list: (sessionId: string, update: SessionListUpdate) => Promise<unknown>;
-}) {
-  const updateMetadata = (threadId: ThreadId, metadata: SessionMetadataPatch) =>
-    Effect.tryPromise({
-      try: (signal) => input.client().session(threadId).update({ metadata }, { signal }),
-      catch: toPaddockSessionError,
-    });
-
-  const updateList = (threadId: ThreadId, update: SessionListUpdate) =>
-    Effect.tryPromise({
-      try: () => input.list(threadId, update),
-      catch: toPaddockSessionError,
-    }).pipe(Effect.asVoid);
-
+export function createPaddockThreadCommands(
+  input: SessionAccess & {
+    readonly client: () => PaddockClient;
+    readonly list: (sessionId: string, update: SessionListUpdate) => Promise<unknown>;
+  },
+) {
   const metadataCommand = <I = object>(
     label: string,
     patch: (command: I, now: string) => SessionMetadataPatch | null,
   ): AtomCommand<ThreadCommandInput<I>, Session, PaddockSessionError> => ({
     label: `paddock:thread:${label}`,
-    run: (_registry, { input: command }) =>
+    run: (_registry, { environmentId, input: command }) =>
       DateTime.now.pipe(
         Effect.flatMap((now) => {
           const metadata = patch(command, DateTime.formatIso(now));
           return metadata === null
             ? Effect.fail(toPaddockSessionError(new Error("That is not a pull request link.")))
-            : updateMetadata(command.threadId, metadata);
+            : Effect.tryPromise({
+                try: (signal) => {
+                  requireSession(input, environmentId, command.threadId);
+                  return input.client().session(command.threadId).update({ metadata }, { signal });
+                },
+                catch: toPaddockSessionError,
+              });
         }),
       ),
   });
@@ -81,7 +90,14 @@ export function createPaddockThreadCommands(input: {
     patch: (command: I) => SessionListUpdate,
   ): AtomCommand<ThreadCommandInput<I>, void, PaddockSessionError> => ({
     label: `paddock:thread:${label}`,
-    run: (_registry, { input: command }) => updateList(command.threadId, patch(command)),
+    run: (_registry, { environmentId, input: command }) =>
+      Effect.tryPromise({
+        try: async () => {
+          requireSession(input, environmentId, command.threadId);
+          await input.list(command.threadId, patch(command));
+        },
+        catch: toPaddockSessionError,
+      }),
   });
 
   return {
@@ -91,10 +107,21 @@ export function createPaddockThreadCommands(input: {
     archive: metadataCommand("archive", (_command, now) => sessionMetadataPatch.archive(now)),
     unarchive: {
       label: "paddock:thread:unarchive",
-      run: (_registry, { input: command }) =>
-        updateList(command.threadId, sessionListPatch.unarchive()).pipe(
-          Effect.andThen(updateMetadata(command.threadId, sessionMetadataPatch.unarchive())),
-        ),
+      run: (_registry, { environmentId, input: command }) =>
+        Effect.tryPromise({
+          try: async (signal) => {
+            const scope = requireSession(input, environmentId, command.threadId);
+            await input.list(command.threadId, sessionListPatch.unarchive());
+            // The shared write runs only for the account and server listing that allowed the first.
+            if (input.scopeFor({ sessionId: command.threadId }) !== scope)
+              throw new Error("This session is not available on this server.");
+            return input
+              .client()
+              .session(command.threadId)
+              .update({ metadata: sessionMetadataPatch.unarchive() }, { signal });
+          },
+          catch: toPaddockSessionError,
+        }),
     } satisfies AtomCommand<ThreadCommandInput<object>, Session, PaddockSessionError>,
     settle: listCommand("settle", () => sessionListPatch.settle()),
     unsettle: listCommand("unsettle", () => sessionListPatch.unsettle()),
@@ -133,17 +160,23 @@ export function createPaddockThreadCommands(input: {
     ),
     delete: {
       label: "paddock:thread:delete",
-      run: (_registry, { input: command }) =>
+      run: (_registry, { environmentId, input: command }) =>
         Effect.tryPromise({
-          try: (signal) => input.client().session(command.threadId).delete({ signal }),
+          try: (signal) => {
+            requireSession(input, environmentId, command.threadId);
+            return input.client().session(command.threadId).delete({ signal });
+          },
           catch: toPaddockSessionError,
         }),
     } satisfies AtomCommand<ThreadCommandInput<object>, void, PaddockSessionError>,
     transcript: {
       label: "paddock:thread:transcript",
-      run: (_registry, { input: command }) =>
+      run: (_registry, { environmentId, input: command }) =>
         Effect.tryPromise({
-          try: (signal) => readPaddockThreadTranscript(input.client(), command.threadId, signal),
+          try: (signal) => {
+            requireSession(input, environmentId, command.threadId);
+            return readPaddockThreadTranscript(input.client(), command.threadId, signal);
+          },
           catch: (cause) =>
             isThreadTranscriptTooLargeError(cause) ? cause : toPaddockSessionError(cause),
         }),
@@ -157,21 +190,26 @@ export function createPaddockThreadCommands(input: {
 
 export type PaddockThreadCommands = ReturnType<typeof createPaddockThreadCommands>;
 
-export function createPaddockTitleRegeneration(input: {
-  readonly regenerate: (
-    sessionId: string,
-    signal: AbortSignal,
-  ) => Promise<{ readonly title: string }>;
-}): AtomCommand<
+export function createPaddockTitleRegeneration(
+  input: SessionAccess & {
+    readonly regenerate: (
+      sessionId: string,
+      signal: AbortSignal,
+    ) => Promise<{ readonly title: string }>;
+  },
+): AtomCommand<
   ThreadCommandInput<{ readonly currentTitle: string }>,
   ThreadTitleRegenerationOutcome,
   PaddockSessionError
 > {
   return {
     label: "paddock:thread:regenerate-title",
-    run: (_registry, { input: command }) =>
+    run: (_registry, { environmentId, input: command }) =>
       Effect.tryPromise({
-        try: (signal) => input.regenerate(command.threadId, signal),
+        try: (signal) => {
+          requireSession(input, environmentId, command.threadId);
+          return input.regenerate(command.threadId, signal);
+        },
         catch: toPaddockSessionError,
       }).pipe(
         Effect.map(({ title }) => ({

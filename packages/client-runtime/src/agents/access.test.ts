@@ -48,6 +48,24 @@ function harness() {
     directory: {
       agentDirectoryAtom: directory,
       agentEntryAtom,
+      agentUnavailableAtom: () => Atom.make(false),
+      scopeFor: () => null,
+      suspendAgent: () => {},
+      agentScopeAtom: Atom.family((id: EnvironmentId) =>
+        Atom.make((get) => {
+          const entry = get(agentEntryAtom(id));
+          if (entry === null) return null;
+          const controller = new AbortController();
+          get.addFinalizer(() => controller.abort());
+          return {
+            userId: "one",
+            environmentId: id,
+            sessions: new Set<string>(),
+            role: entry.agent.role,
+            signal: controller.signal,
+          };
+        }),
+      ),
       agentListAtom,
       refreshAgentDirectory: (registry) => refreshes.push(registry),
     },
@@ -131,9 +149,15 @@ describe("agent access", () => {
       canWriteFiles: false,
       isPending: false,
     });
-    await expect(callback({ sessionId: "ses_1" })).rejects.toBe(notFound);
+    await expect(callback({ sessionId: "ses_1" })).rejects.toThrow("not available");
     expect(h.refreshes).toEqual([]);
-    await expect(callback({ agentIds: ["agt_gone"] })).rejects.toBe(notFound);
+    await expect(callback({ agentIds: ["agt_gone"] })).rejects.toThrow("not available");
+    const refused = h.access.tokenCallback({
+      registry: h.registry,
+      fetchToken: () => Promise.reject(notFound),
+      refusal: () => "not-found",
+    });
+    await expect(refused({ agentIds: [AGENT] })).rejects.toBe(notFound);
     expect(h.refreshes).toEqual([h.registry]);
   });
 
@@ -170,6 +194,22 @@ describe("agent access", () => {
     });
   });
 
+  it("rejects delayed token answers after the same agent is listed for a new user", async () => {
+    const h = harness();
+    h.registry.set(h.directory, AsyncResult.success(listed()));
+    const answer = Promise.withResolvers<{ grants: Grant[] }>();
+    const token = h.access.tokenCallback({
+      registry: h.registry,
+      fetchToken: () => answer.promise,
+      refusal: () => null,
+    });
+    const pending = token({ agentIds: [AGENT] });
+    h.registry.set(h.directory, AsyncResult.success(listed(["files:read"])));
+    answer.resolve({ grants: ALL_GRANTS });
+    await expect(pending).rejects.toThrow();
+    expect(h.registry.get(h.access.agentAccessAtom(AGENT)).canOperateThreads).toBe(false);
+  });
+
   it("answers T3 session lookups for listed agents only", () => {
     const h = harness();
     expect(h.registry.get(h.access.agentSessionStateAtom(AGENT))).toBeNull();
@@ -197,7 +237,7 @@ it("grants T3 scopes only for grants with a Paddock path", () => {
 });
 
 it("tells a refused agent token from other failures by status", () => {
-  expect([404, 401, 403, 500, 0].map(agentTokenRefusal)).toEqual([
+  expect([404, 401, 403, 500, 0].map((status) => agentTokenRefusal(status))).toEqual([
     "not-found",
     "denied",
     "denied",

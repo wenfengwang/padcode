@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { CreateSessionRequest } from "@paddockai/client";
 import {
   type AttachmentProblem,
@@ -38,6 +39,7 @@ import {
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import type { ChatMessage } from "../types";
+import { agentScopeAtom } from "./agents";
 import { usePaddockThread } from "./paddockThread";
 import { paddockThreadCommands } from "./paddockThreadCommands";
 import { reportSandboxWakeFailure } from "./sandboxActivity";
@@ -167,6 +169,7 @@ export function usePaddockComposer(input: {
     draftId === null ? null : (store.getDraftSession(draftId)?.promotedTo ?? null),
   );
   const sessionLoaded = usePaddockThread() !== null;
+  const scope = useAtomValue(agentScopeAtom(EnvironmentId.make(agentId)));
   const composer = useComposer(
     draftId === null || createdSession !== null
       ? undefined
@@ -174,6 +177,8 @@ export function usePaddockComposer(input: {
           agentId,
           session: input.newSession,
           onSessionCreated: (sessionId) => {
+            if (scope === null || scope.signal.aborted) return;
+            scope.sessions.add(sessionId);
             takeFirstSendRestore(targetKey);
             const ref = scopeThreadRef(EnvironmentId.make(agentId), ThreadId.make(sessionId));
             beginBackgroundDraftSubmissionByRef(ref);

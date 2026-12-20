@@ -6,8 +6,7 @@ import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 
 import { padcodeRequest } from "../padcodeApi";
-import { subscribePadcodeEvents } from "../padcodeEvents";
-import { agentDirectoryAtom } from "./agents";
+import { agentDirectoryAtom, subscribeServerEvents } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
 
 const scheduledTasks = createPadcodeScheduledTasks({
@@ -15,7 +14,7 @@ const scheduledTasks = createPadcodeScheduledTasks({
   label: "mobile",
   request: padcodeRequest,
   subscribe: ({ onChange, onRun, onLoad }) =>
-    subscribePadcodeEvents({
+    subscribeServerEvents({
       onEvent: (event) => {
         if (event.type === "scheduledTasks.changed") onChange(event.list);
         if (event.type === "scheduledTasks.run") onRun(event.run);

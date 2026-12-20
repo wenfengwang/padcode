@@ -4,7 +4,13 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { EnvironmentListState } from "../state/connections.ts";
-import type { AgentEntry } from "./directory.ts";
+import {
+  createAgentDirectory,
+  agentReports,
+  type AgentEntry,
+  type ListedAgent,
+} from "./directory.ts";
+import { createPaddockSandboxActivity } from "../state/paddockSandbox.ts";
 import { createAgentSessionLists } from "./sessionLists.ts";
 
 const PAGE = 50;
@@ -13,6 +19,7 @@ const TWO = EnvironmentId.make("agt_two");
 
 function session(index: number): Session {
   return {
+    agentId: ONE,
     id: `ses_${String(100_000 - index)}`,
     createdAt: String(100_000 - index).padStart(7, "0"),
     summary: {},
@@ -113,13 +120,19 @@ function harness(agents: Record<string, ReturnType<typeof fakeAgent>>) {
     baseUrl: "http://paddock.invalid",
     token: async () => ({ token: "t", expiresAt: "2099-01-01T00:00:00.000Z" }) as never,
   });
+  const probe = vi.fn(async (_id: string, _sessionId: string) => session(0));
   const client = {
     agent: (id: string) => {
       const fake = agents[id]!;
       const handle = real.agent(id);
+      handle.session = (sessionId) => ({ get: () => probe(id, sessionId) }) as never;
       const follow = handle.sessions.follow.bind(handle.sessions);
       Object.assign(handle.sessions, {
-        list: ({ cursor }: { readonly cursor?: string | null }) => fake.list(cursor),
+        list: ({ cursor }: { readonly cursor?: string | null }) =>
+          fake.list(cursor).then((page) => ({
+            ...page,
+            data: page.data.map((entry) => (id === ONE ? entry : { ...entry, agentId: id })),
+          })),
         watch: () => fake.watch(),
         follow: (params: Parameters<typeof follow>[0]) => {
           fake.follows += 1;
@@ -133,11 +146,25 @@ function harness(agents: Record<string, ReturnType<typeof fakeAgent>>) {
   const agentEntryAtom = Atom.family((id: EnvironmentId) =>
     Atom.make({ displayName: `Agent ${id}` } as AgentEntry | null),
   );
+  const scopes = Atom.family((id: EnvironmentId) =>
+    Atom.make({
+      environmentId: id,
+      userId: "user",
+      role: "member" as const,
+      signal: new AbortController().signal,
+      sessions: new Set<string>(),
+    }),
+  );
   const seen: Array<ReadonlyArray<Session>> = [];
   const awake: Array<EnvironmentId> = [];
   const lists = createAgentSessionLists({
     client: () => client,
-    directory: { agentListAtom, agentEntryAtom },
+    directory: {
+      agentListAtom,
+      agentEntryAtom,
+      agentScopeAtom: scopes,
+      agentUnavailableAtom: () => Atom.make(false),
+    },
     onSessions: (_registry, sessions) => seen.push(sessions),
     sandbox: {
       observe: (environmentId, state) => {
@@ -152,7 +179,7 @@ function harness(agents: Record<string, ReturnType<typeof fakeAgent>>) {
       isReady: true,
       entries: new Map(ids.map((id) => [id, { enabled: true }])),
     });
-  return { lists, registry, listAgents, seen, awake };
+  return { lists, registry, listAgents, seen, awake, probe, scopes, client };
 }
 
 afterEach(() => {
@@ -160,6 +187,96 @@ afterEach(() => {
 });
 
 describe("agent session lists", () => {
+  it("checks a deep link with the requested agent before any watch, even before paging finishes", async () => {
+    const h = harness({ [ONE]: fakeAgent(0), [TWO]: fakeAgent(0) });
+    const id = session(0).id;
+    const valid = h.lists.agentSessionTargetAtom(ONE, `${id}~child`);
+    const wrong = h.lists.agentSessionTargetAtom(TWO, id);
+    h.registry.mount(wrong);
+    expect(h.registry.get(wrong)).toBe("pending");
+    expect(h.probe).not.toHaveBeenCalled();
+    h.listAgents(ONE, TWO);
+    h.registry.mount(valid);
+    await vi.waitFor(() => expect(h.registry.get(valid)).toBe("available"));
+    expect(h.registry.get(wrong)).toBe("missing");
+    expect(h.registry.get(h.scopes(TWO)).sessions.size).toBe(0);
+    expect(h.registry.get(h.scopes(ONE)).sessions.has(id)).toBe(true);
+    expect(h.probe).toHaveBeenCalledWith(ONE, id);
+    h.listAgents(TWO);
+    expect(h.registry.get(valid)).toBe("missing");
+    h.registry.dispose();
+  });
+
+  it("does not publish foreign sessions in a server's list or re-open its sibling's watch", async () => {
+    const one = fakeAgent(1);
+    one.all[1] = { ...one.all[1]!, agentId: TWO };
+    const two = fakeAgent(1);
+    const h = harness({ [ONE]: one, [TWO]: two });
+    h.listAgents(ONE, TWO);
+    h.registry.mount(h.lists.agentSessionListsAtom);
+    await vi.waitFor(() => expect(h.registry.get(h.lists.allAgentSessionsReadAtom)).toBe(true));
+    expect(h.registry.get(h.lists.agentSessionsAtom(ONE))).toHaveLength(PAGE - 1);
+    expect(h.registry.get(h.scopes(ONE)).sessions.has(one.all[1]!.id)).toBe(false);
+    h.listAgents(TWO);
+    expect(two.follows).toBe(1);
+    h.registry.dispose();
+  });
+
+  it("retires only the lost listing and never publishes its late page after switching accounts", async () => {
+    vi.useFakeTimers();
+    const one = fakeAgent(1);
+    const two = fakeAgent(1);
+    const late = deferred();
+    one.hold.set("first", late.promise);
+    const { client, registry } = harness({ [ONE]: one, [TWO]: two });
+    const identity = Atom.make<string | null>("one");
+    const report = (id: EnvironmentId, name: string) =>
+      ({
+        id,
+        role: id === ONE ? "member" : "owner",
+        grants: ["sessions:manage"],
+        metadata: { name },
+        sandbox: { state: "awake" },
+      }) as unknown as ListedAgent;
+    let data = [report(ONE, "work"), report(TWO, "work")];
+    const sandbox = createPaddockSandboxActivity({
+      readAgents: async () => agentReports({ data, unavailableAgentIds: [] }),
+    });
+    const directory = createAgentDirectory({
+      label: "test",
+      sandbox,
+      userIdAtom: identity,
+      toError: String,
+    });
+    const lists = createAgentSessionLists({
+      client: () => client,
+      directory,
+      sandbox,
+      onSessions: () => {},
+      label: "active",
+    });
+    registry.mount(lists.agentSessionListsAtom);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(registry.get(lists.agentSessionsReadAtom(TWO))).toBe("read");
+    expect(registry.get(lists.agentSessionsReadAtom(ONE))).toBe("unread");
+    data = [report(TWO, "renamed")];
+    directory.refreshAgentDirectory(registry);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(two.follows).toBe(1);
+    expect(registry.get(lists.agentSessionsReadAtom(ONE))).toBe("unlisted");
+    registry.set(identity, "two");
+    expect(registry.get(lists.agentSessionsAtom(TWO))).toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
+    late.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(two.follows).toBe(2);
+    expect(registry.get(lists.agentSessionsAtom(ONE))).toBeNull();
+    expect(registry.get(lists.agentSessionsReadAtom(TWO))).toBe("read");
+    registry.set(identity, null);
+    expect(registry.get(lists.agentSessionsAtom(TWO))).toBeNull();
+    registry.dispose();
+  });
+
   it("reports an agent's sandbox awake while one of its sessions runs a turn, asking nothing", async () => {
     const one = fakeAgent(1);
     const two = fakeAgent(1);
@@ -220,7 +337,19 @@ describe("agent session lists", () => {
             },
           }),
         }) as unknown as PaddockClient,
-      directory: { agentListAtom, agentEntryAtom: () => Atom.make(null) },
+      directory: {
+        agentListAtom,
+        agentEntryAtom: () => Atom.make(null),
+        agentScopeAtom: () =>
+          Atom.make({
+            userId: "user",
+            environmentId: ONE,
+            role: "owner" as const,
+            signal: new AbortController().signal,
+            sessions: new Set<string>(),
+          }),
+        agentUnavailableAtom: () => Atom.make(false),
+      },
       onSessions: () => {},
       sandbox: { observe: () => {} },
       label: "test",

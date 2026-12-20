@@ -11,6 +11,10 @@ import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import { EnvironmentId } from "@t3tools/contracts";
 
 import type { Me } from "~/padcodeApi";
+import * as Effect from "effect/Effect";
+import { AtomRegistry } from "effect/reactivity";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { activatePadcodeAccount } from "~/state/padcodeAuth";
 
 export const AGENT_ID = "agt_app";
 export const ENVIRONMENT_ID = EnvironmentId.make(AGENT_ID);
@@ -20,6 +24,23 @@ export const SIGNED_IN: Me = {
   projectId: "prj_app",
   paddockBaseUrl: "http://paddock.invalid",
 };
+
+export function installPadcodeAccount(me: Me = SIGNED_IN): Disposable {
+  activatePadcodeAccount({ status: "authenticated", me });
+  return { [Symbol.dispose]: () => activatePadcodeAccount(null) };
+}
+
+/** For components mounted without the signed-in shell, wait for the real directory before acting. */
+export async function installAgentDirectory() {
+  const { agentDirectoryAtom } = await import("~/state/agents");
+  using resources = new DisposableStack();
+  resources.use(installPadcodeAccount());
+  resources.defer(appAtomRegistry.mount(agentDirectoryAtom));
+  await Effect.runPromise(
+    AtomRegistry.getResult(appAtomRegistry, agentDirectoryAtom, { suspendOnWaiting: true }),
+  );
+  return resources.move();
+}
 
 /** The models Padcode lists for every harness. */
 const PADDOCK_MODELS: ReadonlyArray<Model> = [
@@ -32,6 +53,7 @@ const stamp = { occurredAt: AT, recordedAt: AT };
 export function paddockAgent(id: string, name: string): ListedAgent {
   return {
     id,
+    role: "owner",
     projectId: SIGNED_IN.projectId,
     template: null,
     templateStatus: null,
@@ -195,6 +217,15 @@ export function installedAgents(): ReadonlyArray<ListedAgent> {
 export function fakePaddockClient(): PaddockClient {
   return {
     agent: (agentId: string) => ({
+      session: (sessionId: string) => ({
+        get: async () => {
+          const snapshot = installed.sessions.find(
+            (entry) => entry.agentId === agentId && entry.id === sessionId,
+          );
+          if (!snapshot) throw new Error("Session not found on this server");
+          return sessionOf(snapshot);
+        },
+      }),
       sessions: {
         follow: () => ({
           sessions: installed.sessions
@@ -251,9 +282,11 @@ export function installPaddockApp(
   sessions: ReadonlyArray<SessionSnapshot>,
 ): Disposable {
   installed = { agents, sessions };
+  const account = installPadcodeAccount();
   return {
     [Symbol.dispose]: () => {
       installed = { agents: [], sessions: [] };
+      account[Symbol.dispose]();
     },
   };
 }

@@ -1,3 +1,5 @@
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { installAgentDirectory } from "../../../test/paddockApp";
 import type { ConfigLayers, LayerConfigInput, Model, PaddockClient } from "@paddockai/client";
 import { PaddockProvider } from "@paddockai/react";
 import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
@@ -121,15 +123,18 @@ function Picker() {
 }
 
 it("a model picked for an existing thread reaches the Paddock session config before any message is sent", async () => {
+  using _directory = await installAgentDirectory();
   listModels.mockImplementation(() => ({ all: async () => models }));
   const update = vi.fn<(patch: LayerConfigInput) => Promise<unknown>>(async () => ({}));
   const session = vi.fn((_id: string) => ({ config: { update } }));
   const client = { session } as unknown as PaddockClient;
 
   await using screen = await render(
-    <PaddockProvider client={client}>
-      <Picker />
-    </PaddockProvider>,
+    <AppAtomRegistryProvider>
+      <PaddockProvider client={client}>
+        <Picker />
+      </PaddockProvider>
+    </AppAtomRegistryProvider>,
   );
   await vi.waitFor(() => expect(listModels).toHaveBeenCalledWith());
   expect(new Set(agentIds)).toEqual(new Set(["agt_model_pick"]));
@@ -183,8 +188,13 @@ function HarnessPicker(props: { readonly started: boolean; readonly agentId?: En
 const listCatalog = () => ({ all: async (): Promise<ReadonlyArray<Model>> => models });
 
 it("a new thread picks from every harness, each running the whole catalog", async () => {
+  using _directory = await installAgentDirectory();
   listModels.mockImplementation(listCatalog);
-  await using screen = await render(<HarnessPicker started={false} />);
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <HarnessPicker started={false} />
+    </AppAtomRegistryProvider>,
+  );
   await screen.getByRole("button", { name: "Choose model" }).click();
   await expect
     .element(page.getByRole("button", { name: "Claude Code", exact: true }))
@@ -198,9 +208,12 @@ it("a new thread picks from every harness, each running the whole catalog", asyn
 });
 
 it("a new thread says why a harness is out while the catalog is empty", async () => {
+  using _directory = await installAgentDirectory();
   listModels.mockImplementation(() => ({ all: async () => [] }));
   await using screen = await render(
-    <HarnessPicker started={false} agentId={EnvironmentId.make("agt_empty_pick")} />,
+    <AppAtomRegistryProvider>
+      <HarnessPicker started={false} agentId={EnvironmentId.make("agt_empty_pick")} />
+    </AppAtomRegistryProvider>,
   );
   await screen.getByRole("button", { name: "Choose model" }).click();
   await expect
@@ -213,8 +226,13 @@ it("a new thread says why a harness is out while the catalog is empty", async ()
 });
 
 it("a started thread keeps to its own harness, with every model of the catalog", async () => {
+  using _directory = await installAgentDirectory();
   listModels.mockImplementation(listCatalog);
-  await using screen = await render(<HarnessPicker started />);
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <HarnessPicker started />
+    </AppAtomRegistryProvider>,
+  );
   await screen.getByRole("button", { name: "Choose model" }).click();
   await expect.element(page.getByRole("button", { name: "Codex", exact: true })).toBeEnabled();
   await expect

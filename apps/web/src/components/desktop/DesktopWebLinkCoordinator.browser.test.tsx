@@ -105,6 +105,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => {
 
 import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
 import { allAgentSessionsReadAtom, failedAgentSessionListsAtom } from "../../state/paddockSessions";
+import { serverInvitation } from "../../serverInvitation";
 import { toastManager } from "../ui/toast";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "../../diffPanelStore";
 import {
@@ -379,4 +380,17 @@ it("holds a launch PR link with Local environment disabled until discovery settl
   });
   expect(state.navigate).toHaveBeenCalledExactlyOnceWith(pullRequestView);
   expect(state.openScratchProject).not.toHaveBeenCalled();
+});
+
+it("consumes a desktop invitation without passing its fragment to the router, a browser or a toast", async () => {
+  setup();
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => serverInvitation.clear());
+  cleanup.defer(() => vi.unstubAllEnvs());
+  vi.stubEnv("VITE_PADCODE_API_URL", "https://api.padcode.test");
+  using toast = vi.spyOn(toastManager, "add");
+  await using _coordinator = await mount(`https://padcode.test/join#inv_${"x".repeat(43)}`);
+  await vi.waitFor(() => expect(state.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/join" }));
+  expect(state.openLink).not.toHaveBeenCalled();
+  expect(toast).not.toHaveBeenCalled();
 });

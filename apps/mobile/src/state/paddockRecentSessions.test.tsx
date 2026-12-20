@@ -1,3 +1,4 @@
+import { ThreadId, EnvironmentId } from "@t3tools/contracts";
 import { RegistryContext } from "@effect/atom-react";
 import type { PaddockClient } from "@paddockai/client";
 import { PaddockProvider, useLive } from "@paddockai/react";
@@ -24,6 +25,12 @@ vi.mock("react-native", () => ({
     },
   },
 }));
+
+vi.mock("./paddockSessions", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const allowed = Atom.make("available");
+  return { agentSessionTargetAtom: () => allowed };
+});
 
 const STORE_CLOSED_MS = 1_200;
 
@@ -56,7 +63,10 @@ function show(threadId: string) {
 }
 
 function open(threadId: string) {
-  openRecentPaddockSession(threadId);
+  openRecentPaddockSession({
+    environmentId: EnvironmentId.make("agt"),
+    threadId: ThreadId.make(threadId),
+  });
   show(threadId);
   act(() => vi.advanceTimersByTime(STORE_CLOSED_MS));
 }
@@ -98,7 +108,10 @@ it("keeps a recently opened thread's watch open after leaving it", () => {
 });
 
 it("holds a child thread's session and opens a thread tapped before its screen shows", () => {
-  openRecentPaddockSession("ses_c");
+  openRecentPaddockSession({
+    environmentId: EnvironmentId.make("agt"),
+    threadId: ThreadId.make("ses_c"),
+  });
   show("ses_b");
   act(() => vi.advanceTimersByTime(STORE_CLOSED_MS));
   expect(watches("ses_c")).toBe(1);

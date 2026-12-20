@@ -186,6 +186,54 @@ const appSignIn = Effect.fn("appSignIn")(function* (userId: string, client = "io
 
 describe("Login with Paddock", () => {
   it.layer(layerPaddockApp, { excludeTestServices: true })((it) => {
+    it.effect("carries only a trusted web invitation through login and the first grant", () =>
+      Effect.gen(function* () {
+        const { clerk, cloud } = yield* Fakes;
+        const token = `inv_${"a".repeat(43)}`;
+        const form = `token=${token}`;
+        const start = (
+          body: string,
+          origin = WEB_ORIGIN,
+          type = "application/x-www-form-urlencoded",
+        ) =>
+          execute(
+            HttpClientRequest.post("/auth/paddock/start").pipe(
+              HttpClientRequest.setHeader("origin", origin),
+              HttpClientRequest.bodyText(body, type),
+            ),
+          );
+        for (const invalid of [
+          "",
+          "token=invalid",
+          `${form}&${form}`,
+          `${form}&next=/`,
+          form.repeat(20),
+        ]) {
+          assert.strictEqual((yield* start(invalid)).status, 400);
+        }
+        assert.strictEqual((yield* start(form, "https://elsewhere.invalid")).status, 403);
+        assert.strictEqual((yield* start(form, "")).status, 403);
+        assert.strictEqual((yield* start(form, WEB_ORIGIN, "text/plain")).status, 400);
+        const user = uid("invitee");
+        cloud.state.grantUrl = `${CONSOLE_URL}/apps/padcode/authorize`;
+        cloud.grants.set(user, null);
+        const started = yield* start(form);
+        assert.strictEqual(started.status, 303);
+        assert.notInclude(started.headers.location ?? "", token);
+        const login = cookie(started, "padcode_login");
+        assert.isTrue(login?.options?.httpOnly);
+        const callback = clerk.approve(started.headers.location ?? "", user);
+        const pending = yield* get(pathOf(callback), { cookie: `padcode_login=${login?.value}` });
+        assert.strictEqual(pending.status, 302);
+        assert.notInclude(pending.headers.location ?? "", token);
+        assert.strictEqual(cloud.state.returnTo, `${PUBLIC_URL}/auth/paddock/continue`);
+        cloud.grants.set(user, `prj_${user}`);
+        const granted = yield* get("/auth/paddock/continue", grantHeader(pending));
+        assert.strictEqual(granted.headers.location, `${WEB_URL}/join#${token}`);
+        assert.isDefined(cookie(granted, "padcode_session"));
+      }),
+    );
+
     it.effect("signs a web user in, binds their granted project and stores their tokens", () =>
       Effect.gen(function* () {
         const alice = uid("alice");

@@ -13,6 +13,8 @@ import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { useUiStateStore } from "~/uiStateStore";
 import { getRouter } from "~/router";
+import { padcodeServers } from "~/padcodeApi";
+import { serverInvitation } from "~/serverInvitation";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { refreshAgentDirectory } from "~/state/agents";
 import { render } from "../../test/render";
@@ -20,6 +22,7 @@ import { render } from "../../test/render";
 const paddock = vi.hoisted(() => {
   const agent = {
     id: "agt_sidebar",
+    role: "owner",
     projectId: "prj_sidebar",
     template: null,
     templateStatus: null,
@@ -120,11 +123,12 @@ const paddock = vi.hoisted(() => {
     loadMore,
     reconnect: vi.fn(),
     update: vi.fn(async () => ({})),
-    putReadState: vi.fn(async (sessionId: string, _update: unknown) => ({
+    visit: vi.fn(async (sessionId: string, _update?: unknown) => ({
       sessionId,
       lastVisitedAt: null,
       markedUnread: false,
     })),
+    config: vi.fn(async (_agentId: string) => ({ merged: { model: null } }) as never),
   };
 });
 
@@ -141,7 +145,8 @@ vi.mock(import("~/padcodeApi"), async (original) => ({
   }),
   fetchAgents: async () => paddock.agents,
   fetchReadState: async () => paddock.readStates,
-  putReadState: paddock.putReadState,
+  putReadState: paddock.visit,
+  fetchAgentConfig: paddock.config,
 }));
 
 vi.mock(import("~/state/paddockClient"), async (original) => ({
@@ -184,13 +189,14 @@ vi.mock(import("~/state/paddockClient"), async (original) => ({
 async function renderApp(
   next: {
     readonly hasMore: boolean;
+    readonly joining?: boolean;
     readonly pages?: Array<"fail" | "last" | "held">;
     readonly error?: Error;
     readonly otherSessions?: ReadonlyArray<Session>;
   } = { hasMore: false },
 ) {
   await page.viewport(1400, 900);
-  paddock.agents = [paddock.agent];
+  paddock.agents = next.joining ? [] : [paddock.agent];
   paddock.other.reconnect.mockClear();
   paddock.other.loadMore.mockClear();
   if (next.otherSessions) {
@@ -201,7 +207,7 @@ async function renderApp(
     }));
   }
   paddock.update.mockClear();
-  paddock.putReadState.mockClear();
+  paddock.visit.mockClear();
   paddock.loadMore.mockClear();
   paddock.reconnect.mockClear();
   paddock.follow.sessions = next.error ? [] : paddock.firstPage;
@@ -211,10 +217,10 @@ async function renderApp(
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     confirmThreadUnpin: false,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    ...(next.joining ? {} : { onboardingCompletedAt: "2026-01-01T00:00:00.000Z" }),
   });
   refreshAgentDirectory(appAtomRegistry);
-  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  const router = getRouter(createMemoryHistory({ initialEntries: [next.joining ? "/join" : "/"] }));
   await router.load();
   return render(<AppRoot router={router} />, { router: false, locale: false });
 }
@@ -238,7 +244,7 @@ it("unpins a thread in the user's own list, leaving the shared session alone", a
   await userEvent.hover(bravo);
   await userEvent.click(bravo.getByRole("button", { name: "Unpin session" }));
   await expect
-    .poll(() => paddock.putReadState.mock.calls)
+    .poll(() => paddock.visit.mock.calls)
     .toContainEqual(["ses_bravo", { pinned: false, pinOrder: null, unsettled: true }]);
   await expect
     .element(bravo.getByRole("button", { name: "Unpin session" }))
@@ -259,10 +265,18 @@ it.each([false, true])(
     await expect.element(failure.getByText(/list failed/)).toBeVisible();
     expect(sidebar.element().textContent).not.toMatch(/No sessions yet|No servers yet/);
 
-    paddock.reconnect.mockImplementationOnce(() => {
-      paddock.follow.error = null;
-    });
-    await userEvent.click(failure.getByRole("button", { name: "Retry" }));
+    const retry = failure.getByRole("button", { name: "Retry" });
+    // Automatic retries while Playwright waits for the button must still see the failure.
+    retry.element().addEventListener(
+      "click",
+      () => {
+        paddock.reconnect.mockImplementationOnce(() => {
+          paddock.follow.error = null;
+        });
+      },
+      { once: true },
+    );
+    await userEvent.click(retry);
     await expect.element(failure).not.toBeInTheDocument();
     expect(paddock.other.loadMore).toHaveBeenCalledTimes(withEmptyAgent ? 1 : 0);
     expect(paddock.other.reconnect).not.toHaveBeenCalled();
@@ -354,3 +368,62 @@ it("keeps all folders of one server visible as later pages arrive, excluding the
     useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
   }
 });
+
+it.each([false, true])(
+  "opens the joined server's sessions and draft after login (previous server: %s)",
+  async (previous) => {
+    using _focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    paddock.visit.mockClear();
+    paddock.config.mockClear();
+    const token = `inv_${"y".repeat(43)}`;
+    serverInvitation.receive(`${window.location.origin}/join#${token}`, window.location.origin);
+    const scopes = previous ? ["server:agt_other"] : [];
+    useUiStateStore.setState({ sidebarProjectScopeKeys: scopes });
+    using cleanup = new DisposableStack();
+    cleanup.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
+    cleanup.defer(() => serverInvitation.clear());
+    const target = {
+      agentId: paddock.agent.id,
+      name: "Sidebar agent",
+      expiresAt: "2099-01-01T00:00:00Z",
+    };
+    using preview = vi
+      .spyOn(padcodeServers, "preview")
+      .mockResolvedValue({ ...target, role: null });
+    using accept = vi.spyOn(padcodeServers, "accept").mockImplementation(async () => {
+      paddock.agents = [...paddock.agents, { ...paddock.agent, role: "member" }];
+      return { ...target, role: "member" };
+    });
+    await using _app = await renderApp({
+      joining: true,
+      hasMore: false,
+      ...(previous
+        ? {
+            otherSessions: [
+              {
+                ...paddock.firstPage[0]!,
+                id: "ses_elsewhere",
+                metadata: { title: "Other session" },
+              },
+            ],
+          }
+        : {}),
+    });
+    const confirm = page.getByRole("button", { name: "Join server", exact: true });
+    await expect.element(confirm).toBeVisible();
+    expect(preview).toHaveBeenCalledWith(token);
+    expect(accept).not.toHaveBeenCalled();
+    expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual(scopes);
+    await userEvent.click(confirm);
+    const sidebar = page.getByRole("navigation", { name: "Sessions" });
+    await expect.element(sidebar.getByText("Alpha thread")).toBeVisible();
+    await expect.element(sidebar.getByText("Other session")).not.toBeInTheDocument();
+    expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual(["server:agt_sidebar"]);
+    await expect
+      .element(page.getByRole("button", { name: "New session on Sidebar agent" }))
+      .toBeVisible();
+    expect(accept).toHaveBeenCalledExactlyOnceWith(token);
+    expect(paddock.visit).not.toHaveBeenCalled();
+    expect(paddock.config).not.toHaveBeenCalledWith(paddock.agent.id);
+  },
+);

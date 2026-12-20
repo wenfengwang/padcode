@@ -1,6 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 
 import { appAtomRegistry } from "./atom-registry";
+import { composerAccount } from "./composerAccount";
 import { threadOutboxManager } from "./thread-outbox";
 import type { QueuedThreadMessage } from "./thread-outbox-model";
 import {
@@ -14,6 +15,7 @@ import {
 async function cleanUpRemovedMessages(
   removedMessages: ReadonlyArray<QueuedThreadMessage>,
 ): Promise<void> {
+  const owner = composerAccount();
   const attachments = removedMessages.flatMap((message) => message.attachments);
   const removedCreations = removedMessages.filter((message) => message.creation !== undefined);
   if (removedCreations.length === 0) {
@@ -23,6 +25,7 @@ async function cleanUpRemovedMessages(
 
   try {
     await waitForComposerDraftsLoaded();
+    if (owner !== composerAccount()) return;
     const liveMessageIds = new Set(
       Object.values(appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom))
         .flat()
@@ -52,7 +55,7 @@ async function cleanUpRemovedMessages(
     return;
   }
 
-  scheduleUnusedComposerAttachmentCleanup(attachments);
+  if (owner === composerAccount()) scheduleUnusedComposerAttachmentCleanup(attachments);
 }
 
 /** Returns false without releasing files if expectedRevision changed or canRemove rejects current ownership. */
@@ -61,8 +64,9 @@ export async function removeThreadOutboxMessage(
   expectedRevision?: number,
   canRemove?: () => boolean,
 ): Promise<boolean> {
+  const owner = composerAccount();
   const removed = await threadOutboxManager.remove(message, expectedRevision, canRemove);
-  if (removed === null) {
+  if (owner !== composerAccount() || removed === null) {
     return false;
   }
   // Clean the removed payload; accepted updates may contain files absent from the caller's snapshot.
@@ -72,6 +76,7 @@ export async function removeThreadOutboxMessage(
 
 export async function clearThreadOutboxEnvironment(environmentId: EnvironmentId): Promise<void> {
   // Use the actual removed set, including persisted messages missed by an earlier failed hydration.
+  const owner = composerAccount();
   const removed = await threadOutboxManager.clearEnvironment(environmentId);
-  await cleanUpRemovedMessages(removed);
+  if (owner === composerAccount()) await cleanUpRemovedMessages(removed);
 }

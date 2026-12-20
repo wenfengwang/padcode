@@ -1,3 +1,4 @@
+import type { AgentScope } from "@t3tools/client-runtime/agents/directory";
 import { EnvironmentId } from "@t3tools/contracts";
 import { FILE_TEXT_PREVIEW_MAX_BYTES } from "@t3tools/shared/filePreview";
 import * as Option from "effect/Option";
@@ -12,6 +13,24 @@ const fake = vi.hoisted(() => ({
   dispose: vi.fn(),
 }));
 
+vi.mock("../../state/agents", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    agentScopeAtom: Atom.family((id: EnvironmentId) =>
+      Atom.make<AgentScope | null>(
+        id === environmentId
+          ? {
+              userId: "preview-user",
+              environmentId: id,
+              role: "member",
+              signal: new AbortController().signal,
+              sessions: new Set<string>(),
+            }
+          : null,
+      ),
+    ),
+  };
+});
 vi.mock("../../state/paddockClient", () => ({
   whenPaddockClient: () => new Promise(() => {}),
 

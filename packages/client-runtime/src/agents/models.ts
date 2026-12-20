@@ -6,7 +6,7 @@ import {
   type PaddockClient,
   PaddockError,
 } from "@paddockai/client";
-import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
+import { EnvironmentId, type ServerProvider } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -20,6 +20,7 @@ import { mFallback, msg, type M } from "gt-i18n";
 import { PADCODE_HARNESS, paddockProvider } from "../paddockSessionConfig.ts";
 import { type PaddockSessionError, toPaddockSessionError } from "../paddockThreadCommands.ts";
 import type { AtomCommand } from "../state/runtime.ts";
+import { scopedResult, type AgentScopeAtom } from "./directory.ts";
 
 const CATALOG_IDLE_MS = 5 * 60_000;
 const RETRY_FIRST_MS = 5_000;
@@ -224,6 +225,8 @@ function readAgain<A, E>(
  */
 export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input: {
   readonly client: () => Promise<Pick<PaddockClient, "agent">>;
+  readonly agentScopeAtom: AgentScopeAtom;
+  readonly userIdAtom: Atom.Atom<string | null | undefined>;
   readonly fetchAgentConfig: (agentId: string) => Promise<ConfigLayers>;
   readonly fetchModelProviders: () => Promise<ReadonlyArray<P>>;
   readonly toConfigError: (cause: unknown) => E;
@@ -240,59 +243,72 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
     return backoff;
   };
 
-  const agentConfigAtom = Atom.family((agentId: string) => {
-    const backoff = backoffFor(`config:${agentId}`);
-    return Atom.make((get) =>
-      readAgain(
-        get,
-        backoff,
-        Effect.tryPromise({
-          try: () => input.fetchAgentConfig(agentId),
-          catch: input.toConfigError,
-        }),
-        padcodeApiRetryAfter,
-      ),
-    ).pipe(Atom.withLabel(`${input.label}:agent-config:${agentId}`));
-  });
+  const scopedRead = <A, ErrorType>(
+    key: string,
+    access: (get: Atom.AtomContext) => string | AbortSignal | null | undefined,
+    read: () => Promise<A>,
+    mapError: (error: unknown) => ErrorType,
+    retryAfter: RetryAfter<ErrorType>,
+  ) => {
+    return scopedResult(access, (refresh, scope) =>
+      Atom.make((get) => {
+        get(refresh);
+        return readAgain(
+          get,
+          backoffFor(key),
+          Effect.tryPromise({
+            try: () => {
+              if (typeof scope !== "string" && scope.aborted)
+                throw new Error("This agent is not available.");
+              return read();
+            },
+            catch: mapError,
+          }),
+          retryAfter,
+        );
+      }),
+    ).pipe(Atom.withLabel(`${input.label}:${key}`));
+  };
 
-  const modelProvidersAtom = Atom.make((get) =>
-    readAgain(
-      get,
-      backoffFor("model-providers"),
-      Effect.tryPromise({ try: input.fetchModelProviders, catch: input.toConfigError }),
+  const agentConfigAtom = Atom.family((agentId: string) =>
+    scopedRead(
+      `config:${agentId}`,
+      (get) => {
+        const access = get(input.agentScopeAtom(EnvironmentId.make(agentId)));
+        return access?.role === "owner" ? access.signal : null;
+      },
+      () => input.fetchAgentConfig(agentId),
+      input.toConfigError,
       padcodeApiRetryAfter,
     ),
-  ).pipe(Atom.withLabel(`${input.label}:model-providers`));
-
-  const agentHarnessesAtom = Atom.family((agentId: EnvironmentId) => {
-    const backoff = backoffFor(`harnesses:${agentId}`);
-    return Atom.make((get) =>
-      readAgain(
-        get,
-        backoff,
-        Effect.tryPromise({
-          try: async () => (await input.client()).agent(agentId).harnesses(),
-          catch: toPaddockSessionError,
-        }).pipe(Effect.map(({ harnesses }): ReadonlyArray<AgentHarness> => harnesses)),
-        paddockRetryAfter,
-      ),
-    ).pipe(Atom.setIdleTTL(CATALOG_IDLE_MS), Atom.withLabel(`${input.label}:harnesses:${agentId}`));
-  });
-
-  const agentModelsAtom = Atom.family((agentId: EnvironmentId) => {
-    const backoff = backoffFor(`models:${agentId}`);
-    return Atom.make((get) =>
-      readAgain(
-        get,
-        backoff,
-        Effect.tryPromise({
-          try: async () => (await input.client()).agent(agentId).models().all(),
-          catch: toPaddockSessionError,
-        }).pipe(Effect.map((models): ReadonlyArray<Model> => models)),
-        paddockRetryAfter,
-      ),
-    ).pipe(Atom.setIdleTTL(CATALOG_IDLE_MS), Atom.withLabel(`${input.label}:models:${agentId}`));
-  });
+  );
+  const modelProvidersAtom = scopedRead(
+    "model-providers",
+    (get) => get(input.userIdAtom),
+    input.fetchModelProviders,
+    input.toConfigError,
+    padcodeApiRetryAfter,
+  );
+  const agentHarnessesAtom = Atom.family((agentId: EnvironmentId) =>
+    scopedRead(
+      `harnesses:${agentId}`,
+      (get) => get(input.agentScopeAtom(agentId))?.signal,
+      async (): Promise<ReadonlyArray<AgentHarness>> =>
+        (await (await input.client()).agent(agentId).harnesses()).harnesses,
+      toPaddockSessionError,
+      paddockRetryAfter,
+    ).pipe(Atom.setIdleTTL(CATALOG_IDLE_MS)),
+  );
+  const agentModelsAtom = Atom.family((agentId: EnvironmentId) =>
+    scopedRead(
+      `models:${agentId}`,
+      (get) => get(input.agentScopeAtom(agentId))?.signal,
+      async (): Promise<ReadonlyArray<Model>> =>
+        (await input.client()).agent(agentId).models().all(),
+      toPaddockSessionError,
+      paddockRetryAfter,
+    ).pipe(Atom.setIdleTTL(CATALOG_IDLE_MS)),
+  );
 
   const failingProviders = (get: Atom.AtomContext) =>
     AsyncResult.getOrElse(get(modelProvidersAtom), () => []).flatMap((provider) =>
@@ -316,6 +332,9 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
 
   const agentModelCatalogAtom = Atom.family((agentId: EnvironmentId) =>
     Atom.make((get): CatalogResult => {
+      const scope = get(input.agentScopeAtom(agentId));
+      if (scope === null) return AsyncResult.initial();
+      const owner = scope.role === "owner";
       const harnessesResult = get(agentHarnessesAtom(agentId));
       const harnesses = Option.getOrNull(AsyncResult.value(harnessesResult));
       if (harnesses === null) {
@@ -323,9 +342,9 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
           ? AsyncResult.failure(harnessesResult.cause)
           : AsyncResult.initial(true);
       }
-      const config = get(agentConfigAtom(agentId));
+      const config = owner ? get(agentConfigAtom(agentId)) : null;
       const models = get(agentModelsAtom(agentId));
-      if (AsyncResult.isInitial(config) || AsyncResult.isInitial(models)) {
+      if ((config !== null && AsyncResult.isInitial(config)) || AsyncResult.isInitial(models)) {
         const previous = Option.getOrNull(get.self<CatalogResult>());
         return previous !== null && AsyncResult.isSuccess(previous)
           ? previous
@@ -338,8 +357,8 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
           probe: harness,
           models: catalog,
         })),
-        defaultModel: defaultModelOf(get, agentId),
-        failingProviders: failingProviders(get),
+        defaultModel: owner ? defaultModelOf(get, agentId) : null,
+        failingProviders: owner ? failingProviders(get) : [],
       });
     }).pipe(Atom.withLabel(`${input.label}:catalog:${agentId}`)),
   );
@@ -347,15 +366,18 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
   const agentSessionCatalogFamily = Atom.family((key: string) => {
     const [agentId, harness] = JSON.parse(key) as [EnvironmentId, string];
     return Atom.make((get): CatalogResult => {
+      const scope = get(input.agentScopeAtom(agentId));
+      if (scope === null) return AsyncResult.initial();
+      const owner = scope.role === "owner";
       const probes = get(agentHarnessesAtom(agentId));
-      const config = get(agentConfigAtom(agentId));
-      const failing = failingProviders(get);
+      const config = owner ? get(agentConfigAtom(agentId)) : null;
+      const failing = owner ? failingProviders(get) : [];
       const models = get(agentModelsAtom(agentId));
       const listed = Option.getOrNull(AsyncResult.value(probes)) ?? [];
       const names = listed.map((probe) => probe.harness);
       if (
         AsyncResult.isInitial(probes) ||
-        (harness === PADCODE_HARNESS && AsyncResult.isInitial(config)) ||
+        (harness === PADCODE_HARNESS && config !== null && AsyncResult.isInitial(config)) ||
         AsyncResult.isInitial(models)
       ) {
         return AsyncResult.initial(true);
@@ -367,7 +389,7 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
           probe: listed.find((probe) => probe.harness === name) ?? null,
           models: catalog,
         })),
-        defaultModel: defaultModelOf(get, agentId),
+        defaultModel: owner ? defaultModelOf(get, agentId) : null,
         failingProviders: failing,
       });
     }).pipe(Atom.withLabel(`${input.label}:session-catalog:${key}`));
@@ -410,8 +432,10 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
     }
     registry.refresh(agentHarnessesAtom(agentId));
     registry.refresh(agentModelsAtom(agentId));
-    registry.refresh(agentConfigAtom(agentId));
-    registry.refresh(modelProvidersAtom);
+    if (registry.get(input.agentScopeAtom(agentId))?.role === "owner") {
+      registry.refresh(agentConfigAtom(agentId));
+      registry.refresh(modelProvidersAtom);
+    }
   };
 
   /** Reloads the agent's catalog and settles with its providers once every read is back. */
@@ -424,6 +448,9 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
     run: (registry, { environmentId: agentId }) =>
       Effect.scoped(
         Effect.gen(function* () {
+          const access = registry.get(input.agentScopeAtom(agentId));
+          if (access === null)
+            return yield* toPaddockSessionError(new Error("This agent is not available."));
           const catalogAtom = agentModelCatalogAtom(agentId);
           yield* AtomRegistry.mount(registry, catalogAtom);
           reloadAgentModels(registry, agentId);
@@ -433,9 +460,10 @@ export function createAgentModelCatalog<E, P extends ModelProviderHealth>(input:
           yield* AtomRegistry.getResult(registry, agentModelsAtom(agentId), {
             suspendOnWaiting: true,
           }).pipe(Effect.ignore);
-          yield* AtomRegistry.getResult(registry, agentConfigAtom(agentId), {
-            suspendOnWaiting: true,
-          }).pipe(Effect.ignore);
+          if (access.role === "owner")
+            yield* AtomRegistry.getResult(registry, agentConfigAtom(agentId), {
+              suspendOnWaiting: true,
+            }).pipe(Effect.ignore);
           const catalog = yield* AtomRegistry.getResult(registry, catalogAtom, {
             suspendOnWaiting: true,
           });

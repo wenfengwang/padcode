@@ -1,3 +1,4 @@
+import { installTestComposer } from "../../testing/composerAccount";
 import { RegistryContext } from "@effect/atom-react";
 import type { PaddockClient, Session, SessionSnapshot } from "@paddockai/client";
 import { PaddockProvider } from "@paddockai/react";
@@ -102,9 +103,15 @@ vi.mock("../../state/agents", async () => {
     agentDirectoryAtom: Atom.make(AsyncResult.initial()),
     agentSandboxStatusAtom: () => none,
     agentEntryAtom: () => none,
+    agentScopeAtom: () => Atom.make({ signal: new AbortController().signal, sessions: new Set() }),
     useAgentSessionServerConfig: () => null,
     refreshAgents: () => {},
   };
+});
+vi.mock("../../state/paddockSessions", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const available = Atom.make("available");
+  return { agentSessionTargetAtom: () => available };
 });
 vi.mock("../../state/paddockClient", () => ({
   readPaddockClient: () => fake.client,
@@ -298,6 +305,8 @@ const session = {
     lastActivityAt: at,
   },
 } as unknown as Session;
+
+installTestComposer();
 
 async function mountDraft() {
   fake.frames = [];

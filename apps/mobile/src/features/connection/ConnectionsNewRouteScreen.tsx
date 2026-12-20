@@ -74,6 +74,7 @@ function useConnectSubmit() {
 }
 
 function PaddockSignInForm() {
+  const navigation = useNavigation();
   const gt = useGT();
   const { onSignInWithPaddock } = useRemoteConnections();
   const insets = useSafeAreaInsets();
@@ -147,6 +148,11 @@ function PaddockSignInForm() {
                 }
                 disabled={signInDisabled}
                 onPress={signIn}
+              />
+              <ListRow
+                label={gt`Join server`}
+                disabled={isSubmitting}
+                onPress={() => navigation.navigate("JoinServer")}
               />
             </View>
             <Text

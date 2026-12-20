@@ -12,8 +12,10 @@ import { msg } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
+import { serverScopeKey } from "~/sidebarProjectGrouping";
 import { agentDirectoryAtom } from "~/state/agents";
 import { readProjects } from "~/state/entities";
+import { useUiStateStore } from "~/uiStateStore";
 import {
   type NewThreadHandler,
   readLastUsedProjectKey,
@@ -87,4 +89,12 @@ export function useScratchProject() {
     projects: readProjects,
     handleNewThread,
   });
+}
+
+export function useStartServerSession() {
+  const { startScratchThread } = useScratchProject();
+  return (environmentId: EnvironmentId) => {
+    useUiStateStore.getState().setSidebarProjectScopeKeys([serverScopeKey(environmentId)]);
+    void startScratchThread(environmentId);
+  };
 }

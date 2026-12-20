@@ -1,5 +1,9 @@
 import type { Session, Thread } from "@paddockai/client";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  parseScopedThreadKey,
+  scopedThreadKey,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
 import {
   paddockChildThreadId,
   paddockChildThreadShell,
@@ -14,6 +18,7 @@ import { Atom } from "effect/reactivity";
 
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { agentScopeAtom } from "./agents";
 
 /**
  * The shells of the Paddock child threads a view has seen, by their thread ref, for the readers
@@ -21,10 +26,14 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
  * lists, which list sessions.
  */
 export const paddockChildShellAtom = Atom.family((key: string) =>
-  Atom.make<EnvironmentThreadShell | null>(null).pipe(
-    Atom.keepAlive,
-    Atom.withLabel(`web-paddock-child-shell:${key}`),
-  ),
+  Atom.writable<EnvironmentThreadShell | null, EnvironmentThreadShell | null>(
+    (get) => {
+      const ref = parseScopedThreadKey(key);
+      if (ref !== null) get(agentScopeAtom(ref.environmentId));
+      return null;
+    },
+    (ctx, value) => ctx.setSelf(value),
+  ).pipe(Atom.keepAlive, Atom.withLabel(`web-paddock-child-shell:${key}`)),
 );
 
 const shellsByThread = new WeakMap<Thread, EnvironmentThreadShell>();
@@ -35,6 +44,8 @@ export function publishPaddockChildShells(
   session: Session,
   threads: Iterable<Thread>,
 ) {
+  const access = appAtomRegistry.get(agentScopeAtom(environmentId));
+  if (!access?.sessions.has(session.id) || session.agentId !== environmentId) return;
   for (const thread of threads) {
     if (thread.kind === "main") continue;
     let shell = shellsByThread.get(thread);
@@ -53,7 +64,14 @@ export function publishPaddockChildShells(
 
 /** The child thread views whose file changes stay readable, most recent last. */
 const FILE_CHANGE_VIEWS = 8;
-const fileChangesByView = new Map<string, ReadonlyMap<string, PaddockFileChange>>();
+const fileChangesByView = new Map<
+  string,
+  {
+    readonly environmentId: EnvironmentId;
+    readonly signal: AbortSignal;
+    readonly items: ReadonlyMap<string, PaddockFileChange>;
+  }
+>();
 const fileChangesRevisionAtom = Atom.make(0).pipe(
   Atom.keepAlive,
   Atom.withLabel("web-paddock-child-file-changes"),
@@ -65,12 +83,16 @@ const fileChangesRevisionAtom = Atom.make(0).pipe(
  * views are kept.
  */
 export function publishPaddockChildFileChanges(
-  view: string,
+  environmentId: EnvironmentId,
+  threadId: string,
   items: ReadonlyMap<string, PaddockFileChange>,
 ) {
-  if (fileChangesByView.get(view) === items) return;
+  const access = appAtomRegistry.get(agentScopeAtom(environmentId));
+  if (!access) return;
+  const view = `${environmentId}:${threadId}`;
+  if (fileChangesByView.get(view)?.items === items) return;
   fileChangesByView.delete(view);
-  fileChangesByView.set(view, items);
+  fileChangesByView.set(view, { environmentId, signal: access.signal, items });
   for (const oldest of fileChangesByView.keys()) {
     if (fileChangesByView.size <= FILE_CHANGE_VIEWS) break;
     fileChangesByView.delete(oldest);
@@ -82,7 +104,8 @@ export function publishPaddockChildFileChanges(
 export const paddockChildFileChangeAtom = Atom.family((key: string) =>
   Atom.make((get): PaddockFileChange | null => {
     get(fileChangesRevisionAtom);
-    for (const items of fileChangesByView.values()) {
+    for (const { environmentId, signal, items } of fileChangesByView.values()) {
+      if (get(agentScopeAtom(environmentId))?.signal !== signal) continue;
       const change = items.get(key);
       if (change !== undefined) return change;
     }

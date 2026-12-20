@@ -13,6 +13,7 @@ import {
   PaddockSessionError,
 } from "./paddockThreadCommands.ts";
 
+const scopeFor = () => ({ environmentId: EnvironmentId.make("agt_1") });
 const target = (currentTitle: string) => ({
   environmentId: EnvironmentId.make("agt_1"),
   input: { threadId: ThreadId.make("ses_1"), currentTitle },
@@ -24,7 +25,7 @@ describe("createPaddockTitleRegeneration", () => {
       const regenerate = vi.fn((_sessionId: string, _signal: AbortSignal) =>
         Promise.resolve({ title: "Fix the login bug" }),
       );
-      const command = createPaddockTitleRegeneration({ regenerate });
+      const command = createPaddockTitleRegeneration({ scopeFor, regenerate });
 
       const outcome = yield* command.run(AtomRegistry.make(), target("Old title"));
 
@@ -36,6 +37,7 @@ describe("createPaddockTitleRegeneration", () => {
   it.effect("reports the same title as unchanged", () =>
     Effect.gen(function* () {
       const command = createPaddockTitleRegeneration({
+        scopeFor,
         regenerate: () => Promise.resolve({ title: "Fix the login bug" }),
       });
 
@@ -48,6 +50,7 @@ describe("createPaddockTitleRegeneration", () => {
   it.effect("fails with the API error message", () =>
     Effect.gen(function* () {
       const command = createPaddockTitleRegeneration({
+        scopeFor,
         regenerate: () => Promise.reject(new Error("The thread has no message to title yet")),
       });
 
@@ -64,15 +67,21 @@ describe("createPaddockThreadCommands list placement", () => {
     const update = vi.fn((_patch: unknown, _options: unknown) => Promise.resolve({}));
     const session = vi.fn((_id: string) => ({ update }));
     const list = vi.fn((_sessionId: string, _update: unknown) => Promise.resolve());
+    const listing = { environmentId: EnvironmentId.make("agt_1") };
+    const scopeOf = vi.fn(
+      (_target: { readonly sessionId: string }): { readonly environmentId: EnvironmentId } | null =>
+        listing,
+    );
     const commands = createPaddockThreadCommands({
+      scopeFor: scopeOf,
       client: () => ({ session }) as unknown as PaddockClient,
       list,
     });
-    const target = <I>(input: I) => ({
-      environmentId: EnvironmentId.make("agt_1"),
+    const target = <I>(input: I, environmentId = "agt_1") => ({
+      environmentId: EnvironmentId.make(environmentId),
       input: { threadId: ThreadId.make("ses_1"), ...input },
     });
-    return { update, list, commands, target, registry: AtomRegistry.make() };
+    return { update, list, scopeOf, commands, target, registry: AtomRegistry.make() };
   };
 
   it.effect(
@@ -128,6 +137,42 @@ describe("createPaddockThreadCommands list placement", () => {
       expect(update).not.toHaveBeenCalled();
     }),
   );
+
+  it.effect("refuses a session that is not this server's, placing nothing anywhere", () =>
+    Effect.gen(function* () {
+      const { update, list, scopeOf, commands, target, registry } = setup();
+      const refuse = <A>(action: Effect.Effect<A, PaddockSessionError>) =>
+        Effect.map(Effect.flip(action), (error) =>
+          expect(error.message).toBe("This session is not available on this server."),
+        );
+      yield* refuse(commands.pin.run(registry, target({}, "agt_2")));
+      yield* refuse(commands.settle.run(registry, target({}, "agt_2")));
+      yield* refuse(commands.unarchive.run(registry, target({}, "agt_2")));
+      scopeOf.mockReturnValue(null);
+      yield* refuse(commands.reorderActive.run(registry, target({ orderKey: "c" })));
+      yield* refuse(commands.unarchive.run(registry, target({})));
+      expect(list).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("restores an archived session only for the account and listing that placed it", () =>
+    Effect.gen(function* () {
+      const { update, list, scopeOf, commands, target, registry } = setup();
+      const anotherAccount = { environmentId: EnvironmentId.make("agt_1") };
+      for (const after of [anotherAccount, null]) {
+        list.mockImplementationOnce(async () => {
+          scopeOf.mockReturnValue(after);
+        });
+        const error = yield* Effect.flip(commands.unarchive.run(registry, target({})));
+        expect(error.message).toBe("This session is not available on this server.");
+        scopeOf.mockReset();
+        scopeOf.mockReturnValue({ environmentId: EnvironmentId.make("agt_1") });
+      }
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(update).not.toHaveBeenCalled();
+    }),
+  );
 });
 
 describe("createPaddockThreadCommands pull request and branch", () => {
@@ -143,6 +188,7 @@ describe("createPaddockThreadCommands pull request and branch", () => {
         const update = vi.fn((_patch: unknown, _options: unknown) => Promise.resolve({}));
         const session = vi.fn((_id: string) => ({ update }));
         const commands = createPaddockThreadCommands({
+          scopeFor,
           client: () => ({ session }) as unknown as PaddockClient,
           list: () => Promise.resolve(),
         });

@@ -3,16 +3,15 @@ import { createPadcodeScheduledTasks } from "@t3tools/client-runtime/padcode-sch
 import { AsyncResult } from "effect/reactivity";
 
 import { padcodeRequest } from "../padcodeApi";
-import { subscribePadcodeEvents } from "../padcodeEvents";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { agentDirectoryAtom } from "./agents";
+import { agentDirectoryAtom, subscribeServerEvents } from "./agents";
 
 const scheduledTasks = createPadcodeScheduledTasks({
   registry: appAtomRegistry,
   label: "web",
   request: padcodeRequest,
   subscribe: ({ onChange, onRun, onLoad }) =>
-    subscribePadcodeEvents({
+    subscribeServerEvents({
       onEvent: (event) => {
         if (event.type === "scheduledTasks.changed") onChange(event.list);
         if (event.type === "scheduledTasks.run") onRun(event.run);

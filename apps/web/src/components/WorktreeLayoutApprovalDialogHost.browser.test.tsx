@@ -41,14 +41,10 @@ vi.mock(
         scope === AuthFilesystemReadScope || scope === AuthTerminalOperateScope,
     }) as never,
 );
-vi.mock(
-  import("../state/presentation"),
-  () => ({ environmentPresentations: { serverConfigsAtom: "server-configs" } }) as never,
-);
-vi.mock(
-  import("../rpc/atomRegistry"),
-  () => ({ appAtomRegistry: { get: () => new Map() } }) as never,
-);
+vi.mock(import("../state/presentation"), async () => {
+  const { Atom } = await import("effect/reactivity");
+  return { environmentPresentations: { serverConfigsAtom: Atom.make(new Map()) } } as never;
+});
 
 import { act, render } from "../../test/render";
 import {

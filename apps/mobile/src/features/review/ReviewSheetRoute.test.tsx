@@ -9,8 +9,7 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { ReviewSheetRoute } from "./ReviewSheetRoute";
 
 const harness = vi.hoisted(() => ({
-  isAgent: null as unknown,
-  agentList: null as unknown,
+  target: null as unknown,
   scopes: [] as string[],
   childThreadIds: [] as Array<string | undefined>,
   loading: 0,
@@ -24,16 +23,14 @@ const turns = {
 };
 
 vi.mock("@paddockai/react", () => ({
+  useSession: () => ({ session: null }),
   SessionScope: ({ sessionId, children }: { sessionId: string; children: ReactNode }) => {
     harness.scopes.push(sessionId);
     return children;
   },
 }));
-vi.mock("../../state/agents", () => ({
-  get agentListAtom() {
-    return harness.agentList;
-  },
-  isAgentAtom: () => harness.isAgent,
+vi.mock("../../state/paddockSessions", () => ({
+  agentSessionTargetAtom: () => harness.target,
 }));
 vi.mock("../../components/LoadingScreen", () => ({
   LoadingScreen: () => {
@@ -55,8 +52,7 @@ vi.mock("./ReviewSheet", () => ({
 }));
 
 function renderRoute(isAgent: boolean | null, threadId: string) {
-  harness.isAgent = Atom.make(isAgent === true);
-  harness.agentList = Atom.make({ isReady: isAgent !== null, entries: new Map() });
+  harness.target = Atom.make(isAgent === null ? "pending" : isAgent ? "available" : "missing");
   renderToStaticMarkup(
     <ReviewSheetRoute
       route={{
