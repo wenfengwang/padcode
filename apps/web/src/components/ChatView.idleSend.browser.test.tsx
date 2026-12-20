@@ -140,7 +140,7 @@ function turnFrame(state: "running" | "completed", at: string) {
       threadId: "main",
       generation: 1,
       index: 1,
-      origin: "user",
+      origin: "user" as const,
       triggers: null,
       harnessTurnId: null,
       state,
@@ -184,7 +184,7 @@ function mainThreadFrame(openTurnId: string | null, at: string) {
       error: null,
       plan: null,
       position: "00",
-    },
+    } as const,
   };
 }
 
@@ -201,11 +201,14 @@ function watchQueueControl() {
   };
 }
 
-function lastUserBubble() {
-  const bubbles = document.querySelectorAll(
-    '[data-timeline-row-kind="message"][data-message-role="user"]',
+function userBubbles() {
+  return Array.from(
+    document.querySelectorAll('[data-timeline-row-kind="message"][data-message-role="user"]'),
   );
-  return bubbles[bubbles.length - 1]?.textContent ?? "";
+}
+
+function lastUserBubble() {
+  return userBubbles().at(-1)?.textContent ?? "";
 }
 
 it("a message sent to an idle session stays a sent bubble from queued to accepted, never a queued row", async () => {
@@ -215,7 +218,8 @@ it("a message sent to an idle session stays a sent bubble from queued to accepte
   const peer = { kind: "user" as const, id: "user-two", name: "Robin@example.org" };
   const first = snapshot.turns[0]!.items[0] as InputItem;
   snapshot.turns[0]!.items[0] = { ...first, actor: peer };
-  using _paddock = installPaddockApp([paddockAgent(AGENT_ID, "render")], [snapshot]);
+  const sessions = [snapshot];
+  using _paddock = installPaddockApp([paddockAgent(AGENT_ID, "render")], sessions);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
@@ -274,28 +278,26 @@ it("a message sent to an idle session stays a sent bubble from queued to accepte
   ]);
   await expect.element(page.getByText("Working...")).toBeVisible();
   expect(lastUserBubble()).toContain(TEXT);
+  const accepted = inputFrame(sent, "accepted", "trn_new", "2026-12-09T10:05:01.000Z");
+  session.push([accepted, sessionFrame(snapshot, { running: true, queued: 0 })]);
+  const answer = {
+    id: "txt_answer",
+    threadId: "main",
+    turnId: "trn_new",
+    at: { occurredAt: "2026-12-09T10:05:02.000Z", recordedAt: "2026-12-09T10:05:02.000Z" },
+    position: "92",
+    kind: "text",
+    text: "Answered while idle.",
+    state: "complete",
+    phase: null,
+    stopReason: null,
+  } as const;
+  const completed = turnFrame("completed", "2026-12-09T10:05:03.000Z");
+  const idle = mainThreadFrame(null, "2026-12-09T10:05:01.000Z");
   session.push([
-    inputFrame(sent, "accepted", "trn_new", "2026-12-09T10:05:01.000Z"),
-    sessionFrame(snapshot, { running: true, queued: 0 }),
-  ]);
-  session.push([
-    {
-      kind: "item",
-      item: {
-        id: "txt_answer",
-        threadId: "main",
-        turnId: "trn_new",
-        at: { occurredAt: "2026-12-09T10:05:02.000Z", recordedAt: "2026-12-09T10:05:02.000Z" },
-        position: "92",
-        kind: "text",
-        text: "Answered while idle.",
-        state: "complete",
-        phase: null,
-        stopReason: null,
-      },
-    },
-    turnFrame("completed", "2026-12-09T10:05:03.000Z"),
-    mainThreadFrame(null, "2026-12-09T10:05:01.000Z"),
+    { kind: "item", item: answer },
+    completed,
+    idle,
     sessionFrame(snapshot, { running: false, queued: 0 }),
   ]);
   await expect.element(page.getByText("Answered while idle.")).toBeVisible();
@@ -308,20 +310,54 @@ it("a message sent to an idle session stays a sent bubble from queued to accepte
   expect(queueControl.shown()).toBe(false);
   expect(lastUserBubble()).toContain("You");
 
+  const recordedAt = "2026-12-09T10:05:04.000Z";
   const next = inputFrame(
     { messageId: "other", text: "One more question" },
     "queued",
     null,
-    "2026-12-09T10:05:04.000Z",
+    recordedAt,
   );
-  session.push([{ ...next, item: { ...next.item, position: "93", actor: peer } }]);
+  const queued = { ...next.item, position: "93", actor: peer };
+  // A new viewer opens a fresh watch. Its snapshot includes everything the previous watch saw.
+  const turns = [...snapshot.turns, { ...completed.turn, items: [accepted.item, answer] }];
+  sessions[0] = {
+    ...snapshot,
+    summary: {
+      ...snapshot.summary,
+      turns: turns.length,
+      lastTurn: completed.turn,
+      queued: 1,
+      lastActivityAt: recordedAt,
+    },
+    threads: [idle.thread],
+    turns,
+    queue: [queued],
+  };
+  session.push([{ ...next, item: queued }]);
   await expect.element(page.getByText("One more question")).toBeVisible();
   expect(lastUserBubble()).toContain("Robin");
   expect(lastUserBubble()).not.toContain("You");
 
+  const originalWatch = session.push;
   session.viewer = peer.id;
   await router.invalidate();
-  await vi.waitFor(() => expect(lastUserBubble()).toContain("You"));
+  await vi.waitFor(() => {
+    expect(session.push).not.toBe(originalWatch);
+    expect(
+      userBubbles().map((row) => [
+        row.getAttribute("data-message-id"),
+        row.querySelector("h3")?.textContent,
+      ]),
+    ).toEqual([
+      [first.id, "You"],
+      [sent.messageId, SIGNED_IN.userId],
+      [queued.id, "You"],
+    ]);
+  });
+  expect(lastUserBubble()).toContain("One more question");
+  expect(lastUserBubble()).toContain("You");
+  expect(page.getByText(TEXT).elements()).toHaveLength(1);
+  expect(page.getByText("One more question").elements()).toHaveLength(1);
   expect(page.getByRole("heading", { name: "Robin" }).elements()).toHaveLength(0);
   expect(page.getByRole("heading", { name: "You", exact: true }).elements()).toHaveLength(2);
 });
