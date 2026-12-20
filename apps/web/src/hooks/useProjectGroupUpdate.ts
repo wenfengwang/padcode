@@ -63,7 +63,7 @@ export function useProjectGroupUpdate() {
         reportProjectFailure(
           members.length > 1
             ? member.environmentLabel == null
-              ? m(msg`${{ title: failureTitle }} on the current environment`)
+              ? m(msg`${{ title: failureTitle }} on the current server`)
               : m(msg`${{ title: failureTitle }} on ${{ environment: member.environmentLabel }}`)
             : failureTitle,
           result,
@@ -110,7 +110,7 @@ export function useProjectPin() {
         ? group.memberProjects.filter((member) => member.id === group.id)
         : group.memberProjects,
       { pinned },
-      pinned ? m(msg("Failed to pin workspace")) : m(msg("Failed to unpin workspace")),
+      pinned ? m(msg("Failed to pin server")) : m(msg("Failed to unpin server")),
     );
   };
   return {
@@ -132,9 +132,9 @@ export function checkProjectAccess(
     ? failWith(
         failureTitle,
         denied.environmentLabel == null
-          ? m(msg("This connection cannot change workspaces in this environment."))
+          ? m(msg("This connection cannot change folders on this server."))
           : m(
-              msg`This connection cannot change workspaces in ${{ environment: denied.environmentLabel }}.`,
+              msg`This connection cannot change folders on ${{ environment: denied.environmentLabel }}.`,
             ),
       )
     : null;

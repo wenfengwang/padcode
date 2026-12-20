@@ -89,7 +89,7 @@ test("search finds a seeded thread by its message and the reply, also from the s
   expect((await search(page, `${word}zz`)).sessions).toHaveLength(0);
 
   await page.goto("/");
-  await page.getByRole("combobox", { name: "Search threads" }).fill(reply);
+  await page.getByRole("combobox", { name: "Search sessions" }).fill(reply);
   await expect(
     page.locator("#sidebar-thread-search-results").getByText(`Search ${word}`).first(),
   ).toBeVisible({ timeout: 60_000 });

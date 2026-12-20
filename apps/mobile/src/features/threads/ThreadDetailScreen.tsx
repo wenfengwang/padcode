@@ -1770,10 +1770,10 @@ function ThreadDetailBody(
                             : props.attachmentProblem
                               ? props.attachmentProblem
                               : props.missingWorkspace && props.queuedRunEdit === null
-                                ? gt`Workspace folder missing`
+                                ? gt`Working directory not found`
                                 : props.creationState?.kind === "preparing" &&
                                     !props.creationState.serverOwned
-                                  ? gt`Starting the task…`
+                                  ? gt`Starting the session…`
                                   : null
                         }
                         interactionLocked={props.draftMode?.interactionLocked}

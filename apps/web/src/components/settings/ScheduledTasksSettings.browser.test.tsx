@@ -135,9 +135,9 @@ describe("ScheduledTasksSettings", () => {
     setup();
     state.t3 = true;
     await using screen = await render(<ScheduledTasksSettings />);
-    await expect.element(screen.getByText("No agents available")).toBeVisible();
+    await expect.element(screen.getByText("No servers available")).toBeVisible();
     await expect
-      .element(screen.getByText("Add an agent in Connections to manage scheduled tasks."))
+      .element(screen.getByText("Create a server in Settings → Servers to manage scheduled tasks."))
       .toBeVisible();
     await expect.element(screen.getByRole("button", { name: "New task" })).toBeDisabled();
   });

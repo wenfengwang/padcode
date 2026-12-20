@@ -200,7 +200,7 @@ test("an agent's pull requests open from the sidebar, the palette and the list p
   test.setTimeout(240_000);
   await signIn(page);
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Threads" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("navigation", { name: "Sessions" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("button", { name: "Pull requests", exact: true })).toBeVisible({
     timeout: 30_000,
   });
@@ -251,7 +251,7 @@ test("a thread's linked pull requests show on its row and in its panel, with che
   );
 
   await page.goto("/");
-  const sidebar = page.getByRole("navigation", { name: "Threads" });
+  const sidebar = page.getByRole("navigation", { name: "Sessions" });
   const row = sidebar.locator("li", { has: page.getByText(title, { exact: true }) });
   await expect(row).toBeVisible({ timeout: 60_000 });
   await expect(row.getByRole("button", { name: /^PR #4243, .*1 more linked/ })).toBeVisible({
@@ -339,7 +339,7 @@ test("switching a started agent thread's branch records it on the thread", async
     .toBe("rb-333-other");
   await shot(page, "06-branch-switched");
 
-  const sidebar = page.getByRole("navigation", { name: "Threads" });
+  const sidebar = page.getByRole("navigation", { name: "Sessions" });
   const row = sidebar.locator("li", { has: page.getByText(title, { exact: true }) });
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Copy" }).hover();

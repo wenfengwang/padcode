@@ -236,7 +236,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: m(msg("Failed to un-settle thread")),
+          title: m(msg("Failed to un-settle session")),
           description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
         }),
       );
@@ -257,7 +257,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: m(msg("Failed to wake thread")),
+          title: m(msg("Failed to wake session")),
           description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
         }),
       );
@@ -345,7 +345,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
           toastManager.add(
             stackedThreadToast({
               type: "error",
-              title: m(msg("Checkout switched, but the thread could not be updated")),
+              title: m(msg("Checkout switched, but the session could not be updated")),
               description: actionErrorMessage(squashAtomCommandFailure(updateResult)),
             }),
           );
@@ -458,7 +458,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     }
     const shell = readThreadShell(threadRef);
     if (shell === null ? !shellOmitsChildren && isEnvironmentLive() : shell.deletedAt != null) {
-      toastManager.add({ type: "info", title: m(msg("This thread is no longer available")) });
+      toastManager.add({ type: "info", title: m(msg("This session is no longer available")) });
       return;
     }
     // A subagent or side chat opens beside this thread or in its place; its own parent, like any
@@ -621,7 +621,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       }
       if (settleAndAdvance(activeThreadRef)) return;
       void settleThread(activeThreadRef).then(
-        toastThreadActionFailure(m(msg("Failed to settle thread"))),
+        toastThreadActionFailure(m(msg("Failed to settle session"))),
       );
     },
     "thread.pin": ({ event }) => {
@@ -639,7 +639,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         activeThreadPinned ? confirmAndUnpinThread(activeThreadRef) : pinThread(activeThreadRef)
       ).then(
         toastThreadActionFailure(
-          activeThreadPinned ? m(msg("Failed to unpin thread")) : m(msg("Failed to pin thread")),
+          activeThreadPinned ? m(msg("Failed to unpin session")) : m(msg("Failed to pin session")),
         ),
       );
     },

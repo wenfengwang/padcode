@@ -74,7 +74,7 @@ test("turning auto-settle off for a thread is stored on its session and survives
   const id = await createThread(request, agentId, { metadata: { title } });
   await page.goto(`/${agentId}/${id}`);
   const row = page
-    .getByRole("navigation", { name: "Threads" })
+    .getByRole("navigation", { name: "Sessions" })
     .locator("li", { has: page.getByText(title, { exact: true }) });
 
   await row.click({ button: "right" });
@@ -121,7 +121,7 @@ test("the command palette does not offer Restart agent session on an agent threa
   await expect(page.getByText(title).first()).toBeVisible({ timeout: 60_000 });
   await page.keyboard.press("ControlOrMeta+k");
   const search = page.getByRole("combobox", {
-    name: "Search commands, workspaces, and threads...",
+    name: "Search commands, servers, and sessions...",
   });
   await expect(search).toBeFocused();
   await page.keyboard.type("Restart agent session");

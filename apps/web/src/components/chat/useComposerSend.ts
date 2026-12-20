@@ -729,8 +729,8 @@ export function useComposerSend(input: ComposerSendInput) {
       toastManager.add(
         stackedThreadToast({
           type: "warning",
-          title: m(msg("Choose a workspace first")),
-          description: m(msg("This draft no longer points to an available workspace.")),
+          title: m(msg("Choose a server first")),
+          description: m(msg("This draft no longer points to an available folder.")),
         }),
       );
       return;
@@ -1016,7 +1016,7 @@ export function useComposerSend(input: ComposerSendInput) {
         (error: unknown) =>
           setThreadError(
             threadIdForSend,
-            thrownErrorMessage(error, m) ?? m(msg("Could not resume thread.")),
+            thrownErrorMessage(error, m) ?? m(msg("Could not resume session.")),
           ),
       );
     }

@@ -5788,7 +5788,7 @@
   "0835c108d19201de": "Kör på",
   "de770505be25f1ff": "Mapp",
   "7c2184e604649f63": "Stoppa den aktuella omgången för att byta worktree.",
-  "b2e456c6a0d9b3f2": "Den här tråden stannar i sin egen mapp. Starta en ny tråd för att arbeta i det worktree.",
+  "862d40133598761c": "Den här sessionen stannar i sin egen mapp. Starta en ny session för att arbeta i den worktreen.",
   "780bf019846f3721": "Urklipps-API:t är inte tillgängligt vid kopiering av grennamnet.",
   "3dad39d8368e9841": "Kunde inte kopiera grennamnet till urklipp.",
   "707019ccc7785f68": "Läser in refs...",
@@ -6697,18 +6697,19 @@
     "."
   ],
   "d71a78d5a0b8045d": "Få hjälp",
-  "b9e49ec03efc8383": "Ingen aktiv tråd",
-  "fc7b51a6f2a86236": "Välj en tråd att fortsätta i",
-  "7543807a82fa9ccd": "Välj en befintlig tråd eller skapa en ny för att komma igång.",
+  "7d7a4eb7d99a27a4": "Ingen aktiv session",
+  "85070bce432c678e": "Välj en session för att fortsätta",
+  "13e2fcf36f883df9": "Välj en befintlig session eller skapa en ny för att komma igång.",
   "bbf9419b8e6f5802": "Hem",
   "35843ce11808636d": "Välj en arbetskatalog för sessionen.",
   "8a7a31310a687217": "Använd standardmappen eller välj en annan.",
+  "7c0321ed3394f7dc": "Välj server",
   "c5b11890aa7f406f": "Vad ska vi jobba med?",
   "23e7449cfd05fb45": "Välj mapp",
   "7af724f858635093": "Använd standardmappen",
   "544f1709b020639b": "Anslutningen misslyckades",
-  "7386989216e672d5": "Tråden öppnas när anslutningen är klar.",
-  "dcca89fe367565b1": "Öppnar tråden…",
+  "13e2d7c64710022b": "Sessionen öppnas när anslutningen är klar.",
+  "2386256835177d67": "Öppnar sessionen…",
   "b811b5f23bd8c714": ["Behörigheterna har ändrats för ", ["label"]],
   "84e3d9146dd3e79f": "Den här anslutningen använder fortfarande de gamla behörigheterna, så vissa åtgärder kanske inte längre är tillgängliga. Parkoppla igen med en ny länk med de behörigheter du behöver.",
   "0456cc6a5159b7f9": "Öppna Delning och åtkomst",
@@ -7133,7 +7134,7 @@
   "290697130e4e1406": "Återansluter",
   "63017a5a1c6eb4e8": "Offline",
   "6268469827bc3657": "Planen är klar",
-  "1afc6188772d29dd": "Kunde inte snooza tråden",
+  "65436735b8090fb9": "Kunde inte snooza sessionen",
   "feb74aaaa671c005": "Den snooze-tiden har passerat. Välj en annan tid.",
   "802889e7ba3cc07d": "Hantera servrar",
   "fa32ec58bd3d6125": "Alla servrar",
@@ -7773,7 +7774,6 @@
   "235efc13ab0959f1": ["Öppna ", ["kind"], " ", ["label"], ": ", ["title"]],
   "d8b012879dd4aea8": ["Bildbilaga, ", ["name"], ", ", ["size"]],
   "c8cd74c7315ff2e9": ["Otillgänglig kontext, ", ["label"]],
-  "8070794f4c74e920": ["Vissa trådar från ", ["agent"], " kunde inte läsas in: ", ["error"]],
   "37f1cbba3275d771": "Den här installationen använder rätt arkitektur.",
   "247ea07aac703e96": "Den här Macen har Apple Silicon, men Padcode kör fortfarande Intel-versionen under Rosetta. Ladda ned den tillgängliga uppdateringen för att byta till den inbyggda Apple Silicon-versionen.",
   "fcc5ee057cb05b7e": "Den här Macen har Apple Silicon, men Padcode kör fortfarande Intel-versionen under Rosetta. Starta om för att installera den nedladdade Apple Silicon-versionen.",
@@ -7911,19 +7911,19 @@
   "0fe09900c5952248": "Arkivera session",
   "22cdd22bba830acc": "Ta bort",
   "6ac6617c5cc58099": "Titelgenereringen misslyckades.",
-  "9c3335ce1b33fac4": "Det gick inte att generera om trådens titel",
-  "c08c99c7d9ab54c8": [
+  "5ffeeefd6c5cf117": "Kunde inte generera om sessionstiteln",
+  "3555b8da7d5ed37f": [
     [
       "total",
       "plural",
       {
-        "one": ["Kunde inte generera om ", ["failed"], " av ", ["total"], " trådtitel"],
-        "other": ["Kunde inte generera om ", ["failed"], " av ", ["total"], " trådtitlar"]
+        "one": ["Kunde inte generera om ", ["failed"], " av ", ["total"], " sessionstitel"],
+        "other": ["Kunde inte generera om ", ["failed"], " av ", ["total"], " sessionstitlar"]
       }
     ]
   ],
   "6176f0700c0ea7b8": "Titeln behölls",
-  "c85c92977dbafe5b": "Den nuvarande titeln passar redan tråden.",
+  "a0eefb84d09db1dd": "Den nuvarande titeln passar redan sessionen.",
   "ddad5f3e1b49fc82": "Titlarna behölls",
   "ae3f2cf068bdab63": [
     [
@@ -7935,8 +7935,8 @@
       }
     ]
   ],
-  "536d19946cd9f550": "De nuvarande titlarna passar redan trådarna.",
-  "086b6cef06dbbd41": "De titlarna passar redan sina trådar.",
+  "2ccfa2e7d774e4a8": "De nuvarande titlarna passar redan de här sessionerna.",
+  "ab6c9463e2d09091": "De titlarna passar redan sina sessioner.",
   "5bbacca51fb6de81": ["Kunde inte förbereda SSH-miljön: ", ["message"]],
   "7961921fa0027283": "SSH-miljön utfärdade ingen parkopplingsuppgift.",
   "5f186df546f1f73c": [
@@ -7998,47 +7998,47 @@
   "95f022c48452dc26": "Okänt borttagningsfel i IndexedDB",
   "209af684ae725118": "Okänt markörfel i IndexedDB",
   "3d972ff4e82a7a4a": "Skrivbordsappens säkra lagring är inte tillgänglig i den här systemkontexten.",
-  "fc37d0dc21caa8aa": [
+  "58755313445055e6": [
     "Markerade ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " tråd som klar"],
-        "other": [["count"], " trådar som klara"]
+        "one": [["count"], " session som klar"],
+        "other": [["count"], " sessioner som klara"]
       }
     ]
   ],
-  "7863022caf672849": [
+  "1173003693414621": [
     "Snoozade ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " tråd"],
-        "other": [["count"], " trådar"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessioner"]
       }
     ]
   ],
-  "f7fe3cc2801edda5": [
+  "1fb71e4738cc14b1": [
     "Lossade ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " tråd"],
-        "other": [["count"], " trådar"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessioner"]
       }
     ]
   ],
-  "156da62b7ea68cf4": [
+  "478f8e1c04ff7390": [
     "Arkiverade ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " tråd"],
-        "other": [["count"], " trådar"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessioner"]
       }
     ]
   ],
@@ -8053,47 +8053,47 @@
       }
     ]
   ],
-  "0571a101175a0207": [
+  "ab3f1d98cffc7792": [
     "Ångrade markering som klar för ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " tråd"],
-        "other": [["count"], " trådar"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessioner"]
       }
     ]
   ],
-  "d71cced3cd224ea9": [
+  "6ac9a8842a1428e7": [
     "Ångrade snooze av ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " tråd"],
-        "other": [["count"], " trådar"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessioner"]
       }
     ]
   ],
-  "ead08e66b5cca9e2": [
+  "94685602d72e28ca": [
     "Ångrade lossning av ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " tråd"],
-        "other": [["count"], " trådar"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessioner"]
       }
     ]
   ],
-  "7ab488b03598cc62": [
+  "141689d5a14eb240": [
     "Ångrade arkivering av ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " tråd"],
-        "other": [["count"], " trådar"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessioner"]
       }
     ]
   ],
@@ -8128,12 +8128,12 @@
   "6d9a543832f6486a": [["error"], " Det visas i sidofältet när den här klienten har kommit ikapp."],
   "9eed19c155eb88a5": "Padcode kunde inte lägga till arbetsytan.",
   "36a00286cbf753a7": "Det gick inte att avarkivera arbetsytan",
-  "03a98c96b3759e56": [["title"], " i den aktuella miljön"],
+  "5e54a4a788a3019c": [["title"], " på den aktuella servern"],
   "efebda9f5ae6d428": [["title"], " på ", ["environment"]],
-  "62bd0f18b723af40": "Det gick inte att fästa arbetsytan",
-  "a3484bdd92fb1c12": "Det gick inte att lossa arbetsytan",
-  "b842c62e5dcfaca0": "Den här anslutningen kan inte ändra arbetsytor i den här miljön.",
-  "b719f07ff036aabd": ["Den här anslutningen kan inte ändra arbetsytor i ", ["environment"], "."],
+  "eb7cab4a2802b934": "Det gick inte att fästa servern",
+  "85d3a1fe4a2e877e": "Det gick inte att lossa servern",
+  "ca9d8b933e9d3b94": "Den här anslutningen kan inte ändra mappar på den här servern.",
+  "d40a672b43cb591f": ["Den här anslutningen kan inte ändra mappar på ", ["environment"], "."],
   "3dbc99316ad469fa": "Pull requesten är inte tillgänglig i den här miljön.",
   "9133f5853fb54758": "Uppdateringen av länken avbröts.",
   "c5fea50924727290": "Det gick inte att ta bort den sparade mappen",
@@ -8156,30 +8156,27 @@
   "f80e0b61c5799ec5": "Sessionsåtgärder är inte tillgängliga",
   "d68f2908d5748eb3": "Den här sessionen har inte lästs in än.",
   "bc7f37aa902e403d": "Kan inte arkivera medan leverantören är aktiv.",
-  "57496b93966ad0f7": "Den här tråden väntar på dig. Svara på den väntande begäran innan du snoozar den.",
-  "d1b05dce314d9c1e": "Lossa tråden ”den här tråden”?",
-  "d76787f796274a3c": ["Lossa tråden ”", ["title"], "”?"],
-  "6695b76e97426e7a": "Det här flyttar tråden från dina fästa trådar.",
-  "705d2c620bd5c963": "Tråden togs bort, men navigeringen misslyckades",
+  "bc502d1b2e231c6f": "Den här sessionen väntar på dig. Svara på den väntande begäran innan du snoozar den.",
+  "cea0f55cf87d4b90": "Lossa sessionen ”den här sessionen”?",
+  "0fee633f289dcf24": ["Lossa sessionen ”", ["title"], "”?"],
+  "16f0cd58f2b7a1aa": "Sessionen flyttas ut ur ditt fästa avsnitt.",
+  "270f59e0756a258c": "Sessionen togs bort, men navigeringen misslyckades",
   "e7948a6f2bea1555": "Det gick inte att ångra arkiveringen",
-  "99a1e8b0fadf39c2": "Den här tråden är den enda som är kopplad till detta worktree:",
+  "4534ecc3e7a310ab": "Den här sessionen är den enda som är länkad till den här worktreen:",
   "82c8341b89d7abbf": "Ta bort worktree också?",
   "c3c4324ee5c80e58": "Worktree behölls",
-  "64d19977d718ec41": [
-    "Det gick inte att kontrollera om andra trådar använder ",
+  "e96d52be9443a343": [
+    "Det gick inte att kontrollera om andra sessioner använder ",
     ["path"],
     ", så den behölls. ",
     ["message"]
   ],
   "e0cbb5c79ac6b295": "Det gick inte att ta bort worktree",
   "172d26ad9ab3c6e3": ["Det gick inte att ta bort ", ["path"], ". ", ["message"]],
-  "397b79de870fa784": "Fäste 1 tråd",
+  "292199b37eef339c": "Fäste 1 session",
   "f61766fb193b1c87": "Det gick inte att ångra lossningen",
   "94a54b6af4ff09a7": "Det gick inte att ångra markeringen som klar",
-  "99b72aeecee88e20": "Det gick inte att väcka tråden",
-  "d87195520fdeccd9": "Ta bort tråden ”den här tråden”?",
-  "5e26a7ec14a66804": ["Ta bort tråden ”", ["title"], "”?"],
-  "58be89b53188dea6": "Det här rensar konversationshistoriken för den här tråden permanent.",
+  "0cc45938eed2311d": "Ta bort sessionen ”den här sessionen”?",
   "73ea724d46b688d0": "Sidofältet visas",
   "1ed74c01ee24f8c4": "Sidofältet är dolt",
   "6df8a4887307f8cb": "För stor för att kopiera.",
@@ -8357,7 +8354,7 @@
   "8d3017e5e8f5691c": "Servern är fortfarande tillgänglig. Försök öppna utkastet igen.",
   "b3036052b23a9f21": "Kunde inte öppna länken",
   "967eb96bfc72256f": ["Återanslut ", ["label"], " för att konfigurera dess leverantörer."],
-  "88bc6bf65e9a22ee": "Lägg till en agent för att ställa in dess leverantörer.",
+  "dd39e2d55fcdfae0": "Skapa en server för att konfigurera dess leverantörer.",
   "2adef13c472c02c9": [
     ["title"],
     " är inte tillgängligt för det valda målet. Välj dess ägande omfång för att fortsätta."
@@ -8622,7 +8619,7 @@
   "9c1fd8d1616cfe23": "Bifoga de avbrutna filerna igen eller ta bort dem",
   "2221248c726b52db": "Välj minst en modell.",
   "971b21465081ce11": "Skickar när det är klart",
-  "80391d61ed9e0839": "Återuppta tråd",
+  "3041702fa6af8016": "Återuppta session",
   "c15fea239e040477": "Öppna inmatningsfältet för att komprimera och skicka",
   "6ed1f6ebea9e3f63": "Skicka meddelande",
   "ec537f9a128255ed": "Ögonblicksbilden är inte längre tillgänglig.",
@@ -8666,7 +8663,7 @@
   "a3bbbf319e38df99": "Välj ett alternativ ovan",
   "f0974c4ebb196184": "Skriv ditt svar",
   "5ab6871c01dee1db": "Skriv ditt eget svar eller lämna tomt för att använda det valda alternativet",
-  "f370ecedddc9a95a": "Välj en arbetsyta ovan för att starta en tråd",
+  "579f0f5d1f5963fc": "Välj en server ovan för att starta en session",
   "94722bcbd8fb621e": "Aktivera en leverantör i Inställningar för att skicka ett meddelande",
   "aa043d5d3cbc027c": "Använd föreslagen prompt",
   "1729510a38d64340": "Live-transkribering",
@@ -8983,7 +8980,6 @@
   "e8077c880effb48e": "Klicka för att dölja kontot",
   "6df4c22a9ae17336": "Hantera användning",
   "afdcf9a76edcdcff": [["additions"], " tillägg, ", ["deletions"], " borttagningar"],
-  "7c0321ed3394f7dc": "Välj server",
   "97abf3fe0e1552a6": ["Arbetskatalog: ", ["path"]],
   "f003a9f95602d5f5": [
     {
@@ -9251,9 +9247,9 @@
   "b89a621d9a9fe022": "Öppna leverantörskonfiguration",
   "d410bd202b803e05": "Favoriter",
   "d7ed4bbe19b84933": ["Modell: ", ["name"]],
-  "2ca3de6595dfc9f1": [
+  "cc7492119c8c8803": [
     ["provider"],
-    " är inte tillgänglig i den här tråden. Starta en ny tråd för att byta leverantör."
+    " är inte tillgänglig i den här sessionen. Starta en ny session för att byta leverantör."
   ],
   "23272f8283b03525": "Sök modeller...",
   "7c8d8879807f87f4": "Visa färre",
@@ -9937,22 +9933,20 @@
   "3c7763243445b28d": "Stoppa server",
   "98221e86b713e652": "Kontrollerar…",
   "82bae19370780d87": "Kontrollera igen",
-  "fcd156036dc2d6e9": "Det gick inte att byta arbetsyta.",
-  "89b07083f1587c13": "Trådens arbetsyta uppdaterades",
-  "d4d2f97413f16c3f": "Målarbetsyta",
-  "5f75a54d3e70acba": "Arbetsytans sandlåda har tagits bort",
-  "0ee67c40e79362f8": "Arbetsmappen saknas",
-  "ec8caa57e68c1ecb": "Agentens sandlåda har gått förlorad, med filerna i den här mappen.",
-  "427c61bc141e7732": "Sandlådan som innehöll den här mappen har tagits bort, med sina filer. Välj en annan mapp eller fortsätt utan arbetsyta.",
-  "7c64878aee2d397d": "Byt arbetsytemapp",
-  "4cce1ed8999dd52e": "Fortsätt utan arbetsyta",
-  "1f40090c81ba0732": "Flytta tråden till en arbetsyta",
-  "2df76011417604dd": "Tråden fortsätter i en tom mapp. Konversationen finns kvar här.",
-  "9ed416604a3e6a5f": "Konversationen följer med tråden. Filerna ligger kvar i den nuvarande mappen.",
+  "636cdd79f3bfd1f1": "Målmapp",
+  "c1ef2698ecdf16ca": "Serverns sandlåda har tagits bort",
+  "cc6ec9796c96036c": "Arbetskatalogen saknas",
+  "e1fc5b0359dce152": "Serverns sandlåda har gått förlorad, med filerna i den här mappen.",
+  "b103eecb888b7eb2": "Sandlådan som innehöll den här mappen har tagits bort, med sina filer. Välj en annan mapp eller fortsätt i en tom mapp.",
+  "7d6e38b49a81f9f7": "Byt arbetskatalog",
+  "df0e2bccea0ac9a6": "Fortsätt i en tom mapp",
+  "b1f29ef7cc6295b8": "Flytta sessionen till en mapp",
+  "04e02560f3f82ab7": "Sessionen fortsätter i en tom mapp. Konversationen finns kvar här.",
+  "a59c5bc66a063503": "Konversationen följer med sessionen. Filerna ligger kvar i den nuvarande mappen.",
   "6837963e9a802a65": "Nuvarande mapp",
-  "e851a2ea3914e1a1": "Ingen arbetsyta",
+  "4c6410f4856cc404": "Standardmapp",
   "7ac4455553fe632a": "Fortsätt",
-  "dbdefddd97dbdbac": "Flytta tråd",
+  "80da7e782d220882": "Flytta session",
   "2eb5dc55455e0d27": "(tomt svar)",
   "afe99176d9110617": "Forka från det här svaret",
   "11fc20f20336b19a": "Svara på det här svaret",
@@ -10169,7 +10163,7 @@
   "80dfbd830cae1af9": "Återställningstiden är inte tillgänglig; försök igen manuellt",
   "79a3055f03746fc2": "Användningsgränsen för ChatGPT har nåtts",
   "17c5901350cb0438": "Du har nått arbetsytans gräns för att använda ditt ChatGPT-abonnemang i andra appar.",
-  "c91d9833437dbf90": "Återställningstiden har passerat. Försök med tråden igen manuellt.",
+  "f6f63730f2f8ea9c": "Återställningstiden har passerat. Försök med sessionen igen manuellt.",
   "47e24e1cc965deb3": "Kunde inte ändra automatisk återupptagning",
   "a1e2aa31871695e4": "Avbryt automatisk återupptagning",
   "35caf7a3c7b51ac3": "Återuppta nu",
@@ -10491,7 +10485,7 @@
   "109968f3f09e1376": "Pull requests kunde inte läsas för den här arbetsytan.",
   "a43cf2a1a5360b1d": ["Ingen pull request matchar ", ["query"], "."],
   "44de1e00d6788061": "Inga pull requests hittades i det här repot.",
-  "3dfea5720723bed0": "Kunde inte återuppta tråden.",
+  "4e4ea5016aa32b9c": "Det gick inte att återuppta sessionen.",
   "c7f85d43a613a2fb": "Could not change permissions",
   "6d933a30db34b594": "Anteckning bifogad till utkastet",
   "e6df81b10404ce9e": "Det går inte att skicka just nu. Slutför den aktuella åtgärden och skicka sedan.",
@@ -10517,8 +10511,8 @@
   "d55b31cfbd775004": "Kunde inte starta en sidochatt.",
   "84c79b5ed7054100": "Det köade meddelandet uppdaterades inte",
   "e18c29458a24c692": "Ett köat meddelande kan inte flyttas till en sidochatt. Ta bort /side eller /btw för att spara det.",
-  "2b41b71181abc834": "Välj en arbetsyta först",
-  "d2dc3f51c9fb5baf": "Det här utkastet pekar inte längre på en tillgänglig arbetsyta.",
+  "db742449b7c8f0e1": "Välj en server först",
+  "1d5894a36efe2c20": "Det här utkastet pekar inte längre på en tillgänglig mapp.",
   "a64ce2d2fc8e1c4b": "Ditt föregående meddelande kunde inte skickas.",
   "a41f34b45816f8e6": "Försök igen eller avfärda det först.",
   "6526628c1a28d2a6": "Utkastet ändrades medan meddelandet förbereddes. Granska det och skicka igen.",
@@ -10653,14 +10647,10 @@
   "8ebd39a6456ca0d9": "Uppdaterar servern",
   "56f4a07d3a111330": "Försök igen",
   "9d743826a077a1dd": "Koppla från server",
-  "a2443e01cb5501bc": "Det gick inte att markera tråden som ej klar",
   "ae38902a1e844e8a": "Det gick inte att byta utcheckning",
-  "47858a23ae75e538": "Utcheckningen byttes, men tråden kunde inte uppdateras",
+  "59f33a241bf810b9": "Checkouten byttes, men sessionen kunde inte uppdateras",
   "61538f025c25d18f": "Det gick inte att stoppa bakgrundsarbetet.",
-  "7675677d0e0f3d4d": "Den här tråden är inte längre tillgänglig",
-  "19180f7cff28da58": "Det gick inte att markera tråden som klar",
-  "00659cc1f70ba570": "Det gick inte att lossa tråden",
-  "aaaf9d1c347e7d96": "Det gick inte att fästa tråden",
+  "84577cc5c948010d": "Sessionen är inte längre tillgänglig",
   "28b9ab2fb372233a": ["Snoozad, ", ["remaining"], " kvar"],
   "5d941e754e3b1b2f": "Snoozad",
   "4a837115df4980bb": "Väcker...",
@@ -11504,8 +11494,7 @@
   "9d82ebf35bfb4043": "Inget har hänt här än.",
   "72676bb6ee0259c2": "Status",
   "b41dac24853bef0c": "Inblandning",
-  "327681699b706e04": "Arbetsytor",
-  "5861227b90e3565c": "Alla arbetsytor",
+  "3f94f1c75c12e859": "Alla mappar",
   "5bcb1854d06fdb27": [["hidden"], " dolda"],
   "e339f34bb2e4ad66": "Alla",
   "2b234896c0ffea22": [
@@ -11520,8 +11509,8 @@
   ],
   "c6cd4fa0f73cfbee": "Vem som helst",
   "74f2a3cac928b01b": "Visa alla",
-  "9a02b1344d787c30": "Inga matchande arbetsytor.",
-  "45c05cb1163e9aa7": "Sök arbetsytor",
+  "d80dfb81289585f5": "Inga matchande mappar.",
+  "ccd56e7e68ef9aac": "Sök mappar",
   "af7eb4f9c7f0f575": "Filter",
   "08247dd39b0c85ff": "Tilldelad",
   "5cad5a7879c8d38c": "Inga etiketter hittades",
@@ -11558,13 +11547,13 @@
   "29d8b88c443dab1f": "Nyligen uppdaterade",
   "b09ad1ea73a1d76c": "Nyaste",
   "ee07a37a7d4fa36f": "Nästa sida misslyckades.",
-  "bd8e18f81183ac2f": [
+  "9d83a31eea8780ee": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " arbetsyta"],
-        "other": [["count"], " arbetsytor"]
+        "one": [["count"], " mapp"],
+        "other": [["count"], " mappar"]
       }
     ]
   ],
@@ -11576,10 +11565,10 @@
   "690ededdfdb226e2": "Sortera",
   "05853523f71247da": "Filtrera efter ärendehanterare",
   "bae60e3f04d27020": "Uppdatera ärenden",
-  "b5d9f166b6b15d24": "Alla arbetsytor är dolda",
-  "db17461590368b97": "Visa alla arbetsytor",
+  "59f7d51dd01d0b62": "Alla mappar är dolda",
+  "625d7c0229c94752": "Visa alla mappar",
   "2ccf231996dc89c2": "Inga ärendehanterare att läsa",
-  "06f8757a2dc185f6": "Lägg till en arbetsyta vars fjärr finns i en ärendehanterare som stöds.",
+  "8d8eee845757d8d4": "Spara en mapp vars fjärrförråd finns hos en tracker som stöds.",
   "bde6b3c04b760b43": [
     {
       "i": 1,
@@ -12027,6 +12016,7 @@
   "2053d7c11214c657": "Fortsätt här",
   "2b9cae499ed47d85": "Skaffa Padcode",
   "d2e48075c05360e5": "Kom ihåg mitt val",
+  "921495ebd6b6ffc1": "Padcode kunde inte öppna en ny session.",
   "f3498c9e655a4498": [
     "Länken bad om ",
     ["provider"],
@@ -12039,30 +12029,29 @@
     ["provider"],
     " inte erbjuder här, så dess standardmodell används."
   ],
-  "46deadc71287a9fa": "Lägg till en agent för att öppna den här länken.",
-  "1cd539c828c11171": "Agentens arbetsyta har inte lästs in än. Öppna länken igen om en stund.",
-  "56680cca6d1548dd": "Förrådet klonades, men dess arbetsyta visades inte.",
+  "aaf789dd8bcbe557": "Skapa en server för att öppna länken.",
+  "b83393f19455a25e": "Serverns standardmapp har inte lästs in än. Öppna länken igen om en stund.",
+  "7de166a0f3046c1b": "Förrådet klonades, men dess mapp dök inte upp.",
   "83ab911c96bdbe78": "Öppnar länken...",
   "67d55909c5cc1188": ["Klonar ", ["repository"], "..."],
   "cc5c1e55d947a0aa": "Den här länken är öppen",
   "4f62bdd48ed8f5bd": ["Du har inte ", ["repository"]],
-  "598e4fbe48794451": "Klona det för att arbeta med det här, eller starta utan arbetsyta.",
+  "02143b6171f5d069": "Klona det för att arbeta med det här, eller använd standardmappen.",
   "121eb2230f416189": ["Klona till ", ["agent"]],
-  "fa7150df544ef718": "Vilken agent ska öppna den här länken?",
-  "6450cd8a4cef9a66": "Tråden startar i agentens egen arbetsyta.",
+  "0da288da3937b028": "Vilken server ska öppna den här länken?",
+  "ec840d14912333f2": "Sessionen startar i serverns standardmapp.",
   "04481c193cb84b5b": ["Checka ut ", ["pullRequest"], "?"],
-  "60f480bf9ef08c31": "Det här lägger pull requestens kod i en ny worktree och kör arbetsytans konfigurationsskript på den.",
+  "cd13322d424978e8": "Det här lägger pull requestens kod i en ny worktree och kör mappens konfigurationsskript på den.",
   "80f4072d6a200117": "Checkar ut...",
   "6d3317b4cf8f0db7": "Checka ut",
   "904fe8fd1930af4f": "Öppna den igen",
-  "397535c3559040b6": "Använd utan arbetsyta",
   "27642c7640321f3b": "Kunde inte öppna den länkade prompten",
   "261991dd979b4b5a": "Kunde inte kopiera promptlänken",
   "c677c4eeee78cf78": "Den här prompten hade dolda tecken och kan vara skadlig",
   "19abc2b1ac4dbf6e": "Prompt tillagd från en länk",
   "eaf174bab9eb655f": "Läs den innan du skickar.",
   "41fe38af8bdc565f": "Den länkade prompten är redo",
-  "714402c8d99aa6d8": "Den här tråden har redan ett utkast. Ersätta det med den länkade prompten?",
+  "095309ad88db4fe7": "Den här sessionen har redan ett utkast. Ersätta det med den länkade prompten?",
   "dde8a7d665e59257": "Ersätt utkast",
   "a5f8407d3022c4c2": "Kod",
   "25aabb11cf5057a7": "Tester",
@@ -12974,12 +12963,12 @@
   "0cded91bcc813e54": "Kontrollerar...",
   "90d5841d810ade3e": "Inget med de här filtren",
   "9c5012ffad51f359": "Inga pull requests",
-  "f9b6f752b90d65ea": "Vidga filtret för status, inblandning eller arbetsyta för att se fler.",
-  "dfb53a76046c3241": "Pull requests från alla arbetsytor visas här.",
+  "b412aa1d7d860fa0": "Bredda filtret för status, inblandning eller mapp för att se fler.",
+  "7adac7cb3e42371d": "Pull requests från alla mappar visas här.",
   "a4eda188f4f06e36": "Läs in fler pull requests",
-  "742345d232b19d26": "Inga arbetsytor än",
-  "1c57f636a66a50ae": "Lägg till en arbetsyta, så visas pull requests från dess repo här.",
-  "a1aa4502a86198d6": "Lägg till arbetsyta",
+  "7ddd265353e41cf5": "Inga mappar än",
+  "bb7b95b4a8c39ee9": "Spara en mapp så visas pull requests från dess förråd här.",
+  "c6b6d210fe9dd3eb": "Spara mapp",
   "f93c662f9f98d7b3": [
     "Inget matchar ”",
     {
@@ -13032,7 +13021,7 @@
   "0437621fc311ddec": "Kontroller",
   "7ae07df831e1bf38": "Värd",
   "600af0916cb5b73a": "Server",
-  "9887abd12c2b0602": "Arbetsyta",
+  "7a5c5bdebc73d3c5": "Mapp",
   "be82c3e203203181": "Vem som helst",
   "fcc675dbe55a5611": "Författare",
   "a11d1a8b55c4f3d4": "Video i pull request",
@@ -15001,6 +14990,7 @@
   "81166a3a6d78cf1e": ["Ange ", ["field"], " först."],
   "0d38cd39d91bbb34": ["Visa/dölj detaljer för ", ["tracker"]],
   "97b38194c60f3fc7": ["Koppla från ", ["tracker"]],
+  "327681699b706e04": "Arbetsytor",
   "be57222d03fd3841": [
     "Välj en eller flera ",
     ["scope"],
@@ -15369,8 +15359,8 @@
   "b752d257b98e76e8": "Git-repo",
   "bf3283f05a785a2d": "Mapp",
   "e9e59cea46148bff": "Saknas",
-  "aa7768f880743338": "Du kan inte läsa filer på den här agenten.",
-  "8dd3948c7d9a63d8": "Agentarbetsytor hittar sina repon själva.",
+  "a0f970d145d7af45": "Du kan inte läsa filer på den här servern.",
+  "95177d109d10d14c": "Mappar på servrar hittar sina förråd själva.",
   "4e07370381b1d956": ["Ta bort ", ["name"], " från arbetsytan"],
   "a2aa9ead8070e476": "Det gick inte att ta bort mappen",
   "b9b4adef1f1fb09c": ["Lägg till ", ["name"], " i arbetsytan"],
@@ -15392,35 +15382,38 @@
   "0aed6e958d5fffcd": "Kunde inte spara grupperingsregeln",
   "15acc9e2fc4d0919": ["Grupperingsregel för ", ["path"], " på ", ["environment"]],
   "078a838cc1bfe7d2": ["Standard (", ["mode"], ")"],
-  "0b260a345527bcf7": "Lägg till en arbetsyta från sidofältet för att konfigurera den här.",
-  "df1812fb6225c1c8": "Arbetsytan är inte längre tillgänglig.",
-  "30e6323eecbc868f": "Arbetsytans titel får inte vara tom",
-  "e3b533fc09997762": "Kunde inte byta namn på arbetsytan",
-  "937a62a7c07cedb0": "Kunde inte uppdatera arbetsytans ikon",
+  "b52f89e26c02ae3a": "Spara en mapp från sidofältet för att konfigurera den här.",
+  "29456f42ef65a90e": "Mappnamnet får inte vara tomt",
+  "78081d53267f882e": "Det gick inte att byta namn på mappen",
+  "d5db680e4f4d8e54": "Det gick inte att uppdatera mappikonen",
   "dac5fd5eaedde6be": ["Ta bort den sparade utcheckningen ", ["path"]],
   "4e7cdd98c9610cee": "Ta bort",
   "8ae0bbf23e82945a": "Utcheckningar",
   "93b7ec1b229a1891": "Gemensamma inställningar kräver behörighet att ändra varje utcheckning i gruppen.",
-  "8bbcf5a7977f7491": "Den här anslutningen kan inte ändra arbetsytan.",
-  "dde7a940d0698b12": "Det gemensamma namnet för arbetsytegruppen i sidofältet och trådlistorna.",
-  "78077f5e97b875f0": "Återställ arbetsytans namn till standard",
+  "a30e844c3af5874a": "Den här anslutningen kan inte ändra den här mappen.",
+  "bb67310b69ffd23a": "Det gemensamma namnet för den här mappen i mappväljare och sessionslistor.",
+  "ec3deaca6ef4c9ec": "Återställ mappnamnet till standard",
+  "d5c8fa1b5d3127db": "Mappnamn",
+  "6c256430d8fc2b6f": "Mappikon",
   "7649181bd2173f19": "Automatisk",
-  "475f6fe835d81f2f": "Återställ arbetsytans ikon till standard",
-  "1e01fad8b9db1c1f": "Välj en arbetsyteikon",
-  "e5cf982fedfeb425": "Välj en fil för arbetsytans ikon",
+  "502ba7b5265d7c7f": "Återställ mappikonen till standard",
+  "9e32fccd53400391": "Välj en mappikon",
+  "33ae33a8984535cd": "Välj en fil för mappikonen",
   "107ff5d9c23c6c12": "Fäst",
-  "5e2c8a39c3063081": "Fästa arbetsytor visas först i arbetsyteväljare.",
-  "7072ca3a2f1d3fb6": "Fäst arbetsyta",
+  "50616c8880ac7bd7": "Fästa mappar visas först i mappväljare.",
+  "beb9f1a12e91ba46": "Det gick inte att fästa mappen",
+  "c82819acb6ccae41": "Det gick inte att lossa mappen",
+  "b9dde583320bc5a0": "Fäst mapp",
   "3da73251e71a30f9": "Arkiv",
-  "9c984ebb8adf84a2": "Dold i arbetsyteväljare. Trådar och filer behålls.",
-  "a83b54db7e10f160": "Döljer arbetsytan i arbetsyteväljare. Trådar och filer behålls.",
-  "9c05bec146fa888e": "Kunde inte arkivera arbetsytan",
+  "fa871d5b521daa0e": "Dold i mappväljare. Sessioner och filer behålls.",
+  "744abed9c5a5ee20": "Döljer mappen i mappväljare. Sessioner och filer behålls.",
+  "7798a6e7650f1af3": "Det gick inte att arkivera mappen",
   "1e8868890c6605c5": "Arkivera",
   "49acdb7e15af8e7b": "Fara",
   "49336f518559291d": "Använd global standard",
-  "6c186272112b17a4": "Utcheckningen är inte längre tillgänglig i den valda arbetsytan och den valda miljön.",
+  "11a162e96bfe1a81": "Den här checkouten är inte längre tillgänglig i den valda mappen och servern.",
   "4b70e5c9c9ad3924": "Grupperingsregeln avgör hur varje utcheckning ansluter till arbetsytegrupper i sidofältet. Om du ändrar den kan en utcheckning flyttas till en annan arbetsyta.",
-  "829ab209174fbdbd": "Hittar du inte en inställning? Behåll arbetsytan vald ovan och gå till valfri annan inställningssida.",
+  "452551adfc11a050": "Hittar du inte en inställning? Behåll mappen vald ovan och gå till valfri annan inställningssida.",
   "3310e10f1efdc9bd": "Välj ikon",
   "1f05d83c5885d069": "Välj fil",
   "c2a156c79373dce9": "Kommando för att skapa",
@@ -15949,8 +15942,8 @@
   "5baf27d764acc26d": "Kör bara när alla filter matchar. Andra begäranden loggas som filtrerade. Separera värden för ”är en av” med kommatecken; ett värde får inte innehålla kommatecken.",
   "1abe7fdace9bed26": "Lägg till filter",
   "ce5c81a41b72193a": "Ny uppgift",
-  "456b4bba4528c92f": "Inga agenter tillgängliga",
-  "b9b0c92069adb43d": "Lägg till en agent under Anslutningar för att hantera schemalagda uppgifter.",
+  "68e25e5f30fcb936": "Inga servrar tillgängliga",
+  "e8f996099896c631": "Skapa en server i Inställningar → Servrar för att hantera schemalagda uppgifter.",
   "8273d53bd6a6f665": [
     "Nästa körning ",
     {
@@ -16413,8 +16406,6 @@
   "acceecbca182eb36": "Sök utcheckningar",
   "c74e1560b30014be": "Mappomfång",
   "e604c6ed910b4297": "Mappen är inte tillgänglig",
-  "3f94f1c75c12e859": "Alla mappar",
-  "ccd56e7e68ef9aac": "Sök mappar",
   "4621c679ba854397": [
     {
       "t": "span",
@@ -17038,7 +17029,7 @@
   "03de6915d6392cf4": "Genomsök",
   "76a2280b1b70b042": "Eller använd dina egna autentiseringsuppgifter",
   "027d70661a6fc7ac": "Genomsök Git- och värdintegrationer igen",
-  "4293efcdfa60d2e7": "Lägg till en agent för att se dess repon och versionshantering.",
+  "a4e010d2101b18c7": "Skapa en server för att se dess förråd och versionshantering.",
   "847dfcd39ed0f9a5": "Anslut en miljö för att granska dess versionshanteringsverktyg och värdintegrationer.",
   "f3cd1ab45268f350": "läs- och skrivåtkomst till pull requests och innehåll",
   "eca00c837b4b287f": ["Token för ", ["host"]],
@@ -18025,7 +18016,7 @@
   "1ae0f59f32d82ff4": "Återställ till standard",
   "41f7a79f1bd10a3b": "Välj en mapp för att välja en av dess utcheckningar.",
   "e653e257fab22b56": "Servern är inte längre tillgänglig.",
-  "c90da69214644e6d": "Utcheckningen är inte längre tillgänglig i den valda arbetsytan och den valda miljön.",
+  "61415bf569a316a0": "Den här checkouten är inte längre tillgänglig i den valda mappen och servern.",
   "c581f2d10df64ab2": "Mappen har ingen utcheckning i den här servern.",
   "82baf8a40fa3c0d7": "Utcheckningens server är inte längre tillgänglig.",
   "236a3358c0e50ed0": "Allmänt",
@@ -18059,7 +18050,6 @@
   "cc8b24d5bdd21f9a": "modell arbetsyta miljöer arbetsytor arv utcheckning checkout",
   "f16215f14985b810": "modell arbetsyta miljöer projekt arv utcheckning checkout",
   "038bed67c932a561": "Mappöversikt",
-  "50616c8880ac7bd7": "Fästa mappar visas först i mappväljare.",
   "cb8537abe04821da": "namn ikon emoji bild utcheckning ta bort radera",
   "6a8eb002d70c2a5f": "Standardmodell",
   "30e90db04459c347": "ny tråd arbetsyta leverantör resonemang ansträngning reasoning effort",
@@ -18310,25 +18300,18 @@
   "edb38fdc9f7c97fa": "Ej skickat utkast",
   "90a349d827d1dcf5": "Kasta utkast",
   "849be05c37ee95a4": "Att släppa mappar kräver skrivbordsappen",
-  "62cc8edc18a4a31f": "Webbläsare delar inte mappsökvägar. Använd Lägg till arbetsyta för att välja en mapp.",
+  "3cfe089eefb94ca3": "Webbläsare delar inte mappsökvägar. Använd Spara mapp för att välja en mapp.",
   "559c03ba240f117f": "Datorns server är inte ansluten än",
   "4f9941ad8ed5c541": "Försök igen när den har anslutit.",
   "9a31dcf7a4717ebd": ["Kunde inte lägga till ”", ["name"], "”"],
   "6a41be7ecea585a4": "Padcode kunde inte läsa mappens sökväg.",
-  "ad92e769634cd4ea": "Endast mappar kan läggas till som arbetsytor",
-  "b1334089f58d4000": "Släpp filer på en tråd för att bifoga dem.",
-  "e0a3fb5fc3790aac": "Släpp mappar för att lägga till arbetsytor",
+  "197a7fc8163eb4e4": "Bara mappar kan sparas",
+  "6f043b2e0fa8e8f7": "Släpp filer på en session för att bifoga dem.",
+  "09fee1fa78682017": "Släpp mappar för att spara dem",
   "7737f15cc36390b8": ", behöver dig",
   "47b0ec14afc8d78e": ", misslyckades",
   "d65c42826207b5ea": ", klar",
   "ed6d7d499e49f776": ", arbetar",
-  "6776c8c65bce6d94": [
-    "Ny tråd i ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "e2d530b6975f1016": "Stäng meddelandet om leverantörsuppdatering",
   "3cef7762c22f5fb1": "Stäng tills leverantörsstatusen ändras",
   "09164b482d8013b0": ["Ny session (", ["shortcut"], ")"],
@@ -18936,7 +18919,7 @@
       "v": "v"
     }
   ],
-  "8bd6f07136317c8f": "Ingen leverantör i de valda miljöerna rapporterar abonnemangsgränser.",
+  "6554511f4b342528": "Ingen leverantör på de valda servrarna rapporterar abonnemangsgränser.",
   "87f5d0c61b335f38": "Visa användning i ChatGPT med ditt anslutna konto.",
   "d57eef71f53204b9": "Kostnad",
   "794c799ae95f95cd": "Utan pris",
@@ -18968,11 +18951,11 @@
   "8751a5e7387b6e20": "Användningsmått",
   "5261e23d30fab800": "Uppdatera gränser",
   "956bbf714c7aa12a": "Uppdatera användning",
-  "3bd9bb94c34b10ee": "Lägg till en agent för att se gränserna.",
-  "3988b485968a0018": "Lägg till en agent för att se användningen.",
-  "748868c96e771b99": "Välj en miljö för att se gränser.",
-  "9f69134e21a5865e": "Välj en miljö för att se användning.",
-  "05f49787026122b2": "Du har inte åtkomst till den här agentens användning.",
+  "6f501a2d4d22c1ab": "Skapa en server för att se gränser.",
+  "796e0d5ec2c1922c": "Skapa en server för att se användning.",
+  "635b178d032232a6": "Välj en server för att se gränser.",
+  "1cfe18e1e82607e4": "Välj en server för att se användning.",
+  "323d4d3c6943df83": "Du har inte åtkomst till serverns användning.",
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "fb8d1b27c581abb5": [
     [
@@ -19002,18 +18985,17 @@
   "1a0bf0162853daed": "Dag",
   "0aa37dcd9bafb7d8": "Användningsfördelning över tid",
   "59e2cb8caa77614c": ["Räknas en gång för miljöer som delar en transkriptkatalog: ", ["sources"]],
-  "51bac5d7ec223674": "Alla miljöer",
-  "5758f87ffa26c1a3": [
+  "5fe46ec7c9f2d37c": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " miljö"],
-        "other": [["count"], " miljöer"]
+        "one": [["count"], " server"],
+        "other": [["count"], " servrar"]
       }
     ]
   ],
-  "05df841368f3c7ec": "Vissa miljöer kunde inte rapportera användning",
+  "c9b1cd8f8300ca62": "Vissa servrar kunde inte rapportera användning",
   "9cb4a965278b7816": "Ingen åtkomst",
   "4a5322248e3eb6a1": "Uppdatering krävs",
   "d66fb5526257009b": "Genomsöker…",
@@ -19048,19 +19030,19 @@
   "49c4cd88ca4d260a": "Ingen aktivitet i det här fönstret.",
   "0a492183a4c7bb3d": "Utan pris",
   "7853bd9e23f25bb6": "Totalt",
-  "873ae13250e5bc5c": "Alla miljöer",
-  "e051bdc6c63a0b4b": "Inga miljöer anslutna.",
-  "b11af3f3da3d494e": "Summorna är ofullständiga medan valda miljöer genomsöks.",
+  "064e800fd22617de": "Alla servrar",
+  "91c0cc3893fb591b": "Inga servrar är anslutna.",
+  "02c45a1aa44554c7": "Summorna är ofullständiga medan de valda servrarna skannar.",
   "8062808b87ce6032": "Modellpriser",
   "cf5409d12fc3f53b": "Alla leverantörer",
   "2ffd304d8c1d42b1": "Ange ett modell-id.",
   "851047236f2ca6d3": "Modellen har redan en rad. Redigera dess priser där.",
-  "7473d7e64ef5e2f7": "Miljön har tagits bort",
-  "946c6f5483b4abbc": "Lägg till en agent för att ange modellpriser.",
-  "23bfb0517f7561f2": "Välj en miljö för att se och ändra dess modellpriser.",
+  "cbedc2e82030aa05": "Servern har tagits bort",
+  "d294e54cafea244d": "Skapa en server för att ange modellpriser.",
+  "05e3e93e2bbd92cb": "Välj en server för att se och ändra dess modellpriser.",
   "e860119a20aefc33": "Anpassade modellpriser",
   "88097ee30c3ceb3b": "Lägg till modellpris",
-  "74860643820a198d": "Vissa miljöpriser är inte tillgängliga.",
+  "ba207f2cffa0abfc": "Vissa serverpriser är inte tillgängliga.",
   "15ff0de995d2f414": "Inga anpassade priser eller mappningar. Lägg till en rad för att ange en.",
   "abad34cbe8236a3d": "Nytt modell-id",
   "54d2358efdae8e57": "Modell-id",
@@ -19076,7 +19058,7 @@
   "b7aabade6ad73139": "Ta bort rad",
   "c5eeb70175e6c20a": "Återställ till automatiskt",
   "8f20500901849848": "Tomma cachepriser använder indatapriset. Ange 0 för gratis token. En mappad modells användning räknas som den modell den mappas till.",
-  "e3b21669ee91d865": "Blandade celler behåller varje miljös pris tills du redigerar dem.",
+  "7a25ca84d25a14be": "Blandade celler behåller varje servers pris tills du redigerar dem.",
   "c85fc464592e4a64": ["Inte sparat · ", ["error"]],
   "a88a5f313dac798f": "Sparat",
   "842d1da3568f931c": ["Ändringarna gäller ", ["destination"]],
@@ -19084,7 +19066,7 @@
   "a96c8598ac960564": "Kasta ändringar",
   "94bad292dda970dc": "Försök spara misslyckade igen",
   "444207c5e39fb191": "Anpassade modellpriser",
-  "551ebfb727b3c9a4": "Priser och mappningar gäller all tidigare och framtida användning i de miljöer du väljer.",
+  "8e6139787dfbd7c5": "Priser och mappningar gäller all tidigare och framtida användning på de servrar du väljer.",
   "61387b1a11ef4210": "Tillämpa på",
   "04dbd50dba035a4c": "USD / miljon token",
   "d35fe55664fb3c2c": "Modell-id",

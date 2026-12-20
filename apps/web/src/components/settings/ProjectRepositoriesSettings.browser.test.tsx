@@ -102,7 +102,7 @@ describe("repositories of an agent workspace", () => {
     expect(screen.getByRole("button", { name: /^Remove / }).elements()).toEqual([]);
     await userEvent.hover(page.elementLocator(add.element().parentElement!));
     await expect
-      .element(screen.getByText("Agent workspaces find their repositories by themselves."))
+      .element(screen.getByText("Folders on servers find their repositories by themselves."))
       .toBeInTheDocument();
   });
 
@@ -121,7 +121,7 @@ describe("repositories of an agent workspace", () => {
       await using screen = await renderRepositories(AWAKE);
       await expect
         .element(screen.getByRole("status"))
-        .toHaveTextContent("You cannot read files on this agent.");
+        .toHaveTextContent("You cannot read files on this server.");
       expect(paddock.execs).toEqual([]);
     } finally {
       paddock.grants = ["sessions:manage", "files:read"];

@@ -249,11 +249,11 @@ it("opens the limits view from the subscription widget without reading usage", (
   expect(harness.reads.at(-1)).toBe(AGENT_LIST_ONLY);
 });
 
-it("waits for the agent list instead of asking to add an agent", () => {
+it("waits for the server list instead of asking to create a server", () => {
   harness.statuses = () => ({ environments: [], agentsLoading: true, agentsError: null });
   act(() => root.render(<UsageRouteScreen workspace />));
-  expect(host.textContent).not.toContain("Add an agent");
-  expect(host.textContent).toContain("Loading usage from your agents…");
+  expect(host.textContent).not.toContain("Create a server");
+  expect(host.textContent).toContain("Loading usage from your servers…");
   expect(host.textContent).not.toContain("transcripts");
 
   harness.statuses = () => ({ environments: [], agentsLoading: false, agentsError: "offline" });
@@ -261,13 +261,13 @@ it("waits for the agent list instead of asking to add an agent", () => {
   expect(host.textContent).toContain("offline");
 });
 
-it("asks to add an agent when the agent list has none, on usage and on limits", () => {
+it("asks to create a server when the server list has none, on usage and on limits", () => {
   harness.statuses = () => ({ environments: [], agentsLoading: false, agentsError: null });
   act(() => root.render(<UsageRouteScreen workspace />));
-  expect(host.textContent).toContain("Add an agent to see usage.");
+  expect(host.textContent).toContain("Create a server to see usage.");
   expect(host.textContent).not.toContain("Connect an environment");
 
   act(() => button("Limits")!.click());
-  expect(host.textContent).toContain("Add an agent to see limits.");
+  expect(host.textContent).toContain("Create a server to see limits.");
   expect(host.textContent).not.toContain("Limits view");
 });

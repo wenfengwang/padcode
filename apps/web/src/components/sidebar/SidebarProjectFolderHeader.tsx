@@ -135,7 +135,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           label={
             <>
               <T>
-                New thread in <Var>{group.displayName}</Var>
+                New session on <Var>{group.displayName}</Var>
               </T>
             </>
           }

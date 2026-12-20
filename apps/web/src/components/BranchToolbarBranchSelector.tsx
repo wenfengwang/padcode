@@ -104,7 +104,7 @@ interface BranchToolbarBranchSelectorProps {
 
 const WORKTREE_CHANGE_BLOCKED_MESSAGE = msg("Stop the current turn to switch worktrees.");
 const THREAD_FOLDER_FIXED_MESSAGE = msg(
-  "This thread stays in its own folder. Start a new thread to work in that worktree.",
+  "This session stays in its own folder. Start a new session to work in that worktree.",
 );
 
 // Both branch pickers for a draft share the latest selection.

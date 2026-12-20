@@ -590,7 +590,7 @@ export function SourceControlSettingsPanel() {
         <SettingsSection id={searchableSetting("source-control").id} title={gt`Server environment`}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
             {environments.length === 0 ? (
-              <T>Add an agent to see its repositories and source control.</T>
+              <T>Create a server to see its repositories and source control.</T>
             ) : (
               <T>
                 Connect an environment to inspect its version control tools and hosting

@@ -23,7 +23,7 @@ test("Login with Paddock sends a user without a grant to the console and back in
   await page.getByRole("button", { name: /^Grant / }).click();
   await expect(page).toHaveURL((url) => url.href.startsWith(stack.webUrl));
   expect((await agents).status()).toBe(200);
-  await expect(page.getByRole("combobox", { name: "Search threads" })).toBeVisible({
+  await expect(page.getByRole("combobox", { name: "Search sessions" })).toBeVisible({
     timeout: 60_000,
   });
 

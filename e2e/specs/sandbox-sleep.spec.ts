@@ -89,7 +89,7 @@ test("opening a thread while its sandbox sleeps runs nothing in the sandbox and 
     }
   });
   await page.goto(`/${agentId}/${opened.session.id}`);
-  await expect(page.getByRole("navigation", { name: "Threads" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("navigation", { name: "Sessions" })).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(QUIET_WINDOW_MS);
 
   expect(sandboxRequests).toEqual([]);

@@ -497,10 +497,10 @@ export function ScheduledTasksSettings(target: {
                 <Clock3Icon />
               </EmptyMedia>
               <EmptyTitle>
-                <T>No agents available</T>
+                <T>No servers available</T>
               </EmptyTitle>
               <EmptyDescription>
-                <T>Add an agent in Connections to manage scheduled tasks.</T>
+                <T>Create a server in Settings → Servers to manage scheduled tasks.</T>
               </EmptyDescription>
             </EmptyHeader>
           </Empty>

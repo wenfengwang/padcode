@@ -40,7 +40,7 @@ async function seedAgent(page: Page): Promise<string> {
   return ((await created.json()) as { id: string }).id;
 }
 
-test("clones a Git URL into the agent from Add workspace and opens it", async ({
+test("clones a Git URL into the server from Save folder and opens it", async ({
   page,
   request,
 }) => {
@@ -63,22 +63,20 @@ git -c user.name=E2E -c user.email=e2e@padcode.invalid commit --quiet -m readme
 git clone --quiet --bare "${source}-work" "${source}.git"`,
   );
   expect(made.exitCode, made.stderr).toBe(0);
-  const settings = await page.request.patch(`${stack.apiUrl}/settings`, {
-    data: { boringSidebarEnabled: true },
-  });
-  expect(settings.ok(), await settings.text()).toBe(true);
 
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Threads" })).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByRole("navigation", { name: "Sessions" })).toBeVisible({
+    timeout: 180_000,
+  });
   const palette = page.getByRole("dialog");
   await expect(async () => {
     await page.keyboard.press("ControlOrMeta+k");
     await expect(palette).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   const input = palette.locator("input").first();
-  await input.fill("Add workspace");
+  await input.fill("Save folder");
   await palette
-    .getByRole("option", { name: /Add workspace/ })
+    .getByRole("option", { name: /Save folder/ })
     .first()
     .click();
   await palette.getByRole("option", { name: new RegExp(agentName) }).click();
@@ -89,8 +87,9 @@ git clone --quiet --bare "${source}-work" "${source}.git"`,
   await input.press("Enter");
 
   await expect(page).toHaveURL(/\/draft\//, { timeout: 180_000 });
-  const folders = page.getByTestId("sidebar-project-folder");
-  await expect(folders.filter({ hasText: name })).toHaveCount(1, { timeout: 60_000 });
+  await expect(
+    page.getByRole("button", { name: `Working directory: ${workspace}/${name}`, exact: true }),
+  ).toBeVisible({ timeout: 60_000 });
   const cloned = await exec(
     request,
     agentId,
@@ -110,7 +109,7 @@ git clone --quiet --bare "${source}-work" "${source}.git"`,
   await exec(request, agentId, `rm -rf "${workspace}/${name}" "${source}-work" "${source}.git"`);
 });
 
-test("creates a new workspace as a Git repository in the agent", async ({ page, request }) => {
+test("creates a new Git repository as a folder on the server", async ({ page, request }) => {
   test.setTimeout(600_000);
   await page.goto(`${stack.apiUrl}/auth/dev`);
   await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
@@ -118,26 +117,29 @@ test("creates a new workspace as a Git repository in the agent", async ({ page, 
   const name = `rb-new-${NodeCrypto.randomUUID().slice(0, 8)}`;
 
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Threads" })).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByRole("navigation", { name: "Sessions" })).toBeVisible({
+    timeout: 180_000,
+  });
   const palette = page.getByRole("dialog");
   await expect(async () => {
     await page.keyboard.press("ControlOrMeta+k");
     await expect(palette).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   const input = palette.locator("input").first();
-  await input.fill("Add workspace");
+  await input.fill("Save folder");
   await palette
-    .getByRole("option", { name: /Add workspace/ })
+    .getByRole("option", { name: /Save folder/ })
     .first()
     .click();
   await palette.getByRole("option", { name: new RegExp(agentName) }).click();
-  await palette.getByRole("option", { name: /New workspace/ }).click();
+  await palette.getByRole("option", { name: /New Git repository/ }).click();
   await input.fill(name);
   await input.press("Enter");
 
   await expect(page).toHaveURL(/\/draft\//, { timeout: 120_000 });
-  const folders = page.getByTestId("sidebar-project-folder");
-  await expect(folders.filter({ hasText: name })).toHaveCount(1, { timeout: 60_000 });
+  await expect(
+    page.getByRole("button", { name: `Working directory: ${workspace}/${name}`, exact: true }),
+  ).toBeVisible({ timeout: 60_000 });
   const created = await exec(
     request,
     agentId,

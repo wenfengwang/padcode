@@ -5878,7 +5878,7 @@
   "0835c108d19201de": "Ausführen auf",
   "de770505be25f1ff": "Ordner",
   "7c2184e604649f63": "Stoppe die aktuelle Runde, um den Worktree zu wechseln.",
-  "b2e456c6a0d9b3f2": "Dieser Thread bleibt in seinem eigenen Ordner. Starte einen neuen Thread, um in diesem Worktree zu arbeiten.",
+  "862d40133598761c": "Diese Sitzung bleibt in ihrem eigenen Ordner. Starte eine neue Sitzung, um in diesem Worktree zu arbeiten.",
   "780bf019846f3721": "Die Zwischenablage-API ist beim Kopieren des Branch-Namens nicht verfügbar.",
   "3dad39d8368e9841": "Der Branch-Name konnte nicht in die Zwischenablage kopiert werden.",
   "707019ccc7785f68": "Refs werden geladen...",
@@ -6781,18 +6781,19 @@
     " verwaltet."
   ],
   "d71a78d5a0b8045d": "Hilfe erhalten",
-  "b9e49ec03efc8383": "Kein aktiver Thread",
-  "fc7b51a6f2a86236": "Wähle einen Thread, um weiterzumachen",
-  "7543807a82fa9ccd": "Wähle einen vorhandenen Thread oder erstelle einen neuen, um loszulegen.",
+  "7d7a4eb7d99a27a4": "Keine aktive Sitzung",
+  "85070bce432c678e": "Wähle eine Sitzung, um fortzufahren",
+  "13e2fcf36f883df9": "Wähle eine bestehende Sitzung oder erstelle eine neue, um loszulegen.",
   "bbf9419b8e6f5802": "Start",
   "35843ce11808636d": "Wähle das Arbeitsverzeichnis für deine Sitzung.",
   "8a7a31310a687217": "Nutze den Standardordner oder wähle einen anderen.",
+  "7c0321ed3394f7dc": "Server auswählen",
   "c5b11890aa7f406f": "Woran sollen wir arbeiten?",
   "23e7449cfd05fb45": "Ordner auswählen",
   "7af724f858635093": "Standardordner verwenden",
   "544f1709b020639b": "Verbindung fehlgeschlagen",
-  "7386989216e672d5": "Der Thread wird geöffnet, sobald die Verbindung steht.",
-  "dcca89fe367565b1": "Thread wird geöffnet…",
+  "13e2d7c64710022b": "Die Sitzung wird geöffnet, sobald die Verbindung steht.",
+  "2386256835177d67": "Sitzung wird geöffnet…",
   "b811b5f23bd8c714": ["Die Berechtigungen für ", ["label"], " haben sich geändert"],
   "84e3d9146dd3e79f": "Diese Verbindung verwendet noch die alten Berechtigungen, daher sind einige Aktionen möglicherweise nicht mehr verfügbar. Kopple erneut über einen neuen Link mit den benötigten Berechtigungen.",
   "0456cc6a5159b7f9": "Freigabe & Zugriff öffnen",
@@ -7213,7 +7214,7 @@
   "290697130e4e1406": "Verbindung wird wiederhergestellt",
   "63017a5a1c6eb4e8": "Offline",
   "6268469827bc3657": "Plan bereit",
-  "1afc6188772d29dd": "Thread konnte nicht zurückgestellt werden",
+  "65436735b8090fb9": "Sitzung konnte nicht zurückgestellt werden",
   "feb74aaaa671c005": "Dieser Zeitpunkt ist bereits vorbei. Wähle einen anderen.",
   "802889e7ba3cc07d": "Server verwalten",
   "fa32ec58bd3d6125": "Alle Server",
@@ -7838,7 +7839,6 @@
   "235efc13ab0959f1": [["kind"], " ", ["label"], " öffnen: ", ["title"]],
   "d8b012879dd4aea8": ["Bildanhang, ", ["name"], ", ", ["size"]],
   "c8cd74c7315ff2e9": ["Nicht verfügbarer Kontext, ", ["label"]],
-  "8070794f4c74e920": ["Einige Threads von ", ["agent"], " wurden nicht geladen: ", ["error"]],
   "37f1cbba3275d771": "Diese Installation verwendet die richtige Architektur.",
   "247ea07aac703e96": "Dieser Mac hat Apple Silicon, aber Padcode läuft noch als Intel-Build unter Rosetta. Lade das verfügbare Update herunter, um zum nativen Apple-Silicon-Build zu wechseln.",
   "fcc5ee057cb05b7e": "Dieser Mac hat Apple Silicon, aber Padcode läuft noch als Intel-Build unter Rosetta. Starte neu, um den heruntergeladenen Apple-Silicon-Build zu installieren.",
@@ -7976,24 +7976,29 @@
   "0fe09900c5952248": "Sitzung archivieren",
   "22cdd22bba830acc": "Löschen",
   "6ac6617c5cc58099": "Titelerzeugung fehlgeschlagen.",
-  "9c3335ce1b33fac4": "Thread-Titel konnte nicht neu erzeugt werden",
-  "c08c99c7d9ab54c8": [
+  "5ffeeefd6c5cf117": "Sitzungstitel konnte nicht neu generiert werden",
+  "3555b8da7d5ed37f": [
     [
       "total",
       "plural",
       {
-        "one": [["failed"], " von ", ["total"], " Thread-Titeln konnte nicht neu generiert werden"],
+        "one": [
+          ["failed"],
+          " von ",
+          ["total"],
+          " Sitzungstiteln konnte nicht neu generiert werden"
+        ],
         "other": [
           ["failed"],
           " von ",
           ["total"],
-          " Thread-Titeln konnten nicht neu generiert werden"
+          " Sitzungstiteln konnten nicht neu generiert werden"
         ]
       }
     ]
   ],
   "6176f0700c0ea7b8": "Titel beibehalten",
-  "c85c92977dbafe5b": "Der aktuelle Titel passt bereits zu diesem Thread.",
+  "a0eefb84d09db1dd": "Der aktuelle Titel passt bereits zu dieser Sitzung.",
   "ddad5f3e1b49fc82": "Titel beibehalten",
   "ae3f2cf068bdab63": [
     [
@@ -8005,8 +8010,8 @@
       }
     ]
   ],
-  "536d19946cd9f550": "Die aktuellen Titel passen bereits zu diesen Threads.",
-  "086b6cef06dbbd41": "Diese Titel passen bereits zu ihren Threads.",
+  "2ccfa2e7d774e4a8": "Die aktuellen Titel passen bereits zu diesen Sitzungen.",
+  "ab6c9463e2d09091": "Diese Titel passen bereits zu ihren Sitzungen.",
   "5bbacca51fb6de81": ["Die SSH-Umgebung konnte nicht vorbereitet werden: ", ["message"]],
   "7961921fa0027283": "Die SSH-Umgebung hat keine Kopplungsdaten ausgestellt.",
   "5f186df546f1f73c": [
@@ -8074,46 +8079,46 @@
   "95f022c48452dc26": "Unbekannter IndexedDB-Fehler beim Entfernen",
   "209af684ae725118": "Unbekannter IndexedDB-Cursorfehler",
   "3d972ff4e82a7a4a": "Der sichere Desktop-Speicher ist in diesem Systemkontext nicht verfügbar.",
-  "fc37d0dc21caa8aa": [
+  "58755313445055e6": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Thread"],
-        "other": [["count"], " Threads"]
+        "one": [["count"], " Sitzung"],
+        "other": [["count"], " Sitzungen"]
       }
     ],
     " erledigt"
   ],
-  "7863022caf672849": [
+  "1173003693414621": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Thread"],
-        "other": [["count"], " Threads"]
+        "one": [["count"], " Sitzung"],
+        "other": [["count"], " Sitzungen"]
       }
     ],
     " zurückgestellt"
   ],
-  "f7fe3cc2801edda5": [
+  "1fb71e4738cc14b1": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Thread"],
-        "other": [["count"], " Threads"]
+        "one": [["count"], " Sitzung"],
+        "other": [["count"], " Sitzungen"]
       }
     ],
     " losgelöst"
   ],
-  "156da62b7ea68cf4": [
+  "478f8e1c04ff7390": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Thread"],
-        "other": [["count"], " Threads"]
+        "one": [["count"], " Sitzung"],
+        "other": [["count"], " Sitzungen"]
       }
     ],
     " archiviert"
@@ -8129,50 +8134,50 @@
     ],
     " verworfen"
   ],
-  "0571a101175a0207": [
+  "ab3f1d98cffc7792": [
     "Erledigen von ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Thread"],
-        "other": [["count"], " Threads"]
+        "one": [["count"], " Sitzung"],
+        "other": [["count"], " Sitzungen"]
       }
     ],
     " rückgängig gemacht"
   ],
-  "d71cced3cd224ea9": [
+  "6ac9a8842a1428e7": [
     "Zurückstellen von ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Thread"],
-        "other": [["count"], " Threads"]
+        "one": [["count"], " Sitzung"],
+        "other": [["count"], " Sitzungen"]
       }
     ],
     " rückgängig gemacht"
   ],
-  "ead08e66b5cca9e2": [
+  "94685602d72e28ca": [
     "Loslösen von ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Thread"],
-        "other": [["count"], " Threads"]
+        "one": [["count"], " Sitzung"],
+        "other": [["count"], " Sitzungen"]
       }
     ],
     " rückgängig gemacht"
   ],
-  "7ab488b03598cc62": [
+  "141689d5a14eb240": [
     "Archivieren von ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Thread"],
-        "other": [["count"], " Threads"]
+        "one": [["count"], " Sitzung"],
+        "other": [["count"], " Sitzungen"]
       }
     ],
     " rückgängig gemacht"
@@ -8219,16 +8224,12 @@
   ],
   "9eed19c155eb88a5": "Padcode konnte den Arbeitsbereich nicht hinzufügen.",
   "36a00286cbf753a7": "Arbeitsbereich konnte nicht aus dem Archiv geholt werden",
-  "03a98c96b3759e56": [["title"], " in der aktuellen Umgebung"],
+  "5e54a4a788a3019c": [["title"], " auf dem aktuellen Server"],
   "efebda9f5ae6d428": [["title"], " auf ", ["environment"]],
-  "62bd0f18b723af40": "Arbeitsbereich konnte nicht angeheftet werden",
-  "a3484bdd92fb1c12": "Arbeitsbereich konnte nicht losgelöst werden",
-  "b842c62e5dcfaca0": "Diese Verbindung kann in dieser Umgebung keine Arbeitsbereiche ändern.",
-  "b719f07ff036aabd": [
-    "Diese Verbindung kann keine Arbeitsbereiche in ",
-    ["environment"],
-    " ändern."
-  ],
+  "eb7cab4a2802b934": "Server konnte nicht angeheftet werden",
+  "85d3a1fe4a2e877e": "Server konnte nicht losgelöst werden",
+  "ca9d8b933e9d3b94": "Diese Verbindung kann auf diesem Server keine Ordner ändern.",
+  "d40a672b43cb591f": ["Diese Verbindung kann auf ", ["environment"], " keine Ordner ändern."],
   "3dbc99316ad469fa": "Der Pull Request ist in dieser Umgebung nicht verfügbar.",
   "9133f5853fb54758": "Aktualisierung der Verknüpfung unterbrochen.",
   "c5fea50924727290": "Gespeicherter Ordner konnte nicht entfernt werden",
@@ -8251,30 +8252,27 @@
   "f80e0b61c5799ec5": "Sitzungsaktionen nicht verfügbar",
   "d68f2908d5748eb3": "Diese Sitzung wurde noch nicht geladen.",
   "bc7f37aa902e403d": "Archivieren ist nicht möglich, während der Anbieter aktiv ist.",
-  "57496b93966ad0f7": "Dieser Thread wartet auf dich. Beantworte die ausstehende Anfrage, bevor du ihn zurückstellst.",
-  "d1b05dce314d9c1e": "Thread „dieser Thread“ loslösen?",
-  "d76787f796274a3c": ["Thread „", ["title"], "“ loslösen?"],
-  "6695b76e97426e7a": "Dadurch wird der Thread aus deinem Bereich „Angeheftet“ entfernt.",
-  "705d2c620bd5c963": "Thread gelöscht, aber die Navigation ist fehlgeschlagen",
+  "bc502d1b2e231c6f": "Diese Sitzung wartet auf dich. Beantworte die ausstehende Anfrage, bevor du sie zurückstellst.",
+  "cea0f55cf87d4b90": "Sitzung „diese Sitzung“ loslösen?",
+  "0fee633f289dcf24": ["Sitzung „", ["title"], "“ loslösen?"],
+  "16f0cd58f2b7a1aa": "Dadurch wird die Sitzung aus deinem angehefteten Bereich verschoben.",
+  "270f59e0756a258c": "Sitzung gelöscht, aber die Navigation ist fehlgeschlagen",
   "e7948a6f2bea1555": "Archivieren konnte nicht rückgängig gemacht werden",
-  "99a1e8b0fadf39c2": "Dieser Thread ist als einziger mit diesem Worktree verknüpft:",
+  "4534ecc3e7a310ab": "Diese Sitzung ist als einzige mit diesem Worktree verknüpft:",
   "82c8341b89d7abbf": "Den Worktree auch löschen?",
   "c3c4324ee5c80e58": "Worktree behalten",
-  "64d19977d718ec41": [
-    "Es konnte nicht geprüft werden, ob andere Threads ",
+  "e96d52be9443a343": [
+    "Es konnte nicht geprüft werden, ob andere Sitzungen ",
     ["path"],
     " verwenden, daher wurde er behalten. ",
     ["message"]
   ],
   "e0cbb5c79ac6b295": "Worktree konnte nicht gelöscht werden",
   "172d26ad9ab3c6e3": [["path"], " konnte nicht entfernt werden. ", ["message"]],
-  "397b79de870fa784": "1 Thread angeheftet",
+  "292199b37eef339c": "1 Sitzung angeheftet",
   "f61766fb193b1c87": "Loslösen konnte nicht rückgängig gemacht werden",
   "94a54b6af4ff09a7": "Erledigen konnte nicht rückgängig gemacht werden",
-  "99b72aeecee88e20": "Thread konnte nicht geweckt werden",
-  "d87195520fdeccd9": "Thread „dieser Thread“ löschen?",
-  "5e26a7ec14a66804": ["Thread „", ["title"], "“ löschen?"],
-  "58be89b53188dea6": "Dadurch wird der Gesprächsverlauf dieses Threads dauerhaft gelöscht.",
+  "0cc45938eed2311d": "Sitzung „diese Sitzung“ löschen?",
   "73ea724d46b688d0": "Seitenleiste eingeblendet",
   "1ed74c01ee24f8c4": "Seitenleiste ausgeblendet",
   "6df8a4887307f8cb": "Zu groß zum Kopieren.",
@@ -8451,7 +8449,7 @@
   "8d3017e5e8f5691c": "Der Server ist noch verfügbar. Öffne den Entwurf erneut.",
   "b3036052b23a9f21": "Der Link konnte nicht geöffnet werden",
   "967eb96bfc72256f": ["Verbinde ", ["label"], " neu, um die Anbieter einzurichten."],
-  "88bc6bf65e9a22ee": "Füge einen Agent hinzu, um seine Provider einzurichten.",
+  "dd39e2d55fcdfae0": "Erstelle einen Server, um seine Anbieter einzurichten.",
   "2adef13c472c02c9": [
     ["title"],
     " ist für das ausgewählte Ziel nicht verfügbar. Wähle den zugehörigen Bereich, um fortzufahren."
@@ -8716,7 +8714,7 @@
   "9c1fd8d1616cfe23": "Hänge die unterbrochenen Dateien erneut an oder entferne sie",
   "2221248c726b52db": "Wähle mindestens ein Modell.",
   "971b21465081ce11": "Wird gesendet, sobald bereit",
-  "80391d61ed9e0839": "Thread fortsetzen",
+  "3041702fa6af8016": "Sitzung fortsetzen",
   "c15fea239e040477": "Eingabefeld öffnen, um zu komprimieren und zu senden",
   "6ed1f6ebea9e3f63": "Nachricht senden",
   "ec537f9a128255ed": "Der Snapshot ist nicht mehr verfügbar.",
@@ -8760,7 +8758,7 @@
   "a3bbbf319e38df99": "Wähle oben eine Option",
   "f0974c4ebb196184": "Gib deine Antwort ein",
   "5ab6871c01dee1db": "Gib deine eigene Antwort ein oder lass das Feld leer, um die ausgewählte Option zu verwenden",
-  "f370ecedddc9a95a": "Wähle oben einen Arbeitsbereich, um einen Thread zu starten",
+  "579f0f5d1f5963fc": "Wähle oben einen Server, um eine Sitzung zu starten",
   "94722bcbd8fb621e": "Aktiviere einen Anbieter in den Einstellungen, um eine Nachricht zu senden",
   "aa043d5d3cbc027c": "Vorgeschlagenen Prompt verwenden",
   "1729510a38d64340": "Live-Transkription",
@@ -9082,7 +9080,6 @@
   "e8077c880effb48e": "Klicken, um das Konto auszublenden",
   "6df4c22a9ae17336": "Nutzung verwalten",
   "afdcf9a76edcdcff": [["additions"], " Hinzufügungen, ", ["deletions"], " Löschungen"],
-  "7c0321ed3394f7dc": "Server auswählen",
   "97abf3fe0e1552a6": ["Arbeitsverzeichnis: ", ["path"]],
   "f003a9f95602d5f5": [
     {
@@ -9351,9 +9348,9 @@
   "b89a621d9a9fe022": "Anbietereinrichtung öffnen",
   "d410bd202b803e05": "Favoriten",
   "d7ed4bbe19b84933": ["Modell: ", ["name"]],
-  "2ca3de6595dfc9f1": [
+  "cc7492119c8c8803": [
     ["provider"],
-    " ist in diesem Thread nicht verfügbar. Starte einen neuen Thread, um den Anbieter zu wechseln."
+    " ist in dieser Sitzung nicht verfügbar. Starte eine neue Sitzung, um den Anbieter zu wechseln."
   ],
   "23272f8283b03525": "Modelle durchsuchen...",
   "7c8d8879807f87f4": "Weniger anzeigen",
@@ -10070,22 +10067,20 @@
   "3c7763243445b28d": "Server stoppen",
   "98221e86b713e652": "Wird geprüft…",
   "82bae19370780d87": "Erneut prüfen",
-  "fcd156036dc2d6e9": "Der Arbeitsordner konnte nicht geändert werden.",
-  "89b07083f1587c13": "Arbeitsordner des Threads aktualisiert",
-  "d4d2f97413f16c3f": "Zielarbeitsbereich",
-  "5f75a54d3e70acba": "Arbeitsbereich-Sandbox gelöscht",
-  "0ee67c40e79362f8": "Arbeitsordner fehlt",
-  "ec8caa57e68c1ecb": "Die Sandbox des Agenten ist verloren gegangen, mit den Dateien in diesem Ordner.",
-  "427c61bc141e7732": "Die Sandbox mit diesem Ordner wurde samt ihren Dateien gelöscht. Wähle einen anderen Ordner oder fahre ohne Arbeitsbereich fort.",
-  "7c64878aee2d397d": "Arbeitsbereichsordner ändern",
-  "4cce1ed8999dd52e": "Ohne Arbeitsbereich fortfahren",
-  "1f40090c81ba0732": "Thread in einen Arbeitsbereich verschieben",
-  "2df76011417604dd": "Dieser Thread wird in einem leeren Ordner fortgesetzt. Der Gesprächsverlauf bleibt erhalten.",
-  "9ed416604a3e6a5f": "Der Gesprächsverlauf bleibt im Thread. Die Dateien bleiben in ihrem aktuellen Ordner.",
+  "636cdd79f3bfd1f1": "Zielordner",
+  "c1ef2698ecdf16ca": "Server-Sandbox gelöscht",
+  "cc6ec9796c96036c": "Arbeitsverzeichnis fehlt",
+  "e1fc5b0359dce152": "Die Sandbox des Servers ist samt den Dateien in diesem Ordner verloren gegangen.",
+  "b103eecb888b7eb2": "Die Sandbox mit diesem Ordner wurde samt ihren Dateien gelöscht. Wähle einen anderen Ordner oder fahre in einem leeren Ordner fort.",
+  "7d6e38b49a81f9f7": "Arbeitsverzeichnis ändern",
+  "df0e2bccea0ac9a6": "In einem leeren Ordner fortfahren",
+  "b1f29ef7cc6295b8": "Sitzung in einen Ordner verschieben",
+  "04e02560f3f82ab7": "Diese Sitzung wird in einem leeren Ordner fortgesetzt. Der Gesprächsverlauf bleibt erhalten.",
+  "a59c5bc66a063503": "Der Gesprächsverlauf bleibt in der Sitzung. Die Dateien bleiben in ihrem aktuellen Ordner.",
   "6837963e9a802a65": "Aktueller Ordner",
-  "e851a2ea3914e1a1": "Kein Arbeitsbereich",
+  "4c6410f4856cc404": "Standardordner",
   "7ac4455553fe632a": "Weiter",
-  "dbdefddd97dbdbac": "Thread verschieben",
+  "80da7e782d220882": "Sitzung verschieben",
   "2eb5dc55455e0d27": "(leere Antwort)",
   "afe99176d9110617": "Ab dieser Antwort forken",
   "11fc20f20336b19a": "Auf diese Antwort antworten",
@@ -10302,7 +10297,7 @@
   "80dfbd830cae1af9": "Zeitpunkt der Zurücksetzung nicht verfügbar; manuell erneut versuchen",
   "79a3055f03746fc2": "ChatGPT-Nutzungslimit erreicht",
   "17c5901350cb0438": "Du hast das Limit deines Workspaces für die Nutzung deines ChatGPT-Abos in anderen Apps erreicht.",
-  "c91d9833437dbf90": "Der Zeitpunkt der Zurücksetzung ist vorbei. Versuche den Thread manuell erneut.",
+  "f6f63730f2f8ea9c": "Die Rücksetzzeit ist vorbei. Wiederhole die Sitzung manuell.",
   "47e24e1cc965deb3": "Automatisches Fortsetzen konnte nicht geändert werden",
   "a1e2aa31871695e4": "Automatisches Fortsetzen abbrechen",
   "35caf7a3c7b51ac3": "Jetzt fortsetzen",
@@ -10623,7 +10618,7 @@
   "109968f3f09e1376": "Die Pull Requests dieses Arbeitsbereichs konnten nicht gelesen werden.",
   "a43cf2a1a5360b1d": ["Kein Pull Request passt zu ", ["query"], "."],
   "44de1e00d6788061": "In diesem Repository wurden keine Pull Requests gefunden.",
-  "3dfea5720723bed0": "Thread konnte nicht fortgesetzt werden.",
+  "4e4ea5016aa32b9c": "Sitzung konnte nicht fortgesetzt werden.",
   "c7f85d43a613a2fb": "Could not change permissions",
   "6d933a30db34b594": "Anmerkung an Entwurf angehängt",
   "e6df81b10404ce9e": "Senden ist gerade nicht möglich. Schließe die aktuelle Aktion ab und sende dann.",
@@ -10649,8 +10644,8 @@
   "d55b31cfbd775004": "Nebenchat konnte nicht gestartet werden.",
   "84c79b5ed7054100": "Nachricht in der Warteschlange nicht aktualisiert",
   "e18c29458a24c692": "Eine eingereihte Nachricht kann nicht in einen Nebenchat verschoben werden. Entferne /side oder /btw, um sie zu speichern.",
-  "2b41b71181abc834": "Wähle zuerst einen Arbeitsbereich",
-  "d2dc3f51c9fb5baf": "Dieser Entwurf verweist nicht mehr auf einen verfügbaren Arbeitsbereich.",
+  "db742449b7c8f0e1": "Wähle zuerst einen Server",
+  "1d5894a36efe2c20": "Dieser Entwurf verweist nicht mehr auf einen verfügbaren Ordner.",
   "a64ce2d2fc8e1c4b": "Deine vorherige Nachricht konnte nicht gesendet werden.",
   "a41f34b45816f8e6": "Wiederhole oder verwirf sie zuerst.",
   "6526628c1a28d2a6": "Der Entwurf hat sich während der Vorbereitung dieser Nachricht geändert. Prüfe ihn und sende erneut.",
@@ -10793,14 +10788,10 @@
   "8ebd39a6456ca0d9": "Server wird aktualisiert",
   "56f4a07d3a111330": "Wiederholen",
   "9d743826a077a1dd": "Server trennen",
-  "a2443e01cb5501bc": "Erledigt-Status konnte nicht aufgehoben werden",
   "ae38902a1e844e8a": "Checkout konnte nicht gewechselt werden",
-  "47858a23ae75e538": "Checkout gewechselt, aber der Thread konnte nicht aktualisiert werden",
+  "59f33a241bf810b9": "Checkout gewechselt, aber die Sitzung konnte nicht aktualisiert werden",
   "61538f025c25d18f": "Hintergrundarbeit konnte nicht gestoppt werden.",
-  "7675677d0e0f3d4d": "Dieser Thread ist nicht mehr verfügbar",
-  "19180f7cff28da58": "Thread konnte nicht erledigt werden",
-  "00659cc1f70ba570": "Thread konnte nicht losgelöst werden",
-  "aaaf9d1c347e7d96": "Thread konnte nicht angeheftet werden",
+  "84577cc5c948010d": "Diese Sitzung ist nicht mehr verfügbar",
   "28b9ab2fb372233a": ["Zurückgestellt, noch ", ["remaining"]],
   "5d941e754e3b1b2f": "Zurückgestellt",
   "4a837115df4980bb": "Wird geweckt...",
@@ -11643,8 +11634,7 @@
   "9d82ebf35bfb4043": "Hier ist noch nichts passiert.",
   "72676bb6ee0259c2": "Status",
   "b41dac24853bef0c": "Beteiligung",
-  "327681699b706e04": "Arbeitsbereiche",
-  "5861227b90e3565c": "Alle Arbeitsbereiche",
+  "3f94f1c75c12e859": "Alle Ordner",
   "5bcb1854d06fdb27": [["hidden"], " ausgeblendet"],
   "e339f34bb2e4ad66": "Beliebig",
   "2b234896c0ffea22": [
@@ -11659,8 +11649,8 @@
   ],
   "c6cd4fa0f73cfbee": "Beliebig",
   "74f2a3cac928b01b": "Alle anzeigen",
-  "9a02b1344d787c30": "Keine passenden Arbeitsbereiche.",
-  "45c05cb1163e9aa7": "Arbeitsbereiche durchsuchen",
+  "d80dfb81289585f5": "Keine passenden Ordner.",
+  "ccd56e7e68ef9aac": "Ordner durchsuchen",
   "af7eb4f9c7f0f575": "Filter",
   "08247dd39b0c85ff": "Zugewiesene Person",
   "5cad5a7879c8d38c": "Keine Labels gefunden",
@@ -11697,13 +11687,13 @@
   "29d8b88c443dab1f": "Kürzlich aktualisiert",
   "b09ad1ea73a1d76c": "Neueste",
   "ee07a37a7d4fa36f": "Die nächste Seite konnte nicht geladen werden.",
-  "bd8e18f81183ac2f": [
+  "9d83a31eea8780ee": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Arbeitsbereich"],
-        "other": [["count"], " Arbeitsbereiche"]
+        "one": [["count"], " Ordner"],
+        "other": [["count"], " Ordner"]
       }
     ]
   ],
@@ -11715,10 +11705,10 @@
   "690ededdfdb226e2": "Sortieren",
   "05853523f71247da": "Nach Tracker filtern",
   "bae60e3f04d27020": "Issues aktualisieren",
-  "b5d9f166b6b15d24": "Alle Arbeitsbereiche sind ausgeblendet",
-  "db17461590368b97": "Alle Arbeitsbereiche anzeigen",
+  "59f7d51dd01d0b62": "Alle Ordner sind ausgeblendet",
+  "625d7c0229c94752": "Alle Ordner anzeigen",
   "2ccf231996dc89c2": "Keine Tracker zum Lesen",
-  "06f8757a2dc185f6": "Füge einen Arbeitsbereich hinzu, dessen Remote bei einem unterstützten Tracker liegt.",
+  "8d8eee845757d8d4": "Speichere einen Ordner, dessen Remote bei einem unterstützten Tracker liegt.",
   "bde6b3c04b760b43": [
     {
       "i": 1,
@@ -12174,6 +12164,7 @@
   "2053d7c11214c657": "Hier fortfahren",
   "2b9cae499ed47d85": "Padcode holen",
   "d2e48075c05360e5": "Meine Auswahl merken",
+  "921495ebd6b6ffc1": "Padcode konnte keine neue Sitzung öffnen.",
   "f3498c9e655a4498": [
     "Der Link verlangte ",
     ["provider"],
@@ -12186,30 +12177,29 @@
     ["provider"],
     " hier nicht anbietet, daher wird dessen Standardmodell verwendet."
   ],
-  "46deadc71287a9fa": "Füge einen Agenten hinzu, um diesen Link zu öffnen.",
-  "1cd539c828c11171": "Der Arbeitsbereich dieses Agenten ist noch nicht geladen. Öffne den Link gleich noch einmal.",
-  "56680cca6d1548dd": "Das Repository wurde geklont, aber sein Arbeitsbereich ist nicht erschienen.",
+  "aaf789dd8bcbe557": "Erstelle einen Server, um diesen Link zu öffnen.",
+  "b83393f19455a25e": "Der Standardordner des Servers wurde noch nicht geladen. Öffne den Link gleich noch einmal.",
+  "7de166a0f3046c1b": "Das Repository wurde geklont, aber sein Ordner ist nicht erschienen.",
   "83ab911c96bdbe78": "Link wird geöffnet...",
   "67d55909c5cc1188": [["repository"], " wird geklont..."],
   "cc5c1e55d947a0aa": "Dieser Link ist geöffnet",
   "4f62bdd48ed8f5bd": ["Du hast ", ["repository"], " nicht"],
-  "598e4fbe48794451": "Klone es, um hier daran zu arbeiten, oder starte ohne Arbeitsbereich.",
+  "02143b6171f5d069": "Klone es, um hier daran zu arbeiten, oder nutze den Standardordner.",
   "121eb2230f416189": ["In ", ["agent"], " klonen"],
-  "fa7150df544ef718": "Welcher Agent soll diesen Link öffnen?",
-  "6450cd8a4cef9a66": "Der Thread startet im eigenen Arbeitsbereich des Agenten.",
+  "0da288da3937b028": "Welcher Server soll diesen Link öffnen?",
+  "ec840d14912333f2": "Die Sitzung startet im Standardordner des Servers.",
   "04481c193cb84b5b": [["pullRequest"], " auschecken?"],
-  "60f480bf9ef08c31": "Dadurch wird der Code des Pull Requests in einen neuen Worktree gelegt und das Setup-Skript deines Arbeitsbereichs darauf ausgeführt.",
+  "cd13322d424978e8": "Dadurch wird der Code des Pull Requests in einen neuen Worktree gelegt und das Setup-Skript des Ordners darauf ausgeführt.",
   "80f4072d6a200117": "Wird ausgecheckt...",
   "6d3317b4cf8f0db7": "Auschecken",
   "904fe8fd1930af4f": "Erneut öffnen",
-  "397535c3559040b6": "Ohne Arbeitsbereich verwenden",
   "27642c7640321f3b": "Der verlinkte Prompt konnte nicht geöffnet werden",
   "261991dd979b4b5a": "Der Prompt-Link konnte nicht kopiert werden",
   "c677c4eeee78cf78": "Dieser Prompt enthielt versteckte Zeichen und ist möglicherweise bösartig",
   "19abc2b1ac4dbf6e": "Prompt aus einem Link hinzugefügt",
   "eaf174bab9eb655f": "Lies ihn, bevor du sendest.",
   "41fe38af8bdc565f": "Verlinkter Prompt bereit",
-  "714402c8d99aa6d8": "Dieser Thread hat bereits einen Entwurf. Durch den verlinkten Prompt ersetzen?",
+  "095309ad88db4fe7": "Diese Sitzung hat bereits einen Entwurf. Durch den verlinkten Prompt ersetzen?",
   "dde8a7d665e59257": "Entwurf ersetzen",
   "a5f8407d3022c4c2": "Code",
   "25aabb11cf5057a7": "Tests",
@@ -13061,12 +13051,12 @@
   "0cded91bcc813e54": "Wird geprüft...",
   "90d5841d810ade3e": "Nichts mit diesen Filtern",
   "9c5012ffad51f359": "Keine Pull Requests",
-  "f9b6f752b90d65ea": "Erweitere den Status-, Beteiligungs- oder Arbeitsbereichsfilter, um mehr zu sehen.",
-  "dfb53a76046c3241": "Pull Requests aus allen Arbeitsbereichen erscheinen hier.",
+  "b412aa1d7d860fa0": "Erweitere den Status-, Beteiligungs- oder Ordnerfilter, um mehr zu sehen.",
+  "7adac7cb3e42371d": "Pull Requests aus allen Ordnern erscheinen hier.",
   "a4eda188f4f06e36": "Weitere Pull Requests laden",
-  "742345d232b19d26": "Noch keine Arbeitsbereiche",
-  "1c57f636a66a50ae": "Füge einen Arbeitsbereich hinzu, dann erscheinen hier die Pull Requests aus seinem Repository.",
-  "a1aa4502a86198d6": "Arbeitsbereich hinzufügen",
+  "7ddd265353e41cf5": "Noch keine Ordner",
+  "bb7b95b4a8c39ee9": "Speichere einen Ordner, dann erscheinen hier die Pull Requests aus seinem Repository.",
+  "c6b6d210fe9dd3eb": "Ordner speichern",
   "f93c662f9f98d7b3": [
     "Nichts passt zu „",
     {
@@ -13119,7 +13109,7 @@
   "0437621fc311ddec": "Checks",
   "7ae07df831e1bf38": "Host",
   "600af0916cb5b73a": "Server",
-  "9887abd12c2b0602": "Arbeitsbereich",
+  "7a5c5bdebc73d3c5": "Ordner",
   "be82c3e203203181": "Beliebig",
   "fcc675dbe55a5611": "Autor",
   "a11d1a8b55c4f3d4": "Pull-Request-Video",
@@ -15095,6 +15085,7 @@
   "81166a3a6d78cf1e": ["Gib zuerst ", ["field"], " ein."],
   "0d38cd39d91bbb34": ["Details zu ", ["tracker"], " ein-/ausblenden"],
   "97b38194c60f3fc7": [["tracker"], " trennen"],
+  "327681699b706e04": "Arbeitsbereiche",
   "be57222d03fd3841": [
     "Wähle für jeden Arbeitsbereich ein oder mehrere ",
     ["scope"],
@@ -15467,8 +15458,8 @@
   "b752d257b98e76e8": "Git-Repository",
   "bf3283f05a785a2d": "Ordner",
   "e9e59cea46148bff": "Fehlt",
-  "aa7768f880743338": "Du kannst auf diesem Agenten keine Dateien lesen.",
-  "8dd3948c7d9a63d8": "Agent-Arbeitsbereiche finden ihre Repositorys selbst.",
+  "a0f970d145d7af45": "Du kannst auf diesem Server keine Dateien lesen.",
+  "95177d109d10d14c": "Ordner auf Servern finden ihre Repositories selbst.",
   "4e07370381b1d956": [["name"], " aus dem Arbeitsbereich entfernen"],
   "a2aa9ead8070e476": "Ordner konnte nicht entfernt werden",
   "b9b4adef1f1fb09c": [["name"], " zum Arbeitsbereich hinzufügen"],
@@ -15490,35 +15481,38 @@
   "0aed6e958d5fffcd": "Gruppierungsregel konnte nicht gespeichert werden",
   "15acc9e2fc4d0919": ["Gruppierungsregel für ", ["path"], " auf ", ["environment"]],
   "078a838cc1bfe7d2": ["Standard (", ["mode"], ")"],
-  "0b260a345527bcf7": "Füge über die Seitenleiste einen Arbeitsbereich hinzu, um ihn hier zu konfigurieren.",
-  "df1812fb6225c1c8": "Dieser Arbeitsbereich ist nicht mehr verfügbar.",
-  "30e6323eecbc868f": "Arbeitsbereichstitel darf nicht leer sein",
-  "e3b533fc09997762": "Arbeitsbereich konnte nicht umbenannt werden",
-  "937a62a7c07cedb0": "Arbeitsbereichssymbol konnte nicht aktualisiert werden",
+  "b52f89e26c02ae3a": "Speichere über die Seitenleiste einen Ordner, um ihn hier zu konfigurieren.",
+  "29456f42ef65a90e": "Der Ordnername darf nicht leer sein",
+  "78081d53267f882e": "Ordner konnte nicht umbenannt werden",
+  "d5db680e4f4d8e54": "Ordnersymbol konnte nicht aktualisiert werden",
   "dac5fd5eaedde6be": ["Gespeicherten Checkout ", ["path"], " entfernen"],
   "4e7cdd98c9610cee": "Entfernen",
   "8ae0bbf23e82945a": "Checkouts",
   "93b7ec1b229a1891": "Gemeinsame Einstellungen erfordern die Berechtigung, jeden Checkout in dieser Gruppe zu ändern.",
-  "8bbcf5a7977f7491": "Diese Verbindung kann diesen Arbeitsbereich nicht ändern.",
-  "dde7a940d0698b12": "Der gemeinsame Name dieser Arbeitsbereichsgruppe in der Seitenleiste und in Thread-Listen.",
-  "78077f5e97b875f0": "Arbeitsbereichsname auf Standard zurücksetzen",
+  "a30e844c3af5874a": "Diese Verbindung kann diesen Ordner nicht ändern.",
+  "bb67310b69ffd23a": "Der gemeinsame Name dieses Ordners in der Ordnerauswahl und in Sitzungslisten.",
+  "ec3deaca6ef4c9ec": "Ordnernamen auf Standard zurücksetzen",
+  "d5c8fa1b5d3127db": "Ordnername",
+  "6c256430d8fc2b6f": "Ordnersymbol",
   "7649181bd2173f19": "Automatisch",
-  "475f6fe835d81f2f": "Arbeitsbereichssymbol auf Standard zurücksetzen",
-  "1e01fad8b9db1c1f": "Arbeitsbereichssymbol auswählen",
-  "e5cf982fedfeb425": "Datei für Arbeitsbereichssymbol auswählen",
+  "502ba7b5265d7c7f": "Ordnersymbol auf Standard zurücksetzen",
+  "9e32fccd53400391": "Ordnersymbol auswählen",
+  "33ae33a8984535cd": "Datei für das Ordnersymbol auswählen",
   "107ff5d9c23c6c12": "Anheften",
-  "5e2c8a39c3063081": "Angeheftete Arbeitsbereiche stehen in der Arbeitsbereichsauswahl oben.",
-  "7072ca3a2f1d3fb6": "Arbeitsbereich anheften",
+  "50616c8880ac7bd7": "Angeheftete Ordner stehen in der Ordnerauswahl oben.",
+  "beb9f1a12e91ba46": "Ordner konnte nicht angeheftet werden",
+  "c82819acb6ccae41": "Ordner konnte nicht losgelöst werden",
+  "b9dde583320bc5a0": "Ordner anheften",
   "3da73251e71a30f9": "Archivieren",
-  "9c984ebb8adf84a2": "In der Arbeitsbereichsauswahl ausgeblendet. Threads und Dateien bleiben erhalten.",
-  "a83b54db7e10f160": "Blendet den Arbeitsbereich in der Arbeitsbereichsauswahl aus. Threads und Dateien bleiben erhalten.",
-  "9c05bec146fa888e": "Arbeitsbereich konnte nicht archiviert werden",
+  "fa871d5b521daa0e": "In der Ordnerauswahl ausgeblendet. Sitzungen und Dateien bleiben erhalten.",
+  "744abed9c5a5ee20": "Blendet den Ordner in der Ordnerauswahl aus. Sitzungen und Dateien bleiben erhalten.",
+  "7798a6e7650f1af3": "Ordner konnte nicht archiviert werden",
   "1e8868890c6605c5": "Archivieren",
   "49acdb7e15af8e7b": "Gefahrenzone",
   "49336f518559291d": "Globalen Standard verwenden",
-  "6c186272112b17a4": "Dieser Checkout ist im ausgewählten Arbeitsbereich und in der ausgewählten Umgebung nicht mehr verfügbar.",
+  "11a162e96bfe1a81": "Dieser Checkout ist im ausgewählten Ordner und Server nicht mehr verfügbar.",
   "4b70e5c9c9ad3924": "Die Gruppierungsregel bestimmt, wie jeder Checkout Arbeitsbereichsgruppen in der Seitenleiste beitritt. Eine Änderung kann einen Checkout in einen anderen Arbeitsbereich verschieben.",
-  "829ab209174fbdbd": "Einstellung nicht gefunden? Lass diesen Arbeitsbereich oben ausgewählt und wechsle zu einer anderen Einstellungsseite.",
+  "452551adfc11a050": "Einstellung nicht gefunden? Lass diesen Ordner oben ausgewählt und wechsle zu einer anderen Einstellungsseite.",
   "3310e10f1efdc9bd": "Symbol auswählen",
   "1f05d83c5885d069": "Datei auswählen",
   "c2a156c79373dce9": "Befehl zum Erstellen",
@@ -16047,8 +16041,8 @@
   "5baf27d764acc26d": "Nur ausführen, wenn alle Filter zutreffen. Andere Anfragen werden als gefiltert protokolliert. Trenne „ist eines von“-Werte mit Kommas; ein Wert darf kein Komma enthalten.",
   "1abe7fdace9bed26": "Filter hinzufügen",
   "ce5c81a41b72193a": "Neue Aufgabe",
-  "456b4bba4528c92f": "Keine Agenten verfügbar",
-  "b9b0c92069adb43d": "Füge unter „Verbindungen“ einen Agenten hinzu, um geplante Aufgaben zu verwalten.",
+  "68e25e5f30fcb936": "Keine Server verfügbar",
+  "e8f996099896c631": "Erstelle unter Einstellungen → Server einen Server, um geplante Aufgaben zu verwalten.",
   "8273d53bd6a6f665": [
     "Nächste Ausführung ",
     {
@@ -16510,8 +16504,6 @@
   "acceecbca182eb36": "Checkouts durchsuchen",
   "c74e1560b30014be": "Ordnerumfang",
   "e604c6ed910b4297": "Ordner nicht verfügbar",
-  "3f94f1c75c12e859": "Alle Ordner",
-  "ccd56e7e68ef9aac": "Ordner durchsuchen",
   "4621c679ba854397": [
     {
       "t": "span",
@@ -17138,7 +17130,7 @@
   "03de6915d6392cf4": "Scannen",
   "76a2280b1b70b042": "Oder eigene Anmeldedaten verwenden",
   "027d70661a6fc7ac": "Git- und Hosting-Integrationen erneut scannen",
-  "4293efcdfa60d2e7": "Füge einen Agent hinzu, um seine Repositorys und die Versionsverwaltung zu sehen.",
+  "a4e010d2101b18c7": "Erstelle einen Server, um seine Repositories und die Versionsverwaltung zu sehen.",
   "847dfcd39ed0f9a5": "Verbinde eine Umgebung, um ihre Versionskontroll-Tools und Hosting-Integrationen zu untersuchen.",
   "f3cd1ab45268f350": "Lese- und Schreibzugriff auf Pull Requests und Inhalte",
   "eca00c837b4b287f": [["host"], "-Token"],
@@ -18134,7 +18126,7 @@
   "1ae0f59f32d82ff4": "Auf Standard zurücksetzen",
   "41f7a79f1bd10a3b": "Wähle einen Ordner, um einen seiner Checkouts auszuwählen.",
   "e653e257fab22b56": "Diese Server ist nicht mehr verfügbar.",
-  "c90da69214644e6d": "Dieser Checkout ist im ausgewählten Arbeitsbereich und in der ausgewählten Umgebung nicht mehr verfügbar.",
+  "61415bf569a316a0": "Dieser Checkout ist im ausgewählten Ordner und Server nicht mehr verfügbar.",
   "c581f2d10df64ab2": "Dieser Ordner hat keinen Checkout in dieser Server.",
   "82baf8a40fa3c0d7": "Die Server dieses Checkouts ist nicht mehr verfügbar.",
   "236a3358c0e50ed0": "Allgemein",
@@ -18168,7 +18160,6 @@
   "cc8b24d5bdd21f9a": "modell arbeitsbereich umgebungen arbeitsbereiche vererbung checkout",
   "f16215f14985b810": "modell arbeitsbereich umgebungen projekte vererbung checkout",
   "038bed67c932a561": "Ordnerübersicht",
-  "50616c8880ac7bd7": "Angeheftete Ordner stehen in der Ordnerauswahl oben.",
   "cb8537abe04821da": "name symbol emoji bild checkout entfernen löschen",
   "6a8eb002d70c2a5f": "Standardmodell",
   "30e90db04459c347": "neuer thread arbeitsbereich anbieter reasoning aufwand",
@@ -18427,25 +18418,18 @@
   "edb38fdc9f7c97fa": "Nicht gesendeter Entwurf",
   "90a349d827d1dcf5": "Entwurf verwerfen",
   "849be05c37ee95a4": "Ordner ablegen erfordert die Desktop-App",
-  "62cc8edc18a4a31f": "Browser geben keine Ordnerpfade weiter. Verwende „Arbeitsbereich hinzufügen“, um einen Ordner zu wählen.",
+  "3cfe089eefb94ca3": "Browser geben keine Ordnerpfade weiter. Wähle einen Ordner über „Ordner speichern“.",
   "559c03ba240f117f": "Der Server dieses Computers ist noch nicht verbunden",
   "4f9941ad8ed5c541": "Versuch es erneut, wenn er verbunden ist.",
   "9a31dcf7a4717ebd": ["„", ["name"], "“ konnte nicht hinzugefügt werden"],
   "6a41be7ecea585a4": "Padcode konnte den Pfad des Ordners nicht lesen.",
-  "ad92e769634cd4ea": "Nur Ordner können als Arbeitsbereiche hinzugefügt werden",
-  "b1334089f58d4000": "Lege Dateien auf einem Thread ab, um sie anzuhängen.",
-  "e0a3fb5fc3790aac": "Ordner ablegen, um Arbeitsbereiche hinzuzufügen",
+  "197a7fc8163eb4e4": "Nur Ordner können gespeichert werden",
+  "6f043b2e0fa8e8f7": "Ziehe Dateien auf eine Sitzung, um sie anzuhängen.",
+  "09fee1fa78682017": "Ordner hier ablegen, um sie zu speichern",
   "7737f15cc36390b8": ", braucht dich",
   "47b0ec14afc8d78e": ", fehlgeschlagen",
   "d65c42826207b5ea": ", fertig",
   "ed6d7d499e49f776": ", arbeitet",
-  "6776c8c65bce6d94": [
-    "Neuer Thread in ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "e2d530b6975f1016": "Hinweis zum Anbieter-Update schließen",
   "3cef7762c22f5fb1": "Ausblenden, bis sich der Anbieterstatus ändert",
   "09164b482d8013b0": ["Neue Sitzung (", ["shortcut"], ")"],
@@ -19064,7 +19048,7 @@
       "v": "v"
     }
   ],
-  "8bd6f07136317c8f": "Kein Anbieter in den ausgewählten Umgebungen meldet Abo-Limits.",
+  "6554511f4b342528": "Kein Anbieter auf den ausgewählten Servern meldet Abo-Limits.",
   "87f5d0c61b335f38": "Nutzung in ChatGPT mit deinem verbundenen Konto ansehen.",
   "d57eef71f53204b9": "Kosten",
   "794c799ae95f95cd": "Ohne Preis",
@@ -19105,11 +19089,11 @@
   "8751a5e7387b6e20": "Nutzungsmetrik",
   "5261e23d30fab800": "Limits aktualisieren",
   "956bbf714c7aa12a": "Nutzung aktualisieren",
-  "3bd9bb94c34b10ee": "Füge einen Agent hinzu, um die Limits zu sehen.",
-  "3988b485968a0018": "Füge einen Agent hinzu, um die Nutzung zu sehen.",
-  "748868c96e771b99": "Wähle eine Umgebung, um Limits zu sehen.",
-  "9f69134e21a5865e": "Wähle eine Umgebung, um die Nutzung zu sehen.",
-  "05f49787026122b2": "Sie haben keinen Zugriff auf die Nutzung dieses Agenten.",
+  "6f501a2d4d22c1ab": "Erstelle einen Server, um Limits zu sehen.",
+  "796e0d5ec2c1922c": "Erstelle einen Server, um die Nutzung zu sehen.",
+  "635b178d032232a6": "Wähle einen Server, um Limits zu sehen.",
+  "1cfe18e1e82607e4": "Wähle einen Server, um die Nutzung zu sehen.",
+  "323d4d3c6943df83": "Du hast keinen Zugriff auf die Nutzung dieses Servers.",
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "fb8d1b27c581abb5": [
     [
@@ -19155,18 +19139,17 @@
     "Einmal gezählt über Umgebungen mit gemeinsamem Transkriptverzeichnis: ",
     ["sources"]
   ],
-  "51bac5d7ec223674": "Alle Umgebungen",
-  "5758f87ffa26c1a3": [
+  "5fe46ec7c9f2d37c": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Umgebung"],
-        "other": [["count"], " Umgebungen"]
+        "one": [["count"], " Server"],
+        "other": [["count"], " Server"]
       }
     ]
   ],
-  "05df841368f3c7ec": "Einige Umgebungen konnten keine Nutzung melden",
+  "c9b1cd8f8300ca62": "Einige Server konnten keine Nutzung melden",
   "9cb4a965278b7816": "Kein Zugriff",
   "4a5322248e3eb6a1": "Update erforderlich",
   "d66fb5526257009b": "Wird gescannt…",
@@ -19201,19 +19184,19 @@
   "49c4cd88ca4d260a": "Keine Aktivität in diesem Zeitraum.",
   "0a492183a4c7bb3d": "Ohne Preis",
   "7853bd9e23f25bb6": "Gesamt",
-  "873ae13250e5bc5c": "Alle Umgebungen",
-  "e051bdc6c63a0b4b": "Keine Umgebungen verbunden.",
-  "b11af3f3da3d494e": "Die Summen sind unvollständig, während ausgewählte Umgebungen scannen.",
+  "064e800fd22617de": "Alle Server",
+  "91c0cc3893fb591b": "Keine Server verbunden.",
+  "02c45a1aa44554c7": "Die Summen sind unvollständig, solange die ausgewählten Server scannen.",
   "8062808b87ce6032": "Modellpreise",
   "cf5409d12fc3f53b": "Alle Anbieter",
   "2ffd304d8c1d42b1": "Gib eine Modell-ID ein.",
   "851047236f2ca6d3": "Für dieses Modell gibt es bereits eine Zeile. Bearbeite seine Preise dort.",
-  "7473d7e64ef5e2f7": "Umgebung entfernt",
-  "946c6f5483b4abbc": "Füge einen Agent hinzu, um Modellpreise festzulegen.",
-  "23bfb0517f7561f2": "Wähle eine Umgebung, um ihre Modellpreise zu sehen und zu ändern.",
+  "cbedc2e82030aa05": "Server entfernt",
+  "d294e54cafea244d": "Erstelle einen Server, um Modellpreise festzulegen.",
+  "05e3e93e2bbd92cb": "Wähle einen Server, um seine Modellpreise zu sehen und zu ändern.",
   "e860119a20aefc33": "Eigene Modellpreise",
   "88097ee30c3ceb3b": "Modellpreis hinzufügen",
-  "74860643820a198d": "Einige Umgebungspreise sind nicht verfügbar.",
+  "ba207f2cffa0abfc": "Einige Serverpreise sind nicht verfügbar.",
   "15ff0de995d2f414": "Keine eigenen Preise oder Zuordnungen. Füge eine Zeile hinzu, um einen festzulegen.",
   "abad34cbe8236a3d": "Neue Modell-ID",
   "54d2358efdae8e57": "Modell-ID",
@@ -19229,7 +19212,7 @@
   "b7aabade6ad73139": "Zeile entfernen",
   "c5eeb70175e6c20a": "Auf automatisch zurücksetzen",
   "8f20500901849848": "Leere Cache-Preise verwenden den Eingabepreis. Gib 0 für kostenlose Tokens ein. Die Nutzung eines zugeordneten Modells zählt als das Modell, dem es zugeordnet ist.",
-  "e3b21669ee91d865": "Gemischte Zellen behalten den Preis jeder Umgebung, bis du sie bearbeitest.",
+  "7a25ca84d25a14be": "Gemischte Zellen behalten den Satz jedes Servers, bis du sie bearbeitest.",
   "c85fc464592e4a64": ["Nicht gespeichert · ", ["error"]],
   "a88a5f313dac798f": "Gespeichert",
   "842d1da3568f931c": ["Änderungen gelten für ", ["destination"]],
@@ -19237,7 +19220,7 @@
   "a96c8598ac960564": "Änderungen verwerfen",
   "94bad292dda970dc": "Fehlgeschlagenes Speichern wiederholen",
   "444207c5e39fb191": "Eigene Modellpreise",
-  "551ebfb727b3c9a4": "Preise und Zuordnungen gelten für alle vergangene und zukünftige Nutzung in den ausgewählten Umgebungen.",
+  "8e6139787dfbd7c5": "Preise und Zuordnungen gelten für die gesamte bisherige und künftige Nutzung auf den ausgewählten Servern.",
   "61387b1a11ef4210": "Anwenden auf",
   "04dbd50dba035a4c": "USD / Million Tokens",
   "d35fe55664fb3c2c": "Modell-ID",

@@ -190,7 +190,7 @@ test("a quoted assistant reply carried in message metadata shows as the quote an
     )
     .toBe("QUOTE-267 the build fails on node 26 Comment: QUOT...");
 
-  const row = page.getByRole("navigation", { name: "Threads" }).locator("li", {
+  const row = page.getByRole("navigation", { name: "Sessions" }).locator("li", {
     has: page.getByText("QUOTE-267 the build fails on node 26 Comment: QUOT..."),
   });
   await row.click({ button: "right" });

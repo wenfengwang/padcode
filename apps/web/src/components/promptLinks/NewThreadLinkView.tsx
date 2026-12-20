@@ -143,7 +143,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
       replace: true,
     }).catch(() => null);
     if (opened === null) {
-      setState({ status: "failed", message: gt`Padcode could not open a new thread.` });
+      setState({ status: "failed", message: gt`Padcode could not open a new session.` });
       return;
     }
     setState({ status: "opened" });
@@ -186,7 +186,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
       setState(
         agents.length > 1
           ? { status: "choose-agent" }
-          : { status: "failed", message: gt`Add an agent to open this link.` },
+          : { status: "failed", message: gt`Create a server to open this link.` },
       );
       return;
     }
@@ -195,7 +195,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
     if (project === null) {
       setState({
         status: "failed",
-        message: gt`This agent's workspace has not loaded yet. Open the link again in a moment.`,
+        message: gt`This server’s default folder has not loaded yet. Open the link again in a moment.`,
       });
       return;
     }
@@ -234,7 +234,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
     if (project === null) {
       setState({
         status: "failed",
-        message: gt`The repository was cloned, but its workspace did not appear.`,
+        message: gt`The repository was cloned, but its folder did not appear.`,
       });
       return;
     }
@@ -382,7 +382,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
       return (
         <LinkPage
           title={gt`You don't have ${{ repository: name }}`}
-          description={gt`Clone it to work on it here, or start without a workspace.`}
+          description={gt`Clone it to work on it here, or use the default folder.`}
         >
           {cloneTargets.map((entry) => (
             <Button
@@ -394,7 +394,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
             </Button>
           ))}
           <Button size="sm" variant="outline" onClick={() => void openScratchDraft()}>
-            <T>Use without workspace</T>
+            <T>Use default folder</T>
           </Button>
         </LinkPage>
       );
@@ -402,8 +402,8 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
     case "choose-agent":
       return (
         <LinkPage
-          title={gt`Which agent should open this link?`}
-          description={gt`The thread starts in the agent's own workspace.`}
+          title={gt`Which server should open this link?`}
+          description={gt`The session starts in the server's default folder.`}
         >
           {agents.map((entry) => (
             <Button
@@ -452,7 +452,7 @@ function PullRequestLinkCheckout({
   return (
     <LinkPage
       title={gt`Check out ${{ pullRequest: `${owner}/${name}#${number}` }}?`}
-      description={gt`This puts the pull request's code in a new worktree and runs your workspace's setup script on it.`}
+      description={gt`This puts the pull request's code in a new worktree and runs the folder's setup script on it.`}
     >
       <Button
         size="sm"

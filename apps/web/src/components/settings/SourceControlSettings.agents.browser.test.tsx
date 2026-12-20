@@ -132,7 +132,7 @@ it("asks to add an agent, not to connect an environment, when there are none", a
   );
 
   await expect
-    .element(screen.getByText("Add an agent to see its repositories and source control."))
+    .element(screen.getByText("Create a server to see its repositories and source control."))
     .toBeVisible();
   expect(screen.container.textContent).not.toMatch(CONNECT_PROMPT);
 });

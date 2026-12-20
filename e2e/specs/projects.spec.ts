@@ -59,7 +59,7 @@ async function sessionsOf(request: APIRequestContext, agentId: string) {
   return data;
 }
 
-test("lists each folder an agent's threads work in as a project and starts a new thread there", async ({
+test("lists each folder a server's sessions work in, one per repository, and starts a session there", async ({
   page,
   request,
 }) => {
@@ -99,25 +99,40 @@ test("lists each folder an agent's threads work in as a project and starts a new
   expect(settings.ok(), await settings.text()).toBe(true);
 
   await page.goto("/");
-  const folders = page.getByTestId("sidebar-project-folder");
-  await expect(folders.filter({ hasText: alpha })).toHaveCount(1, { timeout: 60_000 });
-  await expect(folders.filter({ hasText: beta })).toHaveCount(1);
-  await expect(folders.filter({ hasText: repository })).toHaveCount(1, { timeout: 60_000 });
-  await expect(folders.filter({ hasText: one })).toHaveCount(0);
-  await expect(folders.filter({ hasText: two })).toHaveCount(0);
-  const sidebar = page.getByRole("navigation", { name: "Threads" });
-  await expect(sidebar.getByText(`PF ${alpha}`, { exact: true })).toBeVisible();
+  const sidebar = page.getByRole("navigation", { name: "Sessions" });
+  await expect(sidebar.getByText(`PF ${alpha}`, { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(sidebar.getByText(`PF ${beta}`, { exact: true })).toBeVisible();
 
+  await page.goto(`/settings/projects?machine=${agentId}`);
+  await page.getByRole("button", { name: /^Folder scope:/ }).click();
+  const folderChoice = (name: string) =>
+    page
+      .getByRole("option", { name: new RegExp(`^${name}`) })
+      .or(page.getByRole("menuitemradio", { name: new RegExp(`^${name}`) }));
+  await expect(folderChoice(alpha)).toHaveCount(1, { timeout: 60_000 });
+  await expect(folderChoice(beta)).toHaveCount(1);
+  await expect(folderChoice(repository)).toHaveCount(1, { timeout: 60_000 });
+  await expect(folderChoice(one)).toHaveCount(0);
+  await expect(folderChoice(two)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.goto("/settings/connections");
+  await page
+    .getByRole("region", { name: "Settings content" })
+    .getByRole("button", { name: `New session on ${agentName}`, exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/draft\//, { timeout: 60_000 });
+  await page
+    .getByRole("button", { name: `Working directory: ${workspace}`, exact: true })
+    .click({ timeout: 60_000 });
   const before = new Set((await sessionsOf(request, agentId)).map((session) => session.id));
-  const betaFolder = folders.filter({ hasText: beta });
-  const startUrl = page.url();
-  await expect(async () => {
-    await betaFolder.hover();
-    await betaFolder.getByRole("button", { name: `New thread in ${beta}` }).click();
-    await expect(page).not.toHaveURL(startUrl, { timeout: 5_000 });
-  }).toPass({ timeout: 60_000 });
-  await expect(page).toHaveURL(/\/draft\//);
+  await page
+    .getByRole("dialog")
+    .getByRole("option", { name: new RegExp(beta) })
+    .click();
+  await expect(
+    page.getByRole("button", { name: `Working directory: ${workspace}/${beta}`, exact: true }),
+  ).toBeVisible({ timeout: 30_000 });
   const editor = page.locator('[contenteditable="true"]').first();
   await editor.click();
   await editor.pressSequentially(`Reply with exactly the word PF-${run} and nothing else.`);

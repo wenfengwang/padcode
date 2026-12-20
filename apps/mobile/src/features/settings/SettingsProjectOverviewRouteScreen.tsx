@@ -81,7 +81,7 @@ export function SettingsProjectOverviewRouteScreen() {
       .filter((project) => selectedEnvironmentIds.has(project.environmentId)) ?? [];
 
   return (
-    <SettingsScreen title={gt`Workspaces`} menus={[environmentMenu]}>
+    <SettingsScreen title={gt`Folders`} menus={[environmentMenu]}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -91,15 +91,13 @@ export function SettingsProjectOverviewRouteScreen() {
       >
         {selectedProjectKey === null ? (
           <Text className="px-2 text-base text-foreground-muted">
-            <T>
-              Choose a workspace with the filter above to manage its name, checkouts and removal.
-            </T>
+            <T>Choose a folder with the filter above to manage its name, checkouts and removal.</T>
           </Text>
         ) : !group || members.length === 0 ? (
           <Text className="px-2 text-base text-foreground-muted">
             <T>
-              This workspace has no checkout on the selected connected environments. Change the
-              filter above.
+              This folder has no checkout on the selected connected servers. Change the filter
+              above.
             </T>
           </Text>
         ) : (
@@ -185,7 +183,7 @@ function ProjectOverviewContent(props: {
     setIsOrganizing(true);
     for (const member of allMembers) {
       if (!readEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope)) {
-        Dialog.alert(gt`Failed to update workspace`, gt`This connection can no longer change it.`);
+        Dialog.alert(gt`Failed to update folder`, gt`This connection can no longer change it.`);
         break;
       }
       const result = await organizeProject({
@@ -311,14 +309,14 @@ function ProjectOverviewContent(props: {
         </View>
       </View>
 
-      <SettingsSection title={gt`Workspace`}>
+      <SettingsSection title={gt`Folder`}>
         <View className="gap-3 p-4">
           <Text className="text-sm font-t3-medium text-foreground-muted">
             <T>Name</T>
           </Text>
           <View className="flex-row items-center gap-3">
             <AppTextInput
-              accessibilityLabel={gt`Workspace name`}
+              accessibilityLabel={gt`Folder name`}
               className="min-h-11 min-w-0 flex-1 rounded-xl border-continuous bg-card px-3 text-base text-foreground"
               value={draftName ?? displayName}
               onChangeText={setDraftName}
@@ -329,7 +327,7 @@ function ProjectOverviewContent(props: {
             {canSave ? (
               <Button
                 label={gt`Save`}
-                accessibilityHint={gt`Save workspace name`}
+                accessibilityHint={gt`Save folder name`}
                 tone="secondary"
                 onPress={saveName}
               />
@@ -345,8 +343,8 @@ function ProjectOverviewContent(props: {
             label={gt({ context: "verb, keep the project at the top" })`Pin`}
             subtitle={
               offline
-                ? gt`Connect every machine with this workspace to change this.`
-                : gt`Pinned workspaces come first in workspace pickers.`
+                ? gt`Connect every server with this folder to change this.`
+                : gt`Pinned folders come first in folder pickers.`
             }
             value={props.group.pinned}
             disabled={isOrganizing || offline}
@@ -354,11 +352,11 @@ function ProjectOverviewContent(props: {
           />
           <SettingsActionRow
             icon="archivebox"
-            label={props.group.archived ? gt`Unarchive workspace` : gt`Archive workspace`}
+            label={props.group.archived ? gt`Unarchive folder` : gt`Archive folder`}
             description={
               props.group.archived
-                ? gt`Hidden from workspace pickers. Threads and files are kept.`
-                : gt`Hides the workspace from workspace pickers. Threads and files are kept.`
+                ? gt`Hidden from folder pickers. Sessions and files are kept.`
+                : gt`Hides the folder from folder pickers. Sessions and files are kept.`
             }
             disabled={isOrganizing || offline}
             onPress={() => void organize({ archived: !props.group.archived })}

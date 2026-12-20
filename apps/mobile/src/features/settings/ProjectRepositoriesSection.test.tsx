@@ -183,7 +183,7 @@ it("says when the agent's files cannot be read", async () => {
   await renderSection();
 
   expect(rows()).toEqual([]);
-  expect(footer()).toBe("You cannot read files on this agent.");
+  expect(footer()).toBe("You cannot read files on this server.");
   expect(mocks.agentReads).toEqual([]);
   expect(mocks.t3Reads).toEqual([]);
 });

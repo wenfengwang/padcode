@@ -57,18 +57,18 @@ export function MissingWorkspaceWarning({
       <Alert variant="warning" size="compact" controlAlignment="first-line">
         <FolderXIcon />
         <AlertTitle>
-          {sandboxDeleted ? <T>Workspace sandbox deleted</T> : <T>Workspace folder missing</T>}
+          {sandboxDeleted ? <T>Server sandbox deleted</T> : <T>Working directory missing</T>}
         </AlertTitle>
         <AlertDescription>
           {agent ? (
             <p>
-              <T>The agent's sandbox was lost, with the files in this folder.</T>
+              <T>The server's sandbox was lost, with the files in this folder.</T>
             </p>
           ) : sandboxDeleted ? (
             <p>
               <T>
                 The sandbox that held this folder was deleted, with its files. Choose another folder
-                or continue without a workspace.
+                or continue in an empty folder.
               </T>
             </p>
           ) : null}
@@ -85,14 +85,14 @@ export function MissingWorkspaceWarning({
                     )
                   }
                 >
-                  {changeProject ? <T>Change workspace folder</T> : <T>Choose folder</T>}
+                  {changeProject ? <T>Change working directory</T> : <T>Choose folder</T>}
                 </Button>
                 <Button
                   size="xs"
                   variant="outline"
                   onClick={() => openThreadWorkspaceDialog(thread, "scratch")}
                 >
-                  <T>Continue without workspace</T>
+                  <T>Continue in an empty folder</T>
                 </Button>
               </>
             ) : null}
@@ -151,13 +151,13 @@ function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceD
     if (result._tag === "Failure") {
       setError(
         errorDisplayMessage(squashAtomCommandFailure(result), m) ??
-          gt`Could not change the workspace.`,
+          gt`Could not change the folder.`,
       );
       return;
     }
     toastManager.add({
       type: "success",
-      title: gt`Thread workspace updated`,
+      title: gt`Session folder updated`,
     });
     close();
   };
@@ -173,16 +173,16 @@ function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceD
         <DialogHeader>
           <DialogTitle>
             {mode === "scratch" ? (
-              <T>Continue without workspace</T>
+              <T>Continue in an empty folder</T>
             ) : (
-              <T>Move thread to workspace</T>
+              <T>Move session to folder</T>
             )}
           </DialogTitle>
           <DialogDescription>
             {mode === "scratch" ? (
-              <T>This thread will continue in an empty folder. Its conversation stays here.</T>
+              <T>This session will continue in an empty folder. Its conversation stays here.</T>
             ) : (
-              <T>The conversation stays with the thread. Files stay in their current folder.</T>
+              <T>The session keeps its history. Files stay in their current folder.</T>
             )}
           </DialogDescription>
         </DialogHeader>
@@ -205,7 +205,7 @@ function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceD
             ) : null}
             {mode === "project" ? (
               <RadioGroup
-                aria-label={gt`Destination workspace`}
+                aria-label={gt`Destination folder`}
                 value={selection ?? ""}
                 onValueChange={(value) => setSelection(value as ProjectId | "scratch")}
                 disabled={pending}
@@ -228,7 +228,7 @@ function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceD
                   <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border p-3">
                     <Radio value="scratch" />
                     <span className="text-sm font-medium">
-                      <T>No workspace</T>
+                      <T>Default folder</T>
                     </span>
                   </label>
                 ) : null}
@@ -250,7 +250,7 @@ function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceD
             form="thread-workspace-form"
             disabled={pending || (mode === "project" && selection === null)}
           >
-            {pending ? <T>Saving…</T> : mode === "scratch" ? <T>Continue</T> : <T>Move thread</T>}
+            {pending ? <T>Saving…</T> : mode === "scratch" ? <T>Continue</T> : <T>Move session</T>}
           </Button>
         </DialogFooter>
       </DialogPopup>

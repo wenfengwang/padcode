@@ -621,7 +621,7 @@ export function PullRequestFiltersMenu({
       ? ALL_PROJECTS_VALUE
       : pullRequestProjectKey({ id: projectId, environmentId: projectEnvironmentId });
   const projectOptions: ReadonlyArray<PullRequestFilterOption<string>> = [
-    { value: ALL_PROJECTS_VALUE, label: gt`All workspaces`, Icon: LayersIcon },
+    { value: ALL_PROJECTS_VALUE, label: gt`All folders`, Icon: LayersIcon },
     ...projects
       .toSorted(
         (left, right) =>
@@ -725,7 +725,7 @@ export function PullRequestFiltersMenu({
         ) : null}
         <MenuSeparator />
         <PullRequestFilterRadioSubmenu
-          label={gt({ context: "pull request filter" })`Workspace`}
+          label={gt({ context: "pull request filter" })`Folder`}
           value={projectValue}
           options={projectOptions}
           onChange={(next) => {

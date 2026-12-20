@@ -68,7 +68,9 @@ test("the palette finds a thread by its message text and names the agent's machi
     .toBe(true);
 
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Threads" })).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByRole("navigation", { name: "Sessions" })).toBeVisible({
+    timeout: 180_000,
+  });
   const palette = await openPalette(page);
   const input = palette.locator("input").first();
   await input.fill(word);

@@ -54,7 +54,7 @@ test("opens a thread terminal on the agent and runs a command in it", async ({ p
   const output = `f6-terminal-${sessionId}.txt`;
 
   await page.goto(`/${agentId}/${sessionId}`);
-  await expect(page.getByRole("combobox", { name: "Search threads" })).toBeVisible({
+  await expect(page.getByRole("combobox", { name: "Search sessions" })).toBeVisible({
     timeout: 60_000,
   });
   await page.keyboard.press("ControlOrMeta+j");

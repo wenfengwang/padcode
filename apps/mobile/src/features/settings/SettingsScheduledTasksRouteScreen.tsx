@@ -408,12 +408,12 @@ function ScheduledTaskAgentHint({ create }: { readonly create: boolean }) {
   const gt = useGT();
   const state = useWorkspaceConnectionState();
   const auth = usePadcodeAuth();
-  if (state.isLoadingConnections) return gt`Loading agents…`;
+  if (state.isLoadingConnections) return gt`Loading servers…`;
   if (auth.status === "signedOut") return gt`Sign in with Paddock`;
-  if (state.connectionError !== null) return gt`Could not load agents`;
+  if (state.connectionError !== null) return gt`Could not load servers`;
   return create
-    ? gt`Add an agent to create a scheduled task.`
-    : gt`Add an agent to view and create scheduled tasks.`;
+    ? gt`Create a server to create a scheduled task.`
+    : gt`Create a server to view and create scheduled tasks.`;
 }
 
 function PickerRow(props: {
@@ -544,7 +544,7 @@ export function SettingsScheduledTasksRouteScreen() {
             {availableTargets.length === 0 ? (
               <ScheduledTaskAgentHint create={false} />
             ) : (
-              gt`No agents match these filters. Change the filter above.`
+              gt`No servers match these filters. Change the filter above.`
             )}
           </Text>
         )}
@@ -721,7 +721,7 @@ function SettingsScheduledTaskEditorScreen({ title }: { readonly title: string }
             {availableTargets.length === 0 ? (
               <ScheduledTaskAgentHint create />
             ) : (
-              gt`No agents match the current filters. Change the filters to create a task.`
+              gt`No servers match the current filters. Change the filters to create a task.`
             )}
           </Text>
         )}
