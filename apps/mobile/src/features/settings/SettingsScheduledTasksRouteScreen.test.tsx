@@ -388,6 +388,6 @@ describe("scheduled task hosts", () => {
     mocks.t3Only = true;
     act(() => root.render(<SettingsScheduledTasksRouteScreen />));
     expect(button("New task").disabled).toBe(true);
-    expect(container.textContent).toContain("Add an agent to view and create scheduled tasks.");
+    expect(container.textContent).toContain("Create a server to view and create scheduled tasks.");
   });
 });

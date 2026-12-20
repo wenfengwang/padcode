@@ -188,7 +188,7 @@ describe("pin", () => {
   it("announces that the thread was pinned", async () => {
     vi.mocked(announce).mockClear();
     await useThreadActions().pinThread(target);
-    expect(announce).toHaveBeenCalledExactlyOnceWith("Pinned 1 thread");
+    expect(announce).toHaveBeenCalledExactlyOnceWith("Pinned 1 session");
   });
 });
 
@@ -199,7 +199,7 @@ describe("unpin Undo", () => {
     await useThreadActions().unpinThread(target);
     vi.mocked(announce).mockClear();
     await currentUndo()();
-    expect(announce).not.toHaveBeenCalledWith("Pinned 1 thread");
+    expect(announce).not.toHaveBeenCalledWith("Pinned 1 session");
     expect(commands.pin).toHaveBeenCalledExactlyOnceWith({
       environmentId: target.environmentId,
       input: { threadId: target.threadId, orderKey: "a0" },

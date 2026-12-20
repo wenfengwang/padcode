@@ -90,16 +90,16 @@ export function PullRequestListEmptyState({
         <BranchMark joined={false} />
         <EmptyHeader>
           <EmptyTitle>
-            <T>No workspaces yet</T>
+            <T>No folders yet</T>
           </EmptyTitle>
           <EmptyDescription>
-            <T>Add a workspace, and the pull requests from its repository appear here.</T>
+            <T>Save a folder, and the pull requests from its repository appear here.</T>
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button size="sm" onClick={() => openCommandPalette({ open: "add-project" })}>
             <PlusIcon className="size-3.5" />
-            <T>Add workspace</T>
+            <T>Save folder</T>
           </Button>
         </EmptyContent>
       </Empty>
@@ -153,8 +153,8 @@ export function PullRequestListEmptyState({
         <EmptyTitle>{filtered ? gt`Nothing under these filters` : gt`No pull requests`}</EmptyTitle>
         <EmptyDescription>
           {filtered
-            ? gt`Widen the state, involvement or workspace filter to see more.`
-            : gt`Pull requests from every workspace appear here.`}
+            ? gt`Widen the state, involvement or folder filter to see more.`
+            : gt`Pull requests from every folder appear here.`}
         </EmptyDescription>
       </EmptyHeader>
       <div className="flex flex-wrap justify-center gap-2">

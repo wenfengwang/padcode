@@ -602,12 +602,12 @@ export function IssuesPage() {
       </EmptyMedia>
       <EmptyHeader>
         <EmptyTitle>
-          <T>Every workspace is hidden</T>
+          <T>Every folder is hidden</T>
         </EmptyTitle>
       </EmptyHeader>
       <EmptyContent>
         <Button variant="outline" onClick={() => updateSearch({ hideProjects: undefined })}>
-          <T>Show all workspaces</T>
+          <T>Show all folders</T>
         </Button>
       </EmptyContent>
     </Empty>
@@ -621,7 +621,7 @@ export function IssuesPage() {
           <T>No trackers to read</T>
         </EmptyTitle>
         <EmptyDescription>
-          <T>Add a workspace whose remote is on a supported tracker.</T>
+          <T>Save a folder whose remote is on a supported tracker.</T>
         </EmptyDescription>
       </EmptyHeader>
     </Empty>
@@ -655,8 +655,8 @@ export function IssuesPage() {
                 {gt`${plural(
                   { count: group.tracker.projectCount },
                   {
-                    one: part`${{ count: group.tracker.projectCount }} workspace`,
-                    other: part`${{ count: group.tracker.projectCount }} workspaces`,
+                    one: part`${{ count: group.tracker.projectCount }} folder`,
+                    other: part`${{ count: group.tracker.projectCount }} folders`,
                   },
                 )}`}
               </span>

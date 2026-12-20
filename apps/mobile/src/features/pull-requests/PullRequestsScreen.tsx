@@ -177,18 +177,18 @@ export function PullRequestsScreen(
   const noTargets =
     environments.length > 0
       ? {
-          title: gt`No matching workspaces`,
-          detail: gt`No workspace is available to check for pull requests.`,
+          title: gt`No matching folders`,
+          detail: gt`No folder is available to check for pull requests.`,
         }
       : state.isLoadingConnections
-        ? { title: gt`Loading agents…`, detail: gt`Checking this device for your sign-in.` }
+        ? { title: gt`Loading servers…`, detail: gt`Checking this device for your sign-in.` }
         : !signedIn
           ? { title: gt`Not signed in`, detail: gt`Sign in with Paddock to browse pull requests.` }
           : state.connectionError !== null
-            ? { title: gt`Could not load agents`, detail: state.connectionError }
+            ? { title: gt`Could not load servers`, detail: state.connectionError }
             : {
-                title: gt`No agents yet`,
-                detail: gt`Add an agent in Settings to browse its pull requests.`,
+                title: gt`No servers yet`,
+                detail: gt`Create a server in Settings to browse its pull requests.`,
               };
   const connectedTargets = targets.filter((target) =>
     environments.some(
@@ -444,7 +444,7 @@ export function PullRequestsScreen(
                   (targets.length && connectedTargets.length === 0
                     ? gt`Reconnect to load pull requests that aren't saved on this device.`
                     : targets.length
-                      ? gt`Pull requests from your workspaces appear here.`
+                      ? gt`Pull requests from your folders appear here.`
                       : noTargets.detail)
                 }
                 variant="plain"

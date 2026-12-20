@@ -31,7 +31,7 @@ test("settings list the user's agent as a scope, and pages opened for it with ?m
   const agentId = await signIn(page);
 
   await page.goto("/settings/threads");
-  const environmentScope = page.getByRole("button", { name: /^Environment scope:/ });
+  const environmentScope = page.getByRole("button", { name: /^Server scope:/ });
   await expect(environmentScope).toBeVisible({ timeout: 60_000 });
   await environmentScope.click();
   await expect(page.getByRole("menuitemradio", { name: new RegExp(agentName) })).toBeVisible();
@@ -42,13 +42,13 @@ test("settings list the user's agent as a scope, and pages opened for it with ?m
   await expect(modelRow).not.toContainText("No providers available");
 
   await page.goto(`/settings/providers?machine=${agentId}`);
-  await expect(page.getByRole("button", { name: `Environment scope: ${agentName}` })).toBeVisible({
+  await expect(page.getByRole("button", { name: `Server scope: ${agentName}` })).toBeVisible({
     timeout: 60_000,
   });
   await expect(page.getByText(/to set up its providers/)).toHaveCount(0);
 
   await page.goto(`/settings/source-control?machine=${agentId}`);
-  await expect(page.getByRole("button", { name: `Environment scope: ${agentName}` })).toBeVisible({
+  await expect(page.getByRole("button", { name: `Server scope: ${agentName}` })).toBeVisible({
     timeout: 60_000,
   });
   await expect(page.getByRole("heading", { name: "Repositories" })).toBeVisible();
@@ -56,7 +56,7 @@ test("settings list the user's agent as a scope, and pages opened for it with ?m
   await expect(page.getByRole("button", { name: "Rescan server environment" })).toHaveCount(0);
 
   await page.goto(`/settings/secrets?machine=${agentId}`);
-  await expect(page.getByRole("button", { name: `Environment scope: ${agentName}` })).toBeVisible({
+  await expect(page.getByRole("button", { name: `Server scope: ${agentName}` })).toBeVisible({
     timeout: 60_000,
   });
   await expect(page.getByText(/Connect an environment to manage the secret providers/)).toHaveCount(
@@ -77,6 +77,14 @@ test("settings list the user's agent as a scope, and pages opened for it with ?m
   await expect(page.getByText(/Update the selected/)).toHaveCount(0);
 
   await page.goto(`/settings/scheduled-tasks?machine=${agentId}`);
-  await expect(page.getByText("No environments available")).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole("button", { name: "New task" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: `Server scope: ${agentName}` })).toBeVisible({
+    timeout: 60_000,
+  });
+  const newTask = page.getByRole("button", { name: "New task" });
+  await expect(newTask).toBeEnabled({ timeout: 60_000 });
+  await newTask.click();
+  const editor = page.getByRole("dialog", { name: "New task" });
+  await expect(editor.getByLabel("Runs on")).toHaveText(agentName);
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
 });

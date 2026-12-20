@@ -27,7 +27,7 @@ export function OpeningThreadState({ opening }: { readonly opening: PaddockThrea
                   <T>Connection failed</T>
                 </EmptyTitle>
                 <EmptyDescription>
-                  <T>The thread opens once it connects.</T>
+                  <T>The session opens once it connects.</T>
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
@@ -42,7 +42,7 @@ export function OpeningThreadState({ opening }: { readonly opening: PaddockThrea
                 <Spinner size="lg" tone="muted" />
               </EmptyMedia>
               <EmptyTitle>
-                <T>Opening thread…</T>
+                <T>Opening session…</T>
               </EmptyTitle>
             </EmptyHeader>
           )}

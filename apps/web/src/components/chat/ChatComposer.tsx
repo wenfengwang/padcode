@@ -1375,7 +1375,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const collapsedComposerPrimaryActionLabel = composerSendHeld
     ? gt`Sending when ready`
     : showResumeAction
-      ? gt`Resume thread`
+      ? gt`Resume session`
       : props.resumeCompactionTokens !== null && !props.keepFullHistory
         ? gt`Open composer to compact and send`
         : gt`Send message`;
@@ -4149,7 +4149,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                               ? gt`Type your answer`
                               : gt`Type your own answer, or leave this blank to use the selected option`
                           : projectSelectionRequired
-                            ? gt`Choose a workspace above to start a thread`
+                            ? gt`Choose a server above to start a session`
                             : showProviderUnavailable
                               ? gt`Enable a provider in Settings to send a message`
                               : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))

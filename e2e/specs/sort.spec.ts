@@ -75,7 +75,7 @@ async function above(list: Locator, upper: string, lower: string): Promise<boole
 
 async function setBoringSidebar(page: Page, on: boolean) {
   await page.goto("/settings/labs");
-  const boring = page.getByRole("switch", { name: "Boring sidebar (group by workspace)" });
+  const boring = page.getByRole("switch", { name: "Boring sidebar (group by server)" });
   await expect(boring).toBeVisible({ timeout: 60_000 });
   if ((await boring.getAttribute("aria-checked")) !== String(on)) await boring.click();
   await expect(boring).toHaveAttribute("aria-checked", String(on));
@@ -122,7 +122,7 @@ test("a config-only change leaves the thread in place; a user message moves it u
   await setBoringSidebar(page, true);
   try {
     await page.goto("/");
-    const sidebar = page.getByRole("navigation", { name: "Threads" });
+    const sidebar = page.getByRole("navigation", { name: "Sessions" });
     const olderRow = sidebar.getByText(olderTitle, { exact: true });
     const newerRow = sidebar.getByText(newerTitle, { exact: true });
     await expect(olderRow).toBeVisible({ timeout: 60_000 });

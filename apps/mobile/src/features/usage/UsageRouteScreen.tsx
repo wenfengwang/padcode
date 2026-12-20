@@ -254,7 +254,7 @@ function UsageScreen(props: {
 
   const showEnvironmentFilter = environments.length > 1 || selectedEnvironmentIds !== null;
   const environmentMenu = {
-    title: gt`Filter usage environments`,
+    title: gt`Filter usage servers`,
     icon:
       selectedEnvironmentIds === null
         ? ("line.3.horizontal.decrease" as const)
@@ -262,7 +262,7 @@ function UsageScreen(props: {
     items: [
       {
         id: "all",
-        title: gt`All environments`,
+        title: gt`All servers`,
         selected: selectedEnvironmentIds === null,
         onPress: () => setSelectedEnvironmentIds(null),
       },
@@ -345,8 +345,8 @@ function UsageScreen(props: {
                 <Text className="py-16 text-center text-base text-foreground-muted">
                   {usage.agentsError ??
                     (showingLimits
-                      ? gt`Add an agent to see limits.`
-                      : gt`Add an agent to see usage.`)}
+                      ? gt`Create a server to see limits.`
+                      : gt`Create a server to see usage.`)}
                 </Text>
               ) : showingLimits ? (
                 <UsageLimitsSection
@@ -375,11 +375,11 @@ function UsageScreen(props: {
                   ) : null}
                   {isPending ? (
                     <Text className="py-16 text-center text-base text-foreground-muted">
-                      <T>Loading usage from your agents…</T>
+                      <T>Loading usage from your servers…</T>
                     </Text>
                   ) : selectedEnvironments.length === 0 ? (
                     <Text className="py-16 text-center text-base text-foreground-muted">
-                      {gt`Select an environment to see usage.`}
+                      {gt`Select a server to see usage.`}
                     </Text>
                   ) : !canReadDiagnostics ? (
                     <View className="gap-2 py-16">
@@ -391,7 +391,7 @@ function UsageScreen(props: {
                           {selectedEnvironments.length > 1 ? `${environment.label}: ` : null}
                           {environment.canReadUsage
                             ? environment.error
-                            : gt`You don't have access to this agent's usage.`}
+                            : gt`You don't have access to this server's usage.`}
                         </Text>
                       ))}
                     </View>
@@ -980,7 +980,7 @@ function usageEnvironmentStatus(
     );
   }
   if (!environment.canReadUsage)
-    return resolve(msg("You don't have access to this agent's usage."));
+    return resolve(msg("You don't have access to this server's usage."));
   if (environment.error)
     return environment.summary
       ? resolve(msg`${{ error: environment.error }} Showing saved totals.`)

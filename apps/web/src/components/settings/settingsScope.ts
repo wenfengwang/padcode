@@ -102,11 +102,7 @@ export function resolveSettingsScope(
       return unavailable(
         "checkout-missing",
         search.checkout
-          ? resolve(
-              msg(
-                "This checkout is no longer available in the selected workspace and environment.",
-              ),
-            )
+          ? resolve(msg("This checkout is no longer available in the selected folder and server."))
           : resolve(msg("This folder has no checkout on this server.")),
       );
     }

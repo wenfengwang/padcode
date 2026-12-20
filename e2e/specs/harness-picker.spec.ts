@@ -98,7 +98,7 @@ async function runsOnHarness(
   await expect(page.getByRole("button", { name: run.harness, exact: true })).toBeEnabled();
   await expect(
     page.getByRole("button", {
-      name: "Claude Code is unavailable in this thread. Start a new thread to switch providers.",
+      name: "Claude Code is unavailable in this session. Start a new session to switch providers.",
     }),
   ).toBeDisabled();
   await page.screenshot({ path: test.info().outputPath(`${run.id}-picker.png`) });

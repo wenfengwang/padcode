@@ -17,7 +17,7 @@ export function reportDefaultProjectWait(): void {
   const id = toastManager.add({
     type: "error",
     title: m(
-      msg`Some threads of ${{ agent: failure.agentName }} did not load: ${{ error: failure.error }}`,
+      msg`Some sessions on ${{ agent: failure.agentName }} did not load: ${{ error: failure.error }}`,
     ),
     actionProps: {
       children: m(msg("Retry")),

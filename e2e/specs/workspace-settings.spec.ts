@@ -26,7 +26,7 @@ async function seedAgent(page: Page): Promise<string> {
   return ((await created.json()) as { id: string }).id;
 }
 
-test("renames, pins and archives an agent workspace, and it stays after a reload", async ({
+test("renames, pins and archives a server folder, and it stays after a reload", async ({
   page,
 }) => {
   test.setTimeout(300_000);
@@ -37,12 +37,12 @@ test("renames, pins and archives an agent workspace, and it stays after a reload
   const name = `Renamed ${NodeCrypto.randomBytes(3).toString("hex")}`;
 
   await page.goto(`/projects/${encodeURIComponent(`${agentId}:${folder}`)}`);
-  const nameInput = page.getByRole("textbox", { name: "Workspace name" });
+  const nameInput = page.getByRole("textbox", { name: "Folder name" });
   await expect(nameInput).toBeEnabled({ timeout: 120_000 });
-  await expect(page.getByText("This connection cannot change this workspace.")).toHaveCount(0);
+  await expect(page.getByText("This connection cannot change this folder.")).toHaveCount(0);
   await nameInput.fill(name);
   await nameInput.press("Enter");
-  const pin = page.getByRole("switch", { name: "Pin workspace" });
+  const pin = page.getByRole("switch", { name: "Pin folder" });
   await pin.click();
   await expect(pin).toHaveAttribute("aria-checked", "true");
   await page.screenshot({ path: NodePath.join(shots, "01-edited.png") });
@@ -57,27 +57,30 @@ test("renames, pins and archives an agent workspace, and it stays after a reload
     .toMatchObject({ title: name, pinnedAt: expect.any(String) });
 
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Workspace name" })).toHaveValue(name, {
+  await expect(page.getByRole("textbox", { name: "Folder name" })).toHaveValue(name, {
     timeout: 120_000,
   });
-  await expect(page.getByRole("switch", { name: "Pin workspace" })).toHaveAttribute(
+  await expect(page.getByRole("switch", { name: "Pin folder" })).toHaveAttribute(
     "aria-checked",
     "true",
   );
 
-  await page.goto("/");
-  await page.getByRole("combobox", { name: "Workspaces" }).click();
-  await expect(page.getByRole("option", { name: new RegExp(name) }).first()).toBeVisible({
-    timeout: 60_000,
-  });
+  await page.goto(`/settings/projects?machine=${agentId}`);
+  await page.getByRole("button", { name: /^Folder scope:/ }).click();
+  await expect(
+    page
+      .getByRole("option", { name: new RegExp(name) })
+      .or(page.getByRole("menuitemradio", { name: new RegExp(name) }))
+      .first(),
+  ).toBeVisible({ timeout: 60_000 });
   await page.keyboard.press("Escape");
 
   await page.goto(`/projects/${encodeURIComponent(`${agentId}:${folder}`)}`);
-  await expect(page.getByRole("switch", { name: "Pin workspace" })).toBeEnabled({
+  await expect(page.getByRole("switch", { name: "Pin folder" })).toBeEnabled({
     timeout: 120_000,
   });
   const settings = page.getByRole("region", { name: "Settings content" });
-  await page.getByRole("switch", { name: "Pin workspace" }).click();
+  await page.getByRole("switch", { name: "Pin folder" }).click();
   await settings.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(settings.getByRole("button", { name: "Unarchive" })).toBeVisible({
     timeout: 30_000,

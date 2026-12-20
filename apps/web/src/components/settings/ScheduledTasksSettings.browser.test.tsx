@@ -135,9 +135,9 @@ describe("ScheduledTasksSettings", () => {
     setup();
     state.t3 = true;
     await using screen = await render(<ScheduledTasksSettings />);
-    await expect.element(screen.getByText("No agents available")).toBeVisible();
+    await expect.element(screen.getByText("No servers available")).toBeVisible();
     await expect
-      .element(screen.getByText("Add an agent in Connections to manage scheduled tasks."))
+      .element(screen.getByText("Create a server in Settings → Servers to manage scheduled tasks."))
       .toBeVisible();
     await expect.element(screen.getByRole("button", { name: "New task" })).toBeDisabled();
   });
@@ -158,7 +158,7 @@ describe("ScheduledTasksSettings", () => {
     await expect.element(dialog.getByText("Padcode does not run webhook tasks yet.")).toBeVisible();
     await expect
       .element(dialog.getByLabelText("Checkout"))
-      .toHaveTextContent("Use the workspace checkout");
+      .toHaveTextContent("Use the folder checkout");
   });
 
   it("keeps a new task's draft when the user clicks outside the editor", async () => {

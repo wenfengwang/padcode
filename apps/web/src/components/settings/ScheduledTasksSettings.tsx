@@ -181,7 +181,7 @@ const NEW_THREAD_DESTINATION = " new-thread";
 
 const WORKSPACE_MODE_LABELS: Record<WorkspaceMode, string> = {
   worktree: msg("Create a new worktree"),
-  root: msg("Use the workspace checkout"),
+  root: msg("Use the folder checkout"),
   existing_worktree: msg("Use a specific checkout"),
 };
 
@@ -497,10 +497,10 @@ export function ScheduledTasksSettings(target: {
                 <Clock3Icon />
               </EmptyMedia>
               <EmptyTitle>
-                <T>No agents available</T>
+                <T>No servers available</T>
               </EmptyTitle>
               <EmptyDescription>
-                <T>Add an agent in Connections to manage scheduled tasks.</T>
+                <T>Create a server in Settings → Servers to manage scheduled tasks.</T>
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -639,7 +639,7 @@ function ScheduledTaskEnvironmentList({
       {taskId && linkedState?.tasks && linkedState.error === null && !linkedTask ? (
         <SettingsRow
           title={gt`Task unavailable`}
-          description={gt`This task was deleted or belongs to a different workspace. Check your workspace filter.`}
+          description={gt`This task was deleted or belongs to a different folder. Check your folder filter.`}
           role="status"
         />
       ) : null}
@@ -647,7 +647,7 @@ function ScheduledTaskEnvironmentList({
       {populated.length === 0 && loaded.length > 0 && !loading ? (
         <SettingsRow
           title={gt`No scheduled tasks`}
-          description={gt`No tasks match this environment and workspace selection.`}
+          description={gt`No tasks match this server and folder selection.`}
         />
       ) : null}
       {Object.entries(summaries).map(([label, entries]) => {
@@ -725,7 +725,7 @@ function ScheduledTaskEnvironmentSection({
     >
       {!connected ? (
         <SettingsRow
-          title={gt`Environment disconnected`}
+          title={gt`Server disconnected`}
           description={gt`Reconnect ${{ label: environment.label }} to view its scheduled tasks.`}
         />
       ) : tasksQuery.error ? (
@@ -737,14 +737,14 @@ function ScheduledTaskEnvironmentSection({
           {taskId && !linkedTask ? (
             <SettingsRow
               title={gt`Task unavailable`}
-              description={gt`This task was deleted or belongs to a different workspace. Check your workspace filter.`}
+              description={gt`This task was deleted or belongs to a different folder. Check your folder filter.`}
               role="status"
             />
           ) : null}
           {tasks.length === 0 ? (
             <SettingsRow
               title={gt`No scheduled tasks`}
-              description={gt`No tasks match this environment and workspace selection.`}
+              description={gt`No tasks match this server and folder selection.`}
             />
           ) : (
             tasks.map((task) => (
@@ -957,7 +957,7 @@ function ScheduledTaskThreadLink({
       params={buildThreadRouteParams(ref)}
       className="max-w-64 truncate underline underline-offset-2 hover:text-foreground"
     >
-      {title || gt`Open thread`}
+      {title || gt`Open session`}
     </Link>
   );
 }
@@ -1283,9 +1283,9 @@ function ScheduledTaskEditorDialog({
 }
 
 const THREAD_MODE_LABELS: Record<ScheduledTaskThreadMode, string> = {
-  new_thread: msg("New thread each run"),
-  continue: msg("One thread, continuing the conversation"),
-  fresh_session: msg("One thread, fresh session each run"),
+  new_thread: msg("New session each run"),
+  continue: msg("One session, continuing the conversation"),
+  fresh_session: msg("One session, fresh context each run"),
 };
 
 function useScheduledTaskThread(environmentId: EnvironmentId, threadId: ThreadId | null) {
@@ -1324,9 +1324,9 @@ function ScheduledTaskDestination({
   const thread = useScheduledTaskThread(environmentId, threadId);
   const currentLabel =
     ref !== null
-      ? thread?.title.trim() || gt`Thread ${{ id: ref.threadId }}`
+      ? thread?.title.trim() || gt`Session ${{ id: ref.threadId }}`
       : threadMode === "new_thread"
-        ? gt`New thread each run`
+        ? gt`New session each run`
         : gt`Started by the first run`;
   const shells = useVisibleThreadShells(open);
   // Mounts older settled threads matching the query, which shells may leave out.
@@ -1352,14 +1352,14 @@ function ScheduledTaskDestination({
   };
   const detail =
     threadMode === "new_thread"
-      ? gt`Each run starts a new thread with the workspace and model below.`
+      ? gt`Each run starts a new session with the folder and model below.`
       : ref === null
         ? threadMode === "continue"
-          ? gt`The first run starts a thread with the workspace and model below. Later runs continue that conversation.`
-          : gt`The first run starts a thread with the workspace and model below. Later runs post there, each in a fresh session without earlier runs' context.`
+          ? gt`The first run starts a session with the folder and model below. Later runs continue that conversation.`
+          : gt`The first run starts a session with the folder and model below. Later runs post there, each starting fresh without earlier runs' context.`
         : threadMode === "continue"
-          ? gt`Each run continues this conversation, in its workspace and with its current model.`
-          : gt`Each run starts a fresh session in this thread, without earlier runs' context.`;
+          ? gt`Each run continues this conversation, in its folder and with its current model.`
+          : gt`Each run starts fresh in this session, without earlier runs' context.`;
   return (
     <Field label={gt`Destination`} htmlFor="scheduled-task-destination">
       {onThreadModeChange ? (
@@ -1405,7 +1405,7 @@ function ScheduledTaskDestination({
                 ? "scheduled-task-destination-thread"
                 : "scheduled-task-destination"
             }
-            aria-label={onThreadModeChange ? gt`Destination thread` : undefined}
+            aria-label={onThreadModeChange ? gt`Destination session` : undefined}
             disabled={disabled}
             render={<Button variant="outline" size="sm" />}
             className="w-full justify-between"
@@ -1416,23 +1416,23 @@ function ScheduledTaskDestination({
           </ComboboxTrigger>
           <ComboboxPopup align="start" side="bottom" className="w-80">
             <ComboboxSearchInput
-              aria-label={gt`Search threads`}
-              placeholder={gt`Search all threads...`}
+              aria-label={gt`Search sessions`}
+              placeholder={gt`Search all sessions...`}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
             <ComboboxEmpty>
-              <T>No threads found.</T>
+              <T>No sessions found.</T>
             </ComboboxEmpty>
             <ComboboxList scrollAreaClassName="max-h-72">
               {items.map((value, index) => (
                 <ComboboxItem key={value} index={index} value={value}>
                   <span className="block truncate">
                     {value === NEW_THREAD_DESTINATION
-                      ? gt`New thread each run`
+                      ? gt`New session each run`
                       : value === threadId
                         ? currentLabel
-                        : threads.find((row) => row.id === value)?.title || gt`Untitled thread`}
+                        : threads.find((row) => row.id === value)?.title || gt`Untitled session`}
                   </span>
                 </ComboboxItem>
               ))}
@@ -1444,7 +1444,7 @@ function ScheduledTaskDestination({
         <p className="text-muted-foreground">{detail}</p>
         {threadMode !== "new_thread" ? (
           <p className="text-muted-foreground">
-            <T>Deleting the thread also deletes this task.</T>
+            <T>Deleting the session also deletes this task.</T>
           </p>
         ) : null}
       </div>
@@ -1601,10 +1601,7 @@ function ScheduledTaskEditorForm({
       !projects.some((project) => project.id === selectedProjectId) ||
       selection === null
     ) {
-      reportFailure(
-        gt`Scheduled task is incomplete`,
-        gt`Add a title, prompt, workspace, and model.`,
-      );
+      reportFailure(gt`Scheduled task is incomplete`, gt`Add a title, prompt, folder, and model.`);
       return;
     }
     const parsedFilters = parseWebhookFilterDrafts(draft.filters, m);
@@ -1637,7 +1634,7 @@ function ScheduledTaskEditorForm({
     if (schedule.type === "once" && !offersOnce) {
       reportFailure(
         gt`Once is not available here`,
-        gt`This environment runs an older Padcode. Update it to schedule a one-time task, or pick another schedule.`,
+        gt`This server runs an older Padcode. Update it to schedule a one-time task, or pick another schedule.`,
       );
       return;
     }
@@ -1706,7 +1703,7 @@ function ScheduledTaskEditorForm({
         <fieldset disabled={saving} className="min-w-0 space-y-5">
           {!connected ? (
             <p className="text-sm text-destructive">
-              <T>Reconnect this environment before saving.</T>
+              <T>Reconnect this server before saving.</T>
             </p>
           ) : null}
           <Field label={gt`Runs on`} htmlFor="scheduled-task-environment">
@@ -1734,7 +1731,7 @@ function ScheduledTaskEditorForm({
                       kind={resolveEnvironmentMachineKind(environment?.serverConfig ?? null)}
                       className="size-4"
                     />
-                    {environment?.label ?? gt`Unavailable environment`}
+                    {environment?.label ?? gt`Unavailable server`}
                   </span>
                 </SelectValue>
               </SelectTrigger>
@@ -1816,7 +1813,7 @@ function ScheduledTaskEditorForm({
           />
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={gt`Workspace`} htmlFor="scheduled-task-project">
+            <Field label={gt`Folder`} htmlFor="scheduled-task-project">
               <Select
                 value={selectedProjectId}
                 onValueChange={(projectId) =>
@@ -1824,7 +1821,7 @@ function ScheduledTaskEditorForm({
                 }
               >
                 <SelectTrigger size="sm" id="scheduled-task-project">
-                  <SelectValue placeholder={gt`Select a workspace`}>
+                  <SelectValue placeholder={gt`Select a folder`}>
                     {selectedProject?.title}
                   </SelectValue>
                 </SelectTrigger>
@@ -1863,7 +1860,7 @@ function ScheduledTaskEditorForm({
                     <T>Create a new worktree</T>
                   </SelectItem>
                   <SelectItem value="root">
-                    <T>Use the workspace checkout</T>
+                    <T>Use the folder checkout</T>
                   </SelectItem>
                   <SelectItem value="existing_worktree" disabled>
                     <T>Use a specific checkout</T>

@@ -126,9 +126,9 @@ function weekdayLabel(index: number, locale: string): string {
 }
 
 const THREAD_MODE_LABELS: Record<ScheduledTaskThreadMode, string> = {
-  new_thread: msg("New thread each run"),
-  continue: msg("One thread, same conversation"),
-  fresh_session: msg("One thread, fresh session"),
+  new_thread: msg("New session each run"),
+  continue: msg("One session, same conversation"),
+  fresh_session: msg("One session, fresh context"),
 };
 
 function describeSchedule(
@@ -408,12 +408,12 @@ function ScheduledTaskAgentHint({ create }: { readonly create: boolean }) {
   const gt = useGT();
   const state = useWorkspaceConnectionState();
   const auth = usePadcodeAuth();
-  if (state.isLoadingConnections) return gt`Loading agents…`;
+  if (state.isLoadingConnections) return gt`Loading servers…`;
   if (auth.status === "signedOut") return gt`Sign in with Paddock`;
-  if (state.connectionError !== null) return gt`Could not load agents`;
+  if (state.connectionError !== null) return gt`Could not load servers`;
   return create
-    ? gt`Add an agent to create a scheduled task.`
-    : gt`Add an agent to view and create scheduled tasks.`;
+    ? gt`Create a server to create a scheduled task.`
+    : gt`Create a server to view and create scheduled tasks.`;
 }
 
 function PickerRow(props: {
@@ -544,7 +544,7 @@ export function SettingsScheduledTasksRouteScreen() {
             {availableTargets.length === 0 ? (
               <ScheduledTaskAgentHint create={false} />
             ) : (
-              gt`No agents match these filters. Change the filter above.`
+              gt`No servers match these filters. Change the filter above.`
             )}
           </Text>
         )}
@@ -721,7 +721,7 @@ function SettingsScheduledTaskEditorScreen({ title }: { readonly title: string }
             {availableTargets.length === 0 ? (
               <ScheduledTaskAgentHint create />
             ) : (
-              gt`No agents match the current filters. Change the filters to create a task.`
+              gt`No servers match the current filters. Change the filters to create a task.`
             )}
           </Text>
         )}
@@ -855,7 +855,7 @@ function TaskForm({
     if (draft.schedule.mode === "once" && !offersOnce) {
       Dialog.alert(
         gt`Once is not available here`,
-        gt`This environment runs an older ${{ product: "Padcode" }}. Update it to schedule a one-time task, or pick another schedule.`,
+        gt`This server runs an older ${{ product: "Padcode" }}. Update it to schedule a one-time task, or pick another schedule.`,
       );
       return;
     }
@@ -881,12 +881,12 @@ function TaskForm({
     ) {
       Dialog.alert(
         gt`Incomplete task`,
-        gt`Add a name, prompt, workspace, model, valid schedule, and checkout path if needed.`,
+        gt`Add a name, prompt, folder, model, valid schedule, and checkout path if needed.`,
       );
       return;
     }
     if (!projects.some((project) => project.id === draft.projectId)) {
-      Dialog.alert(gt`Workspace unavailable`, gt`Choose a workspace.`);
+      Dialog.alert(gt`Folder unavailable`, gt`Choose a folder.`);
       return;
     }
     const input: ScheduledTaskUpsertInput = {
@@ -990,10 +990,10 @@ function TaskForm({
 
         <SettingsSection title={gt({ context: "section heading: project and model" })`Context`}>
           <SelectRow
-            label={gt`Workspace`}
+            label={gt`Folder`}
             value={
               projects.find((project) => project.id === draft.projectId)?.title ??
-              (projects.length ? gt`Choose workspace` : gt`No workspaces available`)
+              (projects.length ? gt`Choose folder` : gt`No folders available`)
             }
             actions={projects.map((project) => ({
               id: project.id,
@@ -1047,14 +1047,14 @@ function TaskForm({
           title={gt`Destination`}
           footer={
             draft.threadMode === "new_thread"
-              ? gt`Each run starts a new thread.`
+              ? gt`Each run starts a new session.`
               : draft.threadMode === "continue"
                 ? draft.threadId === null
-                  ? gt`Runs continue one conversation. The first run starts the thread. Deleting it also deletes this task.`
+                  ? gt`Runs continue one conversation. The first run starts the session. Deleting it also deletes this task.`
                   : gt`Runs continue one conversation. Deleting it also deletes this task.`
                 : draft.threadId === null
-                  ? gt`Runs share one thread, each in a fresh session without earlier runs' context. The first run starts the thread. Deleting it also deletes this task.`
-                  : gt`Runs share one thread, each in a fresh session without earlier runs' context. Deleting it also deletes this task.`
+                  ? gt`Runs share one session, each starting fresh without earlier runs' context. The first run starts the session. Deleting it also deletes this task.`
+                  : gt`Runs share one session, each starting fresh without earlier runs' context. Deleting it also deletes this task.`
           }
         >
           {offersThreadModes ? (
@@ -1078,7 +1078,7 @@ function TaskForm({
           ) : null}
           {!offersThreadModes || draft.threadMode !== "new_thread" ? (
             <PickerRow
-              label={gt`Thread`}
+              label={gt`Session`}
               borderTop={offersThreadModes}
               value={
                 draft.threadId === null && draft.threadMode !== "new_thread"
@@ -1098,7 +1098,7 @@ function TaskForm({
               draft.workspace === "worktree"
                 ? gt`New worktree`
                 : draft.workspace === "root"
-                  ? gt`Workspace checkout`
+                  ? gt`Folder checkout`
                   : gt`Specific checkout`
             }
             actions={[
@@ -1110,7 +1110,7 @@ function TaskForm({
               },
               {
                 id: "root",
-                title: gt`Workspace checkout`,
+                title: gt`Folder checkout`,
                 state: draft.workspace === "root" ? "on" : undefined,
               },
               {
@@ -1650,7 +1650,7 @@ function EnvironmentTasks({
         </Text>
       ) : visibleTasks?.length === 0 ? (
         <Text className="p-4 text-base text-foreground-muted">
-          {projectIds === null ? gt`No scheduled tasks yet.` : gt`No tasks in this workspace.`}
+          {projectIds === null ? gt`No scheduled tasks yet.` : gt`No tasks in this folder.`}
         </Text>
       ) : (
         visibleTasks?.map((task, index) => (
@@ -1697,7 +1697,7 @@ function EnvironmentTasks({
               actions={[
                 { id: "edit", title: gt`Edit` },
                 ...(task.threadId !== null && scheduledTaskThreadMode(task) !== "new_thread"
-                  ? [{ id: "thread", title: gt`Open thread` }]
+                  ? [{ id: "thread", title: gt`Open session` }]
                   : []),
                 {
                   id: "toggle",

@@ -142,7 +142,7 @@ export function ProjectRepositoriesSection(props: {
       : !canReadFiles
         ? agentAccess.isPending
           ? gt`Loading repositories…`
-          : (agentAccess.error ?? gt`You cannot read files on this agent.`)
+          : (agentAccess.error ?? gt`You cannot read files on this server.`)
         : (listQuery.error ?? sandboxText ?? gt`Loading repositories…`);
 
   if (agentStatus !== null) {

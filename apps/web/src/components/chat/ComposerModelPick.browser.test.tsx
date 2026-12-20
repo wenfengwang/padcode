@@ -238,7 +238,7 @@ it("a started thread keeps to its own harness, with every model of the catalog",
   await expect
     .element(
       page.getByRole("button", {
-        name: "Claude Code is unavailable in this thread. Start a new thread to switch providers.",
+        name: "Claude Code is unavailable in this session. Start a new session to switch providers.",
       }),
     )
     .toBeDisabled();

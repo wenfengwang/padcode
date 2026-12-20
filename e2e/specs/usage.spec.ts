@@ -97,7 +97,7 @@ test("shows an agent's real token usage on the usage page", async ({ page, reque
   const listCost = await modelCost.innerText();
 
   const ownPrice = String(NodeCrypto.randomInt(1000, 10_000));
-  await page.getByRole("button", { name: "All environments" }).first().click();
+  await page.getByRole("button", { name: "All servers" }).first().click();
   await page.getByRole("menuitem", { name: "Model prices" }).click();
   await page.getByRole("button", { name: "Add model price" }).click();
   await page.getByLabel("New model ID").fill(model);

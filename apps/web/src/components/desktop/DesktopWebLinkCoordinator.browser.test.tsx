@@ -228,7 +228,7 @@ it("stops holding a launch PR link when an agent's threads did not load, and say
     expect(toast).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Could not open the link",
-        description: "Some threads of Build machine did not load: Paddock request failed (500)",
+        description: "Some sessions on Build machine did not load: Paddock request failed (500)",
       }),
     ),
   );

@@ -59,7 +59,7 @@ async function sessionsOf(request: APIRequestContext, agentId: string) {
   return data;
 }
 
-test("adds a folder with no threads as a project, keeps it after a reload, and starts a thread in it", async ({
+test("saves a folder with no sessions, keeps it after a reload, and starts a session in it", async ({
   page,
   request,
 }) => {
@@ -78,26 +78,24 @@ test("adds a folder with no threads as a project, keeps it after a reload, and s
   await paddock(request, "POST", `/agents/${agentId}/sessions`, {
     metadata: { title: `PF root ${folder}` },
   });
-  const settings = await page.request.patch(`${stack.apiUrl}/settings`, {
-    data: { boringSidebarEnabled: true },
-  });
-  expect(settings.ok(), await settings.text()).toBe(true);
 
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Threads" })).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByRole("navigation", { name: "Sessions" })).toBeVisible({
+    timeout: 180_000,
+  });
   const palette = page.getByRole("dialog");
   await expect(async () => {
     await page.keyboard.press("ControlOrMeta+k");
     await expect(palette).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   const input = palette.locator("input").first();
-  await input.fill("Add workspace");
+  await input.fill("Save folder");
   await palette
-    .getByRole("option", { name: /Add workspace/ })
+    .getByRole("option", { name: /Save folder/ })
     .first()
     .click();
   await palette.getByRole("option", { name: new RegExp(`^${agentName}`) }).click();
-  await palette.getByRole("option", { name: /Local folder/ }).click();
+  await palette.getByRole("option", { name: /Browse folder/ }).click();
   await expect(input).toHaveValue(`${workspace}/`, { timeout: 30_000 });
   await expect(palette.getByRole("option", { name: new RegExp(folder) })).toBeVisible({
     timeout: 120_000,
@@ -105,8 +103,12 @@ test("adds a folder with no threads as a project, keeps it after a reload, and s
   await input.fill(`${workspace}/${folder}`);
   await palette.getByRole("button", { name: /^Add \(/ }).click();
 
-  const folders = page.getByTestId("sidebar-project-folder");
-  await expect(folders.filter({ hasText: folder })).toHaveCount(1, { timeout: 60_000 });
+  await expect(page).toHaveURL(/\/draft\//, { timeout: 60_000 });
+  const savedFolder = page.getByRole("button", {
+    name: `Working directory: ${workspace}/${folder}`,
+    exact: true,
+  });
+  await expect(savedFolder).toBeVisible({ timeout: 60_000 });
   const listed = await page.request.get(`${stack.apiUrl}/paddock/agents`);
   const agent = (
     (await listed.json()) as {
@@ -115,14 +117,22 @@ test("adds a folder with no threads as a project, keeps it after a reload, and s
   ).data.find((candidate) => candidate.id === agentId);
   expect(JSON.parse(String(agent?.metadata.projects))).toContain(`${workspace}/${folder}`);
 
+  // A draft lists its own folder, so this one moves off it before the reload checks what was saved.
+  await page.getByRole("button", { name: "Use default folder" }).click();
+  const defaultFolder = page.getByRole("button", {
+    name: `Working directory: ${workspace}`,
+    exact: true,
+  });
+  await expect(defaultFolder).toBeVisible({ timeout: 30_000 });
   await page.reload();
-  const added = page.getByTestId("sidebar-project-folder").filter({ hasText: folder });
+  await expect(defaultFolder).toBeVisible({ timeout: 60_000 });
+  await defaultFolder.click();
+  const added = palette.getByRole("option", { name: new RegExp(`${workspace}/${folder}`) });
   await expect(added).toHaveCount(1, { timeout: 60_000 });
 
   const before = new Set((await sessionsOf(request, agentId)).map((session) => session.id));
-  await added.hover();
-  await added.getByRole("button", { name: `New thread in ${folder}` }).click();
-  await expect(page).toHaveURL(/\/draft\//);
+  await added.click();
+  await expect(savedFolder).toBeVisible({ timeout: 30_000 });
   const editor = page.locator('[contenteditable="true"]').first();
   await editor.click();
   await editor.pressSequentially(`Reply with exactly the word ADDED-${folder} and nothing else.`);

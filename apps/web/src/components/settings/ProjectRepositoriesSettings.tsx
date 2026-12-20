@@ -130,7 +130,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
       : !canReadFiles
         ? agentFiles.isPending
           ? gt`Loading repositories...`
-          : (agentFiles.error ?? gt`You cannot read files on this agent.`)
+          : (agentFiles.error ?? gt`You cannot read files on this server.`)
         : (listQuery.error ?? sandboxText ?? gt`Loading repositories...`);
   const addFolderButton = (
     <Button
@@ -186,7 +186,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
           isAgent ? (
             <SharedTooltipTrigger
               render={<span tabIndex={0} />}
-              label={gt`Agent workspaces find their repositories by themselves.`}
+              label={gt`Folders on servers find their repositories by themselves.`}
             >
               {addFolderButton}
             </SharedTooltipTrigger>

@@ -74,7 +74,7 @@ test("a scheduled task starts a thread as the user on time, and runs once more o
   const dialog = page.getByRole("dialog", { name: "New task" });
   await expect(dialog.getByRole("button", { name: "On webhook" })).toBeDisabled();
   await expect(dialog.getByText("Padcode does not run webhook tasks yet.")).toBeVisible();
-  await expect(dialog.getByLabel("Checkout")).toHaveText("Use the workspace checkout");
+  await expect(dialog.getByLabel("Checkout")).toHaveText("Use the folder checkout");
   await page.keyboard.press("Escape");
 
   await expect
