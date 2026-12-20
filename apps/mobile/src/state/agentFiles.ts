@@ -22,7 +22,7 @@ const files = createPaddockAgentFileAtoms(
         throw new Error(
           m(
             msg(
-              "ripgrep is not installed in this agent's sandbox. Upgrade the agent to install it.",
+              "ripgrep is not installed in this server's sandbox. Upgrade the server to install it.",
             ),
           ),
           { cause },

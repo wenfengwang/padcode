@@ -255,7 +255,7 @@ export function SettingsThreadRowsRouteScreen() {
     );
 
   return (
-    <SettingsScreen title={gt`Thread rows`}>
+    <SettingsScreen title={gt`Session rows`}>
       <ScreenScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-6 px-5 pt-4"
@@ -266,7 +266,7 @@ export function SettingsThreadRowsRouteScreen() {
           title={gt({ context: "sample of how thread rows look" })`Preview`}
           trailing={
             <Text textRole="footnote" className="px-2 text-foreground-tertiary">
-              {gt`Sample threads`}
+              {gt`Sample sessions`}
             </Text>
           }
         >
@@ -335,7 +335,7 @@ export function SettingsThreadRowsRouteScreen() {
           </Text>
           <View className="flex-row gap-2.5">
             <PictureChoice
-              label={gt`Fit each thread`}
+              label={gt`Fit each session`}
               picture={<HeightSketch sameHeight={false} />}
               selected={!sameHeight}
               disabled={!ready}

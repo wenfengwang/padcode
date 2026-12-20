@@ -30,7 +30,7 @@ import { useCanShareWithGuest } from "./useCanShareWithGuest";
 const TITLE = msg("Share with guest");
 const COPY_FEEDBACK_DURATION_MS = 1200;
 const PENDING_MESSAGES_NOTICE = msg(
-  "Send or dismiss pending guest messages in the thread before creating a new link.",
+  "Send or dismiss pending guest messages in the session before creating a new link.",
 );
 
 type CreateState =
@@ -144,7 +144,7 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
               </Text>
             </View>
             <Text className="px-1 text-xs text-foreground-muted">
-              <T>Anyone with the link can read the thread until it expires in 24 hours.</T>
+              <T>Anyone with the link can read the session until it expires in 24 hours.</T>
             </Text>
           </View>
           <View className="flex-row gap-3">
@@ -179,7 +179,7 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
             </View>
             <Text className="min-w-0 flex-1 text-sm leading-normal text-foreground-secondary">
               <T>
-                The guest sees the thread as you do, including command output and the agent's
+                The guest sees the session as you do, including command output and the agent's
                 reasoning, without signing in. Files, terminal and git stay with you.
               </T>
             </Text>
@@ -188,7 +188,7 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
             {!sharesLoaded ? (
               <Text className="text-sm text-foreground-muted">
                 {threadDeleted
-                  ? gt`This thread was deleted.`
+                  ? gt`This session was deleted.`
                   : isPadcodeApiError(sharesLoadError)
                     ? sharesLoadError.message
                     : gt`Checking for an active link…`}
@@ -201,7 +201,7 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
               </Text>
             ) : (
               <Text className="text-sm text-foreground">
-                <T>Anyone with the link can read the thread until it expires in 24 hours.</T>
+                <T>Anyone with the link can read the session until it expires in 24 hours.</T>
               </Text>
             )}
             {hasPendingMessages ? (

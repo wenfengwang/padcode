@@ -44,11 +44,11 @@ export function DraftThreadHeader(props: {
     });
   };
   const requiresThread = () =>
-    Dialog.alert(gt`Available after the first message`, gt`This action needs a saved thread.`);
+    Dialog.alert(gt`Available after the first message`, gt`This action needs a saved session.`);
   return (
     <ThreadHeader
       draft
-      title={gt`New thread`}
+      title={gt`New session`}
       subtitle=""
       hasThreadCwd={props.cwd !== null}
       inspectorMode={null}

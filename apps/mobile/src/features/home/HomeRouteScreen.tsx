@@ -10,7 +10,6 @@ import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 
 import { useProjects } from "../../state/entities";
 import { steadyNavigationThreadShellsAtom } from "../../state/threads";
@@ -32,7 +31,7 @@ import {
 import {
   buildHomeProjectScopes,
   resolveHomeProjectFilterScope,
-  sortHomeProjectScopes,
+  folderFilterOptions,
 } from "./homeThreadList";
 import { usePendingTaskListActions } from "./usePendingTaskListActions";
 import { useThreadListActions } from "./useThreadListActions";
@@ -41,6 +40,7 @@ import {
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { deriveHomeEmptyState } from "./home-empty-state";
+import { promptNewAgent } from "../../state/agentCommands";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { openSettings } from "../settings/settings-navigation";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
@@ -75,8 +75,11 @@ export function HomeRouteScreen() {
   );
   const navigation = useNavigation();
   const signedIn = usePadcodeAuth().status === "signedIn";
-  const addConnection = () =>
-    openSettings(navigation, signedIn ? "SettingsEnvironments" : "SettingsEnvironmentNew");
+  const addConnection = () => {
+    if (signedIn && !catalogState.hasConnections && catalogState.connectionError === null)
+      promptNewAgent();
+    else openSettings(navigation, signedIn ? "SettingsEnvironments" : "SettingsEnvironmentNew");
+  };
   const selectTab = useSelectWorkspaceTab();
   const workspace = useWorkspaceTabControls();
   const threadsTab = useWorkspaceTabsSelector((state) => state.tabs.threads);
@@ -150,31 +153,23 @@ export function HomeRouteScreen() {
       ),
     [listOptions.projectGroupingMode, projects, selectedEnvironmentId, m],
   );
-  const projectFilterOptions = useMemo(
-    () =>
-      pickableProjectGroups(
-        sortHomeProjectScopes({
-          scopes: projectScopes,
-          threads,
-          pendingTasks: [],
-          projectSortOrder: "updated_at",
-        }),
-      ).map((scope) => ({
-        key: scope.key,
-        label: scope.title,
-      })),
-    [projectScopes, threads],
+  const projectFilterOptions = folderFilterOptions(
+    projectScopes,
+    threads,
+    environments,
+    selectedEnvironmentId,
   );
-  const selectedProjectKey =
-    resolveHomeProjectFilterScope(projectScopes, projects, listOptions)?.key ?? null;
+  const selectServer = (id: typeof selectedEnvironmentId) => {
+    setSelectedEnvironmentId(id);
+    setSearchQuery("");
+  };
+  const selectedProjectKey = resolveHomeProjectFilterScope(projectScopes, listOptions)?.key ?? null;
 
   if (layout.usesSplitView && !nativePrimaryColumn) {
     return (
       <WorkspaceListEmptyDetail
         emptyState={
-          catalogState.hasConnections
-            ? undefined
-            : deriveHomeEmptyState(catalogState, projects.length, signedIn, m)
+          catalogState.hasConnections ? undefined : deriveHomeEmptyState(catalogState, signedIn, m)
         }
         onAddConnection={addConnection}
         onStartNewTask={startNewTask}
@@ -186,13 +181,13 @@ export function HomeRouteScreen() {
     <AndroidHomeFabLayout onStartNewTask={startNewTask}>
       <>
         <WorkspaceListHeader
-          accessibilityLabel={gt`Padcode, Threads`}
+          accessibilityLabel={gt`Padcode, Sessions`}
           onOpenEnvironments={() => openSettings(navigation, "SettingsEnvironments")}
           search={{
             value: searchQuery,
             onChangeText: setSearchQuery,
             placeholder: gt({ context: "search field placeholder" })`Search`,
-            accessibilityLabel: gt`Search threads`,
+            accessibilityLabel: gt`Search sessions`,
           }}
           filter={{
             customized: selectedEnvironmentId !== null || selectedProjectKey !== null,
@@ -202,7 +197,7 @@ export function HomeRouteScreen() {
                 projects: projectFilterOptions,
                 selectedEnvironmentId,
                 selectedProjectKey,
-                onEnvironmentChange: setSelectedEnvironmentId,
+                onEnvironmentChange: selectServer,
                 onProjectChange: setSelectedProjectKey,
               },
               m,
@@ -226,7 +221,7 @@ export function HomeRouteScreen() {
           onMoveThread={moveThread}
           onRenameThread={renameThread}
           onRegenerateThreadTitle={regenerateThreadTitle}
-          onEnvironmentChange={setSelectedEnvironmentId}
+          onEnvironmentChange={selectServer}
           onProjectChange={setSelectedProjectKey}
           onOpenSettings={() => selectTab("settings")}
           onSearchQueryChange={setSearchQuery}

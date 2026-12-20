@@ -1,3 +1,4 @@
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -100,11 +101,13 @@ export function NewTaskDraftRouteScreen({ route }: StaticScreenProps<NewTaskDraf
   const projects = useAgentProjects();
   const { state: catalogState } = useWorkspaceState();
 
+  const server = Array.isArray(params.environmentId)
+    ? params.environmentId[0]
+    : params.environmentId;
+  const folder = Array.isArray(params.projectId) ? params.projectId[0] : params.projectId;
   const initialProjectRef = {
-    environmentId: Array.isArray(params.environmentId)
-      ? params.environmentId[0]
-      : params.environmentId,
-    projectId: Array.isArray(params.projectId) ? params.projectId[0] : params.projectId,
+    environmentId: server,
+    projectId: folder ?? (server ? AGENT_WORKSPACE_PATH : undefined),
     branch: params.branch,
     worktreePath: params.worktreePath,
     cloning: (Array.isArray(params.cloning) ? params.cloning[0] : params.cloning) === "1",
@@ -203,7 +206,7 @@ export function NewTaskDraftRouteScreen({ route }: StaticScreenProps<NewTaskDraf
   return (
     <>
       {preparingBranch ? (
-        <ThreadScreenFallback header={<AppBar title={gt`New thread`} onBack={goBack} />}>
+        <ThreadScreenFallback header={<AppBar title={gt`New session`} onBack={goBack} />}>
           <View className="flex-1 items-center justify-center bg-screen">
             <Text className="text-foreground">
               <T>Switching branch...</T>

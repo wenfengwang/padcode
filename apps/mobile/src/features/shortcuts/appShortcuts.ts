@@ -60,7 +60,7 @@ function threadShortcutLabel(thread: RecentThreadShortcut): string {
   const title = thread.title.trim();
   return title.length > 0
     ? title
-    : m(msg({ context: "fallback name for an untitled thread" })`Thread`);
+    : m(msg({ context: "fallback name for an untitled thread" })`Session`);
 }
 
 /** Launcher shortcuts survive updates; allowlist destinations so malformed or stale paths cannot navigate. */
@@ -96,7 +96,7 @@ export function buildShortcutActions(recents: ReadonlyArray<RecentThreadShortcut
   return [
     {
       id: NEW_TASK_SHORTCUT_ID,
-      title: m(msg("New task")),
+      title: m(msg("New session")),
       icon: SHORTCUT_ICON,
       params: { href: NEW_TASK_SHORTCUT_HREF },
     },

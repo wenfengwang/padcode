@@ -299,10 +299,10 @@ function withLinkAgent(title: string, run: (environmentId: EnvironmentId) => voi
     return;
   }
   if (agents.length === 0) {
-    Dialog.alert(title, m(msg("Add an agent to open this link.")));
+    Dialog.alert(title, m(msg("Create a server to open this link.")));
     return;
   }
-  Dialog.alert(title, m(msg("Which agent should open this link?")), [
+  Dialog.alert(title, m(msg("Which server should open this link?")), [
     { text: m(msg("Cancel")), style: "cancel" },
     ...agents.map((entry) => ({
       text: entry.displayName,
@@ -312,15 +312,15 @@ function withLinkAgent(title: string, run: (environmentId: EnvironmentId) => voi
 }
 
 function openScratchDraft(request: LinkedDraftRequest) {
-  withLinkAgent(m(msg("Start without a workspace")), (environmentId) => {
+  withLinkAgent(m(msg("Use default folder")), (environmentId) => {
     const project = agentScratchProject(
       appAtomRegistry.get(environmentProjects.projectsAtom),
       environmentId,
     );
     if (project === null) {
       Dialog.alert(
-        m(msg("Could not start without a workspace")),
-        m(msg("This agent's workspace has not loaded yet. Open the link again in a moment.")),
+        m(msg("Could not open the default folder")),
+        m(msg("This server’s default folder has not loaded yet. Open the link again in a moment.")),
       );
       return;
     }
@@ -359,7 +359,7 @@ function openCloneDestination(
         modelUnavailable: prompt !== null && request.provider !== null,
       }),
       prompt
-        ? m(msg("The prompt opens in a new task once the clone starts."))
+        ? m(msg("The prompt opens in a new session once the clone starts."))
         : m(msg("Open the link again after the clone to get the prompt.")),
     ].join("\n\n"),
   );
@@ -420,7 +420,7 @@ function resolveLink(linkSearch: string) {
     [
       { text: m(msg("Cancel")), style: "cancel" },
       ...(request.prompt
-        ? [{ text: m(msg("Use without workspace")), onPress: () => openScratchDraft(request) }]
+        ? [{ text: m(msg("Use default folder")), onPress: () => openScratchDraft(request) }]
         : []),
       {
         text: m(msg({ context: "verb, clones the repository" })`Clone`),

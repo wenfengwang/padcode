@@ -56,7 +56,7 @@ type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 const gitHubAppSignIn = sourceControlClients.find("github")?.credentials?.appSignIn;
 
 const PAGE_TITLES: Record<SettingsPage, string | Msg> = {
-  threads: msg({ context: "settings page title" })`Threads`,
+  threads: msg({ context: "settings page title" })`Sessions`,
   "source-control": msg("Source control & issues"),
   worktrees: msg("Worktrees"),
   maintenance: msg("Maintenance"),
@@ -121,12 +121,12 @@ const WORKSPACE_CHOICES: ReadonlyArray<{
   {
     mode: "local",
     label: msg("Current checkout"),
-    description: msg("Start new threads in the existing workspace."),
+    description: msg("Start new sessions in the existing folder."),
   },
   {
     mode: "worktree",
     label: msg("New worktree"),
-    description: msg("Give each new thread a separate checkout."),
+    description: msg("Give each new session a separate checkout."),
   },
 ];
 
@@ -357,22 +357,22 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
         {agentsOnly ? (
           <Text className="px-2 text-base text-foreground-muted">
             {props.page === "threads"
-              ? gt`For agents, only Default workspace applies, set for each agent workspace. The other settings on this page are for connected environments.`
-              : gt`Agents don't use these settings. Use the filter above to select a connected environment.`}
+              ? gt`Only the default checkout can be set for each folder on this server.`
+              : gt`These settings are unavailable on this server.`}
           </Text>
         ) : null}
         {reference === null && !agentsOnly ? (
           <Text className="px-2 text-base text-foreground-muted">
             {projectSelected
-              ? gt`Select a workspace with a checkout on a connected environment.`
-              : gt`Use the filter above to select a connected environment.`}
+              ? gt`Select a folder with a checkout on a connected server.`
+              : gt`Use the filter above to select a connected server.`}
           </Text>
         ) : (
           <>
             <ManagedPolicyNotice targets={targets} />
             {projectSelected && agentDefaults !== null ? (
               <SettingsProjectOverridesSection
-                projectLabel={selectedProject?.label ?? gt`Unavailable workspace`}
+                projectLabel={selectedProject?.label ?? gt`Unavailable folder`}
                 hasOverrides={agentDefaults.some(
                   (project) => project.defaultThreadEnvMode !== null,
                 )}
@@ -381,7 +381,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
               />
             ) : projectSelected ? (
               <SettingsProjectOverridesSection
-                projectLabel={selectedProject?.label ?? gt`Unavailable workspace`}
+                projectLabel={selectedProject?.label ?? gt`Unavailable folder`}
                 hasOverrides={targets.some((target) =>
                   PAGE_PROJECT_KEYS[props.page].some((key) => target.sources[key] === "project"),
                 )}
@@ -393,7 +393,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
             {props.page === "threads" ? (
               <>
                 <SettingsSection
-                  title={gt`Default workspace`}
+                  title={gt`Default checkout`}
                   footer={agentWorkspace === null ? managed("defaultThreadEnvMode") : undefined}
                   trailing={
                     agentWorkspace === null ? (
@@ -506,7 +506,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   <SettingsSwitchRow
                     icon="folder"
                     label={gt`Clone into host folders`}
-                    subtitle={gt`Clones go to ${{ path: "github.com/owner/repo" }} under the Add workspace folder, like ${{ tool: "ghq" }}.`}
+                    subtitle={gt`Clones go to ${{ path: "github.com/owner/repo" }} under the folder you choose, like ${{ tool: "ghq" }}.`}
                     value={uniform("ghqCloneLayout")}
                     disabled={disabledFor("ghqCloneLayout")}
                     onValueChange={(value) => write({ ghqCloneLayout: value })}
@@ -601,7 +601,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     subtitle={managedSubtitle(
                       "enableProviderUpdateChecks",
                       projectSelected
-                        ? gt`Applies to all workspaces. Select All workspaces to change it.`
+                        ? gt`Applies to all folders. Select All folders to change it.`
                         : gt`Check installed provider CLIs for newer versions and fetch model catalog updates. When off, new models may not appear.`,
                     )}
                     value={uniform("enableProviderUpdateChecks")}
@@ -614,7 +614,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       label={gt`Continue after restart`}
                       subtitle={managedSubtitle(
                         "continueThreadsAfterServerUpdate",
-                        gt`Resume interrupted threads after an update or restart.`,
+                        gt`Resume interrupted sessions after an update or restart.`,
                       )}
                       value={uniform("continueThreadsAfterServerUpdate")}
                       disabled={disabledFor("continueThreadsAfterServerUpdate")}
@@ -628,7 +628,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       subtitle={managedSubtitle(
                         "keepAwakeWhileAgentsWork",
                         projectSelected
-                          ? gt`Applies to all workspaces. Select All workspaces to change it.`
+                          ? gt`Applies to all folders. Select All folders to change it.`
                           : gt`Stop the computer from sleeping while agents work. Closing a laptop lid still sleeps it.`,
                       )}
                       value={uniform("keepAwakeWhileAgentsWork")}
@@ -652,8 +652,8 @@ function MixedValuesLabel(props: { readonly projectSelected: boolean }) {
     <Text
       accessibilityLabel={
         props.projectSelected
-          ? gt`Selected workspace checkouts use different values`
-          : gt`Selected environments use different values`
+          ? gt`Selected folder checkouts use different values`
+          : gt`Selected servers use different values`
       }
       className="px-2 text-sm text-foreground-muted android:px-4"
     >

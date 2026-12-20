@@ -103,6 +103,7 @@ it("an agent's row renames and removes it, and its switch, URL and Reconnect are
   const onSetEnabled = vi.fn();
   const onReconnect = vi.fn();
   const onToggle = vi.fn();
+  const onOpenSessions = vi.fn();
   const el = document.createElement("div");
   const root = createRoot(el);
   act(() =>
@@ -121,6 +122,7 @@ it("an agent's row renames and removes it, and its switch, URL and Reconnect are
         expanded
         connectionReadOnly
         onToggle={onToggle}
+        onOpenSessions={onOpenSessions}
         onReconnect={onReconnect}
         onRemove={onRemove}
         onSetEnabled={onSetEnabled}
@@ -134,6 +136,16 @@ it("an agent's row renames and removes it, and its switch, URL and Reconnect are
     expect(query<HTMLInputElement>('input[aria-label="URL"]').readOnly).toBe(true);
     expect(query<HTMLButtonElement>('button[aria-label="Reconnect server"]').disabled).toBe(true);
 
+    act(() =>
+      query<HTMLButtonElement>('button[aria-label="Open sessions on Laptop agent"]').click(),
+    );
+    expect(onOpenSessions).toHaveBeenCalledWith(agentId);
+    expect(onToggle).not.toHaveBeenCalled();
+    act(() =>
+      query<HTMLButtonElement>('button[aria-label="Collapse details for Laptop agent"]').click(),
+    );
+    expect(onToggle).toHaveBeenCalledOnce();
+    onToggle.mockClear();
     const label = query<HTMLInputElement>('input[aria-label="Label"]');
     expect(label.readOnly).toBe(false);
     act(() => {

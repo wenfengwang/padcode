@@ -34,13 +34,13 @@ export function ThreadListFilters(props: {
     >
       {props.environments.length > 1 || props.selectedEnvironmentId !== null ? (
         <ListFilterMenu
-          label={selectedEnvironment?.label ?? gt`All environments`}
-          accessibilityLabel={gt`Filter threads by environment`}
+          label={selectedEnvironment?.label ?? gt`All servers`}
+          accessibilityLabel={gt`Filter sessions by server`}
           active={selectedEnvironment !== undefined}
           actions={[
             {
               id: "all",
-              title: gt`All environments`,
+              title: gt`All servers`,
               state: props.selectedEnvironmentId === null ? "on" : "off",
             },
             ...props.environments.map((environment) => ({
@@ -64,13 +64,13 @@ export function ThreadListFilters(props: {
         />
       ) : null}
       <ListFilterMenu
-        label={selectedProject?.label ?? gt`All workspaces`}
-        accessibilityLabel={gt`Filter threads by workspace`}
+        label={selectedProject?.label ?? gt`All folders`}
+        accessibilityLabel={gt`Filter sessions by folder`}
         active={selectedProject !== undefined}
         actions={[
           {
             id: "all",
-            title: gt`All workspaces`,
+            title: gt`All folders`,
             state: props.selectedProjectKey === null ? "on" : "off",
           },
           ...props.projects.map((project) => ({
@@ -92,12 +92,9 @@ export function ThreadListFilters(props: {
       {props.selectedEnvironmentId !== null || props.selectedProjectKey !== null ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt`Reset thread filters`}
+          accessibilityLabel={gt`Reset session filters`}
           className="h-8 w-8 items-center justify-center"
-          onPress={() => {
-            props.onEnvironmentChange(null);
-            props.onProjectChange(null);
-          }}
+          onPress={() => props.onEnvironmentChange(null)}
         >
           <SymbolView name="xmark.circle.fill" size={18} tintColorClassName="accent-icon-muted" />
         </Pressable>

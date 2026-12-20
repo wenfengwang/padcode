@@ -12,6 +12,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { agentDirectoryAtom, refreshAgents } from "../../state/agents";
+import { useOpenServerSessions } from "../layout/workspace/useSelectWorkspaceTab";
 import { ConnectionEnvironmentRow } from "./ConnectionEnvironmentRow";
 
 type EnvironmentRowProps = ComponentProps<typeof ConnectionEnvironmentRow>;
@@ -33,6 +34,10 @@ export function LocalEnvironmentList({
   const messages = useMessages();
   const directory = useAtomValue(agentDirectoryAtom);
   const auth = usePadcodeAuth();
+  const servers = new Set(
+    AsyncResult.isSuccess(directory) ? directory.value.map((entry) => entry.environmentId) : [],
+  );
+  const openSessions = useOpenServerSessions(servers);
   if (environments.length === 0 && AsyncResult.isFailure(directory)) {
     const cause = Cause.squash(directory.cause);
     return (
@@ -41,7 +46,7 @@ export function LocalEnvironmentList({
         className="items-center gap-3 rounded-[24px] bg-grouped-card px-6 py-8"
       >
         <Text className="text-center text-sm leading-normal text-foreground">
-          {gt`Could not load agents`}
+          {gt`Could not load servers`}
         </Text>
         {cause instanceof Error ? (
           <Text className="text-center text-sm leading-normal text-foreground-muted">
@@ -59,7 +64,7 @@ export function LocalEnvironmentList({
     return (
       <View collapsable={false} className="items-center rounded-[24px] bg-grouped-card px-6 py-8">
         <Text className="text-center text-sm leading-normal text-foreground-muted">
-          {gt`Loading agents…`}
+          {gt`Loading servers…`}
         </Text>
       </View>
     );
@@ -79,7 +84,7 @@ export function LocalEnvironmentList({
           />
         </View>
         <Text className="text-center text-sm leading-normal text-foreground-muted">
-          {auth.status === "signedOut" ? gt`Not signed in` : gt`No agents yet`}
+          {auth.status === "signedOut" ? gt`Not signed in` : gt`No servers yet`}
           {"\n"}
           {auth.status === "signedOut" ? (
             <T>
@@ -101,6 +106,7 @@ export function LocalEnvironmentList({
         <View key={environment.environmentId} collapsable={false}>
           <ConnectionEnvironmentRow
             environment={environment}
+            onOpenSessions={servers.has(environment.environmentId) ? openSessions : undefined}
             expanded={expandedId === environment.environmentId}
             onToggle={() => onToggle(environment.environmentId)}
             {...rowActions}

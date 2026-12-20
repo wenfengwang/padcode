@@ -5,7 +5,6 @@ import { failedAgentSessionListsAtom } from "../../state/paddockSessions";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { ThreadUndoNotice } from "../home/ThreadUndoNotice";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
-import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import {
   useAppearancePreferences,
   useAndroidFloatingTabs,
@@ -44,7 +43,6 @@ import {
 } from "../../state/use-pending-new-tasks";
 import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
 import { useWorkspaceState } from "../../state/workspace";
-import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { useThreadListV2, useThreadListV2SnoozePresets } from "./useThreadListV2";
 import { useSidebarRowThreadKey } from "./useSidebarRowThreadKey";
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
@@ -59,7 +57,7 @@ import {
 import {
   buildHomeProjectScopes,
   resolveHomeProjectFilterScope,
-  sortHomeProjectScopes,
+  folderFilterOptions,
 } from "../home/homeThreadList";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "../home/thread-swipe-actions";
 import { usePendingTaskListActions } from "../home/usePendingTaskListActions";
@@ -90,6 +88,7 @@ import {
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
+import { promptNewAgent } from "../../state/agentCommands";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 
 type SidebarListItem =
@@ -147,7 +146,16 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   );
   const selectedThreadKey = useSidebarRowThreadKey(props.selectedThreadKey);
   const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
-  const { savedConnectionsById } = useSavedRemoteConnections();
+  const serverLabels = useMemo(
+    () =>
+      new Map(
+        workspaceEnvironments.map(({ environmentId, environmentLabel }) => [
+          environmentId,
+          environmentLabel,
+        ]),
+      ),
+    [workspaceEnvironments],
+  );
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
   const sidebarScrollGesture = useNativeGesture();
   const {
@@ -202,17 +210,12 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       ),
     [projects, options.selectedEnvironmentId, options.projectGroupingMode, messages],
   );
-  const projectFilterOptions = pickableProjectGroups(
-    sortHomeProjectScopes({
-      scopes: projectScopes,
-      threads,
-      pendingTasks: [],
-      projectSortOrder: "updated_at",
-    }),
-  ).map((scope) => ({
-    key: scope.key,
-    label: scope.title,
-  }));
+  const projectFilterOptions = folderFilterOptions(
+    projectScopes,
+    threads,
+    environments,
+    options.selectedEnvironmentId,
+  );
   const projectTitleByProjectKey = useMemo(
     () =>
       new Map(
@@ -228,9 +231,13 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       ),
     [projectScopes],
   );
-  const selectedProjectScope = resolveHomeProjectFilterScope(projectScopes, projects, options);
+  const selectedProjectScope = resolveHomeProjectFilterScope(projectScopes, options);
   const threadSearch = useThreadSearch(
-    searchEnvironmentIds,
+    selectedProjectScope
+      ? searchEnvironmentIds.filter(
+          (id) => id === selectedProjectScope.representative.environmentId,
+        )
+      : searchEnvironmentIds,
     props.searchQuery,
     selectedProjectScope === null
       ? {}
@@ -380,7 +387,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     selectedThreadKey: selectedThreadKey ?? "",
     projectByKey,
     projectTitleByProjectKey,
-    savedConnectionsById,
+    serverLabels,
     listEnvironments,
     rowPermissionsByEnvironmentId,
     threadSearchMatchByKey,
@@ -417,8 +424,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             }
             project={projectByKey.get(pendingScopeKey) ?? null}
             environmentLabel={
-              Object.keys(savedConnectionsById).length > 1
-                ? (savedConnectionsById[item.pendingTask.environmentId]?.environmentLabel ?? null)
+              serverLabels.size > 1
+                ? (serverLabels.get(item.pendingTask.environmentId) ?? null)
                 : null
             }
             environmentMachine={machineByEnvironmentId.get(item.pendingTask.environmentId)}
@@ -460,9 +467,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             providerInstance={resolveProviderInstance(thread)}
             providers={providersByEnvironmentId.get(thread.environmentId)}
             environmentLabel={
-              Object.keys(savedConnectionsById).length > 1
-                ? (savedConnectionsById[thread.environmentId]?.environmentLabel ?? null)
-                : null
+              serverLabels.size > 1 ? (serverLabels.get(thread.environmentId) ?? null) : null
             }
             environmentMachine={machineByEnvironmentId.get(thread.environmentId)}
             searchMatch={
@@ -564,14 +569,14 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   };
   const header = (
     <WorkspaceListHeader
-      accessibilityLabel={gt`${{ appName: "Padcode" }}, Threads`}
+      accessibilityLabel={gt`${{ appName: "Padcode" }}, Sessions`}
       onOpenEnvironments={props.onOpenEnvironmentSettings}
       onOpenSettings={props.onOpenSettings}
       search={{
         value: props.searchQuery,
         onChangeText: props.onSearchQueryChange,
         placeholder: gt({ context: "search field placeholder" })`Search`,
-        accessibilityLabel: gt`Search threads`,
+        accessibilityLabel: gt`Search sessions`,
       }}
       filter={{
         customized: options.selectedEnvironmentId !== null || selectedProjectKey !== null,
@@ -581,7 +586,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             projects: projectFilterOptions,
             selectedEnvironmentId: options.selectedEnvironmentId,
             selectedProjectKey,
-            onEnvironmentChange: setSelectedEnvironmentId,
+            onEnvironmentChange: (id) => {
+              setSelectedEnvironmentId(id);
+              props.onSearchQueryChange("");
+            },
             onProjectChange: setSelectedProjectKey,
           },
           messages,
@@ -604,6 +612,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     options.selectedEnvironmentId,
     selectedProjectScope?.projectRefs ?? [],
   );
+  const offerNewServer =
+    signedIn && !catalogState.hasConnections && catalogState.connectionError === null;
   const emptyMessage = (
     <View>
       <Text
@@ -614,22 +624,22 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         }
       >
         {catalogState.isLoadingConnections
-          ? gt`Loading threads…`
+          ? gt`Loading sessions…`
           : machinesUnavailable
             ? catalogState.hasConnections || catalogState.connectionError !== null
-              ? gt`Machines unavailable`
+              ? gt`Servers unavailable`
               : signedIn
-                ? gt`No agents yet`
+                ? gt`No servers yet`
                 : gt`Not signed in`
             : props.searchQuery.trim().length > 0
               ? threadSearch.isPending
-                ? gt`Searching thread messages…`
+                ? gt`Searching session messages…`
                 : threadSearch.failed
-                  ? gt`Couldn't search thread messages`
-                  : gt`No matching threads`
+                  ? gt`Couldn't search session messages`
+                  : gt`No matching sessions`
               : selectedProjectScope !== null
-                ? gt`No threads in ${{ project: selectedProjectScope.title }}`
-                : gt`No threads yet`}
+                ? gt`No sessions in ${{ project: selectedProjectScope.title }}`
+                : gt`No sessions yet`}
       </Text>
       {!catalogState.isLoadingConnections && !catalogState.hasConnections ? (
         <View className={Platform.OS === "android" ? "self-center" : "px-2"}>
@@ -637,8 +647,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             tone="primary"
             size="compact"
             icon="plus"
-            label={gt`Manage agents`}
-            onPress={props.onOpenEnvironmentSettings}
+            label={offerNewServer ? gt`New server` : gt`Manage servers`}
+            onPress={offerNewServer ? promptNewAgent : props.onOpenEnvironmentSettings}
           />
         </View>
       ) : null}
