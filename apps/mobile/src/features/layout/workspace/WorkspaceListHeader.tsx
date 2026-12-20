@@ -37,9 +37,9 @@ function SidebarColumnHeader(
   });
   const items = createWorkspaceListHeaderItems({
     filter: {
-      accessibilityLabel: gt`Filter threads`,
+      accessibilityLabel: gt`Filter sessions`,
       icon: workspaceListFilterIcon(props.filter.customized),
-      title: gt`Thread list options`,
+      title: gt`Session list options`,
       items: props.filter.items,
     },
     onOpenSettings: props.onOpenSettings,

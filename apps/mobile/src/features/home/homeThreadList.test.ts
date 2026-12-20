@@ -45,7 +45,7 @@ function makeThread(
 }
 
 describe("home project scopes", () => {
-  it("filters threads across both scratch hosts while retaining the selected environment boundary", () => {
+  it("keeps scratch folders on their own server", () => {
     const localEnvironmentId = EnvironmentId.make("local");
     const remoteEnvironmentId = EnvironmentId.make("remote");
     const projects = [
@@ -82,7 +82,7 @@ describe("home project scopes", () => {
       environmentId: null,
       projectGroupingMode: "separate",
     });
-    expect(scopes).toHaveLength(2);
+    expect(scopes).toHaveLength(3);
     const scratchScope = scopes.find((scope) => scope.representative.isScratch)!;
     const filtered = buildThreadListV2Items({
       threads,
@@ -91,19 +91,14 @@ describe("home project scopes", () => {
       searchQuery: "",
       now: "2026-06-01T00:00:00.000Z",
     });
-    expect(filtered.items.map((item) => item.thread.id).sort()).toEqual(
-      threads
-        .slice(0, 2)
-        .map((thread) => thread.id)
-        .sort(),
-    );
+    expect(filtered.items.map((item) => item.thread.id).sort()).toEqual([threads[0]!.id]);
     const remoteScopes = buildHomeProjectScopes({
       projects,
       environmentId: remoteEnvironmentId,
       projectGroupingMode: "separate",
     });
     const remoteScratch = remoteScopes.find((scope) => scope.representative.isScratch)!;
-    expect(remoteScratch.key).toBe(scratchScope.key);
+    expect(remoteScratch.key).not.toBe(scratchScope.key);
     expect(remoteScratch.projectRefs).toEqual([
       { environmentId: remoteEnvironmentId, projectId: projects[1]!.id },
     ]);
@@ -116,6 +111,47 @@ describe("home project scopes", () => {
         now: "2026-06-01T00:00:00.000Z",
       }).items.map((item) => item.thread.id),
     ).toEqual([threads[1]!.id]);
+  });
+
+  it("keeps identical repository paths on different servers separate, including in search filters", () => {
+    const projects = ["a", "b"].map((server) =>
+      makeProject({
+        environmentId: EnvironmentId.make(server),
+        id: ProjectId.make("/src/app"),
+        title: "app",
+        workspaceRoot: "/src/app",
+        repositoryIdentity: {
+          canonicalKey: "github.com/example/app",
+          locator: {
+            source: "git-remote",
+            remoteName: "origin",
+            remoteUrl: "https://github.com/example/app",
+          },
+        },
+      }),
+    );
+    const scopes = buildHomeProjectScopes({
+      projects,
+      environmentId: null,
+      projectGroupingMode: "repository",
+    });
+    expect(new Set(scopes.map((scope) => scope.key)).size).toBe(2);
+    const threads = projects.map((project) =>
+      makeThread({
+        environmentId: project.environmentId,
+        projectId: project.id,
+        id: ThreadId.make(`session-${project.environmentId}`),
+        title: "deploy",
+      }),
+    );
+    const matching = buildThreadListV2Items({
+      threads,
+      environmentId: null,
+      projectRefs: scopes[0]!.projectRefs,
+      searchQuery: "deploy",
+      now: "2026-06-01T00:00:00.000Z",
+    });
+    expect(matching.items.map((row) => row.thread.id)).toEqual(["session-a"]);
   });
 
   it("keeps repository identity from an older duplicate when the freshness winner lacks it", () => {
@@ -159,12 +195,13 @@ describe("home project scopes", () => {
       projectGroupingMode: "repository",
     });
 
-    expect(scopes).toHaveLength(1);
+    expect(scopes).toHaveLength(2);
     expect(scopes[0]?.representative.id).toBe(ProjectId.make("project-local"));
-    expect(scopes[0]?.projects.map((project) => project.id)).toContain(
+    expect(scopes[1]?.projects.map((project) => project.id)).toContain(
       ProjectId.make("project-remote-fresh"),
     );
-    expect(scopes[0]?.projectRefs).toHaveLength(3);
+    expect(scopes[1]?.projectRefs).toHaveLength(2);
+    expect(scopes[1]?.key).toContain(repositoryIdentity.canonicalKey);
   });
 
   it("does not merge unrelated repositories that share a title", () => {

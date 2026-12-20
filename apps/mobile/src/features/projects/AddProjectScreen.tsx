@@ -75,13 +75,18 @@ import { cn } from "../../lib/cn";
 import { m } from "../../i18n/messages";
 import { useProject, useProjects, useQuietThreadShell, waitForProject } from "../../state/entities";
 import { filesystemEnvironment } from "../../state/filesystem";
-import { agentProjectCommands, projectEnvironment } from "../../state/projects";
+import {
+  agentAddedProjectKeysAtom,
+  agentProjectCommands,
+  projectEnvironment,
+} from "../../state/projects";
+import { agentWorkspaceKey } from "@t3tools/client-runtime/paddock-projects";
 import { agentDirectoryAtom } from "../../state/agents";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { promptNewAgent } from "../../state/agentCommands";
 import { openSettings } from "../settings/settings-navigation";
 import { sandboxActivity } from "../../state/sandboxActivity";
-import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
+import { AGENT_WORKSPACE_PATH, agentAbsolutePath } from "@t3tools/client-runtime/agent-files";
 import { NO_MACHINES } from "../settings/MachinesSection";
 import { useEnvironmentQuery } from "../../state/query";
 import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
@@ -465,12 +470,10 @@ function useSelectedEnvironment(requestedEnvironmentId: EnvironmentId | null): {
     setSelectedEnvironmentId(requestedEnvironmentId);
   }
   const environmentOptions = useEnvironmentOptions();
-  const selectedEnvironment =
-    environmentOptions.find((environment) => environment.environmentId === selectedEnvironmentId) ??
-    environmentOptions.find((environment) =>
-      canCreateProjectInEnvironment(environment.connectionState),
-    ) ??
-    null;
+  const selectedEnvironment = resolveAddProjectEnvironment(
+    environmentOptions,
+    selectedEnvironmentId,
+  );
 
   return {
     environmentOptions,
@@ -490,25 +493,27 @@ function EmptyEnvironmentState() {
     <View className="items-center gap-3 rounded-2xl bg-grouped-card px-5 py-8">
       <Text className="text-center text-lg font-t3-bold">
         {noAgents
-          ? gt`No agents yet`
+          ? gt`No servers yet`
           : AsyncResult.isInitial(agents)
-            ? gt`Loading agents…`
+            ? gt`Loading servers…`
             : signedIn
-              ? gt`Machines unavailable`
+              ? gt`Servers unavailable`
               : gt`Not signed in`}
       </Text>
       <Text className="text-center text-sm leading-normal text-foreground-muted">
         {noAgents
-          ? gt`Add an agent to start threads in its own sandbox.`
+          ? gt`Create a server to start your first session.`
           : AsyncResult.isInitial(agents)
             ? gt`Checking this device for your sign-in.`
             : signedIn
               ? gt`Check your connection and try again.`
-              : gt`Sign in with Paddock before adding a workspace.`}
+              : gt`Sign in with Paddock before adding a folder.`}
       </Text>
       <View className="mt-1">
         <Button
-          label={noAgents ? gt`Add agent` : signedIn ? gt`Manage agents` : gt`Sign in with Paddock`}
+          label={
+            noAgents ? gt`New server` : signedIn ? gt`Manage servers` : gt`Sign in with Paddock`
+          }
           tone="primary"
           onPress={
             noAgents
@@ -610,7 +615,7 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
   const addMachine = () => undefined;
 
   return (
-    <AddProjectShell title={gt`Add workspace`}>
+    <AddProjectShell title={gt`Add folder`}>
       {selectedEnvironment === null ? <EmptyEnvironmentState /> : null}
 
       {environmentOptions.length > 1 || (selectedEnvironment !== null && !isConnected) ? (
@@ -710,7 +715,7 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
           <ListSection>
             {selectedEnvironment.newProjectsRoot !== null ? (
               <ListRow
-                title={gt`New workspace`}
+                title={gt`New repository`}
                 subtitle={gt`Start a new Git repository from a name`}
                 disabled={!isConnected}
                 icon={
@@ -736,7 +741,7 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
               subtitle={
                 canCreateProject
                   ? gt`Browse a folder on disk`
-                  : gt`This connection cannot add workspaces.`
+                  : gt`This connection cannot add folders.`
               }
               icon={
                 <SymbolView
@@ -747,9 +752,7 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
                 />
               }
               isFirst={selectedEnvironment.newProjectsRoot === null}
-              disabled={
-                !isConnected || !canCreateProject || (machinesEnvironmentId !== null && !machineId)
-              }
+              disabled={!isConnected || !canCreateProject}
               onPress={() =>
                 navigation.dispatch(
                   StackActions.push("AddProjectLocal", {
@@ -775,7 +778,7 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
                 ready={canCloneProject && readiness(candidate).ready}
                 hint={
                   !canCloneProject
-                    ? gt`You cannot change files on this agent.`
+                    ? gt`You cannot change files on this server.`
                     : readiness(candidate).ready
                       ? addProjectRemoteSourcePathHint(candidate, messages)
                       : (readiness(candidate).hint ?? "")
@@ -823,6 +826,7 @@ function useOpenNewTaskDraft() {
       draftId?: string;
     },
     originRoute: NavigationState<ParamListBase>["routes"][number] | undefined,
+    forSession = false,
   ) => {
     if (!isActiveRoute(navigation, originRoute)) return;
     const chooserDraft =
@@ -832,6 +836,18 @@ function useOpenNewTaskDraft() {
             (flowKey) => readNewTaskFlowState(flowKey).draftKey,
           )
         : null;
+    if (forSession) {
+      await waitForComposerDraftsLoaded();
+      if (!isActiveRoute(navigation, originRoute)) return;
+      const access = readAgentAccess(params.environmentId);
+      if (!access.canOperateThreads || !access.canReadFiles) {
+        Dialog.alert(
+          m(msg("Server unavailable")),
+          access.error ?? m(msg("Check your connection and try again.")),
+        );
+        return;
+      }
+    }
     const carried =
       chooserDraft !== null &&
       (await retargetSavedNewTaskDraft(chooserDraft, {
@@ -839,9 +855,14 @@ function useOpenNewTaskDraft() {
         projectId: params.projectId,
       }).catch(() => false));
     if (!isActiveRoute(navigation, originRoute)) return;
+    const draftId = carried
+      ? chooserDraft
+      : forSession
+        ? createNewTaskDraft({ environmentId: params.environmentId, projectId: params.projectId })
+        : params.draftId;
     selectDetail({
       name: "Thread",
-      params: { draft: carried ? { ...params, draftId: chooserDraft } : params },
+      params: { draft: draftId ? { ...params, draftId } : params },
     });
   };
 }
@@ -858,6 +879,7 @@ async function draftWithPrompt(
 }
 
 function useOpenExistingProject(environment: EnvironmentOption | null) {
+  const savedFolderKeys = useAtomValue(agentAddedProjectKeysAtom);
   const openNewTaskDraft = useOpenNewTaskDraft();
   const updateProject = useAtomCommand(projectEnvironment.update, {
     label: "project unarchive",
@@ -876,6 +898,12 @@ function useOpenExistingProject(environment: EnvironmentOption | null) {
       path,
     });
     if (!existing) return false;
+    if (
+      !clone &&
+      existing.workspaceRoot !== AGENT_WORKSPACE_PATH &&
+      !savedFolderKeys.has(agentWorkspaceKey(existing.environmentId, existing.workspaceRoot))
+    )
+      return false;
     // A folder holding another repository is not this clone; let the clone report it occupied.
     if (
       clone &&
@@ -895,7 +923,7 @@ function useOpenExistingProject(environment: EnvironmentOption | null) {
         })
       )._tag === "Success";
     Dialog.alert(
-      m(msg("Workspace already exists")),
+      m(msg("Folder already saved")),
       unarchived
         ? existing.title
         : m(msg`${{ title: existing.title }} is still archived. Try again later.`),
@@ -931,9 +959,9 @@ function useCreateProject(environment: EnvironmentOption | null) {
   ) => {
     if (!environment) {
       Dialog.alert(
-        m(msg("Workspace not added")),
+        m(msg("Folder not saved")),
         m(
-          msg`This connection cannot add workspaces right now. Any existing files remain at ${{ path: workspaceRoot }}.`,
+          msg`This connection cannot save folders right now. Any existing files remain at ${{ path: workspaceRoot }}.`,
         ),
       );
       return;
@@ -945,7 +973,7 @@ function useCreateProject(environment: EnvironmentOption | null) {
 
     const result = await addAgentProject({
       environmentId: environment.environmentId,
-      folder: workspaceRoot,
+      folder: agentAbsolutePath(lookupPath),
     });
     if (AsyncResult.isFailure(result)) {
       return result;
@@ -959,12 +987,8 @@ function useCreateProject(environment: EnvironmentOption | null) {
     );
     if (project === null) {
       Dialog.alert(
-        m(msg("Workspace added")),
-        m(
-          msg(
-            "The workspace was created but has not reached this device yet. It will appear in the workspace list once the connection catches up.",
-          ),
-        ),
+        m(msg("Folder saved")),
+        m(msg("The folder was saved. It will appear here when this device reconnects.")),
       );
       return result;
     }
@@ -1353,13 +1377,7 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
     setIsSubmitting(false);
     if (project === null) {
       setName("");
-      setError(
-        m(
-          msg(
-            "The workspace was created but has not reached this device yet. It will appear in the workspace list once the connection catches up.",
-          ),
-        ),
-      );
+      setError(m(msg("The folder was saved. It will appear here when this device reconnects.")));
       return;
     }
     void openNewTaskDraft(
@@ -1373,7 +1391,7 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
   };
 
   return (
-    <AddProjectShell title={gt`New workspace`}>
+    <AddProjectShell title={gt`New repository`}>
       {error ? <ErrorBanner message={error} /> : null}
       {environment ? (
         <>
@@ -1383,7 +1401,7 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
             onChangeText={setName}
             autoCorrect={false}
             autoFocus
-            placeholder={gt`Workspace name`}
+            placeholder={gt`Repository name`}
             returnKeyType="done"
             onSubmitEditing={() => void submit()}
           />
@@ -1459,14 +1477,14 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
             </ListSection>
           ) : null}
           <PrimaryActionButton
-            label={gt`Create workspace`}
+            label={gt`Create repository`}
             disabled={isSubmitting || trimmedName.length === 0}
             onPress={() => void submit()}
             loading={isSubmitting}
           />
           <ListSection>
             <ListRow
-              title={gt`Add existing workspace`}
+              title={gt`Open folder or clone repository`}
               subtitle={gt`Open a folder or clone a repository`}
               icon={
                 <SymbolView
@@ -1502,6 +1520,7 @@ export function AddProjectLocalFolderScreen(props: {
   readonly environmentId?: string | string[];
   readonly machineId?: string | string[];
   readonly workspace?: WorkspaceFolderTarget;
+  readonly forSession?: boolean;
 }) {
   const { workspace } = props;
   const environment = useEnvironmentFromParam(workspace?.environmentId ?? props.environmentId);
@@ -1529,6 +1548,7 @@ export function AddProjectLocalFolderScreen(props: {
   const canCreateProject = environment !== null;
   const navigation = useNavigation();
   const createProject = useCreateProject(environment);
+  const openDraft = useOpenNewTaskDraft();
   const moveWorkspace = useAtomCommand(projectEnvironment.moveThreadWorkspace, {
     reportFailure: false,
   });
@@ -1573,6 +1593,24 @@ export function AddProjectLocalFolderScreen(props: {
       return;
     }
     const originRoute = getActiveRoute(navigation);
+    if (props.forSession) {
+      const folder = agentAbsolutePath(resolved.path);
+      try {
+        await openDraft(
+          {
+            environmentId: environment.environmentId,
+            projectId: ProjectId.make(folder),
+            title: inferProjectTitleFromPath(folder),
+          },
+          originRoute,
+          true,
+        );
+      } catch (error) {
+        setError(errorMessage(error));
+      }
+      setIsSubmitting(false);
+      return;
+    }
     if (toHostPath) {
       const root = toHostPath(resolved.path);
       const result = await createProject(root, originRoute, root);
@@ -1596,9 +1634,9 @@ export function AddProjectLocalFolderScreen(props: {
     <AddProjectShell
       title={
         workspace?.mode === "project-directory"
-          ? gt`Change workspace folder`
-          : workspace?.mode === "directory"
-            ? gt`Choose a workspace folder`
+          ? gt`Change working directory`
+          : props.forSession || workspace?.mode === "directory"
+            ? gt`Working directory`
             : gt`Local folder`
       }
     >
@@ -1609,17 +1647,17 @@ export function AddProjectLocalFolderScreen(props: {
             <ErrorBanner
               message={
                 workspace
-                  ? gt`This connection cannot change threads.`
-                  : gt`This connection cannot add workspaces.`
+                  ? gt`This connection cannot change sessions.`
+                  : gt`This connection cannot add folders.`
               }
             />
           ) : null}
-          {workspace ? (
+          {workspace || props.forSession ? (
             <Text className="text-sm text-foreground-secondary">{environment.label}</Text>
           ) : null}
           <ProjectPathInput value={pathInput} onChangeText={setPathInput} onSubmit={submitPath} />
           <PrimaryActionButton
-            label={workspace ? gt`Use folder` : gt`Add workspace`}
+            label={workspace || props.forSession ? gt`Use folder` : gt`Add folder`}
             disabled={
               !canCreateProject ||
               isBrowseNavigating ||
@@ -1722,13 +1760,7 @@ export function AddProjectDestinationScreen(props: {
         15_000,
       );
       if (project === null) {
-        setError(
-          m(
-            msg(
-              "The workspace was created but has not reached this device yet. It will appear in the workspace list once the connection catches up.",
-            ),
-          ),
-        );
+        setError(m(msg("The folder was saved. It will appear here when this device reconnects.")));
       } else {
         void openNewTaskDraft(
           {
@@ -1769,14 +1801,14 @@ export function AddProjectDestinationScreen(props: {
         <>
           <ProjectPathInput value={pathInput} onChangeText={setPathInput} onSubmit={submitPath} />
           <PrimaryActionButton
-            label={gt`Clone workspace`}
+            label={gt`Clone repository`}
             disabled={!canCloneProject || isBrowseNavigating || isSubmitting || !remoteUrl}
             onPress={submitPath}
             loading={isSubmitting}
           />
           {!canCloneProject ? (
             <Text className="text-sm text-foreground-muted">
-              {gt`You cannot change files on this agent.`}
+              {gt`You cannot change files on this server.`}
             </Text>
           ) : null}
           <FolderBrowser

@@ -51,6 +51,10 @@ vi.mock("./sandboxActivity", () => ({
     queueRead: (_environmentId: string, read: unknown) => read,
   },
 }));
+vi.mock("./use-composer-drafts", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return { newTaskComposerDraftsAtom: Atom.make({}) };
+});
 vi.mock("./vcs", () => ({ agentGitExec: () => vi.fn() }));
 vi.mock("../connection/runtime", () => ({ connectionAtomRuntime: {} }));
 vi.mock("@t3tools/client-runtime/state/projects", () => ({
@@ -63,12 +67,14 @@ vi.mock("./atom-registry", async () => {
 
 import { padcodeUserIdAtom } from "./padcodeAuthState";
 import { agentSessionsAtom } from "./paddockSessions";
-import { environmentProjects } from "./projects";
+import { newTaskComposerDraftsAtom } from "./use-composer-drafts";
+import { agentAddedProjectKeysAtom, environmentProjects } from "./projects";
 
 const agent = (id: string, name: string) =>
   ({
     id,
     metadata: { name },
+    grants: id === "agt_one" ? ["files:read", "sessions:manage"] : [],
     createdAt: "2026-12-01T00:00:00.000Z",
     sandbox: { state: "awake" },
   }) as unknown as Agent;
@@ -148,4 +154,37 @@ it("lists each agent's workspace and every folder its threads work in as project
       }),
     ),
   ).toBeNull();
+});
+
+it("projects a draft folder only for its authorized server until a session takes it over", async () => {
+  const registry = AtomRegistry.make();
+  const environmentId = EnvironmentId.make("agt_one");
+  api.fetchAgents.mockResolvedValue([agent("agt_one", "First"), agent("agt_two", "Second")]);
+  registry.mount(environmentProjects.projectsAtom);
+  registry.set(padcodeUserIdAtom as Atom.Writable<string | null>, "user-1");
+  await vi.waitFor(() => expect(registry.get(environmentProjects.projectsAtom)).toHaveLength(2));
+  const drafts = newTaskComposerDraftsAtom as Atom.Writable<unknown>;
+  const paths = () =>
+    registry
+      .get(environmentProjects.projectsAtom)
+      .filter((project) => project.workspaceRoot === "/src/app")
+      .map((project) => project.environmentId);
+  const draft = (server: string) => ({ project: { environmentId: server, projectId: "/src/app" } });
+  registry.set(drafts, {
+    first: draft("agt_one"),
+    other: draft("agt_two"),
+    removed: draft("missing"),
+  });
+  expect(paths()).toEqual([environmentId]);
+  expect(registry.get(agentAddedProjectKeysAtom).has(`${environmentId}:/src/app`)).toBe(false);
+  registry.set(drafts, {});
+  expect(paths()).toEqual([]);
+  registry.set(drafts, { first: draft("agt_one") });
+  registry.set(agentSessionsAtom(environmentId) as Atom.Writable<ReadonlyArray<Session> | null>, [
+    session("/src/app", "2026-12-04T00:00:00.000Z"),
+  ]);
+  registry.set(drafts, {});
+  expect(paths()).toEqual([environmentId]);
+  expect(registry.get(agentAddedProjectKeysAtom).has(`${environmentId}:/src/app`)).toBe(false);
+  registry.dispose();
 });

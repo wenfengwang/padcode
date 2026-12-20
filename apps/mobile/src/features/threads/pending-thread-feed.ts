@@ -77,7 +77,11 @@ export function createThreadFeedGrouping() {
   const ungrouped = resolveUserMessageGrouping(undefined, undefined, undefined);
   return (
     feed: ReadonlyArray<ThreadFeedRow>,
-    options: { readonly workflowOpeningMessageId?: string; readonly setupAnchorIndex?: number },
+    options: {
+      readonly viewerId?: string | null;
+      readonly workflowOpeningMessageId?: string;
+      readonly setupAnchorIndex?: number;
+    },
   ): ReadonlyArray<GroupedThreadFeedRow> => {
     const groupingMessage = (index: number) => {
       const entry = feed[index];
@@ -97,6 +101,7 @@ export function createThreadFeedGrouping() {
               message,
               index - 1 === options.setupAnchorIndex ? undefined : groupingMessage(index - 1),
               index === options.setupAnchorIndex ? undefined : groupingMessage(index + 1),
+              options.viewerId,
             );
       const previous = rows.get(entry);
       if (
@@ -159,6 +164,10 @@ export function appendPendingThreadMessages(
         text: pendingMessage.text,
         attachments: pendingMessage.sentAttachments ?? [],
         context: pendingMessage.context,
+        author: pendingMessage.author,
+        createdBy: pendingMessage.createdBy,
+        creationSource: pendingMessage.creationSource,
+        scheduledTaskId: pendingMessage.scheduledTaskId,
         createdAt: pendingMessage.createdAt,
         updatedAt: pendingMessage.createdAt,
         runId: null,

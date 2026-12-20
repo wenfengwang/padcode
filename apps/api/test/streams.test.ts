@@ -467,6 +467,92 @@ describe("agent session watch consumer", () => {
         }),
     );
 
+    it.effect(
+      "resumes existing cursors without adopting shared author time and backfills a new member",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const sql = yield* SqlClient.SqlClient;
+          const owner = yield* bindUser;
+          const member = yield* bindUser;
+          const sessionId = fake.startSession(
+            owner.agentId,
+            "Old thread",
+            {
+              latestUserAuthoredMessageAt: "2099-01-01T00:00:00.000Z",
+            },
+            BEFORE_START,
+          );
+          const author = (id: string) => ({ kind: "user", id });
+          const old = fake.message(
+            sessionId,
+            "user.text",
+            "Old owner message",
+            null,
+            BEFORE_START,
+            {},
+            author(owner.userId),
+          );
+          const reply = fake.message(
+            sessionId,
+            "user.text",
+            "Old reply",
+            null,
+            BEFORE_START,
+            {},
+            author(member.userId),
+          );
+          yield* sql`INSERT INTO stream_cursors (user_id, session_id, agent_id, seq)
+          VALUES (${owner.userId}, ${sessionId}, ${owner.agentId}, ${reply.seq})`;
+          yield* sql`INSERT INTO stream_agent_watches (user_id, agent_id, cursor)
+          VALUES (${owner.userId}, ${owner.agentId}, '0')`;
+          yield* sql`INSERT INTO read_state (user_id, session_id, agent_id, marked_unread)
+          VALUES (${owner.userId}, ${sessionId}, ${owner.agentId}, true)`;
+          yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${owner.agentId}, ${member.userId})`;
+          const marker = fake.message(sessionId, "user.text", "From a service");
+          const seen: Array<string | undefined> = [];
+          const after = handler({
+            name: "after-activity",
+            types: ["message.queued"],
+            history: true,
+            handle: (event, { userId }) =>
+              Effect.sync(() => {
+                if (userId === owner.userId) seen.push(event.id);
+                fake.signals.signal(`activity:${userId}:${event.id}`);
+              }),
+          });
+          const activity = (userId: string) => sql<{ at: Date | null; marked_unread: boolean }>`
+          SELECT latest_user_authored_message_at AS at, marked_unread FROM read_state
+          WHERE user_id = ${userId} AND session_id = ${sessionId}
+        `;
+          yield* startConsumer("resume-activity", [yield* UserMessages.personal, after]);
+          for (const { userId } of [owner, member]) {
+            yield* fake.signals.waitFor(`activity:${userId}:${marker.id}`);
+          }
+          assert.notInclude(seen, old.id);
+          assert.deepStrictEqual(yield* activity(owner.userId), [
+            { at: null, marked_unread: true },
+          ]);
+          assert.strictEqual(
+            (yield* activity(member.userId))[0]?.at?.toISOString(),
+            reply.recordedAt,
+          );
+          const next = fake.message(
+            sessionId,
+            "user.text",
+            "New message",
+            null,
+            undefined,
+            {},
+            author(owner.userId),
+          );
+          yield* fake.signals.waitFor(`activity:${owner.userId}:${next.id}`);
+          const [saved] = yield* activity(owner.userId);
+          assert.strictEqual(saved?.at?.toISOString(), next.recordedAt);
+          assert.isTrue(saved?.marked_unread);
+        }),
+    );
+
     it.effect("transient handler failures redeliver the event; others skip it", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;

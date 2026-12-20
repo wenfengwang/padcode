@@ -10,6 +10,7 @@ import {
   ScheduledTaskSchedule,
 } from "../contract/scheduledTasks.ts";
 import * as Events from "../events.ts";
+import { serverAccess, sessionAccess } from "../servers.ts";
 import { nextRunAt, timeZoneOf } from "./schedule.ts";
 
 export interface TaskRow {
@@ -74,11 +75,28 @@ export const userTimeZone = Effect.fn("ScheduledTasks.userTimeZone")(function* (
   return row?.schedule_time_zone ?? null;
 });
 
+export const taskAccess = Effect.fn("ScheduledTasks.access")(function* (
+  userId: string,
+  agentId: string,
+  sessionId: string | null,
+) {
+  return sessionId === null
+    ? yield* serverAccess(userId, agentId)
+    : yield* sessionAccess(userId, sessionId, agentId);
+});
+
+// A change to one task publishes the whole list. Don't republish a removed member's other tasks.
+const visible = `EXISTS (
+  SELECT 1 FROM servers s WHERE s.agent_id = t.agent_id AND (s.owner_id = t.user_id OR EXISTS (
+    SELECT 1 FROM server_members m WHERE m.agent_id = t.agent_id AND m.user_id = t.user_id
+  ))
+)`;
+
 export const listTasks = Effect.fn("ScheduledTasks.list")(function* (userId: string) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<TaskRow>`
     SELECT ${sql.unsafe(TASK_COLUMNS)} FROM scheduled_tasks t
-    WHERE t.user_id = ${userId} ORDER BY t.created_at, t.task_id
+    WHERE t.user_id = ${userId} AND ${sql.unsafe(visible)} ORDER BY t.created_at, t.task_id
   `;
   return {
     tasks: rows.map(toTask),
@@ -100,7 +118,8 @@ export const publishRun = Effect.fn("ScheduledTasks.publishRun")(function* (
 ) {
   const sql = yield* SqlClient.SqlClient;
   const [row] = yield* sql<TaskRow>`
-    SELECT ${sql.unsafe(TASK_COLUMNS)} FROM scheduled_tasks t WHERE t.task_id = ${taskId}
+    SELECT ${sql.unsafe(TASK_COLUMNS)} FROM scheduled_tasks t
+    WHERE t.task_id = ${taskId} AND t.user_id = ${userId} AND ${sql.unsafe(visible)}
   `;
   if (row === undefined) return;
   const { id, enabled, nextRunAt, lastRunAt, lastRunStatus, lastRunError } = toTask(row);

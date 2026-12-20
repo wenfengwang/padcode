@@ -1,19 +1,16 @@
 import type { Event } from "@paddockai/server";
 import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { SCHEDULED_TASK_METADATA_KEY } from "../contract/scheduledTasks.ts";
 import { call } from "../paddock.ts";
 import * as ReadState from "../readState.ts";
-import { sessionAccess } from "../servers.ts";
 import { handler } from "./handlers.ts";
 
 export const LATEST_USER_MESSAGE_AT = "latestUserMessageAt";
 
 const TAIL = 50;
-const QUEUED_WRITE_TIMEOUT = Duration.seconds(10);
 
 const userMessage = (event: Event) =>
   event.type === "message.queued" &&
@@ -93,17 +90,11 @@ export const personal = Effect.gen(function* () {
   });
 });
 
-export const queuedByUser = Effect.fn("UserMessages.queuedByUser")(
-  function* (userId: string, sessionId: string) {
-    const latestUserAuthoredMessageAt = DateTime.formatIso(yield* DateTime.now);
-    const { agent } = yield* sessionAccess(userId, sessionId);
-    yield* ReadState.record(userId, agent.id, sessionId, { latestUserAuthoredMessageAt });
-  },
-  Effect.timeout(QUEUED_WRITE_TIMEOUT),
-  (effect, userId, sessionId) =>
-    effect.pipe(
-      Effect.catch(() =>
-        Effect.logWarning("queued message time not recorded", { userId, sessionId }),
-      ),
-    ),
-);
+export const queuedByUser = Effect.fn("UserMessages.queuedByUser")(function* (
+  userId: string,
+  agentId: string,
+  sessionId: string,
+) {
+  const latestUserAuthoredMessageAt = DateTime.formatIso(yield* DateTime.now);
+  yield* ReadState.record(userId, agentId, sessionId, { latestUserAuthoredMessageAt });
+});

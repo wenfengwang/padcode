@@ -1,5 +1,6 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
 import { createEnvironmentSubscriptionAtomFamily } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -345,9 +346,9 @@ it("keeps the draft on a project the screen picks as it mounts", async () => {
   });
 });
 
-it("offers each agent holding the workspace as a machine, by its machine label", async () => {
+it("offers every server even when the selected folder exists on only one of them", async () => {
   using screen = setup();
-  await screen.render(true, screen.projects[2]);
+  await screen.render(true, screen.projects[0]);
   expect(screen.current.environments).toEqual([
     { environmentId: "one", environmentLabel: "Studio" },
     { environmentId: "two", environmentLabel: "Laptop" },
@@ -600,7 +601,13 @@ it("saves the effort chosen in the picker over the previously remembered effort"
       },
     ],
   });
-  await screen.render(true);
+  const home = {
+    ...project("two", "home"),
+    workspaceRoot: AGENT_WORKSPACE_PATH,
+    id: ProjectId.make(AGENT_WORKSPACE_PATH),
+  };
+  mocks.projects.mockReturnValue([...screen.projects, home]);
+  await screen.render(true, screen.projects[1]);
   const options = [{ id: "reasoningEffort", value: "high" }];
   const selection = { instanceId: "codex", model: "test-model" };
   mocks.restoreModelOptions.mockReturnValueOnce({
@@ -611,5 +618,23 @@ it("saves the effort chosen in the picker over the previously remembered effort"
   expect(screen.snapshot(screen.current.draftKey).modelSelection).toEqual({
     ...selection,
     options,
+  });
+  act(() => screen.current.setPrompt("run tests"));
+  const previous = screen.current;
+  const metadata = {
+    threadId: "t",
+    messageId: "m",
+    commandId: "c",
+    createdAt: "2026-10-26T00:00:00Z",
+  };
+  await act(async () => {
+    await screen.current.switchEnvironment(home.environmentId);
+  });
+  expect(previous.buildPendingTaskMessage(metadata)).toBeNull();
+  expect(screen.current.buildPendingTaskMessage(metadata)).toMatchObject({
+    environmentId: home.environmentId,
+    text: "run tests",
+    creation: { projectId: home.id, projectCwd: AGENT_WORKSPACE_PATH },
+    modelSelection: { ...selection, options },
   });
 });

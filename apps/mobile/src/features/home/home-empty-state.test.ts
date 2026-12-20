@@ -54,8 +54,7 @@ describe("home empty state", () => {
         connectionState: "reconnecting",
         connectionError: RETAINED_FAILURE,
       }),
-      1,
-      { title: "Connecting to your machines", loading: true, showsAction: false },
+      { title: "Connecting to your servers", loading: true, showsAction: false },
     ],
     [
       "waits for a connected environment's first shell snapshot",
@@ -64,8 +63,7 @@ describe("home empty state", () => {
         hasPendingShellSnapshot: true,
         hasSyncingConnectedEnvironment: true,
       }),
-      0,
-      { title: "Loading threads", loading: true, showsAction: false },
+      { title: "Loading sessions", loading: true, showsAction: false },
     ],
     [
       "waits while another environment is still connecting after one loaded empty",
@@ -75,14 +73,12 @@ describe("home empty state", () => {
         connectingEnvironments: [reconnecting],
         connectionError: RETAINED_FAILURE,
       }),
-      0,
-      { title: "Loading threads", loading: true, showsAction: false },
+      { title: "Loading sessions", loading: true, showsAction: false },
     ],
     [
       "reports no threads once every environment has resolved",
       workspaceState(),
-      1,
-      { title: "No threads yet", loading: false, showsAction: false },
+      { title: "No sessions yet", loading: false, showsAction: true, actionLabel: "New session" },
     ],
     [
       "does not wait on retries while the device is offline",
@@ -94,8 +90,7 @@ describe("home empty state", () => {
         connectionState: "offline",
         networkStatus: "offline",
       }),
-      1,
-      { title: "No threads yet", loading: false, showsAction: false },
+      { title: "No sessions yet", loading: false, showsAction: false },
     ],
     [
       "offers sign-in when no connection is saved",
@@ -105,7 +100,6 @@ describe("home empty state", () => {
         hasReadyEnvironment: false,
         connectionState: "available",
       }),
-      0,
       {
         title: "Not signed in",
         loading: false,
@@ -113,13 +107,13 @@ describe("home empty state", () => {
         actionLabel: "Sign in with Paddock",
       },
     ],
-  ] as const)("%s", (_name, state, projectCount, expected) => {
-    expect(deriveHomeEmptyState(state, projectCount, false)).toMatchObject(expected);
+  ] as const)("%s", (_name, state, expected) => {
+    expect(deriveHomeEmptyState(state, false)).toMatchObject(expected);
   });
 });
 
 describe("deriveHomeEmptyState signed in", () => {
-  it("offers to manage agents, not sign-in, to a signed-in user with no agent", () => {
+  it("offers to create a server to a signed-in user with none", () => {
     const { title, loading, showsAction, actionLabel } = deriveHomeEmptyState(
       workspaceState({
         hasConnections: false,
@@ -127,36 +121,33 @@ describe("deriveHomeEmptyState signed in", () => {
         hasReadyEnvironment: false,
         connectionState: "available",
       }),
-      0,
       true,
     );
     expect({ title, loading, showsAction, actionLabel }).toEqual({
       showsAction: true,
-      title: "No agents yet",
+      title: "No servers yet",
       loading: false,
-      actionLabel: "Manage agents",
+      actionLabel: "New server",
     });
   });
 
   it("does not call a failed directory read an empty list", () => {
     const state = deriveHomeEmptyState(
       workspaceState({ hasConnections: false, connectionError: "offline" }),
-      0,
       true,
     );
     expect(state).toMatchObject({
-      title: "Could not load agents",
+      title: "Could not load servers",
       detail: "offline",
-      actionLabel: "Manage agents",
+      actionLabel: "Manage servers",
     });
   });
 
   it("still shows loading while the agents load", () => {
     const { title, loading } = deriveHomeEmptyState(
       workspaceState({ isLoadingConnections: true, hasConnections: false }),
-      0,
       true,
     );
-    expect({ title, loading }).toEqual({ title: "Loading machines", loading: true });
+    expect({ title, loading }).toEqual({ title: "Loading servers", loading: true });
   });
 });

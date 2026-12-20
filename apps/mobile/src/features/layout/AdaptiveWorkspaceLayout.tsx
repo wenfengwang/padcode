@@ -61,13 +61,11 @@ import {
   isWorkspaceListPath,
   nativeInspectorColumnWidth,
 } from "../../lib/layout";
-import type { ThreadListFilters } from "../../persistence/mobile-preferences";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useProjects } from "../../state/entities";
 import { environmentThreadShells } from "../../state/threads";
 import { withKnownPullRequestSummary } from "../../state/use-thread-pr";
 import { mobilePreferencesAtom } from "../../state/preferences";
-import { savedConnectionsByIdAtom } from "../../state/use-remote-environment-registry";
 import { workspaceConnections } from "../../state/workspace";
 import {
   DEFAULT_MOBILE_PROJECT_GROUPING_SETTINGS,
@@ -95,7 +93,7 @@ import {
   useWorkspaceTabControls,
   useWorkspaceTabsSelector,
 } from "./workspace/WorkspaceTabsContext";
-import { HomeListOptionsProvider } from "../home/home-list-options";
+import { HomeListOptionsProvider, useHomeListOptions } from "../home/home-list-options";
 import { buildHomeProjectScopes, resolveHomeProjectFilterScope } from "../home/homeThreadList";
 import { newTaskDestination, newTaskFilteredProject } from "../threads/new-task-project-selection";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
@@ -247,21 +245,21 @@ export function AdaptiveWorkspaceLayout(props: {
   readonly workspaceRouteName: string | undefined;
 }) {
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
-  if (!AsyncResult.isSuccess(preferencesResult)) {
-    return AsyncResult.isFailure(preferencesResult) ? (
+  if (AsyncResult.isInitial(preferencesResult)) return null;
+  const preferences = AsyncResult.isSuccess(preferencesResult) ? preferencesResult.value : null;
+  const settings = preferences
+    ? resolveMobileProjectGroupingSettings(preferences)
+    : DEFAULT_MOBILE_PROJECT_GROUPING_SETTINGS;
+  return (
+    <HomeListOptionsProvider
+      projectGroupingMode={settings.sidebarProjectGroupingMode}
+      savedFilters={preferences?.threadListFilters}
+    >
       <AdaptiveWorkspaceLayoutContent
         {...props}
-        projectGroupingMode={DEFAULT_MOBILE_PROJECT_GROUPING_SETTINGS.sidebarProjectGroupingMode}
+        projectGroupingMode={settings.sidebarProjectGroupingMode}
       />
-    ) : null;
-  }
-  const groupingSettings = resolveMobileProjectGroupingSettings(preferencesResult.value);
-  return (
-    <AdaptiveWorkspaceLayoutContent
-      {...props}
-      projectGroupingMode={groupingSettings.sidebarProjectGroupingMode}
-      savedThreadListFilters={preferencesResult.value.threadListFilters}
-    />
+    </HomeListOptionsProvider>
   );
 }
 
@@ -273,7 +271,6 @@ function AdaptiveWorkspaceLayoutContent(
     readonly workspaceRouteName: string | undefined;
   } & {
     readonly projectGroupingMode: SidebarProjectGroupingMode;
-    readonly savedThreadListFilters?: ThreadListFilters | undefined;
   },
 ) {
   const gt = useGT();
@@ -598,6 +595,10 @@ function AdaptiveWorkspaceLayoutContent(
     handleSelectDetail({ name: "Thread", params });
 
   const projects = useProjects();
+  const servers = useAtomValue(workspaceConnections.environmentsAtom);
+  const { options: listOptions } = useHomeListOptions(
+    new Set(servers.map((server) => server.environmentId)),
+  );
   const compactAndroidSettings =
     Platform.OS === "android" && androidSettingsOpen && !layout.usesSplitView;
   // Reads the open page when pressed, so the layout context doesn't change on every navigation.
@@ -625,25 +626,19 @@ function AdaptiveWorkspaceLayoutContent(
         : undefined;
     const preferences = appAtomRegistry.get(mobilePreferencesAtom);
     const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
-    // Resolve the thread list's filter as useHomeListOptions does: a removed connection's filter reads as all.
-    const listFilters = saved?.threadListFilters;
-    const listEnvironmentId =
-      listFilters?.environmentId != null &&
-      appAtomRegistry.get(savedConnectionsByIdAtom)[listFilters.environmentId] !== undefined
-        ? listFilters.environmentId
-        : null;
+    const listEnvironmentId = listOptions.selectedEnvironmentId;
     const filteredScope = resolveHomeProjectFilterScope(
       buildHomeProjectScopes({ projects, environmentId: listEnvironmentId, projectGroupingMode }),
-      projects,
-      { selectedProjectKey: listFilters?.projectKey ?? null, projectGroupingMode },
+      listOptions,
     );
     const connectedEnvironmentIds = new Set(
-      appAtomRegistry
-        .get(workspaceConnections.environmentsAtom)
-        .filter((environment) => environment.connectionState === "connected")
-        .map((environment) => environment.environmentId),
+      servers
+        .filter((server) => server.connectionState === "connected")
+        .map((server) => server.environmentId),
     );
     const destination = newTaskDestination({
+      selectedEnvironmentId:
+        listEnvironmentId ?? filteredScope?.representative.environmentId ?? null,
       projects,
       requestId: uuidv4(),
       useLastProject: saved?.useLastProjectForNewThreads,
@@ -994,25 +989,20 @@ function AdaptiveWorkspaceLayoutContent(
   );
   if (nativeWorkspace) {
     return (
-      <HomeListOptionsProvider
-        projectGroupingMode={projectGroupingMode}
-        savedFilters={props.savedThreadListFilters}
-      >
-        <AdaptiveWorkspaceContext value={contextValue}>
-          <WorkspacePaneStateContext value={paneState}>
-            <NativeWorkspaceInspectorContext
-              value={{
-                // Without a column the sheet shows it; the hidden native column must not mount it too.
-                content: fileInspector.supported ? workspaceInspector?.content : undefined,
-                visible: inspectorColumnTargetWidth > 0,
-              }}
-            >
-              {props.children}
-              {inspectorSheet}
-            </NativeWorkspaceInspectorContext>
-          </WorkspacePaneStateContext>
-        </AdaptiveWorkspaceContext>
-      </HomeListOptionsProvider>
+      <AdaptiveWorkspaceContext value={contextValue}>
+        <WorkspacePaneStateContext value={paneState}>
+          <NativeWorkspaceInspectorContext
+            value={{
+              // Without a column the sheet shows it; the hidden native column must not mount it too.
+              content: fileInspector.supported ? workspaceInspector?.content : undefined,
+              visible: inspectorColumnTargetWidth > 0,
+            }}
+          >
+            {props.children}
+            {inspectorSheet}
+          </NativeWorkspaceInspectorContext>
+        </WorkspacePaneStateContext>
+      </AdaptiveWorkspaceContext>
     );
   }
   const renderColumns = (children: ReactNode, sidebar?: ReactNode) => (
@@ -1190,23 +1180,18 @@ function AdaptiveWorkspaceLayoutContent(
   );
 
   return (
-    <HomeListOptionsProvider
-      projectGroupingMode={projectGroupingMode}
-      savedFilters={props.savedThreadListFilters}
-    >
-      <AdaptiveWorkspaceContext value={contextValue}>
-        <WorkspacePaneStateContext value={paneState}>
-          <WindowHingeContext value={windowHinge}>
-            {usesPresentationHost ? (
-              <WorkspaceColumnsRendererContext value={renderColumns}>
-                {props.children}
-              </WorkspaceColumnsRendererContext>
-            ) : (
-              renderColumns(props.children)
-            )}
-          </WindowHingeContext>
-        </WorkspacePaneStateContext>
-      </AdaptiveWorkspaceContext>
-    </HomeListOptionsProvider>
+    <AdaptiveWorkspaceContext value={contextValue}>
+      <WorkspacePaneStateContext value={paneState}>
+        <WindowHingeContext value={windowHinge}>
+          {usesPresentationHost ? (
+            <WorkspaceColumnsRendererContext value={renderColumns}>
+              {props.children}
+            </WorkspaceColumnsRendererContext>
+          ) : (
+            renderColumns(props.children)
+          )}
+        </WindowHingeContext>
+      </WorkspacePaneStateContext>
+    </AdaptiveWorkspaceContext>
   );
 }

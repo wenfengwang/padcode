@@ -82,7 +82,7 @@ export function SignInWelcome() {
               <T>Welcome to Padcode</T>
             </Text>
             <Text className="text-center text-base leading-normal text-foreground-muted">
-              <T>Sign in to see your machines, workspaces and threads.</T>
+              <T>Sign in to see your servers and sessions.</T>
             </Text>
           </View>
           <Button

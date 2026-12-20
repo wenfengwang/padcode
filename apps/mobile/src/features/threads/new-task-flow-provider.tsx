@@ -19,7 +19,6 @@ import {
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
-  repositoryGroupingKeyOf,
   ThreadId,
 } from "@t3tools/contracts";
 import { threadContextsOutsideEnvironment } from "@t3tools/shared/composerContextReferences";
@@ -89,17 +88,12 @@ import {
   sortHomeProjectScopes,
   type HomeProjectScope,
 } from "../home/homeThreadList";
-import { useMobileProjectGroupingSettings } from "../../state/project-grouping";
 import {
   resolveNewTaskDraftWorkspace,
   resolveNewTaskBranchWorktreePath,
   resolveNewTaskLocalWorkspaceSelection,
 } from "./new-task-context-presentation";
-import {
-  isSameRepository,
-  resolveEnvironmentProjectMatch,
-  workspaceFolderName,
-} from "./new-task-project-selection";
+import { isSameRepository, resolveEnvironmentProjectMatch } from "./new-task-project-selection";
 import { useNewTaskProjectDefaults } from "./use-new-task-project-defaults";
 import { resolveNewThreadRuntimeMode } from "./thread-settings-options";
 import { resolveProjectThreadCreationBranch } from "./projectThreadCreationValidation";
@@ -252,14 +246,13 @@ export function NewTaskFlowProvider(
   const projects = useAgentProjects();
   const messages = useMessages();
   const threads = useThreadShells();
-  const groupingSettings = useMobileProjectGroupingSettings();
 
   const projectScopes = sortHomeProjectScopes({
     scopes: buildHomeProjectScopes(
       {
         projects,
         environmentId: null,
-        projectGroupingMode: groupingSettings.sidebarProjectGroupingMode,
+        projectGroupingMode: "separate",
       },
       messages,
     ),
@@ -354,7 +347,7 @@ export function NewTaskFlowProvider(
         : null;
   const projectWaitFailure = useAgentSessionListFailure(waitingEnvironmentId);
   const selectedProject =
-    routeDraftResolution.kind === "pending" || stampedProjectLoading
+    routeDraftResolution.kind === "pending" || (draftStamp !== undefined && !stampedProject)
       ? null
       : (stampedProject ??
         projectsForEnvironment.find(
@@ -672,11 +665,11 @@ export function NewTaskFlowProvider(
     if (!isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       Dialog.alert(
-        m(msg("Could not switch machine")),
+        m(msg("Could not switch server")),
         errorDisplayMessage(error, m) ??
           (triage?._tag === "Failure"
             ? m(msg("The server could not prepare triage."))
-            : m(msg("The folder for threads without a workspace could not be created."))),
+            : m(msg("The default folder could not be created."))),
       );
     }
     return false;
@@ -795,6 +788,11 @@ export function NewTaskFlowProvider(
       return null;
     }
     const draft = getComposerDraftSnapshot(selectedProjectDraftKey);
+    if (
+      draft.project?.environmentId !== selectedProject.environmentId ||
+      draft.project.projectId !== selectedProject.id
+    )
+      return null;
     const text = draft.text.trim();
     const draftModelSelection =
       resolveSelectableModelSelection(
@@ -862,62 +860,7 @@ export function NewTaskFlowProvider(
       ) !== null,
   );
 
-  const selectedRepositoryKey = selectedProject?.repositoryIdentity
-    ? repositoryGroupingKeyOf(selectedProject.repositoryIdentity)
-    : null;
-  const selectedWorkspaceBasename = selectedProject
-    ? workspaceFolderName(selectedProject.workspaceRoot)
-    : null;
-  const selectedProjectTitle = selectedProject?.title ?? null;
-  const environments = (() => {
-    if (isScratchDraft) {
-      return scratchEnvironments.map((environment) => ({
-        environmentId: environment.environmentId,
-        environmentLabel: environment.environmentLabel,
-      }));
-    }
-    const seen = new Set<EnvironmentId>();
-    const result: Array<{
-      readonly environmentId: EnvironmentId;
-      readonly environmentLabel: string;
-    }> = [];
-    const hostsSelectedRepository = (project: EnvironmentProject) => {
-      if (selectedRepositoryKey === null && selectedWorkspaceBasename === null) {
-        return true;
-      }
-      const projectKey = project.repositoryIdentity
-        ? repositoryGroupingKeyOf(project.repositoryIdentity)
-        : null;
-      if (selectedRepositoryKey !== null && projectKey !== null) {
-        return projectKey === selectedRepositoryKey;
-      }
-      return (
-        (selectedWorkspaceBasename !== null &&
-          workspaceFolderName(project.workspaceRoot) === selectedWorkspaceBasename) ||
-        (selectedProjectTitle !== null && project.title === selectedProjectTitle)
-      );
-    };
-    for (const project of projects) {
-      if (!hostsSelectedRepository(project)) {
-        continue;
-      }
-      if (seen.has(project.environmentId)) {
-        continue;
-      }
-      const environment = workspaceEnvironments.find(
-        (candidate) => candidate.environmentId === project.environmentId,
-      );
-      if (!environment) {
-        continue;
-      }
-      seen.add(project.environmentId);
-      result.push({
-        environmentId: project.environmentId,
-        environmentLabel: environment.environmentLabel,
-      });
-    }
-    return result;
-  })();
+  const environments = isScratchDraft ? scratchEnvironments : workspaceEnvironments;
 
   // Also while the first read is in flight: its answer may predate the repository.
   const awaitsRepositoryChoice =

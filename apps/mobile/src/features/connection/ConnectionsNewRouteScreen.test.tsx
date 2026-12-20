@@ -118,9 +118,7 @@ it("does not show another feature's error as a sign-in failure", () => {
   const form = mountForm();
   try {
     expect(form.el.textContent).not.toContain("Could not send the message.");
-    expect(form.el.textContent).toContain(
-      "Opens Paddock to sign in, then connects to your workspace on this server.",
-    );
+    expect(form.el.textContent).toContain("Sign in with Paddock to see your servers and sessions.");
   } finally {
     form.unmount();
   }

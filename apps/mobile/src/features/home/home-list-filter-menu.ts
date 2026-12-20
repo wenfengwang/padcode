@@ -47,12 +47,12 @@ export function buildHomeListFilterMenuItems(
   if (props.environments.length > 1 || props.selectedEnvironmentId !== null) {
     items.push({
       id: "environment",
-      title: resolve(msg({ context: "filter menu heading" })`Environment`),
+      title: resolve(msg({ context: "filter menu heading" })`Server`),
       items: [
         {
           id: "all-environments",
-          title: resolve(msg("All environments")),
-          subtitle: resolve(msg("Show threads from every environment")),
+          title: resolve(msg("All servers")),
+          subtitle: resolve(msg("Show sessions from every server")),
           selected: props.selectedEnvironmentId === null,
           onPress: () => props.onEnvironmentChange(null),
         },
@@ -69,12 +69,12 @@ export function buildHomeListFilterMenuItems(
   if (props.projects.length > 0) {
     items.push({
       id: "project",
-      title: resolve(msg({ context: "filter menu heading" })`Workspace`),
+      title: resolve(msg({ context: "filter menu heading" })`Folder`),
       items: [
         {
           id: "project:all",
-          title: resolve(msg("All workspaces")),
-          subtitle: resolve(msg("Show threads from every workspace")),
+          title: resolve(msg("All folders")),
+          subtitle: resolve(msg("Show sessions from every folder")),
           selected: props.selectedProjectKey === null,
           onPress: () => props.onProjectChange(null),
         },

@@ -410,9 +410,9 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
             <SafeAreaView style={{ flex: 1 }}>
               <SheetHeader
                 presentation="inline"
-                title={gt`Arrange threads`}
+                title={gt`Arrange sessions`}
                 onClose={props.onClose}
-                accessibilityLabel={gt`Close arrange threads`}
+                accessibilityLabel={gt`Close arrange sessions`}
               />
               <Text className="px-5 pb-3 text-sm text-foreground-muted">
                 <T>Drag to reorder, pin, or settle. Changes save when you drop.</T>
@@ -555,7 +555,7 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
                               {olderSettledShelf.loading
                                 ? gt({ context: "older threads are loading" })`Loading`
                                 : olderSettledShelf.failed
-                                  ? gt`Could not load older threads. Retry`
+                                  ? gt`Could not load older sessions. Retry`
                                   : gt`${plural(
                                       { count: settledCount - visibleSettled.length },
                                       {

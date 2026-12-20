@@ -94,7 +94,7 @@ export function useHomeListOptions(availableEnvironmentIds: ReadonlySet<Environm
   };
 
   const setSelectedEnvironmentId = (value: EnvironmentId | null) => {
-    updateOptions({ selectedEnvironmentId: value });
+    updateOptions({ selectedEnvironmentId: value, selectedProjectKey: null });
   };
   const setSelectedProjectKey = (value: string | null) => {
     updateOptions({ selectedProjectKey: value });

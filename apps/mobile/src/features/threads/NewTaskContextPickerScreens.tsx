@@ -205,7 +205,7 @@ export function NewTaskEnvironmentPickerRouteScreen() {
   const insets = useSafeAreaInsets();
   return (
     <View className="flex-1 bg-sheet" collapsable={false}>
-      <AppBar title={gt`Environment`} hideBottomBorder onBack={() => navigation.goBack()} />
+      <AppBar title={gt`Server`} hideBottomBorder onBack={() => navigation.goBack()} />
       <ScreenContent>
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
@@ -378,8 +378,8 @@ export function NewTaskRepositoriesPickerRouteScreen() {
       <View className="gap-3 pb-3">
         <Text textRole="footnote" className="px-1 text-foreground-muted">
           {selection.needsChoice
-            ? gt`Choose the repositories this thread works on.`
-            : gt`Each gets its own worktree on the thread's branch.`}
+            ? gt`Choose the repositories this session works on.`
+            : gt`Each gets its own worktree on the session's branch.`}
         </Text>
         <View className="flex-row gap-2">
           <Button
@@ -409,7 +409,7 @@ export function NewTaskRepositoriesPickerRouteScreen() {
             <Text className="text-center text-sm text-foreground-muted">
               {choices === null
                 ? gt`Loading repositories…`
-                : gt`This workspace tracks no repositories`}
+                : gt`This folder tracks no repositories`}
             </Text>
           </View>
         ) : (

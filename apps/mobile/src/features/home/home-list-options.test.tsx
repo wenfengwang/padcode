@@ -47,5 +47,10 @@ it("saves the scope from every update made in one event", async () => {
   });
   expect(controls!.options.selectedEnvironmentId).toBe(ENVIRONMENT);
   expect(controls!.options.selectedProjectKey).toBe("env-1:project-1");
+  act(() => controls!.setSelectedEnvironmentId(ENVIRONMENT));
+  expect(controls!.options.selectedProjectKey).toBeNull();
+  expect(harness.saved.at(-1)).toEqual({
+    threadListFilters: { environmentId: ENVIRONMENT, projectKey: null },
+  });
   act(() => root.unmount());
 });

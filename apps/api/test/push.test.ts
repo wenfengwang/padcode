@@ -186,6 +186,14 @@ const makeFakes = Effect.gen(function* () {
           metadata: { app: "padcode" },
         });
       }
+      if (parts[1] === "projects" && parts[3] === "tokens") {
+        return send(res, 200, {
+          ...JSON.parse(await readBody(req)),
+          projectId: `prj_${OWNER}`,
+          agents: [`agt_${PREFIX}`],
+          token: "pdk_at_test",
+        });
+      }
       const session = sessions.get(sessionId);
       if (session !== undefined && req.method === "POST" && parts[3] === "messages") {
         return refused.has(sessionId)
@@ -1488,7 +1496,6 @@ describe("push", () => {
         const { userId, headers } = yield* signUp;
         const token = apnsToken();
         yield* registerIos(headers, token);
-        const { paddock } = yield* contextFor(userId);
         const dispatched = yield* startSession("Dispatched", "First reply");
         const sentNow = yield* startSession("Sent now", "Second reply");
         yield* queueFollowUp(userId, dispatched.sessionId);
@@ -1498,11 +1505,8 @@ describe("push", () => {
         fakes.refused.add(dispatched.sessionId);
         fakes.refused.add(sentNow.sessionId);
 
-        assert.strictEqual(yield* Queue.dispatch(paddock, userId, dispatched.sessionId), "held");
-        assert.strictEqual(
-          yield* Queue.sendNow(paddock, userId, sentNow.sessionId, messageId),
-          "held",
-        );
+        assert.strictEqual(yield* Queue.dispatch(userId, dispatched.sessionId), "held");
+        assert.strictEqual(yield* Queue.sendNow(userId, sentNow.sessionId, messageId), "held");
         yield* Push.releaseHeldCompletions;
         assert.deepStrictEqual(
           fakes.apnsRequests

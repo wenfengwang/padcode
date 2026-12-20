@@ -142,7 +142,7 @@ export function AutoSettleSettingsRows(props: {
           <SettingsSwitchRow
             icon="clock"
             label={gt`Resume after usage limits`}
-            subtitle={gt`Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.`}
+            subtitle={gt`Automatically resume sessions when their usage limits reset. You can cancel auto-resume in each session.`}
             value={uniformMobileSetting(displayTargets, "autoResumeLimitedThreads")}
             disabled={disabledFor("autoResumeLimitedThreads")}
             onValueChange={(value) => writeToAll({ autoResumeLimitedThreads: value })}
@@ -150,7 +150,7 @@ export function AutoSettleSettingsRows(props: {
           <SettingsSwitchRow
             icon="clock"
             label={gt`Snooze until limits reset`}
-            subtitle={gt`Snooze threads until their usage limits reset. Enable auto-resume to continue the agent after the reset.`}
+            subtitle={gt`Snooze sessions until their usage limits reset. Enable auto-resume to continue the agent after the reset.`}
             value={uniformMobileSetting(displayTargets, "snoozeLimitedThreads")}
             disabled={disabledFor("snoozeLimitedThreads")}
             onValueChange={(value) => writeToAll({ snoozeLimitedThreads: value })}
@@ -158,7 +158,7 @@ export function AutoSettleSettingsRows(props: {
         </SettingsSection>
       ) : null}
       {!props.pending && mismatches.length > 0 ? (
-        <SettingsSection title={gt`Across environments`}>
+        <SettingsSection title={gt`Across servers`}>
           <View className="gap-3 p-4">
             <Text className="text-base text-foreground">
               <T>Auto-settle defaults differ</T>
@@ -199,14 +199,14 @@ export function AutoSettleRuleSettings() {
     <SettingsSection title={gt`Auto-settle`}>
       <SettingsSwitchRow
         icon="arrow.triangle.branch"
-        label={gt`Auto-settle merged threads`}
+        label={gt`Auto-settle merged sessions`}
         value={onMerge}
         disabled={disabled}
         onValueChange={(value) => save({ sidebarAutoSettleOnMerge: value })}
       />
       <SettingsSwitchRow
         icon="clock"
-        label={gt`Auto-settle inactive threads`}
+        label={gt`Auto-settle inactive sessions`}
         value={afterDays !== null}
         disabled={disabled}
         onValueChange={(value) =>
@@ -251,8 +251,8 @@ export function WorkingSectionSettings() {
       </SettingsSection>
       <Text className="px-2 text-sm text-foreground-muted">
         <T>
-          Fold working and monitoring threads into a Working section. They return to the top of the
-          list when they need you. While this is on, active threads are ordered by time and cannot
+          Fold working and monitoring sessions into a Working section. They return to the top of the
+          list when they need you. While this is on, active sessions are ordered by time and cannot
           be moved.
         </T>
       </Text>
@@ -268,11 +268,11 @@ export function NewThreadSettingsSection() {
     AsyncResult.isSuccess(preferences) && preferences.value.useLastProjectForNewThreads !== false;
 
   return (
-    <SettingsSection title={gt`New threads`}>
+    <SettingsSection title={gt`New sessions`}>
       <SettingsSwitchRow
         icon="square.and.pencil"
-        label={gt`Use last workspace`}
-        subtitle={gt`Start new threads in the last workspace you used on this device.`}
+        label={gt`Use last folder`}
+        subtitle={gt`Start new sessions in the last folder you used on this server.`}
         value={useLastProject}
         onValueChange={(value) => {
           void savePreferences({ useLastProjectForNewThreads: value });

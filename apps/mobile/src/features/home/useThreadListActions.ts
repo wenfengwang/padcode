@@ -40,11 +40,11 @@ import { useStableCallback } from "../../lib/useStableCallback";
 type ThreadListAction = "archive" | "unarchive" | "delete" | "settle" | "unsettle";
 
 const ACTION_FAILURES: Record<ThreadListAction, string> = {
-  archive: msg("The thread could not be archived."),
-  unarchive: msg("The thread could not be unarchived."),
-  delete: msg("The thread could not be deleted."),
-  settle: msg("The thread could not be settled."),
-  unsettle: msg("The thread could not be un-settled."),
+  archive: msg("The session could not be archived."),
+  unarchive: msg("The session could not be unarchived."),
+  delete: msg("The session could not be deleted."),
+  settle: msg("The session could not be settled."),
+  unsettle: msg("The session could not be un-settled."),
 };
 
 function actionFailureMessage(action: ThreadListAction, cause: Cause.Cause<unknown>): string {
@@ -60,11 +60,11 @@ function selectionHaptic(): void {
 }
 
 function actionFailureTitle(action: ThreadListAction): string {
-  if (action === "archive") return m(msg("Could not archive thread"));
-  if (action === "unarchive") return m(msg("Could not unarchive thread"));
-  if (action === "settle") return m(msg("Could not settle thread"));
-  if (action === "unsettle") return m(msg("Could not un-settle thread"));
-  return m(msg("Could not delete thread"));
+  if (action === "archive") return m(msg("Could not archive session"));
+  if (action === "unarchive") return m(msg("Could not unarchive session"));
+  if (action === "settle") return m(msg("Could not settle session"));
+  if (action === "unsettle") return m(msg("Could not un-settle session"));
+  return m(msg("Could not delete session"));
 }
 
 /**
@@ -112,7 +112,7 @@ function useThreadActionExecutor(
       if (action === "archive" && !threadCanArchive(thread.runtime)) {
         Dialog.alert(
           actionFailureTitle(action),
-          m(msg("This thread is working. Interrupt it first, then try again.")),
+          m(msg("This session is working. Interrupt it first, then try again.")),
         );
         return false;
       }
@@ -161,7 +161,7 @@ function confirmThreadDeletion(
   executeAction: (action: ThreadListAction, thread: EnvironmentThreadShell) => Promise<boolean>,
   thread: EnvironmentThreadShell,
 ) {
-  const title = m(msg("Delete thread?"));
+  const title = m(msg("Delete session?"));
   const message = m(
     msg`“${{ title: thread.title }}” will be permanently deleted, including its terminal history.`,
   );
@@ -256,7 +256,7 @@ export function useThreadListActions(): {
                       m(msg("Could not restore snooze")),
                       error instanceof Error
                         ? (errorDisplayMessage(error, m) ?? error.message)
-                        : m(msg("The thread could not be snoozed.")),
+                        : m(msg("The session could not be snoozed.")),
                     );
                     return false;
                   }
@@ -268,7 +268,7 @@ export function useThreadListActions(): {
           );
         } catch (error) {
           Dialog.alert(
-            m(msg("Could not undo thread action")),
+            m(msg("Could not undo session action")),
             error instanceof Error
               ? (errorDisplayMessage(error, m) ?? error.message)
               : m(msg("Try again.")),
@@ -300,14 +300,14 @@ export function useThreadListActions(): {
     const succeeded = await (async () => {
       if (!canSnooze(thread, { now: new Date().toISOString() })) {
         Dialog.alert(
-          m(msg("Could not snooze thread")),
+          m(msg("Could not snooze session")),
           thread.hasPendingApprovals || thread.pendingSubagentRequest != null
             ? m(
                 msg(
-                  "This thread is waiting on you. Respond to the pending request before snoozing it.",
+                  "This session is waiting on you. Respond to the pending request before snoozing it.",
                 ),
               )
-            : m(msg("This thread is still starting a turn. Try again once it's running.")),
+            : m(msg("This session is still starting a turn. Try again once it's running.")),
         );
         return false;
       }
@@ -330,10 +330,10 @@ export function useThreadListActions(): {
         claim.finish();
         const error = Cause.squash(result.cause);
         Dialog.alert(
-          m(msg("Could not snooze thread")),
+          m(msg("Could not snooze session")),
           error instanceof Error && errorDisplayMessage(error, m) !== null
             ? (errorDisplayMessage(error, m) ?? error.message)
-            : m(msg("The thread could not be snoozed.")),
+            : m(msg("The session could not be snoozed.")),
         );
         return false;
       }
@@ -364,10 +364,10 @@ export function useThreadListActions(): {
       if (result._tag === "Failure") {
         const error = Cause.squash(result.cause);
         Dialog.alert(
-          m(msg("Could not wake thread")),
+          m(msg("Could not wake session")),
           error instanceof Error && errorDisplayMessage(error, m) !== null
             ? (errorDisplayMessage(error, m) ?? error.message)
-            : m(msg("The thread could not be woken.")),
+            : m(msg("The session could not be woken.")),
         );
         return false;
       }
@@ -406,10 +406,10 @@ export function useThreadListActions(): {
     if (result._tag === "Failure") {
       const error = Cause.squash(result.cause);
       Dialog.alert(
-        m(msg("Could not pin thread")),
+        m(msg("Could not pin session")),
         error instanceof Error && errorDisplayMessage(error, m) !== null
           ? (errorDisplayMessage(error, m) ?? error.message)
-          : m(msg("The thread could not be pinned.")),
+          : m(msg("The session could not be pinned.")),
       );
       return false;
     }
@@ -432,10 +432,10 @@ export function useThreadListActions(): {
       claim.finish();
       const error = Cause.squash(result.cause);
       Dialog.alert(
-        m(msg("Could not unpin thread")),
+        m(msg("Could not unpin session")),
         error instanceof Error && errorDisplayMessage(error, m) !== null
           ? (errorDisplayMessage(error, m) ?? error.message)
-          : m(msg("The thread could not be unpinned.")),
+          : m(msg("The session could not be unpinned.")),
       );
       return false;
     }
@@ -478,19 +478,19 @@ export function useThreadListActions(): {
           m(msg("Could not regenerate title")),
           error instanceof Error && errorDisplayMessage(error, m) !== null
             ? (errorDisplayMessage(error, m) ?? error.message)
-            : m(msg("The thread title could not be regenerated.")),
+            : m(msg("The session title could not be regenerated.")),
         );
         return false;
       }
       if (result.value?.status === "failed") {
         Dialog.alert(
           m(msg("Could not regenerate title")),
-          result.value.message ?? m(msg("The thread title could not be regenerated.")),
+          result.value.message ?? m(msg("The session title could not be regenerated.")),
         );
         return false;
       }
       if (result.value?.status === "unchanged") {
-        Dialog.alert(m(msg("Title kept")), m(msg("The current title already fits this thread.")));
+        Dialog.alert(m(msg("Title kept")), m(msg("The current title already fits this session.")));
       }
       return true;
     })();
@@ -501,7 +501,7 @@ export function useThreadListActions(): {
     const commit = (title: string) => {
       const resolution = resolveThreadTitleRename({ title, originalTitle: thread.title });
       if (resolution.action === "reject-empty") {
-        Dialog.alert(m(msg("Could not rename thread")), m(msg("Thread title cannot be empty.")));
+        Dialog.alert(m(msg("Could not rename session")), m(msg("Session title cannot be empty.")));
         return;
       }
       if (resolution.action === "noop") return;
@@ -513,16 +513,16 @@ export function useThreadListActions(): {
         if (result._tag === "Success") return;
         const error = Cause.squash(result.cause);
         Dialog.alert(
-          m(msg("Could not rename thread")),
+          m(msg("Could not rename session")),
           error instanceof Error && errorDisplayMessage(error, m) !== null
             ? (errorDisplayMessage(error, m) ?? error.message)
-            : m(msg("The thread could not be renamed.")),
+            : m(msg("The session could not be renamed.")),
         );
       });
     };
 
     Dialog.prompt({
-      title: m(msg("Rename thread")),
+      title: m(msg("Rename session")),
       initialValue: thread.title,
       confirmText: m(msg({ context: "verb, confirms renaming a thread" })`Rename`),
       onConfirm: commit,
@@ -609,7 +609,7 @@ export function useThreadListActions(): {
             input: { threadId: thread.id, ...(orderKey === undefined ? {} : { orderKey }) },
           });
           if (result._tag === "Failure") {
-            Dialog.alert(m(msg("Could not pin thread")), String(Cause.squash(result.cause)));
+            Dialog.alert(m(msg("Could not pin session")), String(Cause.squash(result.cause)));
             return false;
           }
         } else {
@@ -637,10 +637,10 @@ export function useThreadListActions(): {
         if (result._tag === "Failure") {
           const error = Cause.squash(result.cause);
           Dialog.alert(
-            m(msg("Could not move thread")),
+            m(msg("Could not move session")),
             error instanceof Error && errorDisplayMessage(error, m) !== null
               ? (errorDisplayMessage(error, m) ?? error.message)
-              : m(msg("The thread could not be moved.")),
+              : m(msg("The session could not be moved.")),
           );
           return false;
         }

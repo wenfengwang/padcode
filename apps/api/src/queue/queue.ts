@@ -1,4 +1,4 @@
-import { type Paddock, PaddockError, type Session } from "@paddockai/server";
+import { Paddock, type Session } from "@paddockai/server";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -9,7 +9,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { QUEUE_MAX_MESSAGES, type QueuedMessage, type SessionQueue } from "../contract/queue.ts";
 import * as Events from "../events.ts";
-import { paddockFor } from "../paddock.ts";
+import { ApiError, isApiError } from "../http.ts";
+import { call, notFound } from "../paddock.ts";
+import { mintToken, type serverAccess, serverUnavailable, sessionAccess } from "../servers.ts";
 
 const LEASE_SECONDS = 300;
 const RECHECK_SECONDS = 60;
@@ -353,66 +355,61 @@ const acknowledge = Effect.fn("Queue.acknowledge")(function* (
   `;
 });
 
-class PaddockFailed extends Schema.TaggedError<PaddockFailed>()("PaddockFailed", {
-  error: Schema.Unknown,
-}) {}
+type SessionAccess = Effect.Success<ReturnType<typeof sessionAccess>>;
 
-const paddockCall = <A>(timeout: Duration.Duration, run: (signal: AbortSignal) => Promise<A>) =>
-  Effect.tryPromise({ try: run, catch: (error) => new PaddockFailed({ error }) }).pipe(
-    Effect.timeoutOrElse({
-      duration: timeout,
-      orElse: () =>
-        Effect.fail(new PaddockFailed({ error: new Error("Paddock did not answer in time") })),
-    }),
+export const signedOut = new ApiError({
+  status: 409,
+  code: "no_paddock_credential",
+  message: "Sign in again to reconnect Padcode to Paddock",
+});
+
+/** A member's author is bound to a fresh token, never an author header on the owner's OAuth request. */
+export const writerFor = Effect.fn("Queue.writerFor")(function* (
+  userId: string,
+  {
+    owner,
+    agent,
+    role,
+    session,
+  }: Effect.Success<ReturnType<typeof serverAccess>> & {
+    readonly session?: Session;
+  },
+) {
+  if (role === "owner") {
+    if (owner.userId !== userId) return yield* notFound;
+    return { paddock: owner.paddock, options: { author: { id: userId } } };
+  }
+  const sql = yield* SqlClient.SqlClient;
+  const [actor] = yield* sql<{ email: string | null }>`
+    SELECT email FROM users WHERE user_id = ${userId} AND signed_out_at IS NULL
+  `;
+  if (!actor) return yield* signedOut;
+  const token = yield* mintToken(
+    { userId, email: actor.email },
+    session ? { sessionId: session.id, agentId: agent.id } : { agentIds: [agent.id] },
   );
-
-const status = (failure: PaddockFailed) =>
-  PaddockError.is(failure.error) ? failure.error.status : undefined;
-
-const reason = (failure: PaddockFailed) =>
-  PaddockError.is(failure.error) ? failure.error.reason : null;
-
-const isGone = (failure: PaddockFailed) =>
-  PaddockError.is(failure.error) &&
-  failure.error.status === 404 &&
-  failure.error.code === "not_found";
-
-const isSignedOut = (failure: PaddockFailed) => status(failure) === 401;
-
-const isTransient = (failure: PaddockFailed) => {
-  const code = status(failure);
-  return (
-    code === undefined || code >= 500 || code === 429 || reason(failure) === "request_in_progress"
-  );
-};
-
-const describe = (failure: PaddockFailed) =>
-  PaddockError.is(failure.error)
-    ? { status: failure.error.status, code: failure.error.code, reason: failure.error.reason }
-    : { error: failure.error instanceof Error ? failure.error.message : String(failure.error) };
-
-const retryAtOf = (failure: PaddockFailed): string | null => {
-  if (!PaddockError.is(failure.error)) return null;
-  const retryAt = failure.error.details.retryAt;
-  return typeof retryAt === "string" && !Number.isNaN(Date.parse(retryAt)) ? retryAt : null;
-};
-
-const retryAfterOf = (failure: PaddockFailed): number | null =>
-  PaddockError.is(failure.error) ? failure.error.retryAfterMs : null;
+  if (token.projectId !== owner.projectId) return yield* serverUnavailable;
+  return {
+    paddock: new Paddock({ credential: token.token, baseUrl: owner.baseUrl, maxRetries: 0 }),
+    options: {},
+  };
+});
 
 const backOff = Effect.fn("Queue.backOff")(function* (
   userId: string,
   sessionId: string,
-  failure: PaddockFailed,
+  failure: ApiError,
 ) {
   const sql = yield* SqlClient.SqlClient;
+  const retryAt =
+    failure.retryAt && !Number.isNaN(Date.parse(failure.retryAt)) ? failure.retryAt : null;
   yield* sql`
     UPDATE queue_sessions SET failures = failures + 1,
       retry_at = GREATEST(
         now() + least(${RETRY_BASE_MS} * power(2, least(failures, 20)), ${RETRY_CAP_MS})
           * interval '1 millisecond',
-        ${retryAtOf(failure)}::timestamptz,
-        now() + ${retryAfterOf(failure)}::float8 * interval '1 millisecond'
+        ${retryAt}::timestamptz,
+        now() + ${failure.retryAfterMs ?? null}::float8 * interval '1 millisecond'
       )
     WHERE user_id = ${userId} AND session_id = ${sessionId}
   `;
@@ -421,9 +418,8 @@ const backOff = Effect.fn("Queue.backOff")(function* (
 const isIdle = (session: Session) => !session.summary.running && session.summary.queued === 0;
 
 const send = Effect.fn("Queue.send")(function* (
-  paddock: Paddock,
   userId: string,
-  sessionId: string,
+  access: SessionAccess,
   message: Claimed,
 ) {
   const sql = yield* SqlClient.SqlClient;
@@ -435,8 +431,9 @@ const send = Effect.fn("Queue.send")(function* (
     SELECT name, media_type, data FROM queued_attachments
     WHERE message_id = ${message.message_id} ORDER BY index
   `;
-  yield* paddockCall(SEND_TIMEOUT, (signal) =>
-    paddock.session(sessionId).send(
+  const { paddock, options } = yield* writerFor(userId, access);
+  yield* call((signal) =>
+    paddock.session(access.session.id).send(
       {
         messageId: message.message_id,
         text: message.text,
@@ -451,11 +448,11 @@ const send = Effect.fn("Queue.send")(function* (
             }
           : {}),
       },
-      { signal, author: { id: userId } },
+      { signal, ...options },
     ),
   ).pipe(
     Effect.catchIf(
-      (failure) => reason(failure) === "message_id_exists",
+      (failure) => failure.code === "message_id_exists",
       () => Effect.void,
     ),
   );
@@ -465,71 +462,66 @@ export type Outcome = "sent" | "waiting" | "held" | "gone" | "failed" | "signed_
 
 type Settled = "sent" | "gone" | "failed" | "held" | "signed_out";
 
-const settle = (paddock: Paddock, userId: string, sessionId: string, message: Claimed) =>
-  send(paddock, userId, sessionId, message).pipe(
-    Effect.andThen(delivered(userId, sessionId, message.message_id)),
-    Effect.as<Settled>("sent"),
-    Effect.catchTags({
-      PaddockFailed: (failure) => {
-        if (isGone(failure)) return drop(userId, sessionId).pipe(Effect.as<Settled>("gone"));
-        const log = Effect.logWarning("queued message not sent", {
-          userId,
-          sessionId,
-          messageId: message.message_id,
-          ...describe(failure),
-        });
-        const released = log.pipe(
-          Effect.andThen(releaseMessage(userId, sessionId, message.message_id)),
-        );
-        if (isSignedOut(failure)) return released.pipe(Effect.as<Settled>("signed_out"));
-        return isTransient(failure)
-          ? released.pipe(
-              Effect.andThen(backOff(userId, sessionId, failure)),
-              Effect.as<Settled>("failed"),
-            )
-          : released.pipe(
-              Effect.andThen(hold(userId, sessionId, null)),
-              Effect.as<Settled>("held"),
-            );
-      },
-    }),
+const settle = Effect.fn("Queue.settle")(function* (
+  userId: string,
+  access: SessionAccess,
+  message: Claimed,
+) {
+  const sessionId = access.session.id;
+  const failure = yield* send(userId, access, message).pipe(
+    Effect.timeoutOrElse({ duration: SEND_TIMEOUT, orElse: () => Effect.fail(serverUnavailable) }),
+    Effect.catchTags({ ApiError: (error) => Effect.succeed(error) }),
   );
+  if (!failure) {
+    yield* delivered(userId, sessionId, message.message_id);
+    return "sent" satisfies Settled;
+  }
+  if (failure.status === 404 && failure.code === "not_found") {
+    yield* drop(userId, sessionId);
+    return "gone" satisfies Settled;
+  }
+  yield* Effect.logWarning("queued message not sent", {
+    userId,
+    sessionId,
+    messageId: message.message_id,
+    status: failure.status,
+    code: failure.code,
+  });
+  yield* releaseMessage(userId, sessionId, message.message_id);
+  if (failure.code === "no_paddock_credential") return "signed_out" satisfies Settled;
+  if (failure.status >= 500 || failure.status === 429 || failure.code === "request_in_progress") {
+    yield* backOff(userId, sessionId, failure);
+    return "failed" satisfies Settled;
+  }
+  yield* hold(userId, sessionId, null);
+  return "held" satisfies Settled;
+});
 
 const dispatchRounds = Effect.fn("Queue.dispatchRounds")(function* (
-  paddock: Paddock,
   userId: string,
   sessionId: string,
   lease: Lease,
   claimed: { current: string | null },
 ) {
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const fetched = yield* paddockCall(READ_TIMEOUT, (signal) =>
-      paddock.session(sessionId).get({ signal }),
-    ).pipe(
-      Effect.map((session): Session | "gone" | "failed" | "signed_out" => session),
-      Effect.catchTags({
-        PaddockFailed: (failure) =>
-          isGone(failure)
-            ? Effect.succeed("gone" as const)
-            : isSignedOut(failure)
-              ? Effect.succeed("signed_out" as const)
-              : Effect.logWarning("queue: session read failed", {
-                  userId,
-                  sessionId,
-                  ...describe(failure),
-                }).pipe(
-                  Effect.andThen(backOff(userId, sessionId, failure)),
-                  Effect.as("failed" as const),
-                ),
+    const access = yield* sessionAccess(userId, sessionId).pipe(
+      Effect.timeoutOrElse({
+        duration: READ_TIMEOUT,
+        orElse: () => Effect.fail(serverUnavailable),
       }),
+      Effect.catchTags({ ApiError: (error) => Effect.succeed(error) }),
     );
-    if (fetched === "failed" || fetched === "signed_out") return fetched satisfies Outcome;
-    if (fetched === "gone" || fetched.deleted) {
-      yield* drop(userId, sessionId);
-      return "gone" satisfies Outcome;
+    if (isApiError(access)) {
+      if (access.status === 404) {
+        yield* drop(userId, sessionId);
+        return "gone" satisfies Outcome;
+      }
+      if (access.code === "no_paddock_credential") return "signed_out" satisfies Outcome;
+      yield* backOff(userId, sessionId, access);
+      return "failed" satisfies Outcome;
     }
-    if (!isIdle(fetched)) return "waiting" satisfies Outcome;
-    const turn = fetched.summary.lastTurn;
+    if (!isIdle(access.session)) return "waiting" satisfies Outcome;
+    const turn = access.session.summary.lastTurn;
     if (turn !== null && turn.id !== lease.checkedTurn) {
       if (turn.state !== "completed") {
         yield* hold(userId, sessionId, turn.id);
@@ -541,7 +533,7 @@ const dispatchRounds = Effect.fn("Queue.dispatchRounds")(function* (
     const message = yield* claimMessage(userId, sessionId, null);
     if (message === undefined) return "waiting" satisfies Outcome;
     claimed.current = message.message_id;
-    const settled = yield* settle(paddock, userId, sessionId, message);
+    const settled = yield* settle(userId, access, message);
     claimed.current = null;
     if (settled !== "sent") return settled;
   }
@@ -553,15 +545,11 @@ const dispatchRounds = Effect.fn("Queue.dispatchRounds")(function* (
  * fresh read of the session, the first message with its queued id as Paddock's message id, then
  * reads again. A turn not seen before that ended other than completed holds the queue.
  */
-export const dispatch = Effect.fn("Queue.dispatch")(function* (
-  paddock: Paddock,
-  userId: string,
-  sessionId: string,
-) {
+export const dispatch = Effect.fn("Queue.dispatch")(function* (userId: string, sessionId: string) {
   const lease = yield* takeLease(userId, sessionId);
   if (lease === undefined) return "waiting" satisfies Outcome;
   const claimed = { current: null as string | null };
-  return yield* dispatchRounds(paddock, userId, sessionId, lease, claimed).pipe(
+  return yield* dispatchRounds(userId, sessionId, lease, claimed).pipe(
     Effect.onExit((exit) =>
       Effect.gen(function* () {
         if (claimed.current !== null) yield* releaseMessage(userId, sessionId, claimed.current);
@@ -574,14 +562,14 @@ export const dispatch = Effect.fn("Queue.dispatch")(function* (
 
 /** Sends one queued message now, whatever the session is doing: into a running turn, it steers. */
 export const sendNow = Effect.fn("Queue.sendNow")(function* (
-  paddock: Paddock,
   userId: string,
   sessionId: string,
   messageId: string,
 ) {
+  const access = yield* sessionAccess(userId, sessionId);
   const message = yield* claimMessage(userId, sessionId, messageId);
   if (message === undefined) return undefined;
-  return yield* settle(paddock, userId, sessionId, message).pipe(
+  return yield* settle(userId, access, message).pipe(
     Effect.onInterrupt(() => releaseMessage(userId, sessionId, messageId).pipe(Effect.ignore)),
   );
 });
@@ -607,8 +595,7 @@ export const dispatchDue = Effect.fn("Queue.dispatchDue")(function* () {
   yield* Effect.forEach(
     due,
     (row) =>
-      paddockFor(row.user_id, null).pipe(
-        Effect.flatMap((user) => dispatch(user.paddock, row.user_id, row.session_id)),
+      dispatch(row.user_id, row.session_id).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("queue dispatch failed", {
             userId: row.user_id,

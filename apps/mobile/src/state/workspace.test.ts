@@ -12,8 +12,8 @@ vi.mock("./agents", async () => {
   return {
     agentDirectoryAtom: Atom.make(
       AsyncResult.success([
-        { environmentId: "agt_a", machineLabel: "A" },
-        { environmentId: "agt_b", machineLabel: "B" },
+        { environmentId: "agt_a", displayName: "A" },
+        { environmentId: "agt_b", displayName: "B" },
       ]),
     ),
     agentListAtom: Atom.make({

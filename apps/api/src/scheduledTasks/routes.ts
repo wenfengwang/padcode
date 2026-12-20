@@ -16,8 +16,7 @@ import {
 } from "../contract/scheduledTasks.ts";
 import { randomToken } from "../crypto.ts";
 import { ApiError } from "../http.ts";
-import { notFound, ownedAgent, ownedSessionAgent, userPaddock } from "../paddock.ts";
-import { sessionCreator } from "../sessionCreator.ts";
+import { notFound } from "../paddock.ts";
 import { runNow } from "./runner.ts";
 import { isTimeZone, nextRunAt, sameSchedule, timeZoneOf } from "./schedule.ts";
 import {
@@ -26,6 +25,7 @@ import {
   publishTasks,
   rescheduleFixedTimes,
   TASK_COLUMNS,
+  taskAccess,
   type TaskRow,
   toTask,
 } from "./store.ts";
@@ -61,34 +61,19 @@ const taskId = Effect.map(HttpRouter.params, ({ id }) => id ?? "");
 const inFuture = (input: ScheduledTaskInput, now: number) =>
   input.schedule.type !== "once" || Date.parse(input.schedule.runAt) > now;
 
-/**
- * A save the user may make: a known zone, a one-time task still ahead, an agent of theirs and,
- * for a thread, one on that agent that they started (the same fact auto-settle goes by).
- */
 const validate = Effect.fn("ScheduledTasks.validate")(function* (
+  userId: string,
   input: ScheduledTaskInput,
   now: number,
 ) {
   if (!isTimeZone(input.timeZone)) return yield* invalid(`Unknown time zone ${input.timeZone}`);
   if (input.enabled && !inFuture(input, now)) return yield* invalid("Pick a time in the future.");
-  const user = yield* userPaddock;
-  yield* ownedAgent(user, input.agentId).pipe(
+  yield* taskAccess(userId, input.agentId, input.sessionId).pipe(
     Effect.catchIf(
-      (error) => error.status === 404,
-      () => Effect.fail(invalid("The agent is not one of yours.")),
+      (error) => error._tag === "ApiError" && error.status === 404,
+      () => Effect.fail(invalid("The server or session is not available.")),
     ),
   );
-  if (input.sessionId === null) return;
-  const agent = yield* ownedSessionAgent(user, input.sessionId).pipe(
-    Effect.catchIf(
-      (error) => error.status === 404,
-      () => Effect.fail(invalid("The thread does not exist.")),
-    ),
-  );
-  if (agent.id !== input.agentId) return yield* invalid("The thread is on another agent.");
-  if ((yield* sessionCreator(user, input.sessionId)) !== user.userId) {
-    return yield* invalid("You can only schedule into threads you started.");
-  }
 });
 
 /**
@@ -131,7 +116,7 @@ const create = Effect.gen(function* () {
   const user = yield* Auth.CurrentUser;
   const input = yield* readInput;
   const now = yield* Clock.currentTimeMillis;
-  yield* validate(input, now);
+  yield* validate(user.userId, input, now);
   const sql = yield* SqlClient.SqlClient;
   const task = yield* sql.withTransaction(
     Effect.gen(function* () {
@@ -159,20 +144,28 @@ const create = Effect.gen(function* () {
   return json(task);
 });
 
+const lockTask = Effect.fn("ScheduledTasks.lockTask")(function* (userId: string, id: string) {
+  const sql = yield* SqlClient.SqlClient;
+  const [current] = yield* sql<TaskRow & { readonly schedule_time_zone: string | null }>`
+    SELECT ${sql.unsafe(TASK_COLUMNS)}, u.schedule_time_zone
+    FROM scheduled_tasks t JOIN users u USING (user_id)
+    WHERE t.task_id = ${id} AND t.user_id = ${userId} FOR UPDATE OF t
+  `;
+  if (current === undefined) return yield* notFound;
+  yield* taskAccess(userId, current.agent_id, current.session_id);
+  return current;
+});
+
 const update = Effect.gen(function* () {
   const user = yield* Auth.CurrentUser;
   const id = yield* taskId;
   const input = yield* readInput;
   const now = yield* Clock.currentTimeMillis;
-  yield* validate(input, now);
+  yield* validate(user.userId, input, now);
   const sql = yield* SqlClient.SqlClient;
   const task = yield* sql.withTransaction(
     Effect.gen(function* () {
-      const [current] = yield* sql<TaskRow>`
-        SELECT ${sql.unsafe(TASK_COLUMNS)} FROM scheduled_tasks t
-        WHERE t.task_id = ${id} AND t.user_id = ${user.userId} FOR UPDATE
-      `;
-      if (current === undefined) return yield* notFound;
+      const current = yield* lockTask(user.userId, id);
       const { zone, changed } = yield* zoneAfterSave(user.userId, input, now);
       const kept =
         current.enabled &&
@@ -212,12 +205,7 @@ const setEnabled = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const task = yield* sql.withTransaction(
     Effect.gen(function* () {
-      const [current] = yield* sql<TaskRow & { readonly schedule_time_zone: string | null }>`
-        SELECT ${sql.unsafe(TASK_COLUMNS)}, u.schedule_time_zone
-        FROM scheduled_tasks t JOIN users u USING (user_id)
-        WHERE t.task_id = ${id} AND t.user_id = ${user.userId} FOR UPDATE OF t
-      `;
-      if (current === undefined) return yield* notFound;
+      const current = yield* lockTask(user.userId, id);
       if (current.enabled === enabled) return toTask(current);
       const schedule = decodeSchedule(current.schedule);
       if (enabled && schedule.type === "once" && Date.parse(schedule.runAt) <= now) {
@@ -246,11 +234,8 @@ const remove = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* sql.withTransaction(
     Effect.gen(function* () {
-      const removed = yield* sql`
-        DELETE FROM scheduled_tasks WHERE task_id = ${id} AND user_id = ${user.userId}
-        RETURNING task_id
-      `;
-      if (removed.length === 0) return yield* notFound;
+      yield* lockTask(user.userId, id);
+      yield* sql`DELETE FROM scheduled_tasks WHERE task_id = ${id} AND user_id = ${user.userId}`;
       yield* publishTasks(user.userId);
     }),
   );
@@ -259,7 +244,22 @@ const remove = Effect.gen(function* () {
 
 const list = Effect.gen(function* () {
   const user = yield* Auth.CurrentUser;
-  return json(yield* listTasks(user.userId));
+  const { tasks, timeZone } = yield* listTasks(user.userId);
+  const visible = yield* Effect.filter(
+    tasks,
+    (task) =>
+      taskAccess(user.userId, task.agentId, task.sessionId).pipe(
+        Effect.as(true),
+        Effect.catchIf(
+          (error) =>
+            error._tag === "ApiError" &&
+            (error.status === 404 || error.code === "server_unavailable"),
+          () => Effect.succeed(false),
+        ),
+      ),
+    { concurrency: 4 },
+  );
+  return json({ tasks: visible, timeZone });
 });
 
 const run = Effect.gen(function* () {

@@ -31,18 +31,18 @@ export function useSettingsEnvironmentMenu(): AppBarMenu {
               id: "environments",
               title:
                 selectedIds === null
-                  ? gt`All environments`
+                  ? gt`All servers`
                   : gt`${plural(
                       { count: selectedTargets.length },
                       {
-                        one: part`${{ count: selectedTargets.length }} environment`,
-                        other: part`${{ count: selectedTargets.length }} environments`,
+                        one: part`${{ count: selectedTargets.length }} server`,
+                        other: part`${{ count: selectedTargets.length }} servers`,
                       },
                     )}`,
               items: [
                 {
                   id: "all",
-                  title: gt`All connected environments`,
+                  title: gt`All connected servers`,
                   selected: selectedIds === null,
                   onPress: selectAll,
                 },
@@ -64,17 +64,23 @@ export function useSettingsEnvironmentMenu(): AppBarMenu {
         id: "projects",
         title:
           selectableProjectGroups.find((group) => group.key === selectedProjectKey)?.label ??
-          (selectedProjectKey === null ? gt`All workspaces` : gt`Unavailable workspace`),
+          (selectedProjectKey === null ? gt`All folders` : gt`Unavailable folder`),
         items: [
           {
             id: "project:all",
-            title: gt`All workspaces`,
+            title: gt`All folders`,
             selected: selectedProjectKey === null,
             onPress: () => selectProject(null),
           },
           ...selectableProjectGroups.map((group) => ({
             id: `project:${group.key}`,
             title: group.archived ? gt`${{ project: group.label }} · Archived` : group.label,
+            subtitle:
+              selectedTargets.length > 1
+                ? selectedTargets.find(
+                    (target) => target.environmentId === group.representative.environmentId,
+                  )?.label
+                : undefined,
             selected: selectedProjectKey === group.key,
             onPress: () => selectProject(group.key),
           })),

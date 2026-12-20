@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { buildProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
+import { serverFolderGroups } from "../home/homeThreadList";
 import {
   selectSettingsTargets,
   type SettingsTargetOf,
@@ -37,7 +37,7 @@ const targetsCache = new WeakMap<
 >();
 const groupsCache = new WeakMap<
   object,
-  Map<string, Map<string, ReturnType<typeof buildProjectGroups>>>
+  Map<string, Map<string, ReturnType<typeof serverFolderGroups>>>
 >();
 
 function settingsTargets(
@@ -55,8 +55,8 @@ function settingsTargets(
 }
 
 function settingsProjectGroups(
-  projects: Parameters<typeof buildProjectGroups>[0]["projects"],
-  groupingMode: Parameters<typeof buildProjectGroups>[0]["settings"]["sidebarProjectGroupingMode"],
+  projects: Parameters<typeof serverFolderGroups>[0],
+  groupingMode: Parameters<typeof serverFolderGroups>[1],
   resolve: MessageResolver,
   locale: string,
 ) {
@@ -66,18 +66,9 @@ function settingsProjectGroups(
   if (!byMode) byLocale.set(locale, (byMode = new Map()));
   let groups = byMode.get(groupingMode);
   if (!groups) {
-    groups = [
-      ...buildProjectGroups(
-        {
-          projects,
-          settings: {
-            sidebarProjectGroupingMode: groupingMode,
-            sidebarProjectGroupingOverrides: {},
-          },
-        },
-        resolve,
-      ),
-    ].sort((left, right) => left.label.localeCompare(right.label, locale));
+    groups = serverFolderGroups(projects, groupingMode, resolve).sort((left, right) =>
+      left.label.localeCompare(right.label, locale),
+    );
     byMode.set(groupingMode, groups);
   }
   return groups;

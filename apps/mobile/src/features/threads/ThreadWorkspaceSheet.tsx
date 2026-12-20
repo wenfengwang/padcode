@@ -47,13 +47,13 @@ export function MissingWorkspaceCard({
   return (
     <View className="mb-2 gap-2 rounded-2xl border border-warning-border bg-warning p-3">
       <Text accessibilityRole="alert" className="font-t3-medium text-warning-foreground">
-        <T>Workspace folder missing</T>
+        <T>Working directory not found</T>
       </Text>
       <Text className="font-mono text-xs text-warning-foreground">{workspace.path}</Text>
       {canMove ? (
         <View className="gap-2">
           <Button
-            label={workspace.changeProject ? gt`Change workspace folder` : gt`Choose folder`}
+            label={workspace.changeProject ? gt`Change working directory` : gt`Choose folder`}
             onPress={() =>
               navigation.dispatch(
                 StackActions.push("ThreadWorkspaceFolder", {
@@ -64,7 +64,7 @@ export function MissingWorkspaceCard({
               )
             }
           />
-          <Button label={gt`Continue without workspace`} onPress={() => open("scratch")} />
+          <Button label={gt`Continue in an empty folder`} onPress={() => open("scratch")} />
         </View>
       ) : null}
       <Button
@@ -98,7 +98,7 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
   const [error, setError] = useState<string | null>(null);
   const source = thread?.worktreePath ?? current?.workspaceRoot;
   const close = () => navigation.goBack();
-  const title = mode === "scratch" ? gt`Continue without workspace` : gt`Move thread to workspace`;
+  const title = mode === "scratch" ? gt`Continue in an empty folder` : gt`Move session to folder`;
   const submit = async () => {
     const target =
       mode === "scratch" || selection === "scratch"
@@ -114,7 +114,7 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
     if (result._tag === "Failure") {
       setError(
         errorDisplayMessage(squashAtomCommandFailure(result), m) ??
-          gt`Could not change the workspace.`,
+          gt`Could not change the folder.`,
       );
     } else if (navigation.isFocused()) {
       close();
@@ -130,9 +130,9 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
     >
       <Text className="text-sm text-foreground-secondary">
         {mode === "scratch" ? (
-          <T>This thread will continue in an empty folder. Its conversation stays here.</T>
+          <T>This session will continue in an empty folder. Its conversation stays here.</T>
         ) : (
-          <T>The conversation stays with the thread. Files stay in their current folder.</T>
+          <T>The session keeps its history. Files stay in their current folder.</T>
         )}
       </Text>
       {mode === "project" && source ? (
@@ -177,7 +177,7 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
               }
             >
               <Text className="font-t3-medium">
-                <T>No workspace</T>
+                <T>Default folder</T>
               </Text>
             </Pressable>
           ) : null}
@@ -189,7 +189,7 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
         </Text>
       ) : null}
       <Button
-        label={mode === "scratch" ? gt`Continue` : gt`Move thread`}
+        label={mode === "scratch" ? gt`Continue` : gt`Move session`}
         tone="primary"
         onPress={() => void submit()}
         loading={pending}

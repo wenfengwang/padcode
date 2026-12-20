@@ -80,7 +80,7 @@ export type AgentPresentationSource = Pick<
 >;
 
 function agentCatalogEntry(agent: AgentEntry, previous: EnvironmentPresentation | null) {
-  const label = agent.machineLabel;
+  const label = agent.displayName;
   return previous !== null &&
     previous.entry.target.environmentId === agent.environmentId &&
     previous.entry.target.label === label

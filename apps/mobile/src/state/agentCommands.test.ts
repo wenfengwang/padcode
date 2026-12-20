@@ -87,9 +87,8 @@ it("deletes an agent only after a confirmation that names what is deleted", asyn
   const confirmation = harness.confirms[0]!;
   expect(confirmation).toMatchObject({
     title: "Delete Agent one?",
-    message:
-      "The agent, its sandbox, its files and all of its threads are deleted. This cannot be undone.",
-    confirmText: "Delete agent",
+    message: "The server, its files and all its sessions will be deleted. This cannot be undone.",
+    confirmText: "Delete server",
     destructive: true,
   });
   expect(harness.deleteAgent).not.toHaveBeenCalled();
@@ -104,7 +103,9 @@ it("deletes an agent only after a confirmation that names what is deleted", asyn
   );
   confirmDeleteAgent(agentId, "Agent one", onDeleted);
   harness.confirms[1]!.onConfirm();
-  await vi.waitFor(() => expect(harness.alerts).toEqual([["Could not delete agent", "Try again"]]));
+  await vi.waitFor(() =>
+    expect(harness.alerts).toEqual([["Could not delete server", "Try again"]]),
+  );
   expect(harness.refreshAgents).toHaveBeenCalledTimes(2);
   expect(onDeleted).toHaveBeenCalledOnce();
 
@@ -122,7 +123,7 @@ it("adds an agent with the name typed into the prompt", async () => {
   promptNewAgent();
   expect(harness.prompts).toHaveLength(1);
   const prompt = harness.prompts[0]!;
-  expect(prompt).toMatchObject({ title: "New agent", confirmText: "Add" });
+  expect(prompt).toMatchObject({ title: "New server", confirmText: "Add" });
 
   prompt.onConfirm("   ");
   expect(harness.createAgent).not.toHaveBeenCalled();

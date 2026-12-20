@@ -13,27 +13,32 @@ export interface HomeEmptyState {
 
 export function deriveHomeEmptyState(
   catalogState: WorkspaceState,
-  projectCount: number,
   signedIn: boolean,
   resolve: MessageResolver = m,
 ): HomeEmptyState {
-  const emptyState = deriveEmptyState(catalogState, projectCount, signedIn, resolve);
+  const emptyState = deriveEmptyState(catalogState, signedIn, resolve);
   return {
     ...emptyState,
-    showsAction: !emptyState.loading && !catalogState.hasConnections,
-    actionLabel: signedIn ? resolve(msg("Manage agents")) : resolve(msg("Sign in with Paddock")),
+    showsAction:
+      !emptyState.loading && (!catalogState.hasConnections || catalogState.hasReadyEnvironment),
+    actionLabel: catalogState.hasConnections
+      ? resolve(msg("New session"))
+      : signedIn
+        ? catalogState.connectionError === null
+          ? resolve(msg("New server"))
+          : resolve(msg("Manage servers"))
+        : resolve(msg("Sign in with Paddock")),
   };
 }
 
 function deriveEmptyState(
   catalogState: WorkspaceState,
-  projectCount: number,
   signedIn: boolean,
   resolve: MessageResolver,
 ): Omit<HomeEmptyState, "actionLabel" | "showsAction"> {
   if (catalogState.isLoadingConnections) {
     return {
-      title: resolve(msg("Loading machines")),
+      title: resolve(msg("Loading servers")),
       detail: resolve(msg("Checking this device for your sign-in.")),
       loading: true,
     };
@@ -43,11 +48,11 @@ function deriveEmptyState(
     return {
       title:
         catalogState.connectionError !== null
-          ? resolve(msg("Could not load agents"))
-          : resolve(msg("No agents yet")),
+          ? resolve(msg("Could not load servers"))
+          : resolve(msg("No servers yet")),
       detail:
         catalogState.connectionError ??
-        resolve(msg("Add an agent to start threads in its own sandbox.")),
+        resolve(msg("Create a server to start your first session.")),
       loading: false,
     };
   }
@@ -55,7 +60,7 @@ function deriveEmptyState(
   if (!catalogState.hasConnections) {
     return {
       title: resolve(msg("Not signed in")),
-      detail: resolve(msg("Sign in with Paddock to load your machines, workspaces and threads.")),
+      detail: resolve(msg("Sign in with Paddock to see your servers and sessions.")),
       loading: false,
     };
   }
@@ -71,10 +76,10 @@ function deriveEmptyState(
       title:
         catalogState.connectionState === "unsupported"
           ? resolve(msg("Client not supported"))
-          : resolve(msg("Machines unavailable")),
+          : resolve(msg("Servers unavailable")),
       detail:
         catalogState.connectionError ??
-        resolve(msg("Can't reach your machines. Check your connection, then retry.")),
+        resolve(msg("Can't reach your servers. Check your connection, then retry.")),
       loading: false,
     };
   }
@@ -82,26 +87,16 @@ function deriveEmptyState(
   if (isWorkspaceCatalogPending(catalogState)) {
     return {
       title: catalogState.hasReadyEnvironment
-        ? resolve(msg("Loading threads"))
-        : resolve(msg("Connecting to your machines")),
-      detail: resolve(msg("Loading workspaces and threads from your machines.")),
+        ? resolve(msg("Loading sessions"))
+        : resolve(msg("Connecting to your servers")),
+      detail: resolve(msg("Loading sessions from your servers.")),
       loading: true,
     };
   }
 
-  if (projectCount === 0 && catalogState.hasLoadedShellSnapshot) {
-    return {
-      title: resolve(msg("No workspaces found")),
-      detail: resolve(msg("Your machines did not report any workspaces.")),
-      loading: false,
-    };
-  }
-
   return {
-    title: resolve(msg("No threads yet")),
-    detail: resolve(
-      msg("Create a task to start a new coding runtime in one of your connected workspaces."),
-    ),
+    title: resolve(msg("No sessions yet")),
+    detail: resolve(msg("Start a session in the default folder or choose a working directory.")),
     loading: false,
   };
 }

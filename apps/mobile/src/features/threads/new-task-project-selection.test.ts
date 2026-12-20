@@ -1,3 +1,4 @@
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -61,18 +62,19 @@ function makeScope(projects: ReadonlyArray<EnvironmentProject>): HomeProjectScop
 }
 
 describe("getProjectScopeSelectionTarget", () => {
-  it("chooses an open copy of a repository over an archived copy on the preferred machine", () => {
+  it("keeps an archived repository separate from an open copy on another server", () => {
     const repo = { repositoryKey: "github.com/t3tools/t3code" };
     const archived = {
       ...makeProject("archived-copy", "mac", repo),
       archivedAt: "2026-07-02T00:00:00.000Z",
     };
     const open = makeProject("open-copy", "server", repo);
-    const [scope] = buildHomeProjectScopes({
+    const [archivedScope, scope] = buildHomeProjectScopes({
       projects: [archived, open],
       environmentId: null,
       projectGroupingMode: "repository",
     });
+    expect(archivedScope?.archived).toBe(true);
     if (!scope || scope.archived) throw new Error("Expected a pickable repository group");
 
     expect(
@@ -158,6 +160,15 @@ describe("newTaskFilteredProject", () => {
 });
 
 describe("resolveEnvironmentProjectMatch", () => {
+  it("switches to a server's default folder instead of assuming a matching checkout", () => {
+    const home = makeProject(AGENT_WORKSPACE_PATH, "b", { workspaceRoot: AGENT_WORKSPACE_PATH });
+    const repo = { repositoryKey: "github.com/example/tools" };
+    const selected = makeProject("tools", "a", repo);
+    expect(resolveEnvironmentProjectMatch([makeProject("tools", "b", repo), home], selected)).toBe(
+      home,
+    );
+  });
+
   it("follows the same repository onto the target machine", () => {
     const selected = makeProject("t3code", "mac", { repositoryKey: "github.com/t3tools/t3code" });
     const target = [
@@ -326,6 +337,38 @@ describe("newTaskDestination", () => {
       lastProject: options.last,
     });
   }
+
+  it.each([true, false])(
+    "starts on the selected server even if a different one was last used (remember: %s)",
+    (useLastProject) => {
+      const home = makeProject(AGENT_WORKSPACE_PATH, "server-b", {
+        workspaceRoot: AGENT_WORKSPACE_PATH,
+      });
+      const ref = { environmentId: "server-a", projectId: "repo" };
+      const options = {
+        projects: [makeProject("repo", "server-a"), makeProject("repo", "server-b"), home],
+        requestId: "request",
+        useLastProject,
+        currentProject: ref,
+        lastProject: ref,
+        filteredProject: undefined,
+        selectedEnvironmentId: home.environmentId,
+      };
+      expect(newTaskDestination(options)).toEqual({
+        draft: { requestId: "request", environmentId: "server-b", projectId: AGENT_WORKSPACE_PATH },
+      });
+      expect(
+        newTaskDestination({
+          ...options,
+          projects: [home],
+          selectedEnvironmentId: null,
+          currentProject: undefined,
+        }),
+      ).toEqual({
+        draft: { requestId: "request", environmentId: "server-b", projectId: AGENT_WORKSPACE_PATH },
+      });
+    },
+  );
 
   it("starts in the current thread's project ahead of the filtered and remembered ones", () => {
     const projects = [makeProject("remembered"), makeProject("current", "other-environment")];

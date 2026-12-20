@@ -8,6 +8,9 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
   projects: [] as string[],
+  savedFolderKeys: new Set<string>(),
+  agentAddedProjectKeysAtom: {},
+  createDraft: vi.fn(() => "prompt-draft"),
   existingProjects: [] as {
     environmentId: string;
     id: string;
@@ -52,15 +55,17 @@ vi.mock("@effect/atom-react", async (original) => {
               displayName: environmentLabel,
             })),
           )
-        : atom === state.gitHubStatusAtom
-          ? AsyncResult.success({ connected: false, needsReconnect: false })
-          : actual.useAtomValue(atom),
+        : atom === state.agentAddedProjectKeysAtom
+          ? state.savedFolderKeys
+          : atom === state.gitHubStatusAtom
+            ? AsyncResult.success({ connected: false, needsReconnect: false })
+            : actual.useAtomValue(atom),
   };
 });
 vi.mock("../../state/agents", () => ({ agentDirectoryAtom: state.agentDirectoryAtom }));
 vi.mock("../../state/agentFiles", () => ({
-  useAgentAccess: () => ({ canWriteFiles: true }),
-  readAgentAccess: () => ({ canWriteFiles: true }),
+  useAgentAccess: () => ({ canWriteFiles: true, canReadFiles: true, canOperateThreads: true }),
+  readAgentAccess: () => ({ canWriteFiles: true, canReadFiles: true, canOperateThreads: true }),
 }));
 vi.mock("../../state/github", () => ({ gitHubStatusAtom: state.gitHubStatusAtom }));
 vi.mock("../../state/workspaceCommands", () => ({
@@ -160,6 +165,7 @@ vi.mock("../../state/sourceControl", () => ({
   },
 }));
 vi.mock("../../state/projects", () => ({
+  agentAddedProjectKeysAtom: state.agentAddedProjectKeysAtom,
   projectEnvironment: {},
   agentProjectCommands: {
     addFolder: ({ folder }: { folder: string }) => {
@@ -171,7 +177,7 @@ vi.mock("../../state/projects", () => ({
 
 vi.mock("../../state/use-composer-drafts", () => ({
   waitForComposerDraftsLoaded: async () => {},
-  createNewTaskDraft: () => "prompt-draft",
+  createNewTaskDraft: state.createDraft,
   setComposerDraftText: () => {},
 }));
 
@@ -514,7 +520,7 @@ it("clones into the repository's folder in the agent, then opens a draft there",
         repositoryName: "app",
       }),
     ),
-    "Clone workspace",
+    "Clone repository",
   );
   if (!submit) throw new Error("Clone workspace action missing");
   await act(async () => void (await submit()));
@@ -543,7 +549,7 @@ describe("local project navigation", () => {
     state.waitForProject.mockReturnValue(projected.promise);
     const submit = findAction(
       renderScreen(() => AddProjectLocalFolderScreen({ environmentId: "environment" })),
-      "Add workspace",
+      "Add folder",
     );
     if (!submit) throw new Error("Add workspace action missing");
     return { created, projected, submit };
@@ -559,8 +565,8 @@ describe("local project navigation", () => {
     expect(state.projects).toEqual([WORKSPACE]);
     expect(state.dispatch).not.toHaveBeenCalled();
     expect(state.alert).toHaveBeenCalledExactlyOnceWith(
-      "Workspace added",
-      "The workspace was created but has not reached this device yet. It will appear in the workspace list once the connection catches up.",
+      "Folder saved",
+      "The folder was saved. It will appear here when this device reconnects.",
     );
   });
 
@@ -656,7 +662,7 @@ describe("local folder path", () => {
     return findPathInput(node.props.children);
   }
 
-  function mountLocalFolder() {
+  function mountLocalFolder(forSession = false) {
     state.environments = [
       { environmentId: "environment", environmentLabel: "Environment" },
       { environmentId: "another-environment", environmentLabel: "Another environment" },
@@ -667,9 +673,9 @@ describe("local folder path", () => {
     let input: ReturnType<typeof findPathInput> = null;
     let submit: (() => unknown) | null = null;
     function LocalFolderObserver(props: { environmentId?: string }) {
-      const screen = AddProjectLocalFolderScreen(props);
+      const screen = AddProjectLocalFolderScreen({ ...props, forSession });
       input = findPathInput(screen);
-      submit = findAction(screen, "Add workspace");
+      submit = findAction(screen, forSession ? "Use folder" : "Add folder");
       if (input) renderedPaths.push(input.value);
       return null;
     }
@@ -688,6 +694,32 @@ describe("local folder path", () => {
       },
     };
   }
+
+  it("starts a draft in an arbitrary folder without registering it as a saved folder", async () => {
+    state.projects = [];
+    state.waitForProject.mockClear();
+    const navigation = mountProjectFlow(false, true);
+    await using screen = mountLocalFolder(true);
+    await screen.render("another-environment");
+    await screen.type("/src/tools/../app/");
+    await screen.submit();
+    expect(state.projects).toEqual([]);
+    expect(state.waitForProject).not.toHaveBeenCalled();
+    expect(state.createDraft).toHaveBeenCalledWith({
+      environmentId: "another-environment",
+      projectId: "/src/app",
+    });
+    expect(navigation.getState().routes.at(-1)).toMatchObject({
+      name: "Thread",
+      params: {
+        draft: {
+          environmentId: "another-environment",
+          projectId: "/src/app",
+          draftId: "prompt-draft",
+        },
+      },
+    });
+  });
 
   it("shows the new host's default path on the first render after the host changes", async () => {
     await using screen = mountLocalFolder();
@@ -730,26 +762,41 @@ describe("local folder path", () => {
     expect(screen.path).toBe("~/code/app");
   });
 
-  it("opens an existing project typed as a home-relative path instead of adding it", async () => {
+  it("opens a saved home-relative folder and can save it again while its sessions remain", async () => {
     state.projects = [];
     state.createResult = null;
-    state.waitForProject.mockReset().mockResolvedValue(null);
+    const path = "/home/tester/projects/bike-documents";
+    state.savedFolderKeys = new Set([`environment:${path}`, `another-environment:${path}`]);
     state.existingProjects = [
       {
         environmentId: "environment",
-        id: "existing",
+        id: path,
         title: "bike-documents",
-        workspaceRoot: "/home/tester/projects/bike-documents",
+        workspaceRoot: path,
       },
     ];
+    state.waitForProject.mockReset().mockResolvedValue(state.existingProjects[0]);
     try {
       await using screen = mountLocalFolder();
+      const saved = mountProjectFlow(false);
       await screen.render("environment");
       await screen.type("~/projects/bike-documents/");
       await screen.submit();
-
+      const destination = {
+        name: "Thread",
+        params: { draft: { environmentId: "environment", projectId: path } },
+      };
+      expect(saved.getState().routes.at(-1)).toMatchObject(destination);
       expect(state.projects).toEqual([]);
+
+      state.savedFolderKeys = new Set([`another-environment:${path}`]);
+      const unsaved = mountProjectFlow(false);
+      await screen.render("environment");
+      await screen.submit();
+      expect(state.projects).toEqual([path]);
+      expect(unsaved.getState().routes.at(-1)).toMatchObject(destination);
     } finally {
+      state.savedFolderKeys.clear();
       state.existingProjects = [];
     }
   });
