@@ -20,6 +20,7 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentEntryAtom, agentListAtom } from "./agents";
 import { pullRequestStatusesAtom } from "./github";
 import { readPaddockClient } from "./paddockClient";
+import { readStateAtom } from "./readState";
 import { sandboxActivity } from "./sandboxActivity";
 
 export const paddockQuestionTimes = createPaddockQuestionTimes(readPaddockClient);
@@ -116,7 +117,7 @@ export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId)
       ? null
       : paddockShellSnapshot(
           sessions,
-          undefined,
+          get(readStateAtom),
           get(paddockQuestionTimes.times),
           m,
           get(sessionLiveModelsAtom),
@@ -128,7 +129,7 @@ export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId)
 export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot, string> =>
     AsyncResult.map(get(agentSessionsResultAtom(environmentId)), (sessions) =>
-      paddockArchivedShellSnapshot(sessions, m),
+      paddockArchivedShellSnapshot(sessions, m, get(readStateAtom)),
     ),
   ).pipe(Atom.withLabel(`web-agent-archived-shell-snapshot:${environmentId}`)),
 );

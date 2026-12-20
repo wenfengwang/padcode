@@ -258,7 +258,7 @@ const layerAppend = HttpRouter.add(
         return yield* Queue.publish(user.userId, sessionId);
       }),
     );
-    yield* UserMessages.queuedByUser(user.paddock, sessionId);
+    yield* UserMessages.queuedByUser(user.userId, sessionId);
     const settled = yield* dispatchAfter(user, sessionId);
     return json({ messageId, queue: settled }, 201);
   }),

@@ -31,8 +31,13 @@ const noReadStateAtom = Atom.make<SessionReadState | null>(null).pipe(
   Atom.withLabel("web-read-state:none"),
 );
 
-export const { startReadStateSync, markSessionVisited, trackSessionVisit, markSessionUnread } =
-  readState;
+export const {
+  readStateAtom,
+  startReadStateSync,
+  markSessionVisited,
+  trackSessionVisit,
+  markSessionUnread,
+} = readState;
 
 export function useSessionReadState(sessionId: string | null): SessionReadState | null {
   return useAtomValue(

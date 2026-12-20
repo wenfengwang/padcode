@@ -56,15 +56,15 @@ async function seedAgent(page: Page): Promise<string> {
 const readSession = (request: APIRequestContext, sessionId: string) =>
   paddock<PaddockSession>(request, "GET", `/sessions/${sessionId}`);
 
-const authoredAt = async (request: APIRequestContext, sessionId: string) =>
-  (await readSession(request, sessionId)).metadata.latestUserAuthoredMessageAt ?? null;
-
-async function send(request: APIRequestContext, sessionId: string, text: string, userId: string) {
-  const before = await authoredAt(request, sessionId);
-  await paddock(request, "POST", `/sessions/${sessionId}/messages`, { message: { text } }, userId);
-  await expect
-    .poll(async () => await authoredAt(request, sessionId), { timeout: 60_000 })
-    .not.toBe(before);
+async function authoredAt(request: APIRequestContext, sessionId: string) {
+  const response = await request.get(`${stack.apiUrl}/read-state`);
+  expect(response.status()).toBe(200);
+  const { readState } = (await response.json()) as {
+    readState: { sessionId: string; latestUserAuthoredMessageAt?: string }[];
+  };
+  return (
+    readState.find((entry) => entry.sessionId === sessionId)?.latestUserAuthoredMessageAt ?? null
+  );
 }
 
 async function above(list: Locator, upper: string, lower: string): Promise<boolean> {
@@ -101,10 +101,23 @@ test("a config-only change leaves the thread in place; a user message moves it u
         metadata: { title },
       })
     ).session.id;
+  const send = async (sessionId: string, text: string) => {
+    const before = await authoredAt(page.request, sessionId);
+    await paddock(
+      request,
+      "POST",
+      `/sessions/${sessionId}/messages`,
+      { message: { text } },
+      userId,
+    );
+    await expect
+      .poll(async () => await authoredAt(page.request, sessionId), { timeout: 60_000 })
+      .not.toBe(before);
+  };
   const older = await create(olderTitle);
-  await send(request, older, "first message in the older thread", userId);
+  await send(older, "first message in the older thread");
   const newer = await create(newerTitle);
-  await send(request, newer, "first message in the newer thread", userId);
+  await send(newer, "first message in the newer thread");
 
   await setBoringSidebar(page, true);
   try {
@@ -117,13 +130,14 @@ test("a config-only change leaves the thread in place; a user message moves it u
     await expect.poll(() => above(sidebar, newerTitle, olderTitle), { timeout: 30_000 }).toBe(true);
 
     const configured = await readSession(request, older);
+    const beforeConfig = await authoredAt(page.request, older);
     await paddock(request, "PATCH", `/sessions/${older}/config`, { effort: "low" }, userId);
     await expect
       .poll(async () => (await readSession(request, older)).summary.lastActivityAt, {
         timeout: 30_000,
       })
       .not.toBe(configured.summary.lastActivityAt);
-    const newerSent = Date.parse(String(await authoredAt(request, newer)));
+    const newerSent = Date.parse(String(await authoredAt(page.request, newer)));
     expect(Date.parse((await readSession(request, older)).summary.lastActivityAt)).toBeGreaterThan(
       newerSent,
     );
@@ -133,11 +147,9 @@ test("a config-only change leaves the thread in place; a user message moves it u
     }
     const afterConfig = await readSession(request, older);
     expect(afterConfig.metadata.latestUserMessageAt).toBe(configured.metadata.latestUserMessageAt);
-    expect(afterConfig.metadata.latestUserAuthoredMessageAt).toBe(
-      configured.metadata.latestUserAuthoredMessageAt,
-    );
+    expect(await authoredAt(page.request, older)).toBe(beforeConfig);
 
-    await send(request, older, "a new message in the older thread", userId);
+    await send(older, "a new message in the older thread");
     await expect.poll(() => above(sidebar, olderTitle, newerTitle), { timeout: 60_000 }).toBe(true);
   } finally {
     await setBoringSidebar(page, false);

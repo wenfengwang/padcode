@@ -84,6 +84,7 @@ export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   return handler({
     name: "titles",
+    shared: true,
     types: ["message.queued"],
     history: true,
     handle: Effect.fn("Titles.handle")(function* (event, { userId, paddock }) {

@@ -31,7 +31,7 @@ import {
   StreamHandlers,
   type UserContext,
 } from "../src/streams/handlers.ts";
-import { fakeSessionsPaddock } from "./fakes.ts";
+import { fakeSessionsPaddock, seedServer } from "./fakes.ts";
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -55,14 +55,28 @@ const layerCleanup = Layer.effectDiscard(
   }),
 );
 
+const layerCredentials = Layer.effect(Credentials.PaddockCredentials)(
+  Effect.gen(function* () {
+    const fake = yield* FakePaddock;
+    return Credentials.PaddockCredentials.of({
+      forUser: (userId) =>
+        userId.startsWith(PREFIX)
+          ? Effect.succeed({
+              baseUrl: `${fake.url}`,
+              projectId: `prj_${PREFIX}${userId.slice(`${PREFIX}user_`.length)}`,
+              credential: async () => `pdk_sk_${userId}`,
+            })
+          : Effect.fail(new ApiError({ status: 409, code: "no_paddock_credential", message: "" })),
+    });
+  }),
+);
+
 const layerTest = Layer.mergeAll(
-  HttpRouter.serve(Server.layerRoutes).pipe(
-    Layer.provideMerge(NodeHttpServer.layerTest),
-    Layer.provide(Credentials.layer),
-  ),
-  Layer.effect(FakePaddock)(makeFakePaddock),
+  HttpRouter.serve(Server.layerRoutes).pipe(Layer.provideMerge(NodeHttpServer.layerTest)),
   layerCleanup,
 ).pipe(
+  Layer.provideMerge(layerCredentials),
+  Layer.provideMerge(Layer.effect(FakePaddock)(makeFakePaddock)),
   Layer.provideMerge(Db.layer),
   Layer.provide(ApiConfig.layer),
   Layer.provide(
@@ -93,6 +107,7 @@ const signUp = () =>
     const projectId = `prj_${PREFIX}${n}`;
     const agentId = `agt_${PREFIX}${n}`;
     yield* Store.bindUser({ userId, email: null, projectId });
+    yield* seedServer(userId, agentId);
     fake.addAgent(projectId, agentId);
     const token = yield* Store.createSession({ userId, kind: "app" });
     return { userId, projectId, agentId, headers: { authorization: `Bearer ${token}` } };
@@ -100,23 +115,18 @@ const signUp = () =>
 
 const startConsumer = Effect.gen(function* () {
   const fake = yield* FakePaddock;
-  const credentials = Credentials.PaddockCredentials.of({
-    forUser: (userId) =>
-      userId.startsWith(PREFIX)
-        ? Effect.succeed({
-            baseUrl: `${fake.url}`,
-            projectId: `prj_${PREFIX}${userId.slice(`${PREFIX}user_`.length)}`,
-            credential: async () => "pdk_sk_test",
-          })
-        : Effect.fail(new ApiError({ status: 409, code: "no_paddock_credential", message: "" })),
-  });
   const search = yield* Search.make;
   const { signal } = fake.signals;
   const observed = {
     ...search,
     handle: (event: Event, context: StreamContext) =>
       (search.handle?.(event, context) ?? Effect.void).pipe(
-        Effect.tap(() => Effect.sync(() => signal(`handled:${event.id}`))),
+        Effect.tap(() =>
+          Effect.sync(() => {
+            signal(`handled:${event.id}`);
+            signal(`handled:${context.userId}:${event.id}`);
+          }),
+        ),
       ),
     deleted: (sessionId: string, context: StreamContext) =>
       (search.deleted?.(sessionId, context) ?? Effect.void).pipe(
@@ -136,11 +146,7 @@ const startConsumer = Effect.gen(function* () {
     retryCap: Duration.millis(500),
     retryEvery: Duration.millis(100),
     handlerTimeout: Duration.seconds(5),
-  }).pipe(
-    Effect.provideService(Credentials.PaddockCredentials, credentials),
-    Effect.provideService(StreamHandlers, [observed]),
-    Effect.forkScoped,
-  );
+  }).pipe(Effect.provideService(StreamHandlers, [observed]), Effect.forkScoped);
 });
 
 const indexed = (...sessionIds: ReadonlyArray<string>) =>
@@ -248,6 +254,86 @@ describe("thread search", () => {
           [other],
         );
       }),
+    );
+
+    it.effect("checks current server access before returning stale search documents", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const alice = yield* signUp();
+        const bob = yield* signUp();
+        const other = `${bob.agentId}_same_project`;
+        fake.addAgent(bob.projectId, other);
+        const guest = `${bob.userId}_guest`;
+        yield* Store.bindUser({ userId: guest, email: null, projectId: bob.projectId });
+        yield* seedServer(guest, other);
+        const hidden = fake.startSession(other, "confidential");
+        const shared = fake.startSession(alice.agentId, "confidential");
+        for (const [agentId, sessionId] of [
+          [alice.agentId, shared],
+          [other, hidden],
+        ] as const) {
+          yield* sql`
+            INSERT INTO search_docs (user_id, agent_id, session_id, doc_id, kind, body, at, seq)
+            VALUES (${bob.userId}, ${agentId}, ${sessionId}, 'title', 'title', 'confidential', now(), 1)
+          `;
+        }
+        const visible = searchOk(bob.headers, "q=confidential").pipe(
+          Effect.map(({ sessions }) => sessions.map((entry) => entry.sessionId)),
+        );
+        assert.deepStrictEqual(yield* visible, []);
+        yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${alice.agentId}, ${bob.userId})`;
+        assert.deepStrictEqual(yield* visible, [shared]);
+        yield* sql`DELETE FROM server_members WHERE user_id = ${bob.userId}`;
+        assert.deepStrictEqual(yield* visible, []);
+        assert.strictEqual(yield* docCount(bob.userId), 2);
+      }),
+    );
+
+    it.effect(
+      "backfills a joined server, follows it with its owner's grant and isolates outages and removal",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const sql = yield* SqlClient.SqlClient;
+          const alice = yield* signUp();
+          const bob = yield* signUp();
+          const other = `${bob.agentId}_unverified`;
+          fake.addAgent(bob.projectId, other);
+          const hidden = fake.startSession(other, "needle unverified");
+          const shared = fake.startSession(alice.agentId, "needle old", {}, BEFORE_START);
+          const own = fake.startSession(bob.agentId, "needle mine");
+          const bobSaw = (sessionId: string) =>
+            fake.signals.waitFor(`handled:${bob.userId}:${fake.lastEvent(sessionId)?.id}`);
+          const visible = searchOk(bob.headers, "q=needle").pipe(
+            Effect.map(({ sessions }) => sessions.map((entry) => entry.sessionId)),
+          );
+          yield* startConsumer;
+          yield* bobSaw(own);
+          yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${alice.agentId}, ${bob.userId})`;
+          yield* bobSaw(shared);
+          assert.deepStrictEqual(yield* visible, [own, shared]);
+          fake.message(shared, "assistant.text", "needle recent");
+          yield* bobSaw(shared);
+          assert.deepStrictEqual(yield* visible, [shared, own]);
+          assert.isFalse(fake.reads.some((read) => read.sessionId === hidden));
+          for (const read of fake.reads.filter((read) => read.sessionId === shared)) {
+            assert.strictEqual(read.auth, `Bearer pdk_sk_${alice.userId}`);
+          }
+          fake.unavailableAgents.add(alice.agentId);
+          assert.deepStrictEqual(yield* visible, [own]);
+          fake.message(own, "assistant.text", "still online");
+          yield* bobSaw(own);
+          assert.strictEqual(yield* docCount(bob.userId, shared), 2);
+          fake.unavailableAgents.delete(alice.agentId);
+          assert.deepStrictEqual(yield* visible, [shared, own]);
+          yield* sql`DELETE FROM server_members WHERE user_id = ${bob.userId}`;
+          fake.message(shared, "assistant.text", "needle after removal");
+          yield* fake.signals.waitFor(`handled:${alice.userId}:${fake.lastEvent(shared)?.id}`);
+          assert.deepStrictEqual(yield* visible, [own]);
+          assert.strictEqual(yield* docCount(alice.userId, shared), 3);
+          assert.isAtMost(yield* docCount(bob.userId, shared), 2);
+        }),
     );
 
     it.effect("ranks whole words over word starts over inner matches, then newer first", () =>

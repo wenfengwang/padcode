@@ -32,6 +32,7 @@ import * as Queue from "../src/queue/queue.ts";
 import * as Server from "../src/server.ts";
 import * as Store from "../src/store.ts";
 import type { StreamContext } from "../src/streams/handlers.ts";
+import { seedServer } from "./fakes.ts";
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -40,6 +41,7 @@ if (!databaseUrl) {
 
 const run = NodeCrypto.randomBytes(4).toString("hex");
 const PREFIX = `s7_${run}_`;
+const OWNER = `${PREFIX}owner`;
 const BUNDLE_ID = "dev.padcode.app";
 const PACKAGE = "dev.padcode.android";
 const FCM_PROJECT = "padcode-test";
@@ -177,6 +179,13 @@ const makeFakes = Effect.gen(function* () {
       paddockRequests.push(req.url ?? "");
       const parts = (req.url ?? "").split("?")[0]?.split("/").filter(Boolean) ?? [];
       const sessionId = parts[2] ?? "";
+      if (parts[1] === "agents" && sessionId === `agt_${PREFIX}`) {
+        return send(res, 200, {
+          id: sessionId,
+          projectId: `prj_${OWNER}`,
+          metadata: { app: "padcode" },
+        });
+      }
       const session = sessions.get(sessionId);
       if (session !== undefined && req.method === "POST" && parts[3] === "messages") {
         return refused.has(sessionId)
@@ -278,6 +287,8 @@ const layerCleanup = Layer.effectDiscard(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`DELETE FROM users WHERE user_id LIKE ${"s7\\_%"}`;
+    yield* Store.bindUser({ userId: OWNER, email: null, projectId: `prj_${OWNER}` });
+    yield* seedServer(OWNER, `agt_${PREFIX}`);
   }),
 );
 
@@ -324,6 +335,8 @@ let users = 0;
 const signUp = Effect.gen(function* () {
   const userId = `${PREFIX}user_${++users}`;
   yield* Store.bindUser({ userId, email: null, projectId: `prj_${userId}` });
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${`agt_${PREFIX}`}, ${userId})`;
   const token = yield* Store.createSession({ userId, kind: "app" });
   return { userId, headers: { authorization: `Bearer ${token}` } };
 });
@@ -1273,6 +1286,47 @@ describe("push", () => {
         }),
     );
 
+    it.effect("does not deliver a held or in-flight completion after removal, even on rejoin", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const held = yield* startSession("Held", "Private reply");
+        yield* queueFollowUp(userId, held.sessionId);
+        yield* handle(yield* turnEnded(held, "completed"), userId);
+        yield* holdQueue(held.sessionId);
+        const viewRead = Promise.withResolvers<void>();
+        const answer = Promise.withResolvers<void>();
+        fakes.beforeView.set(held.sessionId, () => {
+          viewRead.resolve();
+          return answer.promise;
+        });
+        const release = yield* Effect.forkChild(Push.releaseHeldCompletions);
+        yield* Effect.promise(() => viewRead.promise);
+        yield* sql`DELETE FROM server_members WHERE user_id = ${userId}`;
+        answer.resolve();
+        yield* Fiber.join(release);
+        yield* handle(yield* questionAsked(held), userId);
+        assert.deepStrictEqual(
+          fakes.apnsRequests.filter((r) => r.token === token),
+          [],
+        );
+        yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${`agt_${PREFIX}`}, ${userId})`;
+        yield* sql`
+          UPDATE queue_sessions SET deferred_turn = ${held.turnId}, deferred_retry_at = NULL,
+            deferred_at = now() - interval '1 minute' WHERE user_id = ${userId}
+        `;
+        yield* Push.releaseHeldCompletions;
+        assert.isNull(yield* deferredTurn(held.sessionId));
+        assert.deepStrictEqual(
+          fakes.apnsRequests.filter((r) => r.token === token),
+          [],
+        );
+      }),
+    );
+
     it.effect("drops a held-back turn older than a push lives, without pushing it", () =>
       Effect.gen(function* () {
         const fakes = yield* Fakes;
@@ -1510,6 +1564,8 @@ describe("push", () => {
         const token = apnsToken();
         yield* registerIos(headers, token);
         const session = yield* startSession(null, null);
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE server_members SET joined_at = now() - interval '2 days' WHERE user_id = ${userId}`;
         const waiting = yield* questionAsked(session, 30 * 60_000);
         const answered = yield* questionAsked(session, 30 * 60_000);
         const expired = yield* questionAsked(session, 25 * 60 * 60_000);

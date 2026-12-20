@@ -383,6 +383,9 @@ const makeFakePaddock = Effect.gen(function* () {
             const url = new URL(req.url ?? "/", "http://localhost");
             const [root, id, sub] = url.pathname.split("/").filter(Boolean).slice(1);
             const method = req.method ?? "GET";
+            if (root === "agents" && id && agentIds.has(id)) {
+              return send(res, 200, { id, projectId: PROJECT, metadata: { app: "padcode" } });
+            }
             if (root === "projects" && id === PROJECT && sub === "agents") {
               return send(res, 200, {
                 data: [...agentIds].map((id) => ({
@@ -634,13 +637,19 @@ describe("AutoSettle", () => {
         const idleAt = iso(now - 2 * DAY_MS);
         const own = paddock.add({}, idleAt, mine(userId));
         const theirs = paddock.add({}, idleAt, mine(otherId));
+        const joined = paddock.add({}, idleAt, mine(userId));
+        const sql = yield* SqlClient.SqlClient;
+        const agentId = `agt_${otherId}`;
+        yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${agentId}, ${userId})`;
+        paddock.sessions.set(joined, { ...paddock.sessions.get(joined)!, agentId });
         const byService = paddock.add({}, idleAt, { kind: "service", id: "deployment" });
 
         assert.strictEqual(yield* autoSettle.sweepUser(userId), 1);
         assert.deepStrictEqual(paddock.sessions.get(own)?.metadata, { settled: idleAt });
         assert.deepStrictEqual(paddock.sessions.get(theirs)?.metadata, {});
         assert.deepStrictEqual(paddock.sessions.get(byService)?.metadata, {});
-        for (const id of [own, theirs, byService]) paddock.sessions.delete(id);
+        assert.deepStrictEqual(paddock.sessions.get(joined)?.metadata, {});
+        for (const id of [own, theirs, byService, joined]) paddock.sessions.delete(id);
       }),
     );
 

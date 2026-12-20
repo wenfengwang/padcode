@@ -385,7 +385,7 @@ const texts = (queue: any) => queue.messages.map((message: any) => message.text)
 
 describe("follow-up queue", () => {
   it.layer(layerApp, { excludeTestServices: true })((it) => {
-    it.effect("a queued message moves its thread up like a sent one", () =>
+    it.effect("a queued message moves its thread up only for its author", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { userId, token } = yield* signIn;
@@ -395,11 +395,13 @@ describe("follow-up queue", () => {
           text: "later",
         });
         assert.strictEqual(queued.status, 201);
-        const metadata = fake.patched.get(sessionId);
-        const at = metadata?.latestUserMessageAt;
-        assert.isString(at);
-        assert.isAtLeast(Date.parse(String(at)), before);
-        assert.strictEqual(metadata?.latestUserAuthoredMessageAt, at);
+        assert.isUndefined(fake.patched.get(sessionId));
+        const sql = yield* SqlClient.SqlClient;
+        const [row] = yield* sql<{ at: Date }>`
+          SELECT latest_user_authored_message_at AS at FROM read_state
+          WHERE user_id = ${userId} AND session_id = ${sessionId}
+        `;
+        assert.isAtLeast(row!.at.getTime(), before);
       }),
     );
 

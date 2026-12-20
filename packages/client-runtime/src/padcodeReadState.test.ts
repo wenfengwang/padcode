@@ -87,6 +87,19 @@ describe("createPadcodeReadState", () => {
     expect(h.entry("ses_1")).toBeNull();
   });
 
+  it("keeps personal activity through optimistic visits and cancels unsent visits on sign-out", async () => {
+    const h = harness();
+    const stop = h.readState.startReadStateSync();
+    const at = "2026-12-09T11:00:00Z";
+    h.listener().onChange({ ...visited(null), latestUserAuthoredMessageAt: at });
+    h.readState.trackSessionVisit("ses_1", null);
+    h.readState.trackSessionVisit("ses_1", null);
+    expect(h.entry("ses_1")?.latestUserAuthoredMessageAt).toBe(at);
+    stop();
+    await vi.runAllTimersAsync();
+    expect(h.putReadState).toHaveBeenCalledTimes(1);
+  });
+
   it("retries a failed load", async () => {
     const h = harness();
     h.fetchReadState.mockRejectedValueOnce(new Error("offline"));

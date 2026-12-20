@@ -30,6 +30,7 @@ const Timestamp = Schema.String.check(Schema.makeFilter(isTimestamp));
 export const ReadState = Schema.Struct({
   sessionId: SessionId,
   lastVisitedAt: Schema.NullOr(Schema.String),
+  latestUserAuthoredMessageAt: Schema.optionalKey(Schema.String),
   markedUnread: Schema.Boolean,
 });
 export type ReadState = typeof ReadState.Type;

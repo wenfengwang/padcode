@@ -22,6 +22,7 @@ import * as Db from "../src/db.ts";
 import * as Events from "../src/events.ts";
 import * as Server from "../src/server.ts";
 import * as Store from "../src/store.ts";
+import { fakeSessionsPaddock, seedServer } from "./fakes.ts";
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -31,9 +32,28 @@ if (!databaseUrl) {
 const run = NodeCrypto.randomBytes(4).toString("hex");
 const DEFAULTS = Schema.decodeSync(Settings)({});
 
+const makeFakePaddock = fakeSessionsPaddock();
+class FakePaddock extends Context.Service<FakePaddock, Effect.Success<typeof makeFakePaddock>>()(
+  "@t3tools/padcode-api/test/userData.test/FakePaddock",
+) {}
+
 const layerApp = HttpRouter.serve(Server.layerRoutes).pipe(
   Layer.provideMerge(NodeHttpServer.layerTest),
-  Layer.provide(Credentials.layer),
+  Layer.provide(
+    Layer.effect(Credentials.PaddockCredentials)(
+      Effect.map(FakePaddock, (fake) =>
+        Credentials.PaddockCredentials.of({
+          forUser: (userId) =>
+            Effect.succeed({
+              baseUrl: fake.url,
+              projectId: `prj_${userId}`,
+              credential: async () => `pdk_sk_${userId}`,
+            }),
+        }),
+      ),
+    ),
+  ),
+  Layer.provideMerge(Layer.effect(FakePaddock)(makeFakePaddock)),
   Layer.provideMerge(Db.layer),
   Layer.provide(ApiConfig.layer),
   Layer.provide(
@@ -60,7 +80,11 @@ const signUp = Effect.gen(function* () {
   const userId = `user_s4_${run}_${++users}`;
   yield* Store.bindUser({ userId, email: null, projectId: `prj_${userId}` });
   const token = yield* Store.createSession({ userId, kind: "app" });
-  return { userId, headers: { authorization: `Bearer ${token}` } };
+  const fake = yield* FakePaddock;
+  const agentId = yield* seedServer(userId, `agt_${userId}`);
+  fake.addAgent(`prj_${userId}`, agentId);
+  const sessionId = fake.startSession(agentId, "first");
+  return { userId, agentId, sessionId, headers: { authorization: `Bearer ${token}` } };
 });
 
 const call = (
@@ -369,28 +393,29 @@ describe("user data", () => {
       Effect.gen(function* () {
         const alice = yield* signUp;
         const bob = yield* signUp;
-        const visited = yield* call("PUT", "/read-state/ses_1", alice.headers, {
+        const visited = yield* call("PUT", `/read-state/${alice.sessionId}`, alice.headers, {
           lastVisitedAt: "2026-12-01T10:00:00.000000Z",
           markedUnread: false,
         });
         assert.strictEqual(visited.status, 200);
         assert.deepStrictEqual(visited.body, {
-          sessionId: "ses_1",
+          sessionId: alice.sessionId,
           lastVisitedAt: "2026-12-01T10:00:00.000000Z",
           markedUnread: false,
         });
 
-        const unread = yield* call("PUT", "/read-state/ses_1", alice.headers, {
+        const unread = yield* call("PUT", `/read-state/${alice.sessionId}`, alice.headers, {
           markedUnread: true,
         });
         assert.deepStrictEqual(unread.body, { ...visited.body, markedUnread: true });
 
-        const older = yield* call("PUT", "/read-state/ses_1", alice.headers, {
+        const older = yield* call("PUT", `/read-state/${alice.sessionId}`, alice.headers, {
           lastVisitedAt: "2026-11-01T10:00:00+02:00",
         });
         assert.strictEqual(older.body.lastVisitedAt, "2026-12-01T10:00:00.000000Z");
 
-        const future = yield* call("PUT", "/read-state/ses_2", alice.headers, {
+        const second = (yield* FakePaddock).startSession(alice.agentId, "second");
+        const future = yield* call("PUT", `/read-state/${second}`, alice.headers, {
           lastVisitedAt: "2999-01-01T00:00:00Z",
         });
         assert.isTrue(future.body.lastVisitedAt < "2999-01-01");
@@ -398,7 +423,7 @@ describe("user data", () => {
         const listed = yield* call("GET", "/read-state", alice.headers);
         assert.deepStrictEqual(
           listed.body.readState.map((entry: { sessionId: string }) => entry.sessionId),
-          ["ses_1", "ses_2"],
+          [alice.sessionId, second].sort(),
         );
         assert.deepStrictEqual((yield* call("GET", "/read-state", bob.headers)).body, {
           readState: [],
@@ -407,10 +432,98 @@ describe("user data", () => {
         const badId = yield* call("PUT", "/read-state/a.b", alice.headers, { markedUnread: true });
         assert.strictEqual(badId.status, 400);
         for (const lastVisitedAt of ["yesterday", "2026-02-30T00:00:00Z", "2026-13-01T00:00:00Z"]) {
-          const badBody = yield* call("PUT", "/read-state/ses_1", alice.headers, { lastVisitedAt });
+          const badBody = yield* call("PUT", `/read-state/${alice.sessionId}`, alice.headers, {
+            lastVisitedAt,
+          });
           assert.strictEqual(badBody.status, 400);
         }
       }),
+    );
+
+    it.effect("keeps visits personal and resyncs instead of replaying revoked session state", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const alice = yield* signUp;
+        const bob = yield* signUp;
+        const mark = call("PUT", `/read-state/${alice.sessionId}`, bob.headers, {
+          markedUnread: true,
+        });
+        assert.strictEqual((yield* mark).status, 404);
+        yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${alice.agentId}, ${bob.userId})`;
+        assert.strictEqual((yield* mark).status, 200);
+        assert.deepStrictEqual(
+          (yield* call("GET", "/read-state", alice.headers)).body.readState,
+          [],
+        );
+        const replay = Effect.scoped(Effect.flatten(subscribe(bob.headers, "?since=0")));
+        assert.strictEqual((yield* replay).data.readState.sessionId, alice.sessionId);
+        yield* Events.publish(bob.userId, {
+          type: "queue.changed",
+          queue: {
+            sessionId: alice.sessionId,
+            held: true,
+            revision: 1,
+            messages: [],
+          },
+        });
+        yield* sql`DELETE FROM server_members WHERE user_id = ${bob.userId}`;
+        assert.strictEqual((yield* mark).status, 404);
+        assert.deepStrictEqual((yield* call("GET", "/read-state", bob.headers)).body.readState, []);
+        for (const since of [0, 1]) {
+          const frame = yield* Effect.scoped(
+            Effect.flatten(subscribe(bob.headers, `?since=${since}`)),
+          );
+          assert.deepStrictEqual(frame.data, { type: "resync", cursor: 2 });
+        }
+      }),
+    );
+
+    it.effect(
+      "resyncs a long authorized backlog or large task list without delaying server changes",
+      () =>
+        Effect.gen(function* () {
+          const user = yield* signUp;
+          const fake = yield* FakePaddock;
+          const sessions = Array.from({ length: 12 }, (_, i) =>
+            fake.startSession(user.agentId, `session ${i}`),
+          );
+          for (const sessionId of sessions) {
+            yield* Events.publish(user.userId, {
+              type: "readState.changed",
+              readState: { sessionId, lastVisitedAt: null, markedUnread: true },
+            });
+          }
+          const since = yield* Events.publish(user.userId, { type: "servers.changed" });
+          const backlog = yield* Effect.scoped(Effect.flatten(subscribe(user.headers, "?since=0")));
+          assert.deepStrictEqual(backlog.data, { type: "resync", cursor: since });
+          const cursor = yield* Events.publish(user.userId, {
+            type: "scheduledTasks.changed",
+            list: {
+              timeZone: null,
+              tasks: sessions.map((sessionId) => ({
+                id: `task_${sessionId}`,
+                agentId: user.agentId,
+                sessionId,
+                cwd: null,
+                title: "Follow up",
+                prompt: "Check status",
+                enabled: false,
+                schedule: { type: "interval", everyMs: 60_000 },
+                newSession: { config: {} },
+                nextRunAt: null,
+                lastRunAt: null,
+                lastRunStatus: "never",
+                lastRunError: null,
+                createdAt: "2026-01-01T00:00:00Z",
+                updatedAt: "2026-01-01T00:00:00Z",
+              })),
+            },
+          });
+          const list = yield* Effect.scoped(
+            Effect.flatten(subscribe(user.headers, `?since=${since}`)),
+          );
+          assert.deepStrictEqual(list.data, { type: "resync", cursor });
+        }),
     );
 
     it.effect("two subscribers of a user get each change, other users do not", () =>
@@ -426,8 +539,8 @@ describe("user data", () => {
 
         const patched = yield* call("PATCH", "/settings", alice.headers, { chatWidth: "full" });
         assert.strictEqual(patched.cursor, "1");
-        yield* call("PUT", "/read-state/ses_x", bob.headers, { markedUnread: true });
-        yield* call("PUT", "/read-state/ses_y", alice.headers, { markedUnread: true });
+        yield* call("PUT", `/read-state/${bob.sessionId}`, bob.headers, { markedUnread: true });
+        yield* call("PUT", `/read-state/${alice.sessionId}`, alice.headers, { markedUnread: true });
         assert.strictEqual((yield* call("GET", "/settings", alice.headers)).cursor, "2");
 
         for (const next of [first, second]) {
@@ -438,7 +551,7 @@ describe("user data", () => {
         }
         const bobs = yield* other;
         assert.strictEqual(bobs.data.type, "readState.changed");
-        assert.strictEqual(bobs.data.readState.sessionId, "ses_x");
+        assert.strictEqual(bobs.data.readState.sessionId, bob.sessionId);
       }),
     );
 
@@ -451,12 +564,12 @@ describe("user data", () => {
         yield* sql.withTransaction(
           Events.publish(alice.userId, {
             type: "readState.changed",
-            readState: { sessionId: "ses_n", lastVisitedAt: null, markedUnread: true },
+            readState: { sessionId: alice.sessionId, lastVisitedAt: null, markedUnread: true },
           }),
         );
         const frame = yield* next;
         assert.strictEqual(frame.id, "1");
-        assert.strictEqual(frame.data.readState.sessionId, "ses_n");
+        assert.strictEqual(frame.data.readState.sessionId, alice.sessionId);
       }),
     );
 
@@ -501,7 +614,7 @@ describe("user data", () => {
         assert.strictEqual(seen.id, "1");
 
         yield* call("PATCH", "/settings", alice.headers, { fontSizeCode: 15 });
-        yield* call("PUT", "/read-state/ses_r", alice.headers, { markedUnread: true });
+        yield* call("PUT", `/read-state/${alice.sessionId}`, alice.headers, { markedUnread: true });
 
         for (const headersOrQuery of [
           { headers: { ...alice.headers, "last-event-id": "1" }, query: "" },
@@ -515,7 +628,7 @@ describe("user data", () => {
               assert.strictEqual(settings.data.settings.fontSizeCode, 15);
               const readState = yield* next;
               assert.strictEqual(readState.id, "3");
-              assert.strictEqual(readState.data.readState.sessionId, "ses_r");
+              assert.strictEqual(readState.data.readState.sessionId, alice.sessionId);
               assert.deepStrictEqual((yield* next).data, { type: "ready", cursor: 3 });
             }),
           );

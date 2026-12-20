@@ -156,7 +156,7 @@ describe("paddockThreadShell", () => {
     expect(shell.archivedAt).toBeNull();
   });
 
-  it("takes the user message times from metadata, not from the session's last activity", () => {
+  it("uses only shared activity from metadata, never a shared author timestamp", () => {
     const shell = paddockThreadShell(
       session({
         metadata: {
@@ -167,7 +167,7 @@ describe("paddockThreadShell", () => {
       }),
     );
     expect(iso(shell.latestUserMessageAt)).toBe("2026-12-09T10:00:00.000Z");
-    expect(iso(shell.latestUserAuthoredMessageAt)).toBe("2026-12-09T09:00:00.000Z");
+    expect(shell.latestUserAuthoredMessageAt).toBeNull();
     expect(iso(shell.updatedAt)).toBe("2026-12-09T12:00:00.000Z");
     const unset = paddockThreadShell(session());
     expect(unset.latestUserMessageAt).toBeNull();
@@ -785,9 +785,17 @@ describe("paddockShellSnapshot live models", () => {
 describe("paddockShellSnapshot visits", () => {
   it("carries the user visit watermark as lastVisitedAt when given", () => {
     const sessions = [session({ id: "ses_1" }), session({ id: "ses_2" })];
-    const snapshot = paddockShellSnapshot(sessions, (sessionId) =>
-      sessionId === "ses_1" ? "2026-12-09T11:30:00.000Z" : null,
-    );
+    const personal = {
+      sessionId: "ses_1",
+      lastVisitedAt: "2026-12-09T11:30:00.000Z",
+      markedUnread: false,
+      latestUserAuthoredMessageAt: "2026-12-09T09:00:00.000Z",
+    };
+    const snapshot = paddockShellSnapshot(sessions, new Map([[personal.sessionId, personal]]));
+    expect(snapshot.threads.map((thread) => iso(thread.latestUserAuthoredMessageAt))).toEqual([
+      personal.latestUserAuthoredMessageAt,
+      null,
+    ]);
     expect(snapshot.threads.map((thread) => [thread.id, iso(thread.lastVisitedAt)])).toEqual([
       ["ses_1", "2026-12-09T11:30:00.000Z"],
       ["ses_2", null],

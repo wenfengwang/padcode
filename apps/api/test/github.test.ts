@@ -274,8 +274,13 @@ const makeFakePaddock = Effect.gen(function* () {
         });
       }
     }
+    if (root === "sessions" && method === "GET") {
+      const session = sessions.find((item) => item.id === id);
+      if (session) return send(res, 200, { ...session, deleted: false });
+    }
     if (root === "agents" && id !== undefined && agents.has(id)) {
       if (failing.has(id)) return send(res, 500, { error: { code: "internal", message: "down" } });
+      if (!sub && method === "GET") return send(res, 200, agents.get(id));
       if (sub === "secrets" && name !== undefined && method === "PUT") {
         secrets.set(`${id}/${name}`, JSON.parse(body) as Record<string, unknown>);
         return send(res, 200, { name, setAt: "2030-01-01T00:00:00Z", declared: false, hosts: [] });
@@ -709,6 +714,17 @@ describe("GitHub", () => {
             baseBranch: "main",
           });
           const sql = yield* SqlClient.SqlClient;
+          const other = yield* signUp;
+          yield* connectWeb(other, `other${run}`);
+          yield* sql`
+            INSERT INTO github_pull_requests (user_id, session_id, pr_key, agent_id, url, status)
+            SELECT ${other.userId}, session_id, pr_key, agent_id, url, status FROM github_pull_requests
+            WHERE user_id = ${user.userId} AND session_id = ${linked}
+          `;
+          assert.deepStrictEqual(
+            (yield* call("GET", "/github/pr-status", other.bearer)).body.data,
+            [],
+          );
           const missing = yield* sql<{ readonly missing: boolean }>`
           SELECT missing FROM github_pull_requests
           WHERE user_id = ${user.userId} AND session_id IN (${gone}, ${forbidden})

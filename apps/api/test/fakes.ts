@@ -319,6 +319,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
     const seqs = new Map<string, number>();
     const changes: Array<FakeChange> = [];
     const unreadable = new Set<string>();
+    const unavailableAgents = new Set<string>();
     const full = new Set<string>();
     const paging = { limit: options.pageLimit };
     const watchers = new Set<{
@@ -330,7 +331,11 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
     const agentListQueries: Array<string> = [];
     const agentSessionQueries: Array<string> = [];
     const rejectedCursors = new Map<string, number>();
-    const reads: Array<{ readonly sessionId: string; readonly after: number }> = [];
+    const reads: Array<{
+      readonly sessionId: string;
+      readonly after: number;
+      readonly auth: string | undefined;
+    }> = [];
     const patches: Array<{
       readonly sessionId: string;
       readonly metadata: Record<string, unknown>;
@@ -406,6 +411,9 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       if (parts[0] === "agents" && parts.length === 2 && method === "GET") {
         const agentId = parts[1] ?? "";
         const projectId = projectOf.get(agentId);
+        if (unavailableAgents.has(agentId)) {
+          return json(res, 401, { error: { code: "unauthorized", message: "grant rejected" } });
+        }
         if (projectId === undefined) return notFound(res, "no such agent");
         return json(res, 200, {
           id: agentId,
@@ -513,7 +521,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
           Number(url.searchParams.get("limit") ?? 50),
           paging.limit ?? Number.POSITIVE_INFINITY,
         );
-        reads.push({ sessionId: session.id, after });
+        reads.push({ sessionId: session.id, after, auth: req.headers.authorization });
         const matching = log.filter(
           (event) =>
             (event.seq ?? 0) > after && (types === undefined || types.includes(event.type)),
@@ -758,6 +766,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       setApp: (agentId: string, app: string) => appOf.set(agentId, app),
       titled: (sessionId: string) => signals.waitFor(`titled:${sessionId}`),
       unreadable,
+      unavailableAgents,
       full,
       paging,
     };

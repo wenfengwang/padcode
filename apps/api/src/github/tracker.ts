@@ -18,6 +18,7 @@ import { linkedPullRequests, PullRequestStatus, parsePullRequestUrl } from "../c
 import { decrypt } from "../crypto.ts";
 import * as Events from "../events.ts";
 import { collect, listPadcodeAgents, userPaddock } from "../paddock.ts";
+import { sessionAccess } from "../servers.ts";
 import {
   markNeedsReconnect,
   pendingAad,
@@ -84,8 +85,9 @@ const linkedSessions = Effect.gen(function* () {
     { concurrency: READ_CONCURRENCY },
   );
   const links: Array<Link> = [];
+  const owned = new Set(agents);
   for (const session of pages.flat() as ReadonlyArray<Session>) {
-    if (session.deleted) continue;
+    if (session.deleted || !owned.has(session.agentId)) continue;
     for (const { key, url } of linkedPullRequests(session.metadata)) {
       if (parsePullRequestUrl(url) === undefined) continue;
       links.push({ sessionId: session.id, agentId: session.agentId, key, url });
@@ -139,6 +141,19 @@ const storeLinks = Effect.fn("GitHubTracker.storeLinks")(function* (
   );
 });
 
+export const currentLink = Effect.fn("GitHubTracker.currentLink")(
+  function* (userId: string, link: Link) {
+    const { role, session } = yield* sessionAccess(userId, link.sessionId, link.agentId);
+    return (
+      role === "owner" &&
+      linkedPullRequests(session.metadata).some(
+        ({ key, url }) => key === link.key && url === link.url,
+      )
+    );
+  },
+  Effect.orElseSucceed(() => false),
+);
+
 type ReadOutcome = "ok" | "unauthorized" | "rate_limited";
 
 const readPullRequest = Effect.fn("GitHubTracker.readPullRequest")(function* (
@@ -151,6 +166,15 @@ const readPullRequest = Effect.fn("GitHubTracker.readPullRequest")(function* (
   const api = yield* GitHubApi;
   const ref = parsePullRequestUrl(row.url);
   if (ref === undefined) return "ok" as ReadOutcome;
+  if (
+    !(yield* currentLink(userId, {
+      agentId: row.agent_id,
+      sessionId: row.session_id,
+      key: row.pr_key,
+      url: row.url,
+    }))
+  )
+    return "ok" as ReadOutcome;
   const read = yield* api.pullRequest(github, token, ref).pipe(Effect.result);
   if (read._tag === "Failure") {
     const error = read.failure;
