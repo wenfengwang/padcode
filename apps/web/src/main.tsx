@@ -6,6 +6,7 @@ import "./index.css";
 
 import { addThreadLinkAppUrl } from "@t3tools/shared/threadLinks";
 
+import { captureWebInvitation } from "./serverInvitation";
 import { trackKeyboardLayout } from "./keyboardLayout";
 import { hasCloudPublicConfig } from "./cloud/publicConfig";
 import { isElectron } from "./env";
@@ -14,6 +15,9 @@ import { AppRoot } from "./AppRoot";
 import { whenLocaleReady } from "./i18n/runtime";
 import { chunkLoadState } from "./lib/chunkReloadGuard";
 
+captureWebInvitation();
+window.addEventListener("popstate", captureWebInvitation);
+import.meta.hot?.dispose(() => window.removeEventListener("popstate", captureWebInvitation));
 addThreadLinkAppUrl(window.location.origin);
 
 const stopTrackingKeyboardLayout = trackKeyboardLayout();

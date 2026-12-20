@@ -79,6 +79,19 @@ describe("agent capabilities", () => {
     expect(registry.get(atoms.agentServerConfigAtom(AGENT))).toBeNull();
     expect(registry.get(atoms.agentCapabilitiesAtom(AGENT))).toBeNull();
     registry.set(entry, { environmentId: AGENT, displayName: "box" } as AgentEntry);
+    expect(registry.get(atoms.agentCapabilitiesAtom(AGENT))?.guestSharing).toBe(false);
+    registry.set(entry, {
+      environmentId: AGENT,
+      displayName: "box",
+      agent: { role: "member" },
+    } as AgentEntry);
+    expect(registry.get(atoms.agentCapabilitiesAtom(AGENT))?.guestSharing).toBe(false);
+    registry.set(entry, {
+      environmentId: AGENT,
+      displayName: "box",
+      agent: { role: "owner" },
+    } as AgentEntry);
+    expect(registry.get(atoms.agentCapabilitiesAtom(AGENT))?.guestSharing).toBe(true);
     const first = registry.get(atoms.agentServerConfigAtom(AGENT));
     expect(first?.environment.label).toBe("box");
     registry.set(entry, { environmentId: AGENT, displayName: "box" } as AgentEntry);

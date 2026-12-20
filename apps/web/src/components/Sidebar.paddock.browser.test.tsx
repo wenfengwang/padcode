@@ -13,6 +13,8 @@ import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { useUiStateStore } from "~/uiStateStore";
 import { getRouter } from "~/router";
+import { padcodeServers } from "~/padcodeApi";
+import { serverInvitation } from "~/serverInvitation";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { refreshAgentDirectory } from "~/state/agents";
 import { render } from "../../test/render";
@@ -174,13 +176,14 @@ vi.mock(import("~/state/paddockClient"), async (original) => ({
 async function renderApp(
   next: {
     readonly hasMore: boolean;
+    readonly joining?: boolean;
     readonly pages?: Array<"fail" | "last" | "held">;
     readonly error?: Error;
     readonly otherSessions?: ReadonlyArray<Session>;
   } = { hasMore: false },
 ) {
   await page.viewport(1400, 900);
-  paddock.agents = [paddock.agent];
+  paddock.agents = next.joining ? [] : [paddock.agent];
   paddock.other.reconnect.mockClear();
   paddock.other.loadMore.mockClear();
   if (next.otherSessions) {
@@ -200,10 +203,10 @@ async function renderApp(
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     confirmThreadUnpin: false,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    ...(next.joining ? {} : { onboardingCompletedAt: "2026-01-01T00:00:00.000Z" }),
   });
   refreshAgentDirectory(appAtomRegistry);
-  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  const router = getRouter(createMemoryHistory({ initialEntries: [next.joining ? "/join" : "/"] }));
   await router.load();
   return render(<AppRoot router={router} />, { router: false, locale: false });
 }
@@ -354,3 +357,57 @@ it("keeps all folders of one server visible as later pages arrive, excluding the
     useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
   }
 });
+
+it.each([false, true])(
+  "opens the joined server's sessions and draft after login (previous server: %s)",
+  async (previous) => {
+    const token = `inv_${"y".repeat(43)}`;
+    serverInvitation.receive(`${window.location.origin}/join#${token}`, window.location.origin);
+    const scopes = previous ? ["server:agt_other"] : [];
+    useUiStateStore.setState({ sidebarProjectScopeKeys: scopes });
+    using cleanup = new DisposableStack();
+    cleanup.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
+    cleanup.defer(() => serverInvitation.clear());
+    const target = {
+      agentId: paddock.agent.id,
+      name: "Sidebar agent",
+      expiresAt: "2099-01-01T00:00:00Z",
+    };
+    using preview = vi
+      .spyOn(padcodeServers, "preview")
+      .mockResolvedValue({ ...target, role: null });
+    using accept = vi.spyOn(padcodeServers, "accept").mockImplementation(async () => {
+      paddock.agents = [...paddock.agents, { ...paddock.agent, role: "member" }];
+      return { ...target, role: "member" };
+    });
+    await using _app = await renderApp({
+      joining: true,
+      hasMore: false,
+      ...(previous
+        ? {
+            otherSessions: [
+              {
+                ...paddock.firstPage[0]!,
+                id: "ses_elsewhere",
+                metadata: { title: "Other session" },
+              },
+            ],
+          }
+        : {}),
+    });
+    const confirm = page.getByRole("button", { name: "Join server", exact: true });
+    await expect.element(confirm).toBeVisible();
+    expect(preview).toHaveBeenCalledWith(token);
+    expect(accept).not.toHaveBeenCalled();
+    expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual(scopes);
+    await userEvent.click(confirm);
+    const sidebar = page.getByRole("navigation", { name: "Sessions" });
+    await expect.element(sidebar.getByText("Alpha thread")).toBeVisible();
+    await expect.element(sidebar.getByText("Other session")).not.toBeInTheDocument();
+    expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual(["server:agt_sidebar"]);
+    await expect
+      .element(page.getByRole("button", { name: "New session on Sidebar agent" }))
+      .toBeVisible();
+    expect(accept).toHaveBeenCalledExactlyOnceWith(token);
+  },
+);

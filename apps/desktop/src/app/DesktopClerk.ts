@@ -166,7 +166,12 @@ export const make = Effect.gen(function* () {
       const runPromise = Effect.runPromiseWith(context);
 
       const openAppLink = (value: string | undefined) => {
-        if (!value || (promptLinkAppPath(value) === null && readPairingAppLink(value) === null))
+        if (
+          !value ||
+          (promptLinkAppPath(value) === null &&
+            readPairingAppLink(value) === null &&
+            !(DesktopWebLinks.isWebLink(value) && new URL(value).pathname === "/join"))
+        )
           return false;
         void runPromise(webLinks.receive(value));
         return true;

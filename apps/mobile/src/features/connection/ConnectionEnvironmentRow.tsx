@@ -25,7 +25,7 @@ import { environmentPresentations } from "../../state/presentation";
 import { ConnectionDiagnosisDetails, useConnectionDiagnosis } from "./ConnectionDiagnosisDetails";
 import { ConnectionFormField } from "./ConnectionFormField";
 import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
-import { agentSandboxStatusAtom } from "../../state/agents";
+import { agentEntryAtom, agentSandboxStatusAtom } from "../../state/agents";
 import { ConnectionStatusDot, sandboxToneDotState } from "./ConnectionStatusDot";
 import { environmentStatusText } from "./environmentStatusText";
 import type { MessageResolver } from "../../i18n/messages";
@@ -56,6 +56,7 @@ export function ConnectionEnvironmentRow(props: {
   readonly opensDetails?: boolean;
   readonly connectionReadOnly?: boolean;
   readonly onToggle: () => void;
+  readonly onMembers?: (environmentId: EnvironmentId) => void;
   readonly onOpenSessions?: ((environmentId: EnvironmentId) => void) | undefined;
   readonly onReconnect: (environmentId: EnvironmentId) => void;
   readonly onRemove: (environmentId: EnvironmentId) => void;
@@ -82,6 +83,8 @@ export function ConnectionEnvironmentRow(props: {
     presentation,
   );
   const enabled = props.environment.isEnabled && !unsupported;
+  const entry = useAtomValue(agentEntryAtom(props.environment.environmentId));
+  const canManage = entry?.agent.role === "owner";
   const sandbox = useAtomValue(agentSandboxStatusAtom(props.environment.environmentId));
   const sandboxLabel = sandbox === null ? null : agentSandboxLabel(sandbox, m);
   const statusLabel = sandboxLabel?.text ?? connectionStatusLabel(props.environment, m);
@@ -101,6 +104,7 @@ export function ConnectionEnvironmentRow(props: {
     (props.environment.connectionState === "connecting" ||
       props.environment.connectionState === "reconnecting");
   const handleSave = async () => {
+    if (!canManage) return;
     const result = await props.onUpdate(props.environment.environmentId, {
       label: label.trim(),
       displayUrl: url.trim(),
@@ -118,11 +122,12 @@ export function ConnectionEnvironmentRow(props: {
     );
   };
 
-  const toggleLabel = props.opensDetails
-    ? gt`Manage ${{ environment: props.environment.environmentLabel }}`
-    : props.expanded
-      ? gt`Collapse details for ${{ environment: props.environment.environmentLabel }}`
-      : gt`Expand details for ${{ environment: props.environment.environmentLabel }}`;
+  const toggleLabel =
+    props.opensDetails && canManage
+      ? gt`Manage ${{ environment: props.environment.environmentLabel }}`
+      : props.expanded
+        ? gt`Collapse details for ${{ environment: props.environment.environmentLabel }}`
+        : gt`Expand details for ${{ environment: props.environment.environmentLabel }}`;
 
   return (
     <View className="bg-grouped-card">
@@ -251,6 +256,7 @@ export function ConnectionEnvironmentRow(props: {
                 label={gt({ context: "noun, environment name field" })`Label`}
                 autoCapitalize="words"
                 autoCorrect={false}
+                editable={canManage}
                 placeholder={gt`My MacBook`}
                 value={label}
                 onChangeText={setLabel}
@@ -269,9 +275,15 @@ export function ConnectionEnvironmentRow(props: {
             </>
           )}
 
+          {canManage && props.onMembers ? (
+            <Button
+              label={gt`Members`}
+              onPress={() => props.onMembers?.(props.environment.environmentId)}
+            />
+          ) : null}
           {Platform.OS === "android" ? (
             <View className="flex-row items-center justify-end gap-2">
-              {props.environment.isRelayManaged ? null : (
+              {!canManage ? null : (
                 <View className="flex-1">
                   <Button
                     label={gt`Save`}
@@ -291,6 +303,7 @@ export function ConnectionEnvironmentRow(props: {
                 onPress={() => props.onReconnect(props.environment.environmentId)}
               />
               <IconButton
+                disabled={!props.environment.isRelayManaged && !canManage}
                 accessibilityLabel={gt`Remove server`}
                 icon="trash"
                 variant="danger"
@@ -299,7 +312,7 @@ export function ConnectionEnvironmentRow(props: {
             </View>
           ) : (
             <View className="flex-row justify-end gap-2">
-              {props.environment.isRelayManaged ? null : (
+              {!canManage ? null : (
                 <Pressable
                   className="min-h-[42px] flex-1 flex-row items-center justify-center gap-1.5 rounded-[14px] bg-primary px-3.5 py-2.5 active:opacity-70"
                   onPress={handleSave}
@@ -334,6 +347,7 @@ export function ConnectionEnvironmentRow(props: {
 
               <Pressable
                 accessibilityRole="button"
+                disabled={!props.environment.isRelayManaged && !canManage}
                 accessibilityLabel={gt`Remove server`}
                 className="h-[42px] w-[42px] items-center justify-center rounded-[14px] border border-danger-border bg-danger active:opacity-70"
                 onPress={() => props.onRemove(props.environment.environmentId)}

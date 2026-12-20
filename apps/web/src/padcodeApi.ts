@@ -1,3 +1,4 @@
+import { createPadcodeServers } from "@t3tools/client-runtime/padcode-servers";
 import type {
   Agent,
   AttachmentInput,
@@ -140,13 +141,20 @@ export function resolveAuthGateState(): Promise<AuthGateState> {
   return authGate;
 }
 
+export async function signInToDesktop(): Promise<boolean> {
+  if (!window.desktopBridge || (await window.desktopBridge.padcodeAuth.signIn()) === null)
+    return false;
+  authGate = null;
+  return true;
+}
+
 export async function signInWithPaddock(): Promise<void> {
   const desktopBridge = window.desktopBridge;
   if (!desktopBridge) {
     window.location.assign(padcodeApiUrl("/auth/paddock/start"));
     return;
   }
-  if ((await desktopBridge.padcodeAuth.signIn()) !== null) window.location.reload();
+  if (await signInToDesktop()) window.location.reload();
 }
 
 export async function signOutOfWeb(onSignedOut: () => void): Promise<void> {
@@ -632,6 +640,7 @@ export const {
 
 /** A Padcode API call with the user's session, for the clients in client-runtime. */
 export const padcodeRequest: PadcodeApiRequest = request;
+export const padcodeServers = createPadcodeServers(request);
 
 export interface GuestToken {
   readonly token: ClientToken;

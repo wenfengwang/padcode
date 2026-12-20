@@ -27,7 +27,7 @@ vi.mock("../padcodeApi", async (importOriginal) => ({
   deleteAgent: harness.deleteAgent,
 }));
 vi.mock("./atom-registry", () => ({
-  appAtomRegistry: { get: () => ({ displayName: "Agent one" }) },
+  appAtomRegistry: { get: () => ({ displayName: "Agent one", agent: { role: "owner" } }) },
 }));
 vi.mock("./agents", async () => {
   const { createAgentCommands } = await import("@t3tools/client-runtime/agents/commands");

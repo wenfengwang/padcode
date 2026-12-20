@@ -59,6 +59,7 @@ const agentDirectory = {
 };
 
 export const agentCommands = createAgentCommands({
+  resolve: m,
   api: { createAgent, renameAgent, deleteAgent, upgradeAgent },
   toError: toPadcodeApiError,
   isGone: (error) => error.status === 404,

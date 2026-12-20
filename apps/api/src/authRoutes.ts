@@ -1,3 +1,4 @@
+import * as ByteSize from "effect/ByteSize";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -17,6 +18,7 @@ import {
   type DevLoginConfig,
   type PaddockLoginConfig,
 } from "./config.ts";
+import { ServerInviteRequest } from "./contract/servers.ts";
 import * as Credentials from "./credentials.ts";
 import {
   deriveKey,
@@ -48,8 +50,13 @@ const APPLE_APP_SITE_ASSOCIATION = {
   },
 };
 
+const isInviteToken = Schema.is(ServerInviteRequest.fields.token);
+const webClient = {
+  client: Schema.Literal("web"),
+  invite: Schema.optionalKey(ServerInviteRequest.fields.token),
+};
 const LoginState = Schema.Union([
-  Schema.Struct({ client: Schema.Literal("web"), state: Schema.String, verifier: Schema.String }),
+  Schema.Struct({ ...webClient, state: Schema.String, verifier: Schema.String }),
   Schema.Struct({
     client: Schema.Literals(["ios", "desktop"]),
     state: Schema.String,
@@ -61,7 +68,7 @@ type LoginState = typeof LoginState.Type;
 const decodeLoginState = Schema.decodeUnknownOption(LoginState);
 
 const AppClient = Schema.Union([
-  Schema.Struct({ client: Schema.Literal("web") }),
+  Schema.Struct(webClient),
   Schema.Struct({ client: Schema.Literals(["ios", "desktop"]), appChallenge: Schema.String }),
 ]);
 type AppClient = typeof AppClient.Type;
@@ -316,17 +323,40 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
     }
     const token = yield* Store.createSession({ userId: pending.userId, kind: "web" });
     yield* Effect.logInfo("signed in", { userId: pending.userId });
+    const destination =
+      pending.app.invite === undefined
+        ? config.webUrl
+        : new URL(`join#${pending.app.invite}`, `${config.webUrl.href.replace(/\/$/, "")}/`);
     return clearGrant(
-      cookies.set(HttpServerResponse.redirect(config.webUrl, { headers: noStore }), token),
+      cookies.set(HttpServerResponse.redirect(destination, { headers: noStore }), token),
     );
   });
 
   const start = Effect.gen(function* () {
     const params = yield* HttpServerRequest.ParsedSearchParams;
+    const request = yield* HttpServerRequest.HttpServerRequest;
     const client = searchParam(params, "client") ?? "web";
     const secrets = { state: randomToken(), verifier: randomToken(48) };
     let state: LoginState;
-    if (client === "web") {
+    if (request.method === "POST") {
+      if (request.headers.origin !== config.webUrl.origin) {
+        return htmlPage(Pages.errorPage("Unknown sign-in origin.", config.webUrl), 403);
+      }
+      const invalid = () => htmlPage(Pages.errorPage("Invalid invitation.", config.webUrl), 400);
+      if (
+        Object.keys(params).length !== 0 ||
+        request.headers["content-type"] !== "application/x-www-form-urlencoded"
+      )
+        return invalid();
+      // A base64url token needs no form escaping. Accept exactly one field, never a return URL.
+      const body = yield* request.text.pipe(
+        Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(53)),
+        Effect.orElseSucceed(() => ""),
+      );
+      const invite = body.slice("token=".length);
+      if (!body.startsWith("token=") || !isInviteToken(invite)) return invalid();
+      state = { ...secrets, client: "web", invite };
+    } else if (client === "web") {
       state = { ...secrets, client };
     } else if (client === "ios" || client === "desktop") {
       const appChallenge = searchParam(params, "app_challenge");
@@ -348,7 +378,7 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
         codeChallenge: pkceChallenge(state.verifier),
         redirectUri,
       }),
-      { headers: noStore },
+      { status: request.method === "POST" ? 303 : 302, headers: noStore },
     ).pipe(
       HttpServerResponse.setCookieUnsafe(loginCookie, sealed, {
         ...loginCookieOptions,
@@ -391,7 +421,7 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
     if (Option.isNone(exchanged)) return fail(502, "Paddock did not confirm the sign-in.");
     const app: AppClient =
       pending.client === "web"
-        ? { client: "web" }
+        ? { client: "web", ...(pending.invite === undefined ? {} : { invite: pending.invite }) }
         : { client: pending.client, appChallenge: pending.appChallenge };
     const response = yield* complete(
       { app, ...exchanged.value, deadline: now + Duration.toMillis(GRANT_TTL) },
@@ -418,6 +448,7 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
 
   return Layer.mergeAll(
     HttpRouter.add("GET", "/auth/paddock/start", start),
+    HttpRouter.add("POST", "/auth/paddock/start", start),
     HttpRouter.add("GET", "/auth/paddock/callback", callback),
     HttpRouter.add("GET", "/auth/paddock/continue", resume),
     layerAppCallback,

@@ -64,6 +64,7 @@ export const agentSandboxStatusesAtom = Atom.make((get) => {
 }).pipe(Atom.withLabel("web-agent-sandbox-statuses"));
 
 export const agentCommands = createAgentCommands({
+  resolve: m,
   api: { createAgent, renameAgent, deleteAgent, upgradeAgent },
   toError: toPadcodeApiError,
   isGone: (error) => error.status === 404,

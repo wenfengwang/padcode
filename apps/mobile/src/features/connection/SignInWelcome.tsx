@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BrandMark } from "../../components/BrandMark";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import { JoinServerButton } from "./JoinServerButton";
 import {
   signInWithPaddockOutcome,
   type SignInOutcome,
@@ -92,6 +93,7 @@ export function SignInWelcome() {
             loading={isSigningIn}
             onPress={() => void signIn()}
           />
+          <JoinServerButton disabled={isSigningIn} />
           {error ? (
             <Text className="text-center text-sm leading-normal text-danger-foreground">
               {error}

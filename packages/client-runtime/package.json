@@ -671,6 +671,10 @@
       "types": "./src/padcodeScheduledTasks.ts",
       "default": "./src/padcodeScheduledTasks.ts"
     },
+    "./padcode-servers": {
+      "types": "./src/padcodeServers.ts",
+      "default": "./src/padcodeServers.ts"
+    },
     "./padcode-shares": {
       "types": "./src/padcodeShares.ts",
       "default": "./src/padcodeShares.ts"

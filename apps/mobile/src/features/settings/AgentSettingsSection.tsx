@@ -82,7 +82,7 @@ export function AgentSettingsSection() {
             key={entry.agent.id}
             icon="desktopcomputer"
             label={entry.displayName}
-            disabled={busyAgentId !== null}
+            disabled={busyAgentId !== null || entry.agent.role !== "owner"}
             onPress={() =>
               Dialog.alert(entry.displayName, undefined, [
                 { text: gt`Rename`, onPress: () => rename(entry) },

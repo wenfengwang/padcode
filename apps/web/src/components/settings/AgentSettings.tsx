@@ -1,4 +1,4 @@
-import { RegistryContext, useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { canUpgradeAgent } from "@t3tools/client-runtime/agent-template";
 import type { AgentEntry } from "@t3tools/client-runtime/agents/directory";
 import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
@@ -39,10 +39,10 @@ import {
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Spinner } from "../ui/spinner";
+import { ServerMembersDialog } from "./ServerMembersDialog";
 import { AgentConfigDialog } from "./AgentConfigDialog";
-import { useScratchProject } from "../../hooks/useScratchProject";
+import { useStartServerSession } from "../../hooks/useScratchProject";
 import { serverScopeKey } from "../../sidebarProjectGrouping";
-import { useUiStateStore } from "../../uiStateStore";
 import { apiFailureMessage, toastApiError } from "./apiFeedback";
 import { EnvironmentRow } from "./EnvironmentRow";
 import { SettingsRow } from "./settingsLayout";
@@ -278,12 +278,11 @@ function AgentSettingsRow({
   const registry = useContext(RegistryContext);
   const environmentId = EnvironmentId.make(agent.id);
   const sandbox = useAtomValue(agentSandboxStatusAtom(environmentId));
-  const { startScratchThread } = useScratchProject();
+  const startServerSession = useStartServerSession();
   const [renaming, setRenaming] = useState(false);
+  const [members, setMembers] = useState(false);
   const [configuring, setConfiguring] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
-  const refreshConfig = useAtomRefresh(agentConfigAtom(agent.id));
-  const refreshSecrets = useAtomRefresh(agentSecretsAtom(agent.id));
 
   const upgrade = async () => {
     setUpgrading(true);
@@ -291,8 +290,8 @@ function AgentSettingsRow({
       await runAgentCommand(registry, agentCommands.upgrade, {
         environmentId: EnvironmentId.make(agent.id),
       });
-      refreshConfig();
-      refreshSecrets();
+      registry.refresh(agentConfigAtom(agent.id));
+      registry.refresh(agentSecretsAtom(agent.id));
     } catch (cause) {
       toastApiError(gt`Could not upgrade ${{ label }}`, cause);
     }
@@ -309,10 +308,7 @@ function AgentSettingsRow({
           className="max-w-full cursor-pointer truncate hover:underline"
           id={serverScopeKey(environmentId)}
           aria-label={gt`New session on ${{ project: label }}`}
-          onClick={() => {
-            useUiStateStore.getState().setSidebarProjectScopeKeys([serverScopeKey(environmentId)]);
-            void startScratchThread(environmentId);
-          }}
+          onClick={() => startServerSession(environmentId)}
         >
           {label}
         </button>
@@ -323,43 +319,69 @@ function AgentSettingsRow({
           {sandbox === null ? null : ` · ${agentSandboxLabel(sandbox, m).text}`}
         </span>
       }
-    >
-      {upgradable ? (
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={upgrading}
-          onClick={() => void upgrade()}
-          aria-label={gt`Upgrade ${{ label }}`}
-        >
-          {upgrading ? <Spinner size="sm" /> : null}
-          {upgrading ? gt`Upgrading…` : gt`Upgrade`}
-        </Button>
-      ) : null}
-      <Button
-        size="xs"
-        variant="ghost"
-        aria-label={gt`Configure ${{ label }}`}
-        onClick={() => setConfiguring(true)}
-      >
-        <T>Configure</T>
-      </Button>
-      <Button
-        size="xs"
-        variant="ghost"
-        aria-label={gt`Rename ${{ label }}`}
-        onClick={() => setRenaming(true)}
-      >
-        <T>Rename</T>
-      </Button>
-      <DeleteAgentButton agent={agent} label={label} />
-      {renaming ? (
-        <RenameAgentDialog agentId={agent.id} label={label} onClose={() => setRenaming(false)} />
-      ) : null}
-      {configuring ? (
-        <AgentConfigDialog agentId={agent.id} label={label} onClose={() => setConfiguring(false)} />
-      ) : null}
-    </EnvironmentRow>
+      detail={
+        agent.role === "owner" ? (
+          <div className="mt-1 flex flex-wrap gap-1">
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-label={gt`Members of ${{ name: label }}`}
+              onClick={() => setMembers(true)}
+            >{gt`Members`}</Button>
+            {members ? (
+              <ServerMembersDialog
+                agentId={agent.id}
+                label={label}
+                onClose={() => setMembers(false)}
+              />
+            ) : null}
+            {upgradable ? (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={upgrading}
+                onClick={() => void upgrade()}
+                aria-label={gt`Upgrade ${{ label }}`}
+              >
+                {upgrading ? <Spinner size="sm" /> : null}
+                {upgrading ? gt`Upgrading…` : gt`Upgrade`}
+              </Button>
+            ) : null}
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-label={gt`Configure ${{ label }}`}
+              onClick={() => setConfiguring(true)}
+            >
+              <T>Configure</T>
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-label={gt`Rename ${{ label }}`}
+              onClick={() => setRenaming(true)}
+            >
+              <T>Rename</T>
+            </Button>
+            <DeleteAgentButton agent={agent} label={label} />
+            {renaming ? (
+              <RenameAgentDialog
+                agentId={agent.id}
+                label={label}
+                onClose={() => setRenaming(false)}
+              />
+            ) : null}
+            {configuring ? (
+              <AgentConfigDialog
+                agentId={agent.id}
+                label={label}
+                onClose={() => setConfiguring(false)}
+              />
+            ) : null}
+          </div>
+        ) : null
+      }
+    />
   );
 }
 

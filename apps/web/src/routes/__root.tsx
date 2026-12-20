@@ -68,6 +68,7 @@ export const Route = createRootRoute({
       authGateState.status === "authenticated" &&
       getDesktopSnapShotBridge() &&
       shouldResumeSnapShotSetupOnStartup() &&
+      location.pathname !== "/join" &&
       location.pathname !== "/settings/snap-shot"
     ) {
       throw redirect({ to: "/settings/snap-shot", replace: true });
@@ -127,6 +128,17 @@ function RootRouteBranch() {
   const hostedPromptLinkLanding = useHostedPromptLinkLanding(false);
 
   if (pathname === GUEST_PAGE_PATH) return <Outlet />;
+
+  if (pathname === "/join") {
+    return authGateState.status === "authenticated" ? (
+      <PadcodePaddockProvider key={authGateState.me.userId} me={authGateState.me}>
+        <DesktopWebLinkCoordinator />
+        <Outlet />
+      </PadcodePaddockProvider>
+    ) : (
+      <Outlet />
+    );
+  }
 
   if (pathname === "/connect-agent" || pathname === "/approve-agent") {
     return <Outlet />;

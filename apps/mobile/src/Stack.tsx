@@ -79,6 +79,8 @@ import {
   ThreadRouteScreen,
 } from "./features/threads/ThreadRouteScreen";
 import { McpAppFullscreenScreen } from "./features/threads/McpAppFullscreenScreen";
+import { JoinServerScreen } from "./features/connection/JoinServerScreen";
+import { ServerMembersScreen } from "./features/connection/ServerMembersScreen";
 import { ConnectionsRouteScreen } from "./features/connection/ConnectionsRouteScreen";
 import { ConnectionsNewRouteScreen } from "./features/connection/ConnectionsNewRouteScreen";
 import { AddProjectDestinationRoute } from "./features/projects/AddProjectDestinationRoute";
@@ -841,6 +843,15 @@ const RootStackConfig = createWorkspaceStackNavigator({
         detent: 0.6,
         androidMaxDetent: 0.95,
       }),
+    }),
+    JoinServer: createNativeStackScreen({
+      screen: JoinServerScreen,
+      linking: "join",
+      options: modalRoute({ header: "solid" }),
+    }),
+    ServerMembers: createNativeStackScreen({
+      screen: ServerMembersScreen,
+      options: modalRoute({ header: "solid" }),
     }),
     Connections: createNativeStackScreen({
       screen: ConnectionsRouteScreen,

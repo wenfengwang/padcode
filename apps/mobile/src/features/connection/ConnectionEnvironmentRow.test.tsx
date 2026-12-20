@@ -20,10 +20,15 @@ vi.mock("react-native", () => ({
     </button>
   ),
 }));
-const sandbox = vi.hoisted(() => ({ status: null as unknown }));
+const sandbox = vi.hoisted(() => ({ status: null as unknown, role: "owner" }));
 const SANDBOX_STATUS = vi.hoisted(() => ({ atom: "sandbox-status" }));
 vi.mock("@effect/atom-react", () => ({
-  useAtomValue: (atom: unknown) => (atom === SANDBOX_STATUS ? sandbox.status : null),
+  useAtomValue: (atom: unknown) =>
+    atom === SANDBOX_STATUS
+      ? sandbox.status
+      : atom === "entry"
+        ? { agent: { role: sandbox.role } }
+        : null,
 }));
 vi.mock("../../state/server", () => ({
   serverEnvironment: { configValueAtom: () => null },
@@ -40,7 +45,10 @@ vi.mock("./ConnectionStatusDot", () => ({
   ConnectionStatusDot: () => null,
   sandboxToneDotState: () => null,
 }));
-vi.mock("../../state/agents", () => ({ agentSandboxStatusAtom: () => SANDBOX_STATUS }));
+vi.mock("../../state/agents", () => ({
+  agentEntryAtom: () => "entry",
+  agentSandboxStatusAtom: () => SANDBOX_STATUS,
+}));
 vi.mock("../../components/EnvironmentMachineSymbol", () => ({
   EnvironmentMachineSymbol: () => null,
 }));
@@ -106,30 +114,32 @@ it("an agent's row renames and removes it, and its switch, URL and Reconnect are
   const onOpenSessions = vi.fn();
   const el = document.createElement("div");
   const root = createRoot(el);
-  act(() =>
-    root.render(
-      <ConnectionEnvironmentRow
-        environment={{
-          environmentId: agentId,
-          environmentLabel: "Laptop agent",
-          displayUrl: "",
-          isRelayManaged: false,
-          isEnabled: true,
-          connectionState: "connected",
-          connectionError: null,
-          connectionErrorTraceId: null,
-        }}
-        expanded
-        connectionReadOnly
-        onToggle={onToggle}
-        onOpenSessions={onOpenSessions}
-        onReconnect={onReconnect}
-        onRemove={onRemove}
-        onSetEnabled={onSetEnabled}
-        onUpdate={onUpdate}
-      />,
-    ),
-  );
+  const render = () =>
+    act(() =>
+      root.render(
+        <ConnectionEnvironmentRow
+          environment={{
+            environmentId: agentId,
+            environmentLabel: "Laptop agent",
+            displayUrl: "",
+            isRelayManaged: false,
+            isEnabled: true,
+            connectionState: "connected",
+            connectionError: null,
+            connectionErrorTraceId: null,
+          }}
+          expanded
+          connectionReadOnly
+          onToggle={onToggle}
+          onOpenSessions={onOpenSessions}
+          onReconnect={onReconnect}
+          onRemove={onRemove}
+          onSetEnabled={onSetEnabled}
+          onUpdate={onUpdate}
+        />,
+      ),
+    );
+  render();
   try {
     const query = <T extends Element>(selector: string) => el.querySelector<T>(selector)!;
     expect(query<HTMLInputElement>('input[aria-label="Enable Laptop agent"]').disabled).toBe(true);
@@ -166,7 +176,13 @@ it("an agent's row renames and removes it, and its switch, URL and Reconnect are
     expect(onRemove).toHaveBeenCalledWith(agentId);
     expect(onSetEnabled).not.toHaveBeenCalled();
     expect(onReconnect).not.toHaveBeenCalled();
+    sandbox.role = "member";
+    render();
+    expect(query<HTMLInputElement>('input[aria-label="Label"]').readOnly).toBe(true);
+    expect(el.textContent).not.toContain("Save");
+    expect(query<HTMLButtonElement>('button[aria-label="Remove server"]').disabled).toBe(true);
   } finally {
+    sandbox.role = "owner";
     act(() => root.unmount());
   }
 });
