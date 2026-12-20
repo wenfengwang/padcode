@@ -1852,6 +1852,12 @@ export const OrchestrationV2ProviderRetry = Schema.Struct({
 });
 export type OrchestrationV2ProviderRetry = typeof OrchestrationV2ProviderRetry.Type;
 
+export const OrchestrationV2UserMessageAuthor = Schema.Struct({
+  userId: Schema.NullOr(Schema.String),
+  name: Schema.String,
+});
+export type OrchestrationV2UserMessageAuthor = typeof OrchestrationV2UserMessageAuthor.Type;
+
 export const OrchestrationV2UserMessageInputIntent = Schema.Literals([
   "turn_start",
   "queued_turn",
@@ -2049,6 +2055,7 @@ export const OrchestrationV2TurnItem = Schema.Union([
     ...OrchestrationV2CreationFields,
     type: Schema.Literal("user_message"),
     messageId: MessageId,
+    author: Schema.optional(OrchestrationV2UserMessageAuthor),
     scheduledTaskId: Schema.optional(ScheduledTaskId),
     senderThreadId: Schema.optional(ThreadId),
     linkedSender: Schema.optional(OrchestrationV2LinkedSender),
@@ -2971,6 +2978,7 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     ...OrchestrationV2CreationFields,
     type: Schema.Literal("user_message"),
     messageId: MessageId,
+    author: Schema.optional(OrchestrationV2UserMessageAuthor),
     scheduledTaskId: Schema.optional(ScheduledTaskId),
     senderThreadId: Schema.optional(ThreadId),
     linkedSender: Schema.optional(OrchestrationV2LinkedSender),

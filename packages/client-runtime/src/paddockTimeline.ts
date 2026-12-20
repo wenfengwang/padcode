@@ -35,7 +35,6 @@ import {
   ScheduledTaskId,
   ThreadId,
   TurnItemId,
-  type ChatAttachment,
   type OrchestrationV2FileChangeDetail,
   type OrchestrationV2Notification,
   type OrchestrationV2PendingBackgroundTask,
@@ -469,7 +468,10 @@ export function paddockMessageView(
   const written = metadata?.text;
   if (typeof written !== "string") return { text: restoreAssistantCitationsFromProvider(text) };
   const context = Option.getOrUndefined(decodeMessageContext(metadata?.context));
-  return context && context.records.length > 0 ? { text: written, context } : { text: written };
+  // Message metadata is sender-writable. Only the input's actor can supply attribution.
+  return context && context.records.length > 0
+    ? { text: written, context: { version: context.version, records: context.records } }
+    : { text: written };
 }
 
 const SYSTEM_INPUT_NOTICES: Record<NonNullable<InputItem["message"]["reason"]>, Msg | string> = {
@@ -496,21 +498,12 @@ function systemInputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem
   };
 }
 
-function guestAttribution(item: InputItem, written: string, resolve: M) {
-  if (item.actor.id?.startsWith("guest_") !== true) return undefined;
-  return {
-    guestMessageId: GuestMessageId.make(item.id),
-    name: nonEmpty(item.actor.name, resolve(msg("Guest"))),
-    text: written,
-  };
+function actorName(actor: InputItem["actor"]) {
+  return text(actor.name?.split("@", 1)[0]?.trim());
 }
 
-/** The scheduled task a user's message names: Padcode sends a task's runs as its user. */
-function scheduledTaskOf(item: InputItem) {
-  const taskId = item.message.metadata[SCHEDULED_TASK_METADATA_KEY];
-  return item.actor.kind === "user" && typeof taskId === "string" && taskId !== ""
-    ? { scheduledTaskId: ScheduledTaskId.make(taskId) }
-    : {};
+function isGuestActor(actor: InputItem["actor"]) {
+  return actor.kind === "user" && actor.id?.startsWith("guest_") === true;
 }
 
 /**
@@ -520,13 +513,42 @@ function scheduledTaskOf(item: InputItem) {
 export function paddockInputMessage(
   item: InputItem,
   resolve: M,
-): {
-  readonly text: string;
-  readonly context?: OrchestrationMessageContext;
-  readonly attachments: ReadonlyArray<ChatAttachment>;
-} {
+): Pick<
+  Extract<OrchestrationV2TurnItem, { type: "user_message" }>,
+  "text" | "context" | "attachments" | "createdBy" | "creationSource" | "author" | "scheduledTaskId"
+> {
   const sent = paddockSentMessage(item, item.message.text ?? "", item.message.metadata);
-  return { ...guestMessageView(item, sent, resolve), attachments: sent.attachments };
+  const { actor } = item;
+  if (actor.kind === "agent") return { ...sent, createdBy: "agent", creationSource: "provider" };
+  const name = actorName(actor);
+  if (isGuestActor(actor)) {
+    const guest = {
+      guestMessageId: GuestMessageId.make(item.id),
+      name: name ?? resolve(msg("Guest")),
+      text: sent.text,
+    };
+    return {
+      ...sent,
+      createdBy: "user",
+      creationSource: "web",
+      context: { version: 1, records: [], ...sent.context, guest },
+    };
+  }
+  const userId = actor.kind === "user" ? (text(actor.id) ?? null) : null;
+  const taskId = item.message.metadata[SCHEDULED_TASK_METADATA_KEY];
+  return {
+    ...sent,
+    createdBy: actor.kind === "system" ? "system" : "user",
+    creationSource: "web",
+    author: {
+      userId,
+      name:
+        name ?? text(userId?.split("@", 1)[0]?.trim().slice(-8)) ?? resolve(msg("User message")),
+    },
+    ...(actor.kind === "user" && typeof taskId === "string" && taskId !== ""
+      ? { scheduledTaskId: ScheduledTaskId.make(taskId) }
+      : {}),
+  };
 }
 
 export function paddockSentMessage(
@@ -555,11 +577,7 @@ function inputItem(item: InputItem, ctx: Context, held: boolean): OrchestrationV
   return {
     ...base(item, ctx, status, item.state === "accepted" ? stampTime(item.at) : null),
     type: "user_message",
-    createdBy:
-      item.actor.kind === "agent" ? "agent" : item.actor.kind === "system" ? "system" : "user",
-    creationSource: item.actor.kind === "agent" ? "provider" : "web",
     messageId: MessageId.make(item.id),
-    ...scheduledTaskOf(item),
     inputIntent:
       held || item.state === "cancelled"
         ? "queued_turn"
@@ -568,17 +586,6 @@ function inputItem(item: InputItem, ctx: Context, held: boolean): OrchestrationV
           : "turn_start",
     ...paddockInputMessage(item, ctx.resolve),
   };
-}
-
-function guestMessageView(
-  item: InputItem,
-  view: ReturnType<typeof paddockMessageView>,
-  resolve: M,
-) {
-  const guest = guestAttribution(item, view.text, resolve);
-  return guest === undefined
-    ? view
-    : { ...view, context: { version: 1 as const, records: [], ...view.context, guest } };
 }
 
 function textItem(item: TextItem, ctx: Context): OrchestrationV2TurnItem | null {
@@ -1238,8 +1245,8 @@ function turnStartItem(turn: TurnHead, ctx: Context): OrchestrationV2TurnItem | 
 }
 
 function stoppedByMessage(actor: NonNullable<TurnHead["stoppedBy"]>, resolve: M): string {
-  const name = text(actor.name);
-  if (actor.id?.startsWith("guest_") === true) {
+  const name = actorName(actor);
+  if (isGuestActor(actor)) {
     return name === undefined
       ? resolve(msg("Stopped by a guest."))
       : resolve(msg`Stopped by guest ${{ name }}.`);

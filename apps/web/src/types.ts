@@ -3,8 +3,6 @@ import type {
   ChatImageAttachment as ContractChatImageAttachment,
   ChatUnknownAttachment as ContractChatUnknownAttachment,
   MessageId,
-  OrchestrationV2Actor,
-  OrchestrationV2CreationSource,
   OrchestrationV2PlanArtifact,
   OrchestrationV2UserMessageInputIntent,
   PlanId,
@@ -13,9 +11,9 @@ import type {
   RunId,
   RuntimeMode,
   OrchestrationV2LinkedSender,
-  ScheduledTaskId,
   ThreadId,
 } from "@t3tools/contracts";
+import type { UserMessageSender } from "@t3tools/client-runtime/user-message";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
@@ -68,7 +66,7 @@ export function isVideoAttachment(attachment: ChatFileAttachment): boolean {
   return videoMimeType(attachment) !== null;
 }
 
-export interface ChatMessage {
+export interface ChatMessage extends UserMessageSender {
   readonly context?: import("@t3tools/contracts").OrchestrationMessageContext | undefined;
   readonly id: MessageId;
   readonly role: "user" | "assistant" | "system";
@@ -76,9 +74,6 @@ export interface ChatMessage {
   readonly attachments?: ReadonlyArray<ChatAttachment> | undefined;
   readonly runId: RunId | null;
   readonly streaming: boolean;
-  readonly createdBy?: OrchestrationV2Actor;
-  readonly creationSource?: OrchestrationV2CreationSource;
-  readonly scheduledTaskId?: ScheduledTaskId;
   readonly senderThreadId?: ThreadId;
   readonly linkedSender?: OrchestrationV2LinkedSender;
   readonly idleCompaction?: import("@t3tools/contracts").OrchestrationV2IdleCompaction;

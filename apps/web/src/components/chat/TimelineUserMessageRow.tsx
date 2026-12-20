@@ -275,6 +275,19 @@ function UserVideoAttachment({
   );
 }
 
+export function UserMessageName({ name, hasHeading }: { name: string; hasHeading?: boolean }) {
+  return (
+    <p
+      aria-hidden={hasHeading}
+      dir="auto"
+      className="me-1 max-w-[80%] truncate text-2xs font-medium text-muted-foreground"
+      data-thread-find-ignore
+    >
+      {name}
+    </p>
+  );
+}
+
 export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const item = row.projectedItem?.item;
@@ -305,7 +318,7 @@ function UserMessageContent({ row }: { row: Extract<TimelineRow, { kind: "messag
       fromEnvironmentId={row.message.linkedSender?.environmentId ?? null}
       toEnvironmentId={ctx.activeThreadEnvironmentId}
     />
-  ) : resolveUserMessagePresentation(row.message).attribution === "automation" ? (
+  ) : resolveUserMessagePresentation(row.message, ctx.viewerId).attribution === "automation" ? (
     <AutomationMessageRow row={row} />
   ) : (
     <UserTimelineRow row={row} />
@@ -361,8 +374,8 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
   const gt = useGT();
   const [expanded, setExpanded] = useState(false);
   const revealRef = findRevealRef(() => setExpanded(true));
-  const { text } = resolveUserMessagePresentation(row.message);
-  const scheduledTaskId = row.message.scheduledTaskId;
+  const { text, authorName } = resolveUserMessagePresentation(row.message, ctx.viewerId);
+  const scheduledTaskId = authorName === undefined ? row.message.scheduledTaskId : undefined;
   const summary =
     useScheduledTaskTitle(ctx.activeThreadEnvironmentId, scheduledTaskId) ??
     text.trim().split(/\r?\n/, 1)[0] ??
@@ -375,6 +388,7 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
 
   return (
     <div className="group flex flex-col items-end gap-1" data-user-message-attribution="automation">
+      {authorName !== undefined ? <UserMessageName name={authorName} hasHeading /> : null}
       {row.message.inputIntent === "steer" ||
       row.message.inputIntent === "promoted_queued_to_steer" ? (
         <UserMessageIntentMarker
@@ -390,7 +404,7 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
         )}
         data-user-message-bubble=""
       >
-        <MessageAuthorHeading>{gt`Automation`}</MessageAuthorHeading>
+        <MessageAuthorHeading>{authorName ?? gt`Automation`}</MessageAuthorHeading>
         <FoldedMessageHeader
           icon={CalendarClockIcon}
           label={gt`Automation`}
@@ -586,7 +600,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const unknownAttachments = (row.message.attachments ?? []).filter(
     (attachment) => !isImageAttachment(attachment) && !isFileAttachment(attachment),
   );
-  const userMessage = resolveUserMessagePresentation(row.message);
+  const userMessage = resolveUserMessagePresentation(row.message, ctx.viewerId);
   // Messages from other agents fold to one line so the user's own messages stay easy to find.
   const folded = userMessage.attribution === "agent";
   const [expanded, setExpanded] = useState(false);
@@ -595,6 +609,13 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const senderTitle = senderShell?.title.trim() || row.message.linkedSender?.title.trim();
   const senderLabel =
     senderTitle || gt({ context: "sender of a message from another agent" })`Agent`;
+  const authorHeading = folded
+    ? senderLabel
+    : userMessage.attribution === "t3code"
+      ? "Padcode"
+      : userMessage.guestName !== undefined
+        ? gt`${{ name: userMessage.guestName }} (guest)`
+        : (userMessage.authorName ?? gt({ context: "author of the user's own message" })`You`);
   // Only an environment this client is connected to can open the sender's thread there.
   const linkedSenderEnvironment = useEnvironment(row.message.linkedSender?.environmentId ?? null);
   const canOpenSender =
@@ -1018,6 +1039,9 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           <T>Sent by Padcode</T>
         </p>
       ) : null}
+      {userMessage.authorName !== undefined ? (
+        <UserMessageName name={userMessage.authorName} hasHeading />
+      ) : null}
       {/* The row's heading already names the guest for screen readers. */}
       {userMessage.guestName !== undefined ? (
         <div aria-hidden>
@@ -1035,9 +1059,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       {mediaAboveText ? (
         <div className="flex max-w-[80%] justify-end">
           {/* The heading leads the media so screen readers reach it before the images. */}
-          <MessageAuthorHeading>
-            {gt({ context: "author of the user's own message" })`You`}
-          </MessageAuthorHeading>
+          <MessageAuthorHeading>{authorHeading}</MessageAuthorHeading>
           {mediaBlock}
         </div>
       ) : null}
@@ -1056,15 +1078,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         data-user-message-bubble=""
       >
         {/* Outside the fold so a collapsed message still has a heading to navigate to. */}
-        {mediaAboveText ? null : (
-          <MessageAuthorHeading>
-            {folded
-              ? senderLabel
-              : userMessage.guestName === undefined
-                ? gt({ context: "author of the user's own message" })`You`
-                : gt`${{ name: userMessage.guestName }} (guest)`}
-          </MessageAuthorHeading>
-        )}
+        {mediaAboveText ? null : <MessageAuthorHeading>{authorHeading}</MessageAuthorHeading>}
         {folded ? (
           <FoldedMessageHeader
             icon={MessagesSquareIcon}

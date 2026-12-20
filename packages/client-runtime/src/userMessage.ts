@@ -6,6 +6,7 @@ import {
   type OrchestrationV2Actor,
   type OrchestrationV2CreationSource,
   type OrchestrationV2IdleCompaction,
+  type OrchestrationV2UserMessageAuthor,
   type OrchestrationV2UserMessageInputIntent,
   type ScheduledTaskId,
 } from "@t3tools/contracts";
@@ -57,22 +58,40 @@ export function resolveUserMessageFileCards(message: {
   return remaining.trim() === "" ? files : null;
 }
 
-export function resolveUserMessagePresentation(message: {
-  readonly id?: string;
-  readonly role: string;
-  readonly text: string;
+export interface UserMessageSender {
+  readonly author?: OrchestrationV2UserMessageAuthor | undefined;
   readonly createdBy?: OrchestrationV2Actor;
   readonly creationSource?: OrchestrationV2CreationSource;
   readonly scheduledTaskId?: ScheduledTaskId | undefined;
-  readonly context?: { readonly guest?: GuestMessageAttribution | undefined } | undefined;
-}): {
+}
+
+export function resolveUserMessagePresentation(
+  message: UserMessageSender & {
+    readonly id?: string;
+    readonly role: string;
+    readonly text: string;
+    readonly context?: { readonly guest?: GuestMessageAttribution | undefined } | undefined;
+  },
+  viewerId: string | null = null,
+): {
   readonly text: string;
-  readonly attribution: "automation" | "agent" | "t3code" | "guest" | null;
+  readonly attribution: "automation" | "agent" | "t3code" | "guest" | "user" | null;
+  readonly authorName?: string;
   /** Set when `attribution` is "guest". */
   readonly guestName?: string;
 } {
   if (message.role !== "user") {
     return { text: message.text, attribution: null };
+  }
+  const author = message.author;
+  if (author !== undefined) {
+    const own = viewerId !== null && author.userId === viewerId;
+    const scheduled = message.scheduledTaskId !== undefined;
+    return {
+      text: !scheduled && isAttachmentOnlyBootstrapPrompt(message.text) ? "" : message.text,
+      attribution: scheduled ? "automation" : own ? null : "user",
+      ...(own ? {} : { authorName: author.name }),
+    };
   }
   // The stored text names the guest for the agent; people see the guest's own words.
   const guest = message.context?.guest;
@@ -89,6 +108,7 @@ export function resolveUserMessagePresentation(message: {
   const legacyPrefix = LEGACY_AUTOMATION_PREFIX.exec(message.text);
   if (
     legacyPrefix !== null &&
+    message.creationSource !== "provider" &&
     (LEGACY_AUTOMATION_MESSAGE_ID.test(message.id ?? "") || message.createdBy === "agent")
   ) {
     return {
@@ -109,16 +129,17 @@ export function resolveUserMessagePresentation(message: {
 }
 
 type GroupableUserMessage = Parameters<typeof resolveUserMessagePresentation>[0] & {
-  readonly inputIntent?: OrchestrationV2UserMessageInputIntent;
+  readonly inputIntent?: OrchestrationV2UserMessageInputIntent | undefined;
 };
 
 export function resolveUserMessageGrouping(
   message: GroupableUserMessage | undefined,
   previous: GroupableUserMessage | undefined,
   next: GroupableUserMessage | undefined,
+  viewerId: string | null = null,
 ) {
   const isOwnMessage = (value: GroupableUserMessage | undefined) =>
-    value?.role === "user" && resolveUserMessagePresentation(value).attribution === null;
+    value?.role === "user" && resolveUserMessagePresentation(value, viewerId).attribution === null;
   const isSteer = (value: GroupableUserMessage | undefined) =>
     value?.inputIntent === "steer" || value?.inputIntent === "promoted_queued_to_steer";
   const groupedWithPrevious = isOwnMessage(message) && isOwnMessage(previous);

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 const { Slot, harness } = vi.hoisted(() => ({
   Slot: ({ children }: { children?: ReactNode }) => children,
   harness: {
+    viewer: "usr_1",
     facts: null as unknown,
     factsKeys: [] as string[],
     pendingRequests: null as unknown,
@@ -37,6 +38,9 @@ vi.mock("expo-haptics", () => ({ selectionAsync: async () => {} }));
 vi.mock("../../lib/useUniwindTheme", () => ({ useUniwindTheme: () => ({}) }));
 vi.mock("@effect/atom-react", () => ({
   useAtomValue: (atom: { readonly read: () => unknown }) => atom.read(),
+}));
+vi.mock("../../state/padcodeAuthState", () => ({
+  padcodeUserIdAtom: { read: () => harness.viewer },
 }));
 vi.mock("../../state/threads", () => ({
   environmentThreadDetails: {
@@ -150,6 +154,7 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
+  harness.viewer = "usr_1";
   harness.factsKeys.length = 0;
   harness.beginEdit.mockClear();
   harness.pendingRequests = null;
@@ -299,6 +304,27 @@ it("titles an input sent with only images as its attachments and shows them as a
   ).toBe("agt_1/ses_1:in_image-0");
   expect(buttons().map((button) => button.getAttribute("aria-label"))).toContain("Attachments");
   expect(container.textContent).not.toContain("Queued message");
+});
+
+it("shows the queued input's actual sender until the viewer is that user", () => {
+  harness.facts = {
+    nodes: [
+      paddockInput("in_peer", "can you check?", {
+        actor: { kind: "user", id: "usr_2", name: "Robin@example.org" },
+      }),
+    ],
+    session: { summary: { pendingQuestions: [] } },
+    openTurnId: null,
+  };
+  render();
+  expect(container.querySelector('[aria-label="Robin: can you check?"]')?.textContent).toContain(
+    "Robin",
+  );
+  expect(container.textContent).not.toContain("@example.org");
+  harness.viewer = "usr_2";
+  render();
+  expect(container.textContent).not.toContain("Robin");
+  expect(container.textContent).toContain("can you check?");
 });
 
 it("names the guest who wrote an input Paddock queued", () => {

@@ -22,6 +22,7 @@ import {
 import { render } from "../../test/render";
 
 const session = vi.hoisted(() => ({
+  viewer: "",
   sent: [] as Array<{ messageId: string; text: string; metadata?: Record<string, unknown> }>,
   push: (_frames: ReadonlyArray<unknown>) => {},
 }));
@@ -30,7 +31,10 @@ vi.mock(import("~/padcodeApi"), async (original) => {
   const { SIGNED_IN, installedAgents } = await import("../../test/paddockApp");
   return {
     ...(await original()),
-    resolveAuthGateState: async () => ({ status: "authenticated" as const, me: SIGNED_IN }),
+    resolveAuthGateState: async () => ({
+      status: "authenticated" as const,
+      me: { ...SIGNED_IN, userId: session.viewer },
+    }),
     fetchAgents: async () => [...installedAgents()],
   };
 });
@@ -206,7 +210,11 @@ function lastUserBubble() {
 
 it("a message sent to an idle session stays a sent bubble from queued to accepted, never a queued row", async () => {
   session.sent = [];
+  session.viewer = SIGNED_IN.userId;
   const snapshot = sessionWithHistory(SESSION_ID, 1);
+  const peer = { kind: "user" as const, id: "user-two", name: "Robin@example.org" };
+  const first = snapshot.turns[0]!.items[0] as InputItem;
+  snapshot.turns[0]!.items[0] = { ...first, actor: peer };
   using _paddock = installPaddockApp([paddockAgent(AGENT_ID, "render")], [snapshot]);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -219,6 +227,9 @@ it("a message sent to an idle session stays a sent bubble from queued to accepte
   // AppRoot brings its own router and i18n.
   await using _app = await render(<AppRoot router={router} />, { router: false, locale: false });
   await expect.element(page.getByText(`Answer 0 for ${SESSION_ID}.`)).toBeVisible();
+  expect(page.getByRole("heading", { name: "Robin" }).elements()).toHaveLength(1);
+  await expect.element(page.getByText("Robin", { exact: true }).first()).toBeVisible();
+  expect(lastUserBubble()).not.toContain("@example.org");
   using queueControl = watchQueueControl();
 
   await userEvent.click(page.getByText("Ask anything. @ files, $ skills, / commands"));
@@ -246,6 +257,7 @@ it("a message sent to an idle session stays a sent bubble from queued to accepte
   const sent = session.sent[0]!;
   await expect.element(page.getByText(TEXT)).toBeVisible();
   expect(lastUserBubble()).toContain(TEXT);
+  expect(lastUserBubble()).toContain("You");
 
   // Paddock logs the message while no turn runs: queued, taken by no turn yet.
   session.push([
@@ -294,4 +306,22 @@ it("a message sent to an idle session stays a sent bubble from queued to accepte
   expect(lastUserBubble()).toContain(TEXT);
   expect(page.getByText(TEXT).elements()).toHaveLength(1);
   expect(queueControl.shown()).toBe(false);
+  expect(lastUserBubble()).toContain("You");
+
+  const next = inputFrame(
+    { messageId: "other", text: "One more question" },
+    "queued",
+    null,
+    "2026-12-09T10:05:04.000Z",
+  );
+  session.push([{ ...next, item: { ...next.item, position: "93", actor: peer } }]);
+  await expect.element(page.getByText("One more question")).toBeVisible();
+  expect(lastUserBubble()).toContain("Robin");
+  expect(lastUserBubble()).not.toContain("You");
+
+  session.viewer = peer.id;
+  await router.invalidate();
+  await vi.waitFor(() => expect(lastUserBubble()).toContain("You"));
+  expect(page.getByRole("heading", { name: "Robin" }).elements()).toHaveLength(0);
+  expect(page.getByRole("heading", { name: "You", exact: true }).elements()).toHaveLength(2);
 });

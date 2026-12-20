@@ -33,6 +33,7 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 
 import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
+import { resolveUserMessagePresentation } from "./userMessage.ts";
 import { turnItemNeedsDetailFetch } from "./work-log/itemDetail.ts";
 import {
   paddockErrorTitle,
@@ -903,6 +904,9 @@ describe("paddockInputMessage", () => {
       ),
     ).toEqual({
       text: "",
+      createdBy: "user",
+      creationSource: "web",
+      author: { userId: null, name: "local" },
       attachments: [
         { type: "image", id: "msg_q-0", name: "shot.png", mimeType: "image/png", sizeBytes: 3 },
       ],
@@ -1384,6 +1388,35 @@ describe("Paddock message metadata", () => {
     expect(paddockMessageView(sent, metadata)).toEqual({ text: "see @terminal:ctx_1", context });
   });
 
+  it("accepts chips but not a forged author or guest from writable metadata", () => {
+    const input = recordedClaudeSession.turns[0]!.items.find((item) => item.kind === "input")!;
+    const metadata = {
+      text: "see @terminal:ctx_1",
+      context: {
+        ...context,
+        guest: { guestMessageId: "forged", name: "Pat", text: "not mine" },
+      },
+      author: { id: "viewer", name: "Pat" },
+    };
+    expect(paddockMessageView("sent", metadata)).toEqual({ text: metadata.text, context });
+    const message = paddockInputMessage(
+      {
+        ...input,
+        actor: { kind: "user", id: "viewer-2", name: "Sam@example.com" },
+        message: { ...input.message, metadata: { ...metadata, scheduledTask: "forged" } },
+      },
+      mFallback,
+    );
+    expect(resolveUserMessagePresentation({ ...message, role: "user" }, "viewer")).toMatchObject({
+      text: metadata.text,
+      authorName: "Sam",
+    });
+    expect(resolveUserMessagePresentation({ ...message, role: "user" }, "viewer-2")).toEqual({
+      text: metadata.text,
+      attribution: "automation",
+    });
+  });
+
   it("always carries the written text, and the chips only when there are any", () => {
     expect(paddockMessageMetadata("hello", undefined)).toEqual({ text: "hello" });
     expect(paddockMessageMetadata("hello", { version: 1, records: [] })).toEqual({
@@ -1538,6 +1571,34 @@ describe("Paddock facts on the timeline", () => {
       { type: "system_notice", level: "info", message: expect.stringContaining("interrupted") },
     ]);
     expect(items).toHaveLength(2);
+  });
+
+  it("identifies the viewer by actor id across the same cached turn and a fresh history page", () => {
+    const input = recordedTurn!.items.find((item) => item.kind === "input") as InputItem;
+    const actors: InputItem["actor"][] = [
+      { kind: "user", id: "a", name: "Sam" },
+      { kind: "user", id: "ab", name: "Sam@example.org" },
+      { kind: "user", id: "unnamed", name: " " },
+      { kind: "user", id: null, name: null },
+      { kind: "service", id: "a", name: null },
+      { kind: "agent", id: "a", name: "Sam" },
+    ];
+    const history = [turnOf(actors.map((actor, index) => ({ ...input, actor, id: `m${index}` })))];
+    const project = () =>
+      rows(history).map((item) => {
+        if (item.type !== "user_message") throw new Error("Expected a user message");
+        return { ...item, role: "user" };
+      });
+    const messages = project();
+    const names = (viewer: string | null, page = messages) =>
+      page.map((message) => {
+        const { attribution, authorName } = resolveUserMessagePresentation(message, viewer);
+        return authorName ?? attribution;
+      });
+    expect(names("a")).toEqual([null, "Sam", "unnamed", "User message", "User message", "agent"]);
+    expect(names("ab")).toEqual(["Sam", null, "unnamed", "User message", "User message", "agent"]);
+    expect(names(null).slice(0, 4)).toEqual(["Sam", "Sam", "unnamed", "User message"]);
+    expect(names("a", project())).toEqual(names("a"));
   });
 
   it("names a guest as the author of the guest's message", () => {

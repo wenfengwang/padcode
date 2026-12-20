@@ -3,6 +3,14 @@ import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 
+export function UserMessageName({ name }: { readonly name: string }) {
+  return (
+    <Text className="mb-1 pr-1 font-t3-medium text-2xs text-foreground-muted" numberOfLines={1}>
+      {name}
+    </Text>
+  );
+}
+
 /** The guest's name above their message, where "Sent by Padcode" sits for server messages. */
 export function GuestMessageName(props: { readonly name: string }) {
   const gt = useGT();
