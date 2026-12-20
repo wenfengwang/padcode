@@ -117,6 +117,7 @@ import {
   projectGroupsSpanEnvironments,
   resolveSidebarProjectScopeKeys,
   getSidebarProjectSettingsKey,
+  selectedServerItems,
   type SidebarProjectSnapshot,
 } from "../sidebarProjectGrouping";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
@@ -197,6 +198,7 @@ import {
   buildBulkUnpinContextMenuItem,
   deleteSelectedThreadEntries,
   ADD_PROJECT_SCOPE_ITEM_VALUE,
+  MANAGE_SERVERS_SCOPE_ITEM_VALUE,
   filterSidebarProjectScopeItems,
   firstValidTimestampMs,
   isSidebarNestedLinkClick,
@@ -870,7 +872,7 @@ function useSidebarLookups() {
   const projects = useProjects();
   const environments = useEnvironmentIdentities();
   const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
-  const projectGroups = useSidebarProjectGroups();
+  const projectGroups = useSidebarProjectGroups(true);
   const environmentLabelById = new Map<EnvironmentId, string>(
     environments.map((environment) => [environment.environmentId, environment.label] as const),
   );
@@ -878,18 +880,23 @@ function useSidebarLookups() {
     projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
   );
   const projectDisplayNameByKey = new Map(
-    projectGroups.flatMap((group) =>
-      group.memberProjectRefs.map(
-        (project) => [`${project.environmentId}:${project.projectId}`, group.displayName] as const,
-      ),
+    projects.map(
+      (project) =>
+        [
+          `${project.environmentId}:${project.id}`,
+          project.title === environmentLabelById.get(project.environmentId)
+            ? project.workspaceRoot
+            : project.title,
+        ] as const,
     ),
   );
   const projectGroupByScopeKey = new Map(
     projectGroups.map((project) => [project.projectKey, project] as const),
   );
   const projectScopeItems = [
-    { value: ADD_PROJECT_SCOPE_ITEM_VALUE, label: gt`Add workspace` },
-    { value: "all", label: gt`All workspaces` },
+    { value: MANAGE_SERVERS_SCOPE_ITEM_VALUE, label: gt`Manage servers` },
+    { value: ADD_PROJECT_SCOPE_ITEM_VALUE, label: gt`Save folder` },
+    { value: "all", label: gt`All servers` },
     ...pickableProjectGroups(projectGroups).map((project) => ({
       value: project.projectKey,
       label: project.displayName,
@@ -1028,7 +1035,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt`Failed to copy thread ID`,
+          title: gt`Failed to copy session ID`,
           description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
         }),
       );
@@ -1109,9 +1116,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } | null>(null);
   const snoozingThreadKeysRef = useRef(new Set<string>());
   const removeFromSelection = useThreadSelectionStore((s) => s.removeFromSelection);
-  const openAddProjectCommandPalette = () => {
+  const openServerSettings = () => {
     if (isMobile) setOpenMobile(false);
-    openCommandPalette({ open: "add-project" });
+    void router.navigate({ to: "/settings/connections" });
   };
   const routeThreadRef = resolveActiveThreadRouteRef(
     routeTarget,
@@ -1140,11 +1147,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settings: projectGroupingSettings,
     canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
   }).filter((key) => !archivedProjectKeys.has(key));
-  const chosenProjectGroups = scopeGroups.filter((project) =>
-    chosenProjectScopeKeys.includes(project.projectKey),
-  );
+  const selectedServers = selectedServerItems(persistedProjectScopeKeys, scopeGroups);
+  const missingServer = selectedServers?.length === 0;
+  const chosenProjectGroups =
+    selectedServers ??
+    scopeGroups.filter((project) => chosenProjectScopeKeys.includes(project.projectKey));
   const chosenScopeProjectKeys =
-    chosenProjectGroups.length === 0
+    chosenProjectGroups.length === 0 && !missingServer
       ? null
       : new Set(
           chosenProjectGroups.flatMap((project) =>
@@ -1191,7 +1200,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeKey: routeRevealKey,
     routeKeyInPlace,
     isSearching: isSearchingThreads,
-    scopedProjectKeys: chosenScopeProjectKeys,
+    scopedProjectKeys: missingServer ? null : chosenScopeProjectKeys,
     delegatedUnderParent,
     // An unsent draft's key names no thread, so it never scans the list.
     findThread: (key) =>
@@ -1249,11 +1258,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const sessionsFailed = sessionListFailureInScope(failedSessionLists, null, scopedProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
   const threadSearch = useThreadSearch(
-    [...agentEnvironmentIds],
+    scopedProjectGroups.length === 0 && !missingServer
+      ? [...agentEnvironmentIds]
+      : scopedProjectGroups.map((group) => group.environmentId),
     threadSearchQuery,
-    scopedProjectGroups.length === 0
-      ? {}
-      : { projectIds: scopedProjectRefs.map((projectRef) => projectRef.projectId) },
   );
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const draftTerminalLabels = useDraftTerminalLabels();
@@ -1284,6 +1292,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (projectGroup: SidebarProjectSnapshot, projectRef?: ScopedProjectRef) => {
       if (isMobile) {
         setOpenMobile(false);
+      }
+      if (projectGroup.serverScope && !projectRef) {
+        void router.navigate({ to: "/settings/connections", hash: projectGroup.projectKey });
+        return;
       }
       void router.navigate({
         to: "/projects/$projectKey",
@@ -1339,16 +1351,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             [
-              { id: "new-thread", label: gt`New thread` },
+              { id: "new-thread", label: gt({ context: "start a conversation" })`New session` },
               { id: "copy-path", label: gt`Copy path` },
               ...(canPinProject(group)
                 ? [
                     group.pinned
-                      ? { id: "unpin", label: gt`Unpin workspace`, icon: "pin-off" }
-                      : { id: "pin", label: gt`Pin workspace`, icon: "pin" },
+                      ? { id: "unpin", label: gt`Unpin server`, icon: "pin-off" }
+                      : { id: "pin", label: gt`Pin server`, icon: "pin" },
                   ]
                 : []),
-              { id: "project-settings", label: gt`Workspace settings`, icon: "settings" },
+              { id: "project-settings", label: gt`Server settings`, icon: "settings" },
             ],
             position,
             source,
@@ -1421,12 +1433,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeRowThreadKey,
     departingThreadKey,
     folderGroups: boringSidebarEnabled
-      ? scopedProjectGroups.length === 0
+      ? scopedProjectGroups.length === 0 && !missingServer
         ? // An archived project keeps a folder for its active threads, below the rest.
           [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
         : scopedProjectGroups
       : null,
     keepEmptyFolders: (group) =>
+      group.serverScope === true ||
       scopedProjectGroups.length > 0 ||
       (group.pinned && !group.archived) ||
       (!group.archived &&
@@ -1647,7 +1660,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const trimmed = title.trim();
       setRenamingThreadRef(null);
       if (trimmed.length === 0) {
-        toastManager.add({ type: "warning", title: gt`Thread title cannot be empty` });
+        toastManager.add({ type: "warning", title: gt`Session title cannot be empty` });
         return;
       }
       if (trimmed === originalTitle) return;
@@ -1660,7 +1673,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt`Failed to rename thread`,
+            title: gt`Failed to rename session`,
             description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
           }),
         );
@@ -1758,7 +1771,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           toastManager.add(
             stackedThreadToast({
               type: "error",
-              title: gt`Failed to settle thread`,
+              title: gt`Failed to settle session`,
               description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
             }),
           );
@@ -1799,7 +1812,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt`Failed to un-settle thread`,
+            title: gt`Failed to un-settle session`,
             description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
           }),
         );
@@ -1814,7 +1827,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt`Failed to wake thread`,
+            title: gt`Failed to wake session`,
             description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
           }),
         );
@@ -1914,7 +1927,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     restoreDragScroll();
     const threads = contextDragThreads();
     const threadRef = parseScopedThreadKey(contextDragKeyRef.current ?? "");
-    const title = (threadRef && readThreadShell(threadRef)?.title.trim()) || gt`Thread`;
+    const title = (threadRef && readThreadShell(threadRef)?.title.trim()) || gt`Session`;
     moveThreadContextDragGhost(point, { title, count: threads.length });
     return true;
   };
@@ -2017,7 +2030,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt`Failed to pin thread`,
+            title: gt`Failed to pin session`,
             description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
           }),
         );
@@ -2032,7 +2045,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt`Failed to unpin thread`,
+            title: gt`Failed to unpin session`,
             description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
           }),
         );
@@ -2310,7 +2323,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           settlingThreadKeysRef.current.add(activeKey);
           const navigateAfterSettle = planForwardNavigation(activeKey);
           if (navigateAfterSettle) departRouteThread(activeKey);
-          const settled = await run(settleThread(threadRef), gt`Failed to settle thread`).finally(
+          const settled = await run(settleThread(threadRef), gt`Failed to settle session`).finally(
             () => settlingThreadKeysRef.current.delete(activeKey),
           );
           if (
@@ -2328,21 +2341,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         case "move-active":
-          if (plan.unpin && !(await run(unpinThread(threadRef), gt`Failed to unpin thread`)))
+          if (plan.unpin && !(await run(unpinThread(threadRef), gt`Failed to unpin session`)))
             return;
           if (
             plan.unsettle &&
-            !(await run(unsettleThread(threadRef), gt`Failed to un-settle thread`))
+            !(await run(unsettleThread(threadRef), gt`Failed to un-settle session`))
           )
             return;
-          if (plan.unsnooze && !(await run(unsnoozeThread(threadRef), gt`Failed to wake thread`)))
+          if (plan.unsnooze && !(await run(unsnoozeThread(threadRef), gt`Failed to wake session`)))
             return;
           break;
         case "pin":
           if (
             !(await run(
               pinThread(threadRef, plan.orderKey === undefined ? {} : { orderKey: plan.orderKey }),
-              gt`Failed to pin thread`,
+              gt`Failed to pin session`,
             ))
           )
             return;
@@ -2361,8 +2374,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               assignment.orderKey,
             ),
             plan.kind === "move-active"
-              ? gt`Failed to reorder active threads`
-              : gt`Failed to reorder pinned threads`,
+              ? gt`Failed to reorder active sessions`
+              : gt`Failed to reorder pinned sessions`,
           ))
         )
           return;
@@ -2416,7 +2429,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           toastManager.add(
             stackedThreadToast({
               type: "error",
-              title: gt`Failed to snooze thread`,
+              title: gt`Failed to snooze session`,
               description: thrownErrorMessage(outcome.error, m) ?? gt`An error occurred.`,
             }),
           );
@@ -2571,11 +2584,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     ? gt`${plural(
                         { count: failures.length },
                         {
-                          one: part`Failed to snooze ${{ count: failures.length }} thread`,
-                          other: part`Failed to snooze ${{ count: failures.length }} threads`,
+                          one: part`Failed to snooze ${{ count: failures.length }} session`,
+                          other: part`Failed to snooze ${{ count: failures.length }} sessions`,
                         },
                       )}`
-                    : gt`Failed to snooze threads`,
+                    : gt`Failed to snooze sessions`,
                 description: thrownErrorMessage(firstError, m) ?? gt`An error occurred.`,
               }),
             );
@@ -2629,11 +2642,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               gt`${plural(
                 { count },
                 {
-                  one: part`Delete ${{ count }} thread?`,
-                  other: part`Delete ${{ count }} threads?`,
+                  one: part`Delete ${{ count }} session?`,
+                  other: part`Delete ${{ count }} sessions?`,
                 },
               )}`,
-              gt`This permanently clears conversation history for these threads.`,
+              gt`This permanently clears conversation history for these sessions.`,
             ].join("\n"),
             { variant: "destructive" },
           ),
@@ -2655,7 +2668,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt`Failed to delete threads`,
+            title: gt`Failed to delete sessions`,
             description: thrownErrorMessage(firstError, m) ?? gt`An error occurred.`,
           }),
         );
@@ -2854,7 +2867,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               toastManager.add(
                 stackedThreadToast({
                   type: "error",
-                  title: gt`Could not create thread`,
+                  title: gt`Could not create session`,
                   description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
                 }),
               );
@@ -2881,7 +2894,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             if (result._tag === "Success") {
               toastManager.add({
                 type: "success",
-                title: gt`Workspace created`,
+                title: gt`Folder saved`,
                 description: thread.title,
               });
             } else if (!isAtomCommandInterrupted(result)) {
@@ -2889,7 +2902,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               toastManager.add(
                 stackedThreadToast({
                   type: "error",
-                  title: gt`Could not turn thread into a workspace`,
+                  title: gt`Could not save the session folder`,
                   description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
                 }),
               );
@@ -2943,7 +2956,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 stackedThreadToast({
                   type: "error",
                   title: gt`Path unavailable`,
-                  description: gt`This thread does not have a workspace path to copy.`,
+                  description: gt`This session does not have a folder path to copy.`,
                 }),
               );
               return;
@@ -2966,7 +2979,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "archive": {
             if (confirmThreadArchive) {
               const confirmed = await settlePromise(() =>
-                api.dialogs.confirm(gt`Archive thread "${{ title: thread.title }}"?`),
+                api.dialogs.confirm(gt`Archive session "${{ title: thread.title }}"?`),
               );
               if (confirmed._tag === "Failure" || !confirmed.value) return;
             }
@@ -2982,8 +2995,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 stackedThreadToast({
                   type: "error",
                   title: didArchive
-                    ? gt`Thread archived, but navigation failed`
-                    : gt`Failed to archive thread`,
+                    ? gt`Session archived, but navigation failed`
+                    : gt`Failed to archive session`,
                   description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
                 }),
               );
@@ -2996,8 +3009,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               const confirmed = await settlePromise(() =>
                 api.dialogs.confirm(
                   [
-                    gt`Delete thread "${{ title: thread.title }}"?`,
-                    gt`This permanently clears conversation history for this thread.`,
+                    gt`Delete session "${{ title: thread.title }}"?`,
+                    gt`This permanently clears conversation history for this session.`,
                   ].join("\n"),
                   { variant: "destructive" },
                 ),
@@ -3010,7 +3023,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               toastManager.add(
                 stackedThreadToast({
                   type: "error",
-                  title: gt`Failed to delete thread`,
+                  title: gt`Failed to delete session`,
                   description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
                 }),
               );
@@ -3101,10 +3114,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     : null;
 
   const handleNewThreadClick = (event?: ReactMouseEvent) => {
+    if (missingServer) {
+      if (isMobile) setOpenMobile(false);
+      openCommandPalette({ open: "new-thread-in" });
+      return;
+    }
     const scopedProjectRef = resolveScopedNewThreadProjectRef({
       shiftKey: event?.shiftKey ?? false,
-      // The folder sidebar's header button always opens the picker.
-      scopedProjectGroups: boringSidebarEnabled ? [] : scopedProjectGroups,
+      scopedProjectGroups,
       viewed: newThreadContext.activeThread ?? newThreadContext.activeDraftThread,
     });
     if (scopedProjectRef) {
@@ -3176,9 +3193,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       return;
                     }
                     if (!item) return;
-                    if (item.value === ADD_PROJECT_SCOPE_ITEM_VALUE) {
+                    if (item.value === MANAGE_SERVERS_SCOPE_ITEM_VALUE) {
                       dispatchProjectScopeMenu({ type: "open-changed", open: false });
-                      openAddProjectCommandPalette();
+                      openServerSettings();
+                    } else if (item.value === ADD_PROJECT_SCOPE_ITEM_VALUE) {
+                      dispatchProjectScopeMenu({ type: "open-changed", open: false });
+                      if (isMobile) setOpenMobile(false);
+                      openCommandPalette({ open: "add-project" });
                     } else if (item.value === "all") {
                       setProjectScopeKeys([]);
                     } else if (
@@ -3190,6 +3211,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       toggleProjectScopeKey(item.value);
                     } else {
                       setProjectScopeKeys([item.value]);
+                      const target = projectGroupByScopeKey.get(item.value);
+                      const draft = newThreadContext.activeDraftThread;
+                      if (target && draft && draft.environmentId !== target.environmentId) {
+                        startThreadInProjectFolder(target);
+                      }
                     }
                   }}
                 >
@@ -3198,12 +3224,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       <SidebarHeaderIconButton
                         label={
                           scopedProjectGroups.length > 0
-                            ? gt`Workspaces: ${{
+                            ? gt`Servers: ${{
                                 projects: scopedProjectGroups
                                   .map((project) => project.displayName)
                                   .join(", "),
                               }}`
-                            : gt`Workspaces`
+                            : gt`Servers`
                         }
                       />
                     }
@@ -3251,8 +3277,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     render={<TooltipScrollDismissArea holdPositionOnExit />}
                   >
                     <ComboboxSearchInput
-                      aria-label={gt`Search workspaces`}
-                      placeholder={gt`Search workspaces...`}
+                      aria-label={gt`Search servers`}
+                      placeholder={gt`Search servers...`}
                       value={projectScopeMenuState.query}
                       onKeyDown={(event) => {
                         if (
@@ -3298,14 +3324,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }
                     />
                     <ComboboxEmpty>
-                      <T>No matching workspaces.</T>
+                      <T>No matching servers.</T>
                     </ComboboxEmpty>
                     <ComboboxList aria-multiselectable>
                       {(item: (typeof projectScopeItems)[number]) => {
-                        if (item.value === ADD_PROJECT_SCOPE_ITEM_VALUE) {
+                        if (
+                          item.value === ADD_PROJECT_SCOPE_ITEM_VALUE ||
+                          item.value === MANAGE_SERVERS_SCOPE_ITEM_VALUE
+                        ) {
                           return (
                             <ComboboxItem key={item.value} hideIndicator value={item}>
-                              <FolderPlusIcon className="size-4 shrink-0" />
+                              {item.value === ADD_PROJECT_SCOPE_ITEM_VALUE ? (
+                                <FolderPlusIcon className="size-4 shrink-0" />
+                              ) : (
+                                <SettingsIcon className="size-4 shrink-0" />
+                              )}
                               <span className="min-w-0 truncate text-sm">{item.label}</span>
                               {/* Keeps "Add project" as tall as the project rows. */}
                               <span className="ml-auto size-7 shrink-0 sm:size-6" />
@@ -3346,7 +3379,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             {project ? (
                               <ProjectMachineLabel project={project} machines={machines} />
                             ) : null}
-                            {project && showProjectEnvironments ? (
+                            {project && !project.serverScope && showProjectEnvironments ? (
                               <ProjectEnvironmentBadge
                                 group={project}
                                 primaryEnvironmentId={primaryEnvironmentId}
@@ -3374,7 +3407,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     variant="ghost-muted"
                                     tabIndex={-1}
                                     aria-hidden="true"
-                                    title={gt`Workspace settings for ${{ project: project.displayName }}`}
+                                    title={gt`Server settings for ${{ project: project.displayName }}`}
                                     onPointerDown={(event) => event.stopPropagation()}
                                     onClick={(event) => {
                                       void handleProjectSettings(event, project);
@@ -3436,7 +3469,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   ref={searchResultsListRef}
                   id="sidebar-thread-search-results"
                   role="listbox"
-                  aria-label={gt`Thread search results`}
+                  aria-label={gt`Session search results`}
                   className="flex flex-col gap-px"
                 >
                   {threadSearchResults.map((thread, index) => {
@@ -3492,10 +3525,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
               >
                 {threadSearch.isPending
-                  ? gt`Searching thread messages…`
+                  ? gt`Searching session messages…`
                   : threadSearch.failed
-                    ? gt`Couldn't search thread messages`
-                    : gt`No threads found`}
+                    ? gt`Couldn't search session messages`
+                    : gt`No sessions found`}
               </p>
             )
           ) : null}
@@ -3510,43 +3543,45 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             0 &&
           (settledCount === 0 || scopedProjectGroups.length > 0) ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
-              {sessionsFailed ? (
+              {missingServer && projects.length > 0 ? (
+                <span>{gt`Server unavailable`}</span>
+              ) : sessionsFailed ? (
                 <span role="alert">
-                  <T>Could not load threads. Retrying…</T>
+                  <T>Could not load sessions. Retrying…</T>
                 </span>
               ) : projects.length === 0 ? (
                 <span>
-                  <T>No workspaces yet</T>
+                  <T>No servers yet</T>
                 </span>
               ) : scopedProjectGroups.length > 0 ? (
                 <span>
                   {settledCount > 0
                     ? scopedProjectGroups.length > 1
-                      ? gt`No active threads in these workspaces`
-                      : gt`No active threads in ${{ project: scopedProjectGroups[0]!.displayName }}`
+                      ? gt`No active sessions on these servers`
+                      : gt`No active sessions on ${{ project: scopedProjectGroups[0]!.displayName }}`
                     : scopedProjectGroups.length > 1
-                      ? gt`No threads in these workspaces yet`
-                      : gt`No threads in ${{ project: scopedProjectGroups[0]!.displayName }} yet`}
+                      ? gt`No sessions on these servers yet`
+                      : gt`No sessions on ${{ project: scopedProjectGroups[0]!.displayName }} yet`}
                 </span>
               ) : (
-                <T>No threads yet</T>
+                <T>No sessions yet</T>
               )}
               {projects.length === 0 ? (
                 <button
                   type="button"
-                  onClick={openAddProjectCommandPalette}
+                  onClick={openServerSettings}
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
                 >
                   <PlusIcon className="-mx-0.5 size-3" />
-                  <T>Add workspace</T>
+                  <T>Manage servers</T>
                 </button>
-              ) : scopedProjectGroups.length > 0 ? (
+              ) : missingServer || scopedProjectGroups.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => setProjectScopeKeys([])}
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
                 >
-                  <T>Show all workspaces</T>
+                  <T>Show all servers</T>
                 </button>
               ) : null}
             </div>
@@ -3898,7 +3933,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         {olderSettledShelf.loading
                           ? gt`Loading`
                           : olderSettledShelf.failed
-                            ? gt`Could not load older threads. Retry`
+                            ? gt`Could not load older sessions. Retry`
                             : gt`${plural(
                                 { count: Math.min(hiddenSettledCount, SETTLED_TAIL_PAGE_COUNT) },
                                 {

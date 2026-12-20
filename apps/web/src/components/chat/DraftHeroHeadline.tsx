@@ -8,6 +8,9 @@ import { FolderPlusIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 
+import { useUiStateStore } from "~/uiStateStore";
+import { serverScopeKey } from "~/sidebarProjectGrouping";
+import { useNavigate } from "@tanstack/react-router";
 import { openCommandPalette } from "~/commandPaletteBus";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { primaryServerKeybindingsAtom } from "~/state/server";
@@ -74,7 +77,16 @@ export function DraftHeroHeadline({
   const isTriageDraftPrompt = useComposerDraftStore((store) =>
     draftId ? isTriagePrompt(store.getComposerDraft(draftId)?.prompt ?? "") : false,
   );
-  const openAddProject = () => openCommandPalette({ open: "add-project", draftId });
+  const navigate = useNavigate();
+  const openServerSettings = () => void navigate({ to: "/settings/connections" });
+  const chooseFolder = () => {
+    if (draftId && activeProjectRef)
+      openCommandPalette({
+        open: "add-project",
+        draftId,
+        folderOn: activeProjectRef.environmentId,
+      });
+  };
   const { scratchEnvironmentId, openScratchProject } = useScratchProject();
   const openProjectDraft = useNewThreadHandler();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -87,7 +99,7 @@ export function DraftHeroHeadline({
   const environmentLabelById = new Map(
     environments.map((environment) => [environment.environmentId, environment.label] as const),
   );
-  const projectGroups = useSortedProjectGroups(environmentLabelById);
+  const projectGroups = useSortedProjectGroups(environmentLabelById, true);
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const environmentMachineById = new Map(
     environments.map(
@@ -114,7 +126,8 @@ export function DraftHeroHeadline({
           ),
         ) ?? null);
   const activeProjectKey = activeProjectGroup?.projectKey ?? "";
-  const hasResolvedProject = activeProjectTitle !== null;
+  const serverName = activeProjectGroup?.displayName ?? activeProjectTitle;
+  const hasResolvedProject = serverName !== null;
   const canChooseProject = projectPickerEntries.length > 0;
   const shouldShowProjectMenu = canChooseProject;
   const activeProject =
@@ -143,7 +156,7 @@ export function DraftHeroHeadline({
         value: group.projectKey,
         label: group.displayName,
       })),
-      { value: ADD_PROJECT_VALUE, label: gt`Add workspace` },
+      { value: ADD_PROJECT_VALUE, label: gt`Manage servers` },
     ],
     (item) => item.value,
     pickerOpen,
@@ -175,9 +188,14 @@ export function DraftHeroHeadline({
       return;
     }
     pendingScratchRef.current = null;
-    if (!moveDraftToProject(draftId, project)) {
-      void openProjectDraft(scopeProjectRef(project.environmentId, project.id));
+    if (project.environmentId !== activeProjectRef?.environmentId) {
+      useUiStateStore
+        .getState()
+        .setSidebarProjectScopeKeys([serverScopeKey(project.environmentId)]);
+    } else if (moveDraftToProject(draftId, project)) {
+      return;
     }
+    void openProjectDraft(scopeProjectRef(project.environmentId, project.id));
   };
   const startScratch = async (): Promise<boolean> => {
     if (scratchTargetEnvironmentId === null || isScratchDraft) {
@@ -215,7 +233,7 @@ export function DraftHeroHeadline({
         if (!item) return;
         setPickerOpen(false);
         if (item.value === ADD_PROJECT_VALUE) {
-          openAddProject();
+          openServerSettings();
           return;
         }
         const entry = projectEntryByKey.get(item.value);
@@ -235,9 +253,9 @@ export function DraftHeroHeadline({
             />
           }
         >
-          <DraftProjectName value={activeProjectTitle ?? gt`Choose a workspace`} singleLine />
+          <DraftProjectName value={serverName ?? gt`Choose a server`} singleLine />
         </TooltipTrigger>
-        {activeProjectTitle ? <TooltipPopup side="top">{activeProjectTitle}</TooltipPopup> : null}
+        {serverName ? <TooltipPopup side="top">{serverName}</TooltipPopup> : null}
       </Tooltip>
       <ComboboxPopup
         align="center"
@@ -245,8 +263,8 @@ export function DraftHeroHeadline({
         render={<TooltipScrollDismissArea holdPositionOnExit />}
       >
         <ComboboxSearchInput
-          aria-label={gt`Search workspaces`}
-          placeholder={gt`Search workspaces...`}
+          aria-label={gt`Search servers`}
+          placeholder={gt`Search servers...`}
           value={pickerQuery}
           onChange={(event) => setPickerQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -261,7 +279,7 @@ export function DraftHeroHeadline({
           }}
         />
         <ComboboxEmpty>
-          <T>No matching workspaces.</T>
+          <T>No matching servers.</T>
         </ComboboxEmpty>
         <ComboboxList>
           {(item: PickerItem) => {
@@ -307,10 +325,10 @@ export function DraftHeroHeadline({
   ) : (
     <button
       type="button"
-      onClick={openAddProject}
+      onClick={openServerSettings}
       className="pointer-events-auto inline min-w-0 max-w-full cursor-pointer border-muted-foreground/35 border-b border-dotted text-muted-foreground/60 transition-colors hover:border-muted-foreground/60 hover:text-muted-foreground/80 focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
-      <DraftProjectName value={activeProjectTitle ?? gt`Add a workspace`} singleLine />
+      <DraftProjectName value={serverName ?? gt`Manage servers`} singleLine />
     </button>
   );
 
@@ -333,7 +351,7 @@ export function DraftHeroHeadline({
             />
           }
         >
-          <T>or start without a workspace</T>
+          <T>Use default folder</T>
         </TooltipTrigger>
         {noProjectShortcut ? <TooltipPopup side="bottom">{noProjectShortcut}</TooltipPopup> : null}
       </Tooltip>
@@ -354,7 +372,7 @@ export function DraftHeroHeadline({
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
       {hasResolvedProject && !isScratchDraft ? (
-        <DraftHeroProjectHeading projectName={activeProjectTitle ?? gt`Choose a workspace`}>
+        <DraftHeroProjectHeading projectName={serverName ?? gt`Choose a server`}>
           {projectSelector}
         </DraftHeroProjectHeading>
       ) : (
@@ -366,13 +384,24 @@ export function DraftHeroHeadline({
               <Var>{projectSelector}</Var> to start
             </T>
           ) : (
-            <T>Add a workspace to start</T>
+            <T>Create a server to start</T>
           )}
         </h1>
       )}
       {scratchProject === null ? null : (
-        <p className="mt-2 flex h-6 w-full items-center justify-center text-sm">
-          {isScratchDraft ? projectSelector : orStartWithoutProject}
+        <p className="mt-2 flex h-6 w-full items-center justify-center gap-3 text-sm">
+          {isScratchDraft ? projectSelector : null}
+          {activeProject ? (
+            <InlineButton
+              tone="muted"
+              className="pointer-events-auto min-w-0 max-w-80"
+              onClick={chooseFolder}
+              aria-label={gt`Working directory: ${{ path: activeProject.workspaceRoot }}`}
+            >
+              <span className="truncate">{activeProject.workspaceRoot}</span>
+            </InlineButton>
+          ) : null}
+          {isScratchDraft ? null : orStartWithoutProject}
         </p>
       )}
     </div>

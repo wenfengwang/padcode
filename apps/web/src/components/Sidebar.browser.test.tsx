@@ -141,7 +141,10 @@ describe("sidebar header new thread", () => {
       ...DEFAULT_CLIENT_SETTINGS,
       boringSidebarEnabled: scenario.mode === "boring",
     });
-    const projects = [project("active"), project("idle")].slice(0, scenario.count);
+    const projects = [
+      project("active"),
+      { ...project("idle"), environmentId: EnvironmentId.make("remote") },
+    ].slice(0, scenario.count);
     const currentProjectRef = {
       environmentId: projects[0]!.environmentId,
       projectId: projects[0]!.id,
@@ -164,7 +167,7 @@ describe("sidebar header new thread", () => {
       </SidebarProvider>,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }), {
+    await userEvent.click(screen.getByRole("button", { name: "New session", exact: true }), {
       modifiers: scenario.shift ? ["Shift"] : [],
     });
 
@@ -231,7 +234,7 @@ describe("sidebar project folder new thread", () => {
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
       </SidebarProvider>,
     );
-    await userEvent.click(screen.getByRole("button", { name: "New thread in acme/demo-repo" }));
+    await userEvent.click(screen.getByRole("button", { name: "New session on demo-dev1" }));
 
     expect(startThread).toHaveBeenCalledExactlyOnceWith(dev1ProjectRef);
   });
@@ -529,7 +532,7 @@ describe("sidebar render isolation", () => {
     expect(router.state.location.pathname).toBe("/local/thread-1");
 
     await act(() => selection.clearSelection());
-    await userEvent.click(row(1).getByRole("button", { name: "Settle thread", exact: true }));
+    await userEvent.click(row(1).getByRole("button", { name: "Settle session", exact: true }));
     expect(settle).toHaveBeenCalledExactlyOnceWith({
       environmentId: settledThread.environmentId,
       input: { threadId: settledThread.id },
@@ -579,7 +582,7 @@ describe("sidebar thread rename", () => {
       );
       await using screen = await render(tree());
       await userEvent.dblClick(screen.getByText("Fix the login redirect").first());
-      const input = screen.getByRole("textbox", { name: "Thread title" });
+      const input = screen.getByRole("textbox", { name: "Session title" });
       await expect.element(input).toHaveValue("Fix the login redirect");
 
       vi.mocked(useQuietThreadShells).mockReturnValue([shellTitled("Generated title")]);
@@ -917,7 +920,7 @@ describe("sidebar thread menu on a phone", () => {
     await expect.element(screen.getByRole("button", { name: "Sheet closed" })).toBeInTheDocument();
   });
 
-  it("closes the sheet when Add project opens the picker, as New thread does", async () => {
+  it("closes the sheet when Manage servers opens server settings", async () => {
     await using _viewport = await usePhoneViewport();
     vi.mocked(useProjects).mockReturnValue([]);
     vi.mocked(useQuietThreadShells).mockReturnValue([]);
@@ -939,8 +942,10 @@ describe("sidebar thread menu on a phone", () => {
       </SidebarProvider>,
     );
     await userEvent.click(screen.getByRole("button", { name: "Sheet closed" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add workspace" }));
-    expect(openCommandPalette).toHaveBeenCalledExactlyOnceWith({ open: "add-project" });
+    await userEvent.click(screen.getByRole("button", { name: "Manage servers" }));
+    await vi.waitFor(() =>
+      expect(screen.router?.state.location.pathname).toBe("/settings/connections"),
+    );
     await expect.element(screen.getByRole("button", { name: "Sheet closed" })).toBeInTheDocument();
   });
 });
@@ -1146,7 +1151,7 @@ describe("sidebar settled pagination", () => {
         '[data-sidebar-parent="shelf:settled"][data-sidebar-row]:not([data-sidebar-row="settled:more"])',
       ).length;
     const retryButton = screen.getByRole("button", {
-      name: "Could not load older threads. Retry",
+      name: "Could not load older sessions. Retry",
       exact: true,
     });
     const moreButton = screen.getByRole("button", { name: /^Show \d+ more$/ });

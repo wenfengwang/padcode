@@ -57,7 +57,7 @@ vi.mock("../state/agents", async (original) => {
 
 const threadA = scopeThreadRef(EnvironmentId.make("local"), ThreadId.make("thread"));
 const threadB = scopeThreadRef(EnvironmentId.make("local"), ThreadId.make("other-thread"));
-const folderField = () => page.getByPlaceholder("Choose a workspace folder");
+const folderField = () => page.getByPlaceholder("Choose a folder");
 
 it("closes the picker when leaving its thread and reports a later save failure in a toast", async () => {
   using toast = vi.spyOn(toastManager, "add");

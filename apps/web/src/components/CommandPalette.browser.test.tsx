@@ -6,6 +6,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
 import { dispatchCommandPalette, useCommandPaletteStore } from "../commandPaletteStore";
+import { useUiStateStore } from "../uiStateStore";
 import { LAST_USED_PROJECT_STORAGE_KEY } from "../hooks/useHandleNewThread";
 import { removeLocalStorageItem } from "../hooks/useLocalStorage";
 import { makeThreadFixture } from "../test-fixtures";
@@ -53,8 +54,9 @@ vi.mock("../state/entities", async (original) => ({
 
 function setup(state: Partial<typeof entities> = {}) {
   // Earlier browser test files share this origin's localStorage; a remembered project
-  // that is not listed here hides the default "New thread in <project>" row.
+  // that is not listed here hides the default "New session on <project>" row.
   removeLocalStorageItem(LAST_USED_PROJECT_STORAGE_KEY);
+  useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
   useCommandPaletteStore.setState(useCommandPaletteStore.getInitialState(), true);
   entities.projects = state.projects ?? [];
   entities.threads = state.threads ?? [];
@@ -66,7 +68,7 @@ function setup(state: Partial<typeof entities> = {}) {
 function makeProject(title: string): Project {
   return {
     id: ProjectId.make(title),
-    environmentId: EnvironmentId.make("local"),
+    environmentId: EnvironmentId.make(title),
     title,
     workspaceRoot: `/work/${title}`,
     repositoryIdentity: null,
@@ -140,7 +142,28 @@ describe("CommandPalette open intents", () => {
       .not.toBeInTheDocument();
   });
 
-  it("opens New thread in... with focus in the search input, not the Back button", async () => {
+  it("offers an explicit server choice when the selected server has not loaded", async () => {
+    setup({ projects: [makeProject("Other server")] });
+    useUiStateStore.setState({ sidebarProjectScopeKeys: ["server:pending"] });
+    using _scope = {
+      [Symbol.dispose]: () => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }),
+    };
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+    openCommandPalette({});
+    const choose = page.getByRole("option", { name: /^New session on\.\.\./ });
+    await expect.element(choose).toBeVisible();
+    await expect
+      .element(page.getByRole("option", { name: /New session on Other server/ }))
+      .not.toBeInTheDocument();
+    await userEvent.click(choose);
+    await userEvent.click(page.getByRole("option", { name: /Other server/ }));
+    expect(entities.handleNewThread).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "Other server",
+      projectId: "Other server",
+    });
+  });
+
+  it("opens New session on... with focus in the search input, not the Back button", async () => {
     setup();
     await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
 
@@ -149,11 +172,10 @@ describe("CommandPalette open intents", () => {
     await expect.element(page.getByPlaceholder("Search...")).toHaveFocus();
   });
 
-  it("highlights the first project when New thread in... opens from the root list", async () => {
-    const environmentId = EnvironmentId.make("local");
+  it("highlights the first project when New session on... opens from the root list", async () => {
     const project = (id: string, title: string): Project => ({
       id: ProjectId.make(id),
-      environmentId,
+      environmentId: EnvironmentId.make(id),
       title,
       workspaceRoot: `/work/${id}`,
       repositoryIdentity: null,
@@ -169,11 +191,11 @@ describe("CommandPalette open intents", () => {
 
     openCommandPalette({});
     await expect
-      .element(page.getByPlaceholder("Search commands, workspaces, and threads..."))
+      .element(page.getByPlaceholder("Search commands, servers, and sessions..."))
       .toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     await expect
-      .element(page.getByRole("option", { name: /^New thread in\.\.\./ }))
+      .element(page.getByRole("option", { name: /^New session on\.\.\./ }))
       .toHaveAttribute("data-highlighted");
     await userEvent.keyboard("{Enter}");
 
@@ -188,7 +210,7 @@ describe("CommandPalette open intents", () => {
 
     openCommandPalette({ query: "acme" });
 
-    const input = page.getByPlaceholder("Search commands, workspaces, and threads...");
+    const input = page.getByPlaceholder("Search commands, servers, and sessions...");
     await expect.element(input).toHaveFocus();
     await expect.element(input).toHaveValue("acme");
   });
@@ -271,7 +293,7 @@ describe("CommandPalette open intents", () => {
       },
     };
     const archived = {
-      ...makeProject("acme"),
+      ...makeProject("archived"),
       repositoryIdentity,
       archivedAt: "2026-03-02T00:00:00.000Z",
     };
@@ -300,7 +322,7 @@ describe("CommandPalette open intents", () => {
     );
   });
 
-  it("numbers filtered New thread in... rows from 1 and jumps to them", async () => {
+  it("numbers filtered New session on... rows from 1 and jumps to them", async () => {
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     setup({ projects: [makeProject("server"), makeProject("lima")] });
     await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
@@ -313,7 +335,7 @@ describe("CommandPalette open intents", () => {
 
     await vi.waitFor(() =>
       expect(entities.handleNewThread).toHaveBeenCalledWith({
-        environmentId: EnvironmentId.make("local"),
+        environmentId: EnvironmentId.make("lima"),
         projectId: ProjectId.make("lima"),
       }),
     );
@@ -324,11 +346,11 @@ describe("CommandPalette open intents", () => {
     await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
 
     openCommandPalette({});
-    const rootInput = page.getByPlaceholder("Search commands, workspaces, and threads...");
+    const rootInput = page.getByPlaceholder("Search commands, servers, and sessions...");
     await expect.element(rootInput).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     await expect
-      .element(page.getByRole("option", { name: /^New thread in\.\.\./ }))
+      .element(page.getByRole("option", { name: /^New session on\.\.\./ }))
       .toHaveAttribute("data-highlighted");
     await userEvent.keyboard("{Enter}");
 
@@ -375,7 +397,7 @@ describe("CommandPalette open intents", () => {
     await userEvent.keyboard("{Escape}");
     await expect.element(palette).toHaveAttribute("data-palette-mode", "command");
     await expect
-      .element(page.getByPlaceholder("Search commands, workspaces, and threads..."))
+      .element(page.getByPlaceholder("Search commands, servers, and sessions..."))
       .toHaveFocus();
 
     await act(() => {

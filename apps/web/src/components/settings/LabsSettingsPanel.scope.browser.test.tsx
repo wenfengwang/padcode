@@ -131,17 +131,13 @@ it("keeps the settings Padcode keeps for the user editable while a project is se
     { router: "/settings/labs" },
   );
 
-  for (const name of [
-    "Boring sidebar (group by workspace)",
-    "Two-line folder rows",
-    "Guest links",
-  ]) {
+  for (const name of ["Boring sidebar (group by server)", "Two-line folder rows", "Guest links"]) {
     const control = screen.getByRole("switch", { name }).element();
     expect(control.closest("[inert]")).toBeNull();
     const row = control.closest('[data-slot="settings-row"]');
     const ownHints = [...(row?.querySelectorAll("div") ?? [])].filter(
       (element) =>
-        element.textContent === "Applies to all workspaces" &&
+        element.textContent === "Applies to all folders" &&
         element.closest('[data-slot="settings-row"]') === row,
     );
     expect(ownHints).toHaveLength(1);

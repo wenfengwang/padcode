@@ -41,18 +41,21 @@ export function createScratchProjectActions(input: {
   readonly projects: () => ReadonlyArray<EnvironmentProject>;
   readonly handleNewThread: NewThreadHandler;
 }) {
-  const scratchEnvironmentId = (onScreen: EnvironmentId | null): EnvironmentId | null =>
-    resolveDraftAgent({ agents: input.agents(), onScreen, lastUsed: input.lastUsedAgent() });
+  const scratchEnvironmentId = (onScreen: EnvironmentId | null): EnvironmentId | null => {
+    const agents = input.agents();
+    if (onScreen !== null) return agents.includes(onScreen) ? onScreen : null;
+    return resolveDraftAgent({ agents, lastUsed: input.lastUsedAgent() });
+  };
 
   const openScratchProject = async (
     environmentId: EnvironmentId,
-    failureTitle = m(msg("Could not start without a workspace")),
+    failureTitle = m(msg("Could not start in the default folder")),
   ): Promise<EnvironmentProject | null> => {
     const project = agentScratchProject(input.projects(), environmentId);
     if (project === null) {
       reportScratchFailure(
         failureTitle,
-        new Error(m(msg("This agent's workspace has not loaded yet. Try again in a moment."))),
+        new Error(m(msg("The server's default folder has not loaded yet. Try again in a moment."))),
       );
     }
     return project;
@@ -64,7 +67,7 @@ export function createScratchProjectActions(input: {
       await input
         .handleNewThread(scopeProjectRef(project.environmentId, project.id))
         .catch((error: unknown) =>
-          reportScratchFailure(m(msg("Could not start without a workspace")), error),
+          reportScratchFailure(m(msg("Could not start in the default folder")), error),
         );
     }
   };

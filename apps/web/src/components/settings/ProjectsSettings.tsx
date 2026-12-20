@@ -26,7 +26,7 @@ export function ProjectsSettings() {
               onClick={() => selectScope(selectEnvironmentAxis(value, ALL_ENVIRONMENTS_VALUE))}
             >
               <LayersIcon />
-              <T>Show all environments</T>
+              <T>Show all servers</T>
             </Button>
           ) : null}
         </div>
@@ -54,7 +54,7 @@ export function ProjectsSettings() {
           <ProjectActionsSettings />
           <MachinesSettings />
           <SettingsScopeNotice inline target="project">
-            {gt`Choose a workspace to manage its name, icon, checkouts and actions.`}
+            {gt`Choose a folder to manage its name, icon, checkouts and actions.`}
           </SettingsScopeNotice>
         </SettingsPageContainer>
       )}

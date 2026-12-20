@@ -40,12 +40,11 @@ import {
   useClientSettings,
 } from "./hooks/useSettings";
 import {
-  deriveLogicalProjectKeyFromSettings,
   derivePhysicalProjectKey,
   selectProjectGroupingSettings,
   type ProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import { buildPhysicalToLogicalProjectKeyMap } from "./sidebarProjectGrouping";
+import { buildPhysicalToLogicalProjectKeyMap, folderSettingsKey } from "./sidebarProjectGrouping";
 import type { Project } from "./types";
 
 export type BrowserHistoryEntry = { url: string; lastVisitedAt: number; title?: string };
@@ -568,7 +567,7 @@ function deriveHistoryProjectKey(
   return (
     buildPhysicalToLogicalProjectKeyMap({ projects, settings, primaryEnvironmentId }).get(
       derivePhysicalProjectKey(project),
-    ) ?? deriveLogicalProjectKeyFromSettings(project, settings)
+    ) ?? folderSettingsKey(project, settings)
   );
 }
 

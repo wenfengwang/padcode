@@ -213,7 +213,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
   const submit = async () => {
     if (!project || !target || submitting) return;
     if (destinationPath.trim().length === 0) {
-      setError(gt`Choose a folder on the other machine.`);
+      setError(gt`Choose a folder on the other server.`);
       return;
     }
     setSubmitting(true);
@@ -277,7 +277,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
         >
           <DialogHeader>
             <DialogTitle>
-              <T>Add to another machine</T>
+              <T>Add to another server</T>
             </DialogTitle>
             <DialogDescription>
               <T>
@@ -294,7 +294,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
                     kind={resolveEnvironmentMachineKind(source?.serverConfig ?? null)}
                     className="size-3.5 shrink-0"
                   />
-                  <span className="truncate">{source?.label ?? gt`This machine`}</span>
+                  <span className="truncate">{source?.label ?? gt`This server`}</span>
                 </span>
                 <span className="flex min-w-0 font-mono text-muted-foreground text-xs">
                   <MiddleTruncate value={project?.workspaceRoot ?? ""} />
@@ -330,7 +330,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
                     }}
                     items={targets.map((t) => ({ value: t.environmentId, label: t.label }))}
                   >
-                    <SelectTrigger size="sm" aria-label={gt`Machine to add the workspace to`}>
+                    <SelectTrigger size="sm" aria-label={gt`Destination server`}>
                       {target ? (
                         <EnvironmentMachineIcon kind={target.machine} className="size-3.5" />
                       ) : null}
@@ -352,7 +352,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
                     {target ? (
                       <EnvironmentMachineIcon kind={target.machine} className="size-3.5 shrink-0" />
                     ) : null}
-                    <span className="truncate">{target?.label ?? gt`No machine available`}</span>
+                    <span className="truncate">{target?.label ?? gt`No server available`}</span>
                   </span>
                 )}
                 <span className="flex min-w-0 font-mono text-muted-foreground text-xs">
@@ -387,7 +387,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
               <Label htmlFor={`${id}-path`}>
                 {target
                   ? gt`Folder on ${{ machine: target.label }}`
-                  : gt`Folder on the other machine`}
+                  : gt`Folder on the other server`}
               </Label>
               <Input
                 id={`${id}-path`}
@@ -509,7 +509,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
                 ? gt`Starting…`
                 : target
                   ? gt`Clone to ${{ machine: target.label }}`
-                  : gt`Clone to machine`}
+                  : gt`Clone to server`}
             </Button>
           </DialogFooter>
         </form>

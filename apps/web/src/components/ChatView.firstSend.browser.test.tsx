@@ -71,8 +71,17 @@ vi.mock(import("~/state/paddockClient"), async () => {
             reconnect: () => {},
             close: () => {},
           }),
-          create: async (request: { message: Parameters<typeof createdSession>[0] }) => {
-            fake.created = createdSession(request.message);
+          create: async (request: {
+            message: Parameters<typeof createdSession>[0];
+            cwd?: string;
+            harness?: string;
+          }) => {
+            fake.created = {
+              ...createdSession(request.message),
+              agentId,
+              cwd: request.cwd ?? null,
+              harness: request.harness ?? "",
+            };
             return {
               session: { id: SESSION_ID },
               created: true,
@@ -197,6 +206,17 @@ it("a new thread's first send keeps its bubble and composer, never the opening s
   // AppRoot brings its own router and i18n.
   await using _app = await render(<AppRoot router={router} />, { router: false, locale: false });
   await vi.waitFor(() => expect(router.state.location.pathname).toMatch(/^\/draft\//));
+  await userEvent.click(
+    page.getByRole("button", { name: "Working directory: /home/user/workspace" }),
+  );
+  await userEvent.click(page.getByRole("option", { name: /Browse folder/ }));
+  await userEvent.fill(page.getByPlaceholder(/Enter path/), "/home/user/workspace/example/app");
+  await userEvent.keyboard("{Control>}{Enter}{/Control}");
+  await expect
+    .element(
+      page.getByRole("button", { name: "Working directory: /home/user/workspace/example/app" }),
+    )
+    .toBeVisible();
   const draftPath = router.state.location.pathname;
   // As appInit does: drafts also promote as their threads show up in the agent's list.
   using _promotion = {
@@ -211,7 +231,13 @@ it("a new thread's first send keeps its bubble and composer, never the opening s
   using threadView = watchThreadView();
 
   await userEvent.keyboard("{Enter}");
-  await vi.waitFor(() => expect(fake.created).not.toBeNull());
+  await vi.waitFor(() =>
+    expect(fake.created).toMatchObject({
+      agentId: AGENT_ID,
+      cwd: "example/app",
+      harness: "claude-code",
+    }),
+  );
   await act(() => Promise.resolve());
   await expect.element(page.getByText(TEXT)).toBeVisible();
   const sessionCreated = threadView.seen().length;

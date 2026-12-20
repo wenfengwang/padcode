@@ -1108,8 +1108,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
           <SettingsSection
             {...searchableSetting("connections-environment")}
             title={
-              accessEnvironment?.label ??
-              (desktopBridge ? gt`This machine` : gt`Primary environment`)
+              accessEnvironment?.label ?? (desktopBridge ? gt`This server` : gt`Primary server`)
             }
             icon={
               <EnvironmentMachineIcon
@@ -1595,8 +1594,8 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       ) : (
         <SettingsSection {...searchableSetting("connections-environment")}>
           <SettingsRow
-            title={gt`No agents yet`}
-            description={gt`Add an agent to view its settings and access.`}
+            title={gt`No servers yet`}
+            description={gt`Create a server to manage its settings and access.`}
           />
         </SettingsSection>
       )}
@@ -1623,7 +1622,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       ) : null}
       <SettingsSection
         {...searchableSetting("remote-environments")}
-        title={gt`Environments`}
+        title={gt`Servers`}
         headerAction={
           <div className="flex items-center gap-1">
             {savedServerUpdateTargets.length > 0 ? (

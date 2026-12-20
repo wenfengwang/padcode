@@ -19,7 +19,7 @@ export function AgentSessionListFailures() {
     >
       {failures.map((failure) => (
         <p key={failure.environmentId} className="break-words">
-          {gt`Some threads of ${{ agent: failure.agentName }} did not load: ${{ error: failure.error }}`}
+          {gt`Some sessions on ${{ agent: failure.agentName }} did not load: ${{ error: failure.error }}`}
         </p>
       ))}
       <Button

@@ -1,3 +1,4 @@
+import { groupBy } from "effect/Array";
 import {
   type AgentProjectOwner,
   agentAddedFolders,
@@ -9,12 +10,13 @@ import {
 } from "@t3tools/client-runtime/paddock-projects";
 import { createProjectEnvironmentAtoms } from "@t3tools/client-runtime/state/projects";
 
+import { useComposerDraftStore } from "../composerDraftStore";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { parseScopedProjectKey } from "@t3tools/client-runtime/environment";
 import type { AgentSessionListFailure } from "@t3tools/client-runtime/agents/session-lists";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { updateAgentProjects } from "../padcodeApi";
-import { agentDirectoryAtom, refreshAgentDirectory } from "./agents";
+import { agentAccessAtom, agentDirectoryAtom, refreshAgentDirectory } from "./agents";
 import {
   agentSessionsAtom,
   agentSessionsReadAtom,
@@ -29,15 +31,44 @@ export const userWorkspacesAtom = Atom.make((get) =>
   decodeAgentWorkspaces(get(userWorkspaceRecordsAtom)),
 ).pipe(Atom.withLabel("web-user-workspaces"));
 
+// A draft's folder participates in the same Git and settings projection as a session,
+// without adding it to the server's saved folders. Keep it through promotion.
+const draftFoldersAtom = Atom.make((get) => {
+  const read = () =>
+    groupBy(
+      Object.values(useComposerDraftStore.getState().draftThreadsByThreadKey).filter((draft) =>
+        draft.projectId.startsWith("/"),
+      ),
+      (draft) => draft.environmentId,
+    );
+  get.addFinalizer(
+    useComposerDraftStore.subscribe((next, previous) => {
+      if (next.draftThreadsByThreadKey !== previous.draftThreadsByThreadKey) get.setSelf(read());
+    }),
+  );
+  return read();
+});
+
 const agentProjectOwnersAtom = Atom.make((get): ReadonlyArray<AgentProjectOwner> => {
   const agents = get(agentDirectoryAtom);
+  const drafts = get(draftFoldersAtom);
   return AsyncResult.isSuccess(agents)
-    ? agents.value.map(({ environmentId, agent, displayName }) => ({
-        environmentId,
-        title: displayName,
-        createdAt: agent.createdAt,
-        folders: agentAddedFolders(agent.metadata),
-      }))
+    ? agents.value.map(({ environmentId, agent, displayName }) => {
+        const folders = new Set(agentAddedFolders(agent.metadata));
+        const localDrafts = drafts[environmentId];
+        if (localDrafts) {
+          const access = get(agentAccessAtom(environmentId));
+          if (access.canOperateThreads && access.canReadFiles) {
+            for (const draft of localDrafts) folders.add(draft.projectId);
+          }
+        }
+        return {
+          environmentId,
+          title: displayName,
+          createdAt: agent.createdAt,
+          folders: [...folders],
+        };
+      })
     : [];
 }).pipe(Atom.withEquality(sameAgentProjectOwners), Atom.withLabel("web-agent-project-owners"));
 

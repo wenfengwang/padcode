@@ -10,6 +10,7 @@ import * as settings from "../hooks/useSettings";
 import * as storage from "../hooks/useLocalStorage";
 import * as threadActions from "../lib/chatThreadActions";
 import * as previewFocus from "../lib/previewFocus";
+import { useUiStateStore } from "../uiStateStore";
 import { useRightPanelStore } from "../rightPanelStore";
 import * as entities from "../state/entities";
 import * as projectsState from "../state/projects";
@@ -35,8 +36,10 @@ function project(id: string): Project {
 
 describe("new thread commands", () => {
   it.each([
-    { mode: "normal", count: 2, command: "chat.new", picker: true },
-    { mode: "boring", count: 2, command: "chat.new", picker: true },
+    { mode: "normal", count: 2, command: "chat.new", picker: false },
+    { mode: "selected-server-pending", count: 1, command: "chat.new", picker: true },
+    { mode: "boring", count: 2, command: "chat.new", picker: false },
+    { mode: "multiple-servers", count: 2, command: "chat.new", picker: true },
     { mode: "boring", count: 1, command: "chat.new", picker: false },
     { mode: "boring", count: 2, command: "chat.newLocal", picker: false },
   ] as const)("$mode sidebar, $count projects, $command: picker=$picker", (scenario) => {
@@ -44,9 +47,17 @@ describe("new thread commands", () => {
       ...DEFAULT_CLIENT_SETTINGS,
       boringSidebarEnabled: scenario.mode === "boring",
     });
-    using _projects = vi
-      .spyOn(entities, "readProjects")
-      .mockReturnValue([project("active"), project("idle")].slice(0, scenario.count));
+    using _projects = vi.spyOn(entities, "readProjects").mockReturnValue(
+      [
+        project("active"),
+        {
+          ...project("idle"),
+          environmentId: EnvironmentId.make(
+            scenario.mode === "multiple-servers" ? "remote" : "local",
+          ),
+        },
+      ].slice(0, scenario.count),
+    );
     using _ready = vi
       .spyOn(projectsState, "defaultProjectFallbackReadyAtom")
       .mockReturnValue(Atom.make(true));
@@ -56,6 +67,11 @@ describe("new thread commands", () => {
     using register = vi.spyOn(dispatcher, "registerCommands").mockReturnValue(() => {});
     const router = { state: { matches: [] } } as unknown as AnyRouter;
     using stack = new DisposableStack();
+    if (scenario.mode === "selected-server-pending") {
+      const previous = useUiStateStore.getState().sidebarProjectScopeKeys;
+      stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: previous }));
+      useUiStateStore.setState({ sidebarProjectScopeKeys: ["server:remote"] });
+    }
     stack.defer(installChatRouteCommands(router));
     const commands = register.mock.calls[0]![0];
     const event = {

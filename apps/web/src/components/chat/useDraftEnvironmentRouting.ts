@@ -15,6 +15,7 @@ import {
 } from "@t3tools/contracts";
 import {
   scopedThreadKey,
+  scopedProjectKey,
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
@@ -27,10 +28,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { shallow } from "zustand/shallow";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import {
-  deriveLogicalProjectKeyFromSettings,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
 import { useComposerDraftStore, DraftId } from "../../composerDraftStore";
 import { type EnvironmentPresentation, useEnvironmentProviders } from "../../state/environments";
 import { currentClientMetadata } from "../../connection/platform";
@@ -63,8 +60,6 @@ interface DraftEnvironmentRoutingInput {
   readonly selectedProvider: ProviderDriverKind;
   readonly composerHasAttachments: boolean;
   readonly activeProjectKey: string | null;
-  readonly activeProjectIsScratch: boolean;
-  readonly projectGroupingSettings: ReturnType<typeof selectProjectGroupingSettings>;
   readonly sendInFlightRef: { readonly current: boolean };
 }
 
@@ -115,8 +110,6 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
     selectedProvider,
     composerHasAttachments,
     activeProjectKey,
-    activeProjectIsScratch,
-    projectGroupingSettings,
     sendInFlightRef,
   } = input;
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
@@ -386,7 +379,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       toastManager.add({
         type: "warning",
         id: "load-balancing-attachments",
-        title: m(msg("Keep attachments on this machine")),
+        title: m(msg("Keep attachments on this server")),
         description: m(
           msg(
             "Remove attachments before choosing automatic routing, then attach them on the selected machine.",
@@ -413,7 +406,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
     ? draftThread?.loadBalancedEnvironmentId
       ? gt`Auto balance`
       : loadBalancing.pending
-        ? gt`Checking machines…`
+        ? gt`Checking servers…`
         : loadBalancing.failed
           ? gt`Auto balance unavailable`
           : gt`Auto balance`
@@ -485,8 +478,8 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: m(msg("Could not switch machine")),
-            description: m(msg("This workspace is no longer available.")),
+            title: m(msg("Could not switch server")),
+            description: m(msg("This folder is no longer available.")),
           }),
         );
         return;
@@ -506,21 +499,11 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       }
       const moved = changesProject(currentDraft, projectRef);
       carryFanoutSelections(currentDraft, target.environmentId);
-      if (activeProjectIsScratch) {
-        setLogicalProjectDraftThreadId(
-          deriveLogicalProjectKeyFromSettings(destination, projectGroupingSettings),
-          projectRef,
-          draftId,
-          { environmentSelection: "manual", loadBalancedEnvironmentId: null, ...workspace },
-        );
-      } else {
-        setDraftThreadContext(draftId, {
-          projectRef,
-          environmentSelection: "manual",
-          loadBalancedEnvironmentId: null,
-          ...workspace,
-        });
-      }
+      setLogicalProjectDraftThreadId(scopedProjectKey(projectRef), projectRef, draftId, {
+        environmentSelection: "manual",
+        loadBalancedEnvironmentId: null,
+        ...workspace,
+      });
       if (moved) seedDraftModelSelection(draftId, projectRef);
     };
     const finish = () => {
@@ -548,7 +531,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: m(msg("Could not switch machine")),
+            title: m(msg("Could not switch server")),
             description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
           }),
         );
@@ -560,7 +543,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       if (triagePrompt === null) return;
       const project =
         knownProject ??
-        (await openScratchProject(target.environmentId, m(msg("Could not switch machine"))));
+        (await openScratchProject(target.environmentId, m(msg("Could not switch server"))));
       if (project) await retarget(project, triagePrompt);
     };
     setBusyEnvironmentChange(request);
