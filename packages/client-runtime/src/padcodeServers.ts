@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 import {
   ServerInviteRequest,
   type ServerInvite,
@@ -6,11 +6,9 @@ import {
   type ServerMembers,
 } from "@t3tools/padcode-api/contract/servers";
 import * as Schema from "effect/Schema";
-import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 
-import type { AgentEntry } from "./agents/directory.ts";
 import type { PadcodeApiRequest } from "./padcodeShares.ts";
 
 const isToken = Schema.is(ServerInviteRequest.fields.token);
@@ -164,11 +162,11 @@ function invitationFailure(error: unknown): Invitation {
 export function useServerInvite(input: {
   servers: Servers;
   token: string;
-  directory: AsyncResult.AsyncResult<ReadonlyArray<AgentEntry>, unknown>;
+  available: ReadonlySet<EnvironmentId>;
   refresh: () => void;
   enter: (id: EnvironmentId) => void;
 }) {
-  const { servers, token, directory } = input;
+  const { servers, token, available } = input;
   const [state, setState] = useState<Invitation>({ status: "pending" });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preview the invitation with the signed-in account, without joining
   useEffect(() => {
@@ -188,10 +186,8 @@ export function useServerInvite(input: {
   }, [servers, token, state.status]);
 
   const enter = useEffectEvent(input.enter);
-  const target =
-    state.status === "opening" && AsyncResult.isSuccess(directory)
-      ? directory.value.find((entry) => entry.environmentId === state.server.agentId)?.environmentId
-      : undefined;
+  const requested = state.status === "opening" ? EnvironmentId.make(state.server.agentId) : null;
+  const target = requested && available.has(requested) ? requested : undefined;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- navigate only when the refreshed directory can serve this exact server
   useEffect(() => {
     if (target !== undefined) enter(target);

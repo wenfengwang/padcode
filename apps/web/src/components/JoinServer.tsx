@@ -11,7 +11,7 @@ import { useContext, useState } from "react";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { type Me, padcodeApiUrl, padcodeServers, signInToDesktop } from "../padcodeApi";
 import { receiveServerInvitation, serverInvitation } from "../serverInvitation";
-import { agentDirectoryAtom, refreshAgentDirectory } from "../state/agents";
+import { agentEnvironmentIdsAtom, refreshAgentDirectory } from "../state/agents";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Spinner } from "./ui/spinner";
@@ -120,7 +120,7 @@ function InvitePreview({ token, me }: { readonly token: string; readonly me: Me 
   const { state, confirm, retry } = useServerInvite({
     token,
     servers: padcodeServers,
-    directory: useAtomValue(agentDirectoryAtom),
+    available: useAtomValue(agentEnvironmentIdsAtom),
     refresh: () => refreshAgentDirectory(registry),
     enter: (environmentId) => void startScratchThread(environmentId),
   });

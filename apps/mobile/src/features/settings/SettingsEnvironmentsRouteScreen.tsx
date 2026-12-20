@@ -8,7 +8,7 @@ import { useRef, useState } from "react";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Button } from "../../components/ui/Button";
+import { JoinServerButton } from "../connection/JoinServerButton";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { CloudEnvironmentRows } from "../connection/CloudEnvironmentRows";
 import { LocalEnvironmentList } from "../connection/LocalEnvironmentList";
@@ -149,7 +149,7 @@ export function SettingsEnvironmentsRouteScreen() {
           />
         ) : null}
 
-        <Button label={gt`Join server`} onPress={() => navigation.navigate("JoinServer")} />
+        <JoinServerButton />
         {/* Keep connected relays visible and removable without cloud config or sign-in; this component gates discovery. */}
         <CloudEnvironmentRows
           connectedCloudEnvironments={connectedCloudEnvironments}

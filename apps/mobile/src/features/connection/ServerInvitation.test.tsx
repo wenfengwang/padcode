@@ -1,15 +1,14 @@
-import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
-import { AsyncResult } from "effect/reactivity";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
 const harness = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  navigation: { dispatch: vi.fn(), addListener: vi.fn(() => () => {}), goBack: vi.fn() },
+  openServer: vi.fn(),
+  navigation: { addListener: vi.fn(() => () => {}), goBack: vi.fn() },
   auth: "signedOut",
   signIn: vi.fn(),
-  directory: null as unknown,
+  directory: new Set<string>(),
   refresh: vi.fn(),
   role: "member",
 }));
@@ -40,7 +39,11 @@ vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn(), confirm: vi.fn() 
 vi.mock("./ConnectionFormField", () => ({ ConnectionFormField: () => null }));
 vi.mock("../../lib/copyTextWithHaptic", () => ({ tryCopyTextWithHaptic: vi.fn() }));
 vi.mock("../../lib/clock", () => ({ useDeadlinePassed: () => false }));
-vi.mock("../../lib/uuid", () => ({ uuidv4: () => "request" }));
+vi.mock("../layout/workspace/useOpenServerSessions", () => ({
+  useOpenServerSessions: (available: ReadonlySet<string>) => (id: string) => {
+    if (available.has(id)) harness.openServer(id);
+  },
+}));
 vi.mock("../../state/padcodeAuthState", () => ({
   usePadcodeAuth: () => ({ status: harness.auth, me: { userId: "invitee" } }),
 }));
@@ -49,7 +52,7 @@ vi.mock("../../state/use-remote-environment-registry", () => ({
 }));
 vi.mock("../../state/agents", () => ({
   agentEntryAtom: () => "entry",
-  agentDirectoryAtom: "directory",
+  agentEnvironmentIdsAtom: "directory",
   refreshAgents: harness.refresh,
 }));
 vi.mock("@effect/atom-react", () => ({
@@ -77,7 +80,7 @@ function setup() {
   vi.clearAllMocks();
   harness.role = "member";
   harness.auth = "signedOut";
-  harness.directory = AsyncResult.success([]);
+  harness.directory = new Set();
   const el = document.createElement("div");
   const root = createRoot(el);
   return {
@@ -125,33 +128,19 @@ it("keeps the invitation out of native navigation and resumes preview after a ca
   await screen.press("Join server");
   expect(accept).toHaveBeenCalledExactlyOnceWith(token);
   expect(harness.refresh).toHaveBeenCalledOnce();
-  expect(harness.navigation.dispatch).not.toHaveBeenCalled();
-  harness.directory = AsyncResult.success([
-    { environmentId: "other" },
-    { environmentId: "server" },
-  ]);
+  expect(harness.openServer).not.toHaveBeenCalled();
+  harness.directory = new Set(["other"]);
   await screen.show(<JoinServerScreen />);
-  expect(harness.navigation.dispatch).toHaveBeenCalledWith(
-    expect.objectContaining({
-      payload: {
-        detail: {
-          name: "Thread",
-          params: {
-            draft: {
-              environmentId: "server",
-              requestId: "request",
-              projectId: AGENT_WORKSPACE_PATH,
-            },
-          },
-        },
-      },
-    }),
-  );
+  expect(harness.openServer).not.toHaveBeenCalled();
+  harness.directory = new Set(["other", "server"]);
+  await screen.show(<JoinServerScreen />);
+  expect(harness.openServer).toHaveBeenCalledExactlyOnceWith("server");
 });
 
 it("never treats a custom-scheme link as a web invitation or accepts again for an existing member", async () => {
   using screen = setup();
   harness.auth = "signedIn";
+  harness.directory = new Set(["server"]);
   using preview = vi.spyOn(padcodeServers, "preview").mockResolvedValue(server);
   using accept = vi.spyOn(padcodeServers, "accept");
   receiveAppLink(`padcode://join#${token}`);
@@ -162,6 +151,7 @@ it("never treats a custom-scheme link as a web invitation or accepts again for a
   });
   await screen.show(<JoinServerScreen />);
   await screen.press("Open server");
+  expect(harness.openServer).toHaveBeenCalledExactlyOnceWith("server");
   expect(accept).not.toHaveBeenCalled();
   expect(harness.refresh).toHaveBeenCalledOnce();
 });

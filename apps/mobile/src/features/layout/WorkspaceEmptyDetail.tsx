@@ -4,6 +4,7 @@ import { Platform, Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { NewThreadButton } from "../../components/NewThreadButton";
+import { JoinServerButton } from "../connection/JoinServerButton";
 import { FloatingActionButton } from "../../components/ui/FloatingActionButton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ScreenContent } from "../../components/ui/ScreenContent";
@@ -46,6 +47,11 @@ export function WorkspaceEmptyDetail(props: {
                 />
               }
             />
+            {props.connection.showsAction ? (
+              <View className="mt-3">
+                <JoinServerButton />
+              </View>
+            ) : null}
           </View>
         ) : (
           <View className="max-w-[360px] items-center gap-3">

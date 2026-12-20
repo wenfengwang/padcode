@@ -1,4 +1,3 @@
-import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import {
@@ -14,12 +13,11 @@ import { AppBar } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
-import { uuidv4 } from "../../lib/uuid";
 import { type Me, padcodeServers, padcodeWebUrl } from "../../padcodeApi";
-import { agentDirectoryAtom, refreshAgents } from "../../state/agents";
+import { agentEnvironmentIdsAtom, refreshAgents } from "../../state/agents";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { signInWithPaddockOutcome } from "../../state/use-remote-environment-registry";
-import { selectWorkspaceDetail } from "../layout/workspace/workspace-detail-selection";
+import { useOpenServerSessions } from "../layout/workspace/useOpenServerSessions";
 import { ConnectionFormField } from "./ConnectionFormField";
 import { serverInvitation } from "./serverInvitation";
 
@@ -116,22 +114,14 @@ function InviteSignIn() {
 function InvitePreview({ token, me }: { readonly token: string; readonly me: Me }) {
   const gt = useGT();
   const m = useMessages();
-  const navigation = useNavigation();
+  const available = useAtomValue(agentEnvironmentIdsAtom);
+  const openServer = useOpenServerSessions(available);
   const { state, confirm, retry } = useServerInvite({
     token,
     servers: padcodeServers,
-    directory: useAtomValue(agentDirectoryAtom),
+    available,
     refresh: refreshAgents,
-    enter: (environmentId) => {
-      navigation.dispatch(
-        selectWorkspaceDetail({
-          name: "Thread",
-          params: {
-            draft: { requestId: uuidv4(), environmentId, projectId: AGENT_WORKSPACE_PATH },
-          },
-        }),
-      );
-    },
+    enter: openServer,
   });
   if (state.status === "pending") return <Text>{gt`Loading…`}</Text>;
   if (state.status === "unauthorized") return <InviteSignIn />;
