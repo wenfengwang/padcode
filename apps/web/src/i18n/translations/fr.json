@@ -5883,7 +5883,7 @@
   "0835c108d19201de": "Exécuter sur",
   "de770505be25f1ff": "Dossier",
   "7c2184e604649f63": "Arrêtez le tour en cours pour changer de worktree.",
-  "b2e456c6a0d9b3f2": "Ce fil reste dans son propre dossier. Démarrez un nouveau fil pour travailler dans ce worktree.",
+  "862d40133598761c": "Cette session reste dans son propre dossier. Démarrez une nouvelle session pour travailler dans ce worktree.",
   "780bf019846f3721": "L’API Presse-papiers n’est pas disponible pour copier le nom de la branche.",
   "3dad39d8368e9841": "Impossible de copier le nom de la branche dans le presse-papiers.",
   "707019ccc7785f68": "Chargement des refs...",
@@ -6796,18 +6796,19 @@
     "."
   ],
   "d71a78d5a0b8045d": "Obtenir de l’aide",
-  "b9e49ec03efc8383": "Aucun fil actif",
-  "fc7b51a6f2a86236": "Choisissez un fil pour continuer",
-  "7543807a82fa9ccd": "Sélectionnez un fil existant ou créez-en un pour commencer.",
+  "7d7a4eb7d99a27a4": "Aucune session active",
+  "85070bce432c678e": "Choisissez une session pour continuer",
+  "13e2fcf36f883df9": "Sélectionnez une session existante ou créez-en une nouvelle pour commencer.",
   "bbf9419b8e6f5802": "Accueil",
   "35843ce11808636d": "Choisissez le répertoire de travail de la session.",
   "8a7a31310a687217": "Utilisez le dossier par défaut ou choisissez-en un autre.",
+  "7c0321ed3394f7dc": "Choisir un serveur",
   "c5b11890aa7f406f": "Sur quoi travaille-t-on ?",
   "23e7449cfd05fb45": "Choisir un dossier",
   "7af724f858635093": "Utiliser le dossier par défaut",
   "544f1709b020639b": "Échec de la connexion",
-  "7386989216e672d5": "Le fil s’ouvrira dès la connexion.",
-  "dcca89fe367565b1": "Ouverture du fil…",
+  "13e2d7c64710022b": "La session s’ouvrira dès la connexion.",
+  "2386256835177d67": "Ouverture de la session…",
   "b811b5f23bd8c714": ["Les autorisations de ", ["label"], " ont changé"],
   "84e3d9146dd3e79f": "Cette connexion utilise encore les anciennes autorisations ; certaines actions peuvent donc ne plus être disponibles. Appairez-la à nouveau avec un nouveau lien qui a les autorisations nécessaires.",
   "0456cc6a5159b7f9": "Ouvrir Partage et accès",
@@ -7233,7 +7234,7 @@
   "290697130e4e1406": "Reconnexion",
   "63017a5a1c6eb4e8": "Hors ligne",
   "6268469827bc3657": "Plan prêt",
-  "1afc6188772d29dd": "Impossible de reporter le fil",
+  "65436735b8090fb9": "Impossible de reporter la session",
   "feb74aaaa671c005": "Cette heure de report est passée. Choisissez-en une autre.",
   "802889e7ba3cc07d": "Gérer les serveurs",
   "fa32ec58bd3d6125": "Tous les serveurs",
@@ -7873,7 +7874,6 @@
   "235efc13ab0959f1": ["Ouvrir ", ["kind"], " ", ["label"], " : ", ["title"]],
   "d8b012879dd4aea8": ["Image jointe, ", ["name"], ", ", ["size"]],
   "c8cd74c7315ff2e9": ["Contexte indisponible, ", ["label"]],
-  "8070794f4c74e920": ["Certains fils de ", ["agent"], " n'ont pas été chargés : ", ["error"]],
   "37f1cbba3275d771": "Cette installation utilise la bonne architecture.",
   "247ea07aac703e96": "Ce Mac est équipé d’Apple Silicon, mais Padcode exécute encore la version Intel sous Rosetta. Téléchargez la mise à jour disponible pour passer à la version native Apple Silicon.",
   "fcc5ee057cb05b7e": "Ce Mac est équipé d’Apple Silicon, mais Padcode exécute encore la version Intel sous Rosetta. Redémarrez pour installer la version Apple Silicon téléchargée.",
@@ -8003,19 +8003,19 @@
   "0fe09900c5952248": "Archiver la session",
   "22cdd22bba830acc": "Supprimer",
   "6ac6617c5cc58099": "Échec de la génération du titre.",
-  "9c3335ce1b33fac4": "Échec de la régénération du titre du fil",
-  "c08c99c7d9ab54c8": [
+  "5ffeeefd6c5cf117": "Impossible de régénérer le titre de la session",
+  "3555b8da7d5ed37f": [
     [
       "total",
       "plural",
       {
-        "one": ["Impossible de régénérer ", ["failed"], " titre de fil sur ", ["total"]],
-        "other": ["Impossible de régénérer ", ["failed"], " titres de fils sur ", ["total"]]
+        "one": ["Impossible de régénérer ", ["failed"], " titre de session sur ", ["total"]],
+        "other": ["Impossible de régénérer ", ["failed"], " titres de sessions sur ", ["total"]]
       }
     ]
   ],
   "6176f0700c0ea7b8": "Titre conservé",
-  "c85c92977dbafe5b": "Le titre actuel convient déjà à ce fil.",
+  "a0eefb84d09db1dd": "Le titre actuel convient déjà à cette session.",
   "ddad5f3e1b49fc82": "Titres conservés",
   "ae3f2cf068bdab63": [
     [
@@ -8027,8 +8027,8 @@
       }
     ]
   ],
-  "536d19946cd9f550": "Les titres actuels conviennent déjà à ces fils.",
-  "086b6cef06dbbd41": "Ces titres conviennent déjà à leurs fils.",
+  "2ccfa2e7d774e4a8": "Les titres actuels conviennent déjà à ces sessions.",
+  "ab6c9463e2d09091": "Ces titres conviennent déjà à leurs sessions.",
   "5bbacca51fb6de81": ["Impossible de préparer l’environnement SSH : ", ["message"]],
   "7961921fa0027283": "L’environnement SSH n’a pas émis d’identifiant d’appairage.",
   "5f186df546f1f73c": [
@@ -8090,43 +8090,43 @@
   "95f022c48452dc26": "Erreur de suppression IndexedDB inconnue",
   "209af684ae725118": "Erreur de curseur IndexedDB inconnue",
   "3d972ff4e82a7a4a": "Le stockage sécurisé de l’app desktop n’est pas disponible dans ce contexte système.",
-  "fc37d0dc21caa8aa": [
+  "58755313445055e6": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " fil clos"],
-        "other": [["count"], " fils clos"]
+        "one": [["count"], " session close"],
+        "other": [["count"], " sessions closes"]
       }
     ]
   ],
-  "7863022caf672849": [
+  "1173003693414621": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " fil reporté"],
-        "other": [["count"], " fils reportés"]
+        "one": [["count"], " session reportée"],
+        "other": [["count"], " sessions reportées"]
       }
     ]
   ],
-  "f7fe3cc2801edda5": [
+  "1fb71e4738cc14b1": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " fil désépinglé"],
-        "other": [["count"], " fils désépinglés"]
+        "one": [["count"], " session désépinglée"],
+        "other": [["count"], " sessions désépinglées"]
       }
     ]
   ],
-  "156da62b7ea68cf4": [
+  "478f8e1c04ff7390": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " fil archivé"],
-        "other": [["count"], " fils archivés"]
+        "one": [["count"], " session archivée"],
+        "other": [["count"], " sessions archivées"]
       }
     ]
   ],
@@ -8140,47 +8140,47 @@
       }
     ]
   ],
-  "0571a101175a0207": [
+  "ab3f1d98cffc7792": [
     "Clôture annulée pour ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " fil"],
-        "other": [["count"], " fils"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessions"]
       }
     ]
   ],
-  "d71cced3cd224ea9": [
+  "6ac9a8842a1428e7": [
     "Report annulé pour ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " fil"],
-        "other": [["count"], " fils"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessions"]
       }
     ]
   ],
-  "ead08e66b5cca9e2": [
+  "94685602d72e28ca": [
     "Désépinglage annulé pour ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " fil"],
-        "other": [["count"], " fils"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessions"]
       }
     ]
   ],
-  "7ab488b03598cc62": [
+  "141689d5a14eb240": [
     "Archivage annulé pour ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " fil"],
-        "other": [["count"], " fils"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessions"]
       }
     ]
   ],
@@ -8218,13 +8218,13 @@
   ],
   "9eed19c155eb88a5": "Padcode n’a pas pu ajouter l’espace de travail.",
   "36a00286cbf753a7": "Échec du désarchivage de l’espace de travail",
-  "03a98c96b3759e56": [["title"], " sur l’environnement actuel"],
+  "5e54a4a788a3019c": [["title"], " sur le serveur actuel"],
   "efebda9f5ae6d428": [["title"], " sur ", ["environment"]],
-  "62bd0f18b723af40": "Échec de l’épinglage de l’espace de travail",
-  "a3484bdd92fb1c12": "Échec du désépinglage de l’espace de travail",
-  "b842c62e5dcfaca0": "Cette connexion ne peut pas modifier les espaces de travail de cet environnement.",
-  "b719f07ff036aabd": [
-    "Cette connexion ne peut pas modifier les espaces de travail de ",
+  "eb7cab4a2802b934": "Impossible d’épingler le serveur",
+  "85d3a1fe4a2e877e": "Impossible de désépingler le serveur",
+  "ca9d8b933e9d3b94": "Cette connexion ne peut pas modifier les dossiers sur ce serveur.",
+  "d40a672b43cb591f": [
+    "Cette connexion ne peut pas modifier les dossiers sur ",
     ["environment"],
     "."
   ],
@@ -8250,30 +8250,27 @@
   "f80e0b61c5799ec5": "Actions sur la session indisponibles",
   "d68f2908d5748eb3": "Cette session n’est pas encore chargé.",
   "bc7f37aa902e403d": "Impossible d’archiver tant que le fournisseur est actif.",
-  "57496b93966ad0f7": "Ce fil attend votre réponse. Répondez à la demande en attente avant de le reporter.",
-  "d1b05dce314d9c1e": "Désépingler le fil « ce fil » ?",
-  "d76787f796274a3c": ["Désépingler le fil « ", ["title"], " » ?"],
-  "6695b76e97426e7a": "Le fil sera retiré de votre section des épinglés.",
-  "705d2c620bd5c963": "Fil supprimé, mais la navigation a échoué",
+  "bc502d1b2e231c6f": "Cette session attend votre réponse. Répondez à la demande en attente avant de la reporter.",
+  "cea0f55cf87d4b90": "Désépingler la session « cette session » ?",
+  "0fee633f289dcf24": ["Désépingler la session « ", ["title"], " » ?"],
+  "16f0cd58f2b7a1aa": "La session quittera votre section épinglée.",
+  "270f59e0756a258c": "Session supprimée, mais la navigation a échoué",
   "e7948a6f2bea1555": "Échec de l’annulation de l’archivage",
-  "99a1e8b0fadf39c2": "Ce fil est le seul lié à ce worktree :",
+  "4534ecc3e7a310ab": "Cette session est la seule liée à ce worktree :",
   "82c8341b89d7abbf": "Supprimer aussi le worktree ?",
   "c3c4324ee5c80e58": "Worktree conservé",
-  "64d19977d718ec41": [
-    "Impossible de vérifier si d’autres fils utilisent ",
+  "e96d52be9443a343": [
+    "Impossible de vérifier si d’autres sessions utilisent ",
     ["path"],
     ", il a donc été conservé. ",
     ["message"]
   ],
   "e0cbb5c79ac6b295": "Échec de la suppression du worktree",
   "172d26ad9ab3c6e3": ["Impossible de supprimer ", ["path"], ". ", ["message"]],
-  "397b79de870fa784": "1 fil épinglé",
+  "292199b37eef339c": "1 session épinglée",
   "f61766fb193b1c87": "Échec de l’annulation du désépinglage",
   "94a54b6af4ff09a7": "Échec de l’annulation de la clôture",
-  "99b72aeecee88e20": "Échec du réveil du fil",
-  "d87195520fdeccd9": "Supprimer le fil « ce fil » ?",
-  "5e26a7ec14a66804": ["Supprimer le fil « ", ["title"], " » ?"],
-  "58be89b53188dea6": "Cela efface définitivement l’historique de conversation de ce fil.",
+  "0cc45938eed2311d": "Supprimer la session « cette session » ?",
   "73ea724d46b688d0": "Barre latérale affichée",
   "1ed74c01ee24f8c4": "Barre latérale masquée",
   "6df8a4887307f8cb": "Trop volumineux pour être copié.",
@@ -8451,7 +8448,7 @@
   "8d3017e5e8f5691c": "Le serveur est toujours disponible. Réessayez d’ouvrir le brouillon.",
   "b3036052b23a9f21": "Impossible d’ouvrir le lien",
   "967eb96bfc72256f": ["Reconnectez ", ["label"], " pour configurer ses fournisseurs."],
-  "88bc6bf65e9a22ee": "Ajoutez un agent pour configurer ses fournisseurs.",
+  "dd39e2d55fcdfae0": "Créez un serveur pour configurer ses fournisseurs.",
   "2adef13c472c02c9": [
     ["title"],
     " n’est pas disponible pour la cible sélectionnée. Choisissez sa portée d’origine pour continuer."
@@ -8716,7 +8713,7 @@
   "9c1fd8d1616cfe23": "Joignez à nouveau les fichiers interrompus ou retirez-les",
   "2221248c726b52db": "Sélectionnez au moins un modèle.",
   "971b21465081ce11": "Envoi dès que prêt",
-  "80391d61ed9e0839": "Reprendre le fil",
+  "3041702fa6af8016": "Reprendre la session",
   "c15fea239e040477": "Ouvrir la zone de saisie pour compacter et envoyer",
   "6ed1f6ebea9e3f63": "Envoyer le message",
   "ec537f9a128255ed": "L’instantané n’est plus disponible.",
@@ -8760,7 +8757,7 @@
   "a3bbbf319e38df99": "Choisissez une option ci-dessus",
   "f0974c4ebb196184": "Saisissez votre réponse",
   "5ab6871c01dee1db": "Saisissez votre propre réponse, ou laissez vide pour utiliser l’option sélectionnée",
-  "f370ecedddc9a95a": "Choisissez un espace de travail ci-dessus pour démarrer un fil",
+  "579f0f5d1f5963fc": "Choisissez un serveur ci-dessus pour démarrer une session",
   "94722bcbd8fb621e": "Activez un fournisseur dans les Paramètres pour envoyer un message",
   "aa043d5d3cbc027c": "Utiliser le prompt suggéré",
   "1729510a38d64340": "Transcription en direct",
@@ -9085,7 +9082,6 @@
   "e8077c880effb48e": "Cliquez pour masquer le compte",
   "6df4c22a9ae17336": "Gérer l’utilisation",
   "afdcf9a76edcdcff": [["additions"], " ajouts, ", ["deletions"], " suppressions"],
-  "7c0321ed3394f7dc": "Choisir un serveur",
   "97abf3fe0e1552a6": ["Répertoire de travail : ", ["path"]],
   "f003a9f95602d5f5": [
     {
@@ -9353,9 +9349,9 @@
   "b89a621d9a9fe022": "Ouvrir la configuration du fournisseur",
   "d410bd202b803e05": "Favoris",
   "d7ed4bbe19b84933": ["Modèle : ", ["name"]],
-  "2ca3de6595dfc9f1": [
+  "cc7492119c8c8803": [
     ["provider"],
-    " n’est pas disponible dans ce fil. Démarrez un nouveau fil pour changer de fournisseur."
+    " n’est pas disponible dans cette session. Démarrez une nouvelle session pour changer de fournisseur."
   ],
   "23272f8283b03525": "Rechercher des modèles...",
   "7c8d8879807f87f4": "Afficher moins",
@@ -10045,22 +10041,20 @@
   "3c7763243445b28d": "Arrêter le serveur",
   "98221e86b713e652": "Vérification…",
   "82bae19370780d87": "Vérifier à nouveau",
-  "fcd156036dc2d6e9": "Impossible de changer l’espace de travail.",
-  "89b07083f1587c13": "Espace de travail de la conversation mis à jour",
-  "d4d2f97413f16c3f": "Espace de travail de destination",
-  "5f75a54d3e70acba": "Bac à sable de l’espace de travail supprimé",
-  "0ee67c40e79362f8": "Dossier de travail introuvable",
-  "ec8caa57e68c1ecb": "La sandbox de l’agent a été perdue, avec les fichiers de ce dossier.",
-  "427c61bc141e7732": "Le bac à sable qui contenait ce dossier a été supprimé, avec ses fichiers. Choisissez un autre dossier ou continuez sans espace de travail.",
-  "7c64878aee2d397d": "Changer le dossier de l’espace de travail",
-  "4cce1ed8999dd52e": "Continuer sans espace de travail",
-  "1f40090c81ba0732": "Déplacer la conversation vers un espace de travail",
-  "2df76011417604dd": "Cette conversation continuera dans un dossier vide. Son historique reste ici.",
-  "9ed416604a3e6a5f": "L’historique de la conversation est conservé. Les fichiers restent dans leur dossier actuel.",
+  "636cdd79f3bfd1f1": "Dossier de destination",
+  "c1ef2698ecdf16ca": "Bac à sable du serveur supprimé",
+  "cc6ec9796c96036c": "Répertoire de travail introuvable",
+  "e1fc5b0359dce152": "Le bac à sable du serveur a été perdu, avec les fichiers de ce dossier.",
+  "b103eecb888b7eb2": "Le bac à sable qui contenait ce dossier a été supprimé, avec ses fichiers. Choisissez un autre dossier ou continuez dans un dossier vide.",
+  "7d6e38b49a81f9f7": "Changer de répertoire de travail",
+  "df0e2bccea0ac9a6": "Continuer dans un dossier vide",
+  "b1f29ef7cc6295b8": "Déplacer la session vers un dossier",
+  "04e02560f3f82ab7": "Cette session continuera dans un dossier vide. Son historique reste ici.",
+  "a59c5bc66a063503": "L’historique de la conversation est conservé. Les fichiers restent dans leur dossier actuel.",
   "6837963e9a802a65": "Dossier actuel",
-  "e851a2ea3914e1a1": "Aucun espace de travail",
+  "4c6410f4856cc404": "Dossier par défaut",
   "7ac4455553fe632a": "Continuer",
-  "dbdefddd97dbdbac": "Déplacer le fil",
+  "80da7e782d220882": "Déplacer la session",
   "2eb5dc55455e0d27": "(réponse vide)",
   "afe99176d9110617": "Créer un fork depuis cette réponse",
   "11fc20f20336b19a": "Répondre à cette réponse",
@@ -10277,7 +10271,7 @@
   "80dfbd830cae1af9": "Heure de réinitialisation indisponible ; réessayez manuellement",
   "79a3055f03746fc2": "Limite d’utilisation ChatGPT atteinte",
   "17c5901350cb0438": "Vous avez atteint la limite de votre espace de travail pour l’utilisation de votre forfait ChatGPT dans d’autres apps.",
-  "c91d9833437dbf90": "L’heure de réinitialisation est passée. Relancez le fil manuellement.",
+  "f6f63730f2f8ea9c": "L’heure de réinitialisation est passée. Relancez la session manuellement.",
   "47e24e1cc965deb3": "Impossible de modifier la reprise automatique",
   "a1e2aa31871695e4": "Annuler la reprise automatique",
   "35caf7a3c7b51ac3": "Reprendre maintenant",
@@ -10603,7 +10597,7 @@
   "109968f3f09e1376": "Impossible de lire les pull requests de cet espace de travail.",
   "a43cf2a1a5360b1d": ["Aucune pull request ne correspond à ", ["query"], "."],
   "44de1e00d6788061": "Aucune pull request trouvée dans ce dépôt.",
-  "3dfea5720723bed0": "Impossible de reprendre le fil.",
+  "4e4ea5016aa32b9c": "Impossible de reprendre la session.",
   "c7f85d43a613a2fb": "Could not change permissions",
   "6d933a30db34b594": "Annotation jointe au brouillon",
   "e6df81b10404ce9e": "L’envoi est indisponible pour le moment. Terminez l’action en cours, puis envoyez.",
@@ -10629,8 +10623,8 @@
   "d55b31cfbd775004": "Impossible de démarrer une discussion annexe.",
   "84c79b5ed7054100": "Message en file d’attente non mis à jour",
   "e18c29458a24c692": "Un message en file d’attente ne peut pas passer dans une discussion annexe. Retirez /side ou /btw pour l’enregistrer.",
-  "2b41b71181abc834": "Choisissez d’abord un espace de travail",
-  "d2dc3f51c9fb5baf": "Ce brouillon ne renvoie plus à un espace de travail disponible.",
+  "db742449b7c8f0e1": "Choisissez d’abord un serveur",
+  "1d5894a36efe2c20": "Ce brouillon ne pointe plus vers un dossier disponible.",
   "a64ce2d2fc8e1c4b": "Votre message précédent n’a pas pu être envoyé.",
   "a41f34b45816f8e6": "Réessayez de l’envoyer ou ignorez-le d’abord.",
   "6526628c1a28d2a6": "Le brouillon a changé pendant la préparation de ce message. Relisez-le et renvoyez-le.",
@@ -10773,14 +10767,10 @@
   "8ebd39a6456ca0d9": "Mise à jour du serveur",
   "56f4a07d3a111330": "Réessayer",
   "9d743826a077a1dd": "Déconnecter le serveur",
-  "a2443e01cb5501bc": "Échec de la réouverture du fil",
   "ae38902a1e844e8a": "Échec du changement de checkout",
-  "47858a23ae75e538": "Checkout changé, mais le fil n’a pas pu être mis à jour",
+  "59f33a241bf810b9": "Checkout changé, mais la session n’a pas pu être mise à jour",
   "61538f025c25d18f": "Échec de l’arrêt du travail en arrière-plan.",
-  "7675677d0e0f3d4d": "Ce fil n’est plus disponible",
-  "19180f7cff28da58": "Échec de la clôture du fil",
-  "00659cc1f70ba570": "Échec du désépinglage du fil",
-  "aaaf9d1c347e7d96": "Échec de l’épinglage du fil",
+  "84577cc5c948010d": "Cette session n’est plus disponible",
   "28b9ab2fb372233a": ["Reporté, encore ", ["remaining"]],
   "5d941e754e3b1b2f": "Reporté",
   "4a837115df4980bb": "Réveil...",
@@ -11616,8 +11606,7 @@
   "9d82ebf35bfb4043": "Rien ne s’est encore passé ici.",
   "72676bb6ee0259c2": "État",
   "b41dac24853bef0c": "Participation",
-  "327681699b706e04": "Espaces de travail",
-  "5861227b90e3565c": "Tous les espaces de travail",
+  "3f94f1c75c12e859": "Tous les dossiers",
   "5bcb1854d06fdb27": [["hidden"], " masqués"],
   "e339f34bb2e4ad66": "Tous",
   "2b234896c0ffea22": [
@@ -11632,8 +11621,8 @@
   ],
   "c6cd4fa0f73cfbee": "N’importe qui",
   "74f2a3cac928b01b": "Tout afficher",
-  "9a02b1344d787c30": "Aucun espace de travail correspondant.",
-  "45c05cb1163e9aa7": "Rechercher des espaces de travail",
+  "d80dfb81289585f5": "Aucun dossier correspondant.",
+  "ccd56e7e68ef9aac": "Rechercher des dossiers",
   "af7eb4f9c7f0f575": "Filtres",
   "08247dd39b0c85ff": "Assigné",
   "5cad5a7879c8d38c": "Aucun libellé trouvé",
@@ -11670,13 +11659,13 @@
   "29d8b88c443dab1f": "Mises à jour récemment",
   "b09ad1ea73a1d76c": "Plus récents",
   "ee07a37a7d4fa36f": "Le chargement de la page suivante a échoué.",
-  "bd8e18f81183ac2f": [
+  "9d83a31eea8780ee": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " espace de travail"],
-        "other": [["count"], " espaces de travail"]
+        "one": [["count"], " dossier"],
+        "other": [["count"], " dossiers"]
       }
     ]
   ],
@@ -11688,10 +11677,10 @@
   "690ededdfdb226e2": "Trier",
   "05853523f71247da": "Filtrer par gestionnaire de tickets",
   "bae60e3f04d27020": "Actualiser les tickets",
-  "b5d9f166b6b15d24": "Tous les espaces de travail sont masqués",
-  "db17461590368b97": "Afficher tous les espaces de travail",
+  "59f7d51dd01d0b62": "Tous les dossiers sont masqués",
+  "625d7c0229c94752": "Afficher tous les dossiers",
   "2ccf231996dc89c2": "Aucun gestionnaire de tickets à lire",
-  "06f8757a2dc185f6": "Ajoutez un espace de travail dont le remote est sur un gestionnaire de tickets pris en charge.",
+  "8d8eee845757d8d4": "Enregistrez un dossier dont le dépôt distant se trouve sur un tracker pris en charge.",
   "bde6b3c04b760b43": [
     {
       "i": 1,
@@ -12150,6 +12139,7 @@
   "2053d7c11214c657": "Continuer ici",
   "2b9cae499ed47d85": "Obtenir Padcode",
   "d2e48075c05360e5": "Mémoriser mon choix",
+  "921495ebd6b6ffc1": "Padcode n’a pas pu ouvrir de nouvelle session.",
   "f3498c9e655a4498": [
     "Le lien demandait ",
     ["provider"],
@@ -12162,30 +12152,29 @@
     ["provider"],
     " ne propose pas ici ; son modèle par défaut est donc utilisé."
   ],
-  "46deadc71287a9fa": "Ajoutez un agent pour ouvrir ce lien.",
-  "1cd539c828c11171": "L'espace de travail de cet agent n'est pas encore chargé. Rouvrez le lien dans un instant.",
-  "56680cca6d1548dd": "Le dépôt a été cloné, mais son espace de travail n'est pas apparu.",
+  "aaf789dd8bcbe557": "Créez un serveur pour ouvrir ce lien.",
+  "b83393f19455a25e": "Le dossier par défaut du serveur n’est pas encore chargé. Rouvrez le lien dans un instant.",
+  "7de166a0f3046c1b": "Le dépôt a été cloné, mais son dossier n’est pas apparu.",
   "83ab911c96bdbe78": "Ouverture du lien...",
   "67d55909c5cc1188": ["Clonage de ", ["repository"], "..."],
   "cc5c1e55d947a0aa": "Ce lien est ouvert",
   "4f62bdd48ed8f5bd": ["Vous n’avez pas ", ["repository"]],
-  "598e4fbe48794451": "Clonez-le pour y travailler ici, ou commencez sans espace de travail.",
+  "02143b6171f5d069": "Clonez-le pour y travailler ici, ou utilisez le dossier par défaut.",
   "121eb2230f416189": ["Cloner dans ", ["agent"]],
-  "fa7150df544ef718": "Quel agent doit ouvrir ce lien ?",
-  "6450cd8a4cef9a66": "Le fil démarre dans l'espace de travail propre à l'agent.",
+  "0da288da3937b028": "Quel serveur doit ouvrir ce lien ?",
+  "ec840d14912333f2": "La session démarre dans le dossier par défaut du serveur.",
   "04481c193cb84b5b": ["Récupérer ", ["pullRequest"], " ?"],
-  "60f480bf9ef08c31": "Cela place le code de la pull request dans un nouveau worktree et y exécute le script de configuration de votre espace de travail.",
+  "cd13322d424978e8": "Cela place le code de la pull request dans un nouveau worktree et y exécute le script de configuration du dossier.",
   "80f4072d6a200117": "Récupération...",
   "6d3317b4cf8f0db7": "Récupérer",
   "904fe8fd1930af4f": "L’ouvrir à nouveau",
-  "397535c3559040b6": "Utiliser sans espace de travail",
   "27642c7640321f3b": "Impossible d’ouvrir le prompt lié",
   "261991dd979b4b5a": "Impossible de copier le lien du prompt",
   "c677c4eeee78cf78": "Ce prompt contenait des caractères cachés, il est peut-être malveillant",
   "19abc2b1ac4dbf6e": "Prompt ajouté depuis un lien",
   "eaf174bab9eb655f": "Lisez-le avant de l’envoyer.",
   "41fe38af8bdc565f": "Prompt lié prêt",
-  "714402c8d99aa6d8": "Ce fil a déjà un brouillon. Le remplacer par le prompt lié ?",
+  "095309ad88db4fe7": "Cette session a déjà un brouillon. Le remplacer par le prompt du lien ?",
   "dde8a7d665e59257": "Remplacer le brouillon",
   "a5f8407d3022c4c2": "Code",
   "25aabb11cf5057a7": "Tests",
@@ -13095,12 +13084,12 @@
   "0cded91bcc813e54": "Vérification...",
   "90d5841d810ade3e": "Rien avec ces filtres",
   "9c5012ffad51f359": "Aucune pull request",
-  "f9b6f752b90d65ea": "Élargissez le filtre d’état, de participation ou d’espace de travail pour en voir plus.",
-  "dfb53a76046c3241": "Les pull requests de tous les espaces de travail apparaissent ici.",
+  "b412aa1d7d860fa0": "Élargissez le filtre d’état, de participation ou de dossier pour en voir plus.",
+  "7adac7cb3e42371d": "Les pull requests de tous les dossiers apparaissent ici.",
   "a4eda188f4f06e36": "Charger plus de pull requests",
-  "742345d232b19d26": "Pas encore d’espace de travail",
-  "1c57f636a66a50ae": "Ajoutez un espace de travail, et les pull requests de son dépôt apparaîtront ici.",
-  "a1aa4502a86198d6": "Ajouter un espace de travail",
+  "7ddd265353e41cf5": "Aucun dossier pour le moment",
+  "bb7b95b4a8c39ee9": "Enregistrez un dossier pour voir ici les pull requests de son dépôt.",
+  "c6b6d210fe9dd3eb": "Enregistrer le dossier",
   "f93c662f9f98d7b3": [
     "Rien ne correspond à « ",
     {
@@ -13153,7 +13142,7 @@
   "0437621fc311ddec": "Vérifications",
   "7ae07df831e1bf38": "Hôte",
   "600af0916cb5b73a": "Serveur",
-  "9887abd12c2b0602": "Espace de travail",
+  "7a5c5bdebc73d3c5": "Dossier",
   "be82c3e203203181": "Tout le monde",
   "fcc675dbe55a5611": "Auteur",
   "a11d1a8b55c4f3d4": "Vidéo de la pull request",
@@ -15151,6 +15140,7 @@
   "81166a3a6d78cf1e": ["Saisissez d’abord ", ["field"], "."],
   "0d38cd39d91bbb34": ["Afficher ou masquer les détails de ", ["tracker"]],
   "97b38194c60f3fc7": ["Déconnecter ", ["tracker"]],
+  "327681699b706e04": "Espaces de travail",
   "be57222d03fd3841": [
     "Choisissez un ou plusieurs ",
     ["scope"],
@@ -15523,8 +15513,8 @@
   "b752d257b98e76e8": "Dépôt Git",
   "bf3283f05a785a2d": "Dossier",
   "e9e59cea46148bff": "Introuvable",
-  "aa7768f880743338": "Vous ne pouvez pas lire les fichiers de cet agent.",
-  "8dd3948c7d9a63d8": "Les espaces de travail des agents trouvent leurs dépôts d’eux-mêmes.",
+  "a0f970d145d7af45": "Vous ne pouvez pas lire les fichiers de ce serveur.",
+  "95177d109d10d14c": "Les dossiers sur les serveurs trouvent leurs dépôts d’eux-mêmes.",
   "4e07370381b1d956": ["Retirer ", ["name"], " de l’espace de travail"],
   "a2aa9ead8070e476": "Échec du retrait du dossier",
   "b9b4adef1f1fb09c": ["Ajouter ", ["name"], " à l’espace de travail"],
@@ -15546,35 +15536,38 @@
   "0aed6e958d5fffcd": "Impossible d’enregistrer la règle de regroupement",
   "15acc9e2fc4d0919": ["Règle de regroupement de ", ["path"], " sur ", ["environment"]],
   "078a838cc1bfe7d2": ["Par défaut (", ["mode"], ")"],
-  "0b260a345527bcf7": "Ajoutez un espace de travail depuis la barre latérale pour le configurer ici.",
-  "df1812fb6225c1c8": "Cet espace de travail n’est plus disponible.",
-  "30e6323eecbc868f": "Le titre de l’espace de travail ne peut pas être vide",
-  "e3b533fc09997762": "Échec du renommage de l’espace de travail",
-  "937a62a7c07cedb0": "Échec de la mise à jour de l’icône de l’espace de travail",
+  "b52f89e26c02ae3a": "Enregistrez un dossier depuis la barre latérale pour le configurer ici.",
+  "29456f42ef65a90e": "Le nom du dossier ne peut pas être vide",
+  "78081d53267f882e": "Impossible de renommer le dossier",
+  "d5db680e4f4d8e54": "Impossible de mettre à jour l’icône du dossier",
   "dac5fd5eaedde6be": ["Retirer le checkout enregistré ", ["path"]],
   "4e7cdd98c9610cee": "Supprimer",
   "8ae0bbf23e82945a": "Checkouts",
   "93b7ec1b229a1891": "Les paramètres partagés nécessitent l’autorisation de modifier chaque checkout de ce groupe.",
-  "8bbcf5a7977f7491": "Cette connexion ne peut pas modifier cet espace de travail.",
-  "dde7a940d0698b12": "Le nom commun de ce groupe d’espaces de travail dans la barre latérale et les listes de fils.",
-  "78077f5e97b875f0": "Réinitialiser le nom de l’espace de travail à la valeur par défaut",
+  "a30e844c3af5874a": "Cette connexion ne peut pas modifier ce dossier.",
+  "bb67310b69ffd23a": "Le nom partagé de ce dossier dans les sélecteurs de dossier et les listes de sessions.",
+  "ec3deaca6ef4c9ec": "Rétablir le nom du dossier par défaut",
+  "d5c8fa1b5d3127db": "Nom du dossier",
+  "6c256430d8fc2b6f": "Icône du dossier",
   "7649181bd2173f19": "Automatique",
-  "475f6fe835d81f2f": "Réinitialiser l’icône de l’espace de travail à la valeur par défaut",
-  "1e01fad8b9db1c1f": "Choisir une icône d’espace de travail",
-  "e5cf982fedfeb425": "Choisir un fichier d’icône d’espace de travail",
+  "502ba7b5265d7c7f": "Rétablir l’icône du dossier par défaut",
+  "9e32fccd53400391": "Choisir une icône de dossier",
+  "33ae33a8984535cd": "Choisir un fichier d’icône de dossier",
   "107ff5d9c23c6c12": "Épingler",
-  "5e2c8a39c3063081": "Les espaces de travail épinglés apparaissent en premier dans les sélecteurs d’espace de travail.",
-  "7072ca3a2f1d3fb6": "Épingler l’espace de travail",
+  "50616c8880ac7bd7": "Les dossiers épinglés apparaissent en premier dans les sélecteurs de dossier.",
+  "beb9f1a12e91ba46": "Impossible d’épingler le dossier",
+  "c82819acb6ccae41": "Impossible de désépingler le dossier",
+  "b9dde583320bc5a0": "Épingler le dossier",
   "3da73251e71a30f9": "Archives",
-  "9c984ebb8adf84a2": "Masqué dans les sélecteurs d’espace de travail. Les fils et les fichiers sont conservés.",
-  "a83b54db7e10f160": "Masque l’espace de travail dans les sélecteurs d’espace de travail. Les fils et les fichiers sont conservés.",
-  "9c05bec146fa888e": "Échec de l’archivage de l’espace de travail",
+  "fa871d5b521daa0e": "Masqué dans les sélecteurs de dossier. Les sessions et les fichiers sont conservés.",
+  "744abed9c5a5ee20": "Masque le dossier dans les sélecteurs de dossier. Les sessions et les fichiers sont conservés.",
+  "7798a6e7650f1af3": "Impossible d’archiver le dossier",
   "1e8868890c6605c5": "Archiver",
   "49acdb7e15af8e7b": "Zone dangereuse",
   "49336f518559291d": "Utiliser la valeur globale par défaut",
-  "6c186272112b17a4": "Ce checkout n’est plus disponible dans l’espace de travail et l’environnement sélectionnés.",
-  "4b70e5c9c9ad3924": "La règle de regroupement décide comment chaque checkout rejoint les groupes d’espaces de travail de la barre latérale. La modifier peut déplacer un checkout vers un autre espace de travail.",
-  "829ab209174fbdbd": "Vous ne trouvez pas un paramètre ? Gardez cet espace de travail sélectionné ci-dessus et passez à n’importe quelle autre page de paramètres.",
+  "11a162e96bfe1a81": "Ce checkout n’est plus disponible dans le dossier et le serveur sélectionnés.",
+  "4d4ac745736a70bd": "La règle de regroupement décide comment chaque checkout rejoint les autres dossiers du même dépôt sur son serveur. La modifier peut déplacer un checkout vers un autre dossier.",
+  "452551adfc11a050": "Vous ne trouvez pas un paramètre ? Gardez ce dossier sélectionné ci-dessus et passez à n’importe quelle autre page de paramètres.",
   "3310e10f1efdc9bd": "Choisir une icône",
   "1f05d83c5885d069": "Choisir un fichier",
   "c2a156c79373dce9": "Commande de création",
@@ -15971,7 +15964,7 @@
   "a362363cc4ed0814": "Ve",
   "3f459a0b99bccb51": "Sa",
   "378f789d43adaa4f": "Créer un nouveau worktree",
-  "3bd12ce3dfcc46ca": "Utiliser le checkout de l’espace de travail",
+  "c3f39017e86c550a": "Utiliser le checkout du dossier",
   "38db643a287cc150": "Utiliser un checkout précis",
   "5ed7367e1d3779cb": ["Non connecté : ", ["environments"]],
   "0f484a0f0e6fd385": ["Chargement des tâches planifiées sur ", ["environments"]],
@@ -15988,18 +15981,19 @@
   "3151fa577f0a6433": "Échec",
   "dd23ffb4bc888868": "L’API Presse-papiers n’est pas disponible pour copier l’URL du webhook.",
   "8a239b0b1a372440": "Impossible de copier l’URL du webhook dans le presse-papiers.",
-  "e0aa6fd386bfdbbc": "Nouveau fil à chaque exécution",
-  "3f3e607fd236906e": "Un seul fil, qui poursuit la conversation",
-  "e02b499dff691cd8": "Un seul fil, nouvelle session à chaque exécution",
+  "f1ad8bc94c8303ec": "Nouvelle session à chaque exécution",
+  "42ac47146773ed29": "Une seule session, qui poursuit la conversation",
+  "7f66e7783147d554": "Une seule session, nouveau contexte à chaque exécution",
   "94b464736e552420": ["Chemin du filtre ", ["number"]],
   "3fd00c81db91d7e3": ["Supprimer le filtre ", ["number"]],
   "0b55e124bf2b5da8": ["Test du filtre ", ["number"]],
   "19b2368587d9f9dc": ["Valeur du filtre ", ["number"]],
   "73bdcde8e15c5551": "Sélection indisponible",
   "6127c8cf5b30f592": "Tâche indisponible",
-  "0cbc3b89bbc3d333": "Cette tâche a été supprimée ou appartient à un autre espace de travail. Vérifiez votre filtre d’espace de travail.",
+  "d9ea718b80f68b90": "Cette tâche a été supprimée ou appartient à un autre dossier. Vérifiez votre filtre de dossier.",
   "66afbc53d179fdf9": "Aucune tâche planifiée",
-  "8e097b813c22815c": "Aucune tâche ne correspond à cet environnement et à cet espace de travail.",
+  "f92deb21270991b4": "Aucune tâche ne correspond à ce serveur et à ce dossier.",
+  "2a19d32be66e9ef4": "Serveur déconnecté",
   "6b8a454421a668d0": ["Reconnectez ", ["label"], " pour voir ses tâches planifiées."],
   "fc29cdce9f0c7403": "Impossible de charger les tâches planifiées",
   "cb7082b43eca91e3": "Chargement des tâches planifiées…",
@@ -16010,6 +16004,7 @@
   "1c4e8f979f5fe1f0": "À l’écoute",
   "9eef6c4b1c023fee": ["Activer ", ["title"]],
   "8e922e5211799412": ["Actions pour ", ["title"]],
+  "620eae62fc233510": "Ouvrir la session",
   "8b56e0605e19e3dc": "Exécution planifiée",
   "f0d49fad92e40d2e": "Prompt envoyé à l’agent",
   "bb1b44f68d7576b1": "Exécution prévue à la fermeture de la fenêtre ; aucune exécution démarrée pour l’instant.",
@@ -16036,35 +16031,35 @@
   "983199e7de9c8875": "URL du webhook",
   "9d9564b7dc8eb3e2": "Conservées jusqu’à 24 heures pendant que cet environnement est hors ligne. ",
   "58fca99c5b0a5f3a": "Transférées en direct. Les requêtes échouent pendant que cet environnement est hors ligne. ",
-  "8ff45796457632f4": ["Fil ", ["id"]],
+  "0da9091cfcb2f351": ["Session ", ["id"]],
   "9d1b5fc49478c312": "Démarré par la première exécution",
-  "1855d5d0f7f62b9e": "Chaque exécution démarre un nouveau fil avec l’espace de travail et le modèle ci-dessous.",
-  "30cac4300861b79b": "La première exécution démarre un fil avec l’espace de travail et le modèle ci-dessous. Les suivantes poursuivent cette conversation.",
-  "407884d418462d6c": "La première exécution démarre un fil avec l’espace de travail et le modèle ci-dessous. Les suivantes y publient, chacune dans une nouvelle session sans le contexte des exécutions précédentes.",
-  "245d7f75e82193d6": "Chaque exécution poursuit cette conversation, dans son espace de travail et avec son modèle actuel.",
-  "a75a0689bcb3fae9": "Chaque exécution démarre une nouvelle session dans ce fil, sans le contexte des exécutions précédentes.",
+  "62cff51455178170": "Chaque exécution démarre une nouvelle session avec le dossier et le modèle ci-dessous.",
+  "0c3de4f8a8a48cc6": "La première exécution démarre une session avec le dossier et le modèle ci-dessous. Les suivantes poursuivent cette conversation.",
+  "e4b6dd692c1a08cd": "La première exécution démarre une session avec le dossier et le modèle ci-dessous. Les suivantes y publient et repartent de zéro, sans le contexte des exécutions précédentes.",
+  "a8cb5bf7e3a2e1b5": "Chaque exécution poursuit cette conversation, dans son dossier et avec son modèle actuel.",
+  "c657461dfb45e6c7": "Chaque exécution repart de zéro dans cette session, sans le contexte des exécutions précédentes.",
   "1a1bbef01a4c2aaf": "Destination",
-  "5c4e7c23312b0d86": "Fil de destination",
-  "8b479a8cc85ec5d8": "Rechercher des fils",
-  "93b04434101c9bf1": "Rechercher dans tous les fils...",
+  "b997720e99ff0808": "Session de destination",
+  "f1d8d1611831a17e": "Rechercher des sessions",
+  "84760a6eee65c73f": "Rechercher dans toutes les sessions...",
   "541e21fa1e96b792": "La tâche planifiée est incomplète",
-  "94bbba4969a84244": "Ajoutez un titre, un prompt, un espace de travail et un modèle.",
+  "0b0e4f83c14d3201": "Ajoutez un titre, un prompt, un dossier et un modèle.",
   "a401b88ac0ef40f3": "Filtre non valide",
   "c41d78e668dd462a": "Le secret de signature est requis",
   "7d244941d6f1de30": "Saisissez l’en-tête de signature et le secret.",
   "4f24fa4f183c947d": "Intervalle non valide",
   "20ff7cde5d7004c3": "Saisissez un intervalle d’au moins une minute.",
   "5e234c337a1af33b": "Une fois n’est pas disponible ici",
-  "6d84146608642ab5": "Cet environnement exécute une ancienne version de Padcode. Mettez-le à jour pour planifier une tâche ponctuelle, ou choisissez une autre planification.",
+  "b0b9ccddebcf3e60": "Ce serveur exécute une ancienne version de Padcode. Mettez-le à jour pour planifier une tâche ponctuelle, ou choisissez une autre planification.",
   "99799e968e7056d2": "Le chemin du checkout est requis",
   "cab08d42617e77cc": "Saisissez le chemin du checkout où exécuter la tâche.",
   "e9cb2528597b7ea5": "Impossible d’enregistrer la tâche planifiée",
   "9c285087ff3b7120": "Modifier la tâche",
   "0bb229440fb631b5": "Nouvelle tâche",
   "54a91ff60df73f67": "S’exécute sur",
-  "38a217dd7e45602f": "Environnement indisponible",
+  "ee9699d46b0a5e90": "Serveur indisponible",
   "7fb7c49543b38696": "ex. Vérifier les problèmes Sentry",
-  "eb545c848201fa4e": "Sélectionnez un espace de travail",
+  "38775e05c299a255": "Sélectionner un dossier",
   "960523a9dcf0cff1": "Checkout",
   "855b8ea5de8616f2": "Chemin du checkout",
   "86d681e02962bb29": "Prompt",
@@ -16116,8 +16111,8 @@
   "5baf27d764acc26d": "N’exécute que si tous les filtres correspondent. Les autres requêtes sont journalisées comme filtrées. Séparez les valeurs « fait partie de » par des virgules ; une valeur ne peut pas contenir de virgule.",
   "1abe7fdace9bed26": "Ajouter un filtre",
   "ce5c81a41b72193a": "Nouvelle tâche",
-  "456b4bba4528c92f": "Aucun agent disponible",
-  "b9b0c92069adb43d": "Ajoutez un agent dans Connexions pour gérer les tâches planifiées.",
+  "68e25e5f30fcb936": "Aucun serveur disponible",
+  "e8f996099896c631": "Créez un serveur dans Paramètres → Serveurs pour gérer les tâches planifiées.",
   "8273d53bd6a6f665": [
     "Prochaine exécution ",
     {
@@ -16142,13 +16137,13 @@
   "97528ac911519be9": "L’URL apparaît après l’enregistrement.",
   "6402ef271989506f": "Renouveler",
   "3c09847599f21f92": "Modifier dans Partage et accès",
-  "e5ba045957d50f0e": "Aucun fil trouvé.",
-  "3099b310230e538b": "Supprimer le fil supprime aussi cette tâche.",
+  "b05837c7166872e5": "Aucune session trouvée.",
+  "233855fd1dc30ad8": "Supprimer la session supprime aussi cette tâche.",
   "f225597751185044": "Exécute un prompt automatiquement à intervalle régulier, à heure fixe, une fois à une date donnée, ou à l’appel d’un webhook.",
-  "fa1c2d60bf41ddc8": "Reconnectez cet environnement avant d’enregistrer.",
+  "92f810a892453804": "Reconnectez ce serveur avant d’enregistrer.",
   "28cb9f31f17a303f": "Cette tâche planifiée n’existe plus.",
   "5a3f881a6bc1c4ff": "Créer un nouveau worktree",
-  "4c900c70e40e8459": "Utiliser le checkout de l’espace de travail",
+  "e49b994ba7e682f5": "Utiliser le checkout du dossier",
   "08dfe6dcf5ae8c40": "Utiliser un checkout précis",
   "038b86fd8ba9a6aa": "Cette tâche utilise un ancien intervalle inférieur à une minute. L’enregistrer le porte à au moins une minute.",
   "2f3f300a16007bd8": "Planification",
@@ -16572,7 +16567,6 @@
   "717fd012104018c8": "Archivé",
   "18aea3a20a2605a9": "Ouvrir tous les serveurs",
   "1fd7e61020da5f9e": "Portée des serveurs",
-  "ee9699d46b0a5e90": "Serveur indisponible",
   "af6b653f4fe9f359": "Aucun serveur",
   "70443e30b2fc80c8": "Portée des checkouts",
   "123cfce37039602e": "Checkout indisponible",
@@ -16580,8 +16574,6 @@
   "acceecbca182eb36": "Rechercher des checkouts",
   "c74e1560b30014be": "Portée des dossiers",
   "e604c6ed910b4297": "Dossier indisponible",
-  "3f94f1c75c12e859": "Tous les dossiers",
-  "ccd56e7e68ef9aac": "Rechercher des dossiers",
   "4621c679ba854397": [
     {
       "t": "span",
@@ -17209,7 +17201,7 @@
   "03de6915d6392cf4": "Analyser",
   "76a2280b1b70b042": "Ou utilisez vos propres identifiants",
   "027d70661a6fc7ac": "Analyser à nouveau Git et les intégrations d’hébergement",
-  "4293efcdfa60d2e7": "Ajoutez un agent pour voir ses dépôts et le contrôle de version.",
+  "a4e010d2101b18c7": "Créez un serveur pour voir ses dépôts et le contrôle de version.",
   "847dfcd39ed0f9a5": "Connectez un environnement pour inspecter ses outils de gestion de versions et ses intégrations d’hébergement.",
   "f3cd1ab45268f350": "accès en lecture et en écriture aux pull requests et au contenu",
   "eca00c837b4b287f": ["Jeton ", ["host"]],
@@ -18216,7 +18208,7 @@
   "1ae0f59f32d82ff4": "Rétablir la valeur par défaut",
   "41f7a79f1bd10a3b": "Sélectionnez un dossier pour choisir l’un de ses checkouts.",
   "e653e257fab22b56": "Ce serveur n’est plus disponible.",
-  "c90da69214644e6d": "Ce checkout n’est plus disponible dans l’espace de travail et l’environnement sélectionnés.",
+  "61415bf569a316a0": "Ce checkout n’est plus disponible dans le dossier et le serveur sélectionnés.",
   "c581f2d10df64ab2": "Cet dossier n’a pas de checkout dans ce serveur.",
   "82baf8a40fa3c0d7": "Le serveur de ce checkout n’est plus disponible.",
   "236a3358c0e50ed0": "Général",
@@ -18250,7 +18242,6 @@
   "cc8b24d5bdd21f9a": "modèle espace de travail environnements espaces de travail héritage extraction",
   "f16215f14985b810": "modèle espace de travail environnements projets héritage extraction",
   "038bed67c932a561": "Vue d’ensemble du dossier",
-  "50616c8880ac7bd7": "Les dossiers épinglés apparaissent en premier dans les sélecteurs de dossier.",
   "cb8537abe04821da": "nom icône emoji image extraction retirer supprimer",
   "6a8eb002d70c2a5f": "Modèle par défaut",
   "30e90db04459c347": "nouveau fil espace de travail fournisseur effort de raisonnement",
@@ -18505,29 +18496,21 @@
   "edb38fdc9f7c97fa": "Brouillon non envoyé",
   "90a349d827d1dcf5": "Abandonner le brouillon",
   "849be05c37ee95a4": "Déposer des dossiers nécessite l’app de bureau",
-  "62cc8edc18a4a31f": "Les navigateurs ne partagent pas les chemins des dossiers. Utilisez Ajouter un espace de travail pour choisir un dossier.",
+  "3cfe089eefb94ca3": "Les navigateurs ne partagent pas les chemins de dossier. Utilisez « Enregistrer le dossier » pour en choisir un.",
   "559c03ba240f117f": "Le serveur de cet ordinateur n’est pas encore connecté",
   "4f9941ad8ed5c541": "Réessayez quand il sera connecté.",
   "9a31dcf7a4717ebd": ["Impossible d’ajouter « ", ["name"], " »"],
   "6a41be7ecea585a4": "Padcode n’a pas pu lire le chemin du dossier.",
-  "ad92e769634cd4ea": "Seuls des dossiers peuvent être ajoutés comme espaces de travail",
-  "b1334089f58d4000": "Déposez des fichiers sur un fil pour les joindre.",
-  "e0a3fb5fc3790aac": "Déposez des dossiers pour ajouter des espaces de travail",
+  "197a7fc8163eb4e4": "Seuls les dossiers peuvent être enregistrés",
+  "6f043b2e0fa8e8f7": "Déposez les fichiers sur une session pour les joindre.",
+  "09fee1fa78682017": "Déposez des dossiers pour les enregistrer",
   "7737f15cc36390b8": ", a besoin de vous",
   "47b0ec14afc8d78e": ", en échec",
   "d65c42826207b5ea": ", terminé",
   "ed6d7d499e49f776": ", en cours",
-  "6776c8c65bce6d94": [
-    "Nouveau fil dans ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "e2d530b6975f1016": "Ignorer l’avis de mise à jour du fournisseur",
   "3cef7762c22f5fb1": "Ignorer jusqu’au prochain changement de statut du fournisseur",
   "09164b482d8013b0": ["Nouvelle session (", ["shortcut"], ")"],
-  "f1d8d1611831a17e": "Rechercher des sessions",
   "626abd6e881b79d8": "Effacer la recherche de sessions",
   "c5de52423c292df6": ["Nouvelle session sur le serveur actuel : Maj+clic (", ["shortcut"], ")"],
   "cf33b7c5489af18d": "Nouvelle session sur le serveur actuel : Maj+clic",
@@ -19137,7 +19120,7 @@
       "v": "v"
     }
   ],
-  "8bd6f07136317c8f": "Aucun fournisseur des environnements sélectionnés ne signale de limites d’abonnement.",
+  "6554511f4b342528": "Aucun fournisseur des serveurs sélectionnés ne signale de limites d’abonnement.",
   "87f5d0c61b335f38": "Consultez l’utilisation dans ChatGPT avec votre compte connecté.",
   "d57eef71f53204b9": "Coût",
   "794c799ae95f95cd": "Sans prix",
@@ -19178,11 +19161,11 @@
   "8751a5e7387b6e20": "Métrique d’utilisation",
   "5261e23d30fab800": "Actualiser les limites",
   "956bbf714c7aa12a": "Actualiser l’utilisation",
-  "3bd9bb94c34b10ee": "Ajoutez un agent pour voir les limites.",
-  "3988b485968a0018": "Ajoutez un agent pour voir l’utilisation.",
-  "748868c96e771b99": "Sélectionnez un environnement pour voir les limites.",
-  "9f69134e21a5865e": "Sélectionnez un environnement pour voir l’utilisation.",
-  "05f49787026122b2": "Vous n’avez pas accès à l’utilisation de cet agent.",
+  "6f501a2d4d22c1ab": "Créez un serveur pour voir les limites.",
+  "796e0d5ec2c1922c": "Créez un serveur pour voir l’utilisation.",
+  "635b178d032232a6": "Sélectionnez un serveur pour voir les limites.",
+  "1cfe18e1e82607e4": "Sélectionnez un serveur pour voir l’utilisation.",
+  "323d4d3c6943df83": "Vous n’avez pas accès à l’utilisation de ce serveur.",
   "451292eabe8e5d5a": [["environment"], " : ", ["error"]],
   "fb8d1b27c581abb5": [
     [
@@ -19228,18 +19211,17 @@
     "Compté une seule fois pour les environnements qui partagent un répertoire de transcriptions : ",
     ["sources"]
   ],
-  "51bac5d7ec223674": "Tous les environnements",
-  "5758f87ffa26c1a3": [
+  "5fe46ec7c9f2d37c": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " environnement"],
-        "other": [["count"], " environnements"]
+        "one": [["count"], " serveur"],
+        "other": [["count"], " serveurs"]
       }
     ]
   ],
-  "05df841368f3c7ec": "Certains environnements n’ont pas pu signaler leur utilisation",
+  "c9b1cd8f8300ca62": "Certains serveurs n’ont pas pu signaler leur utilisation",
   "9cb4a965278b7816": "Pas d’accès",
   "4a5322248e3eb6a1": "Mise à jour requise",
   "d66fb5526257009b": "Analyse…",
@@ -19274,19 +19256,19 @@
   "49c4cd88ca4d260a": "Aucune activité dans cette fenêtre.",
   "0a492183a4c7bb3d": "Sans prix",
   "7853bd9e23f25bb6": "Total",
-  "873ae13250e5bc5c": "Tous les environnements",
-  "e051bdc6c63a0b4b": "Aucun environnement connecté.",
-  "b11af3f3da3d494e": "Les totaux sont partiels pendant l’analyse des environnements sélectionnés.",
+  "064e800fd22617de": "Tous les serveurs",
+  "91c0cc3893fb591b": "Aucun serveur connecté.",
+  "02c45a1aa44554c7": "Les totaux sont partiels pendant l’analyse des serveurs sélectionnés.",
   "8062808b87ce6032": "Prix des modèles",
   "cf5409d12fc3f53b": "Tous les fournisseurs",
   "2ffd304d8c1d42b1": "Saisissez un ID de modèle.",
   "851047236f2ca6d3": "Ce modèle a déjà une ligne. Modifiez ses prix à cet endroit.",
-  "7473d7e64ef5e2f7": "Environnement supprimé",
-  "946c6f5483b4abbc": "Ajoutez un agent pour définir les prix des modèles.",
-  "23bfb0517f7561f2": "Sélectionnez un environnement pour voir et modifier les prix de ses modèles.",
+  "cbedc2e82030aa05": "Serveur supprimé",
+  "d294e54cafea244d": "Créez un serveur pour définir les prix des modèles.",
+  "05e3e93e2bbd92cb": "Sélectionnez un serveur pour voir et modifier les prix de ses modèles.",
   "e860119a20aefc33": "Prix de modèles personnalisés",
   "88097ee30c3ceb3b": "Ajouter un prix de modèle",
-  "74860643820a198d": "Certains prix d’environnement ne sont pas disponibles.",
+  "ba207f2cffa0abfc": "Certains prix des serveurs sont indisponibles.",
   "15ff0de995d2f414": "Aucun prix ni correspondance personnalisés. Ajoutez une ligne pour en définir un.",
   "abad34cbe8236a3d": "ID du nouveau modèle",
   "54d2358efdae8e57": "ID du modèle",
@@ -19302,7 +19284,7 @@
   "b7aabade6ad73139": "Supprimer la ligne",
   "c5eeb70175e6c20a": "Remettre en automatique",
   "8f20500901849848": "Les tarifs de cache vides utilisent le prix d’entrée. Saisissez 0 pour des tokens gratuits. L’utilisation d’un modèle mis en correspondance est comptée comme celle du modèle cible.",
-  "e3b21669ee91d865": "Les cellules mixtes gardent le tarif de chaque environnement jusqu’à ce que vous les modifiiez.",
+  "7a25ca84d25a14be": "Les cellules mixtes conservent le tarif de chaque serveur jusqu’à ce que vous les modifiiez.",
   "c85fc464592e4a64": ["Non enregistré · ", ["error"]],
   "a88a5f313dac798f": "Enregistré",
   "842d1da3568f931c": ["Les modifications s’appliquent à ", ["destination"]],
@@ -19310,7 +19292,7 @@
   "a96c8598ac960564": "Abandonner les modifications",
   "94bad292dda970dc": "Relancer les enregistrements échoués",
   "444207c5e39fb191": "Prix de modèles personnalisés",
-  "551ebfb727b3c9a4": "Les prix et correspondances s’appliquent à toute l’utilisation passée et future des environnements sélectionnés.",
+  "8e6139787dfbd7c5": "Les prix et les correspondances s’appliquent à toute l’utilisation passée et future sur les serveurs que vous sélectionnez.",
   "61387b1a11ef4210": "Appliquer à",
   "04dbd50dba035a4c": "USD / million de tokens",
   "d35fe55664fb3c2c": "ID du modèle",

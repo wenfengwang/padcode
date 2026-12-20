@@ -41,7 +41,7 @@ async function seedAgent(page: Page, name: string): Promise<string> {
 
 async function openLink(page: Page, prompt: string) {
   await page.goto(`/new?${new URLSearchParams({ prompt }).toString()}`);
-  const choice = page.getByText("Which agent should open this link?");
+  const choice = page.getByText("Which server should open this link?");
   const editor = page.locator('[contenteditable="true"]').first();
   await expect(choice.or(editor)).toBeVisible({ timeout: 180_000 });
   return choice;

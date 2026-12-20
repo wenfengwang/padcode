@@ -64,7 +64,7 @@ export function useComposerResume(input: ComposerResumeInput) {
         (error: unknown) => {
           setThreadError(
             threadId,
-            thrownErrorMessage(error, m) ?? m(msg("Could not resume thread.")),
+            thrownErrorMessage(error, m) ?? m(msg("Could not resume session.")),
           );
         },
       )

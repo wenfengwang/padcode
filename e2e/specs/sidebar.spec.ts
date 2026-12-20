@@ -90,11 +90,12 @@ test("lists the agent's threads from Paddock and follows metadata changes", asyn
   await createThread(request, agentId, { title: archived, archived: "true" });
 
   await page.goto("/");
-  const sidebar = page.getByRole("navigation", { name: "Threads" });
+  const sidebar = page.getByRole("navigation", { name: "Sessions" });
   await expect(sidebar.getByText(first, { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(sidebar.getByText(second, { exact: true })).toBeVisible();
   const firstRow = sidebar.locator("li", { has: page.getByText(first, { exact: true }) });
-  await expect(firstRow.getByText(machineName, { exact: true })).toBeVisible();
+  await expect(firstRow.getByText(agentName, { exact: true })).toBeVisible();
+  await expect(firstRow.getByText(machineName, { exact: true })).toHaveCount(0);
   await expect(page.getByText(archived, { exact: true })).toHaveCount(0);
 
   const before = await paddock<{ summary: { lastActivityAt: string } }>(
@@ -116,11 +117,11 @@ test("lists the agent's threads from Paddock and follows metadata changes", asyn
   page.on("dialog", (dialog) => void dialog.accept());
   const secondRow = sidebar.locator("li", { has: page.getByText(second, { exact: true }) });
   await secondRow.hover();
-  await secondRow.getByRole("button", { name: "Unpin thread" }).click();
+  await secondRow.getByRole("button", { name: "Unpin session" }).click();
   await expect
     .poll(async () => (await readStateOf(page, secondId))?.pinnedAt ?? null, { timeout: 30_000 })
     .toBeNull();
-  await expect(secondRow.getByRole("button", { name: "Unpin thread" })).toHaveCount(0);
+  await expect(secondRow.getByRole("button", { name: "Unpin session" })).toHaveCount(0);
   const shared = await paddock<{ metadata: Record<string, unknown> }>(
     request,
     "GET",
@@ -138,7 +139,7 @@ test("lists the agent's threads from Paddock and follows metadata changes", asyn
   await renamedRow.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Regenerate title" }).click();
   expect((await regenerated).status()).toBe(409);
-  await expect(page.getByText("Failed to regenerate thread title")).toBeVisible();
+  await expect(page.getByText("Failed to regenerate session title")).toBeVisible();
   await expect(page.getByText("The thread has no message to title yet")).toBeVisible();
 
   await sidebar.getByText(renamed, { exact: true }).click();

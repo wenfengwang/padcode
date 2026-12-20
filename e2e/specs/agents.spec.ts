@@ -45,7 +45,7 @@ test("adds, renames, sets a secret for and deletes an agent from settings", asyn
   await expect(page).toHaveURL((url) => url.href.startsWith(stack.webUrl));
 
   await page.goto("/settings/connections");
-  await page.getByRole("button", { name: "Add agent" }).click();
+  await page.getByRole("button", { name: "New server" }).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByText(name, { exact: true })).toBeVisible({ timeout: 120_000 });
@@ -81,7 +81,7 @@ test("adds, renames, sets a secret for and deletes an agent from settings", asyn
     await createThread(request, agentId!, { title: live });
     await createThread(request, agentId!, { title: archived, archived: "true" });
     await page.goto("/");
-    const sidebar = page.getByRole("navigation", { name: "Threads" });
+    const sidebar = page.getByRole("navigation", { name: "Sessions" });
     await expect(sidebar.getByText(live, { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(sidebar.getByText(renamed, { exact: true }).first()).toBeVisible();
 
@@ -95,7 +95,7 @@ test("adds, renames, sets a secret for and deletes an agent from settings", asyn
 
     await page.goto("/settings/connections");
     await page.getByRole("button", { name: `Delete ${renamed}` }).click();
-    await page.getByRole("button", { name: "Delete agent" }).click();
+    await page.getByRole("button", { name: "Delete server" }).click();
     await expect(page.getByText(renamed, { exact: true })).toHaveCount(0, { timeout: 60_000 });
     expect((await listedAgents(page)).some((agent) => agent.id === agentId)).toBe(false);
   } finally {

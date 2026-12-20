@@ -192,7 +192,7 @@ test("stop holds the queue without sending it; resume sends it", async ({ page, 
     "Q1-HELD reply with exactly HELD-OK.",
   ]);
 
-  await page.getByRole("button", { name: "Resume thread" }).click();
+  await page.getByRole("button", { name: "Resume session" }).click();
   await expect
     .poll(async () => inputIndex(await view(request, sessionId), "Q1-HELD"), { timeout: 60_000 })
     .toBeGreaterThan(-1);

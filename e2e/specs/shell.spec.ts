@@ -21,7 +21,7 @@ test("dev sign-in opens the app shell with agents from the API", async ({ page }
   await page.goto(`${stack.apiUrl}/auth/dev`);
   await expect(page).toHaveURL((url) => url.href.startsWith(stack.webUrl));
   expect((await agents).status()).toBe(200);
-  await expect(page.getByRole("combobox", { name: "Search threads" })).toBeVisible({
+  await expect(page.getByRole("combobox", { name: "Search sessions" })).toBeVisible({
     timeout: 60_000,
   });
   await expect(page.getByRole("heading", { name: "Sign in required" })).toHaveCount(0);

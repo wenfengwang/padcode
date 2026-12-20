@@ -536,17 +536,17 @@ export function IssuesScreen(
                         ? gt`Offline`
                         : environments.length > 0
                           ? gt`Issues unavailable`
-                          : gt`No agents yet`
+                          : gt`No servers yet`
                 }
                 detail={
                   list.error ??
                   (connected.length > 0
-                    ? gt`Issues from your workspaces appear here.`
+                    ? gt`Issues from your folders appear here.`
                     : capable.length > 0
                       ? gt`Reconnect to load issues.`
                       : environments.length > 0
                         ? gt`Update the environment's Padcode server to browse issues.`
-                        : gt`Add an agent in Settings to browse its issues.`)
+                        : gt`Create a server in Settings to browse its issues.`)
                 }
                 variant="plain"
               />

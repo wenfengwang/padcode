@@ -39,7 +39,7 @@ async function signIn(page: Page): Promise<string> {
 }
 
 async function shareFromThreadMenu(page: Page, allowSend: boolean): Promise<string> {
-  await page.getByRole("button", { name: /^Thread actions for/ }).click();
+  await page.getByRole("button", { name: /^Session actions for/ }).click();
   await page.getByRole("menuitem", { name: "Share with guest" }).click();
   const dialog = page.getByRole("dialog", { name: "Share with guest" });
   if (allowSend) await dialog.getByText("Let the guest send messages").click();

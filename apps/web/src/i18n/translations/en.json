@@ -5717,7 +5717,7 @@
   "0835c108d19201de": "Run on",
   "de770505be25f1ff": "Folder",
   "7c2184e604649f63": "Stop the current turn to switch worktrees.",
-  "b2e456c6a0d9b3f2": "This thread stays in its own folder. Start a new thread to work in that worktree.",
+  "862d40133598761c": "This session stays in its own folder. Start a new session to work in that worktree.",
   "780bf019846f3721": "Clipboard API is unavailable while copying branch name.",
   "3dad39d8368e9841": "Failed to copy branch name to the clipboard.",
   "707019ccc7785f68": "Loading refs...",
@@ -6627,18 +6627,19 @@
     "."
   ],
   "d71a78d5a0b8045d": "Get help",
-  "b9e49ec03efc8383": "No active thread",
-  "fc7b51a6f2a86236": "Pick a thread to continue",
-  "7543807a82fa9ccd": "Select an existing thread or create a new one to get started.",
+  "7d7a4eb7d99a27a4": "No active session",
+  "85070bce432c678e": "Pick a session to continue",
+  "13e2fcf36f883df9": "Select an existing session or create a new one to get started.",
   "bbf9419b8e6f5802": "Home",
   "35843ce11808636d": "Choose a working directory for your session.",
   "8a7a31310a687217": "Use the default folder or choose another one.",
+  "7c0321ed3394f7dc": "Choose a server",
   "c5b11890aa7f406f": "What should we work on?",
   "23e7449cfd05fb45": "Choose folder",
   "7af724f858635093": "Use default folder",
   "544f1709b020639b": "Connection failed",
-  "7386989216e672d5": "The thread opens once it connects.",
-  "dcca89fe367565b1": "Opening thread…",
+  "13e2d7c64710022b": "The session opens once it connects.",
+  "2386256835177d67": "Opening session…",
   "b811b5f23bd8c714": ["Permissions have changed for ", ["label"]],
   "84e3d9146dd3e79f": "This connection still uses the old permissions, so some actions may no longer be available. Pair again using a new link with the permissions you need.",
   "0456cc6a5159b7f9": "Open Sharing & access",
@@ -7059,7 +7060,7 @@
   "290697130e4e1406": "Reconnecting",
   "63017a5a1c6eb4e8": "Offline",
   "6268469827bc3657": "Plan Ready",
-  "1afc6188772d29dd": "Could not snooze thread",
+  "65436735b8090fb9": "Could not snooze session",
   "feb74aaaa671c005": "That snooze time has passed. Choose another time.",
   "802889e7ba3cc07d": "Manage servers",
   "fa32ec58bd3d6125": "All servers",
@@ -7696,7 +7697,6 @@
   "235efc13ab0959f1": ["Open ", ["kind"], " ", ["label"], ": ", ["title"]],
   "d8b012879dd4aea8": ["Image attachment, ", ["name"], ", ", ["size"]],
   "c8cd74c7315ff2e9": ["Unavailable context, ", ["label"]],
-  "8070794f4c74e920": ["Some threads of ", ["agent"], " did not load: ", ["error"]],
   "37f1cbba3275d771": "This install is using the correct architecture.",
   "247ea07aac703e96": "This Mac has Apple Silicon, but Padcode is still running the Intel build under Rosetta. Download the available update to switch to the native Apple Silicon build.",
   "fcc5ee057cb05b7e": "This Mac has Apple Silicon, but Padcode is still running the Intel build under Rosetta. Restart to install the downloaded Apple Silicon build.",
@@ -7818,19 +7818,19 @@
   "0fe09900c5952248": "Archive session",
   "22cdd22bba830acc": "Delete",
   "6ac6617c5cc58099": "Title generation failed.",
-  "9c3335ce1b33fac4": "Failed to regenerate thread title",
-  "c08c99c7d9ab54c8": [
+  "5ffeeefd6c5cf117": "Failed to regenerate session title",
+  "3555b8da7d5ed37f": [
     [
       "total",
       "plural",
       {
-        "one": ["Failed to regenerate ", ["failed"], " of ", ["total"], " thread titles"],
-        "other": ["Failed to regenerate ", ["failed"], " of ", ["total"], " thread titles"]
+        "one": ["Failed to regenerate ", ["failed"], " of ", ["total"], " session titles"],
+        "other": ["Failed to regenerate ", ["failed"], " of ", ["total"], " session titles"]
       }
     ]
   ],
   "6176f0700c0ea7b8": "Title kept",
-  "c85c92977dbafe5b": "The current title already fits this thread.",
+  "a0eefb84d09db1dd": "The current title already fits this session.",
   "ddad5f3e1b49fc82": "Titles kept",
   "ae3f2cf068bdab63": [
     [
@@ -7842,8 +7842,8 @@
       }
     ]
   ],
-  "536d19946cd9f550": "The current titles already fit these threads.",
-  "086b6cef06dbbd41": "Those titles already fit their threads.",
+  "2ccfa2e7d774e4a8": "The current titles already fit these sessions.",
+  "ab6c9463e2d09091": "Those titles already fit their sessions.",
   "5bbacca51fb6de81": ["Could not prepare the SSH environment: ", ["message"]],
   "7961921fa0027283": "The SSH environment did not issue a pairing credential.",
   "5f186df546f1f73c": [
@@ -7905,47 +7905,47 @@
   "95f022c48452dc26": "Unknown IndexedDB remove error",
   "209af684ae725118": "Unknown IndexedDB cursor error",
   "3d972ff4e82a7a4a": "Desktop secure storage is unavailable in this system context.",
-  "fc37d0dc21caa8aa": [
+  "58755313445055e6": [
     "Settled ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " thread"],
-        "other": [["count"], " threads"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessions"]
       }
     ]
   ],
-  "7863022caf672849": [
+  "1173003693414621": [
     "Snoozed ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " thread"],
-        "other": [["count"], " threads"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessions"]
       }
     ]
   ],
-  "f7fe3cc2801edda5": [
+  "1fb71e4738cc14b1": [
     "Unpinned ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " thread"],
-        "other": [["count"], " threads"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessions"]
       }
     ]
   ],
-  "156da62b7ea68cf4": [
+  "478f8e1c04ff7390": [
     "Archived ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " thread"],
-        "other": [["count"], " threads"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessions"]
       }
     ]
   ],
@@ -7960,47 +7960,47 @@
       }
     ]
   ],
-  "0571a101175a0207": [
+  "ab3f1d98cffc7792": [
     "Undid settle of ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " thread"],
-        "other": [["count"], " threads"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessions"]
       }
     ]
   ],
-  "d71cced3cd224ea9": [
+  "6ac9a8842a1428e7": [
     "Undid snooze of ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " thread"],
-        "other": [["count"], " threads"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessions"]
       }
     ]
   ],
-  "ead08e66b5cca9e2": [
+  "94685602d72e28ca": [
     "Undid unpin of ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " thread"],
-        "other": [["count"], " threads"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessions"]
       }
     ]
   ],
-  "7ab488b03598cc62": [
+  "141689d5a14eb240": [
     "Undid archive of ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " thread"],
-        "other": [["count"], " threads"]
+        "one": [["count"], " session"],
+        "other": [["count"], " sessions"]
       }
     ]
   ],
@@ -8035,12 +8035,12 @@
   "6d9a543832f6486a": [["error"], " It will appear in the sidebar once this client catches up."],
   "9eed19c155eb88a5": "Padcode could not add the workspace.",
   "36a00286cbf753a7": "Failed to unarchive workspace",
-  "03a98c96b3759e56": [["title"], " on the current environment"],
+  "5e54a4a788a3019c": [["title"], " on the current server"],
   "efebda9f5ae6d428": [["title"], " on ", ["environment"]],
-  "62bd0f18b723af40": "Failed to pin workspace",
-  "a3484bdd92fb1c12": "Failed to unpin workspace",
-  "b842c62e5dcfaca0": "This connection cannot change workspaces in this environment.",
-  "b719f07ff036aabd": ["This connection cannot change workspaces in ", ["environment"], "."],
+  "eb7cab4a2802b934": "Failed to pin server",
+  "85d3a1fe4a2e877e": "Failed to unpin server",
+  "ca9d8b933e9d3b94": "This connection cannot change folders on this server.",
+  "d40a672b43cb591f": ["This connection cannot change folders on ", ["environment"], "."],
   "3dbc99316ad469fa": "The pull request is not available in this environment.",
   "9133f5853fb54758": "Link update interrupted.",
   "c5fea50924727290": "Failed to remove saved folder",
@@ -8063,30 +8063,27 @@
   "f80e0b61c5799ec5": "Session actions unavailable",
   "d68f2908d5748eb3": "This session has not loaded yet.",
   "bc7f37aa902e403d": "Cannot archive while the provider is active.",
-  "57496b93966ad0f7": "This thread is waiting on you. Respond to the pending request before snoozing it.",
-  "d1b05dce314d9c1e": "Unpin thread \"this thread\"?",
-  "d76787f796274a3c": ["Unpin thread \"", ["title"], "\"?"],
-  "6695b76e97426e7a": "This will move the thread out of your pinned section.",
-  "705d2c620bd5c963": "Thread deleted, but navigation failed",
+  "bc502d1b2e231c6f": "This session is waiting on you. Respond to the pending request before snoozing it.",
+  "cea0f55cf87d4b90": "Unpin session \"this session\"?",
+  "0fee633f289dcf24": ["Unpin session \"", ["title"], "\"?"],
+  "16f0cd58f2b7a1aa": "This will move the session out of your pinned section.",
+  "270f59e0756a258c": "Session deleted, but navigation failed",
   "e7948a6f2bea1555": "Failed to undo archive",
-  "99a1e8b0fadf39c2": "This thread is the only one linked to this worktree:",
+  "4534ecc3e7a310ab": "This session is the only one linked to this worktree:",
   "82c8341b89d7abbf": "Delete the worktree too?",
   "c3c4324ee5c80e58": "Worktree kept",
-  "64d19977d718ec41": [
-    "Could not check whether other threads use ",
+  "e96d52be9443a343": [
+    "Could not check whether other sessions use ",
     ["path"],
     ", so it was kept. ",
     ["message"]
   ],
   "e0cbb5c79ac6b295": "Failed to delete worktree",
   "172d26ad9ab3c6e3": ["Could not remove ", ["path"], ". ", ["message"]],
-  "397b79de870fa784": "Pinned 1 thread",
+  "292199b37eef339c": "Pinned 1 session",
   "f61766fb193b1c87": "Failed to undo unpin",
   "94a54b6af4ff09a7": "Failed to undo settle",
-  "99b72aeecee88e20": "Failed to wake thread",
-  "d87195520fdeccd9": "Delete thread \"this thread\"?",
-  "5e26a7ec14a66804": ["Delete thread \"", ["title"], "\"?"],
-  "58be89b53188dea6": "This permanently clears conversation history for this thread.",
+  "0cc45938eed2311d": "Delete session \"this session\"?",
   "73ea724d46b688d0": "Sidebar shown",
   "1ed74c01ee24f8c4": "Sidebar hidden",
   "6df8a4887307f8cb": "Too large to copy.",
@@ -8264,7 +8261,7 @@
   "8d3017e5e8f5691c": "The server is still available. Try opening the draft again.",
   "b3036052b23a9f21": "Could not open the link",
   "967eb96bfc72256f": ["Reconnect ", ["label"], " to set up its providers."],
-  "88bc6bf65e9a22ee": "Add an agent to set up its providers.",
+  "dd39e2d55fcdfae0": "Create a server to set up its providers.",
   "2adef13c472c02c9": [
     ["title"],
     " is not available for the selected target. Choose its owning scope to continue."
@@ -8529,7 +8526,7 @@
   "9c1fd8d1616cfe23": "Attach the interrupted files again or remove them",
   "2221248c726b52db": "Select at least one model.",
   "971b21465081ce11": "Sending when ready",
-  "80391d61ed9e0839": "Resume thread",
+  "3041702fa6af8016": "Resume session",
   "c15fea239e040477": "Open composer to compact and send",
   "6ed1f6ebea9e3f63": "Send message",
   "ec537f9a128255ed": "Snapshot is no longer available.",
@@ -8573,7 +8570,7 @@
   "a3bbbf319e38df99": "Choose an option above",
   "f0974c4ebb196184": "Type your answer",
   "5ab6871c01dee1db": "Type your own answer, or leave this blank to use the selected option",
-  "f370ecedddc9a95a": "Choose a workspace above to start a thread",
+  "579f0f5d1f5963fc": "Choose a server above to start a session",
   "94722bcbd8fb621e": "Enable a provider in Settings to send a message",
   "aa043d5d3cbc027c": "Use suggested prompt",
   "1729510a38d64340": "Live transcription",
@@ -8878,7 +8875,6 @@
   "e8077c880effb48e": "Click to hide account",
   "6df4c22a9ae17336": "Manage usage",
   "afdcf9a76edcdcff": [["additions"], " additions, ", ["deletions"], " deletions"],
-  "7c0321ed3394f7dc": "Choose a server",
   "97abf3fe0e1552a6": ["Working directory: ", ["path"]],
   "f003a9f95602d5f5": [
     {
@@ -9147,9 +9143,9 @@
   "b89a621d9a9fe022": "Open provider setup",
   "d410bd202b803e05": "Favorites",
   "d7ed4bbe19b84933": ["Model: ", ["name"]],
-  "2ca3de6595dfc9f1": [
+  "cc7492119c8c8803": [
     ["provider"],
-    " is unavailable in this thread. Start a new thread to switch providers."
+    " is unavailable in this session. Start a new session to switch providers."
   ],
   "23272f8283b03525": "Search models...",
   "7c8d8879807f87f4": "Show less",
@@ -9819,22 +9815,20 @@
   "3c7763243445b28d": "Stop server",
   "98221e86b713e652": "Checking…",
   "82bae19370780d87": "Check again",
-  "fcd156036dc2d6e9": "Could not change the workspace.",
-  "89b07083f1587c13": "Thread workspace updated",
-  "d4d2f97413f16c3f": "Destination workspace",
-  "5f75a54d3e70acba": "Workspace sandbox deleted",
-  "0ee67c40e79362f8": "Workspace folder missing",
-  "ec8caa57e68c1ecb": "The agent's sandbox was lost, with the files in this folder.",
-  "427c61bc141e7732": "The sandbox that held this folder was deleted, with its files. Choose another folder or continue without a workspace.",
-  "7c64878aee2d397d": "Change workspace folder",
-  "4cce1ed8999dd52e": "Continue without workspace",
-  "1f40090c81ba0732": "Move thread to workspace",
-  "2df76011417604dd": "This thread will continue in an empty folder. Its conversation stays here.",
-  "9ed416604a3e6a5f": "The conversation stays with the thread. Files stay in their current folder.",
+  "636cdd79f3bfd1f1": "Destination folder",
+  "c1ef2698ecdf16ca": "Server sandbox deleted",
+  "cc6ec9796c96036c": "Working directory missing",
+  "e1fc5b0359dce152": "The server's sandbox was lost, with the files in this folder.",
+  "b103eecb888b7eb2": "The sandbox that held this folder was deleted, with its files. Choose another folder or continue in an empty folder.",
+  "7d6e38b49a81f9f7": "Change working directory",
+  "df0e2bccea0ac9a6": "Continue in an empty folder",
+  "b1f29ef7cc6295b8": "Move session to folder",
+  "04e02560f3f82ab7": "This session will continue in an empty folder. Its conversation stays here.",
+  "a59c5bc66a063503": "The session keeps its history. Files stay in their current folder.",
   "6837963e9a802a65": "Current folder",
-  "e851a2ea3914e1a1": "No workspace",
+  "4c6410f4856cc404": "Default folder",
   "7ac4455553fe632a": "Continue",
-  "dbdefddd97dbdbac": "Move thread",
+  "80da7e782d220882": "Move session",
   "2eb5dc55455e0d27": "(empty response)",
   "afe99176d9110617": "Fork from this response",
   "11fc20f20336b19a": "Reply to this response",
@@ -10051,7 +10045,7 @@
   "80dfbd830cae1af9": "Reset time unavailable; retry manually",
   "79a3055f03746fc2": "ChatGPT usage limit reached",
   "17c5901350cb0438": "You've reached your workspace's limit for using your ChatGPT plan in other apps.",
-  "c91d9833437dbf90": "The reset time has passed. Retry the thread manually.",
+  "f6f63730f2f8ea9c": "The reset time has passed. Retry the session manually.",
   "47e24e1cc965deb3": "Could not change auto-resume",
   "a1e2aa31871695e4": "Cancel auto-resume",
   "35caf7a3c7b51ac3": "Resume now",
@@ -10368,7 +10362,7 @@
   "109968f3f09e1376": "Pull requests could not be read for this workspace.",
   "a43cf2a1a5360b1d": ["No pull request matches ", ["query"], "."],
   "44de1e00d6788061": "No pull requests found in this repository.",
-  "3dfea5720723bed0": "Could not resume thread.",
+  "4e4ea5016aa32b9c": "Could not resume session.",
   "c7f85d43a613a2fb": "Could not change permissions",
   "6d933a30db34b594": "Annotation attached to draft",
   "e6df81b10404ce9e": "Sending is unavailable right now. Finish the current action, then send.",
@@ -10394,8 +10388,8 @@
   "d55b31cfbd775004": "Could not start a side chat.",
   "84c79b5ed7054100": "Queued message not updated",
   "e18c29458a24c692": "A queued message can't move to a side chat. Remove /side or /btw to save it.",
-  "2b41b71181abc834": "Choose a workspace first",
-  "d2dc3f51c9fb5baf": "This draft no longer points to an available workspace.",
+  "db742449b7c8f0e1": "Choose a server first",
+  "1d5894a36efe2c20": "This draft no longer points to an available folder.",
   "a64ce2d2fc8e1c4b": "Your previous message failed to send.",
   "a41f34b45816f8e6": "Retry or dismiss it first.",
   "6526628c1a28d2a6": "Draft changed while preparing this message. Review it and send again.",
@@ -10523,14 +10517,10 @@
   "8ebd39a6456ca0d9": "Updating server",
   "56f4a07d3a111330": "Retry",
   "9d743826a077a1dd": "Disconnect server",
-  "a2443e01cb5501bc": "Failed to un-settle thread",
   "ae38902a1e844e8a": "Failed to switch checkout",
-  "47858a23ae75e538": "Checkout switched, but the thread could not be updated",
+  "59f33a241bf810b9": "Checkout switched, but the session could not be updated",
   "61538f025c25d18f": "Failed to stop background work.",
-  "7675677d0e0f3d4d": "This thread is no longer available",
-  "19180f7cff28da58": "Failed to settle thread",
-  "00659cc1f70ba570": "Failed to unpin thread",
-  "aaaf9d1c347e7d96": "Failed to pin thread",
+  "84577cc5c948010d": "This session is no longer available",
   "28b9ab2fb372233a": ["Snoozed, ", ["remaining"], " left"],
   "5d941e754e3b1b2f": "Snoozed",
   "4a837115df4980bb": "Waking...",
@@ -11366,8 +11356,7 @@
   "9d82ebf35bfb4043": "Nothing has happened here yet.",
   "72676bb6ee0259c2": "State",
   "b41dac24853bef0c": "Involvement",
-  "327681699b706e04": "Workspaces",
-  "5861227b90e3565c": "All workspaces",
+  "3f94f1c75c12e859": "All folders",
   "5bcb1854d06fdb27": [["hidden"], " hidden"],
   "e339f34bb2e4ad66": "Any",
   "2b234896c0ffea22": [
@@ -11382,8 +11371,8 @@
   ],
   "c6cd4fa0f73cfbee": "Anyone",
   "74f2a3cac928b01b": "Show all",
-  "9a02b1344d787c30": "No matching workspaces.",
-  "45c05cb1163e9aa7": "Search workspaces",
+  "d80dfb81289585f5": "No matching folders.",
+  "ccd56e7e68ef9aac": "Search folders",
   "af7eb4f9c7f0f575": "Filters",
   "08247dd39b0c85ff": "Assignee",
   "5cad5a7879c8d38c": "No labels found",
@@ -11420,13 +11409,13 @@
   "29d8b88c443dab1f": "Recently updated",
   "b09ad1ea73a1d76c": "Newest",
   "ee07a37a7d4fa36f": "The next page failed.",
-  "bd8e18f81183ac2f": [
+  "9d83a31eea8780ee": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " workspace"],
-        "other": [["count"], " workspaces"]
+        "one": [["count"], " folder"],
+        "other": [["count"], " folders"]
       }
     ]
   ],
@@ -11438,10 +11427,10 @@
   "690ededdfdb226e2": "Sort",
   "05853523f71247da": "Filter by tracker",
   "bae60e3f04d27020": "Refresh issues",
-  "b5d9f166b6b15d24": "Every workspace is hidden",
-  "db17461590368b97": "Show all workspaces",
+  "59f7d51dd01d0b62": "Every folder is hidden",
+  "625d7c0229c94752": "Show all folders",
   "2ccf231996dc89c2": "No trackers to read",
-  "06f8757a2dc185f6": "Add a workspace whose remote is on a supported tracker.",
+  "8d8eee845757d8d4": "Save a folder whose remote is on a supported tracker.",
   "bde6b3c04b760b43": [
     {
       "i": 1,
@@ -11889,6 +11878,7 @@
   "2053d7c11214c657": "Continue here",
   "2b9cae499ed47d85": "Get Padcode",
   "d2e48075c05360e5": "Remember my choice",
+  "921495ebd6b6ffc1": "Padcode could not open a new session.",
   "f3498c9e655a4498": [
     "The link asked for ",
     ["provider"],
@@ -11901,30 +11891,29 @@
     ["provider"],
     " does not offer here, so its default model is used."
   ],
-  "46deadc71287a9fa": "Add an agent to open this link.",
-  "1cd539c828c11171": "This agent's workspace has not loaded yet. Open the link again in a moment.",
-  "56680cca6d1548dd": "The repository was cloned, but its workspace did not appear.",
+  "aaf789dd8bcbe557": "Create a server to open this link.",
+  "b83393f19455a25e": "This server’s default folder has not loaded yet. Open the link again in a moment.",
+  "7de166a0f3046c1b": "The repository was cloned, but its folder did not appear.",
   "83ab911c96bdbe78": "Opening the link...",
   "67d55909c5cc1188": ["Cloning ", ["repository"], "..."],
   "cc5c1e55d947a0aa": "This link is open",
   "4f62bdd48ed8f5bd": ["You don't have ", ["repository"]],
-  "598e4fbe48794451": "Clone it to work on it here, or start without a workspace.",
+  "02143b6171f5d069": "Clone it to work on it here, or use the default folder.",
   "121eb2230f416189": ["Clone into ", ["agent"]],
-  "fa7150df544ef718": "Which agent should open this link?",
-  "6450cd8a4cef9a66": "The thread starts in the agent's own workspace.",
+  "0da288da3937b028": "Which server should open this link?",
+  "ec840d14912333f2": "The session starts in the server's default folder.",
   "04481c193cb84b5b": ["Check out ", ["pullRequest"], "?"],
-  "60f480bf9ef08c31": "This puts the pull request's code in a new worktree and runs your workspace's setup script on it.",
+  "cd13322d424978e8": "This puts the pull request's code in a new worktree and runs the folder's setup script on it.",
   "80f4072d6a200117": "Checking out...",
   "6d3317b4cf8f0db7": "Check out",
   "904fe8fd1930af4f": "Open it again",
-  "397535c3559040b6": "Use without workspace",
   "27642c7640321f3b": "Could not open the linked prompt",
   "261991dd979b4b5a": "Could not copy the prompt link",
   "c677c4eeee78cf78": "This prompt had hidden characters, it may be malicious",
   "19abc2b1ac4dbf6e": "Prompt added from a link",
   "eaf174bab9eb655f": "Read it before you send.",
   "41fe38af8bdc565f": "Linked prompt ready",
-  "714402c8d99aa6d8": "This thread already has a draft. Replace it with the linked prompt?",
+  "095309ad88db4fe7": "This session already has a draft. Replace it with the linked prompt?",
   "dde8a7d665e59257": "Replace draft",
   "a5f8407d3022c4c2": "Code",
   "25aabb11cf5057a7": "Tests",
@@ -12858,12 +12847,12 @@
   "0cded91bcc813e54": "Checking...",
   "90d5841d810ade3e": "Nothing under these filters",
   "9c5012ffad51f359": "No pull requests",
-  "f9b6f752b90d65ea": "Widen the state, involvement or workspace filter to see more.",
-  "dfb53a76046c3241": "Pull requests from every workspace appear here.",
+  "b412aa1d7d860fa0": "Widen the state, involvement or folder filter to see more.",
+  "7adac7cb3e42371d": "Pull requests from every folder appear here.",
   "a4eda188f4f06e36": "Load more pull requests",
-  "742345d232b19d26": "No workspaces yet",
-  "1c57f636a66a50ae": "Add a workspace, and the pull requests from its repository appear here.",
-  "a1aa4502a86198d6": "Add workspace",
+  "7ddd265353e41cf5": "No folders yet",
+  "bb7b95b4a8c39ee9": "Save a folder, and the pull requests from its repository appear here.",
+  "c6b6d210fe9dd3eb": "Save folder",
   "f93c662f9f98d7b3": [
     "Nothing matches “",
     {
@@ -12916,7 +12905,7 @@
   "0437621fc311ddec": "Checks",
   "7ae07df831e1bf38": "Host",
   "600af0916cb5b73a": "Server",
-  "9887abd12c2b0602": "Workspace",
+  "7a5c5bdebc73d3c5": "Folder",
   "be82c3e203203181": "Anyone",
   "fcc675dbe55a5611": "Author",
   "a11d1a8b55c4f3d4": "Pull request video",
@@ -14898,6 +14887,7 @@
   "81166a3a6d78cf1e": ["Enter the ", ["field"], " first."],
   "0d38cd39d91bbb34": ["Toggle ", ["tracker"], " details"],
   "97b38194c60f3fc7": ["Disconnect ", ["tracker"]],
+  "327681699b706e04": "Workspaces",
   "be57222d03fd3841": [
     "Pick one or more ",
     ["tracker"],
@@ -15266,8 +15256,8 @@
   "b752d257b98e76e8": "Git repository",
   "bf3283f05a785a2d": "Folder",
   "e9e59cea46148bff": "Missing",
-  "aa7768f880743338": "You cannot read files on this agent.",
-  "8dd3948c7d9a63d8": "Agent workspaces find their repositories by themselves.",
+  "a0f970d145d7af45": "You cannot read files on this server.",
+  "95177d109d10d14c": "Folders on servers find their repositories by themselves.",
   "4e07370381b1d956": ["Remove ", ["name"], " from the workspace"],
   "a2aa9ead8070e476": "Failed to remove folder",
   "b9b4adef1f1fb09c": ["Add ", ["name"], " to the workspace"],
@@ -15289,35 +15279,38 @@
   "0aed6e958d5fffcd": "Could not save grouping rule",
   "15acc9e2fc4d0919": ["Grouping rule for ", ["path"], " on ", ["environment"]],
   "078a838cc1bfe7d2": ["Default (", ["mode"], ")"],
-  "0b260a345527bcf7": "Add a workspace from the sidebar to configure it here.",
-  "df1812fb6225c1c8": "This workspace is no longer available.",
-  "30e6323eecbc868f": "Workspace title cannot be empty",
-  "e3b533fc09997762": "Failed to rename workspace",
-  "937a62a7c07cedb0": "Failed to update workspace icon",
+  "b52f89e26c02ae3a": "Save a folder from the sidebar to configure it here.",
+  "29456f42ef65a90e": "Folder name cannot be empty",
+  "78081d53267f882e": "Failed to rename folder",
+  "d5db680e4f4d8e54": "Failed to update folder icon",
   "dac5fd5eaedde6be": ["Remove saved checkout ", ["path"]],
   "4e7cdd98c9610cee": "Remove",
   "8ae0bbf23e82945a": "Checkouts",
   "93b7ec1b229a1891": "Shared settings require permission to change every checkout in this group.",
-  "8bbcf5a7977f7491": "This connection cannot change this workspace.",
-  "dde7a940d0698b12": "The shared name for this workspace group in the sidebar and thread lists.",
-  "78077f5e97b875f0": "Reset workspace name to default",
+  "a30e844c3af5874a": "This connection cannot change this folder.",
+  "bb67310b69ffd23a": "The shared name for this folder in folder pickers and session lists.",
+  "ec3deaca6ef4c9ec": "Reset folder name to default",
+  "d5c8fa1b5d3127db": "Folder name",
+  "6c256430d8fc2b6f": "Folder icon",
   "7649181bd2173f19": "Automatic",
-  "475f6fe835d81f2f": "Reset workspace icon to default",
-  "1e01fad8b9db1c1f": "Choose a workspace icon",
-  "e5cf982fedfeb425": "Choose a workspace icon file",
+  "502ba7b5265d7c7f": "Reset folder icon to default",
+  "9e32fccd53400391": "Choose a folder icon",
+  "33ae33a8984535cd": "Choose a folder icon file",
   "107ff5d9c23c6c12": "Pin",
-  "5e2c8a39c3063081": "Pinned workspaces come first in workspace pickers.",
-  "7072ca3a2f1d3fb6": "Pin workspace",
+  "50616c8880ac7bd7": "Pinned folders come first in folder pickers.",
+  "beb9f1a12e91ba46": "Failed to pin folder",
+  "c82819acb6ccae41": "Failed to unpin folder",
+  "b9dde583320bc5a0": "Pin folder",
   "3da73251e71a30f9": "Archive",
-  "9c984ebb8adf84a2": "Hidden from workspace pickers. Threads and files are kept.",
-  "a83b54db7e10f160": "Hides the workspace from workspace pickers. Threads and files are kept.",
-  "9c05bec146fa888e": "Failed to archive workspace",
+  "fa871d5b521daa0e": "Hidden from folder pickers. Sessions and files are kept.",
+  "744abed9c5a5ee20": "Hides the folder from folder pickers. Sessions and files are kept.",
+  "7798a6e7650f1af3": "Failed to archive folder",
   "1e8868890c6605c5": "Archive",
   "49acdb7e15af8e7b": "Danger",
   "49336f518559291d": "Use global default",
-  "6c186272112b17a4": "This checkout is no longer available in the selected workspace and environment.",
-  "4b70e5c9c9ad3924": "Grouping rule decides how each checkout joins workspace groups in the sidebar. Changing it can move a checkout to a different workspace.",
-  "829ab209174fbdbd": "Can't find a setting? Keep this workspace picked above and hop to any other settings page.",
+  "11a162e96bfe1a81": "This checkout is no longer available in the selected folder and server.",
+  "4d4ac745736a70bd": "Grouping rule decides how each checkout joins other folders from the same repository on its server. Changing it can move a checkout to a different folder.",
+  "452551adfc11a050": "Can't find a setting? Keep this folder picked above and hop to any other settings page.",
   "3310e10f1efdc9bd": "Choose icon",
   "1f05d83c5885d069": "Choose file",
   "c2a156c79373dce9": "Create command",
@@ -15697,7 +15690,7 @@
   "a362363cc4ed0814": "Fr",
   "3f459a0b99bccb51": "Sa",
   "378f789d43adaa4f": "Create a new worktree",
-  "3bd12ce3dfcc46ca": "Use the workspace checkout",
+  "c3f39017e86c550a": "Use the folder checkout",
   "38db643a287cc150": "Use a specific checkout",
   "5ed7367e1d3779cb": ["Not connected: ", ["environments"]],
   "0f484a0f0e6fd385": ["Loading scheduled tasks on ", ["environments"]],
@@ -15714,18 +15707,19 @@
   "3151fa577f0a6433": "Failed",
   "dd23ffb4bc888868": "Clipboard API is unavailable while copying webhook URL.",
   "8a239b0b1a372440": "Failed to copy webhook URL to the clipboard.",
-  "e0aa6fd386bfdbbc": "New thread each run",
-  "3f3e607fd236906e": "One thread, continuing the conversation",
-  "e02b499dff691cd8": "One thread, fresh session each run",
+  "f1ad8bc94c8303ec": "New session each run",
+  "42ac47146773ed29": "One session, continuing the conversation",
+  "7f66e7783147d554": "One session, fresh context each run",
   "94b464736e552420": ["Filter ", ["number"], " path"],
   "3fd00c81db91d7e3": ["Remove filter ", ["number"]],
   "0b55e124bf2b5da8": ["Filter ", ["number"], " test"],
   "19b2368587d9f9dc": ["Filter ", ["number"], " value"],
   "73bdcde8e15c5551": "Unavailable selection",
   "6127c8cf5b30f592": "Task unavailable",
-  "0cbc3b89bbc3d333": "This task was deleted or belongs to a different workspace. Check your workspace filter.",
+  "d9ea718b80f68b90": "This task was deleted or belongs to a different folder. Check your folder filter.",
   "66afbc53d179fdf9": "No scheduled tasks",
-  "8e097b813c22815c": "No tasks match this environment and workspace selection.",
+  "f92deb21270991b4": "No tasks match this server and folder selection.",
+  "2a19d32be66e9ef4": "Server disconnected",
   "6b8a454421a668d0": ["Reconnect ", ["label"], " to view its scheduled tasks."],
   "fc29cdce9f0c7403": "Could not load scheduled tasks",
   "cb7082b43eca91e3": "Loading scheduled tasks…",
@@ -15736,6 +15730,7 @@
   "1c4e8f979f5fe1f0": "Listening",
   "9eef6c4b1c023fee": ["Enable ", ["title"]],
   "8e922e5211799412": ["Actions for ", ["title"]],
+  "620eae62fc233510": "Open session",
   "8b56e0605e19e3dc": "Scheduled run",
   "f0d49fad92e40d2e": "Prompt sent to the agent",
   "bb1b44f68d7576b1": "Run scheduled when the window closes; no run started yet.",
@@ -15762,35 +15757,35 @@
   "983199e7de9c8875": "Webhook URL",
   "9d9564b7dc8eb3e2": "Held for up to 24 hours while this environment is offline. ",
   "58fca99c5b0a5f3a": "Forwarded live. Requests fail while this environment is offline. ",
-  "8ff45796457632f4": ["Thread ", ["id"]],
+  "0da9091cfcb2f351": ["Session ", ["id"]],
   "9d1b5fc49478c312": "Started by the first run",
-  "1855d5d0f7f62b9e": "Each run starts a new thread with the workspace and model below.",
-  "30cac4300861b79b": "The first run starts a thread with the workspace and model below. Later runs continue that conversation.",
-  "407884d418462d6c": "The first run starts a thread with the workspace and model below. Later runs post there, each in a fresh session without earlier runs' context.",
-  "245d7f75e82193d6": "Each run continues this conversation, in its workspace and with its current model.",
-  "a75a0689bcb3fae9": "Each run starts a fresh session in this thread, without earlier runs' context.",
+  "62cff51455178170": "Each run starts a new session with the folder and model below.",
+  "0c3de4f8a8a48cc6": "The first run starts a session with the folder and model below. Later runs continue that conversation.",
+  "e4b6dd692c1a08cd": "The first run starts a session with the folder and model below. Later runs post there, each starting fresh without earlier runs' context.",
+  "a8cb5bf7e3a2e1b5": "Each run continues this conversation, in its folder and with its current model.",
+  "c657461dfb45e6c7": "Each run starts fresh in this session, without earlier runs' context.",
   "1a1bbef01a4c2aaf": "Destination",
-  "5c4e7c23312b0d86": "Destination thread",
-  "8b479a8cc85ec5d8": "Search threads",
-  "93b04434101c9bf1": "Search all threads...",
+  "b997720e99ff0808": "Destination session",
+  "f1d8d1611831a17e": "Search sessions",
+  "84760a6eee65c73f": "Search all sessions...",
   "541e21fa1e96b792": "Scheduled task is incomplete",
-  "94bbba4969a84244": "Add a title, prompt, workspace, and model.",
+  "0b0e4f83c14d3201": "Add a title, prompt, folder, and model.",
   "a401b88ac0ef40f3": "Invalid filter",
   "c41d78e668dd462a": "Signing secret is required",
   "7d244941d6f1de30": "Enter the signature header and secret.",
   "4f24fa4f183c947d": "Invalid interval",
   "20ff7cde5d7004c3": "Enter an interval of at least one minute.",
   "5e234c337a1af33b": "Once is not available here",
-  "6d84146608642ab5": "This environment runs an older Padcode. Update it to schedule a one-time task, or pick another schedule.",
+  "b0b9ccddebcf3e60": "This server runs an older Padcode. Update it to schedule a one-time task, or pick another schedule.",
   "99799e968e7056d2": "Checkout path is required",
   "cab08d42617e77cc": "Enter the path of the checkout to run in.",
   "e9cb2528597b7ea5": "Could not save scheduled task",
   "9c285087ff3b7120": "Edit task",
   "0bb229440fb631b5": "New task",
   "54a91ff60df73f67": "Runs on",
-  "38a217dd7e45602f": "Unavailable environment",
+  "ee9699d46b0a5e90": "Unavailable server",
   "7fb7c49543b38696": "e.g. Check for Sentry issues",
-  "eb545c848201fa4e": "Select a workspace",
+  "38775e05c299a255": "Select a folder",
   "960523a9dcf0cff1": "Checkout",
   "855b8ea5de8616f2": "Checkout path",
   "86d681e02962bb29": "Prompt",
@@ -15842,8 +15837,8 @@
   "5baf27d764acc26d": "Run only when every filter matches. Other requests are logged as filtered. Separate “is one of” values with commas; a value can't contain a comma.",
   "1abe7fdace9bed26": "Add filter",
   "ce5c81a41b72193a": "New task",
-  "456b4bba4528c92f": "No agents available",
-  "b9b0c92069adb43d": "Add an agent in Connections to manage scheduled tasks.",
+  "68e25e5f30fcb936": "No servers available",
+  "e8f996099896c631": "Create a server in Settings → Servers to manage scheduled tasks.",
   "8273d53bd6a6f665": [
     "Next run ",
     {
@@ -15868,13 +15863,13 @@
   "97528ac911519be9": "The URL appears after you save.",
   "6402ef271989506f": "Rotate",
   "3c09847599f21f92": "Change in Sharing & access",
-  "e5ba045957d50f0e": "No threads found.",
-  "3099b310230e538b": "Deleting the thread also deletes this task.",
+  "b05837c7166872e5": "No sessions found.",
+  "233855fd1dc30ad8": "Deleting the session also deletes this task.",
   "f225597751185044": "Run a prompt automatically on an interval, at a fixed time, once at a set date, or when a webhook is called.",
-  "fa1c2d60bf41ddc8": "Reconnect this environment before saving.",
+  "92f810a892453804": "Reconnect this server before saving.",
   "28cb9f31f17a303f": "This scheduled task no longer exists.",
   "5a3f881a6bc1c4ff": "Create a new worktree",
-  "4c900c70e40e8459": "Use the workspace checkout",
+  "e49b994ba7e682f5": "Use the folder checkout",
   "08dfe6dcf5ae8c40": "Use a specific checkout",
   "038b86fd8ba9a6aa": "This task uses a legacy interval below one minute. Saving updates it to at least one minute.",
   "2f3f300a16007bd8": "Schedule",
@@ -16298,7 +16293,6 @@
   "717fd012104018c8": "Archived",
   "18aea3a20a2605a9": "Open all servers",
   "1fd7e61020da5f9e": "Server scope",
-  "ee9699d46b0a5e90": "Unavailable server",
   "af6b653f4fe9f359": "No servers",
   "70443e30b2fc80c8": "Checkout scope",
   "123cfce37039602e": "Unavailable checkout",
@@ -16306,8 +16300,6 @@
   "acceecbca182eb36": "Search checkouts",
   "c74e1560b30014be": "Folder scope",
   "e604c6ed910b4297": "Unavailable folder",
-  "3f94f1c75c12e859": "All folders",
-  "ccd56e7e68ef9aac": "Search folders",
   "4621c679ba854397": [
     {
       "t": "span",
@@ -16931,7 +16923,7 @@
   "03de6915d6392cf4": "Scan",
   "76a2280b1b70b042": "Or use your own credentials",
   "027d70661a6fc7ac": "Rescan Git and hosting integrations",
-  "4293efcdfa60d2e7": "Add an agent to see its repositories and source control.",
+  "a4e010d2101b18c7": "Create a server to see its repositories and source control.",
   "847dfcd39ed0f9a5": "Connect an environment to inspect its version control tools and hosting integrations.",
   "f3cd1ab45268f350": "read and write access to pull requests and contents",
   "eca00c837b4b287f": [["host"], " token"],
@@ -17882,7 +17874,7 @@
   "1ae0f59f32d82ff4": "Reset to default",
   "41f7a79f1bd10a3b": "Select a folder to choose one of its checkouts.",
   "e653e257fab22b56": "This server is no longer available.",
-  "c90da69214644e6d": "This checkout is no longer available in the selected workspace and environment.",
+  "61415bf569a316a0": "This checkout is no longer available in the selected folder and server.",
   "c581f2d10df64ab2": "This folder has no checkout on this server.",
   "82baf8a40fa3c0d7": "This checkout's server is no longer available.",
   "236a3358c0e50ed0": "General",
@@ -17916,7 +17908,6 @@
   "cc8b24d5bdd21f9a": "model workspace environments workspaces inheritance checkout",
   "f16215f14985b810": "model workspace environments projects inheritance checkout",
   "038bed67c932a561": "Folder overview",
-  "50616c8880ac7bd7": "Pinned folders come first in folder pickers.",
   "cb8537abe04821da": "name icon emoji image checkout remove delete",
   "6a8eb002d70c2a5f": "Default model",
   "30e90db04459c347": "new thread workspace provider reasoning effort",
@@ -18167,29 +18158,21 @@
   "edb38fdc9f7c97fa": "Unsent draft",
   "90a349d827d1dcf5": "Discard draft",
   "849be05c37ee95a4": "Dropping folders needs the desktop app",
-  "62cc8edc18a4a31f": "Browsers do not share folder paths. Use Add workspace to choose a folder.",
+  "3cfe089eefb94ca3": "Browsers do not share folder paths. Use Save folder to choose a folder.",
   "559c03ba240f117f": "This computer's server is not connected yet",
   "4f9941ad8ed5c541": "Try again when it connects.",
   "9a31dcf7a4717ebd": ["Could not add \"", ["name"], "\""],
   "6a41be7ecea585a4": "Padcode could not read the folder's path.",
-  "ad92e769634cd4ea": "Only folders can be added as workspaces",
-  "b1334089f58d4000": "Drop files on a thread to attach them.",
-  "e0a3fb5fc3790aac": "Drop folders to add workspaces",
+  "197a7fc8163eb4e4": "Only folders can be saved",
+  "6f043b2e0fa8e8f7": "Drop files on a session to attach them.",
+  "09fee1fa78682017": "Drop folders to save them",
   "7737f15cc36390b8": ", needs you",
   "47b0ec14afc8d78e": ", failed",
   "d65c42826207b5ea": ", done",
   "ed6d7d499e49f776": ", working",
-  "6776c8c65bce6d94": [
-    "New thread in ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "e2d530b6975f1016": "Dismiss provider update notice",
   "3cef7762c22f5fb1": "Dismiss until provider status changes",
   "09164b482d8013b0": ["New session (", ["shortcut"], ")"],
-  "f1d8d1611831a17e": "Search sessions",
   "626abd6e881b79d8": "Clear session search",
   "c5de52423c292df6": ["New session on current server: Shift+click (", ["shortcut"], ")"],
   "cf33b7c5489af18d": "New session on current server: Shift+click",
@@ -18792,7 +18775,7 @@
       "v": "v"
     }
   ],
-  "8bd6f07136317c8f": "No provider on the selected environments reports subscription limits.",
+  "6554511f4b342528": "No provider on the selected servers reports subscription limits.",
   "87f5d0c61b335f38": "View usage in ChatGPT with your connected account.",
   "d57eef71f53204b9": "Cost",
   "794c799ae95f95cd": "Unpriced",
@@ -18833,11 +18816,11 @@
   "8751a5e7387b6e20": "Usage metric",
   "5261e23d30fab800": "Refresh limits",
   "956bbf714c7aa12a": "Refresh usage",
-  "3bd9bb94c34b10ee": "Add an agent to see limits.",
-  "3988b485968a0018": "Add an agent to see usage.",
-  "748868c96e771b99": "Select an environment to see limits.",
-  "9f69134e21a5865e": "Select an environment to see usage.",
-  "05f49787026122b2": "You don't have access to this agent's usage.",
+  "6f501a2d4d22c1ab": "Create a server to see limits.",
+  "796e0d5ec2c1922c": "Create a server to see usage.",
+  "635b178d032232a6": "Select a server to see limits.",
+  "1cfe18e1e82607e4": "Select a server to see usage.",
+  "323d4d3c6943df83": "You don't have access to this server's usage.",
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "fb8d1b27c581abb5": [
     [
@@ -18883,18 +18866,17 @@
     "Counted once across environments sharing a transcript directory: ",
     ["sources"]
   ],
-  "51bac5d7ec223674": "All environments",
-  "5758f87ffa26c1a3": [
+  "5fe46ec7c9f2d37c": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " environments"],
-        "other": [["count"], " environments"]
+        "one": [["count"], " servers"],
+        "other": [["count"], " servers"]
       }
     ]
   ],
-  "05df841368f3c7ec": "Some environments could not report usage",
+  "c9b1cd8f8300ca62": "Some servers could not report usage",
   "9cb4a965278b7816": "No access",
   "4a5322248e3eb6a1": "Update required",
   "d66fb5526257009b": "Scanning…",
@@ -18929,19 +18911,19 @@
   "49c4cd88ca4d260a": "No activity in this window.",
   "0a492183a4c7bb3d": "Unpriced",
   "7853bd9e23f25bb6": "Total",
-  "873ae13250e5bc5c": "All environments",
-  "e051bdc6c63a0b4b": "No environments connected.",
-  "b11af3f3da3d494e": "Totals are partial while selected environments scan.",
+  "064e800fd22617de": "All servers",
+  "91c0cc3893fb591b": "No servers connected.",
+  "02c45a1aa44554c7": "Totals are partial while selected servers scan.",
   "8062808b87ce6032": "Model prices",
   "cf5409d12fc3f53b": "All providers",
   "2ffd304d8c1d42b1": "Enter a model ID.",
   "851047236f2ca6d3": "This model already has a row. Edit its prices there.",
-  "7473d7e64ef5e2f7": "Environment removed",
-  "946c6f5483b4abbc": "Add an agent to set model prices.",
-  "23bfb0517f7561f2": "Select an environment to see and change its model prices.",
+  "cbedc2e82030aa05": "Server removed",
+  "d294e54cafea244d": "Create a server to set model prices.",
+  "05e3e93e2bbd92cb": "Select a server to see and change its model prices.",
   "e860119a20aefc33": "Custom model prices",
   "88097ee30c3ceb3b": "Add model price",
-  "74860643820a198d": "Some environment prices are unavailable.",
+  "ba207f2cffa0abfc": "Some server prices are unavailable.",
   "15ff0de995d2f414": "No custom prices or mappings. Add a row to set one.",
   "abad34cbe8236a3d": "New model ID",
   "54d2358efdae8e57": "Model ID",
@@ -18957,7 +18939,7 @@
   "b7aabade6ad73139": "Remove row",
   "c5eeb70175e6c20a": "Reset to automatic",
   "8f20500901849848": "Blank cache rates use the input price. Enter 0 for free tokens. A mapped model’s usage counts as the model it maps to.",
-  "e3b21669ee91d865": "Mixed cells keep each environment’s rate until you edit them.",
+  "7a25ca84d25a14be": "Mixed cells keep each server’s rate until you edit them.",
   "c85fc464592e4a64": ["Not saved · ", ["error"]],
   "a88a5f313dac798f": "Saved",
   "842d1da3568f931c": ["Changes apply to ", ["destination"]],
@@ -18965,7 +18947,7 @@
   "a96c8598ac960564": "Discard changes",
   "94bad292dda970dc": "Retry failed saves",
   "444207c5e39fb191": "Custom model prices",
-  "551ebfb727b3c9a4": "Prices and mappings apply to all past and future usage on the environments you select.",
+  "8e6139787dfbd7c5": "Prices and mappings apply to all past and future usage on the servers you select.",
   "61387b1a11ef4210": "Apply to",
   "04dbd50dba035a4c": "USD / million tokens",
   "d35fe55664fb3c2c": "Model ID",

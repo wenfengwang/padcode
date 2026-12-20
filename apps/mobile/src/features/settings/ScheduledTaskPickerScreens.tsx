@@ -169,7 +169,7 @@ export function ScheduledTaskBranchPickerRouteScreen() {
       loading={
         query.trim() !== debouncedQuery.trim() || (branches.isPending && branches.data === null)
       }
-      error={project ? branches.error : gt`This workspace is no longer available.`}
+      error={project ? branches.error : gt`This folder is no longer available.`}
       refreshing={branches.isFetchingNextPage}
       hasMore={branches.data?.nextCursor != null}
       onRefresh={branches.refresh}
@@ -197,7 +197,7 @@ export function ScheduledTaskBranchPickerRouteScreen() {
   );
 }
 
-const THREAD_SEARCH_PLACEHOLDER = msg("Search threads, including older ones");
+const THREAD_SEARCH_PLACEHOLDER = msg("Search sessions, including older ones");
 
 export function ScheduledTaskThreadPickerRouteScreen() {
   const gt = useGT();
@@ -215,8 +215,8 @@ export function ScheduledTaskThreadPickerRouteScreen() {
     value: query,
     onChangeText: setQuery,
     placeholder: m(THREAD_SEARCH_PLACEHOLDER),
-    accessibilityLabel: gt`Search threads`,
-    clearAccessibilityLabel: gt`Clear thread search`,
+    accessibilityLabel: gt`Search sessions`,
+    clearAccessibilityLabel: gt`Clear session search`,
     mode: "inline" as const,
     compactToolbar: true,
   };
@@ -251,7 +251,7 @@ export function ScheduledTaskThreadPickerRouteScreen() {
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
       .map((thread) => ({
         key: thread.id,
-        title: thread.title.trim() || gt`Untitled thread`,
+        title: thread.title.trim() || gt`Untitled session`,
         thread,
       })),
   ];
@@ -281,7 +281,7 @@ export function ScheduledTaskThreadPickerRouteScreen() {
         }}
         ListEmptyComponent={
           <Text className="p-5 text-center text-sm text-foreground-muted">
-            <T>No matching threads</T>
+            <T>No matching sessions</T>
           </Text>
         }
         renderItem={({ item, index }) => (

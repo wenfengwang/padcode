@@ -133,7 +133,7 @@ test("adds an action to an agent workspace, keeps it after a reload, and runs it
   await expect.poll(actions).toEqual({ scripts: [], shortcuts: [] });
 
   const added = `Added ${NodeCrypto.randomBytes(3).toString("hex")}`;
-  await page.getByRole("button", { name: "Add workspace script" }).click();
+  await page.getByRole("button", { name: "Add folder script" }).click();
   const creator = page.getByRole("dialog", { name: "Add Action" });
   await creator.getByRole("textbox", { name: "Name" }).fill(added);
   await creator.getByRole("textbox", { name: "Command" }).fill("true");

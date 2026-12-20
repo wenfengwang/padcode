@@ -233,15 +233,15 @@ export function ProjectSettingsPanel({
     return (
       <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
         {groups.length === 0
-          ? gt`Add a workspace from the sidebar to configure it here.`
-          : gt`This workspace is no longer available.`}
+          ? gt`Save a folder from the sidebar to configure it here.`
+          : gt`This folder is no longer available.`}
       </div>
     );
   }
   if (members.length === 0)
     return (
       <p className="p-8 text-sm text-muted-foreground">
-        <T>This checkout is no longer available in the selected workspace and environment.</T>
+        <T>This checkout is no longer available in the selected folder and server.</T>
       </p>
     );
   const scopedGroup = scopeProjectSettingsGroup(selected, members);
@@ -315,11 +315,11 @@ function ProjectDetail({
     const title = input.value.trim();
     if (!title) {
       input.value = group.displayName;
-      toastManager.add({ type: "warning", title: gt`Workspace title cannot be empty` });
+      toastManager.add({ type: "warning", title: gt`Folder name cannot be empty` });
       return;
     }
     if (!projectGroupTitleNeedsUpdate(group.memberProjects, title, wasEdited)) return;
-    await updateAllMembers({ title }, gt`Failed to rename workspace`);
+    await updateAllMembers({ title }, gt`Failed to rename folder`);
   };
 
   const [faviconPickerOpen, setFaviconPickerOpen] = useComposerMenuState(!canEditGroup);
@@ -330,7 +330,7 @@ function ProjectDetail({
     if (savingFaviconRef.current) return;
     savingFaviconRef.current = true;
     setIsSavingFavicon(true);
-    await updateAllMembers(input, gt`Failed to update workspace icon`);
+    await updateAllMembers(input, gt`Failed to update folder icon`);
     for (const member of group.memberProjects) {
       const update = typeof input === "function" ? input(member) : input;
       if (update.faviconPath === undefined || update.projectIcon) continue;
@@ -415,8 +415,8 @@ function ProjectDetail({
     <SettingsSection title={gt`Checkouts`}>
       <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
         <T>
-          Grouping rule decides how each checkout joins workspace groups in the sidebar. Changing it
-          can move a checkout to a different workspace.
+          Grouping rule decides how each checkout joins other folders from the same repository on
+          its server. Changing it can move a checkout to a different folder.
         </T>
       </p>
       {Array.from(checkoutsByEnvironment, ([environmentId, members]) => {
@@ -493,31 +493,31 @@ function ProjectDetail({
           <InfoIcon aria-hidden />
           <AlertDescription>
             <T>
-              Can't find a setting? Keep this workspace picked above and hop to any other settings
+              Can't find a setting? Keep this folder picked above and hop to any other settings
               page.
             </T>
           </AlertDescription>
         </Alert>
-        <SettingsSection id="project-overview" title={gt`Workspace`} hideTitle>
+        <SettingsSection id="project-overview" title={gt`Folder`} hideTitle>
           {!canEditGroup ? (
             <p className="px-3 py-2 text-sm text-muted-foreground sm:px-4">
               {group.memberProjects.length > 1
                 ? gt`Shared settings require permission to change every checkout in this group.`
-                : gt`This connection cannot change this workspace.`}
+                : gt`This connection cannot change this folder.`}
             </p>
           ) : null}
           <SettingsRow
             title={gt`Name`}
-            description={gt`The shared name for this workspace group in the sidebar and thread lists.`}
+            description={gt`The shared name for this folder in folder pickers and session lists.`}
             resetAction={
               canResetScratchTitle ? (
                 <SettingResetButton
-                  ariaLabel={gt`Reset workspace name to default`}
+                  ariaLabel={gt`Reset folder name to default`}
                   disabled={!canEditGroup}
                   onClick={() =>
                     void updateAllMembers(
                       { title: SCRATCH_PROJECT_TITLE },
-                      gt`Failed to rename workspace`,
+                      gt`Failed to rename folder`,
                     )
                   }
                 />
@@ -528,7 +528,7 @@ function ProjectDetail({
                 key={`${group.projectKey}:${group.displayName}`}
                 size="sm"
                 className="w-full sm:w-64"
-                aria-label={gt`Workspace name`}
+                aria-label={gt`Folder name`}
                 disabled={!canEditGroup}
                 defaultValue={group.displayName}
                 onChange={() => {
@@ -547,7 +547,7 @@ function ProjectDetail({
             }
           />
           <SettingsRow
-            title={gt`Workspace icon`}
+            title={gt`Folder icon`}
             description={
               projectIcon?.kind === "lucide"
                 ? `${projectIcon.name} · ${projectIcon.color}`
@@ -560,7 +560,7 @@ function ProjectDetail({
             resetAction={
               group.memberProjects.some((member) => !hasDefaultProjectIcon(member)) ? (
                 <SettingResetButton
-                  ariaLabel={gt`Reset workspace icon to default`}
+                  ariaLabel={gt`Reset folder icon to default`}
                   disabled={isSavingFavicon || !canEditGroup}
                   onClick={() => void setProjectIcon(defaultProjectIcon)}
                 />
@@ -573,7 +573,7 @@ function ProjectDetail({
                   size="sm"
                   variant="outline"
                   type="button"
-                  aria-label={gt`Choose a workspace icon`}
+                  aria-label={gt`Choose a folder icon`}
                   disabled={isSavingFavicon || !canEditGroup}
                   onClick={() => setIconPickerOpen(true)}
                 >
@@ -583,7 +583,7 @@ function ProjectDetail({
                   size="sm"
                   variant="outline"
                   type="button"
-                  aria-label={gt`Choose a workspace icon file`}
+                  aria-label={gt`Choose a folder icon file`}
                   disabled={isSavingFavicon || !canEditGroup}
                   onClick={() => setFaviconPickerOpen(true)}
                 >
@@ -596,7 +596,7 @@ function ProjectDetail({
             <>
               <SettingsRow
                 title={gt`Pin`}
-                description={gt`Pinned workspaces come first in workspace pickers.`}
+                description={gt`Pinned folders come first in folder pickers.`}
                 control={
                   <Switch
                     checked={group.pinned}
@@ -604,10 +604,10 @@ function ProjectDetail({
                     onCheckedChange={(checked) =>
                       void organize(
                         { pinned: Boolean(checked) },
-                        checked ? gt`Failed to pin workspace` : gt`Failed to unpin workspace`,
+                        checked ? gt`Failed to pin folder` : gt`Failed to unpin folder`,
                       )
                     }
-                    aria-label={gt`Pin workspace`}
+                    aria-label={gt`Pin folder`}
                   />
                 }
               />
@@ -615,8 +615,8 @@ function ProjectDetail({
                 title={gt`Archive`}
                 description={
                   group.archived
-                    ? gt`Hidden from workspace pickers. Threads and files are kept.`
-                    : gt`Hides the workspace from workspace pickers. Threads and files are kept.`
+                    ? gt`Hidden from folder pickers. Sessions and files are kept.`
+                    : gt`Hides the folder from folder pickers. Sessions and files are kept.`
                 }
                 control={
                   <Button
@@ -627,8 +627,8 @@ function ProjectDetail({
                       void organize(
                         { archived: !group.archived },
                         group.archived
-                          ? gt`Failed to unarchive workspace`
-                          : gt`Failed to archive workspace`,
+                          ? gt`Failed to unarchive folder`
+                          : gt`Failed to archive folder`,
                       )
                     }
                   >

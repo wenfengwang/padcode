@@ -126,8 +126,8 @@ it("does not publish a watched session on another agent under the route's identi
 
 it("shows the thread opening while its first snapshot loads", async () => {
   await using screen = await renderThread(["hang"]).screen;
-  await expect.element(screen.getByText("Opening thread…")).toBeVisible();
-  expect(screen.getByText("Pick a thread to continue").elements()).toHaveLength(0);
+  await expect.element(screen.getByText("Opening session…")).toBeVisible();
+  expect(screen.getByText("Pick a session to continue").elements()).toHaveLength(0);
 });
 
 it("offers a retry when the watch fails before a snapshot, and opens the thread on retry", async () => {

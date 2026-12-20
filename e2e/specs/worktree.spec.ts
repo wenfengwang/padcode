@@ -80,7 +80,7 @@ async function seedRepository(request: APIRequestContext, agentId: string, repo:
   );
 }
 
-test("starts a thread in a new worktree of the project's repository", async ({ page, request }) => {
+test("starts a session in a new worktree of the folder's repository", async ({ page, request }) => {
   test.setTimeout(420_000);
   await page.goto(`${stack.apiUrl}/auth/dev`);
   await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
@@ -92,28 +92,29 @@ test("starts a thread in a new worktree of the project's repository", async ({ p
     cwd: repo,
     metadata: { title: `G2 seed ${run}` },
   });
-  const settings = await page.request.patch(`${stack.apiUrl}/settings`, {
-    data: { boringSidebarEnabled: true },
-  });
-  expect(settings.ok(), await settings.text()).toBe(true);
 
-  await page.goto("/");
-  const folder = page.getByTestId("sidebar-project-folder").filter({ hasText: repo });
+  await page.goto("/settings/connections");
+  await page
+    .getByRole("region", { name: "Settings content" })
+    .getByRole("button", { name: `New session on ${agentName}`, exact: true })
+    .click({ timeout: 60_000 });
+  await expect(page).toHaveURL(/\/draft\//, { timeout: 60_000 });
+  await page
+    .getByRole("button", { name: `Working directory: ${workspace}`, exact: true })
+    .click({ timeout: 60_000 });
+  const folder = page.getByRole("dialog").getByRole("option", { name: new RegExp(repo) });
   await expect(folder).toHaveCount(1, { timeout: 60_000 });
   const before = new Set((await sessionsOf(request, agentId)).map((session) => session.id));
-  const startUrl = page.url();
-  await expect(async () => {
-    await folder.hover();
-    await folder.getByRole("button", { name: `New thread in ${repo}` }).click();
-    await expect(page).not.toHaveURL(startUrl, { timeout: 5_000 });
-  }).toPass({ timeout: 60_000 });
-  await expect(page).toHaveURL(/\/draft\//);
-
-  await page.getByRole("combobox", { name: "Workspace", exact: true }).first().click();
-  await page.getByRole("option", { name: "New worktree" }).click();
+  await folder.click();
   await expect(
-    page.getByRole("combobox", { name: "Workspace", exact: true }).first(),
-  ).toContainText("New worktree");
+    page.getByRole("button", { name: `Working directory: ${workspace}/${repo}`, exact: true }),
+  ).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("combobox", { name: "Folder", exact: true }).first().click();
+  await page.getByRole("option", { name: "New worktree" }).click();
+  await expect(page.getByRole("combobox", { name: "Folder", exact: true }).first()).toContainText(
+    "New worktree",
+  );
   const editor = page.locator('[contenteditable="true"]').first();
   await editor.click();
   await editor.pressSequentially(
@@ -148,7 +149,7 @@ test("starts a thread in a new worktree of the project's repository", async ({ p
   ).toBeVisible({ timeout: 240_000 });
 });
 
-test("deleting the only thread in a worktree offers to remove the worktree", async ({
+test("deleting the only session in a worktree offers to remove the worktree", async ({
   page,
   request,
 }) => {
@@ -177,9 +178,9 @@ test("deleting the only thread in a worktree offers to remove the worktree", asy
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete" }).click();
   const confirm = page.getByRole("alertdialog");
-  await expect(confirm).toContainText(`Delete thread "${title}"?`);
+  await expect(confirm).toContainText(`Delete session "${title}"?`);
   await confirm.getByRole("button", { name: "Confirm" }).click();
-  await expect(confirm).toContainText("This thread is the only one linked to this worktree:");
+  await expect(confirm).toContainText("This session is the only one linked to this worktree:");
   await confirm.getByRole("button", { name: "Confirm" }).click();
   await expect
     .poll(async () => sh(request, agentId, `test -e ${worktree} && echo kept || echo removed`), {

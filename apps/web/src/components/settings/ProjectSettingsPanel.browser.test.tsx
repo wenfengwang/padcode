@@ -340,7 +340,7 @@ async function mountSettings(search: SettingsScopeSearch) {
 }
 
 const nameInput = (screen: Screen) =>
-  screen.container.querySelector<HTMLInputElement>('[aria-label="Workspace name"]')!;
+  screen.container.querySelector<HTMLInputElement>('[aria-label="Folder name"]')!;
 const removeCheckout = (screen: Screen, root: string) =>
   screen.container.querySelector<HTMLButtonElement>(
     `[aria-label="Remove saved checkout ${root}"]`,
@@ -366,7 +366,7 @@ async function expectProjectAccessDeniedToast(title: string) {
       expect.objectContaining({
         type: "error",
         title,
-        description: "This connection cannot change workspaces in remote.",
+        description: "This connection cannot change folders on remote.",
       }),
     ),
   );
@@ -426,7 +426,7 @@ describe("project settings permissions", () => {
       firstUpdate.resolve(AsyncResult.success(undefined));
       await firstUpdate.promise;
     });
-    await expectProjectAccessDeniedToast("Failed to rename workspace");
+    await expectProjectAccessDeniedToast("Failed to rename folder");
     expect(state.update).toHaveBeenCalledOnce();
     expect(state.update.mock.calls[0]![0].environmentId).toBe(primaryId);
   });
@@ -521,7 +521,7 @@ describe("project settings permissions", () => {
     await act(async () => {
       nameInput(screen).dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     });
-    await expectProjectAccessDeniedToast("Failed to rename workspace");
+    await expectProjectAccessDeniedToast("Failed to rename folder");
     expect(state.update).not.toHaveBeenCalled();
     expect(nameInput(screen).disabled).toBe(true);
 
@@ -571,14 +571,14 @@ describe("project identity reset", () => {
     state.projects = [{ ...asScratch(state.projects[0]!), faviconPath: null, projectIcon: null }];
     await using screen = await mountPanel();
 
-    await userEvent.click(resetButton(screen, "workspace name")!);
+    await userEvent.click(resetButton(screen, "folder name")!);
     await vi.waitFor(() =>
       expect(state.update).toHaveBeenCalledWith({
         environmentId: primaryId,
         input: { projectId: state.projects[0]!.id, title: "No project" },
       }),
     );
-    const iconReset = resetButton(screen, "workspace icon")!;
+    const iconReset = resetButton(screen, "folder icon")!;
     const iconRow = iconReset.closest('[data-slot="settings-row"]');
     await userEvent.click(iconReset);
     await vi.waitFor(() =>
@@ -596,8 +596,8 @@ describe("project identity reset", () => {
     state.projects = [asScratch(primary!), { ...remote!, faviconPath: "logo.png" }];
     await using screen = await mountPanel();
 
-    expect(resetButton(screen, "workspace name")).toBeNull();
-    await userEvent.click(resetButton(screen, "workspace icon")!);
+    expect(resetButton(screen, "folder name")).toBeNull();
+    await userEvent.click(resetButton(screen, "folder icon")!);
     await vi.waitFor(() => expect(state.update).toHaveBeenCalledTimes(2));
     expect(state.update.mock.calls.map(([request]) => request)).toEqual([
       {
@@ -620,7 +620,7 @@ describe("project identity reset", () => {
       .mockResolvedValueOnce(AsyncResult.failure(Cause.fail(new Error("Save failed"))));
     await using screen = await mountPanel();
 
-    await userEvent.click(resetButton(screen, "workspace icon")!);
+    await userEvent.click(resetButton(screen, "folder icon")!);
 
     await vi.waitFor(() =>
       expect(state.refreshFavicon).toHaveBeenCalledWith({
@@ -630,7 +630,7 @@ describe("project identity reset", () => {
       }),
     );
     expect(state.toast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Failed to update workspace icon on remote" }),
+      expect.objectContaining({ title: "Failed to update folder icon on remote" }),
     );
   });
 });
@@ -757,7 +757,7 @@ describe("project settings scope", () => {
     setup();
     await using _screen = await mountSettings({ project: projectKey() });
 
-    await expect.element(page.getByRole("textbox", { name: "Workspace name" })).toBeVisible();
+    await expect.element(page.getByRole("textbox", { name: "Folder name" })).toBeVisible();
     await userEvent.click(environmentMenu());
     await expect.element(primaryOption()).toBeVisible();
     await expect.element(remoteOption()).not.toBeInTheDocument();
@@ -812,10 +812,7 @@ describe("project settings scope", () => {
 
   it.each([
     [undefined, "This folder has no checkout on this server."],
-    [
-      "removed-checkout",
-      "This checkout is no longer available in the selected workspace and environment.",
-    ],
+    ["removed-checkout", "This checkout is no longer available in the selected folder and server."],
   ])("recovers a stale environment link with checkout %s", async (checkout, message) => {
     setup();
     state.projects = state.projects.filter((project) => project.environmentId === primaryId);
@@ -832,7 +829,7 @@ describe("project settings scope", () => {
     await userEvent.click(page.getByRole("button", { name: "Show all servers" }));
 
     await expect
-      .element(page.getByRole("textbox", { name: "Workspace name" }))
+      .element(page.getByRole("textbox", { name: "Folder name" }))
       .toHaveValue("Shared repo");
     expect(screen.router.state.location.search).toEqual({ project: key });
     await expect
@@ -905,7 +902,7 @@ it("shows the saved project name again after an empty name is rejected", async (
   await expect.element(input).toHaveValue("Shared repo");
   expect(state.toast).toHaveBeenCalledWith({
     type: "warning",
-    title: "Workspace title cannot be empty",
+    title: "Folder name cannot be empty",
   });
 
   await userEvent.click(input);

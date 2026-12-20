@@ -37,13 +37,13 @@ export function titleRegenerationToast(results: ReadonlyArray<TitleRegenerationR
       type: "error",
       title:
         results.length === 1
-          ? m(msg("Failed to regenerate thread title"))
+          ? m(msg("Failed to regenerate session title"))
           : m(
               msg`${plural(
                 { total: results.length },
                 {
-                  one: part`Failed to regenerate ${{ failed: failures.length }} of ${{ total: results.length }} thread titles`,
-                  other: part`Failed to regenerate ${{ failed: failures.length }} of ${{ total: results.length }} thread titles`,
+                  one: part`Failed to regenerate ${{ failed: failures.length }} of ${{ total: results.length }} session titles`,
+                  other: part`Failed to regenerate ${{ failed: failures.length }} of ${{ total: results.length }} session titles`,
                 },
               )}`,
             ),
@@ -56,7 +56,7 @@ export function titleRegenerationToast(results: ReadonlyArray<TitleRegenerationR
     return stackedThreadToast({
       type: "info",
       title: m(msg("Title kept")),
-      description: m(msg("The current title already fits this thread.")),
+      description: m(msg("The current title already fits this session.")),
     });
   }
   return stackedThreadToast({
@@ -75,7 +75,7 @@ export function titleRegenerationToast(results: ReadonlyArray<TitleRegenerationR
           ),
     description:
       kept === results.length
-        ? m(msg("The current titles already fit these threads."))
-        : m(msg("Those titles already fit their threads.")),
+        ? m(msg("The current titles already fit these sessions."))
+        : m(msg("Those titles already fit their sessions.")),
   });
 }

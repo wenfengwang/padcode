@@ -124,7 +124,7 @@ export function DesktopWebLinkCoordinator() {
         link,
         failure === null
           ? link
-          : gt`Some threads of ${{ agent: failure.agentName }} did not load: ${{ error: failure.error }}`,
+          : gt`Some sessions on ${{ agent: failure.agentName }} did not load: ${{ error: failure.error }}`,
       );
     const pairingUrl = readPairingAppLink(url);
     if (pairingUrl !== null) {

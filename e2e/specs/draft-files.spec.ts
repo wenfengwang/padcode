@@ -62,7 +62,7 @@ test("a file picked from the command palette in a draft opens with its contents"
       .getByText("DRAFT-OK", { exact: true })
       .first(),
   ).toBeVisible({ timeout: 240_000 });
-  await page.getByRole("button", { name: `New thread in ${agentName}` }).click();
+  await page.getByRole("button", { name: `New session on ${agentName}` }).click();
   await expect(page).toHaveURL(/\/draft\//, { timeout: 30_000 });
   await page.keyboard.press("ControlOrMeta+p");
   const palette = page.getByRole("dialog");

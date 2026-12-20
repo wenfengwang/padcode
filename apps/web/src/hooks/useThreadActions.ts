@@ -72,7 +72,7 @@ export class ThreadSnoozeBlockedError extends Schema.TaggedError<ThreadSnoozeBlo
 ) {
   override get message(): string {
     return m(
-      msg("This thread is waiting on you. Respond to the pending request before snoozing it."),
+      msg("This session is waiting on you. Respond to the pending request before snoozing it."),
     );
   }
 }
@@ -100,9 +100,9 @@ async function requestThreadUnpinConfirmation(input: {
     confirm(
       [
         input.title === null
-          ? m(msg('Unpin thread "this thread"?'))
-          : m(msg`Unpin thread "${{ title: input.title }}"?`),
-        m(msg("This will move the thread out of your pinned section.")),
+          ? m(msg('Unpin session "this session"?'))
+          : m(msg`Unpin session "${{ title: input.title }}"?`),
+        m(msg("This will move the session out of your pinned section.")),
       ].join("\n"),
     ),
   );
@@ -115,7 +115,7 @@ export async function navigateAfterThreadDeletion(navigate: () => Promise<void>)
     toastManager.add(
       stackedThreadToast({
         type: "error",
-        title: m(msg("Thread deleted, but navigation failed")),
+        title: m(msg("Session deleted, but navigation failed")),
         description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
       }),
     );
@@ -334,7 +334,7 @@ export function useThreadActions() {
       const confirmationResult = await settlePromise(() =>
         localApi.dialogs.confirm(
           [
-            m(msg("This thread is the only one linked to this worktree:")),
+            m(msg("This session is the only one linked to this worktree:")),
             displayWorktreePath ?? orphanedWorktreePath,
             "",
             m(msg("Delete the worktree too?")),
@@ -407,7 +407,7 @@ export function useThreadActions() {
           type: "warning",
           title: m(msg("Worktree kept")),
           description: m(
-            msg`Could not check whether other threads use ${{ path }}, so it was kept. ${{ message }}`,
+            msg`Could not check whether other sessions use ${{ path }}, so it was kept. ${{ message }}`,
           ),
         }),
       );
@@ -468,7 +468,7 @@ export function useThreadActions() {
 
   const pinThread = async (target: ScopedThreadRef, opts: { orderKey?: string } = {}) => {
     const result = await sendPin(target, opts);
-    if (result._tag === "Success") announce(m(msg("Pinned 1 thread")));
+    if (result._tag === "Success") announce(m(msg("Pinned 1 session")));
     return result;
   };
 
@@ -588,7 +588,7 @@ export function useThreadActions() {
       action: "Snoozed",
       claim: action,
       undo: () => runUndoPlan(target, ThreadUndo.planThreadUndo("snooze")),
-      failureTitle: m(msg("Failed to wake thread")),
+      failureTitle: m(msg("Failed to wake session")),
     });
     return result;
   };
@@ -627,9 +627,9 @@ export function useThreadActions() {
         localApi.dialogs.confirm(
           [
             title === null
-              ? m(msg('Delete thread "this thread"?'))
-              : m(msg`Delete thread "${{ title }}"?`),
-            m(msg("This permanently clears conversation history for this thread.")),
+              ? m(msg('Delete session "this session"?'))
+              : m(msg`Delete session "${{ title }}"?`),
+            m(msg("This permanently clears conversation history for this session.")),
           ].join("\n"),
           { variant: "destructive" },
         ),
