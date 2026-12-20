@@ -1,6 +1,7 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { type DesktopBridge, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { installPadcodeAccount, SIGNED_IN } from "../../../test/paddockApp";
 
 import {
   DraftId,
@@ -55,6 +56,7 @@ const projectRef = scopeProjectRef(environmentId, ProjectId.make("snap-shot-proj
 function setup(): Disposable {
   storage.clear();
   vi.stubGlobal("localStorage", storage);
+  const account = installPadcodeAccount();
   useComposerDraftStore.setState({
     draftsByThreadKey: {},
     draftThreadsByThreadKey: {},
@@ -65,6 +67,7 @@ function setup(): Disposable {
   return {
     [Symbol.dispose]() {
       dismissAllSnapShotAnimations();
+      account[Symbol.dispose]();
       vi.unstubAllGlobals();
       vi.restoreAllMocks();
     },
@@ -132,6 +135,26 @@ describe("open question delivery", () => {
     const bridge = { readSnapShot, acknowledgeSnapShot } as unknown as DesktopBridge;
     return { bridge, acknowledgeSnapShot };
   };
+
+  it("stops a pending capture when another account opens the same thread", async () => {
+    using _env = setup();
+    const reading = Promise.withResolvers<typeof capture>();
+    const { bridge, acknowledgeSnapShot } = makeBridge(() => reading.promise);
+    const resolveTarget = vi.fn(() => threadRef);
+    const delivery = deliverSnapShot(bridge, capture, resolveTarget);
+    using _other = installPadcodeAccount({ ...SIGNED_IN, userId: "other" });
+    const other = useComposerDraftStore.getState();
+    other.setPrompt(threadRef, "other draft");
+    reading.resolve(capture);
+    await delivery;
+    expect(resolveTarget).not.toHaveBeenCalled();
+    expect(acknowledgeSnapShot).not.toHaveBeenCalled();
+    expect(other.getComposerDraft(threadRef)).toMatchObject({
+      prompt: "other draft",
+      images: [],
+      persistedAttachments: [],
+    });
+  });
 
   it("reports an empty capture as unreadable, not too large", async () => {
     using _env = setup();

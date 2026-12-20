@@ -39,6 +39,7 @@ import type {
 } from "@t3tools/padcode-api/contract/voice";
 import type { DesktopBridge, SpeechTranscriptionOptions } from "@t3tools/contracts";
 import { encodeSpeechPcmRequest } from "@t3tools/shared/speech";
+import { padcodeAccountSignal } from "./state/padcodeAuth";
 import * as Schema from "effect/Schema";
 
 export interface Me {
@@ -307,11 +308,15 @@ export async function queueFollowUp(
     readonly metadata: Record<string, unknown> | undefined;
   },
 ): Promise<SessionQueue> {
+  const signal = padcodeAccountSignal();
+  if (!signal) throw new Error("No signed-in account");
   const attachments = await encodeAttachments(message.files);
+  signal.throwIfAborted();
   const answer = await request<{ readonly queue: SessionQueue }>(
     queuePath(sessionId, "/messages"),
     {
       method: "POST",
+      signal,
       ...jsonBody({
         text: message.text,
         ...(message.metadata === undefined ? {} : { metadata: message.metadata }),
@@ -332,9 +337,13 @@ export async function editFollowUp(
     readonly ifUpdatedAt: string;
   },
 ): Promise<SessionQueue> {
+  const signal = padcodeAccountSignal();
+  if (!signal) throw new Error("No signed-in account");
   const attachments = await encodeAttachments(message.files);
+  signal.throwIfAborted();
   return request<SessionQueue>(queueMessagePath(sessionId, messageId), {
     method: "PUT",
+    signal,
     ...jsonBody({
       text: message.text,
       metadata: message.metadata,

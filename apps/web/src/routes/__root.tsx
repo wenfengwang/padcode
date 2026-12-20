@@ -44,6 +44,7 @@ import { SignInRequiredSurface } from "../components/auth/SignInRequiredSurface"
 import { useHostedPromptLinkLanding } from "../components/promptLinks/HostedPromptLinkLanding";
 import { resolveAuthGateState } from "../padcodeApi";
 import { openUserSettings } from "../state/userSettings";
+import { activatePadcodeAccount } from "../state/padcodeAuth";
 
 import { getDesktopSnapShotBridge } from "../lib/desktopSnapShot";
 import { isChunkLoadError } from "../lib/chunkReloadGuard";
@@ -52,6 +53,7 @@ import { shouldResumeSnapShotSetupOnStartup } from "../lib/snapShotSetupResume";
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
     if (location.pathname === GUEST_PAGE_PATH) {
+      activatePadcodeAccount(null);
       return {
         authGateState: {
           status: "guest",
@@ -60,6 +62,7 @@ export const Route = createRootRoute({
     }
 
     const authGateState = await resolveAuthGateState();
+    activatePadcodeAccount(authGateState);
     if (authGateState.status === "authenticated") openUserSettings(authGateState.me.userId);
     if (
       authGateState.status === "authenticated" &&
@@ -176,7 +179,7 @@ function RootRouteBranch() {
   );
 
   return (
-    <PadcodePaddockProvider me={authGateState.me}>
+    <PadcodePaddockProvider key={authGateState.me.userId} me={authGateState.me}>
       {isWelcome ? (
         <>
           {appHosts}

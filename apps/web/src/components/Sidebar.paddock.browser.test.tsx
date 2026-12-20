@@ -251,10 +251,18 @@ it.each([false, true])(
     await expect.element(failure.getByText(/list failed/)).toBeVisible();
     expect(sidebar.element().textContent).not.toMatch(/No sessions yet|No servers yet/);
 
-    paddock.reconnect.mockImplementationOnce(() => {
-      paddock.follow.error = null;
-    });
-    await userEvent.click(failure.getByRole("button", { name: "Retry" }));
+    const retry = failure.getByRole("button", { name: "Retry" });
+    // Automatic retries while Playwright waits for the button must still see the failure.
+    retry.element().addEventListener(
+      "click",
+      () => {
+        paddock.reconnect.mockImplementationOnce(() => {
+          paddock.follow.error = null;
+        });
+      },
+      { once: true },
+    );
+    await userEvent.click(retry);
     await expect.element(failure).not.toBeInTheDocument();
     expect(paddock.other.loadMore).toHaveBeenCalledTimes(withEmptyAgent ? 1 : 0);
     expect(paddock.other.reconnect).not.toHaveBeenCalled();

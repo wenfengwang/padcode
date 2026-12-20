@@ -1,3 +1,4 @@
+import { installTestComposer } from "../testing/composerAccount";
 import { RegistryContext } from "@effect/atom-react";
 import { savePaddockModelPick } from "@t3tools/client-runtime/paddock-session-config";
 import { PaddockConnectionError, PaddockError, type PaddockClient } from "@paddockai/client";
@@ -156,6 +157,8 @@ import {
   waitForComposerDraftsLoaded,
 } from "./use-composer-drafts";
 import { useThreadComposerState } from "./use-thread-composer-state";
+
+installTestComposer();
 
 const decodeMessageContext = Schema.decodeSync(OrchestrationMessageContext);
 const environmentId = EnvironmentId.make("agt_1");

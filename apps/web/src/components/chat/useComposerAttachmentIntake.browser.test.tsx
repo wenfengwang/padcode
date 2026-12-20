@@ -16,6 +16,7 @@ import { resetConfirmDialogForTests } from "~/confirmDialog";
 import { imageContextReference } from "~/lib/composerContextRecords";
 import { formatInlineContextReference } from "~/lib/composerContextReferences";
 import { act, render } from "../../../test/render";
+import { installPadcodeAccount, SIGNED_IN } from "../../../test/paddockApp";
 import {
   type ComposerImageAttachment,
   DraftId,
@@ -87,6 +88,7 @@ const visiblePreparing = (targetKey: string) =>
 it.each(["available", "full", "duplicate"] as const)(
   "finishes a cancelled question's screenshot and handles a waiting send (%s)",
   async (capacity) => {
+    using _account = installPadcodeAccount();
     const store = useComposerDraftStore.getState();
     const environmentId = EnvironmentId.make(`intake-recovery-${capacity}`);
     const threadId = ThreadId.make("thread");
@@ -271,6 +273,7 @@ it("gives the last attachment slot to a readable image after an empty one", asyn
 });
 
 it("saves recovered image records alongside existing records and drops stale results", async () => {
+  using _account = installPadcodeAccount();
   const target = DraftId.make("intake-recovery-persisted-records");
   const store = useComposerDraftStore.getState();
   using _draft = { [Symbol.dispose]: () => store.clearComposerContent(target) };
@@ -295,6 +298,14 @@ it("saves recovered image records alongside existing records and drops stale res
   await store.appendPersistedAttachments(target, images, [recovered, stale]);
 
   expect(store.getComposerDraft(target)?.persistedAttachments).toEqual([saved, recovered]);
+
+  using _other = installPadcodeAccount({ ...SIGNED_IN, userId: "other" });
+  const other = useComposerDraftStore.getState();
+  const ownRecord = { ...saved, dataUrl: "data:image/png;base64,BA==" };
+  other.addImages(target, hydrateImagesFromPersisted([ownRecord]));
+  await other.syncPersistedAttachments(target, [ownRecord]);
+  await store.syncPersistedAttachments(target, [saved]);
+  expect(other.getComposerDraft(target)?.persistedAttachments).toEqual([ownRecord]);
 });
 
 it("prepares a repeated paste without a tile, and still keeps a different image", async () => {

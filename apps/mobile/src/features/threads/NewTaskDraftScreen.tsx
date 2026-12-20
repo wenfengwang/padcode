@@ -87,6 +87,7 @@ import {
   draftSessionHarness,
 } from "@t3tools/client-runtime/paddock-session-config";
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
+import { composerAccount, composerAccountAtom } from "../../state/composerAccount";
 import { prepareNewTaskCheckout, settleFailedNewTask } from "../../state/newTaskCheckout";
 import { usePaddock } from "@paddockai/react";
 import { paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
@@ -189,6 +190,7 @@ export function NewTaskDraftScreen(props: {
   const [creationMetadata] = useState(makeTurnCommandMetadata);
   const submission = useThreadSubmission();
   const paddock = usePaddock();
+  const owner = useAtomValue(composerAccountAtom);
   const projects = useAgentProjects();
   const flow = useNewTaskFlow();
   const navigation = useNavigation();
@@ -727,8 +729,10 @@ export function NewTaskDraftScreen(props: {
     const sent = uniquelyNamedDraft(message);
     const metadata = paddockMessageMetadata(sent.text, sent.context);
     const agents = appAtomRegistry.get(agentDirectoryAtom);
+    if (owner === null || owner !== composerAccount()) return null;
     flow.setSubmitting(true);
     const attachments = await settlePromise(() => readDraftAttachmentInputs(sent.attachments));
+    if (owner !== composerAccount()) return null;
     if (AsyncResult.isFailure(attachments)) {
       flow.setSubmitting(false);
       Dialog.alert(
@@ -758,6 +762,7 @@ export function NewTaskDraftScreen(props: {
       send.checkout === null
         ? await prepareNewTaskCheckout(message.environmentId, target)
         : AsyncResult.success(send.checkout);
+    if (owner !== composerAccount()) return null;
     if (AsyncResult.isFailure(checkout)) {
       endFreshSessionSend(draftKey, true);
       flow.setSubmitting(false);
@@ -790,10 +795,12 @@ export function NewTaskDraftScreen(props: {
         },
       }),
     );
+    if (owner !== composerAccount()) return null;
     const failure = AsyncResult.isFailure(created) ? squashAtomCommandFailure(created) : null;
     const session = AsyncResult.isSuccess(created)
       ? created.value.session
       : await settleFailedNewTask(message.environmentId, checkout.value, messageId, failure);
+    if (owner !== composerAccount()) return null;
     endFreshSessionSend(draftKey, session !== null || paddockSendRefused(failure), checkout.value);
     flow.setSubmitting(false);
     if (session === null) {

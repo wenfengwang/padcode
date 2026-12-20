@@ -22,6 +22,7 @@ import {
   type ComposerAttachmentUploadState,
 } from "../lib/composerAttachmentUploadQueue";
 import { appAtomRegistry } from "./atom-registry";
+import { composerAccount } from "./composerAccount";
 import { assetEnvironment } from "./assets";
 import { environmentServerConfigsAtom } from "./server";
 import {
@@ -242,12 +243,15 @@ const recordComposerAttachmentUpload = Effect.fn("ComposerAttachments.recordUplo
   );
 });
 
-const createComposerUploadRegistry = () =>
-  createAttachmentUploadRegistry<ComposerAttachmentUploadRequest>({
+const createComposerUploadRegistry = () => {
+  const owner = composerAccount();
+  return createAttachmentUploadRegistry<ComposerAttachmentUploadRequest>({
     key: (request) => composerAttachmentUploadKey(request.environmentId, request.attachment.id),
     environmentId: (request) => request.environmentId,
     concurrencyPerEnvironment: 3,
-    onChange: (states) => appAtomRegistry.set(composerAttachmentUploadsAtom, states),
+    onChange: (states) => {
+      if (composerAccount() === owner) appAtomRegistry.set(composerAttachmentUploadsAtom, states);
+    },
     // The file stays on disk while its upload reads it, even if its draft lets go meanwhile.
     upload: ({ environmentId, attachment }, reportProgress) =>
       Effect.acquireUseRelease(
@@ -259,8 +263,10 @@ const createComposerUploadRegistry = () =>
         () => uploadComposerAttachment(environmentId, attachment, reportProgress),
         (release) => Effect.sync(() => release?.()),
       ),
-    onUploaded: recordComposerAttachmentUpload,
+    onUploaded: (request, id) =>
+      composerAccount() === owner ? recordComposerAttachmentUpload(request, id) : Effect.void,
   });
+};
 
 function composerAttachmentUploads() {
   uploadQueue ??= createComposerUploadRegistry();
@@ -310,7 +316,10 @@ export function createComposerAttachmentUploadWorker(
     dispose: () => {
       unsubscribe();
       queue.dispose();
-      if (uploadQueue === queue) uploadQueue = null;
+      if (uploadQueue === queue) {
+        uploadQueue = null;
+        appAtomRegistry.set(composerAttachmentUploadsAtom, {});
+      }
     },
   };
 }

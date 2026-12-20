@@ -11,6 +11,7 @@ import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import { EnvironmentId } from "@t3tools/contracts";
 
 import type { Me } from "~/padcodeApi";
+import { activatePadcodeAccount } from "~/state/padcodeAuth";
 
 export const AGENT_ID = "agt_app";
 export const ENVIRONMENT_ID = EnvironmentId.make(AGENT_ID);
@@ -20,6 +21,11 @@ export const SIGNED_IN: Me = {
   projectId: "prj_app",
   paddockBaseUrl: "http://paddock.invalid",
 };
+
+export function installPadcodeAccount(me: Me = SIGNED_IN): Disposable {
+  activatePadcodeAccount({ status: "authenticated", me });
+  return { [Symbol.dispose]: () => activatePadcodeAccount(null) };
+}
 
 /** The models Padcode lists for every harness. */
 const PADDOCK_MODELS: ReadonlyArray<Model> = [
@@ -250,10 +256,12 @@ export function installPaddockApp(
   agents: ReadonlyArray<ListedAgent>,
   sessions: ReadonlyArray<SessionSnapshot>,
 ): Disposable {
+  const account = installPadcodeAccount();
   installed = { agents, sessions };
   return {
     [Symbol.dispose]: () => {
       installed = { agents: [], sessions: [] };
+      account[Symbol.dispose]();
     },
   };
 }

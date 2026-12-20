@@ -31,6 +31,7 @@ import { m } from "../i18n/messages";
 import { downloadAttachmentForPreview } from "../lib/attachmentDownload";
 import { subscribePadcodeEvents } from "../padcodeEvents";
 import { appAtomRegistry } from "./atom-registry";
+import { composerAccount } from "./composerAccount";
 import { beginQueuedRunEdit, type QueuedRunEdit } from "./queued-run-edit";
 
 const followUpQueues = createPadcodeFollowUpQueues({
@@ -97,13 +98,15 @@ export async function queueFollowUp(
   files: ReadonlyArray<AttachmentInput>,
   metadata?: Record<string, unknown>,
 ): Promise<MessageId> {
+  const owner = composerAccount();
   const attachments = await queuedAttachmentUploads(files);
+  if (!owner || owner !== composerAccount()) throw new Error(m(msg("Message not sent")));
   const { messageId, queue } = await appendQueuedMessage(sessionId, {
     text,
     ...(metadata === undefined ? {} : { metadata }),
     ...(attachments.length > 0 ? { attachments } : {}),
   });
-  applied(queue);
+  if (owner === composerAccount()) applied(queue);
   return MessageId.make(messageId);
 }
 
@@ -115,15 +118,16 @@ export async function replaceFollowUp(
   files: ReadonlyArray<AttachmentInput>,
   ifUpdatedAt?: string,
 ): Promise<FollowUpQueue> {
+  const owner = composerAccount();
   const attachments = await queuedAttachmentUploads(files);
-  return applied(
-    await replaceQueuedMessage(sessionId, messageId, {
-      text,
-      metadata,
-      attachments,
-      ...(ifUpdatedAt === undefined ? {} : { ifUpdatedAt }),
-    }),
-  );
+  if (!owner || owner !== composerAccount()) throw new Error(m(msg("Message not sent")));
+  const queue = await replaceQueuedMessage(sessionId, messageId, {
+    text,
+    metadata,
+    attachments,
+    ...(ifUpdatedAt === undefined ? {} : { ifUpdatedAt }),
+  });
+  return owner === composerAccount() ? applied(queue) : queue;
 }
 
 export async function removeFollowUp(sessionId: string, messageId: string): Promise<FollowUpQueue> {

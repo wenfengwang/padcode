@@ -91,11 +91,13 @@ import {
 } from "./thread-outbox-model";
 import { createThreadOutboxManager, ThreadOutboxManagerError } from "./thread-outbox-manager";
 import {
-  expoThreadOutboxStorage,
+  threadOutboxStorage,
   ThreadOutboxStorageError,
   type ThreadOutboxLoadResult,
   type ThreadOutboxStorage,
 } from "./thread-outbox-storage";
+
+const expoThreadOutboxStorage = threadOutboxStorage("padcode-test");
 
 function queuedMessage(input: {
   readonly environmentId?: string;

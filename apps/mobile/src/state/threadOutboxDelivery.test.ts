@@ -1,3 +1,4 @@
+import { installTestComposer } from "../testing/composerAccount";
 import {
   acknowledgedThreadMessagesAtom,
   pruneCaughtUpAcknowledgedThreadMessages,
@@ -167,6 +168,8 @@ import {
   removeAcknowledgedExistingThreadMessage,
   restoreRejectedQueuedMessage,
 } from "./threadOutboxDelivery";
+
+installTestComposer();
 
 function queuedMessage(input: {
   readonly messageId: string;
