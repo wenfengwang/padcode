@@ -32,6 +32,7 @@ import * as Queue from "../src/queue/queue.ts";
 import * as Server from "../src/server.ts";
 import * as Store from "../src/store.ts";
 import type { StreamContext } from "../src/streams/handlers.ts";
+import { seedServer } from "./fakes.ts";
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -40,6 +41,7 @@ if (!databaseUrl) {
 
 const run = NodeCrypto.randomBytes(4).toString("hex");
 const PREFIX = `s7_${run}_`;
+const OWNER = `${PREFIX}owner`;
 const BUNDLE_ID = "dev.padcode.app";
 const PACKAGE = "dev.padcode.android";
 const FCM_PROJECT = "padcode-test";
@@ -177,6 +179,21 @@ const makeFakes = Effect.gen(function* () {
       paddockRequests.push(req.url ?? "");
       const parts = (req.url ?? "").split("?")[0]?.split("/").filter(Boolean) ?? [];
       const sessionId = parts[2] ?? "";
+      if (parts[1] === "agents" && sessionId === `agt_${PREFIX}`) {
+        return send(res, 200, {
+          id: sessionId,
+          projectId: `prj_${OWNER}`,
+          metadata: { app: "padcode" },
+        });
+      }
+      if (parts[1] === "projects" && parts[3] === "tokens") {
+        return send(res, 200, {
+          ...JSON.parse(await readBody(req)),
+          projectId: `prj_${OWNER}`,
+          agents: [`agt_${PREFIX}`],
+          token: "pdk_at_test",
+        });
+      }
       const session = sessions.get(sessionId);
       if (session !== undefined && req.method === "POST" && parts[3] === "messages") {
         return refused.has(sessionId)
@@ -278,6 +295,8 @@ const layerCleanup = Layer.effectDiscard(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`DELETE FROM users WHERE user_id LIKE ${"s7\\_%"}`;
+    yield* Store.bindUser({ userId: OWNER, email: null, projectId: `prj_${OWNER}` });
+    yield* seedServer(OWNER, `agt_${PREFIX}`);
   }),
 );
 
@@ -324,6 +343,8 @@ let users = 0;
 const signUp = Effect.gen(function* () {
   const userId = `${PREFIX}user_${++users}`;
   yield* Store.bindUser({ userId, email: null, projectId: `prj_${userId}` });
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${`agt_${PREFIX}`}, ${userId})`;
   const token = yield* Store.createSession({ userId, kind: "app" });
   return { userId, headers: { authorization: `Bearer ${token}` } };
 });
@@ -1434,7 +1455,6 @@ describe("push", () => {
         const { userId, headers } = yield* signUp;
         const token = apnsToken();
         yield* registerIos(headers, token);
-        const { paddock } = yield* contextFor(userId);
         const dispatched = yield* startSession("Dispatched", "First reply");
         const sentNow = yield* startSession("Sent now", "Second reply");
         yield* queueFollowUp(userId, dispatched.sessionId);
@@ -1444,11 +1464,8 @@ describe("push", () => {
         fakes.refused.add(dispatched.sessionId);
         fakes.refused.add(sentNow.sessionId);
 
-        assert.strictEqual(yield* Queue.dispatch(paddock, userId, dispatched.sessionId), "held");
-        assert.strictEqual(
-          yield* Queue.sendNow(paddock, userId, sentNow.sessionId, messageId),
-          "held",
-        );
+        assert.strictEqual(yield* Queue.dispatch(userId, dispatched.sessionId), "held");
+        assert.strictEqual(yield* Queue.sendNow(userId, sentNow.sessionId, messageId), "held");
         yield* Push.releaseHeldCompletions;
         assert.deepStrictEqual(
           fakes.apnsRequests
