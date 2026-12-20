@@ -80,7 +80,7 @@ export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
         connectionState.hasConnections && props.filter.items.length > 0
           ? [
               {
-                title: gt`Filter threads`,
+                title: gt`Filter sessions`,
                 icon: workspaceListFilterIcon(props.filter.customized),
                 items: props.filter.items,
               },

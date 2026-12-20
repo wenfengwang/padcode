@@ -19,7 +19,7 @@ export function DraftEnvironmentControl(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={gt`Choose environment, ${{ label: props.label }}, ${{ status: props.status }}`}
+      accessibilityLabel={gt`Choose server, ${{ label: props.label }}, ${{ status: props.status }}`}
       disabled={props.disabled}
       onPress={props.onChooseEnvironment}
       className="flex-row items-center gap-1.5 rounded-xl px-3 py-2 active:opacity-65"

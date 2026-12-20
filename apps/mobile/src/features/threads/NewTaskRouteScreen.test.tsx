@@ -24,6 +24,7 @@ function project(id: string, workspaceRoot: string): EnvironmentProject {
   };
 }
 
+const home = project("/home/user/workspace", "/home/user/workspace");
 const regular = project("app", "/repo/app");
 const scratch = project("scratch", "/scratch");
 
@@ -95,7 +96,7 @@ vi.mock("../../state/entities", () => ({
   useServerConfigs: () => new Map([[environmentId, { scratchWorkspaceRoot: "/scratch" }]]),
 }));
 vi.mock("../../state/projects", () => ({
-  useAgentProjects: () => [regular, scratch],
+  useAgentProjects: () => [home, regular, scratch],
   projectEnvironment: { openScratch: {} },
 }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => harness.openScratch }));
@@ -106,7 +107,10 @@ vi.mock("../../state/use-remote-environment-registry", () => ({
   }),
 }));
 vi.mock("../../state/workspace", () => ({
-  useWorkspaceState: () => ({ state: { hasReadyEnvironment: true } }),
+  useWorkspaceState: () => ({
+    environments: [{ environmentId, environmentLabel: "Studio" }],
+    state: { hasReadyEnvironment: true },
+  }),
 }));
 vi.mock("../sharing/IncomingShareProvider", () => ({
   useIncomingShare: () => ({ getShare: () => null, releaseShareReservation: vi.fn() }),
@@ -117,6 +121,15 @@ vi.mock("../layout/workspace/useSelectWorkspaceDetail", () => ({
 vi.mock("./new-task-flow-provider", () => ({
   useNewTaskFlow: () => ({
     projectScopes: [
+      {
+        key: "default",
+        title: "Renamed folder",
+        representative: home,
+        projects: [home],
+        projectRefs: [],
+        pinned: false,
+        archived: false,
+      },
       {
         key: "app",
         title: "app",
@@ -142,10 +155,10 @@ it("keeps the project picked while No project was still opening", async () => {
   const container = document.createElement("div");
   const root = createRoot(container);
   using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
-  act(() => root.render(<NewTaskRouteScreen route={{ params: undefined } as never} />));
+  act(() => root.render(<NewTaskRouteScreen route={{ params: { environmentId } } as never} />));
   const row = (label: string) => container.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
 
-  act(() => row("No workspace").click());
+  act(() => row("Default folder").click());
   await act(async () => row("app").click());
   await act(async () => opening.resolve({ _tag: "Success", value: scratch }));
 
@@ -167,7 +180,7 @@ function renderWithSavedDraft() {
 
   const container = document.createElement("div");
   const root = createRoot(container);
-  const route = { params: { draftId: "existing-draft" } } as never;
+  const route = { params: { draftId: "existing-draft", environmentId } } as never;
   act(() => root.render(<NewTaskRouteScreen key="first" route={route} />));
   return {
     opening,
@@ -191,7 +204,7 @@ const appDraftSelection = [
 it("keeps the picked project after backing out and reopening while No project is pending", async () => {
   using screen = renderWithSavedDraft();
 
-  act(() => screen.row("No workspace").click());
+  act(() => screen.row("Default folder").click());
   act(() => screen.root.render(null));
   act(() => screen.root.render(<NewTaskRouteScreen key="second" route={screen.route} />));
   await act(async () => screen.row("app").click());
@@ -206,7 +219,7 @@ it("keeps the picked project after backing out and reopening while No project is
 it("cancels the No project draft retarget when another project is picked", async () => {
   using screen = renderWithSavedDraft();
 
-  act(() => screen.row("No workspace").click());
+  act(() => screen.row("Default folder").click());
   await act(async () => screen.opening.resolve({ _tag: "Success", value: scratch }));
   const scratchSignal = vi
     .mocked(retargetSavedNewTaskDraft)
@@ -217,4 +230,15 @@ it("cancels the No project draft retarget when another project is picked", async
   await act(async () => screen.retargeting.resolve(true));
 
   expect(harness.selectDetail.mock.calls).toEqual(appDraftSelection);
+});
+
+it("chooses a server by name, not a renamed default folder or any of its repositories", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
+  act(() => root.render(<NewTaskRouteScreen route={{ params: undefined } as never} />));
+  expect(container.querySelector('[aria-label="app"]')).toBeNull();
+  await act(async () => container.querySelector<HTMLElement>('[aria-label="Studio"]')!.click());
+  expect(harness.setProject).toHaveBeenLastCalledWith(home);
 });

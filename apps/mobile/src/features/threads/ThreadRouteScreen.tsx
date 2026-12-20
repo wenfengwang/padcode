@@ -159,7 +159,7 @@ function ThreadRouteFallbackLayout(props: {
       header={
         inspectorHeaderShown ? undefined : (
           <AppBar
-            title={gt`Thread`}
+            title={gt`Session`}
             {...(props.subtitle === undefined ? {} : { subtitle: props.subtitle })}
             onBackToList={goBack}
             hideBottomBorder
@@ -176,7 +176,7 @@ function OpeningThreadLoadingScreen() {
   const gt = useGT();
   return (
     <ThreadRouteFallbackLayout>
-      <LoadingScreen message={gt`Opening thread…`} messagePlacement="above-spinner" embedded />
+      <LoadingScreen message={gt`Opening session…`} messagePlacement="above-spinner" embedded />
     </ThreadRouteFallbackLayout>
   );
 }
@@ -274,7 +274,7 @@ function ThreadRouteButton(props: {
 }
 
 function ThreadUnavailableScreen(props: {
-  readonly reason: ThreadUnavailableReason;
+  readonly reason: ThreadUnavailableReason | "missing-child";
   readonly environment: string;
   readonly onReconnect: () => void;
   readonly onOpenConnections: () => void;
@@ -284,7 +284,7 @@ function ThreadUnavailableScreen(props: {
   const { environment } = props;
   if (props.reason === "unknown-environment") {
     return (
-      <ThreadRouteMessage title={gt`Server not added`} detail={gt`Add it to open this thread.`}>
+      <ThreadRouteMessage title={gt`Server not added`} detail={gt`Add it to open this session.`}>
         <ThreadRouteButton tone="primary" label={gt`Add server`} onPress={props.onAddEnvironment} />
       </ThreadRouteMessage>
     );
@@ -308,10 +308,16 @@ function ThreadUnavailableScreen(props: {
   const switchedOff = props.reason === "switched-off";
   return (
     <ThreadRouteMessage
-      title={switchedOff ? gt`${{ environment }} is switched off` : gt`Thread not found`}
+      title={
+        switchedOff
+          ? gt`${{ environment }} is switched off`
+          : props.reason === "missing-child"
+            ? gt`Thread not found`
+            : gt`Session not found`
+      }
       detail={
         switchedOff
-          ? gt`Turn it on to open this thread.`
+          ? gt`Turn it on to open this session.`
           : gt`It may be deleted or not on ${{ environment }}.`
       }
       subtitle={environment}
@@ -344,7 +350,7 @@ function ThreadConnectionWaitScreen(props: {
           ? gt`Connecting to ${{ environment: props.environment }}`
           : gt`Can't reach ${{ environment: props.environment }}`
       }
-      detail={gt`The thread opens once it connects.`}
+      detail={gt`The session opens once it connects.`}
       subtitle={props.environment}
     >
       <ThreadRouteButton
@@ -407,7 +413,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   if (environmentIdRaw === null || threadIdRaw === null) {
     return props.inspectorPresentation ? (
       <InspectorHeaderShownContext value>
-        <ThreadInspectorHeader title={gt`Thread`} {...props.inspectorPresentation} />
+        <ThreadInspectorHeader title={gt`Session`} {...props.inspectorPresentation} />
         <OpeningThreadLoadingScreen />
       </InspectorHeaderShownContext>
     ) : (
@@ -478,7 +484,7 @@ function PaddockChildThreadRoute(
   ) {
     return withInspectorHeader(
       <ThreadUnavailableScreen
-        reason="missing"
+        reason="missing-child"
         environment={environmentLabel}
         onReconnect={reconnect}
         onOpenConnections={() => {
@@ -761,7 +767,7 @@ function PaddockThreadRoute(
     props.inspectorPresentation ? (
       <InspectorHeaderShownContext value>
         <ThreadInspectorHeader
-          title={listedThread?.title ?? gt`Thread`}
+          title={listedThread?.title ?? gt`Session`}
           {...props.inspectorPresentation}
         />
         {content}
@@ -1234,7 +1240,7 @@ function ThreadRouteContent(
   );
   const inspectorHeader = props.inspectorPresentation ? (
     <ThreadInspectorHeader
-      title={selectedThread.title || gt`Thread`}
+      title={selectedThread.title || gt`Session`}
       subtitle={threadStatusLabel ?? undefined}
       {...props.inspectorPresentation}
     />

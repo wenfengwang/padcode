@@ -4,6 +4,7 @@ import { AddProjectLocalFolderScreen, type WorkspaceFolderTarget } from "./AddPr
 type AddProjectLocalRouteParams = {
   readonly environmentId?: string | string[];
   readonly machineId?: string | string[];
+  readonly forSession?: boolean;
 };
 
 export function AddProjectLocalRoute({

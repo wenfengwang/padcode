@@ -136,7 +136,7 @@ afterEach(() => {
 it("creates the thread's read-only guest link through the Padcode API", async () => {
   await renderSheet();
   expect(container.textContent).toContain(
-    "Anyone with the link can read the thread until it expires in 24 hours.",
+    "Anyone with the link can read the session until it expires in 24 hours.",
   );
   expect(button().textContent).toBe("Create link");
   expect(button().disabled).toBe(false);

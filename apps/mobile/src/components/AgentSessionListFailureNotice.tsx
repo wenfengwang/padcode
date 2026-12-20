@@ -15,7 +15,7 @@ export function AgentSessionListFailureNotice(props: {
     <View className="flex-1 justify-center gap-4 bg-screen px-6">
       <Notice
         tone="danger"
-        message={gt`Some threads of ${{ agent: props.failure.agentName }} did not load: ${{ error: props.failure.error }}`}
+        message={gt`Some sessions of ${{ agent: props.failure.agentName }} did not load: ${{ error: props.failure.error }}`}
       />
       <Button tone="primary" label={gt`Retry`} onPress={retryFailedAgentSessionLists} />
     </View>

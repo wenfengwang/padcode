@@ -1,3 +1,4 @@
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { isDraftThreadRoute } from "./thread-route-state";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react-native";
@@ -56,6 +57,7 @@ import { deriveHomeEmptyState } from "../home/home-empty-state";
 import { openSettings } from "../settings/settings-navigation";
 
 type NewTaskRouteParams = {
+  readonly environmentId?: string;
   readonly incomingShareId?: string | string[];
   /** An existing draft whose project is gone; the chosen project takes it over. */
   readonly draftId?: string | string[];
@@ -76,7 +78,7 @@ function deriveProjectEmptyState(
   readonly loading: boolean;
 } {
   if (catalogState.isLoadingConnections || (!catalogState.hasConnections && signedIn)) {
-    return deriveHomeEmptyState(catalogState, 0, signedIn, resolve);
+    return deriveHomeEmptyState(catalogState, signedIn, resolve);
   }
 
   if (!catalogState.hasConnections) {
@@ -98,10 +100,10 @@ function deriveProjectEmptyState(
       title:
         catalogState.connectionState === "unsupported"
           ? resolve(msg("Client not supported"))
-          : resolve(msg("Machines unavailable")),
+          : resolve(msg("Servers unavailable")),
       detail:
         runtimeConnectionErrorText(catalogState, resolve) ??
-        resolve(msg("Can't reach your machines. Check your connection, then retry.")),
+        resolve(msg("Can't reach your servers. Check your connection, then retry.")),
       loading: false,
     };
   }
@@ -112,15 +114,15 @@ function deriveProjectEmptyState(
     catalogState.connectionError === null
   ) {
     return {
-      title: resolve(msg("Connecting to your machines")),
-      detail: resolve(msg("Loading workspaces from your machines.")),
+      title: resolve(msg("Connecting to your servers")),
+      detail: resolve(msg("Loading folders from your servers.")),
       loading: true,
     };
   }
 
   return {
-    title: resolve(msg("No workspaces found")),
-    detail: resolve(msg("Your machines did not report any workspaces.")),
+    title: resolve(msg("No folders found")),
+    detail: resolve(msg("Choose a different server or browse its folders.")),
     loading: false,
   };
 }
@@ -129,6 +131,7 @@ function NewTaskHeader(props: {
   readonly title: string;
   readonly subtitle: string | null;
   readonly canAddProject: boolean;
+  readonly environmentId: string | undefined;
   readonly searchText: string;
   readonly onSearchTextChange: (text: string) => void;
 }) {
@@ -149,9 +152,12 @@ function NewTaskHeader(props: {
           props.canAddProject
             ? [
                 {
-                  accessibilityLabel: gt`Add workspace`,
+                  accessibilityLabel: gt`Add folder`,
                   icon: "plus",
-                  onPress: () => navigation.dispatch(StackActions.push("AddProject")),
+                  onPress: () =>
+                    navigation.dispatch(
+                      StackActions.push("AddProject", { environmentId: props.environmentId }),
+                    ),
                 },
               ]
             : []
@@ -159,7 +165,7 @@ function NewTaskHeader(props: {
         search={{
           value: props.searchText,
           onChangeText: props.onSearchTextChange,
-          placeholder: gt`Search workspaces`,
+          placeholder: props.environmentId ? gt`Search folders` : gt`Search servers`,
         }}
       />
     </>
@@ -172,7 +178,8 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const projects = useAgentProjects();
   const [searchText, setSearchText] = useState("");
   const { projectScopes, selectedEnvironmentId, setProject } = useNewTaskFlow();
-  const { state: catalogState } = useWorkspaceState();
+  const { environments, state: catalogState } = useWorkspaceState();
+  const folderServer = route.params?.environmentId;
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const isFocused = useIsFocused();
@@ -187,35 +194,50 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
     : route.params?.draftId;
   const incomingShareSubtitle = incomingShare
     ? incomingShare.attachments.length === 0
-      ? gt`Choose a workspace for what you shared`
+      ? gt`Choose a server for what you shared`
       : incomingShare.attachments.length === 1
         ? incomingShare.attachments[0]?.type === "image"
-          ? gt`Choose a workspace for the image you shared`
-          : gt`Choose a workspace for the file you shared`
+          ? gt`Choose a server for the image you shared`
+          : gt`Choose a server for the file you shared`
         : incomingShare.attachments.every((attachment) => attachment.type === "image")
           ? gt`${plural(
               { count: incomingShare.attachments.length },
               {
-                other: part`Choose a workspace for the ${{ count: incomingShare.attachments.length }} images you shared`,
+                other: part`Choose a server for the ${{ count: incomingShare.attachments.length }} images you shared`,
               },
             )}`
           : gt`${plural(
               { count: incomingShare.attachments.length },
               {
-                other: part`Choose a workspace for the ${{ count: incomingShare.attachments.length }} files you shared`,
+                other: part`Choose a server for the ${{ count: incomingShare.attachments.length }} files you shared`,
               },
             )}`
     : null;
-  const screenTitle = incomingShare ? gt`Start a task` : gt`Choose workspace`;
+  const screenTitle = folderServer ? gt`Working directory` : gt`Choose server`;
+  const serverLabel = environments.find(
+    (server) => server.environmentId === folderServer,
+  )?.environmentLabel;
   const signedIn = usePadcodeAuth().status === "signedIn";
   const projectEmptyState = deriveProjectEmptyState(catalogState, signedIn, m);
   const serverConfigs = useServerConfigs();
-  const listScopes = pickableProjectGroups(projectScopes).filter(
-    (scope) =>
-      !scope.projects.every((project) =>
-        isScratchProject(project, serverConfigs.get(project.environmentId)?.scratchWorkspaceRoot),
-      ),
-  );
+  const listScopes = folderServer
+    ? pickableProjectGroups(projectScopes).filter(
+        ({ representative }) =>
+          representative.environmentId === folderServer &&
+          !isScratchProject(
+            representative,
+            serverConfigs.get(representative.environmentId)?.scratchWorkspaceRoot,
+          ),
+      )
+    : projectScopes
+        .filter(({ representative }) => representative.workspaceRoot === AGENT_WORKSPACE_PATH)
+        .map((scope) => ({
+          ...scope,
+          title:
+            environments.find(
+              (server) => server.environmentId === scope.representative.environmentId,
+            )?.environmentLabel ?? scope.title,
+        }));
   const visibleScopes = filterProjectScopes(listScopes, searchText);
   const resumedDestinationKeyRef = useRef<string | null>(null);
   const reservedDestinationProject = incomingShare?.destination
@@ -237,7 +259,11 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const scratchOption =
     reservedDestinationProject === null
       ? resolveNewTaskScratchOption({
-          environments: connectedEnvironments,
+          environments: folderServer
+            ? connectedEnvironments.filter(
+                (environment) => environment.environmentId === folderServer,
+              )
+            : connectedEnvironments,
           serverConfigs,
           selectedEnvironmentId,
         })
@@ -257,7 +283,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
       } catch (error) {
         if (signal?.aborted) return;
         Dialog.alert(
-          gt`Could not change workspace`,
+          gt`Could not change folder`,
           errorDisplayMessage(error, m) ?? gt`The shared content reservation could not be updated.`,
         );
         return;
@@ -288,10 +314,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
           );
     if (signal?.aborted) return;
     if (retargeted === null) {
-      Dialog.alert(
-        gt`Could not change workspace`,
-        gt`Saved drafts could not be loaded. Try again.`,
-      );
+      Dialog.alert(gt`Could not change folder`, gt`Saved drafts could not be loaded. Try again.`);
       return;
     }
     const draftId = retargeted ? routeDraftId : undefined;
@@ -325,9 +348,8 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
       if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         Dialog.alert(
-          gt`Could not start without a workspace`,
-          errorDisplayMessage(error, m) ??
-            gt`The folder for threads without a workspace could not be created.`,
+          gt`Could not open the default folder`,
+          errorDisplayMessage(error, m) ?? gt`The default folder could not be created.`,
         );
       }
       return;
@@ -373,8 +395,9 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
     <View collapsable={false} className="flex-1 bg-sheet">
       <NewTaskHeader
         title={screenTitle}
-        subtitle={incomingShareSubtitle}
+        subtitle={serverLabel ?? incomingShareSubtitle}
         canAddProject={catalogState.hasReadyEnvironment}
+        environmentId={folderServer}
         searchText={searchText}
         onSearchTextChange={setSearchText}
       />
@@ -396,13 +419,32 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
               : {}),
           }}
         >
+          {folderServer && serverLabel ? (
+            <View collapsable={false} className="overflow-hidden rounded-[24px] bg-grouped-card">
+              <NavigationRow
+                className="bg-grouped-card"
+                title={gt`Browse folders`}
+                leading={
+                  <SymbolView name="folder" size={20} tintColorClassName="accent-icon-muted" />
+                }
+                onPress={() =>
+                  navigation.dispatch(
+                    StackActions.push("AddProjectLocal", {
+                      environmentId: folderServer,
+                      forSession: true,
+                    }),
+                  )
+                }
+              />
+            </View>
+          ) : null}
           {scratchOption !== null && listScopes.length > 0 ? (
             Platform.OS === "android" ? (
               <View collapsable={false} className="overflow-hidden rounded-[28px] bg-grouped-card">
                 <NavigationRow
                   className="bg-grouped-card"
-                  title={gt`No workspace`}
-                  subtitle={gt`Start a task without a workspace`}
+                  title={gt`Default folder`}
+                  subtitle={gt`Start a session in the default folder`}
                   disabled={!canStartScratch}
                   onPress={() => void startScratch()}
                   leading={
@@ -419,7 +461,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
               <View collapsable={false} className="overflow-hidden rounded-[24px] bg-grouped-card">
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={gt`No workspace`}
+                  accessibilityLabel={gt`Default folder`}
                   disabled={!canStartScratch}
                   onPress={() => void startScratch()}
                   className={cn(
@@ -437,10 +479,10 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   </View>
                   <View className="min-w-0 flex-1">
                     <Text className="text-base font-t3-bold leading-snug">
-                      <T>No workspace</T>
+                      <T>Default folder</T>
                     </Text>
                     <Text className="text-xs leading-snug text-foreground-muted" numberOfLines={1}>
-                      <T>Start a task without a workspace</T>
+                      <T>Start a session in the default folder</T>
                     </Text>
                   </View>
                   <SymbolView
@@ -476,15 +518,17 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                     <Button
                       label={
                         catalogState.hasReadyEnvironment
-                          ? gt`Add new workspace`
+                          ? gt`Add folder`
                           : signedIn
-                            ? gt`Manage agents`
+                            ? gt`Manage servers`
                             : gt`Sign in with Paddock`
                       }
                       tone="primary"
                       onPress={() =>
                         catalogState.hasReadyEnvironment
-                          ? navigation.dispatch(StackActions.push("AddProject"))
+                          ? navigation.dispatch(
+                              StackActions.push("AddProject", { environmentId: folderServer }),
+                            )
                           : signedIn
                             ? openSettings(navigation, "SettingsEnvironments")
                             : navigation.navigate("ConnectionsNew")
@@ -494,7 +538,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   {canStartScratch ? (
                     <View>
                       <Button
-                        label={gt`Start without a workspace`}
+                        label={gt`Use default folder`}
                         tone="secondary"
                         onPress={() => void startScratch()}
                       />
@@ -505,7 +549,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                 <View className="mt-1">
                   {signedIn ? (
                     <Button
-                      label={gt`Manage agents`}
+                      label={gt`Manage servers`}
                       tone="primary"
                       onPress={() => openSettings(navigation, "SettingsEnvironments")}
                     />
@@ -521,15 +565,19 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                 <>
                   <View className="mt-1">
                     <Button
-                      label={gt`Add new workspace`}
+                      label={gt`Add folder`}
                       tone="primary"
-                      onPress={() => navigation.dispatch(StackActions.push("AddProject"))}
+                      onPress={() =>
+                        navigation.dispatch(
+                          StackActions.push("AddProject", { environmentId: folderServer }),
+                        )
+                      }
                     />
                   </View>
                   {canStartScratch ? (
                     <View>
                       <Button
-                        label={gt`Start without a workspace`}
+                        label={gt`Use default folder`}
                         tone="secondary"
                         onPress={() => void startScratch()}
                       />
@@ -541,10 +589,12 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
           ) : visibleScopes.length === 0 ? (
             <View className="items-center gap-2 px-6 py-8">
               <Text className="text-center text-lg font-t3-bold text-foreground">
-                <T>No matching workspaces</T>
+                {folderServer ? gt`No matching folders` : gt`No matching servers`}
               </Text>
               <Text className="text-center text-sm leading-normal text-foreground-muted">
-                <T>Try a different workspace name or path.</T>
+                {folderServer
+                  ? gt`Try a different folder name or path.`
+                  : gt`Try a different server name.`}
               </Text>
             </View>
           ) : (
@@ -563,18 +613,24 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   selectedEnvironmentId,
                   connectedEnvironmentIds,
                 );
+                const label =
+                  folderServer &&
+                  !selectionTarget.hasCustomTitle &&
+                  selectionTarget.workspaceRoot === AGENT_WORKSPACE_PATH
+                    ? gt`Default folder`
+                    : scope.title;
                 if (Platform.OS === "android") {
                   return (
                     <NavigationRow
                       className="bg-grouped-card"
                       key={scope.key}
-                      title={scope.title}
+                      title={label}
                       subtitle={
                         hasMultipleProjects
                           ? gt`${plural(
                               { count: scope.projects.length },
                               {
-                                other: part`${{ count: scope.projects.length }} workspaces`,
+                                other: part`${{ count: scope.projects.length }} folders`,
                               },
                             )}`
                           : selectionTarget.workspaceRoot
@@ -607,7 +663,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   >
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={scope.title}
+                      accessibilityLabel={label}
                       disabled={reservedDestinationProject !== null}
                       onPress={() => chooseProject(selectionTarget)}
                       className="flex-row items-center gap-3 bg-grouped-card px-4 py-3.5"
@@ -628,7 +684,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                       </View>
                       <View className="min-w-0 flex-1">
                         <Text className={cn("text-base leading-snug", "font-t3-bold")}>
-                          {scope.title}
+                          {label}
                         </Text>
                         <Text
                           className="text-xs leading-snug text-foreground-muted"
@@ -639,7 +695,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                             ? gt`${plural(
                                 { count: scope.projects.length },
                                 {
-                                  other: part`${{ count: scope.projects.length }} workspaces`,
+                                  other: part`${{ count: scope.projects.length }} folders`,
                                 },
                               )}`
                             : selectionTarget.workspaceRoot}

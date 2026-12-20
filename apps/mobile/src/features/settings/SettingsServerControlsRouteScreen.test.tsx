@@ -297,14 +297,14 @@ describe("SettingsServerControlsRouteScreen", () => {
     mocks.updateUserSettings.mockReturnValueOnce(pending.promise);
     act(() => root.render(<SettingsThreadsRouteScreen />));
 
-    act(() => toggle("Auto-settle merged threads").click());
+    act(() => toggle("Auto-settle merged sessions").click());
     expect(mocks.updateUserSettings).toHaveBeenCalledExactlyOnceWith({
       sidebarAutoSettleOnMerge: false,
     });
-    expect(toggle("Auto-settle inactive threads").disabled).toBe(true);
+    expect(toggle("Auto-settle inactive sessions").disabled).toBe(true);
     await act(async () => pending.resolve(true));
 
-    act(() => toggle("Auto-settle inactive threads").click());
+    act(() => toggle("Auto-settle inactive sessions").click());
     expect(mocks.updateUserSettings).toHaveBeenLastCalledWith({ sidebarAutoSettleAfterDays: null });
     expect(mocks.updateSettings).not.toHaveBeenCalled();
   });
@@ -312,7 +312,7 @@ describe("SettingsServerControlsRouteScreen", () => {
   it("says when an auto-settle rule could not be saved", async () => {
     mocks.updateUserSettings.mockResolvedValueOnce(false);
     act(() => root.render(<SettingsThreadsRouteScreen />));
-    await act(async () => toggle("Auto-settle merged threads").click());
+    await act(async () => toggle("Auto-settle merged sessions").click());
     expect(mocks.alert).toHaveBeenCalledWith("Setting not saved", "An error occurred.");
   });
 
@@ -325,7 +325,7 @@ describe("SettingsServerControlsRouteScreen", () => {
     mocks.targets = [environment("agent", "Agent")];
     mocks.agents = new Set([EnvironmentId.make("agent")]);
     act(() => root.render(<SettingsWorktreesRouteScreen />));
-    expect(container.textContent).toContain("Agents don't use these settings.");
+    expect(container.textContent).toContain("These settings are unavailable on this server.");
     expect(toggle("Start from remote").disabled).toBe(true);
   });
 
@@ -360,7 +360,7 @@ describe("SettingsServerControlsRouteScreen", () => {
     mocks.targets = [environment("agent", "Agent")];
     mocks.agents = new Set([EnvironmentId.make("agent")]);
     act(() => root.render(<SettingsEnvironmentSourceControlRouteScreen />));
-    expect(container.textContent).toContain("Agents don't use these settings.");
+    expect(container.textContent).toContain("These settings are unavailable on this server.");
     for (const label of [
       "Remove agent credits when merging",
       "Automatically pull",
@@ -389,11 +389,11 @@ describe("SettingsServerControlsRouteScreen", () => {
     mocks.agents = new Set([EnvironmentId.make("agent")]);
     act(() => root.render(<SettingsThreadsRouteScreen />));
     expect(container.textContent).toContain(
-      "For agents, only Default workspace applies, set for each agent workspace. The other settings on this page are for connected environments.",
+      "Only the default checkout can be set for each folder on this server.",
     );
-    expect(container.textContent).not.toContain("Agents don't use these settings.");
+    expect(container.textContent).not.toContain("These settings are unavailable on this server.");
     expect(button("As it arrives").disabled).toBe(true);
-    expect(toggle("Auto-settle merged threads").disabled).toBe(false);
+    expect(toggle("Auto-settle merged sessions").disabled).toBe(false);
   });
 
   it("shows no value and no Mixed on rows agents don't use when only agents are selected", () => {

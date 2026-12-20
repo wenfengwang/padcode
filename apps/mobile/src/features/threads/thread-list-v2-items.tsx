@@ -326,7 +326,7 @@ const SLIM_MENU_ACTIONS: UnresolvedMenuAction[] = [
 ];
 
 const SNOOZED_MENU_ACTIONS: UnresolvedMenuAction[] = [
-  { id: "unsnooze", title: msg("Wake thread"), image: "clock" },
+  { id: "unsnooze", title: msg("Wake session"), image: "clock" },
   {
     id: "delete",
     title: msg({ context: "verb, thread action" })`Delete`,
@@ -450,12 +450,12 @@ const SHELF_COPY = {
       msg`${plural(
         { count },
         {
-          one: part`${{ count }} working thread`,
-          other: part`${{ count }} working threads`,
+          one: part`${{ count }} working session`,
+          other: part`${{ count }} working sessions`,
         },
       )}`,
-    collapse: msg("Collapses the working threads."),
-    expand: msg("Expands the working threads."),
+    collapse: msg("Collapses the working sessions."),
+    expand: msg("Expands the working sessions."),
   },
   snoozed: {
     label: msg({ context: "thread list section" })`Snoozed`,
@@ -463,12 +463,12 @@ const SHELF_COPY = {
       msg`${plural(
         { count },
         {
-          one: part`${{ count }} snoozed thread`,
-          other: part`${{ count }} snoozed threads`,
+          one: part`${{ count }} snoozed session`,
+          other: part`${{ count }} snoozed sessions`,
         },
       )}`,
-    collapse: msg("Collapses the snoozed threads."),
-    expand: msg("Expands the snoozed threads."),
+    collapse: msg("Collapses the snoozed sessions."),
+    expand: msg("Expands the snoozed sessions."),
   },
   settled: {
     label: msg({ context: "thread list section" })`Settled`,
@@ -476,12 +476,12 @@ const SHELF_COPY = {
       msg`${plural(
         { count },
         {
-          one: part`${{ count }} settled thread`,
-          other: part`${{ count }} settled threads`,
+          one: part`${{ count }} settled session`,
+          other: part`${{ count }} settled sessions`,
         },
       )}`,
-    collapse: msg("Collapses the settled threads."),
-    expand: msg("Expands the settled threads."),
+    collapse: msg("Collapses the settled sessions."),
+    expand: msg("Expands the settled sessions."),
   },
 } as const;
 
@@ -539,7 +539,7 @@ export const ThreadListV2ShowMoreRow = memo(function ThreadListV2ShowMoreRow(pro
     props.state === "loading"
       ? gt({ context: "older threads are loading" })`Loading`
       : props.state === "failed"
-        ? gt`Could not load older threads. Retry`
+        ? gt`Could not load older sessions. Retry`
         : gt`${plural(
             { count: props.hiddenCount },
             {
@@ -847,7 +847,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
             <RowPressable
               accessibilityHint={
                 isDraft
-                  ? gt`Opens the draft in the new task composer. Swipe left to discard.`
+                  ? gt`Opens the draft in the new session composer. Swipe left to discard.`
                   : gt`Sends once reconnected. Opens the task for editing. Swipe left to delete.`
               }
               accessibilityLabel={pendingTask.title}
@@ -1118,7 +1118,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     () =>
       props.reorderSupported === true
         ? [
-            { id: "arrange", title: gt`Arrange threads…`, image: "line.3.horizontal" },
+            { id: "arrange", title: gt`Arrange sessions…`, image: "line.3.horizontal" },
             {
               id: "move-up",
               title: gt`Move up`,
@@ -1197,7 +1197,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         ? [
             {
               id: "turn-into-project",
-              title: gt`Turn into workspace`,
+              title: gt`Save folder`,
               image: "folder.badge.plus",
               attributes: { disabled: !threadCanArchive(thread.runtime) },
             } satisfies MenuAction,
@@ -1230,8 +1230,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             },
           ]
         : []),
-      { id: "copy-thread", title: gt`Copy thread`, image: "text.bubble" },
-      { id: "copy-thread-id", title: gt`Copy thread ID`, image: "doc.on.doc" },
+      { id: "copy-thread", title: gt`Copy session`, image: "text.bubble" },
+      { id: "copy-thread-id", title: gt`Copy session ID`, image: "doc.on.doc" },
       ...(canShareWithGuest
         ? [{ id: "share-guest", title: gt`Share with guest`, image: "person.badge.plus" }]
         : []),
@@ -1239,7 +1239,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         ? [
             {
               id: "move-workspace",
-              title: gt`Move to workspace…`,
+              title: gt`Move to folder…`,
               image: "folder",
               attributes: { disabled: !threadCanArchive(thread.runtime) },
             } satisfies MenuAction,
@@ -1369,7 +1369,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           m,
         );
         void copyThreadReference(target).then((didCopy) => {
-          if (!didCopy) Dialog.alert(target.failureTitle, gt`Try copying this thread again.`);
+          if (!didCopy) Dialog.alert(target.failureTitle, gt`Try copying this session again.`);
         });
       }
       if (nativeEvent.event === "copy-thread-id") {
@@ -1403,7 +1403,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         handleSnooze(snoozeSelection.preset.snoozedUntil);
       } else if (snoozeSelection._tag === "expired") {
         Dialog.alert(
-          gt`Could not snooze thread`,
+          gt`Could not snooze session`,
           gt`That snooze time has passed. Choose another time.`,
         );
       }
@@ -1438,8 +1438,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         accessibilityLabel: gt`Archive ${{ title: thread.title }}`,
         icon: "archivebox" as const,
         label: gt({ context: "verb, thread action" })`Archive`,
-        swipeHint: gt`Opens the thread. Swipe left to archive.`,
-        swipeSnoozeHint: gt`Opens the thread. Swipe left for archive and snooze actions.`,
+        swipeHint: gt`Opens the session. Swipe left to archive.`,
+        swipeSnoozeHint: gt`Opens the session. Swipe left for archive and snooze actions.`,
         onPress: handleArchive,
       };
     }
@@ -1448,8 +1448,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         accessibilityLabel: gt`Wake ${{ title: thread.title }} now`,
         icon: "clock" as const,
         label: gt({ context: "verb, thread action" })`Wake`,
-        swipeHint: gt`Opens the thread. Swipe left to wake.`,
-        swipeSnoozeHint: gt`Opens the thread. Swipe left for wake and snooze actions.`,
+        swipeHint: gt`Opens the session. Swipe left to wake.`,
+        swipeSnoozeHint: gt`Opens the session. Swipe left for wake and snooze actions.`,
         onPress: handleUnsnooze,
       };
     }
@@ -1458,16 +1458,16 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           accessibilityLabel: gt`Un-settle ${{ title: thread.title }}`,
           icon: "arrow.uturn.backward" as const,
           label: gt({ context: "verb, thread action" })`Un-settle`,
-          swipeHint: gt`Opens the thread. Swipe left to un-settle.`,
-          swipeSnoozeHint: gt`Opens the thread. Swipe left for un-settle and snooze actions.`,
+          swipeHint: gt`Opens the session. Swipe left to un-settle.`,
+          swipeSnoozeHint: gt`Opens the session. Swipe left for un-settle and snooze actions.`,
           onPress: handleUnsettle,
         }
       : {
           accessibilityLabel: gt`Settle ${{ title: thread.title }}`,
           icon: "checkmark" as const,
           label: gt({ context: "verb, thread action" })`Settle`,
-          swipeHint: gt`Opens the thread. Swipe left to settle.`,
-          swipeSnoozeHint: gt`Opens the thread. Swipe left for settle and snooze actions.`,
+          swipeHint: gt`Opens the session. Swipe left to settle.`,
+          swipeSnoozeHint: gt`Opens the session. Swipe left for settle and snooze actions.`,
           onPress: handleSettle,
         };
   }, [
@@ -1499,7 +1499,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const canSwipe =
     canOperateThread || (triageOnly && TRIAGE_MENU_ACTION_IDS.has(swipeActions.primary));
   const swipeAccessibilityHint = !canSwipe
-    ? gt`Opens the thread`
+    ? gt`Opens the session`
     : secondaryAction === null
       ? primaryAction.swipeHint
       : primaryAction.swipeSnoozeHint;

@@ -64,7 +64,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { serverEnvironment } from "../../state/server";
 import { useWorkspaceEnvironments } from "../../state/workspace";
-import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
+import { useHomeListOptions } from "../home/home-list-options";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { ThreadSearchMatchExcerpt } from "../threads/thread-search-match";
 import { pickTriageEnvironment } from "../triage/triageTarget";
@@ -251,7 +251,19 @@ export function CommandPalette(props: {
   const activeThread = useThreadShell(activeThreadRef);
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const environments = useWorkspaceEnvironments();
-  const { savedConnectionsById } = useSavedRemoteConnections();
+  const serverLabels = useMemo(
+    () =>
+      new Map(
+        environments.map(({ environmentId, environmentLabel }) => [
+          environmentId,
+          environmentLabel,
+        ]),
+      ),
+    [environments],
+  );
+  const {
+    options: { selectedEnvironmentId },
+  } = useHomeListOptions(new Set(serverLabels.keys()));
   const [query, setQuery] = useState("");
   // Ranking is relative to when the palette opened, so rows do not reorder as time passes.
   const [now] = useState(() => Date.now());
@@ -269,20 +281,16 @@ export function CommandPalette(props: {
   const searchEnvironmentIds = useMemo(
     () =>
       environments
-        .filter((environment) => environment.connectionState === "connected")
+        .filter(
+          (environment) =>
+            (!selectedEnvironmentId || environment.environmentId === selectedEnvironmentId) &&
+            environment.connectionState === "connected",
+        )
         .map((environment) => environment.environmentId),
-    [environments],
+    [environments, selectedEnvironmentId],
   );
   // The palette matches environment names when there are several; older rows must match the same.
-  const environmentLabels =
-    environments.length > 1
-      ? Object.fromEntries(
-          searchEnvironmentIds.flatMap((environmentId) => {
-            const label = savedConnectionsById[environmentId]?.environmentLabel;
-            return label === undefined ? [] : [[environmentId, label]];
-          }),
-        )
-      : undefined;
+  const environmentLabels = environments.length > 1 ? Object.fromEntries(serverLabels) : undefined;
   const search = useThreadSearch(
     searchEnvironmentIds,
     query.startsWith(">") ? "" : query,
@@ -316,16 +324,17 @@ export function CommandPalette(props: {
       {
         key: "newTask",
         kind: "action",
-        title: gt`New thread in…`,
-        searchTerms: ["new task", "chat", "create", "project"],
+        title: gt`New session`,
+        searchTerms: ["new session", "chat", "create", "project"],
         run: () => runCommand("newTask"),
       },
       {
         key: "addProject",
         kind: "action",
-        title: gt`Add workspace`,
+        title: gt`Add folder`,
         searchTerms: ["folder", "clone", "repository", "git"],
-        run: () => navigation.navigate("AddProject"),
+        run: () =>
+          navigation.navigate("AddProject", { environmentId: selectedEnvironmentId ?? undefined }),
       },
       {
         key: "settings",
@@ -365,13 +374,13 @@ export function CommandPalette(props: {
       {
         key: "archive",
         kind: "action",
-        title: gt`Archived threads`,
+        title: gt`Archived sessions`,
         searchTerms: ["restore", "history"],
         run: () => openSettings(navigation, "SettingsArchive"),
       },
     ];
     if (canTriage) {
-      const triageEnvironmentLabel = savedConnectionsById[triageEnvironmentId]?.environmentLabel;
+      const triageEnvironmentLabel = serverLabels.get(triageEnvironmentId);
       actions.push({
         key: "triage",
         kind: "action",
@@ -380,7 +389,7 @@ export function CommandPalette(props: {
         detail:
           triageEnvironmentLabel !== undefined
             ? gt`On ${{ environment: triageEnvironmentLabel }}`
-            : gt`On this machine`,
+            : gt`On this server`,
         searchTerms: ["triage", "bug", "issue", "report", "broken", "debug", "help", "support"],
         run: () => void startTriage(triageEnvironmentId),
       });
@@ -391,12 +400,15 @@ export function CommandPalette(props: {
     const activeProject = activeThread
       ? projectByKey.get(scopedProjectKey(activeThread.environmentId, activeThread.projectId))
       : null;
-    if (activeProject) {
+    if (
+      activeProject &&
+      (!selectedEnvironmentId || activeProject.environmentId === selectedEnvironmentId)
+    ) {
       actions.unshift({
         key: "newThread",
         kind: "action",
-        title: gt`New thread in ${{ project: activeProject.title }}`,
-        searchTerms: ["new task", "chat", "create"],
+        title: gt`New session in ${{ project: activeProject.title }}`,
+        searchTerms: ["new session", "chat", "create"],
         run: () =>
           selectDetail({
             name: "Thread",
@@ -416,7 +428,7 @@ export function CommandPalette(props: {
         ["files", gt`Go to file`, ["open", "files", "browse", "search"]],
         ["terminal", gt`Open terminal`, ["shell", "console"]],
         ["review", gt`Review changes`, ["diff", "git", "pull request"]],
-        ["copyThreadReference", gt`Copy PR link or thread`, ["reference", "clipboard"]],
+        ["copyThreadReference", gt`Copy PR link or session`, ["reference", "clipboard"]],
       ] as const;
       actions.push(
         ...threadActions.map(([command, title, searchTerms]) => ({
@@ -432,7 +444,7 @@ export function CommandPalette(props: {
           key: "shareWithGuest",
           kind: "action",
           title: gt`Share with guest`,
-          searchTerms: ["share", "guest", "invite", "link", "teammate"],
+          searchTerms: ["share", "guest", "link"],
           run: () => navigation.navigate("ThreadGuestShare", activeThreadRef),
         });
       }
@@ -445,7 +457,7 @@ export function CommandPalette(props: {
         actions.push({
           key: "moveWorkspace",
           kind: "action",
-          title: gt`Move to workspace…`,
+          title: gt`Move to folder…`,
           searchTerms: ["move", "project", "workspace", "folder"],
           run: () =>
             navigation.navigate("ThreadWorkspace", { ...activeThreadRef, mode: "project" }),
@@ -453,14 +465,18 @@ export function CommandPalette(props: {
       }
     }
     const projectItems: CommandPaletteItem[] = sidebarOrderedProjects
-      .filter((project) => project.archivedAt == null)
+      .filter(
+        (project) =>
+          project.archivedAt == null &&
+          (!selectedEnvironmentId || project.environmentId === selectedEnvironmentId),
+      )
       .map((project) => ({
         key: `project:${scopedProjectKey(project.environmentId, project.id)}`,
         kind: "project",
         project,
         title: project.title,
-        detail: gt`New thread · ${{ environment: savedConnectionsById[project.environmentId]?.environmentLabel ?? project.environmentId }}`,
-        searchTerms: [project.workspaceRoot, "new thread", "project"],
+        detail: gt`New session · ${{ environment: serverLabels.get(project.environmentId) ?? project.environmentId }}`,
+        searchTerms: [project.workspaceRoot, "new session", "folder"],
         run: () =>
           selectDetail({
             name: "Thread",
@@ -477,6 +493,7 @@ export function CommandPalette(props: {
     const threadItems: CommandPaletteItem[] = threads
       .filter(
         (thread) =>
+          (!selectedEnvironmentId || thread.environmentId === selectedEnvironmentId) &&
           thread.archivedAt === null &&
           !isShownUnderParent(
             { environmentId: thread.environmentId, threadId: thread.id },
@@ -486,12 +503,11 @@ export function CommandPalette(props: {
       )
       .map((thread) => {
         const project = projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId));
-        const environment =
-          savedConnectionsById[thread.environmentId]?.environmentLabel ?? thread.environmentId;
+        const environment = serverLabels.get(thread.environmentId) ?? thread.environmentId;
         return {
           key: scopedThreadKey(thread.environmentId, thread.id),
           kind: "thread",
-          title: thread.title || gt`Untitled thread`,
+          title: thread.title || gt`Untitled session`,
           detail: [project?.title, environment].filter(Boolean).join(" · "),
           searchTerms: [],
           threadSearch: threadSearchSubject(
@@ -531,7 +547,8 @@ export function CommandPalette(props: {
     projects,
     sidebarOrderedProjects,
     runCommand,
-    savedConnectionsById,
+    serverLabels,
+    selectedEnvironmentId,
     selectDetail,
     startTriage,
     threads,
@@ -713,8 +730,8 @@ export function CommandPalette(props: {
                   />
                   <TextInput
                     ref={inputRef}
-                    accessibilityLabel={gt`Search commands, workspaces, and threads`}
-                    placeholder={gt`Search commands, workspaces, and threads…`}
+                    accessibilityLabel={gt`Search commands, folders, and sessions`}
+                    placeholder={gt`Search commands, folders, and sessions…`}
                     placeholderTextColorClassName="accent-placeholder"
                     autoCorrect={false}
                     autoCapitalize="none"

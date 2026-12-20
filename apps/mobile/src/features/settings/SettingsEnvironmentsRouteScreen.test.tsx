@@ -115,7 +115,7 @@ it("Servers lists each agent once, read-only for connection settings, and + adds
     expect(harness.listProps.at(-1)?.connectionReadOnly).toBe(true);
 
     const add = [...el.querySelectorAll("button")].find(
-      (button) => button.textContent === "Add agent",
+      (button) => button.textContent === "New server",
     )!;
     act(() => add.click());
     expect(harness.promptNewAgent).toHaveBeenCalledOnce();

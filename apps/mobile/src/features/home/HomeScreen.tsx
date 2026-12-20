@@ -101,7 +101,7 @@ import {
   buildHomeProjectScopes,
   findHomeProjectScope,
   type HomeProjectSortOrder,
-  sortHomeProjectScopes,
+  folderFilterOptions,
 } from "./homeThreadList";
 import { createSwipeRowActivation } from "./swipe-row-activation";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-swipe-actions";
@@ -362,7 +362,11 @@ export function HomeScreen(props: HomeScreenProps) {
     v2ProjectScopeKey,
   );
   const threadSearch = useThreadSearch(
-    searchEnvironmentIds,
+    v2ScopedProjectGroup
+      ? searchEnvironmentIds.filter(
+          (id) => id === v2ScopedProjectGroup.representative.environmentId,
+        )
+      : searchEnvironmentIds,
     props.searchQuery,
     v2ScopedProjectGroup === null
       ? {}
@@ -656,17 +660,23 @@ export function HomeScreen(props: HomeScreenProps) {
       ? null
       : (props.environments.find(
           (environment) => environment.environmentId === props.selectedEnvironmentId,
-        )?.label ?? gt`this agent`);
+        )?.label ?? gt`this server`);
   const signedIn = usePadcodeAuth().status === "signedIn";
   const failure = sessionListFailureInScope(
     useAtomValue(failedAgentSessionListsAtom),
     props.selectedEnvironmentId,
     v2ScopedProjectGroup?.projectRefs ?? [],
   );
-  const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, signedIn, m);
+  const emptyState = deriveHomeEmptyState(props.catalogState, signedIn, m);
+  const emptyAction = props.catalogState.hasConnections
+    ? props.onStartNewTask
+    : props.onAddConnection;
 
-  if (!hasAnyThreads && failure) return <AgentSessionListFailureNotice failure={failure} />;
-  if (!hasAnyThreads) {
+  const showServerFilter =
+    Platform.OS === "ios" && workspace && props.environments.length > 1 && !emptyState.loading;
+  if (!hasAnyThreads && !showServerFilter && failure)
+    return <AgentSessionListFailureNotice failure={failure} />;
+  if (!hasAnyThreads && !showServerFilter) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface={sidebarSurface ? "drawer" : "screen"}>
@@ -688,7 +698,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 title={emptyState.title}
                 detail={emptyState.detail}
                 actionLabel={emptyState.showsAction ? emptyState.actionLabel : undefined}
-                onAction={emptyState.showsAction ? props.onAddConnection : undefined}
+                onAction={emptyState.showsAction ? emptyAction : undefined}
                 action={
                   Platform.OS === "android" && emptyState.showsAction ? (
                     <FloatingActionButton
@@ -696,7 +706,7 @@ export function HomeScreen(props: HomeScreenProps) {
                       icon="plus"
                       variant="extended"
                       tone="primary"
-                      onPress={props.onAddConnection}
+                      onPress={emptyAction}
                     />
                   ) : undefined
                 }
@@ -723,17 +733,12 @@ export function HomeScreen(props: HomeScreenProps) {
         <ThreadListFilters
           gutter={sidebarSurface ? 8 : 0}
           environments={props.environments}
-          projects={pickableProjectGroups(
-            sortHomeProjectScopes({
-              scopes: projectScopes,
-              threads: props.threads,
-              pendingTasks: [],
-              projectSortOrder: "updated_at",
-            }),
-          ).map((scope) => ({
-            key: scope.key,
-            label: scope.title,
-          }))}
+          projects={folderFilterOptions(
+            projectScopes,
+            props.threads,
+            props.environments,
+            selectedEnvironmentId,
+          )}
           selectedEnvironmentId={props.selectedEnvironmentId}
           selectedProjectKey={props.selectedProjectKey}
           onEnvironmentChange={props.onEnvironmentChange}
@@ -746,7 +751,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const v2ListEmpty =
     hasSearchQuery && threadSearch.isPending ? (
       <EmptyState
-        title={gt`Searching thread messages…`}
+        title={gt`Searching session messages…`}
         detail={gt`Looking for "${{ query: props.searchQuery }}" in messages.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
@@ -759,27 +764,33 @@ export function HomeScreen(props: HomeScreenProps) {
     ) : hasSearchQuery ? (
       <EmptyState
         title={gt`No results`}
-        detail={gt`No threads matching "${{ query: props.searchQuery }}".`}
+        detail={gt`No sessions matching "${{ query: props.searchQuery }}".`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : failure ? (
       <AgentSessionListFailureNotice failure={failure} />
     ) : v2ScopedProjectGroup !== null ? (
       <EmptyState
-        title={gt`No threads in ${{ name: v2ScopedProjectGroup.title }}`}
-        detail={gt`Choose another workspace or create a new task.`}
+        title={gt`No sessions in ${{ name: v2ScopedProjectGroup.title }}`}
+        detail={gt`Choose another folder or start a new session.`}
+        actionLabel={gt`New session`}
+        onAction={props.onStartNewTask}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : selectedEnvironmentLabel ? (
       <EmptyState
-        title={gt`No threads in ${{ name: selectedEnvironmentLabel }}`}
-        detail={gt`Choose another agent or create a new task.`}
+        title={gt`No sessions in ${{ name: selectedEnvironmentLabel }}`}
+        detail={gt`Choose another server or start a new session.`}
+        actionLabel={gt`New session`}
+        onAction={props.onStartNewTask}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : (
       <EmptyState
-        title={gt`No threads yet`}
-        detail={gt`Create a task to start a new coding session.`}
+        title={gt`No sessions yet`}
+        detail={gt`Start a session in the default folder or choose a working directory.`}
+        actionLabel={gt`New session`}
+        onAction={props.onStartNewTask}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     );

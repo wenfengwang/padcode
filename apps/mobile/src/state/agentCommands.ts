@@ -20,7 +20,7 @@ function failureMessage(result: AtomCommandResult<unknown, PadcodeApiError>): st
 
 export function promptNewAgent(): void {
   Dialog.prompt({
-    title: m(msg("New agent")),
+    title: m(msg("New server")),
     initialValue: "",
     confirmText: m(msg("Add")),
     onConfirm: (value) => {
@@ -32,7 +32,7 @@ export function promptNewAgent(): void {
         { reportFailure: false },
       ).then((result) => {
         const message = failureMessage(result);
-        if (message !== null) Dialog.alert(m(msg("Could not add agent")), message);
+        if (message !== null) Dialog.alert(m(msg("Could not create server")), message);
       });
     },
   });
@@ -58,11 +58,9 @@ export function confirmDeleteAgent(
   Dialog.confirm({
     title: m(msg`Delete ${{ label: name }}?`),
     message: m(
-      msg(
-        "The agent, its sandbox, its files and all of its threads are deleted. This cannot be undone.",
-      ),
+      msg("The server, its files and all its sessions will be deleted. This cannot be undone."),
     ),
-    confirmText: m(msg("Delete agent")),
+    confirmText: m(msg("Delete server")),
     destructive: true,
     onConfirm: () => {
       void runAtomCommand(
@@ -73,7 +71,7 @@ export function confirmDeleteAgent(
       ).then((result) => {
         const message = failureMessage(result);
         if (message === null) onDeleted?.();
-        else Dialog.alert(m(msg("Could not delete agent")), message);
+        else Dialog.alert(m(msg("Could not delete server")), message);
       });
     },
   });

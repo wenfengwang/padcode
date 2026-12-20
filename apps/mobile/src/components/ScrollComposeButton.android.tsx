@@ -81,7 +81,7 @@ export function ScrollComposeButton(props: {
                     fontWeight: "500",
                   }}
                 >
-                  {gt`New thread`}
+                  {gt`New session`}
                 </Text>
               </ExtendedFloatingActionButton.Text>
             </ExtendedFloatingActionButton>
@@ -92,7 +92,7 @@ export function ScrollComposeButton(props: {
       <Pressable
         onPress={props.onPress}
         accessibilityRole="button"
-        accessibilityLabel={gt`New thread`}
+        accessibilityLabel={gt`New session`}
         android_ripple={{ foreground: true }}
         style={{
           position: "absolute",

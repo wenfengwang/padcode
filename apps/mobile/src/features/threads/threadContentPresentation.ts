@@ -68,8 +68,8 @@ export function projectThreadContentPresentation(input: {
   if (input.detailDeleted) {
     return {
       kind: "unavailable",
-      title: resolve(msg("Thread unavailable")),
-      detail: resolve(msg("This thread was deleted or is no longer available.")),
+      title: resolve(msg("Session unavailable")),
+      detail: resolve(msg("This session was deleted or is no longer available.")),
     };
   }
   if (input.detailError !== null) {

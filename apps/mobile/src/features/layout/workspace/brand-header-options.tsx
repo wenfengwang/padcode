@@ -17,7 +17,7 @@ export function getCompactBrandHeaderOptions(
   return {
     headerTitle: renderCompactBrandTitle,
     headerTitleStyle: fallbackTitleStyle,
-    title: resolve(msg({ context: "screen title, list of chat threads" })`Threads`),
+    title: resolve(msg({ context: "screen title, list of chat threads" })`Sessions`),
     unstable_headerLeftItems: undefined,
   };
 }

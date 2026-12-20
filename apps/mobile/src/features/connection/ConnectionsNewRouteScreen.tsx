@@ -156,8 +156,7 @@ function PaddockSignInForm() {
                 submitError ? "text-danger-foreground" : "text-foreground-muted",
               )}
             >
-              {submitError ??
-                gt`Opens Paddock to sign in, then connects to your workspace on this server.`}
+              {submitError ?? gt`Sign in with Paddock to see your servers and sessions.`}
             </Text>
           </View>
 
@@ -194,7 +193,7 @@ function T3ConnectSection() {
       ) : (
         <ListRow
           label={gt`Sign in to ${{ product: "T3 Connect" }}`}
-          description={gt`Reach your machines from anywhere, no network setup.`}
+          description={gt`Reach your servers from anywhere, no network setup.`}
           disabled={!isLoaded}
           onPress={() => navigation.navigate("SettingsAuth")}
         />
