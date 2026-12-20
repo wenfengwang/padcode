@@ -28,6 +28,7 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { getClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { readThreadShell } from "../../state/entities";
+import { padcodeAccountSignal } from "../../state/padcodeAuth";
 import { resolveThreadActionProjectRef } from "../../lib/chatThreadActions";
 import {
   beginSnapShotAnimation,
@@ -167,9 +168,12 @@ export async function deliverSnapShot(
   item: DesktopPendingSnapShot,
   resolveTarget: () => CaptureTarget,
 ): Promise<void> {
+  const account = padcodeAccountSignal();
+  if (!account) return;
   const store = useComposerDraftStore.getState();
   updateSnapShotAnimationSource(item.id, item.source);
   const capture = await bridge.readSnapShot(item.id);
+  if (account.aborted) return;
   const { compressImageToByteLimit, dataUrlToFile, readFileAsDataUrl } =
     await import("../../lib/imageCompression");
   const original = dataUrlToFile(capture.dataUrl, capture.name, capture.mimeType);
@@ -186,6 +190,7 @@ export async function deliverSnapShot(
   await readComposerImageBytes(file);
   const source = resizeSnapShotSource(capture.source, compressed.imageSize);
   const dataUrl = compressed.recompressed ? await readFileAsDataUrl(file) : capture.dataUrl;
+  if (account.aborted) return;
   const target = resolveTarget();
   const existingImage = store.getComposerDraft(target)?.images.find(({ id }) => id === capture.id);
   const image: ComposerImageAttachment = existingImage ?? {
@@ -218,6 +223,7 @@ export async function deliverSnapShot(
     source,
   };
   await store.appendPersistedAttachments(target, [image], [persisted]);
+  if (account.aborted) return;
   if (!store.getComposerDraft(target)?.persistedAttachments.some(({ id }) => id === capture.id)) {
     throw new Error(m(msg("The captured window could not be saved to the draft.")));
   }
@@ -229,8 +235,9 @@ export async function deliverSnapShot(
     finishSnapShotAnimation(capture.id);
     await afterNextPaint();
   }
+  if (account.aborted) return;
   await bridge.acknowledgeSnapShot(capture.id);
-  dispatchSnapShotComposerFocus();
+  if (!account.aborted) dispatchSnapShotComposerFocus();
 }
 
 export function SnapShotCoordinator() {
@@ -334,12 +341,16 @@ export function SnapShotCoordinator() {
     } catch {}
   };
 
+  const account = padcodeAccountSignal();
+  const canDeliver = () =>
+    account !== undefined && !account.aborted && getClientSettings().snapShotEnabled;
+
   const reportOnce = (
     id: string,
     failure: CaptureFailure,
     toast: Parameters<typeof toastManager.add>[0],
   ) => {
-    if (!getClientSettings().snapShotEnabled) return;
+    if (!canDeliver()) return;
     const failures = reportedCaptureFailuresRef.current.get(id) ?? new Set<CaptureFailure>();
     if (failures.has(failure)) return;
     failures.add(failure);
@@ -348,7 +359,7 @@ export function SnapShotCoordinator() {
   };
 
   const drain = async () => {
-    if (!getClientSettings().snapShotEnabled) return;
+    if (!canDeliver()) return;
     const bridge = getDesktopSnapShotBridge();
     if (!bridge) return;
     if (drainingRef.current) {
@@ -361,14 +372,14 @@ export function SnapShotCoordinator() {
         rerunRequestedRef.current = false;
         const pending = await bridge.listPendingSnapShots();
         for (const item of pending) {
-          if (!getClientSettings().snapShotEnabled) return;
+          if (!canDeliver()) return;
           playCaptureSound(item.id);
           const capturedTarget = await resolveSnapShotDeliveryTarget(
             captureTargetsRef.current,
             item.id,
             resolveCaptureTarget,
           );
-          if (!getClientSettings().snapShotEnabled) return;
+          if (!canDeliver()) return;
           const target = capturedTarget
             ? resolveExistingSnapShotTarget(capturedTarget, routeThreadRef)
             : null;
@@ -412,11 +423,11 @@ export function SnapShotCoordinator() {
             );
           }
         }
-      } while (rerunRequestedRef.current && getClientSettings().snapShotEnabled);
+      } while (rerunRequestedRef.current && canDeliver());
     })()
       .catch((error: unknown) => {
         dismissAllSnapShotAnimations();
-        if (!getClientSettings().snapShotEnabled) return;
+        if (!canDeliver()) return;
         toastManager.add(
           stackedThreadToast({
             type: "error",
@@ -436,7 +447,7 @@ export function SnapShotCoordinator() {
   const hasDefaultProject = defaultProjectRef !== null;
   const handleSnapShotEvent = useEffectEvent(
     (bridge: DesktopBridge, event: DesktopSnapShotEvent) => {
-      if (!getClientSettings().snapShotEnabled) return;
+      if (!canDeliver()) return;
       switch (event.type) {
         case "requested": {
           const current = readSettledTarget(readLastRouteTarget());
@@ -485,7 +496,7 @@ export function SnapShotCoordinator() {
             pendingAnimationStartsRef.current,
           );
           void bridge.getSnapShotState().then((state) => {
-            if (!getClientSettings().snapShotEnabled) return;
+            if (!canDeliver()) return;
             toastManager.add(
               stackedThreadToast({
                 type: "error",
