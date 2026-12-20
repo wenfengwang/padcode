@@ -1,11 +1,13 @@
 import { useAtomMount } from "@effect/atom-react";
 import { PaddockProvider } from "@paddockai/react";
+import { useGT } from "gt-react-native";
 import { type ReactNode, useEffect } from "react";
 import { AppState } from "react-native";
 
+import { LoadingScreen } from "./components/LoadingScreen";
 import type { Me } from "./padcodeApi";
 import { reconnectPadcodeEvents } from "./padcodeEvents";
-import { agentDirectoryAtom, fetchAgentToken, refreshAgents } from "./state/agents";
+import { agentDirectoryAtom, agentScopeFor, fetchAgentToken, refreshAgents } from "./state/agents";
 import { startFollowUpQueueSync } from "./state/followUpQueue";
 import { startScheduledTaskSync } from "./state/scheduledTasks";
 import { usePadcodeAuth } from "./state/padcodeAuthState";
@@ -17,11 +19,12 @@ import { startUserSettingsSync } from "./state/userSettings";
 
 /**
  * The signed-in shell: the user's Paddock client (`PaddockProvider`), their agents' session
- * lists, read state and settings. Renders nothing until the stored session has been read.
+ * lists, read state and settings.
  */
 export function PadcodePaddockProvider({ children }: { readonly children: ReactNode }) {
   const auth = usePadcodeAuth();
-  if (auth.status === "loading") return null;
+  const gt = useGT();
+  if (auth.status === "loading") return <LoadingScreen message={gt`Loading…`} />;
   if (auth.status === "signedOut") return children;
   return (
     <SignedInPaddockProvider key={auth.me.userId} me={auth.me}>
@@ -37,7 +40,7 @@ function SignedInPaddockProvider({
   readonly me: Me;
   readonly children: ReactNode;
 }) {
-  const client = paddockClientFor(me, fetchAgentToken);
+  const client = paddockClientFor(me, fetchAgentToken, agentScopeFor);
   useAtomMount(agentDirectoryAtom);
   useAtomMount(agentSessionListsAtom);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the signed-in user's settings in step with the API and /events while the shell is mounted
@@ -50,8 +53,11 @@ function SignedInPaddockProvider({
   useEffect(() => startScheduledTaskSync(), []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back in the foreground, the /events stream and the session lists resume, and the agent list is read again
   useEffect(() => {
+    let previous = AppState.currentState;
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") return;
+      const resumed = state === "active" && previous !== "active";
+      previous = state;
+      if (!resumed) return;
       reconnectPadcodeEvents();
       reconnectAgentSessionLists();
       refreshAgents();

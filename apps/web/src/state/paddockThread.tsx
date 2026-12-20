@@ -43,6 +43,7 @@ import {
 } from "@t3tools/contracts";
 import { createContext, type ReactNode, use, useEffect, useLayoutEffect, useState } from "react";
 import { m } from "../i18n/messages";
+import { OpeningThreadState } from "../components/OpeningThreadState";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   paddockChildShellAtom,
@@ -52,7 +53,7 @@ import {
 import { agentAccessAtom } from "./agents";
 import { pullRequestStatusesAtom } from "./github";
 import { PaddockNoQuestions, PaddockQuestionsProvider } from "./paddockQuestions";
-import { recordSessionLiveModel } from "./paddockSessions";
+import { agentSessionTargetAtom, recordSessionLiveModel } from "./paddockSessions";
 import { paddockThreadFacts } from "./threads";
 
 import type { SessionPhase } from "../types";
@@ -157,7 +158,7 @@ function PaddockTimelineScope({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes a child thread's file changes for the diff panel of the thread it opens beside
   useLayoutEffect(() => {
     if (threadId !== undefined) {
-      publishPaddockChildFileChanges(`${environmentId}:${threadId}`, turnChanges.items);
+      publishPaddockChildFileChanges(environmentId, threadId, turnChanges.items);
     }
   }, [environmentId, threadId, turnChanges]);
   usePublishPaddockThreadFacts(timeline.sink, shellInputs, newFactsOwner);
@@ -219,7 +220,8 @@ function PaddockThreadGate({
   readonly children: ReactNode;
 }) {
   const client = usePaddock();
-  const { session, connection, error, reconnect, compact } = useSession();
+  const { session: watched, connection, error, reconnect, compact } = useSession();
+  const session = watched?.id === sessionId && watched.agentId === environmentId ? watched : null;
   const { canStop } = useThread("main");
   const live = useLive(sessionId);
   const liveModel = live?.facts.model ?? null;
@@ -229,8 +231,9 @@ function PaddockThreadGate({
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the model the harness reports for the open session, so its sidebar row and hover card name the same model as the thread
   useEffect(() => {
-    if (liveModel !== null) recordSessionLiveModel(sessionId, liveModel);
-  }, [sessionId, liveModel]);
+    if (session !== null && liveModel !== null)
+      recordSessionLiveModel(environmentId, sessionId, liveModel);
+  }, [environmentId, session, sessionId, liveModel]);
   const shell =
     session === null
       ? null
@@ -250,6 +253,7 @@ function PaddockThreadGate({
           child: null,
         };
   if (
+    (watched !== null && session === null) ||
     connection === "deleted" ||
     (thread === null && error instanceof PaddockError && error.status === 404)
   )
@@ -287,7 +291,9 @@ function PaddockChildThreadGate({
   readonly children: ReactNode;
 }) {
   const client = usePaddock();
-  const { session, connection, error, reconnect } = useSession();
+  const { session: watched, connection, error, reconnect } = useSession();
+  const session =
+    watched?.id === child.sessionId && watched.agentId === environmentId ? watched : null;
   const { thread, entries, error: threadError } = useThread(child.threadId);
   const canOperate = useAtomValue(agentAccessAtom(environmentId)).canOperateThreads;
   const latestTurn = useTurn(entries.findLast((entry) => entry.kind === "turn")?.id ?? "").turn;
@@ -329,6 +335,7 @@ function PaddockChildThreadGate({
           },
         };
   if (
+    (watched !== null && session === null) ||
     connection === "deleted" ||
     (session === null && error instanceof PaddockError && error.status === 404) ||
     (thread === undefined && threadError instanceof PaddockError && threadError.status === 404)
@@ -351,6 +358,19 @@ function PaddockChildThreadGate({
       </PaddockTimelineScope>
     </PaddockThreadOpeningContext>
   );
+}
+
+export function AgentThreadScope(props: Parameters<typeof PaddockThreadScope>[0]) {
+  const atom = agentSessionTargetAtom(props.environmentId, props.threadId);
+  const target = useAtomValue(atom);
+  if (target === "pending" || target === "failed")
+    return (
+      <OpeningThreadState
+        opening={{ failed: target === "failed", retry: () => appAtomRegistry.refresh(atom) }}
+      />
+    );
+  if (target !== "available") return props.missing;
+  return <PaddockThreadScope {...props} />;
 }
 
 /**

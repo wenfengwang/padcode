@@ -32,7 +32,7 @@ vi.mock("./atom-registry", async () => {
 import { padcodeBearerToken } from "../padcodeApi";
 import { appAtomRegistry } from "./atom-registry";
 import { installPadcodeSession, signInToPadcode, signOutOfPadcode } from "./padcodeAuth";
-import { padcodeAuthAtom } from "./padcodeAuthState";
+import { padcodeAuthAtom, padcodeUserIdAtom } from "./padcodeAuthState";
 
 const ME = {
   userId: "usr_1",
@@ -81,7 +81,7 @@ describe("padcode session", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("does not wait for the network to restore the cached user", async () => {
+  it("does not authorize a cached identity while a different token is being confirmed", async () => {
     store.set("padcode.app-token", "token");
     store.set("padcode.me", JSON.stringify(ME));
     const network = Promise.withResolvers<Response>();
@@ -89,11 +89,13 @@ describe("padcode session", () => {
     const session = installPadcodeSession();
     uninstall = session.dispose;
     await session.restored;
-    expect(auth()).toEqual({ status: "signedIn", me: ME });
-    network.resolve(Response.json(ME));
+    expect(appAtomRegistry.get(padcodeUserIdAtom)).toBeNull();
+    network.resolve(Response.json({ ...ME, userId: "another" }));
+    await flush();
+    expect(appAtomRegistry.get(padcodeUserIdAtom)).toBe("another");
   });
 
-  it("restores the stored user at once and confirms it with /me", async () => {
+  it("confirms the stored token with /me", async () => {
     store.set("padcode.app-token", "app-token");
     store.set("padcode.me", JSON.stringify(ME));
     fetchMock.mockResolvedValue(Response.json({ ...ME, email: "new@example.test" }));
@@ -106,6 +108,29 @@ describe("padcode session", () => {
     expect(String(url)).toBe("https://api.example.test/me");
     expect(init?.headers).toEqual({ authorization: "Bearer app-token" });
     expect(auth()).toEqual({ status: "signedIn", me: { ...ME, email: "new@example.test" } });
+  });
+
+  it("stays unconfirmed while offline, retries and signs out on rejection", async () => {
+    vi.useFakeTimers();
+    try {
+      store.set("padcode.app-token", "stale");
+      store.set("padcode.me", JSON.stringify(ME));
+      fetchMock
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce(Response.json({}, { status: 401 }));
+      const session = installPadcodeSession();
+      uninstall = session.dispose;
+      await session.restored;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(auth().status).toBe("loading");
+      expect(appAtomRegistry.get(padcodeUserIdAtom)).toBeNull();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(auth().status).toBe("signedOut");
+      expect(padcodeBearerToken()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("signs out when the API refuses the stored token", async () => {
@@ -132,7 +157,7 @@ describe("padcode session", () => {
     await flush();
     expect(store.get("padcode.app-token")).toBe("fresh-token");
     expect(auth()).toEqual({ status: "signedIn", me: ME });
-    expect(JSON.parse(store.get("padcode.me")!)).toEqual(ME);
+    expect(store.has("padcode.me")).toBe(false);
   });
 
   it("does not keep a sign-in whose /me fails", async () => {
@@ -158,7 +183,6 @@ describe("padcode session", () => {
 
   it("signs out on the API and forgets the token", async () => {
     store.set("padcode.app-token", "app-token");
-    store.set("padcode.me", JSON.stringify(ME));
     fetchMock.mockResolvedValue(Response.json(ME));
     uninstall = installPadcodeSession().dispose;
     await flush();

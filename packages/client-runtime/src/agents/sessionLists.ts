@@ -4,6 +4,7 @@ import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
+import { paddockSessionIdOf } from "../paddockChildThreadRef.ts";
 import { sessionsRetryDelayMs } from "../paddockSessions.ts";
 import type { PaddockSandboxActivity } from "../state/paddockSandbox.ts";
 import type { AgentDirectory } from "./directory.ts";
@@ -92,6 +93,7 @@ interface SessionListDriver {
  * it is read in full.
  */
 function driveSessionList(input: {
+  readonly environmentId: EnvironmentId;
   readonly open: () => SessionsFollow;
   readonly publish: (list: AgentSessionList) => void;
   readonly onSessions: (sessions: ReadonlyArray<Session>) => void;
@@ -116,6 +118,9 @@ function driveSessionList(input: {
   const set = (sessions: ReadonlyArray<Session> | null, read: AgentSessionListRead) => {
     if (closed || (sessions === current.sessions && sameRead(read, current.read))) return;
     const changed = sessions !== current.sessions;
+    if (sessions !== null && sessions.some((session) => session.agentId !== input.environmentId)) {
+      sessions = sessions.filter((session) => session.agentId === input.environmentId);
+    }
     current = { sessions, read };
     input.publish(current);
     if (changed && sessions !== null) input.onSessions(sessions);
@@ -257,7 +262,10 @@ function sameFailures(
  */
 export function createAgentSessionLists<E>(input: {
   readonly client: () => PaddockClient;
-  readonly directory: Pick<AgentDirectory<E>, "agentListAtom" | "agentEntryAtom">;
+  readonly directory: Pick<
+    AgentDirectory<E>,
+    "agentListAtom" | "agentEntryAtom" | "agentScopeAtom" | "agentUnavailableAtom"
+  >;
   readonly onSessions: (
     registry: AtomRegistry.AtomRegistry,
     sessions: ReadonlyArray<Session>,
@@ -279,21 +287,45 @@ export function createAgentSessionLists<E>(input: {
   const driverAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get): void => {
       const registry = get.registry;
+      const scope = get(input.directory.agentScopeAtom(environmentId));
+      if (scope === null) return;
       const driver = driveSessionList({
+        environmentId,
         open: () => input.client().agent(environmentId).sessions.follow({ order: "createdAt" }),
-        publish: (list) => registry.set(listFamily(environmentId), list),
+        publish: (list) => {
+          if (scope.signal.aborted) return;
+          const sessions = list.sessions;
+          if (sessions !== null) {
+            for (const session of sessions) {
+              if (session.deleted) scope.sessions.delete(session.id);
+              else scope.sessions.add(session.id);
+            }
+          }
+          registry.set(listFamily(environmentId), list);
+        },
         onSessions: (sessions) => {
-          input.onSessions(registry, sessions);
+          if (scope.signal.aborted) return;
+          input.onSessions(
+            registry,
+            sessions.filter((session) => !session.deleted),
+          );
           if (sessions.some((session) => !session.deleted && session.summary.running)) {
             input.sandbox.observe(environmentId, "awake");
           }
         },
       });
       drivers.set(environmentId, driver);
-      get.addFinalizer(() => {
+      const close = () => {
+        if (drivers.get(environmentId) !== driver) return;
+        drivers.delete(environmentId);
         driver.close();
-        if (drivers.get(environmentId) === driver) drivers.delete(environmentId);
-        registry.set(listFamily(environmentId), UNREAD);
+        const list = listFamily(environmentId);
+        if (registry.getNodes().has(list)) registry.set(list, UNREAD);
+      };
+      scope.signal.addEventListener("abort", close, { once: true });
+      get.addFinalizer(() => {
+        scope.signal.removeEventListener("abort", close);
+        close();
       });
     }).pipe(Atom.withLabel(`${input.label}:driver:${environmentId}`)),
   );
@@ -310,11 +342,59 @@ export function createAgentSessionLists<E>(input: {
     ),
   );
 
+  type SessionTarget = "pending" | "available" | "missing" | "unavailable" | "failed";
+  const sessionTargetFamily = Atom.family((key: string) => {
+    const [environmentId, sessionId] = JSON.parse(key) as [EnvironmentId, string];
+    const listed = Atom.make(
+      (get) =>
+        get(agentSessionsAtom(environmentId))?.some(
+          (session) =>
+            session.id === sessionId && session.agentId === environmentId && !session.deleted,
+        ) ?? false,
+    );
+    return Atom.make((get): SessionTarget => {
+      const agents = get(input.directory.agentListAtom);
+      if (!agents.isReady) return "pending";
+      if (get(input.directory.agentUnavailableAtom(environmentId))) return "unavailable";
+      if (!agents.entries.has(environmentId)) return "missing";
+      const scope = get(input.directory.agentScopeAtom(environmentId));
+      if (scope === null) return "missing";
+      if (get(listed) || scope.sessions.has(sessionId)) return "available";
+      // A deep link can arrive before this page of the list. Probe with the requested server's
+      // credential, never the unverified session's, before mounting any SDK session hooks.
+      const controller = new AbortController();
+      get.addFinalizer(() => controller.abort());
+      const current = () => !scope.signal.aborted && !controller.signal.aborted;
+      const probe = async () =>
+        input.client().agent(environmentId).session(sessionId).get({ signal: controller.signal });
+      void probe().then(
+        (session) => {
+          if (!current()) return;
+          if (session.id !== sessionId || session.agentId !== environmentId || session.deleted) {
+            get.setSelf("missing");
+            return;
+          }
+          scope.sessions.add(sessionId);
+          get.setSelf("available");
+        },
+        (error: unknown) => {
+          if (!current()) return;
+          const status = (error as { status?: number } | null)?.status;
+          get.setSelf(status === 403 || status === 404 ? "missing" : "failed");
+        },
+      );
+      return "pending";
+    }).pipe(Atom.withLabel(`${input.label}:session-target:${key}`));
+  });
+  const agentSessionTargetAtom = (environmentId: EnvironmentId, threadId: string) =>
+    sessionTargetFamily(JSON.stringify([environmentId, paddockSessionIdOf(threadId)]));
+
   const agentSessionsReadAtom = Atom.family((environmentId: EnvironmentId | null) =>
     Atom.make((get): AgentSessionsRead => {
       if (environmentId === null) return "unlisted";
       const agents = get(input.directory.agentListAtom);
-      if (!agents.isReady) return "unread";
+      if (!agents.isReady || get(input.directory.agentUnavailableAtom(environmentId)))
+        return "unread";
       if (!agents.entries.has(environmentId)) return "unlisted";
       return get(listFamily(environmentId)).read.state === "read" ? "read" : "unread";
     }).pipe(Atom.withLabel(`${input.label}:read:${environmentId}`)),
@@ -398,6 +478,7 @@ export function createAgentSessionLists<E>(input: {
   return {
     agentSessionListsAtom,
     agentSessionListAtom,
+    agentSessionTargetAtom,
     agentSessionsAtom,
     agentSessionsReadAtom,
     agentSessionsResultAtom,

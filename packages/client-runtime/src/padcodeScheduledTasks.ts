@@ -192,9 +192,12 @@ export function createPadcodeScheduledTasks(input: {
     body: JSON.stringify(body),
   });
   const path = (id: string) => `/scheduled-tasks/${encodeURIComponent(id)}`;
+  let account = 0;
   const settle = async (call: () => Promise<ScheduledTask>) => {
+    const started = account;
     try {
       const task = await call();
+      if (account !== started) throw new Error("This account is no longer signed in.");
       applyTask(task);
       return AsyncResult.success(scheduledTaskView(task)) as SettledAsyncResult<
         ScheduledTaskView,
@@ -255,7 +258,9 @@ export function createPadcodeScheduledTasks(input: {
 
   const remove = async (target: ScheduledTaskCommand<{ readonly id: string }>) => {
     try {
+      const started = account;
       await request<void>(path(target.input.id), { method: "DELETE" });
+      if (account !== started) throw new Error("This account is no longer signed in.");
       const list = current();
       if (list !== null) {
         apply({ ...list, tasks: list.tasks.filter((task) => task.id !== target.input.id) });
@@ -308,6 +313,7 @@ export function createPadcodeScheduledTasks(input: {
     });
     return () => {
       stopped = true;
+      account += 1;
       clearTimeout(retry);
       unsubscribe();
       registry.set(listAtom, AsyncResult.initial(true));

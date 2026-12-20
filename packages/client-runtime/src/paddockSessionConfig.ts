@@ -166,8 +166,9 @@ export function savePaddockModelPick(
     field === "effort"
       ? { effort: paddockEffort(selection.options) }
       : paddockModelConfig(selection);
+  const session = client.session(sessionId);
   const write = async () => {
-    await client.session(sessionId).config.update(patch);
+    await session.config.update(patch);
   };
   const previous = pendingModelWrites.get(sessionId);
   const tail = (previous?.tail ?? Promise.resolve()).then(write, write).finally(() => {

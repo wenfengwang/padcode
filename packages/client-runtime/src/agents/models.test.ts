@@ -6,7 +6,7 @@ import {
   PaddockError,
 } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { runAtomCommand } from "../state/runtime.ts";
@@ -71,14 +71,30 @@ function fixture(options?: {
         merged: { model: options?.defaultModel ?? "claude-opus-5-5" },
       }) as unknown as ConfigLayers,
   );
+  const fetchModelProviders = vi.fn(async () => options?.providers ?? []);
+  const access = Atom.make<"owner" | "member" | null>("owner");
+  const scope = Atom.make((get) => {
+    const role = get(access);
+    return role === null
+      ? null
+      : {
+          userId: "one",
+          environmentId: AGENT,
+          sessions: new Set<string>(),
+          role,
+          signal: new AbortController().signal,
+        };
+  });
   const catalog = createAgentModelCatalog({
+    agentScopeAtom: () => scope,
+    userIdAtom: Atom.make("one"),
     client: () => options?.client?.(client) ?? Promise.resolve(client),
     fetchAgentConfig,
-    fetchModelProviders: async () => options?.providers ?? [],
+    fetchModelProviders,
     toConfigError: (cause: unknown) => cause,
     label: "test",
   });
-  return { catalog, harnesses, models, agentIds, fetchAgentConfig };
+  return { catalog, harnesses, models, agentIds, fetchAgentConfig, fetchModelProviders, access };
 }
 
 async function settled<A, E>(
@@ -91,6 +107,32 @@ async function settled<A, E>(
 }
 
 describe("agent model catalog", () => {
+  it("uses the member server's harnesses and models, never the member's project health or server settings", async () => {
+    const { catalog, access, harnesses, fetchAgentConfig, fetchModelProviders } = fixture({
+      providers: [{ name: "acme", status: "failing", lastError: "my project" }],
+    });
+    const registry = AtomRegistry.make();
+    registry.set(access, "member");
+    const session = catalog.agentSessionCatalogAtom(AGENT, "claude-code");
+    const draft = catalog.agentModelCatalogAtom(AGENT);
+    for (const atom of [session, draft]) {
+      const result = AsyncResult.getOrThrow(await settled(registry, atom));
+      expect(result.harnesses[0]?.models).toEqual(CATALOG);
+      expect(result).toMatchObject({ defaultModel: null, failingProviders: [] });
+    }
+    const refreshed = await runAtomCommand(registry, catalog.refreshAgentModels, {
+      environmentId: AGENT,
+    });
+    expect(refreshed._tag).toBe("Success");
+    expect(harnesses).toHaveBeenCalledTimes(2);
+    expect(fetchAgentConfig).not.toHaveBeenCalled();
+    expect(fetchModelProviders).not.toHaveBeenCalled();
+    registry.set(access, null);
+    expect(registry.get(catalog.agentProvidersAtom(AGENT))).toEqual([]);
+    expect(AsyncResult.isInitial(registry.get(session))).toBe(true);
+    registry.dispose();
+  });
+
   it("lists each harness of the agent with the whole catalog, read once", async () => {
     const { catalog, models, agentIds } = fixture();
     const registry = AtomRegistry.make();

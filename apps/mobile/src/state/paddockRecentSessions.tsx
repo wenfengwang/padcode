@@ -1,5 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { SessionScope, useSession } from "@paddockai/react";
+import { scopedThreadKey, parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { withRecentThread } from "@t3tools/client-runtime/paddock-recent-sessions";
 import { Atom } from "effect/reactivity";
 import { useEffect } from "react";
@@ -7,6 +9,7 @@ import { AppState } from "react-native";
 
 import { appAtomRegistry } from "./atom-registry";
 import { padcodeUserIdAtom } from "./padcodeAuthState";
+import { agentSessionTargetAtom } from "./paddockSessions";
 
 const recentSessionsAtom = Atom.family((userId: string) =>
   Atom.make<ReadonlyArray<string>>([]).pipe(
@@ -15,12 +18,12 @@ const recentSessionsAtom = Atom.family((userId: string) =>
   ),
 );
 
-export function openRecentPaddockSession(threadId: string): void {
+export function openRecentPaddockSession(ref: ScopedThreadRef): void {
   const userId = appAtomRegistry.get(padcodeUserIdAtom);
   if (userId === null) return;
   const recent = recentSessionsAtom(userId);
   const current = appAtomRegistry.get(recent);
-  const next = withRecentThread(current, threadId);
+  const next = withRecentThread(current, scopedThreadKey(ref));
   if (next[0] !== current[0]) appAtomRegistry.set(recent, next);
 }
 
@@ -29,6 +32,22 @@ function forgetRecentPaddockSession(userId: string, sessionId: string): void {
   appAtomRegistry.set(
     recent,
     appAtomRegistry.get(recent).filter((id) => id !== sessionId),
+  );
+}
+
+function CheckedSession({
+  userId,
+  target,
+}: {
+  readonly userId: string;
+  readonly target: ScopedThreadRef;
+}) {
+  const status = useAtomValue(agentSessionTargetAtom(target.environmentId, target.threadId));
+  if (status !== "available") return null;
+  return (
+    <SessionScope sessionId={target.threadId}>
+      <HeldSessionWatch userId={userId} sessionId={scopedThreadKey(target)} />
+    </SessionScope>
   );
 }
 
@@ -68,9 +87,8 @@ export function PaddockRecentSessions({ userId }: { readonly userId: string }) {
     });
     return () => subscription.remove();
   }, [userId]);
-  return recent.map((sessionId) => (
-    <SessionScope key={sessionId} sessionId={sessionId}>
-      <HeldSessionWatch userId={userId} sessionId={sessionId} />
-    </SessionScope>
-  ));
+  return recent.map((key) => {
+    const target = parseScopedThreadKey(key);
+    return target === null ? null : <CheckedSession key={key} userId={userId} target={target} />;
+  });
 }

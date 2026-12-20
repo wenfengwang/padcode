@@ -21,6 +21,7 @@ import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { mFallback, type M } from "gt-i18n";
 
+import { type AgentScopeAtom, scopedResult } from "../agents/directory.ts";
 import { agentSandboxLabel } from "../agents/sandboxStatus.ts";
 import {
   type PaddockSandboxActivity,
@@ -162,6 +163,7 @@ export function createPaddockTerminalAtoms(
   client: () => PaddockClient,
   sandbox?: PaddockSandboxActivity,
   resolve: M = mFallback,
+  access?: AgentScopeAtom,
 ) {
   // A failed wake reads as the agent's sandbox status, which the tracker keeps.
   const errorMessage = (agentId: string, error: unknown): string =>
@@ -197,6 +199,32 @@ export function createPaddockTerminalAtoms(
   const focused = new Map<string, number>();
   const listed = new Set<string>();
   const refused = new Set<string>();
+  const watchedScopes = new WeakSet<AbortSignal>();
+  const canUse = (registry: AtomRegistry.AtomRegistry, id: EnvironmentId) => {
+    if (access === undefined) return true;
+    const scope = registry.get(access(id));
+    if (scope === null || scope.signal.aborted) return false;
+    if (!watchedScopes.has(scope.signal)) {
+      watchedScopes.add(scope.signal);
+      scope.signal.addEventListener(
+        "abort",
+        () => {
+          const prefix = liveKey(id, "");
+          for (const [key, entry] of live) {
+            if (!key.startsWith(prefix)) continue;
+            for (const connection of entry.attached) connection.close();
+            entry.unattached?.close();
+            live.delete(key);
+          }
+          for (const key of opening.keys()) if (key.startsWith(prefix)) opening.delete(key);
+          listed.delete(id);
+          refused.delete(id);
+        },
+        { once: true },
+      );
+    }
+    return true;
+  };
   const sandboxGate = (agentId: string) => {
     if (sandbox === undefined || listed.has(agentId)) return Effect.void;
     return whenSandboxAwake(sandbox, agentId as EnvironmentId, {
@@ -218,39 +246,45 @@ export function createPaddockTerminalAtoms(
   // Paddock has no change feed for terminals, so the list is polled while someone reads it:
   // often for an agent on screen (focus), rarely for the others.
   const metadataFeed = Atom.family((agentId: string) =>
-    Atom.make(
-      Stream.fromEffectSchedule(
-        Effect.suspend(() => sandboxGate(agentId)).pipe(
-          Effect.andThen(Clock.currentTimeMillis),
-          Effect.flatMap((at) =>
-            Effect.tryPromise({
-              try: async (signal) => {
-                try {
-                  const terminals = await client().agent(agentId).terminals.list({ signal });
-                  listed.add(agentId);
-                  refused.delete(agentId);
-                  // Paddock lists terminals only from an awake sandbox.
-                  sandbox?.observe(agentId as EnvironmentId, "awake", at);
-                  return terminals;
-                } catch (cause) {
-                  if (!signal.aborted) listFailed(agentId, cause, at);
-                  throw cause;
-                }
-              },
-              catch: toTerminalError(agentId),
-            }),
-          ),
-          Effect.map((terminals): PaddockTerminalMetadataFeed | null => ({
-            terminals: terminals.flatMap((terminal) => {
-              const summary = paddockTerminalSummary(terminal);
-              return summary === null ? [] : [summary];
-            }),
-            snapshotId: agentId,
-          })),
-          Effect.orElseSucceed(() => null),
-        ),
-        Schedule.spaced(METADATA_POLL).pipe(Schedule.modifyDelay(() => pollDelay(agentId))),
-      ).pipe(Stream.filter((feed): feed is PaddockTerminalMetadataFeed => feed !== null)),
+    scopedResult(
+      (get) => (access === undefined ? agentId : get(access(agentId as EnvironmentId))?.signal),
+      (refresh, scope) =>
+        Atom.make((get) => {
+          get(refresh);
+          return Stream.fromEffectSchedule(
+            Effect.suspend(() => sandboxGate(agentId)).pipe(
+              Effect.andThen(Clock.currentTimeMillis),
+              Effect.flatMap((at) =>
+                Effect.tryPromise({
+                  try: async (signal) => {
+                    try {
+                      const terminals = await client().agent(agentId).terminals.list({ signal });
+                      if (signal.aborted || (typeof scope !== "string" && scope.aborted)) return [];
+                      listed.add(agentId);
+                      refused.delete(agentId);
+                      // Paddock lists terminals only from an awake sandbox.
+                      sandbox?.observe(agentId as EnvironmentId, "awake", at);
+                      return terminals;
+                    } catch (cause) {
+                      if (!signal.aborted) listFailed(agentId, cause, at);
+                      throw cause;
+                    }
+                  },
+                  catch: toTerminalError(agentId),
+                }),
+              ),
+              Effect.map((terminals): PaddockTerminalMetadataFeed | null => ({
+                terminals: terminals.flatMap((terminal) => {
+                  const summary = paddockTerminalSummary(terminal);
+                  return summary === null ? [] : [summary];
+                }),
+                snapshotId: agentId,
+              })),
+              Effect.orElseSucceed(() => null),
+            ),
+            Schedule.spaced(METADATA_POLL).pipe(Schedule.modifyDelay(() => pollDelay(agentId))),
+          ).pipe(Stream.filter((feed): feed is PaddockTerminalMetadataFeed => feed !== null));
+        }),
     ).pipe(Atom.withLabel(`paddock-terminal:metadata:${agentId}`)),
   );
   const metadataSummaries = Atom.family((agentId: string) =>
@@ -306,6 +340,8 @@ export function createPaddockTerminalAtoms(
     const [agentId, launch] = JSON.parse(key) as [string, PaddockTerminalLaunch];
     const target = { threadId: launch.threadId, terminalId: launch.terminalId };
     return Atom.make((get): AsyncResult.AsyncResult<TerminalBufferState, unknown> => {
+      if (access && get(access(agentId as EnvironmentId)) === null) return AsyncResult.initial();
+      if (!canUse(get.registry, agentId as EnvironmentId)) return AsyncResult.initial();
       const controller = new AbortController();
       const signal = controller.signal;
       const id = paddockTerminalId(target);
@@ -382,7 +418,10 @@ export function createPaddockTerminalAtoms(
     label,
     run: (registry, { environmentId, input }) =>
       Effect.tryPromise({
-        try: () => execute(environmentId, input, registry),
+        try: () => {
+          if (!canUse(registry, environmentId)) throw new Error("This agent is not available.");
+          return execute(environmentId, input, registry);
+        },
         catch: toTerminalError(environmentId),
       }),
   });

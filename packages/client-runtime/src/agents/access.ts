@@ -78,7 +78,11 @@ const denied = (error: string | null, isPending = false): AgentAccess => ({
 });
 
 /** How the Padcode API refused an agent token, by its HTTP status; null for any other failure. */
-export function agentTokenRefusal(status: number): "not-found" | "denied" | null {
+export function agentTokenRefusal(
+  status: number,
+  code?: string,
+): "not-found" | "denied" | "unavailable" | null {
+  if (status === 503 && code === "server_unavailable") return "unavailable";
   return status === 404 ? "not-found" : status === 401 || status === 403 ? "denied" : null;
 }
 
@@ -95,7 +99,14 @@ interface TokenOutcome {
 export function createAgentAccess<E>(input: {
   readonly directory: Pick<
     AgentDirectory<E>,
-    "agentDirectoryAtom" | "agentEntryAtom" | "agentListAtom" | "refreshAgentDirectory"
+    | "agentDirectoryAtom"
+    | "agentEntryAtom"
+    | "agentListAtom"
+    | "refreshAgentDirectory"
+    | "agentUnavailableAtom"
+    | "agentScopeAtom"
+    | "scopeFor"
+    | "suspendAgent"
   >;
   readonly label: string;
   readonly resolve?: M;
@@ -137,23 +148,40 @@ export function createAgentAccess<E>(input: {
     <T extends Pick<ClientToken, "grants">>(source: {
       readonly registry: AtomRegistry.AtomRegistry;
       readonly fetchToken: (scope: TokenScope) => Promise<T>;
-      readonly refusal: (cause: unknown) => "not-found" | "denied" | null;
+      readonly refusal: (cause: unknown) => ReturnType<typeof agentTokenRefusal>;
     }) =>
-    (scope: TokenScope): Promise<T> =>
-      source.fetchToken(scope).then(
+    (scope: TokenScope): Promise<T> => {
+      const access =
+        "agentIds" in scope
+          ? scope.agentIds.map((id) =>
+              source.registry.get(input.directory.agentScopeAtom(EnvironmentId.make(id))),
+            )
+          : [input.directory.scopeFor(source.registry, scope)];
+      const current = () => access.every((entry) => entry !== null && !entry.signal.aborted);
+      if (!current()) return Promise.reject(new Error("This agent is not available."));
+      return source.fetchToken(scope).then(
         (token) => {
+          if (!current()) throw new Error("This agent is not available.");
           recordToken(source.registry, scope, token);
           return token;
         },
         (cause: unknown) => {
+          if (!current()) throw cause;
           const refusal = source.refusal(cause);
+          if (refusal === "unavailable") {
+            for (const entry of access) {
+              if (entry !== null) input.directory.suspendAgent(source.registry, entry);
+            }
+            throw cause;
+          }
           if (refusal !== null) recordOutcome(source.registry, scope, null);
-          if ("agentIds" in scope && refusal === "not-found") {
+          if (refusal === "not-found") {
             input.directory.refreshAgentDirectory(source.registry);
           }
           throw cause;
         },
       );
+    };
 
   const agentAccessAtom = Atom.family((environmentId: EnvironmentId | null) =>
     Atom.make((get): AgentAccess => {
@@ -165,6 +193,7 @@ export function createAgentAccess<E>(input: {
           ? denied(resolve(msg("The agents could not be loaded.")))
           : denied(null, true);
       }
+      if (get(input.directory.agentUnavailableAtom(environmentId))) return denied(null, true);
       const entry = agents.find((candidate) => candidate.environmentId === environmentId);
       const token = entry === undefined ? null : get(tokenOutcomeAtom(environmentId));
       const grants =
@@ -186,6 +215,8 @@ export function createAgentAccess<E>(input: {
   /** An agent's T3 session state from its access; null for an id that is not a listed agent. */
   const agentSessionStateAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get): AsyncResult.AsyncResult<AuthSessionState> | null => {
+      if (get(input.directory.agentUnavailableAtom(environmentId)))
+        return AsyncResult.initial(true);
       if (!get(input.directory.agentListAtom).entries.has(environmentId)) return null;
       const access = get(agentAccessAtom(environmentId));
       return access.isPending

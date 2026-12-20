@@ -1,3 +1,4 @@
+import { installAgentDirectory } from "../../../test/paddockApp";
 import type { ExecRequest } from "@paddockai/client";
 import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
@@ -89,6 +90,7 @@ async function renderRepositories(environmentId: EnvironmentId) {
 
 describe("repositories of an agent workspace", () => {
   it("lists the repositories found in the workspace folder, with nothing to add or remove", async () => {
+    using _directory = await installAgentDirectory();
     sandboxActivity.userAction(AWAKE);
     await using screen = await renderRepositories(AWAKE);
 
@@ -107,6 +109,7 @@ describe("repositories of an agent workspace", () => {
   });
 
   it("says the sandbox is offline instead of reading, or saying it has no repositories", async () => {
+    using _directory = await installAgentDirectory();
     sandboxActivity.observe(ASLEEP, "sleeping");
     await using screen = await renderRepositories(ASLEEP);
 
@@ -116,6 +119,7 @@ describe("repositories of an agent workspace", () => {
   });
 
   it("says when the agent's files cannot be read", async () => {
+    using _directory = await installAgentDirectory();
     paddock.grants = ["sessions:manage"];
     try {
       await using screen = await renderRepositories(AWAKE);
@@ -129,6 +133,7 @@ describe("repositories of an agent workspace", () => {
   });
 
   it("says the agent is not available when its token is refused, not that its files are off limits", async () => {
+    using _directory = await installAgentDirectory();
     paddock.tokenRefused = true;
     try {
       await using screen = await renderRepositories(AWAKE);

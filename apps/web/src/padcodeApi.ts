@@ -13,7 +13,7 @@ import type {
   TokenScope,
 } from "@paddockai/client";
 import type { ModelProvider, ProviderTest } from "@paddockai/server";
-import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
+import { agentReports, type AgentListing } from "@t3tools/client-runtime/agents/directory";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import {
   createPadcodeShares,
@@ -183,8 +183,10 @@ export function fetchPaddockToken(scope: TokenScope): Promise<ClientToken> {
   });
 }
 
-export async function fetchAgents(): Promise<ReadonlyArray<ListedAgent>> {
-  return (await request<{ readonly data: ReadonlyArray<ListedAgent> }>("/paddock/agents")).data;
+export async function fetchAgents() {
+  const signal = padcodeAccountSignal();
+  if (!signal) throw new Error("No signed-in account");
+  return agentReports(await request<AgentListing>("/paddock/agents", { signal }));
 }
 
 export function execInAgent(

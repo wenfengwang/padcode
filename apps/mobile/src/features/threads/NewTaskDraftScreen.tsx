@@ -65,7 +65,12 @@ import {
   scheduleUnusedComposerAttachmentCleanup,
 } from "../../state/use-composer-drafts";
 import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
-import { agentDirectoryAtom, agentSandboxStatusAtom, refreshAgents } from "../../state/agents";
+import {
+  agentDirectoryAtom,
+  agentSandboxStatusAtom,
+  agentScopeAtom,
+  refreshAgents,
+} from "../../state/agents";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useAgentProjects } from "../../state/projects";
 import { useProjectClone } from "../../state/projectClones";
@@ -730,9 +735,15 @@ export function NewTaskDraftScreen(props: {
     const metadata = paddockMessageMetadata(sent.text, sent.context);
     const agents = appAtomRegistry.get(agentDirectoryAtom);
     if (owner === null || owner !== composerAccount()) return null;
+    const scope = appAtomRegistry.get(agentScopeAtom(message.environmentId));
+    if (scope === null) return null;
     flow.setSubmitting(true);
     const attachments = await settlePromise(() => readDraftAttachmentInputs(sent.attachments));
     if (owner !== composerAccount()) return null;
+    if (scope.signal.aborted) {
+      flow.setSubmitting(false);
+      return null;
+    }
     if (AsyncResult.isFailure(attachments)) {
       flow.setSubmitting(false);
       Dialog.alert(
@@ -772,6 +783,11 @@ export function NewTaskDraftScreen(props: {
       );
       return null;
     }
+    if (scope.signal.aborted) {
+      endFreshSessionSend(draftKey, true);
+      flow.setSubmitting(false);
+      return null;
+    }
     const { messageId } = send;
     const text = paddockMessageText(sent);
     const created = await settlePromise(async () =>
@@ -796,6 +812,11 @@ export function NewTaskDraftScreen(props: {
       }),
     );
     if (owner !== composerAccount()) return null;
+    if (scope.signal.aborted) {
+      endFreshSessionSend(draftKey, true);
+      flow.setSubmitting(false);
+      return null;
+    }
     const failure = AsyncResult.isFailure(created) ? squashAtomCommandFailure(created) : null;
     const session = AsyncResult.isSuccess(created)
       ? created.value.session
@@ -803,7 +824,8 @@ export function NewTaskDraftScreen(props: {
     if (owner !== composerAccount()) return null;
     endFreshSessionSend(draftKey, session !== null || paddockSendRefused(failure), checkout.value);
     flow.setSubmitting(false);
-    if (session === null) {
+    if (scope.signal.aborted) return null;
+    if (session === null || session.agentId !== message.environmentId) {
       Dialog.alert(
         gt`Could not start the session`,
         errorDisplayMessage(failure, m) ?? gt`Try again.`,
@@ -813,6 +835,7 @@ export function NewTaskDraftScreen(props: {
     const id = MessageId.make(
       (AsyncResult.isSuccess(created) ? created.value.messageId : null) ?? messageId,
     );
+    scope.sessions.add(session.id);
     submission.save({
       paddock,
       session,

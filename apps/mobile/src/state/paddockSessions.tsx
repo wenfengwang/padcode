@@ -13,7 +13,7 @@ import {
 import type { EnvironmentId, OrchestrationV2ArchivedShellSnapshot } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 
-import { agentEntryAtom, agentListAtom } from "./agents";
+import { agentEntryAtom, agentListAtom, agentScopeAtom, agentUnavailableAtom } from "./agents";
 import { pullRequestStatusesAtom } from "./github";
 import { readPaddockClient } from "./paddockClient";
 import { readStateAtom } from "./readState";
@@ -24,6 +24,7 @@ export const paddockQuestionTimes = createPaddockQuestionTimes(readPaddockClient
 export const {
   agentSessionListsAtom,
   agentSessionListAtom,
+  agentSessionTargetAtom,
   agentSessionsAtom,
   agentSessionsReadAtom,
   agentSessionsResultAtom,
@@ -34,7 +35,7 @@ export const {
   reconnectAgentSessionLists,
 } = createAgentSessionLists({
   client: readPaddockClient,
-  directory: { agentListAtom, agentEntryAtom },
+  directory: { agentListAtom, agentEntryAtom, agentScopeAtom, agentUnavailableAtom },
   onSessions: paddockQuestionTimes.read,
   sandbox: sandboxActivity,
   label: "mobile-agent-sessions",

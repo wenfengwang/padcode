@@ -1,6 +1,11 @@
 import { expect, it, vi } from "vite-plus/test";
 
-import { fetchFollowUpAttachment } from "./padcodeApi";
+import { EnvironmentId } from "@t3tools/contracts";
+import { fetchFollowUpAttachment, resolveAuthGateState } from "./padcodeApi";
+import { activatePadcodeAccount } from "./state/padcodeAuth";
+import { appAtomRegistry } from "./rpc/atomRegistry";
+import { agentDirectoryAtom, refreshAgentDirectory } from "./state/agents";
+import { sandboxActivity } from "./state/sandboxActivity";
 
 it("reads a queued attachment as a file of the type the server stored for it", async () => {
   vi.stubEnv("VITE_PADCODE_API_URL", "https://api.padcode.test");
@@ -19,4 +24,21 @@ it("reads a queued attachment as a file of the type the server stored for it", a
   expect(file.name).toBe("data.png");
   expect(file.type).toBe("application/octet-stream");
   expect(new Uint8Array(await file.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
+});
+
+it("does not read agents for an unconfirmed or refused account, even from a sandbox status watcher", async () => {
+  vi.stubEnv("VITE_PADCODE_API_URL", "https://api.padcode.test");
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => vi.unstubAllEnvs());
+  using network = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => Response.json({}, { status: 401 }));
+  cleanup.defer(sandboxActivity.watchStatus(EnvironmentId.make("agt_restored")));
+  cleanup.defer(appAtomRegistry.mount(agentDirectoryAtom));
+  const auth = await resolveAuthGateState();
+  expect(auth.status).toBe("requires-auth");
+  activatePadcodeAccount(auth);
+  refreshAgentDirectory(appAtomRegistry);
+  await Promise.resolve();
+  expect(network.mock.calls.map(([input]) => new URL(String(input)).pathname)).toEqual(["/me"]);
 });

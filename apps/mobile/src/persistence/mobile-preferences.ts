@@ -82,6 +82,7 @@ export type PullRequestListPreferences = typeof PullRequestListPreferences.Type;
  * that page's route key: reopening under the same key reuses the screen a tab kept mounted.
  */
 const WorkspaceSelections = Schema.Struct({
+  userId: Schema.optional(Schema.String),
   threads: Schema.optional(
     Schema.Struct({
       environmentId: Schema.String,

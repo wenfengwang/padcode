@@ -57,6 +57,19 @@ function harness(loaded: ReadonlyArray<FollowUpQueue>) {
 }
 
 describe("createPadcodeFollowUpQueues", () => {
+  it("does not apply a response from the last account after sign-out", async () => {
+    const { registry, queues } = harness([]);
+    const stop = queues.startFollowUpQueueSync();
+    const old = Promise.withResolvers<FollowUpQueue>();
+    const update = queues.updateQueue(old.promise);
+    stop();
+    const stopNext = queues.startFollowUpQueueSync();
+    old.resolve(queue("ses_a", ["last account"]));
+    await expect(update).rejects.toThrow();
+    expect(registry.get(queues.queuesAtom).size).toBe(0);
+    stopNext();
+  });
+
   it("loads the queues, follows queue.changed and drops an emptied queue", async () => {
     const { registry, queues, fetchQueues, listener } = harness([queue("ses_a", ["one"])]);
     const stop = queues.startFollowUpQueueSync();

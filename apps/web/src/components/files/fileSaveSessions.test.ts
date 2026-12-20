@@ -19,6 +19,7 @@ function setup() {
   vi.useFakeTimers();
   const state = {
     writable: true,
+    access: new AbortController(),
     unsaved: null as string | null,
     onWritable: [] as Array<() => void>,
   };
@@ -29,6 +30,7 @@ function setup() {
   const reportFailure = vi.fn<FileSaveSessionDeps["reportFailure"]>(() => dismissFailure);
   const sessions = createFileSaveSessions({
     debounceMs: 500,
+    access: () => state.access.signal,
     canPersist: () => state.writable,
     subscribeWritable: (_target, onWritable) => {
       state.onWritable.push(onWritable);
@@ -56,6 +58,21 @@ function setup() {
 }
 
 describe("file save sessions", () => {
+  it("never flushes a retired account's edits when the next user opens the same file", async () => {
+    using h = setup();
+    const release = h.sessions.acquire(target, h.onPendingChange);
+    h.sessions.change(target, "private edit");
+    h.state.access.abort();
+    h.state.access = new AbortController();
+    h.sessions.acquire(target, h.onPendingChange);
+    release();
+    await vi.runAllTimersAsync();
+    expect(h.writes()).toEqual([]);
+    h.sessions.change(target, "new edit");
+    await vi.runAllTimersAsync();
+    expect(h.writes()).toEqual([[target, "new edit"]]);
+  });
+
   it("debounces edits and clears the pending marker once confirmed", async () => {
     using h = setup();
     h.sessions.acquire(target, h.onPendingChange);

@@ -1,8 +1,14 @@
+import { agentTokenRefusal, createAgentAccess } from "./access.ts";
 import { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { agentDisplayName, createAgentDirectory, type ListedAgent } from "./directory.ts";
+import {
+  agentDisplayName,
+  agentReports,
+  createAgentDirectory,
+  type ListedAgent,
+} from "./directory.ts";
 import { createPaddockSandboxActivity } from "../state/paddockSandbox.ts";
 
 function agent(
@@ -46,6 +52,193 @@ describe("agent labels", () => {
 });
 
 describe("agent directory", () => {
+  it("suspends only the unavailable server, recovers it with fresh access and drops late user reads", async () => {
+    vi.useFakeTimers();
+    const me = Atom.make<string | null>("one");
+    const owner = EnvironmentId.make("agt_owner");
+    const shared = EnvironmentId.make("agt_shared");
+    const both = {
+      data: [agent(owner), { ...agent(shared), role: "member" as const }],
+      unavailableAgentIds: [],
+    };
+    const partial = { data: [agent(owner)], unavailableAgentIds: [shared] };
+    const late = Promise.withResolvers<typeof both>();
+    const readAgents = vi.fn().mockResolvedValue(both);
+    const sandbox = createPaddockSandboxActivity({
+      readAgents: async () => agentReports(await readAgents()),
+    });
+    const directory = createAgentDirectory({
+      toError: String,
+      sandbox,
+      userIdAtom: me,
+      label: "accounts",
+    });
+    const registry = AtomRegistry.make();
+    registry.mount(directory.agentDirectoryAtom);
+    await vi.advanceTimersByTimeAsync(0);
+    const access = (id: EnvironmentId) => registry.get(directory.agentScopeAtom(id));
+    const self = access(owner);
+    const first = access(shared);
+    expect(first?.role).toBe("member");
+    readAgents.mockResolvedValueOnce(partial);
+    directory.refreshAgentDirectory(registry);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(first?.signal.aborted).toBe(true);
+    expect(access(shared)).toBeNull();
+    expect(registry.get(directory.agentUnavailableAtom(shared))).toBe(true);
+    expect(access(owner)).toBe(self);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(access(shared)?.role).toBe("member");
+    expect(access(shared)).not.toBe(first);
+    expect(access(owner)).toBe(self);
+    readAgents
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValue({ data: [agent(owner)], unavailableAgentIds: [] });
+    directory.refreshAgentDirectory(registry);
+    registry.set(me, "two");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(self?.signal.aborted).toBe(true);
+    expect(access(owner)).not.toBe(self);
+    late.resolve(both);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(access(shared)).toBeNull();
+    expect(sandbox.status(shared).state).toBe("unknown");
+    expect(registry.get(directory.agentUnavailableAtom(shared))).toBe(false);
+    const current = access(owner);
+    registry.set(me, null);
+    expect(current?.signal.aborted).toBe(true);
+    expect(access(owner)).toBeNull();
+    registry.dispose();
+  });
+
+  it("suspends a member when minting reports server_unavailable, without restarting the owner's access", async () => {
+    vi.useFakeTimers();
+    const member = EnvironmentId.make("agt_member");
+    const owned = EnvironmentId.make("agt_owned");
+    const h = harness(async () => [
+      { ...agent(member), role: "member", grants: ["sessions:manage"] },
+      { ...agent(owned), role: "owner", grants: ["sessions:manage"] },
+    ]);
+    const { directory, registry } = h;
+    registry.mount(directory.agentDirectoryAtom);
+    await vi.advanceTimersByTimeAsync(0);
+    const self = registry.get(directory.agentScopeAtom(owned));
+    const scope = registry.get(directory.agentScopeAtom(member))!;
+    scope.sessions.add("ses_1");
+    const access = createAgentAccess({ directory, label: "token" });
+    const fetchToken = vi.fn(async () => {
+      throw new Error("unavailable");
+    });
+    const token = access.tokenCallback({
+      registry,
+      fetchToken,
+      refusal: () => agentTokenRefusal(503, "server_unavailable"),
+    });
+    await expect(token({ sessionId: "ses_1" })).rejects.toThrow("unavailable");
+    expect(scope.signal.aborted).toBe(true);
+    expect(registry.get(access.agentAccessAtom(member))).toMatchObject({
+      isPending: true,
+      canOperateThreads: false,
+    });
+    expect(registry.get(access.agentAccessAtom(owned)).canOperateThreads).toBe(true);
+    await expect(token({ agentIds: [member] })).rejects.toThrow();
+    expect(fetchToken).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(registry.get(directory.agentScopeAtom(owned))).toBe(self);
+    expect(registry.get(access.agentAccessAtom(member)).canOperateThreads).toBe(true);
+    registry.dispose();
+  });
+
+  it("coalesces event invalidations, handles resync and stops the stream on sign out", async () => {
+    vi.useFakeTimers();
+    const user = Atom.make<string | null>("one");
+    const shared = EnvironmentId.make("agt_shared");
+    type Listener = { onLoad?: () => void; onEvent?: (event: { type: "servers.changed" }) => void };
+    const stream: Listener[] = [];
+    const stopped = vi.fn();
+    const read = vi.fn(async (): Promise<ReadonlyArray<ListedAgent>> => [agent(shared)]);
+    const sandbox = createPaddockSandboxActivity({ readAgents: read });
+    const directory = createAgentDirectory({
+      toError: String,
+      sandbox,
+      userIdAtom: user,
+      label: "events",
+      subscribe: (listener) => {
+        stream.push(listener);
+        return stopped;
+      },
+    });
+    const registry = AtomRegistry.make();
+    registry.mount(directory.agentDirectoryAtom);
+    await vi.advanceTimersByTimeAsync(0);
+    const stale = Promise.withResolvers<ReadonlyArray<ListedAgent>>();
+    read.mockReturnValueOnce(stale.promise).mockResolvedValueOnce([]);
+    for (let i = 0; i < 20; i++) stream[0]!.onEvent?.({ type: "servers.changed" });
+    expect(read).toHaveBeenCalledTimes(2);
+    stale.resolve([agent(shared)]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(registry.get(directory.isAgentAtom(shared))).toBe(false);
+    stream[0]!.onLoad?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(registry.get(directory.isAgentAtom(shared))).toBe(true);
+    registry.set(user, null);
+    expect(stopped).toHaveBeenCalledOnce();
+    stream[0]!.onLoad?.();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(read).toHaveBeenCalledTimes(4);
+    registry.dispose();
+  });
+
+  it("reloads server projections once per access change or resync, not for names, status or unrelated events", async () => {
+    vi.useFakeTimers();
+    let listing = { data: [agent("a"), agent("b")], unavailableAgentIds: [] as string[] };
+    const sandbox = createPaddockSandboxActivity({ readAgents: async () => agentReports(listing) });
+    let load = () => {};
+    let changed = () => {};
+    const directory = createAgentDirectory({
+      sandbox,
+      label: "server-events",
+      toError: String,
+      subscribe: (listener) => {
+        if (listener.onLoad) {
+          load = listener.onLoad;
+          changed = () => listener.onEvent({ type: "servers.changed" });
+        }
+        return () => {};
+      },
+    });
+    const registry = AtomRegistry.make();
+    const refresh = vi.fn();
+    const stop = directory.subscribeServerEvents(registry, { onLoad: refresh, onEvent: () => {} });
+    load();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    listing = {
+      data: [agent("a", { name: "new" }), agent("b", {}, "sleeping")],
+      unavailableAgentIds: [],
+    };
+    changed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    listing = { data: [agent("a")], unavailableAgentIds: ["b"] };
+    changed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    listing = { data: [agent("a"), agent("b")], unavailableAgentIds: [] };
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(refresh).toHaveBeenCalledTimes(3);
+    listing = { data: [agent("a")], unavailableAgentIds: [] };
+    load();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(refresh).toHaveBeenCalledTimes(4);
+    load();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(refresh).toHaveBeenCalledTimes(5);
+    stop();
+    registry.dispose();
+  });
+
   it("is ready once the list has been read, with entries per agent", async () => {
     let name = "One";
     const h = harness(async () => [agent("agt_1", { name, machineName: "box" })]);

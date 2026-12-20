@@ -16,6 +16,12 @@ vi.mock(import("@paddockai/react"), async (original) => ({
   }) as never,
 }));
 
+vi.mock(import("./agents"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  const scope = Atom.make({ signal: new AbortController().signal, sessions: new Set<string>() });
+  return { ...(await original()), agentScopeAtom: () => scope as never };
+});
+
 vi.mock(import("./paddockThreadCommands"), async (original) => {
   const actual = await original();
   return {

@@ -1,4 +1,5 @@
-import { RegistryProvider } from "@effect/atom-react";
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { installPadcodeAccount } from "../../../test/paddockApp";
 import type { Agent, SecretInfo } from "@paddockai/client";
 import type { ModelProvider } from "@paddockai/server";
 import type { ReactNode } from "react";
@@ -22,6 +23,7 @@ function agent(id: string, name: string, version: number): Agent {
     id,
     projectId: "prj_settings",
     role: "owner",
+    grants: ["sessions:manage", "files:read", "files:write", "terminal", "usage:read"],
     template: { name: "padcode", version },
     templateStatus: null,
     metadata: { app: "padcode", name },
@@ -71,7 +73,7 @@ async function withApi(api: FakeApi, ui: ReactNode, body: () => Promise<void>) {
     if (request.method !== "GET") api.writes.push({ method: request.method, path, body: payload });
     if (path === "/paddock/template") return Response.json({ name: "padcode", version: 3 });
     if (path === "/paddock/agents" && request.method === "GET")
-      return Response.json({ data: api.agents });
+      return Response.json({ data: api.agents, unavailableAgentIds: [] });
     if (path === "/paddock/agents" && request.method === "POST") {
       const created = agent(`agt_${api.agents.length + 1}`, (payload as { name: string }).name, 3);
       api.agents = [...api.agents, created];
@@ -170,7 +172,8 @@ async function withApi(api: FakeApi, ui: ReactNode, body: () => Promise<void>) {
     }
     return Response.json({ error: { code: "not_found", message: path } }, { status: 404 });
   });
-  await using _screen = await render(<RegistryProvider>{ui}</RegistryProvider>);
+  using _account = installPadcodeAccount();
+  await using _screen = await render(<AppAtomRegistryProvider>{ui}</AppAtomRegistryProvider>);
   await body();
 }
 
@@ -535,7 +538,13 @@ it("edits an agent's MCP servers, environment and rules", async () => {
     session: null,
     merged: { ...layer, mcpServers: [server] },
   };
-  const api: FakeApi = { agents: [], secrets: new Map(), providers: [], config, writes: [] };
+  const api: FakeApi = {
+    agents: [agent("agt_cfg", "Config agent", 3)],
+    secrets: new Map(),
+    providers: [],
+    config,
+    writes: [],
+  };
   await withApi(
     api,
     <AgentConfigDialog agentId="agt_cfg" label="Config agent" onClose={() => {}} />,

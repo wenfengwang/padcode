@@ -1,7 +1,8 @@
+import type { AgentScope } from "../agents/directory.ts";
 import { PaddockError, type PaddockClient } from "@paddockai/client";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { mFallback } from "gt-i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -128,9 +129,17 @@ const signer: PaddockResourceSigner = {
   },
 };
 
-function setup(options: { readonly signer?: PaddockResourceSigner | null } = {}) {
+function setup(
+  options: {
+    readonly signer?: PaddockResourceSigner | null;
+    readonly scope?: Atom.Atom<AgentScope | null>;
+  } = {},
+) {
+  const registry = AtomRegistry.make();
+  const scope = options.scope;
   const resources = createPaddockResourceUrls({
     paddock: () => client,
+    ...(scope === undefined ? {} : { access: { registry, agentScopeAtom: () => scope } }),
     gate,
     ...(options.signer === null ? {} : { signer: options.signer ?? signer }),
     sessionCwd: () => "/home/user/workspace/app",
@@ -156,7 +165,7 @@ function setup(options: { readonly signer?: PaddockResourceSigner | null } = {})
     maxBytes: 8,
     m: mFallback,
   });
-  return { registry: AtomRegistry.make(), resources };
+  return { registry, resources };
 }
 
 const file = { _tag: "draft-workspace-file" as const, cwd: "/w", path: "notes.txt" };
@@ -894,4 +903,38 @@ describe("openActionUrl", () => {
     await expect(host.url).resolves.toBe("minted");
     expect(host.opener.open).not.toHaveBeenCalled();
   });
+});
+
+it("revokes live URLs and pending opens and never reuses another account's kept image", async () => {
+  const access = (userId: string) => ({
+    userId,
+    role: "member" as const,
+    environmentId: agentId,
+    sessions: new Set(["ses_1"]),
+    controller: new AbortController(),
+  });
+  const one = access("one");
+  const scope = Atom.make<AgentScope | null>({ ...one, signal: one.controller.signal });
+  const { registry, resources } = setup({ scope });
+  const view = resources.view(agentId, file, null, STREAMED);
+  registry.mount(view);
+  const held = await resources.open(agentId, image);
+  expect(AsyncResult.isSuccess(registry.get(view))).toBe(true);
+  h.pendingRead = Promise.withResolvers<void>();
+  const late = resources.open(agentId, file);
+  one.controller.abort();
+  registry.set(scope, null);
+  h.pendingRead.resolve();
+  await expect(late).rejects.toThrow();
+  await expect(resources.open(agentId, image)).rejects.toThrow();
+  expect(AsyncResult.isSuccess(registry.get(view))).toBe(false);
+  const two = access("two");
+  registry.set(scope, { ...two, signal: two.controller.signal });
+  const reopened = await resources.open(agentId, image);
+  expect(reopened.url).not.toBe(held.url);
+  expect(h.attachmentReads).toHaveLength(2);
+  expect(h.signedFiles).toHaveLength(2);
+  held.release();
+  reopened.release();
+  registry.dispose();
 });

@@ -26,7 +26,7 @@ export type SandboxState = Agent["sandbox"]["state"];
 /** An agent as the one request for every agent's sandbox state (`GET /paddock/agents`) lists it. */
 export interface SandboxReport {
   readonly id: string;
-  readonly sandbox: { readonly state: SandboxState };
+  readonly sandbox: { readonly state: SandboxState } | null;
 }
 
 /**
@@ -122,6 +122,7 @@ export interface PaddockSandboxActivity<L extends SandboxReport = SandboxReport>
    * has is gone: what is known of it is dropped, so its reads stop.
    */
   readonly listing: () => Promise<ReadonlyArray<L>>;
+  readonly reset: (signedIn: boolean) => void;
   /** Calls `listener` with each list the tracker reads on its own. */
   readonly onListing: (listener: (agents: ReadonlyArray<L>) => void) => () => void;
   /**
@@ -153,8 +154,8 @@ export interface PaddockSandboxActivity<L extends SandboxReport = SandboxReport>
     read: Effect.Effect<A, E>,
   ) => Effect.Effect<A, E>;
   /** The last value a background read produced, kept past the read's atom. */
-  readonly lastValue: <A>(key: string) => Option.Option<A>;
-  readonly keepValue: (key: string, value: unknown) => void;
+  readonly lastValue: <A>(key: string, environmentId: EnvironmentId) => Option.Option<A>;
+  readonly keepValue: (key: string, value: unknown, environmentId: EnvironmentId) => void;
   readonly isActive: () => boolean;
 }
 
@@ -164,13 +165,15 @@ export function createPaddockSandboxActivity<L extends SandboxReport>(input: {
   /** States are read again only while this holds (the window is visible, the app is in the foreground). */
   readonly isActive?: () => boolean;
 }): PaddockSandboxActivity<L> {
-  const isActive = input.isActive ?? (() => true);
+  let signedIn = true;
+  let generation = 0;
+  const isActive = () => signedIn && (input.isActive?.() ?? true);
   const known = new Map<string, { readonly state: SandboxState | null; readonly at: number }>();
   const actedAt = new Map<string, number>();
   const actionEnds = new Map<string, ReturnType<typeof setTimeout>>();
   const listeners = new Map<string, Set<() => void>>();
   const watched = new Map<string, number>();
-  const values = new Map<string, unknown>();
+  const values = new Map<string, Map<string, unknown>>();
   const failures = new Map<
     string,
     {
@@ -222,6 +225,7 @@ export function createPaddockSandboxActivity<L extends SandboxReport>(input: {
 
   const forget = (environmentId: string, at: number) => {
     known.set(environmentId, { state: null, at });
+    values.delete(environmentId);
     clearFailure(environmentId);
     endAction(environmentId);
   };
@@ -241,24 +245,36 @@ export function createPaddockSandboxActivity<L extends SandboxReport>(input: {
 
   const observeListing = (agents: ReadonlyArray<L>, at: number) => {
     readStartedAt = Math.max(readStartedAt, at);
-    const listed = new Set(agents.map((agent) => agent.id));
+    const listed = new Set(
+      agents.filter((agent) => agent.sandbox !== null).map((agent) => agent.id),
+    );
     let dropped = false;
     for (const [environmentId, report] of known) {
-      if (listed.has(environmentId) || report.state === null || report.at >= at) continue;
+      if (listed.has(environmentId) || report.state === null || report.at > at) continue;
       forget(environmentId, at);
       dropped = true;
     }
-    for (const agent of agents) observe(agent.id as EnvironmentId, agent.sandbox.state, at);
+    for (const agent of agents) {
+      if (agent.sandbox !== null) observe(agent.id as EnvironmentId, agent.sandbox.state, at);
+    }
     if (dropped) changed();
   };
 
   const listing = (): Promise<ReadonlyArray<L>> => {
     const at = Date.now();
     readStartedAt = at;
-    const request = new Promise<ReadonlyArray<L>>((resolve) => resolve(input.readAgents()));
+    const sequence = ++generation;
+    const request = new Promise<ReadonlyArray<L>>((resolve) => resolve(input.readAgents())).then(
+      (reports) => {
+        if (sequence !== generation) throw new Error("Superseded agent listing");
+        return reports;
+      },
+    );
     const tracked: Promise<void> = request
       .then(
-        (agents) => observeListing(agents, at),
+        (agents) => {
+          if (generation === sequence) observeListing(agents, at);
+        },
         () => undefined,
       )
       .finally(() => {
@@ -275,8 +291,11 @@ export function createPaddockSandboxActivity<L extends SandboxReport>(input: {
   const read = (): Promise<void> => {
     if (reading !== null) return reading;
     if (Date.now() - readStartedAt < STATUS_FRESH_MS) return Promise.resolve();
-    return listing().then(
+    const request = listing();
+    const sequence = generation;
+    return request.then(
       (agents) => {
+        if (sequence !== generation) return;
         for (const listener of Array.from(listingListeners)) listener(agents);
       },
       () => undefined,
@@ -429,6 +448,18 @@ export function createPaddockSandboxActivity<L extends SandboxReport>(input: {
     userAction,
     observe,
     listing,
+    reset: (active) => {
+      generation += 1;
+      signedIn = active;
+      reading = null;
+      readStartedAt = -Infinity;
+      for (const id of failures.keys()) clearFailure(id);
+      for (const id of actedAt.keys()) endAction(id);
+      values.clear();
+      reads.clear();
+      known.clear();
+      statuses.clear();
+    },
     onListing: (listener) => {
       listingListeners.add(listener);
       return () => listingListeners.delete(listener);
@@ -449,10 +480,15 @@ export function createPaddockSandboxActivity<L extends SandboxReport>(input: {
       }
       return permits.withPermit(read);
     },
-    lastValue: <A>(key: string) =>
-      values.has(key) ? Option.some(values.get(key) as A) : Option.none(),
-    keepValue: (key, value) => {
-      values.set(key, value);
+    lastValue: <A>(key: string, environmentId: EnvironmentId) => {
+      const saved = values.get(environmentId);
+      return saved?.has(key) ? Option.some(saved.get(key) as A) : Option.none();
+    },
+    keepValue: (key, value, environmentId) => {
+      if (!signedIn || known.get(environmentId)?.state === null) return;
+      let saved = values.get(environmentId);
+      if (saved === undefined) values.set(environmentId, (saved = new Map()));
+      saved.set(key, value);
     },
     isActive,
   };
@@ -550,7 +586,7 @@ export function backgroundRead<A, E>(
   const self = get.self<AsyncResult.AsyncResult<A, E>>();
   const previous = Option.orElse(
     Option.flatMap(self, (result) => AsyncResult.value(result)),
-    () => sandbox.lastValue<A>(key),
+    () => sandbox.lastValue<A>(key, environmentId),
   );
   let phase: "checking" | "reading" | "skipped" = "checking";
   let noticed = false;
@@ -561,7 +597,7 @@ export function backgroundRead<A, E>(
         // Every background read runs in the sandbox, so its answer reports it awake.
         Effect.tap((value) =>
           Effect.sync(() => {
-            sandbox.keepValue(key, value);
+            sandbox.keepValue(key, value, environmentId);
             sandbox.observe(environmentId, "awake", startedAt);
           }),
         ),

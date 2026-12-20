@@ -687,6 +687,10 @@
       "types": "./src/paddockBackground.ts",
       "default": "./src/paddockBackground.ts"
     },
+    "./agents/client": {
+      "types": "./src/agents/client.ts",
+      "default": "./src/agents/client.ts"
+    },
     "./agents/commands": {
       "types": "./src/agents/commands.ts",
       "default": "./src/agents/commands.ts"

@@ -102,13 +102,23 @@ function renderThread(
     watch: fake.watch,
     screen: render(
       <PaddockProvider client={fake.client}>
-        <PaddockThreadScope environmentId={environmentId} threadId={threadId} missing={null}>
+        <PaddockThreadScope
+          environmentId={environmentId}
+          threadId={threadId}
+          missing={<p>Unavailable target</p>}
+        >
           <ThreadProbe />
         </PaddockThreadScope>
       </PaddockProvider>,
     ),
   };
 }
+
+it("does not publish a watched session on another agent under the route's identity", async () => {
+  await using screen = await renderThread(["open"], { ...snapshot, agentId: "agt_other" }).screen;
+  await expect.element(screen.getByText("Unavailable target")).toBeVisible();
+  expect(screen.getByText("Opened thread").elements()).toHaveLength(0);
+});
 
 it("shows the thread opening while its first snapshot loads", async () => {
   await using screen = await renderThread(["hang"]).screen;

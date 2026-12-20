@@ -45,7 +45,10 @@ vi.mock("../../lib/environmentRequestHeaders", () => ({
   useEnvironmentRequestHeaders: () => ({}),
 }));
 vi.mock("../../lib/attachmentDownload", () => ({ downloadAttachmentForPreview: vi.fn() }));
-vi.mock("../../padcodeEvents", () => ({ subscribePadcodeEvents: () => () => {} }));
+vi.mock("../../state/agents", () => ({
+  subscribeServerEvents: () => () => {},
+  agentScopeFor: () => ({ userId: "one", signal: new AbortController().signal }),
+}));
 vi.mock("../../state/queued-run-edit", () => ({ beginQueuedRunEdit: () => {} }));
 vi.mock("../../padcodeApi", () => ({
   fetchQueues: async () => [],
@@ -115,7 +118,7 @@ it("shows a queued message's images from the Padcode API queue while it is edite
   chips.render("2026-12-15T10:00:00.000Z");
   expect(rendered.images.at(-1)).toEqual({
     uri: imageUrl,
-    cacheKey: `${imageUrl}@2026-12-15T10:00:00.000Z`,
+    cacheKey: `one:${imageUrl}@2026-12-15T10:00:00.000Z`,
     headers: { authorization: "Bearer padcode-token" },
   });
   expect(rendered.symbols).toContain("doc");
@@ -131,12 +134,12 @@ it("shows a retrying photo placeholder for an image that fails, and loads a new 
 
   rendered.images = [];
   act(() => rendered.presses.get("Retry")?.());
-  expect(rendered.images.at(-1)?.cacheKey).toBe(`${imageUrl}@2026-12-15T10:00:00.000Z`);
+  expect(rendered.images.at(-1)?.cacheKey).toBe(`one:${imageUrl}@2026-12-15T10:00:00.000Z`);
 
   act(() => rendered.failImage?.());
   rendered.images = [];
   chips.render("2026-12-15T11:00:00.000Z");
-  expect(rendered.images.at(-1)?.cacheKey).toBe(`${imageUrl}@2026-12-15T11:00:00.000Z`);
+  expect(rendered.images.at(-1)?.cacheKey).toBe(`one:${imageUrl}@2026-12-15T11:00:00.000Z`);
   chips.unmount();
 });
 

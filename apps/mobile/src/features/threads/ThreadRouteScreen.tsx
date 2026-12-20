@@ -75,7 +75,9 @@ import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-
 import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { uuidv4 } from "../../lib/uuid";
 import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
-import { agentEntryAtom, useAgentSessionServerConfig } from "../../state/agents";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { agentSessionTargetAtom } from "../../state/paddockSessions";
+import { agentEntryAtom, refreshAgents, useAgentSessionServerConfig } from "../../state/agents";
 import { pullRequestStatusesAtom } from "../../state/github";
 import { usePaddockAskingThreads } from "@t3tools/client-runtime/paddock-timeline-sources";
 import { usePaddockThreadTimeline, usePublishPaddockThreadFacts } from "../../state/paddockThread";
@@ -420,17 +422,63 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
       <OpeningThreadLoadingScreen />
     );
   }
-  const child = parsePaddockChildThreadId(threadIdRaw);
   return (
-    <SessionScope key={threadIdRaw} sessionId={child?.sessionId ?? threadIdRaw}>
+    <AgentThreadRoute
+      {...props}
+      environmentId={EnvironmentId.make(environmentIdRaw)}
+      threadId={threadIdRaw}
+    />
+  );
+}
+
+function AgentThreadRoute(
+  props: ThreadRouteScreenProps & {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: string;
+  },
+) {
+  const navigation = useNavigation();
+  const { environmentId, threadId } = props;
+  const targetAtom = agentSessionTargetAtom(environmentId, threadId);
+  const target = useAtomValue(targetAtom);
+  if (target === "pending") return <OpeningThreadLoadingScreen />;
+  if (target === "unavailable" || target === "failed")
+    return (
+      <ThreadConnectionWaitScreen
+        environment={environmentId}
+        connecting={false}
+        onRetry={() =>
+          target === "failed" ? appAtomRegistry.refresh(targetAtom) : refreshAgents()
+        }
+        onOpenConnections={() => {
+          void navigation.navigate("Connections");
+        }}
+      />
+    );
+  const child = parsePaddockChildThreadId(threadId);
+  if (target === "missing")
+    return (
+      <ThreadUnavailableScreen
+        reason={child === null ? "missing" : "missing-child"}
+        environment={environmentId}
+        onReconnect={() => {
+          refreshAgents();
+          appAtomRegistry.refresh(targetAtom);
+        }}
+        onOpenConnections={() => {
+          void navigation.navigate("Connections");
+        }}
+        onAddEnvironment={() => {
+          void navigation.navigate("ConnectionsNew");
+        }}
+      />
+    );
+  return (
+    <SessionScope key={`${environmentId}:${threadId}`} sessionId={child?.sessionId ?? threadId}>
       {child === null ? (
-        <PaddockThreadRoute {...props} environmentId={EnvironmentId.make(environmentIdRaw)} />
+        <PaddockThreadRoute {...props} />
       ) : (
-        <PaddockChildThreadRoute
-          {...props}
-          environmentId={EnvironmentId.make(environmentIdRaw)}
-          child={child}
-        />
+        <PaddockChildThreadRoute {...props} child={child} />
       )}
     </SessionScope>
   );
@@ -475,6 +523,8 @@ function PaddockChildThreadRoute(
       content
     );
   if (
+    (session !== null &&
+      (session.id !== props.child.sessionId || session.agentId !== props.environmentId)) ||
     paddockSessionDeleted({
       connection,
       session,
@@ -775,8 +825,17 @@ function PaddockThreadRoute(
     ) : (
       content
     );
-  if (paddockSessionDeleted({ connection, session, error, threadNotFound: false })) {
-    if (routeName === "Thread" && !props.inspectorPresentation && shownSessionId === null) {
+  const mismatch =
+    watched !== null &&
+    (watched.id !== firstRouteParam(props.route.params?.threadId) ||
+      watched.agentId !== props.environmentId);
+  if (mismatch || paddockSessionDeleted({ connection, session, error, threadNotFound: false })) {
+    if (
+      !mismatch &&
+      routeName === "Thread" &&
+      !props.inspectorPresentation &&
+      shownSessionId === null
+    ) {
       return <UnavailableThreadDraftRedirect environmentId={props.environmentId} />;
     }
     return withInspectorHeader(

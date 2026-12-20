@@ -4273,7 +4273,12 @@ export default function ChatView(props: ChatViewProps) {
         onConfirm={ignoreRevert}
       />
       {embedded ? null : <LinkPullRequestDialogHost />}
-      {paddockChild === null ? <ThreadVisitWatermark threadRef={routeThreadRef} /> : null}
+      {routeKind === "server" &&
+      paddockThread?.child === null &&
+      paddockThread.session.id === threadId &&
+      paddockThread.session.agentId === environmentId ? (
+        <ThreadVisitWatermark threadRef={routeThreadRef} />
+      ) : null}
       <ExpandedImageDialogHost threadKey={routeThreadKey} />
     </div>
   );

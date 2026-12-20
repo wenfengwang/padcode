@@ -1,3 +1,6 @@
+import { agentScopeFor } from "~/state/agents";
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { installAgentDirectory } from "../../../test/paddockApp";
 import type { Item, TurnHead } from "@paddockai/client";
 import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
 import { ComposerContextId, EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -204,6 +207,7 @@ function renderSession({
   readonly guest?: ReturnType<typeof createGuestResourceUrls>;
   readonly environmentId?: EnvironmentId;
 } = {}) {
+  if (!guest) agentScopeFor({ agentIds: [environmentId] })!.sessions.add("ses_media");
   const container = document.createElement("div");
   container.style.cssText = "height: 1200px; width: 900px; display: flex; flex-direction: column;";
   const timeline = (
@@ -237,7 +241,11 @@ function renderSession({
     />
   );
   return render(
-    guest ? <PaddockResourcesContext value={guest}>{timeline}</PaddockResourcesContext> : timeline,
+    guest ? (
+      <PaddockResourcesContext value={guest}>{timeline}</PaddockResourcesContext>
+    ) : (
+      <AppAtomRegistryProvider>{timeline}</AppAtomRegistryProvider>
+    ),
     { container },
   );
 }
@@ -247,6 +255,7 @@ async function bytesOf(url: string) {
 }
 
 it("plays the video and audio the user sent, read from the session's input", async () => {
+  using _directory = await installAgentDirectory();
   reads.length = 0;
   await using screen = await renderSession();
   const video = await vi.waitFor(() => {
@@ -270,6 +279,7 @@ it("plays the video and audio the user sent, read from the session's input", asy
 });
 
 it("shows an image the user sent, read by its own row from the session's input", async () => {
+  using _directory = await installAgentDirectory();
   reads.length = 0;
   const [input] = items;
   const sent = { ...input, id: "msg_shot", attachments: [attachment("shot.png", "image/png")] };
@@ -284,6 +294,7 @@ it("shows an image the user sent, read by its own row from the session's input",
 });
 
 it("offers to load an image while its agent sleeps, and reads it only when asked", async () => {
+  using _directory = await installAgentDirectory();
   reads.length = 0;
   const [input] = items;
   const sent = { ...input, id: "msg_asleep", attachments: [attachment("shot.png", "image/png")] };
@@ -323,6 +334,7 @@ it("reads a guest's images through the guest's own client", async () => {
 });
 
 it("reads an attachment shown under a child thread from the session that holds it", async () => {
+  using _directory = await installAgentDirectory();
   reads.length = 0;
   const [input] = items;
   const child = { ...input, id: "msg_child", attachments: [attachment("clip.mp4", "video/mp4")] };
@@ -337,6 +349,7 @@ it("reads an attachment shown under a child thread from the session that holds i
 });
 
 it("previews an SVG file the user sent from the session's input", async () => {
+  using _directory = await installAgentDirectory();
   reads.length = 0;
   const record = {
     version: 1 as const,
@@ -375,6 +388,7 @@ it("previews an SVG file the user sent from the session's input", async () => {
 });
 
 it("shows an image the user sent as a file as the file chip it was sent with", async () => {
+  using _directory = await installAgentDirectory();
   reads.length = 0;
   const record = {
     version: 1 as const,
@@ -410,6 +424,7 @@ it("shows an image the user sent as a file as the file chip it was sent with", a
 });
 
 it("shows the image a tool returned from the bytes in its Paddock result", async () => {
+  using _directory = await installAgentDirectory();
   const onImageExpand = vi.fn<TimelineProps["onImageExpand"]>();
   await using screen = await renderSession({ onImageExpand });
   await screen.getByRole("button", { name: /^Worked for/ }).click();
@@ -425,6 +440,7 @@ it("shows the image a tool returned from the bytes in its Paddock result", async
 });
 
 it("numbers the images of a tool call that returned several", async () => {
+  using _directory = await installAgentDirectory();
   const [input, tool] = items as unknown as Array<{ result: Record<string, unknown> }>;
   const twoImages = {
     ...tool,

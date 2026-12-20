@@ -27,6 +27,7 @@ import {
 } from "../padcodeApi";
 import { appAtomRegistry } from "./atom-registry";
 import { padcodeAuthAtom, padcodeUserIdAtom } from "./padcodeAuthState";
+import { subscribePadcodeEvents } from "../padcodeEvents";
 import { whenPaddockClient } from "./paddockClient";
 import { sandboxActivity } from "./sandboxActivity";
 import { userServerSettingsAtom } from "./userSettings";
@@ -37,6 +38,11 @@ const signedInUserAtom = Atom.make((get): string | null | undefined =>
 
 export const {
   agentDirectoryAtom,
+  agentScopeAtom,
+  scopeFor,
+  subscribeServerEvents: subscribe,
+  suspendAgent,
+  agentUnavailableAtom,
   agentEntryAtom,
   agentListAtom,
   agentEnvironmentIdsAtom,
@@ -47,12 +53,17 @@ export const {
 } = createAgentDirectory({
   toError: toPadcodeApiError,
   sandbox: sandboxActivity,
+  subscribe: subscribePadcodeEvents,
   userIdAtom: signedInUserAtom,
   label: "mobile-agent-directory",
 });
 
 const agentDirectory = {
   agentDirectoryAtom,
+  scopeFor,
+  suspendAgent,
+  agentScopeAtom,
+  agentUnavailableAtom,
   agentListAtom,
   agentEntryAtom,
   refreshAgentDirectory,
@@ -91,6 +102,8 @@ export const {
   refreshAgentModels,
 } = createAgentModelCatalog({
   client: whenPaddockClient,
+  agentScopeAtom,
+  userIdAtom: padcodeUserIdAtom,
   fetchAgentConfig,
   fetchModelProviders,
   toConfigError: toPadcodeApiError,
@@ -125,10 +138,16 @@ export function useAgentSessionServerConfig(input: {
   };
 }
 
+export const subscribeServerEvents = subscribe.bind(null, appAtomRegistry);
+export const agentScopeFor = scopeFor.bind(null, appAtomRegistry);
+
 export const fetchAgentToken = agentAccess.tokenCallback({
   registry: appAtomRegistry,
   fetchToken: fetchPaddockToken,
-  refusal: (cause) => agentTokenRefusal(toPadcodeApiError(cause).status),
+  refusal: (cause) => {
+    const { status, code } = toPadcodeApiError(cause);
+    return agentTokenRefusal(status, code);
+  },
 });
 
 export function refreshAgents(): void {

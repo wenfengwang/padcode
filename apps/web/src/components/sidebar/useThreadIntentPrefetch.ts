@@ -30,7 +30,7 @@ export function useThreadIntentPrefetch(threadRef: ScopedThreadRef) {
     if (release.current !== null) return;
     // An agent's thread reads its Paddock session, which the warm hold keeps open.
     release.current = appAtomRegistry.get(isAgentAtom(threadRef.environmentId))
-      ? warmPaddockSession(paddockSessionIdOf(threadRef.threadId))
+      ? warmPaddockSession({ ...threadRef, threadId: paddockSessionIdOf(threadRef.threadId) })
       : appAtomRegistry.mount(
           environmentThreadStateAtom(threadRef.environmentId, threadRef.threadId),
         );

@@ -22,7 +22,12 @@ vi.mock(import("~/state/agents"), async (original) => {
     isPending: false,
     error: null,
   });
-  return { ...(await original()), agentAccessAtom: (() => access) as never };
+  const scope = reactivity.Atom.make({ signal: new AbortController().signal });
+  return {
+    ...(await original()),
+    agentAccessAtom: (() => access) as never,
+    agentScopeAtom: (() => scope) as never,
+  };
 });
 vi.mock(import("~/state/agentFiles"), async (original) => {
   const actual = await original();

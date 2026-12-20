@@ -83,6 +83,7 @@ async function stream(controller: AbortController): Promise<void> {
     buffer += value.replaceAll("\r\n", "\n");
     let end = buffer.indexOf("\n\n");
     while (end !== -1) {
+      if (source !== controller) return;
       dispatchFrame(buffer.slice(0, end));
       buffer = buffer.slice(end + 2);
       end = buffer.indexOf("\n\n");

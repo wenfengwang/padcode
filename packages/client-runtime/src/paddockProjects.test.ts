@@ -167,6 +167,7 @@ describe("createAgentProjectAtoms", () => {
     userAction: () => undefined,
     observe: () => undefined,
     listing: async () => [],
+    reset: () => {},
     onListing: () => () => undefined,
     reportFailure: () => false,
     reportGone: () => undefined,

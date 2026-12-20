@@ -98,7 +98,11 @@ import {
   reloadAgentModels,
   useAgentSessionServerConfig,
 } from "../../state/agents";
-import { sessionHarnessAtom, sessionModelAtom } from "../../state/paddockSessions";
+import {
+  sessionHarnessAtom,
+  sessionModelAtom,
+  agentSessionTargetAtom,
+} from "../../state/paddockSessions";
 import { PADCODE_HARNESS } from "@t3tools/client-runtime/paddock-session-config";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
@@ -1503,9 +1507,16 @@ export function ThreadSettingsPickerScreen(
   );
 }
 
-export function ExistingThreadSettingsRouteScreen({
-  route,
-}: StaticScreenProps<ExistingThreadSettingsRouteParams>) {
+export function ExistingThreadSettingsRouteScreen(
+  props: StaticScreenProps<ExistingThreadSettingsRouteParams>,
+) {
+  const { environmentId, threadId } = props.route.params;
+  const target = useAtomValue(agentSessionTargetAtom(environmentId, threadId));
+  if (target !== "available") return <View className="flex-1 bg-sheet" />;
+  return <VerifiedThreadSettings {...props} />;
+}
+
+function VerifiedThreadSettings({ route }: StaticScreenProps<ExistingThreadSettingsRouteParams>) {
   const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>();
   // Reads the same environmentId/threadId params as the Thread route beneath it.
   const { selectedThread, selectedThreadDetailRef } = useThreadSelection();
