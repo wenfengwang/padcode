@@ -20,6 +20,7 @@ import * as Credentials from "../src/credentials.ts";
 import * as Db from "../src/db.ts";
 import * as Server from "../src/server.ts";
 import * as Store from "../src/store.ts";
+import { seedServer } from "./fakes.ts";
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -195,7 +196,7 @@ describe("Guest shares", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const token = yield* signIn(OWNER);
-        const agentId = fake.addAgent(PROJECT);
+        const agentId = yield* seedServer(OWNER, fake.addAgent(PROJECT));
         const sessionId = fake.addSession(agentId);
 
         const created = yield* request(token, "POST", "/shares", { sessionId, allowSend: true });
@@ -235,7 +236,7 @@ describe("Guest shares", () => {
         const refused = yield* request(owner, "POST", "/shares", { sessionId: foreignSession });
         assert.strictEqual(refused.status, 404);
 
-        const sessionId = fake.addSession(fake.addAgent(PROJECT));
+        const sessionId = fake.addSession(yield* seedServer(OWNER, fake.addAgent(PROJECT)));
         const share = yield* request(owner, "POST", "/shares", { sessionId });
         const otherRevoke = yield* request(other, "DELETE", `/shares/${share.body.id}`);
         assert.strictEqual(otherRevoke.status, 404);
@@ -256,7 +257,7 @@ describe("Guest shares", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const token = yield* signIn(OWNER);
-        const agentId = fake.addAgent(PROJECT);
+        const agentId = yield* seedServer(OWNER, fake.addAgent(PROJECT));
         const sessionId = fake.addSession(agentId);
         const sender = yield* request(token, "POST", "/shares", { sessionId, allowSend: true });
         const reader = yield* request(token, "POST", "/shares", { sessionId });
@@ -302,7 +303,7 @@ describe("Guest shares", () => {
         const fake = yield* FakePaddock;
         const sql = yield* SqlClient.SqlClient;
         const token = yield* signIn(OWNER);
-        const sessionId = fake.addSession(fake.addAgent(PROJECT));
+        const sessionId = fake.addSession(yield* seedServer(OWNER, fake.addAgent(PROJECT)));
         const make = () => request(token, "POST", "/shares", { sessionId, expiresIn: 600 });
 
         const shortLived = yield* make();
@@ -336,6 +337,10 @@ describe("Guest shares", () => {
         );
         assert.strictEqual(fake.tokens.length, count);
 
+        const stale = yield* make();
+        const otherAgent = yield* seedServer(OWNER, fake.addAgent(PROJECT));
+        yield* sql`UPDATE shares SET agent_id = ${otherAgent} WHERE share_id = ${stale.body.id}`;
+        assert.strictEqual((yield* guest(stale.body.id)).status, 404);
         const live = yield* make();
         fake.sessions.get(sessionId)!.deleted = true;
         const gone = yield* guest(live.body.id);
@@ -347,7 +352,7 @@ describe("Guest shares", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const token = yield* signIn(OWNER);
-        const sessionId = fake.addSession(fake.addAgent(PROJECT));
+        const sessionId = fake.addSession(yield* seedServer(OWNER, fake.addAgent(PROJECT)));
         const share = yield* request(token, "POST", "/shares", { sessionId });
         const answers = yield* Effect.forEach(Array.from({ length: 120 }), () =>
           guest(share.body.id),

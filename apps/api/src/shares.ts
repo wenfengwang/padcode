@@ -174,6 +174,13 @@ const mintGuestToken = Effect.fn("mintGuestToken")(function* (
   `;
   if (row === undefined) return yield* shareEnded;
   const owner = yield* paddockFor(row.user_id, null);
+  const agent = yield* ownedSessionAgent(owner, row.session_id).pipe(
+    Effect.catchIf(
+      (error) => error.status === 404,
+      () => Effect.fail(shareEnded),
+    ),
+  );
+  if (agent.id !== row.agent_id) return yield* shareEnded;
   const grants: Array<Grant> = row.allow_send ? ["sessions:send"] : [];
   const name = input.name?.trim();
   const token: ClientToken = yield* call((signal) =>

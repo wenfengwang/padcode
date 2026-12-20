@@ -17,6 +17,7 @@ import * as OAuth from "./oauth.ts";
 export interface PaddockCredential {
   readonly baseUrl: string;
   readonly projectId: string;
+  readonly grantId?: Effect.Effect<string | null, ApiError>;
   readonly credential: () => Promise<string>;
   readonly renew?: (stale: string) => Promise<void>;
   readonly fetch?: typeof globalThis.fetch;
@@ -306,9 +307,23 @@ const layerOAuth = (login: PaddockLoginConfig) =>
             if (response.status === 403) await run(checkRejected(userId, token.projectId));
             return response;
           };
+          const grantId = yield* Effect.cached(
+            oauth.grant(token.accessToken).pipe(
+              Effect.flatMap((grant) => {
+                if (grant._tag === "Refused" && grant.status >= 500) {
+                  return unavailable({ message: "Grant lookup failed" });
+                }
+                return grant._tag === "Granted" && grant.projectId === token.projectId
+                  ? Effect.succeed(grant.id)
+                  : Effect.fail(noCredential);
+              }),
+              Effect.catchTags({ OAuthError: unavailable }),
+            ),
+          );
           return {
             baseUrl: login.paddockBaseUrl,
             projectId: token.projectId,
+            grantId,
             credential: () => run(current(userId).pipe(Effect.map((live) => live.accessToken))),
             renew: (stale) => run(renew(userId, token.projectId, stale)),
             fetch: fetchFor,

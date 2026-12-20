@@ -9,6 +9,16 @@ import type { Event } from "@paddockai/server";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as SqlClient from "effect/sql/SqlClient";
+
+export const seedServer = Effect.fn("seedServer")(function* (userId: string, agentId: string) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    INSERT INTO servers (agent_id, owner_id, project_id)
+    SELECT ${agentId}, user_id, project_id FROM users WHERE user_id = ${userId}
+  `;
+  return agentId;
+});
 
 const listen = (handler: (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => void) =>
   Effect.acquireRelease(

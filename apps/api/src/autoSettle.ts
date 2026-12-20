@@ -270,7 +270,9 @@ const make = Effect.gen(function* () {
   });
 
   const listSessions = Effect.fn("AutoSettle.listSessions")(function* (user: UserPaddock) {
-    const agents = (yield* listPadcodeAgents(user)).map((agent) => agent.id);
+    const agents = (yield* listPadcodeAgents(user).pipe(
+      Effect.provideService(SqlClient.SqlClient, sql),
+    )).map((agent) => agent.id);
     const pages = yield* Effect.forEach(Arr.chunksOf(agents, MAX_LIST_AGENTS), (batch) =>
       collect((signal) =>
         user.project.sessions.list({ agents: [...batch], limit: 200 }, { signal }),

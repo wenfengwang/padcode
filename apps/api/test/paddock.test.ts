@@ -10,14 +10,17 @@ import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ApiConfig from "../src/config.ts";
 import * as Credentials from "../src/credentials.ts";
 import * as Db from "../src/db.ts";
+import { sha256 } from "../src/crypto.ts";
 import * as Server from "../src/server.ts";
 import * as Store from "../src/store.ts";
 import { templateBundle } from "../src/template.ts";
@@ -31,6 +34,7 @@ const run = NodeCrypto.randomBytes(4).toString("hex");
 const PROJECT = `prj_s3_${run}`;
 const OTHER_PROJECT = `prj_other_${run}`;
 const USER = `s3_user_${run}`;
+const keyFor = (userId: string) => `Bearer pdk_sk_${userId}`;
 
 interface FakeAgent {
   id: string;
@@ -61,6 +65,17 @@ const paddockError = (code: string, message: string, reason?: string) => ({
 
 const makeFakePaddock = Effect.gen(function* () {
   const agents = new Map<string, FakeAgent>();
+  const projects = new Map<string, string>();
+  const refused = new Set<string>();
+  const creations = new Map<
+    string,
+    {
+      agentId: string;
+      actor: { kind: string; id: string; name: string };
+      data: { metadata: object };
+    }
+  >();
+  const failedEvents = new Set<string>();
   const sessions = new Map<
     string,
     {
@@ -80,9 +95,14 @@ const makeFakePaddock = Effect.gen(function* () {
     version: 1,
     missingVersions: new Set<number>(),
     conflictOnDelete: false,
+    holdGet: null as { agentId: string; entered: () => void; resume: Promise<void> } | null,
   };
   const handler = async (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => {
-    keys.push(req.headers.authorization ?? "");
+    const credential = req.headers.authorization ?? "";
+    keys.push(credential);
+    const project = projects.get(credential);
+    if (!project || refused.has(credential))
+      return send(res, 401, paddockError("unauthorized", "revoked"));
     const url = new URL(req.url ?? "/", "http://localhost");
     const parts = url.pathname.split("/").filter(Boolean).slice(1);
     const method = req.method ?? "GET";
@@ -99,7 +119,7 @@ const makeFakePaddock = Effect.gen(function* () {
         paddockError(status === 403 ? "forbidden" : "error", "refused", "no_role"),
       );
     }
-    if (root === "projects" && id === PROJECT) {
+    if (root === "projects" && id === project) {
       if (sub === "templates" && name === "padcode" && leaf === "versions") {
         state.uploads += 1;
         return send(res, 200, {
@@ -115,7 +135,7 @@ const makeFakePaddock = Effect.gen(function* () {
         }
         const agent: FakeAgent = {
           id: `agt_${NodeCrypto.randomBytes(8).toString("hex")}`,
-          projectId: PROJECT,
+          projectId: project,
           template: { name: templateName ?? "", version: Number(version) },
           metadata: input.metadata as Record<string, unknown>,
         };
@@ -129,7 +149,7 @@ const makeFakePaddock = Effect.gen(function* () {
         return send(res, 200, {
           token: "tok-secret",
           id: "tok_1",
-          projectId: PROJECT,
+          projectId: project,
           agents: session ? [session.agentId] : (input.agents ?? []),
           session: session?.id ?? null,
           grants: input.grants,
@@ -138,14 +158,36 @@ const makeFakePaddock = Effect.gen(function* () {
         });
       }
       if (sub === "agents" && method === "GET") {
-        const data = [...agents.values()].filter((agent) => agent.projectId === PROJECT);
+        const data = [...agents.values()].filter((agent) => agent.projectId === project);
         return send(res, 200, { data, nextCursor: null });
       }
     }
     if (root === "agents" && id !== undefined) {
       const agent = agents.get(id);
-      if (agent === undefined) return send(res, 404, paddockError("not_found", "no agent"));
-      if (sub === undefined && method === "GET") return send(res, 200, agent);
+      if (agent?.projectId !== project)
+        return send(res, 404, paddockError("not_found", "no agent"));
+      if (sub === undefined && method === "GET") {
+        const hold = state.holdGet;
+        if (hold?.agentId === id) {
+          state.holdGet = null;
+          hold.entered();
+          await hold.resume;
+        }
+        return send(res, 200, agent);
+      }
+      if (
+        sub === "events" &&
+        method === "GET" &&
+        url.searchParams.get("types") === "agent.lifecycle.created"
+      ) {
+        if (failedEvents.has(id)) return send(res, 500, paddockError("internal", "unavailable"));
+        const created = creations.get(id);
+        return send(res, 200, {
+          data: created ? [{ ...created, type: "agent.lifecycle.created", seq: 1 }] : [],
+          nextCursor: null,
+        });
+      }
+      if (sub === "files" && method === "GET") return send(res, 200, "report");
       if (sub === "exec" && method === "POST") {
         const input = json() as { command: Array<string>; cwd?: string };
         if (input.command[0] === "refused")
@@ -222,7 +264,8 @@ const makeFakePaddock = Effect.gen(function* () {
     }
     if (root === "sessions" && id !== undefined) {
       const session = sessions.get(id);
-      if (session === undefined) return send(res, 404, paddockError("not_found", "no session"));
+      if (session === undefined || agents.get(session.agentId)?.projectId !== project)
+        return send(res, 404, paddockError("not_found", "no session"));
       if (sub === "events" && method === "GET") {
         return send(res, 200, {
           data: [
@@ -295,6 +338,10 @@ const makeFakePaddock = Effect.gen(function* () {
   return {
     url: `http://127.0.0.1:${port}`,
     agents,
+    projects,
+    refused,
+    creations,
+    failedEvents,
     sessions,
     tokens,
     keys,
@@ -312,14 +359,14 @@ class FakePaddock extends Context.Service<FakePaddock, Effect.Success<typeof mak
 
 const layerFakePaddock = Layer.effect(FakePaddock)(makeFakePaddock);
 
-const appLayer = <R>(credential: Effect.Effect<Credentials.PaddockCredential, never, R>) =>
+const appLayer = <R>(
+  credential: Effect.Effect<Credentials.PaddockCredentials["Service"]["forUser"], never, R>,
+) =>
   HttpRouter.serve(Server.layerRoutes).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
     Layer.provide(
       Layer.effect(Credentials.PaddockCredentials)(
-        Effect.map(credential, (value) =>
-          Credentials.PaddockCredentials.of({ forUser: () => Effect.succeed(value) }),
-        ),
+        Effect.map(credential, (forUser) => Credentials.PaddockCredentials.of({ forUser })),
       ),
     ),
     Layer.provideMerge(Db.layer),
@@ -344,7 +391,21 @@ const appLayer = <R>(credential: Effect.Effect<Credentials.PaddockCredential, ne
 const layerApp = appLayer(
   Effect.gen(function* () {
     const fake = yield* FakePaddock;
-    return { baseUrl: fake.url, projectId: PROJECT, credential: async () => "pdk_sk_user" };
+    const sql = yield* SqlClient.SqlClient;
+    return (userId: string) =>
+      Effect.gen(function* () {
+        const [user] = yield* sql<{
+          project_id: string;
+        }>`SELECT project_id FROM users WHERE user_id = ${userId}`.pipe(Effect.orDie);
+        const projectId = user!.project_id;
+        fake.projects.set(keyFor(userId), projectId);
+        return {
+          baseUrl: fake.url,
+          projectId,
+          grantId: Effect.succeed(`grt_${userId}`),
+          credential: async () => `pdk_sk_${userId}`,
+        };
+      });
   }),
 ).pipe(Layer.provideMerge(layerFakePaddock), Layer.provide(NodeServices.layer));
 
@@ -368,7 +429,11 @@ const request = (
       body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body),
     );
     const text = yield* response.text;
-    return { status: response.status, body: text ? (JSON.parse(text) as any) : undefined };
+    return {
+      status: response.status,
+      headers: response.headers,
+      body: text ? (JSON.parse(text) as any) : undefined,
+    };
   });
 
 const untar = (gzipped: Uint8Array) => {
@@ -412,7 +477,7 @@ describe("Paddock endpoints", () => {
         assert.deepStrictEqual(first.body.template, { name: "padcode", version: 1 });
         assert.deepStrictEqual(first.body.metadata, { app: "padcode", name: "first" });
         assert.strictEqual(fake.state.uploads, 1);
-        assert.isTrue(fake.keys.every((key) => key === "Bearer pdk_sk_user"));
+        assert.isTrue(fake.keys.every((key) => key === keyFor(USER)));
 
         const template = yield* request(token, "POST", "/paddock/template");
         assert.deepStrictEqual(template.body, { name: "padcode", version: 1 });
@@ -828,6 +893,383 @@ describe("Paddock endpoints", () => {
   });
 });
 
+const createServer = (token: string, name: string) =>
+  request(token, "POST", "/paddock/agents", { name }).pipe(
+    Effect.map(({ body }) => String(body.id)),
+  );
+
+const inviteFor = (owner: string, agentId: string) =>
+  request(owner, "POST", `/paddock/agents/${agentId}/invite`).pipe(
+    Effect.map((response) => {
+      assert.strictEqual(response.status, 200);
+      assert.strictEqual(response.headers["cache-control"], "no-store");
+      assert.match(response.body.url, /^http:\/\/web\.test\/join#inv_[A-Za-z0-9_-]{43}$/);
+      return { token: new URL(response.body.url).hash.slice(1) };
+    }),
+  );
+
+const collab = Effect.gen(function* () {
+  const suffix = NodeCrypto.randomBytes(5).toString("hex");
+  const a = `alice_${suffix}`;
+  const b = `bob_${suffix}`;
+  const c = `chris_${suffix}`;
+  const project = `prj_${a}`;
+  const owner = yield* signIn(a, project);
+  const member = yield* signIn(b, `prj_${b}`);
+  const other = yield* signIn(c, project);
+  const id = yield* createServer(owner, "backend");
+  const base = `/paddock/agents/${id}`;
+  const invite = yield* inviteFor(owner, id);
+  return { a, b, c, project, owner, member, other, id, base, invite };
+});
+
+const accept = (user: string, invite: { token: string }) =>
+  request(user, "POST", "/paddock/invites/accept", invite);
+const preview = (user: string, invite: { token: string }) =>
+  request(user, "POST", "/paddock/invites/preview", invite);
+const directory = (user: string) => request(user, "GET", "/paddock/agents");
+const sdkToken = (user: string, scope: unknown) => request(user, "POST", "/paddock/token", scope);
+
+describe("Server collaboration", () => {
+  it.layer(layerApp, { excludeTestServices: true })((it) => {
+    it.effect("recovers only the immutable creation event of the bound OAuth grant", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const projectId = `prj_legacy_${run}`;
+        const userId = `legacy_${run}`;
+        const sameProject = yield* signIn(`peer_${run}`, projectId);
+        const owner = yield* signIn(userId, projectId);
+        const grant = `grt_${userId}`;
+        const legacy = (kind: string, id: string, app = "padcode") => {
+          const agentId = fake.addAgent({
+            projectId,
+            template: null,
+            metadata: { app: "padcode", owner: userId },
+          });
+          fake.creations.set(agentId, {
+            agentId,
+            actor: { kind, id, name: `padcode for ${userId}` },
+            data: { metadata: { app } },
+          });
+          return agentId;
+        };
+        const real = legacy("service", grant);
+        const wrongTarget = legacy("service", grant);
+        fake.creations.get(wrongTarget)!.agentId = real;
+        const unproven = [
+          legacy("service", "grt_retired"),
+          legacy("user", grant),
+          legacy("service", grant, "other"),
+          wrongTarget,
+        ];
+        assert.deepStrictEqual((yield* directory(sameProject)).body.data, []);
+        assert.strictEqual(
+          (yield* request(sameProject, "PATCH", `/paddock/agents/${real}`, { name: "claimed" }))
+            .status,
+          404,
+        );
+        fake.failedEvents.add(real);
+        assert.strictEqual((yield* directory(owner)).status, 502);
+        fake.failedEvents.delete(real);
+        const list = yield* directory(owner);
+        assert.deepStrictEqual(
+          list.body.data.map((agent: { id: string }) => agent.id),
+          [real],
+        );
+        assert.strictEqual(list.body.data[0].role, "owner");
+        fake.creations.clear();
+        assert.strictEqual((yield* sdkToken(owner, { agentIds: [real] })).status, 200);
+        for (const id of unproven)
+          assert.strictEqual((yield* sdkToken(owner, { agentIds: [id] })).status, 404);
+        const rows =
+          yield* sql`SELECT owner_id, agent_id FROM servers WHERE project_id = ${projectId}`;
+        assert.deepStrictEqual(rows, [{ owner_id: userId, agent_id: real }]);
+      }),
+    );
+
+    it.effect(
+      "previews without joining, checks the digest again on acceptance and serializes concurrent accepts",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const { b, owner, member, other, id, base, invite } = yield* collab;
+          const [stored] = yield* sql<{ invite_hash: Uint8Array; lifetime: number }>`
+          SELECT invite_hash, round(extract(epoch FROM invite_expires_at - now()))::int AS lifetime
+          FROM servers WHERE agent_id = ${id}
+        `;
+          assert.deepStrictEqual(Buffer.from(stored!.invite_hash), sha256(invite.token));
+          assert.closeTo(stored!.lifetime, 86_400, 30);
+          assert.strictEqual((yield* preview("no-session", invite)).status, 401);
+          assert.strictEqual((yield* accept("no-session", invite)).status, 401);
+          const fake = yield* FakePaddock;
+          const metadata = fake.agents.get(id)!.metadata;
+          metadata.name = "  ";
+          metadata.machineName = "  backup  ";
+          assert.strictEqual((yield* preview(member, invite)).body.name, "backup");
+          metadata.name = "  backend  ";
+          const before = yield* preview(member, invite);
+          assert.deepStrictEqual(before.body, {
+            agentId: id,
+            name: "backend",
+            role: null,
+            expiresAt: before.body.expiresAt,
+          });
+          assert.deepStrictEqual((yield* directory(member)).body.data, []);
+          assert.strictEqual((yield* sdkToken(member, { agentIds: [id] })).status, 404);
+          assert.strictEqual((yield* accept(owner, invite)).body.role, "owner");
+          const duplicate = yield* Effect.all([accept(member, invite), accept(member, invite)], {
+            concurrency: 2,
+          });
+          assert.deepStrictEqual(
+            duplicate.map((result) => result.body.role),
+            ["member", "member"],
+          );
+          assert.strictEqual((yield* preview(member, invite)).body.role, "member");
+          const members = yield* request(owner, "GET", `${base}/members`);
+          assert.deepStrictEqual(members.body, {
+            members: [{ userId: b, name: `${b}@example.com` }],
+            inviteExpiresAt: before.body.expiresAt,
+          });
+          const events = yield* sql`SELECT event FROM user_events WHERE user_id = ${b}`;
+          assert.deepStrictEqual(events, [{ event: { type: "servers.changed" } }]);
+          assert.strictEqual((yield* accept(other, invite)).body.role, "member");
+          const replacement = yield* inviteFor(owner, id);
+          assert.strictEqual((yield* accept(other, invite)).body.error.code, "invite_not_found");
+          assert.strictEqual((yield* request(owner, "DELETE", `${base}/invite`)).status, 204);
+          assert.strictEqual((yield* preview(other, replacement)).status, 404);
+          assert.strictEqual((yield* sdkToken(member, { agentIds: [id] })).status, 200);
+          const expired = yield* inviteFor(owner, id);
+          yield* sql`UPDATE servers SET invite_expires_at = now() WHERE agent_id = ${id}`;
+          assert.strictEqual((yield* accept(other, expired)).status, 404);
+          assert.isNull((yield* request(owner, "GET", `${base}/members`)).body.inviteExpiresAt);
+        }),
+    );
+
+    it.effect(
+      "checks every server and session, signs as the caller in the owner's project and stops renewing after removal",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const sql = yield* SqlClient.SqlClient;
+          const { a, b, project, owner, member, other, id, base, invite } = yield* collab;
+          const privateId = yield* createServer(owner, "frontend");
+          const sessionId = fake.addSession(id, "Old discussion");
+          const privateSession = fake.addSession(privateId);
+          assert.deepStrictEqual((yield* directory(other)).body.data, []);
+          assert.strictEqual((yield* sdkToken(other, { sessionId })).status, 404);
+          assert.strictEqual((yield* sdkToken(member, { sessionId })).status, 404);
+          yield* accept(member, invite);
+          const own = yield* createServer(member, "tools");
+          const signedInAgain = yield* signIn(b, `prj_${b}`);
+          const listed = yield* directory(signedInAgain);
+          assert.deepStrictEqual(
+            listed.body.data.map((agent: { id: string; role: string }) => [agent.id, agent.role]),
+            [
+              [own, "owner"],
+              [id, "member"],
+            ],
+          );
+          assert.isFalse(JSON.stringify(listed.body).includes("pdk_sk_"));
+          const minted = yield* sdkToken(member, { agentIds: [id] });
+          assert.strictEqual(minted.status, 200);
+          assert.strictEqual(fake.keys.at(-1), keyFor(a));
+          assert.strictEqual(minted.body.projectId, project);
+          assert.deepStrictEqual(minted.body.agents, [id]);
+          assert.deepStrictEqual(minted.body.author, {
+            kind: "user",
+            id: b,
+            name: `${b}@example.com`,
+          });
+          assert.deepStrictEqual(minted.body.grants, [
+            "sessions:manage",
+            "files:read",
+            "files:write",
+            "terminal",
+            "usage:read",
+          ]);
+          assert.strictEqual(fake.tokens.at(-1)?.ttlSeconds, 60);
+          const narrow = yield* sdkToken(member, { sessionId });
+          assert.strictEqual(narrow.body.session, sessionId);
+          assert.strictEqual(fake.keys.at(-1), keyFor(a));
+          assert.deepStrictEqual(fake.tokens.at(-1), {
+            session: sessionId,
+            grants: ["sessions:manage"],
+            ttlSeconds: 60,
+            author: { id: b, name: `${b}@example.com` },
+          });
+          yield* sql`INSERT INTO stream_cursors(user_id, session_id, agent_id, seq) VALUES (${a}, ${sessionId}, ${id}, 1), (${a}, ${privateSession}, ${id}, 1)`;
+          const renewed = yield* sdkToken(signedInAgain, { sessionId });
+          assert.deepStrictEqual(renewed.body.author, minted.body.author);
+          assert.deepStrictEqual(renewed.body.agents, [id]);
+          const count = fake.tokens.length;
+          for (const scope of [
+            { agentIds: [own, id] },
+            { agentIds: [id, privateId] },
+            { sessionId: privateSession },
+          ]) {
+            assert.strictEqual((yield* sdkToken(member, scope)).status, 404);
+          }
+          for (const scope of [
+            { agentIds: [id], ownerId: a },
+            { agentIds: [id], sessionId },
+            { sessionId, author: { id: a } },
+          ]) {
+            assert.strictEqual((yield* sdkToken(member, scope)).status, 400);
+          }
+          assert.strictEqual(fake.tokens.length, count);
+          assert.strictEqual(
+            (yield* request(member, "POST", `${base}/exec`, { command: ["pwd"] })).body.stdout,
+            "pwd",
+          );
+          assert.strictEqual(fake.keys.at(-1), keyFor(a));
+          assert.strictEqual(
+            (yield* request(member, "POST", `/paddock/sessions/${sessionId}/title`)).body.title,
+            "Old discussion",
+          );
+          const file = yield* request(member, "POST", `${base}/files/url`, { path: "/report.txt" });
+          const signed = new URL(file.body.url).pathname;
+          assert.strictEqual((yield* request("", "GET", signed)).body, "report");
+          assert.strictEqual(fake.keys.at(-1), keyFor(a));
+          const folders = `${base}/projects`;
+          const added = yield* request(member, "PATCH", folders, { add: ["/folder"] });
+          assert.deepStrictEqual(added.body.metadata, {
+            app: "padcode",
+            name: "backend",
+            projects: '["/folder"]',
+          });
+          assert.strictEqual(fake.keys.at(-1), keyFor(a));
+          assert.strictEqual(
+            (yield* request(member, "PATCH", folders, { remove: ["/folder"] })).body.metadata
+              .projects,
+            "[]",
+          );
+          assert.strictEqual(
+            (yield* request(member, "PATCH", folders, { add: ["/folder"], name: "changed" }))
+              .status,
+            400,
+          );
+          assert.strictEqual(
+            (yield* request(other, "PATCH", folders, { add: ["/folder"] })).status,
+            404,
+          );
+          for (const user of [member, other]) {
+            for (const [method, path, body] of [
+              ["GET", `${base}/members`],
+              ["DELETE", `${base}/members/${b}`],
+              ["POST", `${base}/invite`],
+              ["DELETE", `${base}/invite`],
+              ["PATCH", base, { name: "changed" }],
+              ["POST", `${base}/upgrade`],
+              ["DELETE", base],
+              ["GET", `${base}/config`],
+              ["PATCH", `${base}/config`, { env: { A: "1" } }],
+              ["PUT", `${base}/config/mcp-servers/docs`, { kind: "http", url: "https://x.test" }],
+              ["DELETE", `${base}/config/mcp-servers/docs`],
+              ["GET", `${base}/secrets`],
+              ["PUT", `${base}/secrets/A`, { value: "1" }],
+              ["DELETE", `${base}/secrets/A`],
+              ["POST", "/shares", { sessionId, allowSend: true }],
+            ] as const) {
+              assert.strictEqual(
+                (yield* request(user, method, path, body)).status,
+                404,
+                `${method} ${path}`,
+              );
+            }
+          }
+          assert.strictEqual((yield* request(owner, "DELETE", `${base}/members/${b}`)).status, 204);
+          assert.strictEqual((yield* accept(member, invite)).status, 404);
+          assert.strictEqual((yield* sdkToken(member, { sessionId })).status, 404);
+          assert.strictEqual((yield* sdkToken(member, { agentIds: [id] })).status, 404);
+          assert.strictEqual(
+            (yield* request(member, "POST", `${base}/exec`, { command: ["pwd"] })).status,
+            404,
+          );
+          assert.strictEqual(
+            (yield* request(member, "POST", `${base}/files/url`, { path: "/report.txt" })).status,
+            404,
+          );
+          assert.strictEqual((yield* request("", "GET", signed)).status, 404);
+          assert.strictEqual(
+            (yield* sdkToken(member, { agentIds: [own] })).body.projectId,
+            `prj_${b}`,
+          );
+          assert.strictEqual((yield* sdkToken(owner, { sessionId })).status, 200);
+        }),
+    );
+
+    it.effect(
+      "does not let a revoked link finish an in-flight acceptance or restore a deleted server",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const { id, owner, member, other, base, invite } = yield* collab;
+          const entered = Promise.withResolvers<void>();
+          const resume = Promise.withResolvers<void>();
+          fake.state.holdGet = { agentId: id, entered: entered.resolve, resume: resume.promise };
+          const accepting = yield* accept(member, invite).pipe(Effect.forkChild);
+          yield* Effect.promise(() => entered.promise);
+          yield* request(owner, "DELETE", `${base}/invite`);
+          resume.resolve();
+          assert.strictEqual((yield* Fiber.join(accepting)).status, 404);
+          assert.deepStrictEqual((yield* directory(member)).body.data, []);
+          const active = yield* inviteFor(owner, id);
+          yield* accept(member, active);
+          assert.strictEqual((yield* request(owner, "DELETE", base)).status, 204);
+          assert.strictEqual((yield* accept(other, active)).status, 404);
+          for (const user of [owner, member]) {
+            assert.deepStrictEqual((yield* directory(user)).body, {
+              data: [],
+              unavailableAgentIds: [],
+            });
+            assert.strictEqual((yield* sdkToken(user, { agentIds: [id] })).status, 404);
+          }
+        }),
+    );
+
+    it.effect(
+      "isolates owner credential loss without borrowing the member's same-project grant",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const { a, owner, member, other, id, base, invite } = yield* collab;
+          const own = yield* createServer(other, "personal");
+          const sessionId = fake.addSession(id);
+          yield* accept(other, invite);
+          assert.strictEqual((yield* sdkToken(other, { sessionId })).status, 200);
+          assert.strictEqual(fake.keys.at(-1), keyFor(a));
+          assert.strictEqual((yield* request(other, "DELETE", base)).status, 404);
+          fake.refused.add(keyFor(a));
+          const partial = yield* directory(other);
+          assert.deepStrictEqual(partial.body.unavailableAgentIds, [id]);
+          assert.deepStrictEqual(
+            partial.body.data.map((agent: { id: string }) => agent.id),
+            [own],
+          );
+          assert.deepStrictEqual((yield* directory(member)).body.unavailableAgentIds, []);
+          for (const response of [
+            yield* sdkToken(other, { agentIds: [id] }),
+            yield* sdkToken(other, { sessionId }),
+            yield* preview(member, invite),
+            yield* accept(member, invite),
+          ]) {
+            assert.strictEqual(response.status, 503);
+            assert.strictEqual(response.body.error.code, "server_unavailable");
+          }
+          assert.strictEqual((yield* sdkToken(other, { agentIds: [own] })).status, 200);
+          fake.refused.delete(keyFor(a));
+          assert.strictEqual((yield* sdkToken(other, { agentIds: [id] })).status, 200);
+          fake.agents.delete(id);
+          assert.deepStrictEqual((yield* directory(other)).body.unavailableAgentIds, []);
+          assert.strictEqual((yield* sdkToken(other, { agentIds: [id] })).status, 404);
+          assert.strictEqual((yield* preview(member, invite)).status, 404);
+          assert.strictEqual((yield* sdkToken(owner, { sessionId })).status, 404);
+        }),
+    );
+  });
+});
+
 describe("template bundle", () => {
   it("packs paddock.yaml and an executable setup script that installs pinned gh and rg", () => {
     const files = untar(templateBundle());
@@ -847,11 +1289,13 @@ const localKey = process.env.PADCODE_TEST_PADDOCK_KEY ?? "";
 
 describe.skipIf(!localPaddock)("against a local Paddock", () => {
   const layerLocal = appLayer(
-    Effect.succeed({
-      baseUrl: localPaddock ?? "",
-      projectId: localProject,
-      credential: async () => localKey,
-    }),
+    Effect.succeed(() =>
+      Effect.succeed({
+        baseUrl: localPaddock ?? "",
+        projectId: localProject,
+        credential: async () => localKey,
+      }),
+    ),
   ).pipe(Layer.provide(NodeServices.layer));
 
   it.layer(layerLocal, { excludeTestServices: true })((it) => {

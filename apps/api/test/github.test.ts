@@ -34,6 +34,7 @@ import * as Cadence from "../src/github/cadence.ts";
 import * as Tracker from "../src/github/tracker.ts";
 import * as Server from "../src/server.ts";
 import * as Store from "../src/store.ts";
+import { seedServer } from "./fakes.ts";
 
 const prKey = (url: string) => pullRequestMetadataKey(githubPullRequestKey(url) ?? url);
 
@@ -215,7 +216,10 @@ interface FakeSession {
 }
 
 const makeFakePaddock = Effect.gen(function* () {
-  const agents = new Map<string, { id: string; metadata: Record<string, unknown> }>();
+  const agents = new Map<
+    string,
+    { id: string; projectId: string; metadata: Record<string, unknown> }
+  >();
   const sessions: Array<FakeSession> = [];
   const secrets = new Map<string, Record<string, unknown>>();
   const created: Array<Record<string, unknown>> = [];
@@ -287,7 +291,7 @@ const makeFakePaddock = Effect.gen(function* () {
   });
   const addAgent = (app = "padcode") => {
     const id = `agt_${NodeCrypto.randomBytes(6).toString("hex")}`;
-    agents.set(id, { id, metadata: { app } });
+    agents.set(id, { id, projectId: PROJECT, metadata: { app } });
     return id;
   };
   const addSession = (agentId: string, metadata: Record<string, unknown>) => {
@@ -462,9 +466,13 @@ describe("GitHub", () => {
       Effect.gen(function* () {
         const { paddock, github } = yield* Fakes;
         const user = yield* signUp;
-        const first = paddock.addAgent();
-        const second = paddock.addAgent();
+        const first = yield* seedServer(user.userId, paddock.addAgent());
+        const second = yield* seedServer(user.userId, paddock.addAgent());
         const foreign = paddock.addAgent("other");
+        const teammate = yield* signUp;
+        const joined = yield* seedServer(teammate.userId, paddock.addAgent());
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`INSERT INTO server_members (agent_id, user_id) VALUES (${joined}, ${user.userId})`;
 
         const before = yield* call("GET", "/github", user.bearer);
         assert.deepStrictEqual(before.body, {
@@ -514,8 +522,8 @@ describe("GitHub", () => {
         assert.deepStrictEqual(paddock.secrets.get(`${first}/GITHUB_TOKEN`), expected);
         assert.deepStrictEqual(paddock.secrets.get(`${second}/GITHUB_TOKEN`), expected);
         assert.isFalse(paddock.secrets.has(`${foreign}/GITHUB_TOKEN`));
+        assert.isFalse(paddock.secrets.has(`${joined}/GITHUB_TOKEN`));
 
-        const sql = yield* SqlClient.SqlClient;
         const [stored] = yield* sql<{ readonly token_ciphertext: Uint8Array }>`
           SELECT token_ciphertext FROM github_accounts WHERE user_id = ${user.userId}
         `;
@@ -641,7 +649,7 @@ describe("GitHub", () => {
         Effect.gen(function* () {
           const { paddock, github } = yield* Fakes;
           const user = yield* signUp;
-          const agentId = paddock.addAgent();
+          const agentId = yield* seedServer(user.userId, paddock.addAgent());
           const owner = `acme${run}`;
           const first = `https://github.com/${owner}/app/pull/7/files`;
           const second = `https://github.com/${owner}/app/pull/9`;
@@ -801,7 +809,7 @@ describe("GitHub", () => {
         const { paddock, github } = yield* Fakes;
         const user = yield* signUp;
         const login = `revoked${run}`;
-        const agentId = paddock.addAgent();
+        const agentId = yield* seedServer(user.userId, paddock.addAgent());
         paddock.addSession(agentId, prLink(`https://github.com/r${run}/app/pull/1`));
         yield* connectWeb(user, login);
         github.refused.add(`gho_${login}`);
@@ -824,7 +832,7 @@ describe("GitHub", () => {
         const { paddock, github } = yield* Fakes;
         const user = yield* signUp;
         const login = `leaving${run}`;
-        const agentId = paddock.addAgent();
+        const agentId = yield* seedServer(user.userId, paddock.addAgent());
         yield* connectWeb(user, login);
         assert.isTrue(paddock.secrets.has(`${agentId}/GITHUB_TOKEN`));
 
@@ -845,7 +853,7 @@ describe("GitHub", () => {
       Effect.gen(function* () {
         const { paddock, github } = yield* Fakes;
         const user = yield* signUp;
-        const agentId = paddock.addAgent();
+        const agentId = yield* seedServer(user.userId, paddock.addAgent());
         paddock.failing.add(agentId);
         yield* connectWeb(user, `first${run}`);
         assert.isFalse(paddock.secrets.has(`${agentId}/GITHUB_TOKEN`));
@@ -872,7 +880,7 @@ describe("GitHub", () => {
       Effect.gen(function* () {
         const { paddock } = yield* Fakes;
         const user = yield* signUp;
-        const agentId = paddock.addAgent();
+        const agentId = yield* seedServer(user.userId, paddock.addAgent());
         yield* connectWeb(user, `rotated${run}`);
         const sql = yield* SqlClient.SqlClient;
         yield* sql`
