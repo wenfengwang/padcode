@@ -13,12 +13,14 @@ describe("classifyMarkdownImageSource", () => {
       "C:\\Users\\dara\\project\\images\\result.png",
     ],
     ["file:///workspace/project/image%20one.png", null, "/workspace/project/image one.png"],
+    ["sandbox:/mnt/data/shots/preview.png", null, "/mnt/data/shots/preview.png"],
+    ["Sandbox:C:/work/preview%20one.png", null, "C:/work/preview one.png"],
     ["file://server/share/image.png", "\\\\server\\share", "\\\\server\\share\\image.png"],
   ])("maps %s to a workspace file", (source, workspaceRoot, path) => {
     expect(classifyMarkdownImageSource(source, workspaceRoot)).toEqual({
       _tag: "WorkspaceFile",
       path,
-      ...(source.startsWith("file:") ? {} : { relative: true }),
+      ...(/^(?:file|sandbox):/i.test(source) ? {} : { relative: true }),
     });
   });
 
@@ -28,6 +30,26 @@ describe("classifyMarkdownImageSource", () => {
       expect(classifyMarkdownImageSource(source)).toEqual({ _tag: "Blocked" });
     },
   );
+
+  it.each([
+    "sandbox://server/share/project/shot.png",
+    "sandbox:/%2fserver/share/project/shot.png",
+    "sandbox:/%5Cserver/share/project/shot.png",
+    "sandbox:%2Fmnt/data/shot.png",
+    "sandbox:/mnt%2Fdata/shot.png",
+    "sandbox:/mnt%5cdata/shot.png",
+    "sandbox:shot.png",
+    "sandbox:https://example.com/shot.png",
+    "sandbox:/mnt/.../shot.png",
+    "sandbox:/mnt/bad%00name.png",
+    "sandbox:/mnt/bad%0Aname.png",
+    "sandbox:/mnt/bad%1Fname.png",
+    "sandbox:/mnt/data/readme.txt",
+  ])("never turns an invalid sandbox image into a local or network read: %s", (source) => {
+    expect(classifyMarkdownImageSource(source, "\\\\server\\share\\project")).toEqual({
+      _tag: "Blocked",
+    });
+  });
 
   // Loading these makes Windows send the user's NTLM credentials to the named host.
   it.each([

@@ -1,4 +1,4 @@
-import type { mediaKindFromPath } from "./mediaPreview.ts";
+import { isWorkspaceImagePreviewPath, type mediaKindFromPath } from "./mediaPreview.ts";
 import {
   isNetworkPath,
   isWindowsAbsolutePath,
@@ -331,11 +331,17 @@ export function splitMarkdownLinkSearchAndHash(value: string): {
   };
 }
 
-/**
- * The decoded path a markdown destination names on the host, before any workspace resolution, or
- * null for a `file:` URL that does not parse. Clients and the guest media route both read it here.
- */
+export function markdownSandboxImagePath(source: string): string | null {
+  if (/^[^?#]*%(?:2f|5c)/i.test(source)) return null;
+  const file = parseMarkdownSandboxFileLink(source);
+  return file && isWorkspaceImagePreviewPath(file.path) && !/\p{Cc}/u.test(file.path)
+    ? file.path
+    : null;
+}
+
+/** The decoded host path before workspace resolution, or null for an invalid local URL. */
 export function markdownDestinationHostPath(source: string): string | null {
+  if (/^sandbox:/i.test(source)) return markdownSandboxImagePath(source);
   if (/^file:/i.test(source)) {
     const target = parseFileUrlHref(source);
     return target === null

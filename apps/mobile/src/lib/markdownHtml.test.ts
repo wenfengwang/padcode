@@ -337,6 +337,34 @@ describe("file embeds in native thread and file Markdown", () => {
     }
   });
 
+  it("resolves a native sandbox image as a thread file without changing ordinary links", async () => {
+    const href = "Sandbox:/mnt/data/frame%20%2523%3F.png?v=2#layer";
+    const { markdown } = markdownWithFileEmbeds(`![Preview](${href})`, (url, standalone) =>
+      markdownFileEmbedLabel(url, input, standalone),
+    );
+    const native = await parseMarkdown(
+      markdownForNativeRendering(markdown, ENRICHED_INLINE_FILE_LINK_REGEX),
+    );
+    const image = native.children?.[0]?.children?.[0];
+    expect(image).toMatchObject({ type: "Image", attributes: { url: href } });
+    const embed = { ...input, imageEmbed: true };
+    expect(resolveMarkdownMediaPreview(href, embed)).toMatchObject({
+      kind: "image",
+      source: {
+        environmentId: input.environmentId,
+        resource: {
+          _tag: "media-file",
+          threadId: input.threadId,
+          path: "/mnt/data/frame %23?.png",
+        },
+        srcFragment: "#layer",
+      },
+    });
+    expect(resolveMarkdownMediaPreview(href, { ...embed, captured: true })).toBeNull();
+    expect(resolveMarkdownMediaPreview(href, input)).toBeNull();
+    expect(resolveMarkdownLinkPresentation(href)).toMatchObject({ kind: "file" });
+  });
+
   it("gives each image on its own line its own native paragraph", async () => {
     const images =
       "![before](./before.png)\n![after light](./after-light.png) \\\n![after dark][dark]";

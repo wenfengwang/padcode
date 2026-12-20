@@ -1011,11 +1011,16 @@ it("moves a <picture>'s color-scheme sources onto its <img>, which the renderer 
         '<picture><source media="(prefers-color-scheme: light)" srcset=" \thttps://example.com/\u00a0light\u00a0v2.png,\thttps://example.com/2x.png 2x"><img src="https://example.com/dark.png"></picture>',
         "",
         '<picture><source media=" \t(prefers-color-scheme: dark) " srcset="/dark.png"><img src="/base.png"></picture>',
+        "",
+        '<picture><source media="(prefers-color-scheme: dark)" srcset="sandbox:/work/dark.png"><source media="(prefers-color-scheme: light)" srcset="sandbox://host/bad.png"><img src="Sandbox:/work/my image.png"></picture>',
       ].join("\n"),
     ),
   ) as Node;
 
   expect(tags(tree)).toEqual([
+    "picture",
+    "img",
+    "p",
     "picture",
     "img",
     "p",
@@ -1053,6 +1058,11 @@ it("moves a <picture>'s color-scheme sources onto its <img>, which the renderer 
       dataStandalone: true,
     },
     { src: "/base.png", dataDarkSrc: "/dark.png", dataStandalone: true },
+    {
+      dataLocalSrc: "Sandbox:/work/my image.png",
+      dataDarkSrc: "sandbox:/work/dark.png",
+      dataStandalone: true,
+    },
   ]);
 });
 
