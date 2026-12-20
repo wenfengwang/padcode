@@ -12,6 +12,9 @@ import { StrictMode, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render, stubGlobal } from "../../../test/render";
+import { installAgentDirectory, paddockAgent } from "../../../test/paddockApp";
+import { activatePadcodeAccount } from "~/state/padcodeAuth";
+import { sandboxActivity } from "~/state/sandboxActivity";
 import appCss from "~/index.css?inline";
 import { isMacPlatform } from "~/lib/utils";
 import { ToastProvider } from "~/components/ui/toast";
@@ -60,24 +63,10 @@ vi.mock(import("~/state/filesystem"), async (original) => ({
     error: null,
   }),
 }));
-vi.mock(import("~/state/agents"), async (original) => {
-  const reactivity = await import("effect/reactivity");
-  const access = reactivity.Atom.make({
-    canReadFiles: true,
-    canWriteFiles: true,
-    canOperateThreads: true,
-    canUseTerminal: true,
-    canReadUsage: true,
-    isPending: false,
-    error: null,
-  });
-  return { ...(await original()), agentAccessAtom: (() => access) as never };
-});
 vi.mock(import("~/state/agentFiles"), async (original) => {
   const actual = await original();
   return {
     ...actual,
-    readAgentFilesAccess: () => true,
     useAgentFilesAccess: () => ({
       canReadFiles: true,
       canWriteFiles: true,
@@ -862,8 +851,16 @@ describe("source file scroll", () => {
 });
 
 describe("rendered Markdown task saves", () => {
+  async function installPreviewServer() {
+    using _listing = vi
+      .spyOn(sandboxActivity, "listing")
+      .mockResolvedValue([{ ...paddockAgent(environmentId, "Preview"), role: "member" }]);
+    return await installAgentDirectory();
+  }
+
   it("renders the whole file of a truncated read, read-only", async () => {
     using _settings = setup();
+    using _directory = await installPreviewServer();
     state.assetUrl = {
       _tag: "Success",
       url: "/assets/tasks.md",
@@ -890,6 +887,7 @@ describe("rendered Markdown task saves", () => {
 
   it("still toggles and saves tasks from a complete read", async () => {
     using _settings = setup();
+    using _directory = await installPreviewServer();
     await using screen = await render(markdownPreview(false));
     // The virtualized list mounts its pieces after measuring the viewport.
     await expect.element(screen.getByRole("checkbox")).toBeInTheDocument();
@@ -907,6 +905,20 @@ describe("rendered Markdown task saves", () => {
         contents: "- [x] Keep the rest of this file\n",
       },
     });
+  });
+
+  it("discards a pending checkbox save when the account signs out before the debounce", async () => {
+    using _settings = setup();
+    using _directory = await installPreviewServer();
+    await using screen = await render(markdownPreview(false));
+    await expect.element(screen.getByRole("checkbox")).toBeEnabled();
+    using _timers = fakeTimers();
+    const checkbox = screen.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(async () => checkbox.click());
+    expect(state.optimistic?.contents).toBe("- [x] Keep the rest of this file\n");
+    await act(async () => activatePadcodeAccount(null));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(state.writeFile).not.toHaveBeenCalled();
   });
 });
 
