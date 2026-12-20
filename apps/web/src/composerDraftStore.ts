@@ -91,6 +91,9 @@ import {
   environmentContextReference,
 } from "./lib/composerContextRecords";
 import { create } from "zustand";
+import { appAtomRegistry } from "./rpc/atomRegistry";
+import { padcodeUserIdAtom } from "./state/padcodeAuth";
+import { clearCopiedComposerAttachments } from "./lib/copiedComposerAttachments";
 import { persist, type PersistStorage, type StorageValue } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
 import { draftModelSelectionApplies } from "./lib/chatThreadActions";
@@ -128,8 +131,10 @@ type ComposerPersistState =
   | { capturedState: ComposerDraftStoreState }
   | PersistedComposerDraftStoreState;
 
-const composerDraftBaseStorage =
-  typeof localStorage !== "undefined" ? localStorage : createMemoryStorage();
+let composerDraftBaseStorage = createMemoryStorage();
+let storageName = COMPOSER_DRAFT_STORAGE_KEY;
+let resetDraftState: () => ComposerDraftStoreState;
+let switchingOwner = false;
 
 interface ComposerDraftWrite {
   readonly text: string;
@@ -142,7 +147,7 @@ let composerDraftLastWrite: ComposerDraftWrite | null = null;
 let composerDraftPendingWrite: ComposerDraftWrite | null = null;
 
 function readStoredComposerDraftState(): PersistedComposerDraftStoreState | null {
-  const text = composerDraftBaseStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY);
+  const text = composerDraftBaseStorage.getItem(storageName);
   if (typeof text !== "string") return null;
   if (text === composerDraftLastWrite?.text) return composerDraftLastWrite.merged;
   try {
@@ -239,7 +244,9 @@ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
     }
     return JSON.parse(raw) as StorageValue<ComposerPersistState>;
   },
-  setItem: (name, value) => composerDebouncedStorage.setItem(name, value),
+  setItem: (name, value) => {
+    if (!switchingOwner) composerDebouncedStorage.setItem(name, value);
+  },
   removeItem: (name) => composerDebouncedStorage.removeItem(name),
 };
 
@@ -449,7 +456,6 @@ export interface ComposerContextAddOptions {
 export type ComposerContextInsertionHandler = (
   references: ReadonlyArray<ComposerContextReference>,
 ) => boolean;
-const contextInsertionHandlers = new Map<string, ComposerContextInsertionHandler>();
 
 export interface ComposerThreadDraftState {
   prompt: string;
@@ -2609,14 +2615,11 @@ function normalizeCurrentPersistedComposerDraftStoreState(
 }
 
 function readPersistedAttachmentIdsFromStorage(threadKey: string): string[] {
-  if (threadKey.length === 0) {
+  if (threadKey.length === 0 || storageName === COMPOSER_DRAFT_STORAGE_KEY) {
     return [];
   }
   try {
-    const persisted = getLocalStorageItem(
-      COMPOSER_DRAFT_STORAGE_KEY,
-      PersistedComposerDraftStoreStorage,
-    );
+    const persisted = getLocalStorageItem(storageName, PersistedComposerDraftStoreStorage);
     if (!persisted || persisted.version !== COMPOSER_DRAFT_STORAGE_VERSION) {
       return [];
     }
@@ -2836,8 +2839,17 @@ function toHydratedDraftThreadState(
 
 const composerDraftStore = create<ComposerDraftStoreState>()(
   persist(
-    (setBase, get) => {
-      const set = setBase;
+    function createDraftState(setBase, getBase): ComposerDraftStoreState {
+      // An editor or upload can retain these actions past a sign-out, even on the same thread.
+      const reset = () => createDraftState(setBase, getBase);
+      resetDraftState = reset;
+      const isActive = () => resetDraftState === reset;
+      const get = (): ComposerDraftStoreState =>
+        isActive() ? getBase() : composerDraftStore.getInitialState();
+      const set: Parameters<typeof verifyPersistedAttachments>[1] = (partial) => {
+        if (isActive()) setBase(partial);
+      };
+      const contextInsertionHandlers = new Map<string, ComposerContextInsertionHandler>();
 
       return {
         draftsByThreadKey: {},
@@ -4440,7 +4452,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
           await Promise.resolve();
-          verifyPersistedAttachments(threadKey, set);
+          if (isActive()) verifyPersistedAttachments(threadKey, set);
         },
         appendPersistedAttachments: async (threadRef, images, attachments) => {
           const current = get().getComposerDraft(threadRef);
@@ -4563,6 +4575,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
     },
     {
       name: COMPOSER_DRAFT_STORAGE_KEY,
+      skipHydration: true,
       version: COMPOSER_DRAFT_STORAGE_VERSION,
       storage: composerPersistStorage,
       migrate: migratePersistedComposerDraftStoreState,
@@ -4596,7 +4609,35 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
   ),
 );
 
-composerDraftLoadedState = partializeComposerDraftStoreState(composerDraftStore.getState());
+function openComposerDrafts(userId: string | null): void {
+  if (userId === null && storageName === COMPOSER_DRAFT_STORAGE_KEY) return;
+  try {
+    composerDebouncedStorage.flush();
+  } catch (error) {
+    console.warn("[composer-drafts] could not flush drafts", error);
+  }
+  for (const draft of Object.values(composerDraftStore.getState().draftsByThreadKey)) {
+    revokeDraftThreadPreviewUrls(draft);
+  }
+  clearCopiedComposerAttachments();
+  composerDraftLastWrite = null;
+  composerDraftPendingWrite = null;
+  composerDraftLoadedState = null;
+  storageName =
+    userId === null
+      ? COMPOSER_DRAFT_STORAGE_KEY
+      : `${COMPOSER_DRAFT_STORAGE_KEY}:${encodeURIComponent(userId)}`;
+  composerDraftBaseStorage =
+    userId !== null && typeof localStorage !== "undefined" ? localStorage : createMemoryStorage();
+  composerDraftStore.persist.setOptions({ name: storageName });
+  switchingOwner = true;
+  composerDraftStore.setState(resetDraftState(), true);
+  switchingOwner = false;
+  if (userId !== null) void composerDraftStore.persist.rehydrate();
+  composerDraftLoadedState = partializeComposerDraftStoreState(composerDraftStore.getState());
+}
+
+appAtomRegistry.subscribe(padcodeUserIdAtom, openComposerDrafts, { immediate: true });
 
 export const useComposerDraftStore = composerDraftStore;
 

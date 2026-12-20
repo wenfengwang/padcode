@@ -1,3 +1,4 @@
+import { installTestComposer } from "../testing/composerAccount";
 import type { Session } from "@paddockai/client";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -224,6 +225,8 @@ import {
   updateComposerDraftSettings,
 } from "./use-composer-drafts";
 import { retainComposerAttachmentFileForPreview } from "../lib/composerAttachmentPreviewRetention";
+
+installTestComposer();
 
 const DRAFT: ComposerDraft = {
   text: "hello",
@@ -2873,6 +2876,7 @@ describe("mobile composer drafts", () => {
   it("keeps attachment files and uploads after a recovered message leaves an incomplete outbox", async () => {
     vi.resetModules();
     const drafts = await import("./use-composer-drafts");
+    (await import("../testing/composerAccount")).installTestComposer();
     const { threadOutboxManager: manager } = await import("./thread-outbox");
     const { expoThreadOutboxStorage: storage, ThreadOutboxStorageError } =
       await import("./thread-outbox-storage");
@@ -2917,7 +2921,7 @@ describe("mobile composer drafts", () => {
           ]
         : [],
     }));
-    const remove = vi.spyOn(storage, "remove").mockImplementation(async (message) => {
+    const remove = vi.spyOn(storage, "remove").mockImplementation(async (_directory, message) => {
       saved.delete(message.messageId);
     });
     onTestFinished(() => {
@@ -2972,6 +2976,7 @@ describe("mobile composer drafts", () => {
     });
     vi.resetModules();
     const fresh = await import("./use-composer-drafts");
+    (await import("../testing/composerAccount")).installTestComposer();
     const freshRegistry = (await import("./atom-registry")).appAtomRegistry;
 
     await fresh.releaseUnusedComposerAttachmentFiles([file]);

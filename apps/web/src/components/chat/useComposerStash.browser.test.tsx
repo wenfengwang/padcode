@@ -20,7 +20,7 @@ import { removeLocalStorageItem } from "../../hooks/useLocalStorage";
 import { isMacPlatform } from "../../lib/utils";
 import {
   MAX_STASH_ENTRIES,
-  PROMPT_STASH_STORAGE_KEY,
+  promptStashStorageKey,
   usePromptStashStore,
   writePromptStashStorageForTest,
 } from "../../promptStashStore";
@@ -35,12 +35,24 @@ import { useChatShortcuts } from "./useChatShortcuts";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { ToastProvider } from "../ui/toast";
 import { type QueuedMessageStashMove, useComposerStash } from "./useComposerStash";
-import { stashFiles } from "../../promptStashFiles";
+import { activatePadcodeAccount } from "../../state/padcodeAuth";
 import { fileContextReference } from "../../lib/composerContextRecords";
 import {
   collectInlineContextIds,
   formatInlineContextReference,
 } from "../../lib/composerContextReferences";
+
+activatePadcodeAccount({
+  status: "authenticated",
+  me: {
+    userId: "test",
+    projectId: "shared",
+    email: "test@example.test",
+    paddockBaseUrl: "https://example.test",
+  },
+});
+const PROMPT_STASH_STORAGE_KEY = promptStashStorageKey("test");
+const stashFiles = usePromptStashStore.getState().files;
 
 type StashInput = Parameters<typeof useComposerStash>[0];
 

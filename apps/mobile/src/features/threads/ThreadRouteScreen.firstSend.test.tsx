@@ -1,3 +1,4 @@
+import { installTestComposer } from "../../testing/composerAccount";
 import { RegistryContext } from "@effect/atom-react";
 import type { PaddockClient, Session, SessionSnapshot } from "@paddockai/client";
 import { PaddockProvider } from "@paddockai/react";
@@ -297,6 +298,8 @@ const session = {
     lastActivityAt: at,
   },
 } as unknown as Session;
+
+installTestComposer();
 
 async function mountDraft() {
   fake.frames = [];

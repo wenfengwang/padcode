@@ -1,3 +1,4 @@
+import { installTestComposer } from "../testing/composerAccount";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { Atom } from "effect/reactivity";
 import {
@@ -58,6 +59,8 @@ vi.mock("expo-file-system", () => ({
   },
   Paths: { document: { uri: "file:///documents" } },
 }));
+
+installTestComposer();
 
 const image = (id: string): ChatAttachment => ({
   type: "image",

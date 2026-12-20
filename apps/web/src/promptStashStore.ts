@@ -8,10 +8,13 @@ import { create } from "zustand";
 
 import { PersistedComposerImageAttachment } from "./composerDraftStore";
 import { createMemoryStorage, type StateStorage } from "./lib/storage";
-import { stashFiles } from "./promptStashFiles";
+import { createStashFileStore } from "./promptStashFiles";
+import { appAtomRegistry } from "./rpc/atomRegistry";
+import { padcodeUserIdAtom } from "./state/padcodeAuth";
 
-export const PROMPT_STASH_STORAGE_KEY = "t3code:prompt-stash:v2";
-const LEGACY_PROMPT_STASH_STORAGE_KEY = "t3code:prompt-stash:v1";
+export function promptStashStorageKey(userId: string) {
+  return `t3code:prompt-stash:v2:${encodeURIComponent(userId)}`;
+}
 const PROMPT_STASH_STORAGE_VERSION = 2;
 
 // A sanity bound; storage quota is the real limit and reports its own failure.
@@ -94,7 +97,7 @@ function resolveBaseStorage(): { storage: StateStorage; durable: boolean } {
   return { storage: createMemoryStorage(), durable: false };
 }
 
-const { storage: baseStashStorage, durable: storageIsDurable } = resolveBaseStorage();
+let stashStorage = { storage: createMemoryStorage(), durable: false, key: "" };
 
 const unpersistedFinalizedEntryIds = new Set<string>();
 
@@ -104,15 +107,15 @@ function persistEntries(entries: ReadonlyArray<PromptStashEntry>): {
   durable: boolean;
 } {
   try {
-    baseStashStorage.setItem(
-      PROMPT_STASH_STORAGE_KEY,
+    stashStorage.storage.setItem(
+      stashStorage.key,
       JSON.stringify({
         version: PROMPT_STASH_STORAGE_VERSION,
         state: { entries },
       }),
     );
     unpersistedFinalizedEntryIds.clear();
-    return { written: true, durable: storageIsDurable };
+    return { written: true, durable: stashStorage.durable };
   } catch (error) {
     console.error("[PROMPT-STASH] Could not persist stash (storage quota?).", error);
     return { written: false, durable: false };
@@ -121,7 +124,7 @@ function persistEntries(entries: ReadonlyArray<PromptStashEntry>): {
 
 function readStoredEntries(): ReadonlyArray<PromptStashEntry> | null {
   try {
-    const raw = baseStashStorage.getItem(PROMPT_STASH_STORAGE_KEY);
+    const raw = stashStorage.storage.getItem(stashStorage.key);
     if (typeof raw !== "string" || raw.length === 0) return null;
     const parsed: unknown = JSON.parse(raw);
     const state = (parsed as { state?: unknown } | null)?.state;
@@ -134,7 +137,7 @@ function readStoredEntries(): ReadonlyArray<PromptStashEntry> | null {
 
 function readStoredEntryIds(): ReadonlySet<string> | null {
   try {
-    const raw = baseStashStorage.getItem(PROMPT_STASH_STORAGE_KEY);
+    const raw = stashStorage.storage.getItem(stashStorage.key);
     if (typeof raw !== "string" || raw.length === 0) return new Set();
   } catch {
     return null;
@@ -174,6 +177,7 @@ function latestEntries(memory: ReadonlyArray<PromptStashEntry>): ReadonlyArray<P
 }
 
 interface PromptStashStoreState {
+  files: ReturnType<typeof createStashFileStore>;
   entries: ReadonlyArray<PromptStashEntry>;
   stashEntry: (entry: PromptStashEntry) => {
     /** True when the stash already holds MAX_STASH_ENTRIES; nothing was written. */
@@ -196,79 +200,98 @@ interface PromptStashStoreState {
   ) => { attached: boolean; durable: boolean };
 }
 
-export const usePromptStashStore = create<PromptStashStoreState>()((set, get) => ({
-  entries: [],
-  stashEntry: (entry) => {
-    const currentEntries = latestEntries(get().entries);
-    // Never discard a stashed prompt to make room; the user decides what to remove.
-    if (currentEntries.length >= MAX_STASH_ENTRIES) {
-      return { full: true, written: false, durable: false };
-    }
-    const nextEntries = [entry, ...currentEntries];
-    const { written, durable } = persistEntries(nextEntries);
-    // Failed writes must not duplicate the intact composer.
-    if (!written) {
-      return { full: false, written: false, durable: false };
-    }
-    set(() => ({ entries: nextEntries }));
-    return { full: false, written: true, durable };
-  },
-  takeEntry: (entryId) => {
-    const entries = latestEntries(get().entries);
-    const entry = entries.find((candidate) => candidate.id === entryId) ?? null;
-    if (!entry) return { entry: null, durable: true };
-    const nextEntries = entries.filter((candidate) => candidate.id !== entryId);
-    const { durable } = persistEntries(nextEntries);
-    unpersistedFinalizedEntryIds.delete(entryId);
-    set(() => ({ entries: nextEntries }));
-    return { entry, durable };
-  },
-  finalizeEntryImages: (entryId, images) => {
-    const entries = latestEntries(get().entries);
-    const index = entries.findIndex((candidate) => candidate.id === entryId);
-    const existing = index === -1 ? undefined : entries[index];
-    if (!existing) return { attached: false, durable: true };
-    const nextEntries = [...entries];
-    nextEntries[index] = {
-      ...existing,
-      attachments: images.attachments,
-      droppedImageNames: images.droppedImageNames,
-      unreadableImageNames: images.unreadableImageNames,
-      pendingImageCount: 0,
-    };
-    const { written, durable } = persistEntries(nextEntries);
-    if (!written) unpersistedFinalizedEntryIds.add(entryId);
-    set(() => ({ entries: nextEntries }));
-    return { attached: true, durable };
-  },
-}));
+function openStash(userId: string | null): PromptStashStoreState {
+  unpersistedFinalizedEntryIds.clear();
+  stashStorage =
+    userId === null
+      ? { storage: createMemoryStorage(), durable: false, key: "" }
+      : { ...resolveBaseStorage(), key: promptStashStorageKey(userId) };
+  const files = createStashFileStore(
+    userId === null ? null : `t3code:prompt-stash-files:${encodeURIComponent(userId)}`,
+  );
+  const get = (): PromptStashStoreState => usePromptStashStore.getState();
+  const set = (entries: ReadonlyArray<PromptStashEntry>) =>
+    usePromptStashStore.setState({ entries });
+  const isActive = () => get().files === files;
+  if (stashStorage.durable)
+    void files.prune(() => (isActive() ? readStoredEntryIds() : null)).catch(() => {});
+  return {
+    files,
+    entries: readPersistedEntries() ?? [],
+    stashEntry: (entry) => {
+      if (!isActive()) return { full: false, written: false, durable: false };
+      const currentEntries = latestEntries(get().entries);
+      // Never discard a stashed prompt to make room; the user decides what to remove.
+      if (currentEntries.length >= MAX_STASH_ENTRIES) {
+        return { full: true, written: false, durable: false };
+      }
+      const nextEntries = [entry, ...currentEntries];
+      const { written, durable } = persistEntries(nextEntries);
+      // Failed writes must not duplicate the intact composer.
+      if (!written) {
+        return { full: false, written: false, durable: false };
+      }
+      set(nextEntries);
+      return { full: false, written: true, durable };
+    },
+    takeEntry: (entryId) => {
+      if (!isActive()) return { entry: null, durable: false };
+      const entries = latestEntries(get().entries);
+      const entry = entries.find((candidate) => candidate.id === entryId) ?? null;
+      if (!entry) return { entry: null, durable: true };
+      const nextEntries = entries.filter((candidate) => candidate.id !== entryId);
+      const { durable } = persistEntries(nextEntries);
+      unpersistedFinalizedEntryIds.delete(entryId);
+      set(nextEntries);
+      return { entry, durable };
+    },
+    finalizeEntryImages: (entryId, images) => {
+      if (!isActive()) return { attached: false, durable: false };
+      const entries = latestEntries(get().entries);
+      const index = entries.findIndex((candidate) => candidate.id === entryId);
+      const existing = index === -1 ? undefined : entries[index];
+      if (!existing) return { attached: false, durable: true };
+      const nextEntries = [...entries];
+      nextEntries[index] = {
+        ...existing,
+        attachments: images.attachments,
+        droppedImageNames: images.droppedImageNames,
+        unreadableImageNames: images.unreadableImageNames,
+        pendingImageCount: 0,
+      };
+      const { written, durable } = persistEntries(nextEntries);
+      if (!written) unpersistedFinalizedEntryIds.add(entryId);
+      set(nextEntries);
+      return { attached: true, durable };
+    },
+  };
+}
 
-{
-  try {
-    baseStashStorage.removeItem(LEGACY_PROMPT_STASH_STORAGE_KEY);
-  } catch {}
-  const persisted = readPersistedEntries();
-  if (persisted) {
-    usePromptStashStore.setState({ entries: persisted });
+export const usePromptStashStore = create<PromptStashStoreState>()(() => openStash(null));
+appAtomRegistry.subscribe(
+  padcodeUserIdAtom,
+  (userId) => {
+    usePromptStashStore.setState(openStash(userId), true);
+  },
+  { immediate: true },
+);
+
+usePromptStashStore.subscribe((state, previous) => {
+  // Switching accounts isn't removal: a file save still belongs to the original stash.
+  if (state.entries === previous.entries || state.files !== previous.files) return;
+  const kept = new Set(state.entries.map((entry) => entry.id));
+  for (const entry of previous.entries) {
+    if (!kept.has(entry.id)) state.files.release(entry.id);
   }
-  usePromptStashStore.subscribe((state, previous) => {
-    if (state.entries === previous.entries) return;
-    const kept = new Set(state.entries.map((entry) => entry.id));
-    for (const entry of previous.entries) {
-      if (!kept.has(entry.id)) stashFiles.release(entry.id);
-    }
+});
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("storage", (event) => {
+    if (!stashStorage.durable || (event.key !== stashStorage.key && event.key !== null)) return;
+    usePromptStashStore.setState((state) => ({ entries: latestEntries(state.entries) }));
   });
-  stashFiles.prune(readStoredEntryIds).catch(() => {});
-  // Storage events fire only for other tabs' writes; a null key means storage was cleared.
-  if (storageIsDurable && typeof window !== "undefined") {
-    window.addEventListener("storage", (event) => {
-      if (event.key !== PROMPT_STASH_STORAGE_KEY && event.key !== null) return;
-      usePromptStashStore.setState((state) => ({ entries: latestEntries(state.entries) }));
-    });
-  }
 }
 
 export function writePromptStashStorageForTest(raw: string): void {
-  baseStashStorage.setItem(PROMPT_STASH_STORAGE_KEY, raw);
+  stashStorage.storage.setItem(stashStorage.key, raw);
   usePromptStashStore.setState({ entries: readPersistedEntries() ?? [] });
 }

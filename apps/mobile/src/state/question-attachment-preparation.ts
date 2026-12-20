@@ -3,6 +3,7 @@ import {
   pickComposerMedia,
   type DraftComposerAttachment,
 } from "../lib/composerImages";
+import { composerAccount } from "./composerAccount";
 import { startComposerDraftOperation } from "./composerDraftOperations";
 import { changeQuestionAttachmentPreparation } from "./question-attachments";
 import {
@@ -25,7 +26,9 @@ export function startQuestionImagePreparation(key: string, waitingForSelection =
   pending.add(resolve);
   imagePreparations.set(key, pending);
   changeQuestionAttachmentPreparation(key, 1);
-  const currentDestination = () => (threadOperation?.signal.aborted ? null : destination);
+  const owner = composerAccount();
+  const currentDestination = () =>
+    owner !== composerAccount() || threadOperation?.signal.aborted ? null : destination;
   return {
     acceptSelection: () => {
       if (destination !== key) return false;

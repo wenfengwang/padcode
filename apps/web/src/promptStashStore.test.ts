@@ -10,13 +10,30 @@ import { createMemoryStorage } from "./lib/storage";
 
 import {
   MAX_STASH_ENTRIES,
-  PROMPT_STASH_STORAGE_KEY,
+  promptStashStorageKey,
   MAX_STASH_ENTRY_ATTACHMENT_CHARS,
   partitionStashAttachments,
   usePromptStashStore,
   writePromptStashStorageForTest,
   type PromptStashEntry,
 } from "./promptStashStore";
+
+const PROMPT_STASH_STORAGE_KEY = promptStashStorageKey("test");
+
+async function openTestStash() {
+  const tab = await import("./promptStashStore");
+  const { activatePadcodeAccount } = await import("./state/padcodeAuth");
+  activatePadcodeAccount({
+    status: "authenticated",
+    me: {
+      userId: "test",
+      projectId: "shared",
+      email: "test@example.test",
+      paddockBaseUrl: "https://example.test",
+    },
+  });
+  return tab;
+}
 
 function makeEntry(input: {
   id: string;
@@ -242,6 +259,50 @@ describe("promptStashStore", () => {
     expect(usePromptStashStore.getState().entries).toEqual([]);
   });
 
+  it("does not expose stashed prompts or accept an old image encoder on a Padcode account switch", async () => {
+    const storage = createMemoryStorage();
+    const unowned = JSON.stringify({
+      version: 2,
+      state: { entries: [makeEntry({ id: "unowned" })] },
+    });
+    storage.setItem("t3code:prompt-stash:v2", unowned);
+    vi.stubGlobal("localStorage", storage);
+    vi.resetModules();
+    try {
+      const { usePromptStashStore: store } = await import("./promptStashStore");
+      const { activatePadcodeAccount } = await import("./state/padcodeAuth");
+      const open = (userId: string) =>
+        activatePadcodeAccount({
+          status: "authenticated",
+          me: {
+            userId,
+            projectId: "shared",
+            email: "test@example.test",
+            paddockBaseUrl: "https://example.test",
+          },
+        });
+      expect.soft(store.getState().entries).toEqual([]);
+      open("A");
+      const a = store.getState();
+      a.stashEntry(makeEntry({ id: "same", prompt: "A" }));
+      open("B");
+      expect.soft(store.getState().entries).toEqual([]);
+      store.getState().stashEntry(makeEntry({ id: "same", prompt: "B" }));
+      a.finalizeEntryImages("same", {
+        attachments: makeEntry({ id: "private", attachmentChars: 4 }).attachments,
+        droppedImageNames: [],
+        unreadableImageNames: [],
+      });
+      expect(store.getState().entries).toEqual([makeEntry({ id: "same", prompt: "B" })]);
+      open("A");
+      expect(store.getState().entries).toEqual([makeEntry({ id: "same", prompt: "A" })]);
+      expect(storage.getItem("t3code:prompt-stash:v2")).toBe(unowned);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
   // regression: #35010 stashing in one tab erased what another tab stashed after it loaded
   it("keeps an entry another tab stashed after this tab loaded", async () => {
     const sharedStorage = createMemoryStorage();
@@ -249,7 +310,7 @@ describe("promptStashStore", () => {
     vi.stubGlobal("window", new EventTarget());
     vi.resetModules();
     try {
-      const thisTab = await import("./promptStashStore");
+      const thisTab = await openTestStash();
       sharedStorage.setItem(
         PROMPT_STASH_STORAGE_KEY,
         JSON.stringify({ version: 2, state: { entries: [makeEntry({ id: "other-tab" })] } }),
@@ -269,7 +330,7 @@ describe("promptStashStore", () => {
         pendingImageCount: 1,
       });
       vi.resetModules();
-      const secondTab = await import("./promptStashStore");
+      const secondTab = await openTestStash();
       const finalized = makeEntry({ id: "encoding-image", attachmentChars: 12 }).attachments;
       thisTab.usePromptStashStore.getState().finalizeEntryImages("encoding-image", {
         attachments: finalized,
@@ -298,7 +359,7 @@ describe("promptStashStore", () => {
     vi.stubGlobal("window", new EventTarget());
     vi.resetModules();
     try {
-      const thisTab = await import("./promptStashStore");
+      const thisTab = await openTestStash();
       sharedStorage.setItem(
         PROMPT_STASH_STORAGE_KEY,
         JSON.stringify({ version: 2, state: { entries: [makeEntry({ id: "other-tab" })] } }),
@@ -327,10 +388,10 @@ describe("promptStashStore", () => {
       });
       vi.resetModules();
       try {
-        const { usePromptStashStore: store } = await import("./promptStashStore");
+        const { usePromptStashStore: store } = await openTestStash();
         store.getState().stashEntry({ ...makeEntry({ id: "too-big" }), pendingImageCount: 1 });
         vi.resetModules();
-        const { usePromptStashStore: otherTab } = await import("./promptStashStore");
+        const { usePromptStashStore: otherTab } = await openTestStash();
         const { attachments } = makeEntry({ id: "rejected-image", attachmentChars: 4 });
         const images = { attachments, droppedImageNames: [], unreadableImageNames: [] };
         expect(store.getState().finalizeEntryImages("too-big", images)).toEqual({

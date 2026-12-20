@@ -1,3 +1,4 @@
+import { signInComposer } from "../testing/composerAccount";
 import {
   CommandId,
   EnvironmentId,
@@ -49,6 +50,8 @@ vi.mock("@t3tools/client-runtime/state/threads", async (importOriginal) => {
     }),
   };
 });
+
+signInComposer();
 
 const environmentId = EnvironmentId.make("environment-1");
 const threadId = ThreadId.make("thread-1");

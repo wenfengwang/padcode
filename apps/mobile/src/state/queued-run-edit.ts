@@ -65,6 +65,11 @@ export { queuedEditDraftKey } from "./queued-edit-draft-key";
 
 export const getQueuedRunEdit = queuedRunEdits.get;
 
+export function resetQueuedRunEdits(): void {
+  for (const key of Object.keys(appAtomRegistry.get(queuedRunEdits.atom))) queuedRunEdits.end(key);
+  appAtomRegistry.set(queuedRunEdits.savingAtom, {});
+}
+
 /** A paste into an edit reuses these instead of copying them, so a failed copy cannot lose one. */
 export function queuedEditAttachmentIds(draftKey: string): ReadonlySet<string> {
   for (const [threadKey, edit] of Object.entries(appAtomRegistry.get(queuedRunEdits.atom))) {

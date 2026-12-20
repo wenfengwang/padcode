@@ -67,6 +67,7 @@ import {
   useFollowUpQueue,
 } from "./followUpQueue";
 import { readDraftAttachmentInputs } from "./paddockDraftAttachments";
+import { composerAccount, composerAccountAtom } from "./composerAccount";
 import {
   paddockAttachmentProblem,
   paddockAttachmentProblemText,
@@ -241,6 +242,8 @@ export function useThreadComposerState(input: {
   const { session: watched, connection, compact } = useSession();
   const session = watched ?? input.session ?? null;
   const composer = useComposer();
+  const owner = useAtomValue(composerAccountAtom);
+  const isCurrentAccount = () => owner !== null && owner === composerAccount();
   const client = usePaddock();
   const navigation = useNavigation();
   const route = useRoute();
@@ -304,7 +307,7 @@ export function useThreadComposerState(input: {
     const unread = attachments.filter((attachment) => !read.has(attachment.id));
     staging.current = readDraftAttachmentInputs(unread).then((inputs) => {
       unread.forEach((attachment, index) => read.set(attachment.id, inputs[index]!));
-      if (cancelled) return;
+      if (cancelled || owner !== composerAccount()) return;
       const ids = new Set(attachments.map((attachment) => attachment.id));
       for (const id of read.keys()) if (!ids.has(id)) read.delete(id);
       const names = uniqueAttachmentNames(attachments.map((attachment) => attachment.name));
@@ -320,7 +323,7 @@ export function useThreadComposerState(input: {
     return () => {
       cancelled = true;
     };
-  }, [threadKey, draftAttachmentIds, stagedCount]);
+  }, [threadKey, draftAttachmentIds, stagedCount, owner]);
 
   const sendThroughComposer = (
     text: string,
@@ -423,6 +426,7 @@ export function useThreadComposerState(input: {
         ...(await readQueuedEditAttachments(thread.id, edit.messageId, kept)),
         ...(await readDraftAttachmentInputs(draft.attachments)),
       ];
+      if (!isCurrentAccount()) return null;
       await replaceFollowUp(
         thread.id,
         edit.messageId,
@@ -432,10 +436,12 @@ export function useThreadComposerState(input: {
         edit.updatedAt,
       );
     } catch (error) {
+      if (!isCurrentAccount()) return null;
       finish(false);
       Dialog.alert(m(msg("Could not edit message")), toPadcodeApiError(error).message);
       return null;
     }
+    if (!isCurrentAccount()) return null;
     if (finish(true)) clearComposerDraft(editDraftKey, { deferAttachmentCleanup: true });
     scheduleUnusedComposerAttachmentCleanup(editDraft.attachments);
     return edit.messageId;
@@ -447,6 +453,7 @@ export function useThreadComposerState(input: {
       awaited = staging.current;
       await awaited;
     } while (awaited !== staging.current);
+    if (!isCurrentAccount()) return m(msg("Message not sent"));
     if (stagedAttachmentIds.current !== draft.attachments.map(({ id }) => id).join("\n")) {
       return m(msg("The attachments changed while sending. Send again."));
     }
@@ -486,6 +493,7 @@ export function useThreadComposerState(input: {
       messageId: send.messageId,
       paddock: client,
     });
+    if (!isCurrentAccount()) return null;
     endFreshSessionSend(threadKey, outcome.kind === "sent");
     if (outcome.kind === "empty") return null;
     if (outcome.kind === "refused") {
@@ -518,7 +526,7 @@ export function useThreadComposerState(input: {
     freshSessionAvailable?: boolean,
     stillSendable?: () => boolean,
   ): Promise<MessageId | null> => {
-    if (session === null) return null;
+    if (session === null || !isCurrentAccount()) return null;
     if (connection === "deleted") {
       Dialog.alert(m(msg("Message not sent")), m(msg("This thread was deleted.")));
       return null;
@@ -533,6 +541,7 @@ export function useThreadComposerState(input: {
         Dialog.alert(m(msg("Message not sent")));
         return null;
       }
+      if (!isCurrentAccount()) return null;
       const current = getComposerDraftSnapshot(threadKey);
       if (
         stillSendable?.() === false ||
@@ -573,9 +582,11 @@ export function useThreadComposerState(input: {
       session,
       staged: () => stagedProblem(draft),
       updateConfig: async (config) => {
-        if (dispatch === "steer") await client.session(thread.id).config.update(config);
+        if (isCurrentAccount() && dispatch === "steer")
+          await client.session(thread.id).config.update(config);
       },
       send: async (text, metadata) => {
+        if (!isCurrentAccount()) return null;
         onWillEnqueue?.();
         if (dispatch === "steer") return sendThroughComposer(text, true, metadata);
         try {
@@ -591,7 +602,7 @@ export function useThreadComposerState(input: {
         }
       },
     });
-    if (outcome.kind === "empty") return null;
+    if (!isCurrentAccount() || outcome.kind === "empty") return null;
     if (outcome.kind === "refused") {
       Dialog.alert(m(PADDOCK_SEND_FAILURE_COPY.refusedTitle), queueError ?? outcome.reason);
       return null;

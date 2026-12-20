@@ -59,7 +59,13 @@ import { DEFAULT_LOCALE } from "./i18n/locales";
 import { appAtomRegistry } from "./state/atom-registry";
 import { openRecentPaddockSession } from "./state/paddockRecentSessions";
 import { parseActiveThreadPath } from "./features/keyboard/hardwareKeyboardCommands";
-import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-drafts";
+import {
+  installComposerDrafts,
+  subscribeComposerDraftModelReconciliation,
+} from "./state/use-composer-drafts";
+import { resetQueuedRunEdits } from "./state/queued-run-edit";
+import { resetFreshSessionSends } from "./state/freshSessionSends";
+import { pendingThreadCreationOutcomesAtom } from "./state/pending-thread-creation";
 import { agentSessionsAtom } from "./state/paddockSessions";
 import { shellCachesReadAtom } from "./state/shell";
 import { OverlayPortalHost } from "./components/ui/OverlayPortal";
@@ -212,8 +218,17 @@ const appServiceDisposers = [
   installSubscriptionUsageRefresh(),
   installPermissionUpdateNotice(),
   installThreadLinkAppUrls(),
-  installThreadOutboxDelivery(),
-  installComposerAttachmentUploads(),
+  installComposerDrafts(() => {
+    const stopDelivery = installThreadOutboxDelivery();
+    const stopUploads = installComposerAttachmentUploads();
+    return () => {
+      stopDelivery();
+      stopUploads();
+      resetQueuedRunEdits();
+      resetFreshSessionSends();
+      appAtomRegistry.set(pendingThreadCreationOutcomesAtom, {});
+    };
+  }),
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
   installAppShortcuts(linkToAppPath),

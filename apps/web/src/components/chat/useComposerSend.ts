@@ -85,6 +85,7 @@ import {
 } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { pendingPaddockModelWrite } from "@t3tools/client-runtime/paddock-session-config";
 import { queueFollowUp, resumeFollowUpQueue } from "../../padcodeApi";
+import { padcodeAccountSignal } from "../../state/padcodeAuth";
 import { updateFollowUpQueue } from "../../state/followUpQueue";
 import {
   readAttachmentUpload,
@@ -276,6 +277,7 @@ export function useComposerSend(input: ComposerSendInput) {
   } = input;
   const router = useRouter();
   const clientSettingsHydrated = useClientSettingsHydrated();
+  const account = padcodeAccountSignal();
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const clearComposerDraftContent = useComposerDraftStore((store) => store.clearComposerContent);
   const { sendInFlight: sendInFlightRef } = draftSendState(routeThreadKey);
@@ -295,6 +297,7 @@ export function useComposerSend(input: ComposerSendInput) {
     },
   ) => {
     e?.preventDefault();
+    if (account?.aborted) return;
     // What the user pressed send on; uploads below can take a while.
     let promptAtSend = detachedOverride ? detachedOverride.prompt : promptRef.current;
     if (
@@ -416,7 +419,7 @@ export function useComposerSend(input: ComposerSendInput) {
     }
     const heldForImages = directAnnotation ? null : holdComposerSend(composerDraftTarget);
     if (heldForImages) {
-      if ((await heldForImages).status === "cancelled") return;
+      if ((await heldForImages).status === "cancelled" || account?.aborted) return;
       const draftAfterHold = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
       if (!draftAfterHold) return;
       // A dictation sent after leaving the thread carries its transcript outside the draft.
@@ -542,7 +545,7 @@ export function useComposerSend(input: ComposerSendInput) {
           draftTarget: composerDraftTarget,
         });
         // `onSideChat` forks the thread on screen, which may have changed during the upload.
-        if (currentRouteThreadKeyRef.current !== routeThreadKey) return false;
+        if (account?.aborted || currentRouteThreadKeyRef.current !== routeThreadKey) return false;
         const attachmentIds = boundAttachmentIds(attachments, snapshot.attachments);
         return onSideChat({
           attachments,
@@ -561,6 +564,7 @@ export function useComposerSend(input: ComposerSendInput) {
       }).finally(() => {
         sendInFlightRef.current = false;
       });
+      if (account?.aborted) return;
       const startedOk = started._tag === "Success" && started.value;
       if (started._tag === "Failure") {
         const error = squashAtomCommandFailure(started);
@@ -872,6 +876,7 @@ export function useComposerSend(input: ComposerSendInput) {
       if (docking) await docking;
     }
 
+    if (account?.aborted) return;
     if (draftChangedDuringPreparation()) {
       sendInFlightRef.current = false;
       setThreadError(
@@ -904,6 +909,7 @@ export function useComposerSend(input: ComposerSendInput) {
       composerRef.current?.resetCursorState();
     }
     const restoreDraft = () => {
+      if (account?.aborted) return;
       restoreComposerDraft(composerDraftTarget, { ...sendSnapshot, draftText: promptAtSend });
       if (currentRouteThreadKeyRef.current !== routeThreadKey) return;
       const prompt =
@@ -966,6 +972,7 @@ export function useComposerSend(input: ComposerSendInput) {
       !COMPACT_COMMAND_PATTERN.test(messageTextForSend);
     if (compactFirst) {
       const compacted = await settlePromise(compactThread);
+      if (account?.aborted) return;
       if (compacted._tag === "Failure") {
         setThreadError(threadIdForSend, m(msg("Context not compacted before sending")));
       }
@@ -993,6 +1000,7 @@ export function useComposerSend(input: ComposerSendInput) {
         ),
       );
       sendInFlightRef.current = false;
+      if (account?.aborted) return;
       if (queued._tag === "Failure") {
         restoreComposerDraft(composerDraftTarget, { ...sendSnapshot, draftText: promptAtSend });
         if (currentRouteThreadKeyRef.current === routeThreadKey) {
@@ -1053,7 +1061,7 @@ export function useComposerSend(input: ComposerSendInput) {
         : watchedStatus;
     const sameRoute = currentRouteThreadKeyRef.current === routeThreadKey;
     if (draftStatus === "edited") reportDraftChangedBeforeSend();
-    return { result, draftReady: draftStatus === "ready", sameRoute };
+    return { result, draftReady: !account?.aborted && draftStatus === "ready", sameRoute };
   };
   const sendWithEnvironmentRefresh = async (...args: Parameters<typeof onSend>) => {
     const refresh =

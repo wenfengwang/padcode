@@ -34,6 +34,7 @@ import {
   type ComposerThreadTarget,
 } from "../composerDraftStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { padcodeUserIdAtom } from "../state/padcodeAuth";
 import { environmentCatalog } from "../connection/catalog";
 import { assetEnvironment } from "../state/assets";
 import { attachmentEnvironment } from "../state/attachments";
@@ -490,6 +491,15 @@ function cancelAttachmentUpload(imageId: string): void {
   // Releasing interrupts a running upload, which aborts its transfer and deletes its mint.
   held.release();
 }
+
+appAtomRegistry.subscribe(
+  padcodeUserIdAtom,
+  () => {
+    for (const imageId of heldUploads.keys()) cancelAttachmentUpload(imageId);
+    useAttachmentUploadStore.setState({ uploadsByImageId: {} });
+  },
+  { immediate: true },
+);
 
 export function releaseAttachmentUpload(imageId: string): void {
   const upload = readAttachmentUpload(imageId);

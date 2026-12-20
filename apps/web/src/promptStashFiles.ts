@@ -25,13 +25,13 @@ function completed(transaction: IDBTransaction) {
   });
 }
 
-export function createStashFileStore(databaseName: string) {
+export function createStashFileStore(databaseName: string | null) {
   let database: Promise<IDBDatabase> | undefined;
   const held = new Map<string, StashFiles>();
 
   const openDatabase = () =>
     (database ??= new Promise<IDBDatabase>((resolve, reject) => {
-      if (typeof indexedDB === "undefined") {
+      if (databaseName === null || typeof indexedDB === "undefined") {
         reject(new Error("IndexedDB is unavailable."));
         return;
       }
@@ -140,5 +140,3 @@ export function createStashFileStore(databaseName: string) {
     },
   };
 }
-
-export const stashFiles = createStashFileStore("t3code:prompt-stash-files");

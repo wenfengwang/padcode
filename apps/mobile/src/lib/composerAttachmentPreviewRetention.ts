@@ -13,7 +13,8 @@ export function registerComposerAttachmentUnusedHandler(handler: UnusedAttachmen
 export function retainComposerAttachmentFileForPreview(
   attachment: FileBackedComposerAttachment,
 ): () => void {
+  const release = onAttachmentUnused;
   return retainComposerAttachmentFile(attachment.fileUri, () => {
-    onAttachmentUnused?.(attachment);
+    release?.(attachment);
   });
 }

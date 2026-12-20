@@ -753,6 +753,133 @@ describe("composerDraftStore context persistence", () => {
     }
   });
 
+  it("only opens the authenticated Padcode user's drafts after reload on a shared session", async () => {
+    const storage = createMemoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    vi.stubEnv("VITE_PADCODE_API_URL", "https://example.test");
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+      vi.resetModules();
+    });
+    const open = async (userId: string) => {
+      vi.resetModules();
+      vi.stubGlobal("window", new EventTarget());
+      vi.stubGlobal("fetch", async () =>
+        Response.json({
+          userId,
+          projectId: "shared",
+          email: `${userId}@example.test`,
+          paddockBaseUrl: "https://example.test",
+        }),
+      );
+      const drafts = await import("./composerDraftStore");
+      expect.soft(drafts.readComposerDraftPrompt(threadRef)).toBe("");
+      const { resolveAuthGateState } = await import("./padcodeApi");
+      const { activatePadcodeAccount } = await import("./state/padcodeAuth");
+      activatePadcodeAccount(await resolveAuthGateState());
+      return drafts.useComposerDraftStore.getState();
+    };
+    const project = scopeProjectRef(TEST_ENVIRONMENT_ID, ProjectId.make("/app"));
+    const newDraft = DraftId.make("local");
+    const a = await open("A");
+    a.setProjectDraftThreadId(project, newDraft, { threadId: ThreadId.make("new") });
+    a.setPrompt(newDraft, "A new");
+    a.setPrompt(threadRef, "A session");
+    a.addFiles(threadRef, [makeFile("report")]);
+    a.setFileUpload(threadRef, "report", TEST_ENVIRONMENT_ID, "private-upload");
+    window.dispatchEvent(new Event("beforeunload"));
+    const b = await open("B");
+    expect.soft(b.getComposerDraft(threadRef)).toBeNull();
+    expect.soft(b.getDraftSessionByProjectRef(project)).toBeNull();
+    expect.soft(b.getComposerDraft(newDraft)).toBeNull();
+    b.setPrompt(threadRef, "B session");
+    window.dispatchEvent(new Event("beforeunload"));
+    const again = await open("A");
+    expect(again.getComposerDraft(threadRef)).toMatchObject({
+      prompt: expect.stringContaining("A session"),
+      files: [{ uploadedAttachmentId: "private-upload" }],
+    });
+    expect(again.getComposerDraft(newDraft)?.prompt).toBe("A new");
+  });
+
+  it("flushes to the outgoing account, drops old actions and revalidates on another tab's sign-in", async () => {
+    const storage = createMemoryStorage();
+    const reload = vi.fn();
+    vi.stubGlobal("localStorage", storage);
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { location: { reload } }));
+    const unowned = JSON.stringify({
+      version: 9,
+      state: {
+        draftsByThreadKey: { [scopedThreadKey(threadRef)]: { prompt: "unowned", attachments: [] } },
+      },
+    });
+    storage.setItem(COMPOSER_DRAFT_STORAGE_KEY, unowned);
+    vi.resetModules();
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    });
+    const {
+      useComposerDraftStore: store,
+      readComposerDraftPrompt,
+      resolveLiveComposerDraftTarget,
+    } = await import("./composerDraftStore");
+    const { activatePadcodeAccount } = await import("./state/padcodeAuth");
+    const { queueFollowUp } = await import("./padcodeApi");
+    const { getPreparingComposerImages, addPreparingComposerImages, holdComposerSend } =
+      await import("./components/chat/preparingComposerImages");
+    const open = (userId: string) =>
+      activatePadcodeAccount({
+        status: "authenticated",
+        me: {
+          userId,
+          email: "test@example.test",
+          projectId: "shared",
+          paddockBaseUrl: "https://example.test",
+        },
+      });
+    expect(readComposerDraftPrompt(threadRef)).toBe("");
+    open("A");
+    const a = store.getState();
+    expect(a.getComposerDraft(threadRef)).toBeNull();
+    const draftId = DraftId.make("private");
+    a.setPrompt(draftId, "private");
+    a.setPrompt(threadRef, "A pending");
+    const photo = makeImage({ id: "image", previewUrl: "image-a" });
+    addPreparingComposerImages(scopedThreadKey(threadRef), [
+      { id: photo.id, name: photo.name, file: photo.file, hidden: false },
+    ]);
+    const held = holdComposerSend(threadRef);
+    const queuing = queueFollowUp(threadRef.threadId, {
+      text: "A pending",
+      files: [],
+      metadata: undefined,
+    });
+    activatePadcodeAccount({ status: "requires-auth" });
+    expect(readComposerDraftPrompt(threadRef)).toBe("");
+    expect(resolveLiveComposerDraftTarget(draftId)).toBeNull();
+    expect(getPreparingComposerImages(scopedThreadKey(threadRef))).toEqual([]);
+    await expect(held).resolves.toEqual({ status: "cancelled" });
+    await expect(queuing).rejects.toMatchObject({ name: "AbortError" });
+    open("B");
+    const b = store.getState();
+    b.setPrompt(threadRef, "B");
+    a.setPrompt(threadRef, "late from A");
+    a.addFiles(threadRef, [makeFile("private")]);
+    expect(b.getComposerDraft(threadRef)).toMatchObject({ prompt: "B", files: [] });
+    open("A");
+    expect(readComposerDraftPrompt(threadRef)).toBe("A pending");
+    expect(storage.getItem(COMPOSER_DRAFT_STORAGE_KEY)).toBe(unowned);
+    window.dispatchEvent(
+      Object.assign(new Event("storage"), { key: "padcode:account-change", newValue: "B" }),
+    );
+    expect(reload).toHaveBeenCalledOnce();
+    expect(readComposerDraftPrompt(threadRef)).toBe("");
+  });
+
   // regression: #35010 typing a draft in one tab erased drafts another tab saved after it loaded
   it("keeps a draft another tab saved after this tab loaded", async () => {
     const sharedStorage = createMemoryStorage();
@@ -761,21 +888,34 @@ describe("composerDraftStore context persistence", () => {
     vi.useFakeTimers();
     vi.resetModules();
     try {
-      const thisTab = await import("./composerDraftStore");
-      vi.resetModules();
-      const otherTab = await import("./composerDraftStore");
+      const openTab = async () => {
+        vi.resetModules();
+        const tab = await import("./composerDraftStore");
+        const { activatePadcodeAccount } = await import("./state/padcodeAuth");
+        activatePadcodeAccount({
+          status: "authenticated",
+          me: {
+            userId: "A",
+            email: "a@example.test",
+            projectId: "shared",
+            paddockBaseUrl: "https://example.test",
+          },
+        });
+        return tab;
+      };
+      const thisTab = await openTab();
+      const otherTab = await openTab();
+      const key = thisTab.useComposerDraftStore.persist.getOptions().name!;
       const betaRef = scopeThreadRef(TEST_ENVIRONMENT_ID, ThreadId.make("beta-new-thread"));
       const alphaRef = scopeThreadRef(TEST_ENVIRONMENT_ID, ThreadId.make("alpha-new-thread"));
 
       otherTab.useComposerDraftStore.getState().setPrompt(betaRef, "beta draft");
       await vi.advanceTimersByTimeAsync(300);
-      window.dispatchEvent(
-        Object.assign(new Event("storage"), { key: COMPOSER_DRAFT_STORAGE_KEY }),
-      );
+      window.dispatchEvent(Object.assign(new Event("storage"), { key }));
       thisTab.useComposerDraftStore.getState().setPrompt(alphaRef, "alpha draft");
       await vi.advanceTimersByTimeAsync(300);
 
-      const saved = JSON.parse(sharedStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY) as string);
+      const saved = JSON.parse(sharedStorage.getItem(key) as string);
       expect(saved.state.draftsByThreadKey[scopedThreadKey(betaRef)]?.prompt).toBe("beta draft");
       expect(saved.state.draftsByThreadKey[scopedThreadKey(alphaRef)]?.prompt).toBe("alpha draft");
     } finally {

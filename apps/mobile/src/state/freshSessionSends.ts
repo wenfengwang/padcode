@@ -17,6 +17,10 @@ const freshSessionSendsAtom = Atom.make<ReadonlyMap<string, FreshSessionSend>>(n
   Atom.keepAlive,
 );
 
+export function resetFreshSessionSends(): void {
+  appAtomRegistry.set(freshSessionSendsAtom, new Map());
+}
+
 function setFreshSessionSend(threadKey: string, send: FreshSessionSend | null): void {
   const next = new Map(appAtomRegistry.get(freshSessionSendsAtom));
   if (send === null) next.delete(threadKey);

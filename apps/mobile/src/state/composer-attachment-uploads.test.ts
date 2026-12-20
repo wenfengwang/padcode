@@ -1,3 +1,4 @@
+import { installTestComposer, signInComposer } from "../testing/composerAccount";
 import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -31,8 +32,8 @@ vi.mock("expo-file-system", () => {
     typeof parent === "string" ? parent : parent.uri;
   class Directory {
     readonly uri: string;
-    constructor(parent: string | { uri: string }, name?: string) {
-      this.uri = [uriOf(parent), name].filter(Boolean).join("/");
+    constructor(parent: string | { uri: string }, ...names: string[]) {
+      this.uri = [uriOf(parent), ...names].join("/");
     }
     create() {}
     list() {
@@ -57,7 +58,10 @@ vi.mock("expo-file-system", () => {
       native.files.set(this.uri, new Uint8Array());
     }
     async text() {
-      if (native.fault === "read" && this.uri.endsWith("/composer-drafts/drafts.json")) {
+      if (
+        native.fault === "read" &&
+        this.uri.endsWith("/composer-drafts/padcode-test/drafts.json")
+      ) {
         throw new Error("EACCES: drafts.json");
       }
       return Buffer.from(native.files.get(this.uri)!).toString("utf8");
@@ -209,9 +213,11 @@ import type { QueuedThreadMessage } from "./thread-outbox-model";
 import * as drafts from "./use-composer-drafts";
 import { prepareQueuedMessageAttachments } from "./threadOutboxDelivery";
 
+installTestComposer();
+
 const environmentId = EnvironmentId.make("environment-1");
 const draftKey = "environment-1:thread-1";
-const draftsUri = "file:///documents/composer-drafts/drafts.json";
+const draftsUri = "file:///documents/composer-drafts/padcode-test/drafts.json";
 const config = { environment: { capabilities: { attachmentUploads: true } } };
 const image: DraftComposerAttachment = {
   id: "image-1",
@@ -265,6 +271,7 @@ function queuedMessage(): QueuedThreadMessage {
 }
 
 beforeEach(async () => {
+  signInComposer();
   vi.spyOn(console, "warn").mockImplementation(() => {});
   native.files.clear();
   native.server.clear();
@@ -374,6 +381,26 @@ it("keeps an upload running when its message is sent mid-upload and records it o
     appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom),
   );
   expect(queued?.attachments[0]?.uploadedAttachmentId).toBe("pending-1");
+});
+
+it("does not stamp another account's same-id attachment after switching during upload", async () => {
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<{ status: number }>();
+  native.transfer.mockImplementationOnce(() => {
+    started.resolve();
+    return finish.promise;
+  });
+  const queue = worker();
+  await started.promise;
+  signInComposer("other");
+  appAtomRegistry.set(drafts.composerDraftsAtom, {
+    [draftKey]: { text: "B", attachments: [{ ...image, name: "other.png" }] },
+  });
+  finish.resolve({ status: 204 });
+  await queue.settled();
+  expect(
+    drafts.getComposerDraftSnapshot(draftKey).attachments[0]?.uploadedAttachmentId,
+  ).toBeUndefined();
 });
 
 it.each(["http", "permission"] as const)(
