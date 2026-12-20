@@ -2,6 +2,7 @@ import { groupBy } from "effect/Array";
 import {
   type AgentProjectOwner,
   agentAddedFolders,
+  createAgentAddedProjectKeysAtom,
   createAgentProjectAtoms,
   createAgentProjectCommands,
   decodeAgentWorkspaces,
@@ -22,7 +23,7 @@ import {
   failedAgentSessionListsAtom,
 } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
-import { readPaddockClient } from "./paddockClient";
+import { m } from "../i18n/messages";
 import { updateUserWorkspaces, userWorkspaceRecordsAtom } from "./userSettings";
 import { agentGitExec } from "./vcs";
 
@@ -87,31 +88,16 @@ export const environmentProjects = {
     Atom.withLabel("web-agent-projects-ready"),
   ),
 };
-export const agentAddedProjectKeysAtom = Atom.make((get): ReadonlySet<string> => {
-  const agents = get(agentDirectoryAtom);
-  return new Set(
-    AsyncResult.isSuccess(agents)
-      ? agents.value.flatMap(({ environmentId, agent }) =>
-          agentAddedFolders(agent.metadata).map((folder) => `${environmentId}:${folder}`),
-        )
-      : [],
-  );
-}).pipe(
-  Atom.withEquality(
-    (left: ReadonlySet<string>, right: ReadonlySet<string>) =>
-      left.size === right.size && [...left].every((key) => right.has(key)),
-  ),
-  Atom.withLabel("web-agent-added-project-keys"),
-);
+
+export const agentAddedProjectKeysAtom = createAgentAddedProjectKeysAtom(agentDirectoryAtom);
 
 export const agentProjectCommands = createAgentProjectCommands({
   update: (environmentId, change) => updateAgentProjects(environmentId, change),
   refreshAgents: refreshAgentDirectory,
   workspacesAtom: userWorkspacesAtom,
   saveWorkspaces: updateUserWorkspaces,
-  sessionsAtom: agentSessionsAtom,
-  sessionsReadAtom: agentSessionsReadAtom,
-  deleteSession: (sessionId) => readPaddockClient().session(sessionId).delete(),
+  addedProjectKeysAtom: agentAddedProjectKeysAtom,
+  resolve: m,
 });
 
 export const projectEnvironment = {
@@ -119,7 +105,7 @@ export const projectEnvironment = {
     projectAtom: environmentProjects.projectAtom,
   }),
   update: agentProjectCommands.updateWorkspace,
-  delete: agentProjectCommands.removeWorkspace,
+  delete: agentProjectCommands.removeFolder,
 };
 
 /** Why the remembered project cannot be told missing yet: its agent's session list failed. */

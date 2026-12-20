@@ -205,6 +205,7 @@
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
   "6429301937273979": "The earlier conversation could not be restored; the agent starts over.",
   "46215f972e430c49": "Gäst",
+  "dcd6d2153897f9d9": "Användarmeddelande",
   "b0cb24a01e8baaaf": "Stopped: the agent's runtime restarted.",
   "0508b1f2730665d5": "Stopped: the agent's runtime crashed.",
   "e4a1a1b03be3c603": "Stopped: the agent's runtime was upgraded.",
@@ -3086,36 +3087,12 @@
   "17152036324b3d69": "Filen kunde inte läsas in. Försök igen.",
   "811911c91d058ad2": "Mappen för trådar utan arbetsyta har inte nått den här enheten än. Försök igen.",
   "85f68548b868602a": "Ingen arbetsyta",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Ta bort utcheckningen ”", ["label"], "” och radera dess ", ["count"], " tråd?"],
-        "other": ["Ta bort utcheckningen ”", ["label"], "” och radera dess ", ["count"], " trådar?"]
-      }
-    ]
-  ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Ta bort arbetsytan ”", ["label"], "” och radera dess ", ["count"], " tråd?"],
-        "other": ["Ta bort arbetsytan ”", ["label"], "” och radera dess ", ["count"], " trådar?"]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Ta bort utcheckningen ”", ["label"], "”?"],
-  "d3bb127650720249": ["Ta bort arbetsytan ”", ["label"], "”?"],
-  "94e485621988ab44": ["Sökväg: ", ["path"]],
-  "ff56417bdb195448": ["Miljö: ", ["environment"]],
-  "14ca9a3d07b283a2": ["Det här tar bort ", ["count"], " grupperade arbetsyteposter."],
-  "3c44944d91906615": "De trådarna och eventuella arkiverade trådar tas bort från Padcode.",
-  "8d60dc603c31195e": "Eventuella arkiverade trådar tas bort från Padcode.",
-  "8c92273df9fc00c9": "Det här tar bara bort arbetsyteposterna, inte filerna på disken.",
-  "6d85232bdf8f3368": "Andra poster i den här grupperade arbetsytan påverkas inte.",
-  "0e54bead1984a4c7": "Den här åtgärden kan inte ångras.",
+  "8d9772a0282f0ffc": "Endast sparade mappar som inte är standardmappen kan tas bort.",
+  "6397a6ec2d7e0124": "Ta bort sparad utcheckning",
+  "cdf510f59e5e62d3": "Ta bort sparad mapp",
+  "01f9718741406bdb": "Ta bort sparade utcheckningar en i taget ovan.",
+  "70bb868287c945f0": "Sessioner, filer och mappinställningar behålls. Mappar med sessioner visas fortfarande.",
+  "7a3739017039c68a": ["Ta bort ”", ["path"], "” från sparade mappar på ", ["server"], "?"],
   "3679c50be037d307": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna Padcode igen.",
   "bc5b3e98befaf0e5": ["Miljön ", ["environmentId"], " är offline."],
   "a73d2c3ed489108b": ["Miljön ", ["environmentId"], " är blockerad."],
@@ -6746,7 +6723,6 @@
   "84d76d3ec5a94203": "Kloningen misslyckades.",
   "6958c12e7c5bf16f": "Försök igen",
   "2722434ea4c58f16": "Det gick inte att försöka klona igen",
-  "b55bd6a96e78ebf0": "Ta bort arbetsyta",
   "f09f5d0ff34c855e": ["Finns även på ", ["labels"]],
   "b288326dbc315f0e": ["På ", ["labels"]],
   "e201f553d62bbf4f": ["Lossa ", ["name"]],
@@ -8160,7 +8136,7 @@
   "b719f07ff036aabd": ["Den här anslutningen kan inte ändra arbetsytor i ", ["environment"], "."],
   "3dbc99316ad469fa": "Pull requesten är inte tillgänglig i den här miljön.",
   "9133f5853fb54758": "Uppdateringen av länken avbröts.",
-  "56ce2cacf0b1c470": "Det gick inte att ta bort arbetsytan",
+  "c5fea50924727290": "Det gick inte att ta bort den sparade mappen",
   "cd00d30219c0e25f": "Det gick inte att starta i standardmappen",
   "3638f5a930b57ad7": "Serverns mapp har inte lästs in än. Försök igen om en stund.",
   "8df2dbefb38f01e9": "Inställningen sparades inte",
@@ -9983,7 +9959,6 @@
   "f6958f38dc87c712": "Forka från det här svaret",
   "72f8e14b1246d224": "Svara på det här svaret",
   "b4d65967585aebbc": ["Hoppa till meddelande: ", ["text"]],
-  "dcd6d2153897f9d9": "Användarmeddelande",
   "2e428efbedf8ca48": "Föregående omgång",
   "97997b64983b4f64": "Nästa omgång",
   "570979af44ad1b2d": "Användarmeddelande",
@@ -10011,9 +9986,9 @@
   "bec2ae5558e973aa": "från en annan dator",
   "8432bfed40ab58e0": ["Läs in ", ["label"]],
   "071df873d735b899": "Agent",
-  "a15d535be88d2ed9": "Ögonblicksbilden är för stor för att kopieras.",
-  "dfcaa7a8efd41b6e": "Du",
   "62ded9fcbceb5b7b": [["name"], " (gäst)"],
+  "dfcaa7a8efd41b6e": "Du",
+  "a15d535be88d2ed9": "Ögonblicksbilden är för stor för att kopieras.",
   "2f61fd8d7d7dc60d": "Väntar på att agenten ska läsa det här. Den läser omstyrningar mellan stegen, efter att ett körande kommando är klart.",
   "90005ecaf617a07c": "Köades först och flyttades sedan upp för att styra om den aktiva omgången",
   "ad7ed8b0d622f0f2": "Styrde om den aktiva omgången",
@@ -10638,7 +10613,6 @@
   "12af31d8b5db6957": "Repot klonades inte",
   "5beb2a689598f6b9": "Kopierar filer",
   "1000b45bd0874a08": "Försök igen för att hämta in repot.",
-  "765aa38a14626881": "Ta bort arbetsyta",
   "403ea72058c9e917": "Försök igen",
   "0b4734029bbd1829": "Skriptet togs bort, men dess kortkommando kunde inte tas bort eftersom behörigheten ändrades.",
   "547d15c444d601ac": "Skriptet sparades, men den här anslutningen kan inte längre ändra kortkommandon.",
@@ -15423,8 +15397,7 @@
   "30e6323eecbc868f": "Arbetsytans titel får inte vara tom",
   "e3b533fc09997762": "Kunde inte byta namn på arbetsytan",
   "937a62a7c07cedb0": "Kunde inte uppdatera arbetsytans ikon",
-  "e74d12d1f5e705c4": ["Kunde inte ta bort ”", ["title"], "”"],
-  "f6847180c0cc3391": ["Ta bort utcheckningen ", ["path"]],
+  "dac5fd5eaedde6be": ["Ta bort den sparade utcheckningen ", ["path"]],
   "4e7cdd98c9610cee": "Ta bort",
   "8ae0bbf23e82945a": "Utcheckningar",
   "93b7ec1b229a1891": "Gemensamma inställningar kräver behörighet att ändra varje utcheckning i gruppen.",
@@ -15444,29 +15417,6 @@
   "9c05bec146fa888e": "Kunde inte arkivera arbetsytan",
   "1e8868890c6605c5": "Arkivera",
   "49acdb7e15af8e7b": "Fara",
-  "a7e28cc09bb85621": "Ta bort utcheckning",
-  "557ab41746ac7983": "Ta bort arbetsytan överallt",
-  "d58cd2a76b084587": "Tar bort den valda datorns utcheckningsposter och deras trådar. Andra datorer och filer på disken berörs inte.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Tar bort ",
-          ["count"],
-          " utcheckningspost och dess trådar på alla datorer. Filer på disken berörs inte."
-        ],
-        "other": [
-          "Tar bort alla ",
-          ["count"],
-          " utcheckningsposter och deras trådar på alla datorer. Filer på disken berörs inte."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Tar bort arbetsyteposten och dess trådar. Filer på disken berörs inte.",
-  "c10045b02d70533f": "Ta bort alla poster",
   "49336f518559291d": "Använd global standard",
   "6c186272112b17a4": "Utcheckningen är inte längre tillgänglig i den valda arbetsytan och den valda miljön.",
   "4b70e5c9c9ad3924": "Grupperingsregeln avgör hur varje utcheckning ansluter till arbetsytegrupper i sidofältet. Om du ändrar den kan en utcheckning flyttas till en annan arbetsyta.",

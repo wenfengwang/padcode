@@ -192,10 +192,10 @@ export function DraftHeroHeadline({
       useUiStateStore
         .getState()
         .setSidebarProjectScopeKeys([serverScopeKey(project.environmentId)]);
+    } else if (moveDraftToProject(draftId, project)) {
+      return;
     }
-    if (!moveDraftToProject(draftId, project)) {
-      void openProjectDraft(scopeProjectRef(project.environmentId, project.id));
-    }
+    void openProjectDraft(scopeProjectRef(project.environmentId, project.id));
   };
   const startScratch = async (): Promise<boolean> => {
     if (scratchTargetEnvironmentId === null || isScratchDraft) {

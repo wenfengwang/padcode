@@ -8,7 +8,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { serverScopeKey } from "../sidebarProjectGrouping";
+import { selectedServerItems } from "../sidebarProjectGrouping";
 import { useUiStateStore } from "../uiStateStore";
 import { isElectron } from "../env";
 import { NoProjectsHero } from "../components/NoProjectsHero";
@@ -46,9 +46,7 @@ function IndexDraftLanding() {
   const projects = useProjects();
   const threads = useVisibleThreadShells();
   const scopes = useUiStateStore((state) => state.sidebarProjectScopeKeys);
-  const selected = projects.filter((project) =>
-    scopes.includes(serverScopeKey(project.environmentId)),
-  );
+  const selected = selectedServerItems(scopes, projects);
   const bootstrapped = useAtomValue(allAgentSessionsReadAtom);
   const handleNewThread = useNewThreadHandler();
   const router = useRouter();
@@ -59,7 +57,7 @@ function IndexDraftLanding() {
 
   const mostRecentProject =
     sortScopedProjectsForSidebar(
-      (selected.length > 0 ? selected : projects).filter((project) => project.archivedAt == null),
+      (selected ?? projects).filter((project) => project.archivedAt == null),
       threads,
       "updated_at",
     )[0] ?? null;
@@ -100,7 +98,7 @@ function IndexDraftLanding() {
     ) : null;
   }
   // A pending environment cannot prove the workspace is empty.
-  return bootstrapped ? <NoProjectsHero /> : null;
+  return bootstrapped ? <NoProjectsHero missingServer={selected?.length === 0} /> : null;
 }
 
 function DraftStartError({ onRetry }: { readonly onRetry: () => void }) {

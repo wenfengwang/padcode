@@ -28,7 +28,7 @@ import { reportDefaultProjectWait } from "../components/defaultProjectWait";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
+import { buildSidebarProjectSnapshots, selectedServerItems } from "../sidebarProjectGrouping";
 import { readProjects, readThreadShell } from "../state/entities";
 import { agentDirectoryAtom } from "../state/agents";
 import { defaultProjectFallbackReadyAtom } from "../state/projects";
@@ -123,6 +123,13 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
 
   const startNewLocal: CommandHandler = (event) => {
     claim(event);
+    if (
+      selectedServerItems(useUiStateStore.getState().sidebarProjectScopeKeys, readProjects())
+        ?.length === 0
+    ) {
+      openCommandPalette({ open: "new-thread-in" });
+      return;
+    }
     // With no current or open project, such as when every project is archived, pick one.
     void startNewThreadFromContext(readThreadContext()).then((started) => {
       if (started) return;
@@ -152,10 +159,13 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
       "chat.newWithoutProject": (event) => {
         const { activeThread, activeDraftThread } = readThreadContext();
         const scope = useUiStateStore.getState().sidebarProjectScopeKeys;
-        const selected =
-          scope.length === 1
-            ? readProjectGroups().find((group) => group.projectKey === scope[0])
-            : null;
+        const targets = selectedServerItems(scope, readProjectGroups());
+        if (targets?.length === 0) {
+          claim(event);
+          openCommandPalette({ open: "new-thread-in" });
+          return;
+        }
+        const selected = targets?.length === 1 ? targets[0] : null;
         const environmentId = scratch.scratchEnvironmentId(
           selected?.environmentId ??
             activeThread?.environmentId ??
@@ -172,7 +182,7 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
         const context = readThreadContext();
         const selected = resolveScopedNewThreadProjectRef({
           shiftKey: false,
-          scopedProjectGroups: groups.filter((group) => scope.includes(group.projectKey)),
+          scopedProjectGroups: selectedServerItems(scope, groups) ?? [],
           viewed: context.activeThread ?? context.activeDraftThread,
         });
         if (selected) {

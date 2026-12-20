@@ -6,6 +6,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
 import { dispatchCommandPalette, useCommandPaletteStore } from "../commandPaletteStore";
+import { useUiStateStore } from "../uiStateStore";
 import { LAST_USED_PROJECT_STORAGE_KEY } from "../hooks/useHandleNewThread";
 import { removeLocalStorageItem } from "../hooks/useLocalStorage";
 import { makeThreadFixture } from "../test-fixtures";
@@ -55,6 +56,7 @@ function setup(state: Partial<typeof entities> = {}) {
   // Earlier browser test files share this origin's localStorage; a remembered project
   // that is not listed here hides the default "New session on <project>" row.
   removeLocalStorageItem(LAST_USED_PROJECT_STORAGE_KEY);
+  useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
   useCommandPaletteStore.setState(useCommandPaletteStore.getInitialState(), true);
   entities.projects = state.projects ?? [];
   entities.threads = state.threads ?? [];
@@ -138,6 +140,27 @@ describe("CommandPalette open intents", () => {
     await expect
       .element(page.getByRole("option", { name: /Restart agent session/ }))
       .not.toBeInTheDocument();
+  });
+
+  it("offers an explicit server choice when the selected server has not loaded", async () => {
+    setup({ projects: [makeProject("Other server")] });
+    useUiStateStore.setState({ sidebarProjectScopeKeys: ["server:pending"] });
+    using _scope = {
+      [Symbol.dispose]: () => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }),
+    };
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+    openCommandPalette({});
+    const choose = page.getByRole("option", { name: /^New session on\.\.\./ });
+    await expect.element(choose).toBeVisible();
+    await expect
+      .element(page.getByRole("option", { name: /New session on Other server/ }))
+      .not.toBeInTheDocument();
+    await userEvent.click(choose);
+    await userEvent.click(page.getByRole("option", { name: /Other server/ }));
+    expect(entities.handleNewThread).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "Other server",
+      projectId: "Other server",
+    });
   });
 
   it("opens New session on... with focus in the search input, not the Back button", async () => {

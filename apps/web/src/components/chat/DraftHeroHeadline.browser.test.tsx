@@ -54,7 +54,10 @@ it("the new-thread workspace picker follows the manual sidebar order", async () 
   useUiStateStore.setState({
     projectOrder: [workspaceKey("agt_beta"), workspaceKey("agt_render"), workspaceKey("agt_alpha")],
   });
-  using _order = { [Symbol.dispose]: () => useUiStateStore.setState({ projectOrder: [] }) };
+  using _order = {
+    [Symbol.dispose]: () =>
+      useUiStateStore.setState({ projectOrder: [], sidebarProjectScopeKeys: [] }),
+  };
   const draftId = DraftId.make("draft-manual-order");
   useComposerDraftStore
     .getState()
@@ -63,6 +66,9 @@ it("the new-thread workspace picker follows the manual sidebar order", async () 
       draftId,
     );
 
+  const store = useComposerDraftStore.getState();
+  store.setPrompt(draftId, "Only for the render server");
+  using _draft = { [Symbol.dispose]: () => store.clearDraftThread(draftId) };
   const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
   await router.load();
   // AppRoot brings its own router and i18n.
@@ -90,6 +96,11 @@ it("the new-thread workspace picker follows the manual sidebar order", async () 
       "Manage servers",
     ]);
   });
+  await userEvent.click(page.getByRole("option", { name: /beta/ }));
+  await expect.element(page.getByRole("button", { name: "New session on beta" })).toBeVisible();
+  expect(store.getDraftSession(draftId)?.environmentId).toBe("agt_render");
+  expect(store.getComposerDraft(draftId)?.prompt).toBe("Only for the render server");
+  expect(router.state.location.pathname).not.toBe(`/draft/${draftId}`);
 });
 
 it("starts a draft in a folder over in the agent's own workspace without a workspace", async () => {

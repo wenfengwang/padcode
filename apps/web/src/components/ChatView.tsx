@@ -148,7 +148,7 @@ import {
 } from "react";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { rootRouteId, useLocation, useNavigate, useRouteContext } from "@tanstack/react-router";
 import {
   assistantCitationFromLocation,
   selectAssistantCitationHref,
@@ -492,6 +492,7 @@ const ignoreRevert = () => {};
 const ignoreApprovalResponse = async () => {};
 
 function createPromptHistoryReader(input: {
+  readonly viewerId: string | null;
   readonly threadRef: ScopedThreadRef | null;
   readonly entries: ReadonlyArray<TimelineEntry>;
   readonly renderedRows: ReturnType<typeof useQuietThreadVisibleTurnItems>;
@@ -527,6 +528,7 @@ function createPromptHistoryReader(input: {
             ? [entry.message]
             : [],
         ),
+        input.viewerId,
       ),
       earlier:
         threadRef && cursor !== null
@@ -1804,7 +1806,13 @@ export default function ChatView(props: ChatViewProps) {
       }) as const,
   );
   const timelineEntries = isServerThread ? serverTimelineEntries : draftTimelineEntries;
+  const viewerId = useRouteContext({
+    from: rootRouteId,
+    select: ({ authGateState }) =>
+      authGateState?.status === "authenticated" ? authGateState.me.userId : null,
+  });
   const readPromptHistory = createPromptHistoryReader({
+    viewerId,
     threadRef: isServerThread ? routeThreadDetailRef : null,
     entries: timelineEntries,
     renderedRows: serverVisibleTurnItems,
@@ -3206,6 +3214,7 @@ export default function ChatView(props: ChatViewProps) {
     isServerThread && activeThread ? (
       <>
         <QueuedRunsControl
+          viewerId={viewerId}
           ref={queuedRunsControlRef}
           steerShortcutLabel={shortcutLabelForCommand(keybindings, "thread.steerQueuedMessage", {
             context: { terminalFocus: false },
@@ -3614,6 +3623,7 @@ export default function ChatView(props: ChatViewProps) {
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>
                 <ThreadTimeline
+                  viewerId={viewerId}
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}
                   respondingRequestIds={respondingRequestIds}

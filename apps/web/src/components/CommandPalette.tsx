@@ -130,6 +130,7 @@ import {
   projectEnvironment,
 } from "../state/projects";
 import { sandboxActivity } from "../state/sandboxActivity";
+import { agentWorkspaceKey } from "@t3tools/client-runtime/paddock-projects";
 import { AGENT_WORKSPACE_PATH, agentAbsolutePath } from "@t3tools/client-runtime/agent-files";
 import {
   agentCloneFolder,
@@ -296,6 +297,7 @@ import {
 import {
   buildSidebarProjectPickerEntries,
   getSidebarProjectSettingsKey,
+  selectedServerItems,
 } from "../sidebarProjectGrouping";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { readPullRequestListPreferences } from "~/components/pullRequest/pullRequestListPreferences";
@@ -698,14 +700,16 @@ function OpenCommandPaletteDialog(props: {
     handleNewThread,
   });
   const scopeKeys = useUiStateStore((state) => state.sidebarProjectScopeKeys);
+  const scopedGroups = selectedServerItems(scopeKeys, projectGroups);
+  const missingServer = scopedGroups?.length === 0;
   const selectedProjectRef = resolveScopedNewThreadProjectRef({
     shiftKey: false,
-    scopedProjectGroups: projectGroups.filter((group) => scopeKeys.includes(group.projectKey)),
+    scopedProjectGroups: scopedGroups ?? [],
     viewed: activeThread ?? activeDraftThread,
   });
   const projectPickerEntries = buildSidebarProjectPickerEntries({
     groups: pickableProjectGroups(projectGroups),
-    preferredProjectRef: selectedProjectRef ?? contextualProjectRef,
+    preferredProjectRef: missingServer ? null : (selectedProjectRef ?? contextualProjectRef),
   });
   const pickerProjects = projectPickerEntries.map(({ group, targetProject }) => ({
     ...targetProject,
@@ -763,8 +767,10 @@ function OpenCommandPaletteDialog(props: {
   );
   const defaultAddProjectEnvironmentId =
     draftServer ??
-    addProjectEnvironmentOptions.find((option) => option.isConnected)?.environmentId ??
-    null;
+    selectedProjectRef?.environmentId ??
+    (missingServer
+      ? null
+      : (addProjectEnvironmentOptions.find((option) => option.isConnected)?.environmentId ?? null));
   const wslAddProjectEnvironmentOption =
     addProjectEnvironmentOptions.find((option) => {
       if (!option.isConnected) {
@@ -882,9 +888,9 @@ function OpenCommandPaletteDialog(props: {
   const currentProjectEnvironmentId =
     activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null;
   const currentProjectId = activeThread?.projectId ?? activeDraftThread?.projectId ?? null;
-  const scratchTargetEnvironmentId = scratchEnvironmentId(
-    selectedProjectRef?.environmentId ?? currentProjectEnvironmentId,
-  );
+  const scratchTargetEnvironmentId = missingServer
+    ? null
+    : scratchEnvironmentId(selectedProjectRef?.environmentId ?? currentProjectEnvironmentId);
   const supportsTriage = (environmentId: EnvironmentId | null) =>
     environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
       ?.environment.capabilities.triage === true;
@@ -1557,11 +1563,13 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const openNewProjectFlow = () => {
+    const target = selectedProjectRef?.environmentId ?? currentProjectEnvironmentId;
     const firstOption =
-      newProjectEnvironmentOptions.find(
-        (option) => option.environmentId === currentProjectEnvironmentId,
-      ) ?? newProjectEnvironmentOptions[0];
-    if (firstOption) startNewProject(firstOption.environmentId, null);
+      target === null
+        ? newProjectEnvironmentOptions[0]
+        : newProjectEnvironmentOptions.find((option) => option.environmentId === target);
+    if (missingServer || !firstOption) openAddProjectFlow();
+    else startNewProject(firstOption.environmentId, null);
   };
 
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
@@ -1572,7 +1580,7 @@ function OpenCommandPaletteDialog(props: {
       currentProject?.title ??
       null;
 
-    if (activeProjectTitle) {
+    if (activeProjectTitle && !missingServer) {
       actionItems.push({
         kind: "action",
         value: "action:new-thread",
@@ -2279,7 +2287,8 @@ function OpenCommandPaletteDialog(props: {
     const existing = findProjectByPath(environmentProjects, path);
     if (
       existing &&
-      (path === AGENT_WORKSPACE_PATH || savedFolders.has(`${input.environmentId}:${path}`))
+      (path === AGENT_WORKSPACE_PATH ||
+        savedFolders.has(agentWorkspaceKey(input.environmentId, path)))
     ) {
       // Adding an archived project's folder again brings the project back.
       if (existing.archivedAt != null) {

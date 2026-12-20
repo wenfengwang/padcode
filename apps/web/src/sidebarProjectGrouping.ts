@@ -129,8 +129,21 @@ export function resolveSidebarProjectScopeKeys(input: {
   ];
 }
 
+const SERVER_SCOPE_PREFIX = "server:";
+
 export function serverScopeKey(environmentId: EnvironmentId) {
-  return `server:${environmentId}`;
+  return `${SERVER_SCOPE_PREFIX}${environmentId}`;
+}
+
+/** null means all servers; an empty selection has no loaded target and must not fall back. */
+export function selectedServerItems<T extends { readonly environmentId: EnvironmentId }>(
+  keys: readonly string[],
+  items: readonly T[],
+): T[] | null {
+  const scopes = keys.filter((key) => key.startsWith(SERVER_SCOPE_PREFIX));
+  return scopes.length === 0
+    ? null
+    : items.filter((item) => scopes.includes(serverScopeKey(item.environmentId)));
 }
 
 function buildServerGroups(

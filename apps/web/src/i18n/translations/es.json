@@ -200,6 +200,7 @@
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
   "6429301937273979": "The earlier conversation could not be restored; the agent starts over.",
   "46215f972e430c49": "Invitado",
+  "dcd6d2153897f9d9": "Mensaje del usuario",
   "b0cb24a01e8baaaf": "Stopped: the agent's runtime restarted.",
   "0508b1f2730665d5": "Stopped: the agent's runtime crashed.",
   "e4a1a1b03be3c603": "Stopped: the agent's runtime was upgraded.",
@@ -3098,48 +3099,12 @@
   "17152036324b3d69": "No se pudo cargar el archivo. Vuelve a intentarlo.",
   "811911c91d058ad2": "La carpeta de hilos sin espacio de trabajo aún no ha llegado a este dispositivo. Inténtalo de nuevo.",
   "85f68548b868602a": "Sin espacio de trabajo",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["¿Quitar el checkout \"", ["label"], "\" y eliminar su ", ["count"], " hilo?"],
-        "other": ["¿Quitar el checkout \"", ["label"], "\" y eliminar sus ", ["count"], " hilos?"]
-      }
-    ]
-  ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "¿Quitar el espacio de trabajo \"",
-          ["label"],
-          "\" y eliminar su ",
-          ["count"],
-          " hilo?"
-        ],
-        "other": [
-          "¿Quitar el espacio de trabajo \"",
-          ["label"],
-          "\" y eliminar sus ",
-          ["count"],
-          " hilos?"
-        ]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["¿Quitar el checkout \"", ["label"], "\"?"],
-  "d3bb127650720249": ["¿Quitar el espacio de trabajo \"", ["label"], "\"?"],
-  "94e485621988ab44": ["Ruta: ", ["path"]],
-  "ff56417bdb195448": ["Entorno: ", ["environment"]],
-  "14ca9a3d07b283a2": ["Esto quita ", ["count"], " entradas de espacio de trabajo agrupadas."],
-  "3c44944d91906615": "Esos hilos y los hilos archivados se eliminan de Padcode.",
-  "8d60dc603c31195e": "Los hilos archivados se eliminan de Padcode.",
-  "8c92273df9fc00c9": "Esto solo quita las entradas del espacio de trabajo, no los archivos del disco.",
-  "6d85232bdf8f3368": "Las demás entradas de este espacio de trabajo agrupado no se ven afectadas.",
-  "0e54bead1984a4c7": "Esta acción no se puede deshacer.",
+  "8d9772a0282f0ffc": "Solo se pueden quitar carpetas guardadas que no sean la predeterminada.",
+  "6397a6ec2d7e0124": "Quitar checkout guardado",
+  "cdf510f59e5e62d3": "Quitar carpeta guardada",
+  "01f9718741406bdb": "Quita los checkouts guardados de uno en uno en la sección anterior.",
+  "70bb868287c945f0": "Se conservan las sesiones, los archivos y los ajustes de la carpeta. Las carpetas con sesiones siguen visibles.",
+  "7a3739017039c68a": ["¿Quitar «", ["path"], "» de las carpetas guardadas en ", ["server"], "?"],
   "3679c50be037d307": "Esta sesión del entorno ya no es válida (invalid_credential). Actualiza la página o cierra y vuelve a abrir Padcode.",
   "bc5b3e98befaf0e5": ["El entorno ", ["environmentId"], " está sin conexión."],
   "a73d2c3ed489108b": ["El entorno ", ["environmentId"], " está bloqueado."],
@@ -6796,7 +6761,6 @@
   "84d76d3ec5a94203": "Falló la clonación.",
   "6958c12e7c5bf16f": "Reintentar",
   "2722434ea4c58f16": "No se pudo reintentar la clonación",
-  "b55bd6a96e78ebf0": "Quitar espacio de trabajo",
   "f09f5d0ff34c855e": ["También en ", ["labels"]],
   "b288326dbc315f0e": ["En ", ["labels"]],
   "e201f553d62bbf4f": ["Desfijar ", ["name"]],
@@ -8203,7 +8167,7 @@
   ],
   "3dbc99316ad469fa": "La pull request no está disponible en este entorno.",
   "9133f5853fb54758": "Se interrumpió la actualización del vínculo.",
-  "56ce2cacf0b1c470": "No se pudo quitar el espacio de trabajo",
+  "c5fea50924727290": "No se pudo quitar la carpeta guardada",
   "cd00d30219c0e25f": "No se pudo iniciar en la carpeta predeterminada",
   "3638f5a930b57ad7": "La carpeta de este servidor aún no se ha cargado. Inténtalo de nuevo en un momento.",
   "8df2dbefb38f01e9": "Ajuste no guardado",
@@ -10018,7 +9982,6 @@
   "f6958f38dc87c712": "Bifurcar desde esta respuesta",
   "72f8e14b1246d224": "Responder a esta respuesta",
   "b4d65967585aebbc": ["Ir al mensaje: ", ["text"]],
-  "dcd6d2153897f9d9": "Mensaje del usuario",
   "2e428efbedf8ca48": "Turno anterior",
   "97997b64983b4f64": "Turno siguiente",
   "570979af44ad1b2d": "Mensaje del usuario",
@@ -10046,9 +10009,9 @@
   "bec2ae5558e973aa": "desde otra máquina",
   "8432bfed40ab58e0": ["Cargar ", ["label"]],
   "071df873d735b899": "Agente",
-  "a15d535be88d2ed9": "La instantánea es demasiado grande para copiarla.",
-  "dfcaa7a8efd41b6e": "Tú",
   "62ded9fcbceb5b7b": [["name"], " (invitado)"],
+  "dfcaa7a8efd41b6e": "Tú",
+  "a15d535be88d2ed9": "La instantánea es demasiado grande para copiarla.",
   "2f61fd8d7d7dc60d": "Esperando a que el agente lea esto. Lee las redirecciones entre pasos, cuando termina un comando en ejecución.",
   "90005ecaf617a07c": "Se puso en cola y luego se promovió para redirigir el turno activo",
   "ad7ed8b0d622f0f2": "Redirigió el turno activo",
@@ -10679,7 +10642,6 @@
   "12af31d8b5db6957": "Repositorio no clonado",
   "5beb2a689598f6b9": "Copiando archivos",
   "1000b45bd0874a08": "Vuelve a intentarlo para traer el repositorio.",
-  "765aa38a14626881": "Quitar espacio de trabajo",
   "403ea72058c9e917": "Reintentar",
   "0b4734029bbd1829": "El script se eliminó, pero no se pudo quitar su atajo de teclado porque cambiaron los permisos.",
   "547d15c444d601ac": "El script se guardó, pero esta conexión ya no puede cambiar los atajos de teclado.",
@@ -15482,8 +15444,7 @@
   "30e6323eecbc868f": "El título del espacio de trabajo no puede estar vacío",
   "e3b533fc09997762": "No se pudo renombrar el espacio de trabajo",
   "937a62a7c07cedb0": "No se pudo actualizar el icono del espacio de trabajo",
-  "e74d12d1f5e705c4": ["No se pudo quitar \"", ["title"], "\""],
-  "f6847180c0cc3391": ["Quitar el checkout ", ["path"]],
+  "dac5fd5eaedde6be": ["Quitar el checkout guardado ", ["path"]],
   "4e7cdd98c9610cee": "Quitar",
   "8ae0bbf23e82945a": "Checkouts",
   "93b7ec1b229a1891": "Los ajustes compartidos requieren permiso para cambiar todos los checkouts de este grupo.",
@@ -15503,25 +15464,6 @@
   "9c05bec146fa888e": "No se pudo archivar el espacio de trabajo",
   "1e8868890c6605c5": "Archivar",
   "49acdb7e15af8e7b": "Peligro",
-  "a7e28cc09bb85621": "Quitar checkout",
-  "557ab41746ac7983": "Quitar este espacio de trabajo en todas partes",
-  "d58cd2a76b084587": "Elimina las entradas de checkout de la máquina seleccionada y sus hilos. No se tocan las demás máquinas ni los archivos en disco.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Elimina la entrada de checkout y sus hilos en todas las máquinas. No se tocan los archivos en disco.",
-        "other": [
-          "Elimina las ",
-          ["count"],
-          " entradas de checkout y sus hilos en todas las máquinas. No se tocan los archivos en disco."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Elimina la entrada del espacio de trabajo y sus hilos. No se tocan los archivos en disco.",
-  "c10045b02d70533f": "Quitar todas las entradas",
   "49336f518559291d": "Usar el valor global predeterminado",
   "6c186272112b17a4": "Este checkout ya no está disponible en el espacio de trabajo y entorno seleccionados.",
   "4b70e5c9c9ad3924": "La regla de agrupación decide cómo se une cada checkout a los grupos de espacios de trabajo de la barra lateral. Cambiarla puede mover un checkout a otro espacio de trabajo.",

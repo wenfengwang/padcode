@@ -209,6 +209,7 @@
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
   "6429301937273979": "The earlier conversation could not be restored; the agent starts over.",
   "46215f972e430c49": "Gość",
+  "dcd6d2153897f9d9": "Wiadomość użytkownika",
   "b0cb24a01e8baaaf": "Stopped: the agent's runtime restarted.",
   "0508b1f2730665d5": "Stopped: the agent's runtime crashed.",
   "e4a1a1b03be3c603": "Stopped: the agent's runtime was upgraded.",
@@ -3727,40 +3728,18 @@
   "17152036324b3d69": "Nie udało się wczytać pliku. Spróbuj ponownie.",
   "811911c91d058ad2": "Folder dla wątków bez obszaru roboczego nie dotarł jeszcze na to urządzenie. Spróbuj ponownie.",
   "85f68548b868602a": "Brak obszaru roboczego",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Usunąć checkout \"", ["label"], "\" wraz z ", ["count"], " wątkami?"],
-        "many": ["Usunąć checkout \"", ["label"], "\" wraz z ", ["count"], " wątkami?"],
-        "one": ["Usunąć checkout \"", ["label"], "\" wraz z ", ["count"], " wątkiem?"],
-        "other": ["Usunąć checkout \"", ["label"], "\" wraz z ", ["count"], " wątkami?"]
-      }
-    ]
+  "8d9772a0282f0ffc": "Można usuwać tylko zapisane foldery inne niż folder domyślny.",
+  "6397a6ec2d7e0124": "Usuń zapisany checkout",
+  "cdf510f59e5e62d3": "Usuń folder z zapisanych",
+  "01f9718741406bdb": "Usuń zapisane checkouty pojedynczo z listy powyżej.",
+  "70bb868287c945f0": "Sesje, pliki i ustawienia folderu zostaną zachowane. Foldery z sesjami pozostaną widoczne.",
+  "7a3739017039c68a": [
+    "Usunąć „",
+    ["path"],
+    "” z listy zapisanych folderów na serwerze ",
+    ["server"],
+    "?"
   ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątki?"],
-        "many": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątków?"],
-        "one": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątek?"],
-        "other": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątków?"]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Usunąć checkout \"", ["label"], "\"?"],
-  "d3bb127650720249": ["Usunąć obszar roboczy „", ["label"], "”?"],
-  "94e485621988ab44": ["Ścieżka: ", ["path"]],
-  "ff56417bdb195448": ["Środowisko: ", ["environment"]],
-  "14ca9a3d07b283a2": ["To usuwa ", ["count"], " zgrupowanych wpisów obszarów roboczych."],
-  "3c44944d91906615": "Te wątki i wszystkie zarchiwizowane wątki zostaną usunięte z Padcode.",
-  "8d60dc603c31195e": "Wszystkie zarchiwizowane wątki zostaną usunięte z Padcode.",
-  "8c92273df9fc00c9": "To usuwa tylko wpisy obszarów roboczych, a nie pliki na dysku.",
-  "6d85232bdf8f3368": "Inne wpisy w tym zgrupowanym obszarze roboczym pozostają bez zmian.",
-  "0e54bead1984a4c7": "Tego działania nie można cofnąć.",
   "3679c50be037d307": "Ta sesja środowiska nie jest już ważna (invalid_credential). Odśwież stronę lub zamknij i otwórz ponownie Padcode.",
   "bc5b3e98befaf0e5": ["Środowisko ", ["environmentId"], " jest offline."],
   "a73d2c3ed489108b": ["Środowisko ", ["environmentId"], " jest zablokowane."],
@@ -7514,7 +7493,6 @@
   "84d76d3ec5a94203": "Klonowanie nie powiodło się.",
   "6958c12e7c5bf16f": "Ponów",
   "2722434ea4c58f16": "Nie udało się ponowić klonowania",
-  "b55bd6a96e78ebf0": "Usuń obszar roboczy",
   "f09f5d0ff34c855e": ["Również na ", ["labels"]],
   "b288326dbc315f0e": ["Na ", ["labels"]],
   "e201f553d62bbf4f": ["Odepnij ", ["name"]],
@@ -9104,7 +9082,7 @@
   ],
   "3dbc99316ad469fa": "Pull request nie jest dostępny w tym środowisku.",
   "9133f5853fb54758": "Aktualizacja powiązania przerwana.",
-  "56ce2cacf0b1c470": "Nie udało się usunąć obszaru roboczego",
+  "c5fea50924727290": "Nie udało się usunąć zapisanego folderu z listy",
   "cd00d30219c0e25f": "Nie udało się rozpocząć w folderze domyślnym",
   "3638f5a930b57ad7": "Folder tego serwera jeszcze się nie wczytał. Spróbuj ponownie za chwilę.",
   "8df2dbefb38f01e9": "Ustawienie niezapisane",
@@ -10982,7 +10960,6 @@
   "f6958f38dc87c712": "Forkuj z tej odpowiedzi",
   "72f8e14b1246d224": "Odpowiedz na tę odpowiedź",
   "b4d65967585aebbc": ["Przejdź do wiadomości: ", ["text"]],
-  "dcd6d2153897f9d9": "Wiadomość użytkownika",
   "2e428efbedf8ca48": "Poprzednia tura",
   "97997b64983b4f64": "Następna tura",
   "570979af44ad1b2d": "Wiadomość użytkownika",
@@ -11010,9 +10987,9 @@
   "bec2ae5558e973aa": "z innego komputera",
   "8432bfed40ab58e0": ["Wczytaj ", ["label"]],
   "071df873d735b899": "Agent",
-  "a15d535be88d2ed9": "Migawka jest za duża, aby ją skopiować.",
-  "dfcaa7a8efd41b6e": "Ty",
   "62ded9fcbceb5b7b": [["name"], " (gość)"],
+  "dfcaa7a8efd41b6e": "Ty",
+  "a15d535be88d2ed9": "Migawka jest za duża, aby ją skopiować.",
   "2f61fd8d7d7dc60d": "Czeka na odczytanie przez agenta. Agent czyta sterowania między krokami, po zakończeniu działającego polecenia.",
   "90005ecaf617a07c": "Początkowo w kolejce, potem awansowane na sterowanie bieżącą turą",
   "ad7ed8b0d622f0f2": "Sterowano bieżącą turą",
@@ -11687,7 +11664,6 @@
   "12af31d8b5db6957": "Repozytorium nie zostało sklonowane",
   "5beb2a689598f6b9": "Kopiowanie plików",
   "1000b45bd0874a08": "Ponów, aby sprowadzić repozytorium.",
-  "765aa38a14626881": "Usuń obszar roboczy",
   "403ea72058c9e917": "Ponów",
   "0b4734029bbd1829": "Skrypt został usunięty, ale nie udało się usunąć jego skrótu klawiszowego, bo zmieniły się uprawnienia.",
   "547d15c444d601ac": "Skrypt został zapisany, ale to połączenie nie może już zmieniać skrótów klawiszowych.",
@@ -16805,8 +16781,7 @@
   "30e6323eecbc868f": "Tytuł obszaru roboczego nie może być pusty",
   "e3b533fc09997762": "Nie udało się zmienić nazwy obszaru roboczego",
   "937a62a7c07cedb0": "Nie udało się zaktualizować ikony obszaru roboczego",
-  "e74d12d1f5e705c4": ["Nie udało się usunąć \"", ["title"], "\""],
-  "f6847180c0cc3391": ["Usuń checkout ", ["path"]],
+  "dac5fd5eaedde6be": ["Usuń zapisany checkout ", ["path"]],
   "4e7cdd98c9610cee": "Usuń",
   "8ae0bbf23e82945a": "Checkouty",
   "93b7ec1b229a1891": "Ustawienia współdzielone wymagają uprawnienia do zmiany każdego checkoutu w tej grupie.",
@@ -16826,24 +16801,6 @@
   "9c05bec146fa888e": "Nie udało się zarchiwizować obszaru roboczego",
   "1e8868890c6605c5": "Archiwizuj",
   "49acdb7e15af8e7b": "Niebezpieczeństwo",
-  "a7e28cc09bb85621": "Usuń checkout",
-  "557ab41746ac7983": "Usuń ten obszar roboczy wszędzie",
-  "d58cd2a76b084587": "Usuwa wpisy checkoutu wybranego komputera wraz z ich wątkami. Inne komputery i pliki na dysku pozostają nienaruszone.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [
-          "Usuwa wszystkie wpisy checkoutu (",
-          ["count"],
-          ") i ich wątki na każdym komputerze. Pliki na dysku pozostają nienaruszone."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Usuwa wpis obszaru roboczego i jego wątki. Pliki na dysku pozostają nietknięte.",
-  "c10045b02d70533f": "Usuń wszystkie wpisy",
   "49336f518559291d": "Użyj globalnej wartości domyślnej",
   "6c186272112b17a4": "Ten checkout nie jest już dostępny w wybranym obszarze roboczym i środowisku.",
   "4b70e5c9c9ad3924": "Reguła grupowania decyduje, jak każdy checkout dołącza do grup obszarów roboczych na pasku bocznym. Jej zmiana może przenieść checkout do innego obszaru roboczego.",

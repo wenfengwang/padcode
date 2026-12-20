@@ -29,6 +29,7 @@ type Clone = AddFolder & { readonly remoteUrl: string };
 const scopes = vi.hoisted(() => ({
   isBrowsePending: false,
   projects: [] as EnvironmentProject[],
+  saved: new Set<string>(),
   hasRemote: false,
   sandboxStatuses: new Map<string, unknown>(),
   browse: vi.fn().mockResolvedValue({ _tag: "Success", value: { entries: [] } }),
@@ -44,6 +45,7 @@ const scopes = vi.hoisted(() => ({
 const setup = (isBrowsePending = false) => {
   scopes.hasRemote = false;
   scopes.projects = [];
+  scopes.saved = new Set();
   scopes.sandboxStatuses = new Map();
   scopes.browse.mockClear();
   scopes.moveWorkspace.mockClear();
@@ -66,7 +68,6 @@ const agent = (id: string, name: string) => ({
   environmentId: EnvironmentId.make(id),
   agent: { id, metadata: { name }, createdAt: "2026-03-01T00:00:00.000Z" },
   displayName: name,
-  machineLabel: name,
 });
 
 vi.mock("@effect/atom-react", async (original) => ({
@@ -82,7 +83,7 @@ vi.mock("@effect/atom-react", async (original) => ({
         : atom === agentSandboxStatusesAtom
           ? scopes.sandboxStatuses
           : atom === agentAddedProjectKeysAtom
-            ? new Set()
+            ? scopes.saved
             : [],
 }));
 vi.mock("../hooks/useTheme", () => ({
@@ -319,7 +320,12 @@ it("saves a folder again even when session history still projects it on the serv
       workspaceRoot: "/home/user/workspace/app",
     },
   ];
+  scopes.saved = new Set(["local:/home/user/workspace/app"]);
   await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+  await submitProjectAdd("/home/user/workspace/app");
+  await expect.element(page.getByRole("combobox")).not.toBeInTheDocument();
+  expect(scopes.addProject).not.toHaveBeenCalled();
+  scopes.saved = new Set(["remote:/home/user/workspace/app"]);
   await chooseAgent();
   const input = page.getByRole("combobox");
   await expect.element(input).toHaveValue("/home/user/workspace/");

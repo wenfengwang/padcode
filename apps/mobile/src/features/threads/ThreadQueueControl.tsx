@@ -53,11 +53,13 @@ import {
   QueueAttachmentThumbnails,
 } from "./queuedAttachmentImages";
 import { environmentThreadDetails, paddockThreadFacts } from "../../state/threads";
+import { padcodeUserIdAtom } from "../../state/padcodeAuthState";
 import {
   REMOVE_QUEUED_MESSAGE_ACCESSIBILITY_LABEL,
   resolveThreadQueueRowControls,
 } from "./threadQueueControlPresentation";
 import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
+import { UserMessageName } from "./guestMessageStyle";
 
 const REMOVE_ACTION_WIDTH = 76;
 const NO_INPUTS: ReadonlyArray<PaddockQueuedInput> = [];
@@ -131,6 +133,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
   const gt = useGT();
   const m = useMessages();
   const queue = useFollowUpQueue(target.threadId);
+  const viewerId = useAtomValue(padcodeUserIdAtom);
   const workspaceMissing = useMissingWorkspace(useQuietThreadShell(target)) !== null;
   const threadKey = scopedThreadKey(target.environmentId, target.threadId);
   const editing = useQueuedRunEdit(threadKey);
@@ -243,12 +246,15 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
         </Text>
       ) : null}
       {paddockInputs.map(({ input, delivery }) => {
-        const { text, context, attachments } = paddockInputMessage(input, m);
+        const { attachments, ...view } = paddockInputMessage(input, m);
+        const message = { role: "user", ...view };
+        const { authorName } = resolveUserMessagePresentation(message, viewerId);
         return (
           <PaddockQueuedRow
             key={input.id}
             target={target}
-            message={{ role: "user", text, ...(context ? { context } : {}) }}
+            message={message}
+            authorName={authorName}
             badge={
               delivery === "steer" ? resolveUserMessageIntentBadge("steer", "pending", m) : null
             }
@@ -259,7 +265,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                 busy: true,
                 canPromoteToSteer: false,
                 canSendNow: false,
-                text,
+                text: message.text,
               }).displayText,
               attachments.length,
             )}
@@ -397,6 +403,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
 function QueuedRunSummary(props: {
   readonly environmentId: EnvironmentId;
   readonly message: QueuedRunMessage;
+  readonly authorName?: string | undefined;
   readonly title: string;
   readonly muted: boolean;
   readonly badge?: string;
@@ -420,6 +427,7 @@ function QueuedRunSummary(props: {
           </Text>
         </View>
       )}
+      {props.authorName !== undefined ? <UserMessageName name={props.authorName} /> : null}
       <QueuedRunSender environmentId={props.environmentId} message={props.message} />
       <Text
         className={props.muted ? "text-sm text-foreground-muted" : "text-sm text-foreground"}
@@ -440,6 +448,7 @@ function QueuedRunSummary(props: {
 function PaddockQueuedRow(props: {
   readonly target: QueueTarget;
   readonly message: QueuedRunMessage;
+  readonly authorName: string | undefined;
   readonly badge: ReturnType<typeof resolveUserMessageIntentBadge>;
   readonly hint: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
@@ -449,7 +458,9 @@ function PaddockQueuedRow(props: {
   return (
     <View
       accessible
-      accessibilityLabel={props.title}
+      accessibilityLabel={
+        props.authorName === undefined ? props.title : `${props.authorName}: ${props.title}`
+      }
       accessibilityHint={props.badge?.accessibilityLabel ?? props.hint}
       className="min-h-14 flex-row items-center gap-2.5 border-b border-border bg-sheet py-2.5"
     >
@@ -462,6 +473,7 @@ function PaddockQueuedRow(props: {
       <QueuedRunSummary
         environmentId={props.target.environmentId}
         message={props.message}
+        authorName={props.authorName}
         title={props.title}
         muted={false}
         {...(props.badge === null ? {} : { badge: props.badge.label })}

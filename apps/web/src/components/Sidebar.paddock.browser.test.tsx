@@ -297,6 +297,19 @@ it("shows a page that failed until a retry after the backoff reads it again, lea
   await expect.element(failure).not.toBeInTheDocument();
 });
 
+it("does not open the only loaded server when the selected server is unavailable", async () => {
+  useUiStateStore.setState({ sidebarProjectScopeKeys: ["server:pending"] });
+  using _scope = {
+    [Symbol.dispose]: () => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }),
+  };
+  await using _app = await renderApp();
+  const sidebar = page.getByRole("navigation", { name: "Sessions" });
+  await expect.element(page.getByRole("button", { name: "Choose a server" })).toBeVisible();
+  await expect.element(sidebar.getByText("Alpha thread")).not.toBeInTheDocument();
+  await userEvent.click(sidebar.getByRole("button", { name: "Show all servers" }));
+  await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
+});
+
 it("keeps all folders of one server visible as later pages arrive, excluding the other server", async () => {
   useUiStateStore.setState({ sidebarProjectScopeKeys: ["server:agt_sidebar"] });
   try {

@@ -67,7 +67,7 @@ describe("Restore device defaults", () => {
     await using screen = await render(<RestoreProbe />);
 
     await expect
-      .element(screen.getByRole("button", { name: /Sidebar thread rows/ }))
+      .element(screen.getByRole("button", { name: /Sidebar session rows/ }))
       .toBeInTheDocument();
     await expect
       .element(screen.getByRole("button", { name: /Font smoothing/ }))

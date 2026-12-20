@@ -117,6 +117,7 @@ import {
   projectGroupsSpanEnvironments,
   resolveSidebarProjectScopeKeys,
   getSidebarProjectSettingsKey,
+  selectedServerItems,
   type SidebarProjectSnapshot,
 } from "../sidebarProjectGrouping";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
@@ -1146,11 +1147,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settings: projectGroupingSettings,
     canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
   }).filter((key) => !archivedProjectKeys.has(key));
-  const chosenProjectGroups = scopeGroups.filter((project) =>
-    chosenProjectScopeKeys.includes(project.projectKey),
-  );
+  const selectedServers = selectedServerItems(persistedProjectScopeKeys, scopeGroups);
+  const missingServer = selectedServers?.length === 0;
+  const chosenProjectGroups =
+    selectedServers ??
+    scopeGroups.filter((project) => chosenProjectScopeKeys.includes(project.projectKey));
   const chosenScopeProjectKeys =
-    chosenProjectGroups.length === 0
+    chosenProjectGroups.length === 0 && !missingServer
       ? null
       : new Set(
           chosenProjectGroups.flatMap((project) =>
@@ -1197,7 +1200,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeKey: routeRevealKey,
     routeKeyInPlace,
     isSearching: isSearchingThreads,
-    scopedProjectKeys: chosenScopeProjectKeys,
+    scopedProjectKeys: missingServer ? null : chosenScopeProjectKeys,
     delegatedUnderParent,
     // An unsent draft's key names no thread, so it never scans the list.
     findThread: (key) =>
@@ -1255,7 +1258,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const sessionsFailed = sessionListFailureInScope(failedSessionLists, null, scopedProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
   const threadSearch = useThreadSearch(
-    scopedProjectGroups.length === 0
+    scopedProjectGroups.length === 0 && !missingServer
       ? [...agentEnvironmentIds]
       : scopedProjectGroups.map((group) => group.environmentId),
     threadSearchQuery,
@@ -1430,7 +1433,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeRowThreadKey,
     departingThreadKey,
     folderGroups: boringSidebarEnabled
-      ? scopedProjectGroups.length === 0
+      ? scopedProjectGroups.length === 0 && !missingServer
         ? // An archived project keeps a folder for its active threads, below the rest.
           [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
         : scopedProjectGroups
@@ -3111,6 +3114,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     : null;
 
   const handleNewThreadClick = (event?: ReactMouseEvent) => {
+    if (missingServer) {
+      if (isMobile) setOpenMobile(false);
+      openCommandPalette({ open: "new-thread-in" });
+      return;
+    }
     const scopedProjectRef = resolveScopedNewThreadProjectRef({
       shiftKey: event?.shiftKey ?? false,
       scopedProjectGroups,
@@ -3535,7 +3543,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             0 &&
           (settledCount === 0 || scopedProjectGroups.length > 0) ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
-              {sessionsFailed ? (
+              {missingServer && projects.length > 0 ? (
+                <span>{gt`Server unavailable`}</span>
+              ) : sessionsFailed ? (
                 <span role="alert">
                   <T>Could not load sessions. Retrying…</T>
                 </span>
@@ -3565,7 +3575,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   <PlusIcon className="-mx-0.5 size-3" />
                   <T>Manage servers</T>
                 </button>
-              ) : scopedProjectGroups.length > 0 ? (
+              ) : missingServer || scopedProjectGroups.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => setProjectScopeKeys([])}

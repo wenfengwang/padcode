@@ -11,12 +11,14 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 
-export function NoProjectsHero() {
+export function NoProjectsHero({ missingServer = false }: { readonly missingServer?: boolean }) {
   const gt = useGT();
   const contentArea = workspaceAreaProps("home", 1, gt`Home`);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { scratchEnvironmentId, startScratchThread } = useScratchProject();
-  const scratchTargetEnvironmentId = scratchEnvironmentId(primaryEnvironmentId);
+  const scratchTargetEnvironmentId = missingServer
+    ? null
+    : scratchEnvironmentId(primaryEnvironmentId);
   // Padcode: a workspace is a folder in the user's Paddock sandbox, added by its path.
   const sandboxWorkspaces =
     usePrimaryEnvironment()?.serverConfig?.environment.capabilities.sandboxWorkspaces !== undefined;
@@ -37,16 +39,23 @@ export function NoProjectsHero() {
                 <T>What should we work on?</T>
               </EmptyTitle>
               <EmptyDescription>
-                {sandboxWorkspaces
-                  ? gt`Choose a working directory for your session.`
-                  : scratchTargetEnvironmentId === null
+                {missingServer
+                  ? gt`Server unavailable`
+                  : sandboxWorkspaces
                     ? gt`Choose a working directory for your session.`
-                    : gt`Use the default folder or choose another one.`}
+                    : scratchTargetEnvironmentId === null
+                      ? gt`Choose a working directory for your session.`
+                      : gt`Use the default folder or choose another one.`}
               </EmptyDescription>
               <div className="mt-6 flex justify-center gap-2">
-                <Button size="sm" onClick={() => openCommandPalette({ open: "add-project" })}>
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    openCommandPalette({ open: missingServer ? "new-thread-in" : "add-project" })
+                  }
+                >
                   <PlusIcon className="size-4" />
-                  {sandboxWorkspaces ? <T>Choose folder</T> : <T>Choose folder</T>}
+                  {missingServer ? gt`Choose a server` : <T>Choose folder</T>}
                 </Button>
                 {scratchTargetEnvironmentId === null ? null : (
                   <Button

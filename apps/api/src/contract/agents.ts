@@ -11,9 +11,12 @@ export const AgentGrant = Schema.Literals([
 ]);
 export type AgentGrant = typeof AgentGrant.Type;
 
-/**
- * What `GET /paddock/agents` adds to each Paddock agent it lists: `grants`, the grants of the agent
- * token the Padcode API issues for that agent.
- */
-export const ListedAgentGrants = Schema.Struct({ grants: Schema.Array(AgentGrant) });
+export const ServerRole = Schema.Literals(["owner", "member"]);
+export type ServerRole = typeof ServerRole.Type;
+
+/** The Padcode role controls server management, independently of the Paddock token's grants. */
+export const ListedAgentGrants = Schema.Struct({
+  role: ServerRole,
+  grants: Schema.Array(AgentGrant),
+});
 export type ListedAgentGrants = typeof ListedAgentGrants.Type;

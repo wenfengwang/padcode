@@ -1,8 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
-import type {
-  DeleteProjectInput,
-  UpdateProjectInput,
-} from "@t3tools/client-runtime/state/projects";
+import type { UpdateProjectInput } from "@t3tools/client-runtime/state/projects";
 import {
   AuthFilesystemReadScope,
   AuthOrchestrationOperateScope,
@@ -48,11 +45,10 @@ const state = vi.hoisted(() => ({
     vi.fn<
       (request: {
         environmentId: EnvironmentId;
-        input: DeleteProjectInput;
+        input: { projectId: ProjectId };
       }) => Promise<AsyncResult.Success<void>>
     >(),
   confirm: vi.fn<() => Promise<boolean>>(),
-  releaseUploads: vi.fn(),
   clearDraft: vi.fn(),
   toast: vi.fn(),
   refreshFavicon: vi.fn(),
@@ -91,12 +87,14 @@ vi.mock(import("~/state/entities"), async (original) => ({
     new Map(
       environments.map((environment) => [environment.environmentId, environment.serverConfig]),
     )) as never,
-  waitForProjectRemoval: async () => true,
 }));
 vi.mock(import("~/state/projects"), async (original) => {
   const actual = await original();
   return {
     ...actual,
+    agentAddedProjectKeysAtom: Atom.make<ReadonlySet<string>>(
+      new Set(["primary:/work/primary", "remote:/work/remote"]),
+    ),
     projectEnvironment: {
       ...actual.projectEnvironment,
       update: "update",
@@ -116,10 +114,6 @@ vi.mock(import("~/hooks/useSettings"), async (original) => ({
 vi.mock(import("~/localApi"), async (original) => ({
   ...(await original()),
   readLocalApi: (() => ({ dialogs: { confirm: state.confirm } })) as never,
-}));
-vi.mock(import("~/lib/composerDraftUploads"), async (original) => ({
-  ...(await original()),
-  releaseProjectDraftUploads: state.releaseUploads,
 }));
 // No toaster is mounted in these tests; the guard's error toast is read at this seam.
 vi.mock(import("~/state/assets"), async (original) => ({
@@ -202,7 +196,7 @@ function setup() {
     state.sessions.set(id, Atom.make<SessionResult>(writable()).pipe(Atom.keepAlive));
   state.mixedCheckouts = false;
   state.projects = [primaryId, remoteId].map((environmentId) => ({
-    id: ProjectId.make(`project-${environmentId}`),
+    id: ProjectId.make(`/work/${environmentId}`),
     environmentId,
     title: "Shared repo",
     workspaceRoot: `/work/${environmentId}`,
@@ -348,10 +342,12 @@ async function mountSettings(search: SettingsScopeSearch) {
 const nameInput = (screen: Screen) =>
   screen.container.querySelector<HTMLInputElement>('[aria-label="Workspace name"]')!;
 const removeCheckout = (screen: Screen, root: string) =>
-  screen.container.querySelector<HTMLButtonElement>(`[aria-label="Remove checkout ${root}"]`)!;
-const removeAll = (screen: Screen) =>
+  screen.container.querySelector<HTMLButtonElement>(
+    `[aria-label="Remove saved checkout ${root}"]`,
+  )!;
+const removeGroup = (screen: Screen) =>
   [...screen.container.querySelectorAll("button")].find((button) =>
-    button.textContent?.includes("Remove all entries"),
+    button.textContent?.includes("Remove saved folder"),
   )!;
 
 async function grant(id: EnvironmentId, result: SessionResult) {
@@ -399,7 +395,7 @@ describe("project settings permissions", () => {
     await using screen = await mountPanel();
 
     expect(nameInput(screen).disabled).toBe(true);
-    expect(removeAll(screen).disabled).toBe(true);
+    expect(removeGroup(screen).disabled).toBe(true);
     expect(screen.container.textContent).toContain(
       "Shared settings require permission to change every checkout in this group.",
     );
@@ -448,20 +444,19 @@ describe("project settings permissions", () => {
     await grant(remoteId, AsyncResult.success(session([])));
     await using screen = await mountPanel();
     const initialHref = screen.router.state.location.href;
-    expect(removeAll(screen).disabled).toBe(true);
+    expect(removeGroup(screen).disabled).toBe(true);
 
     await userEvent.click(removeCheckout(screen, "/work/primary"));
     await vi.waitFor(() => expect(state.delete).toHaveBeenCalledOnce());
     expect(state.delete).toHaveBeenCalledWith({
       environmentId: primaryId,
-      input: { projectId: state.projects[0]!.id, force: true },
+      input: { projectId: state.projects[0]!.id },
     });
-    await vi.waitFor(() => expect(state.releaseUploads).toHaveBeenCalledOnce());
-    expect(state.clearDraft).toHaveBeenCalledOnce();
+    expect(state.clearDraft).not.toHaveBeenCalled();
     expect(screen.router.state.location.href).toBe(initialHref);
   });
 
-  it("moves a draft on the removed checkout to a remaining checkout of the group", async () => {
+  it("keeps the draft on the original server when its checkout is no longer saved", async () => {
     setup();
     const draftId = DraftId.make("draft-handed-off");
     const [primaryProject, remoteProject] = state.projects;
@@ -480,24 +475,30 @@ describe("project settings permissions", () => {
     drafts.setPrompt(draftId, "keep this prompt");
     await using screen = await mountPanel();
 
+    expect(removeGroup(screen).disabled).toBe(true);
     await userEvent.click(removeCheckout(screen, "/work/remote"));
-    await vi.waitFor(() => expect(state.releaseUploads).toHaveBeenCalledOnce());
+    await vi.waitFor(() =>
+      expect(state.delete).toHaveBeenCalledExactlyOnceWith({
+        environmentId: remoteId,
+        input: { projectId: remoteProject!.id },
+      }),
+    );
 
     expect(useComposerDraftStore.getState().getDraftSession(draftId)).toMatchObject({
-      environmentId: primaryId,
-      projectId: primaryProject!.id,
+      environmentId: remoteId,
+      projectId: remoteProject!.id,
     });
     expect(useComposerDraftStore.getState().getComposerDraft(draftId)?.prompt).toBe(
       "keep this prompt",
     );
   });
 
-  it("rechecks every removal target after confirmation before deleting or clearing drafts", async () => {
+  it("rechecks the selected server after confirmation before removing a saved checkout", async () => {
     setup();
     const confirmed = deferred<boolean>();
     state.confirm.mockReturnValueOnce(confirmed.promise);
     await using screen = await mountPanel();
-    await userEvent.click(removeAll(screen));
+    await userEvent.click(removeCheckout(screen, "/work/remote"));
     expect(state.confirm).toHaveBeenCalledOnce();
 
     await grant(remoteId, AsyncResult.success(session([])));
@@ -505,9 +506,8 @@ describe("project settings permissions", () => {
       confirmed.resolve(true);
       await confirmed.promise;
     });
-    await expectProjectAccessDeniedToast("Failed to remove workspace");
+    await expectProjectAccessDeniedToast("Failed to remove saved folder");
     expect(state.delete).not.toHaveBeenCalled();
-    expect(state.releaseUploads).not.toHaveBeenCalled();
     expect(state.clearDraft).not.toHaveBeenCalled();
   });
 
@@ -840,7 +840,7 @@ describe("project settings scope", () => {
       .toBeVisible();
     await expect.element(page.getByText(message, { exact: true })).not.toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Remove workspace", exact: true }))
+      .element(page.getByRole("button", { name: "Remove saved folder", exact: true }))
       .toBeEnabled();
   });
 });
@@ -850,7 +850,7 @@ it("returns to the project overview after removal, clearing the selection but ke
   state.projects = [state.projects[1]!];
   await using screen = await mountPanel({ machine: remoteId, checkout: "remote:/work/remote" });
   const removeProject = [...screen.container.querySelectorAll("button")].find(
-    (button) => button.textContent === "Remove workspace",
+    (button) => button.textContent === "Remove saved folder",
   )!;
 
   await userEvent.click(removeProject);

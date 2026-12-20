@@ -209,6 +209,7 @@
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
   "6429301937273979": "The earlier conversation could not be restored; the agent starts over.",
   "46215f972e430c49": "Gast",
+  "dcd6d2153897f9d9": "Benutzernachricht",
   "b0cb24a01e8baaaf": "Stopped: the agent's runtime restarted.",
   "0508b1f2730665d5": "Stopped: the agent's runtime crashed.",
   "e4a1a1b03be3c603": "Stopped: the agent's runtime was upgraded.",
@@ -3131,52 +3132,18 @@
   "17152036324b3d69": "Die Datei konnte nicht geladen werden. Versuche es erneut.",
   "811911c91d058ad2": "Der Ordner für Threads ohne Arbeitsbereich ist noch nicht auf diesem Gerät angekommen. Versuche es erneut.",
   "85f68548b868602a": "Kein Arbeitsbereich",
-  "c4b7304c1507325a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Checkout „", ["label"], "“ entfernen und seinen ", ["count"], " Thread löschen?"],
-        "other": ["Checkout „", ["label"], "“ entfernen und seine ", ["count"], " Threads löschen?"]
-      }
-    ]
+  "8d9772a0282f0ffc": "Nur gespeicherte Ordner außer dem Standardordner können entfernt werden.",
+  "6397a6ec2d7e0124": "Gespeicherten Checkout entfernen",
+  "cdf510f59e5e62d3": "Gespeicherten Ordner entfernen",
+  "01f9718741406bdb": "Entferne gespeicherte Checkouts oben einzeln.",
+  "70bb868287c945f0": "Sitzungen, Dateien und Ordnereinstellungen bleiben erhalten. Ordner mit Sitzungen bleiben sichtbar.",
+  "7a3739017039c68a": [
+    "„",
+    ["path"],
+    "“ aus den gespeicherten Ordnern auf ",
+    ["server"],
+    " entfernen?"
   ],
-  "b4e1ad8a7d408541": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Arbeitsbereich „",
-          ["label"],
-          "“ entfernen und seinen ",
-          ["count"],
-          " Thread löschen?"
-        ],
-        "other": [
-          "Arbeitsbereich „",
-          ["label"],
-          "“ entfernen und seine ",
-          ["count"],
-          " Threads löschen?"
-        ]
-      }
-    ]
-  ],
-  "67addbaea3b64653": ["Checkout „", ["label"], "“ entfernen?"],
-  "d3bb127650720249": ["Arbeitsbereich „", ["label"], "“ entfernen?"],
-  "94e485621988ab44": ["Pfad: ", ["path"]],
-  "ff56417bdb195448": ["Umgebung: ", ["environment"]],
-  "14ca9a3d07b283a2": [
-    "Dadurch werden ",
-    ["count"],
-    " gruppierte Arbeitsbereichseinträge entfernt."
-  ],
-  "3c44944d91906615": "Diese Threads und alle archivierten Threads werden aus Padcode gelöscht.",
-  "8d60dc603c31195e": "Alle archivierten Threads werden aus Padcode gelöscht.",
-  "8c92273df9fc00c9": "Dadurch werden nur die Arbeitsbereichseinträge entfernt, nicht die Dateien auf der Festplatte.",
-  "6d85232bdf8f3368": "Andere Einträge in diesem gruppierten Arbeitsbereich sind nicht betroffen.",
-  "0e54bead1984a4c7": "Diese Aktion kann nicht rückgängig gemacht werden.",
   "3679c50be037d307": "Diese Umgebungssitzung ist nicht mehr gültig (invalid_credential). Lade die Seite neu oder beende Padcode und öffne es erneut.",
   "bc5b3e98befaf0e5": ["Umgebung ", ["environmentId"], " ist offline."],
   "a73d2c3ed489108b": ["Umgebung ", ["environmentId"], " ist blockiert."],
@@ -6840,7 +6807,6 @@
   "84d76d3ec5a94203": "Das Klonen ist fehlgeschlagen.",
   "6958c12e7c5bf16f": "Wiederholen",
   "2722434ea4c58f16": "Klonen konnte nicht wiederholt werden",
-  "b55bd6a96e78ebf0": "Arbeitsbereich entfernen",
   "f09f5d0ff34c855e": ["Auch auf ", ["labels"]],
   "b288326dbc315f0e": ["Auf ", ["labels"]],
   "e201f553d62bbf4f": [["name"], " loslösen"],
@@ -8265,7 +8231,7 @@
   ],
   "3dbc99316ad469fa": "Der Pull Request ist in dieser Umgebung nicht verfügbar.",
   "9133f5853fb54758": "Aktualisierung der Verknüpfung unterbrochen.",
-  "56ce2cacf0b1c470": "Arbeitsbereich konnte nicht entfernt werden",
+  "c5fea50924727290": "Gespeicherter Ordner konnte nicht entfernt werden",
   "cd00d30219c0e25f": "Start im Standardordner fehlgeschlagen",
   "3638f5a930b57ad7": "Der Ordner dieses Servers ist noch nicht geladen. Versuche es gleich noch einmal.",
   "8df2dbefb38f01e9": "Einstellung nicht gespeichert",
@@ -10126,7 +10092,6 @@
   "f6958f38dc87c712": "Ab dieser Antwort forken",
   "72f8e14b1246d224": "Auf diese Antwort antworten",
   "b4d65967585aebbc": ["Zur Nachricht springen: ", ["text"]],
-  "dcd6d2153897f9d9": "Benutzernachricht",
   "2e428efbedf8ca48": "Vorherige Runde",
   "97997b64983b4f64": "Nächste Runde",
   "570979af44ad1b2d": "Benutzernachricht",
@@ -10154,9 +10119,9 @@
   "bec2ae5558e973aa": "von einem anderen Rechner",
   "8432bfed40ab58e0": [["label"], " laden"],
   "071df873d735b899": "Agent",
-  "a15d535be88d2ed9": "Der Snapshot ist zu groß zum Kopieren.",
-  "dfcaa7a8efd41b6e": "Du",
   "62ded9fcbceb5b7b": [["name"], " (Gast)"],
+  "dfcaa7a8efd41b6e": "Du",
+  "a15d535be88d2ed9": "Der Snapshot ist zu groß zum Kopieren.",
   "2f61fd8d7d7dc60d": "Wartet darauf, dass der Agent dies liest. Er liest Umlenkungen zwischen Schritten, nachdem ein laufender Befehl beendet ist.",
   "90005ecaf617a07c": "Zuerst eingereiht, dann zum Umlenken der aktiven Runde vorgezogen",
   "ad7ed8b0d622f0f2": "Hat die aktive Runde umgelenkt",
@@ -10784,7 +10749,6 @@
   "12af31d8b5db6957": "Repository nicht geklont",
   "5beb2a689598f6b9": "Dateien werden kopiert",
   "1000b45bd0874a08": "Versuche es erneut, um das Repository zu übernehmen.",
-  "765aa38a14626881": "Arbeitsbereich entfernen",
   "403ea72058c9e917": "Wiederholen",
   "0b4734029bbd1829": "Das Skript wurde gelöscht, aber sein Tastenkürzel konnte nicht entfernt werden, weil sich die Berechtigung geändert hat.",
   "547d15c444d601ac": "Das Skript wurde gespeichert, aber diese Verbindung kann keine Tastenkürzel mehr ändern.",
@@ -15531,8 +15495,7 @@
   "30e6323eecbc868f": "Arbeitsbereichstitel darf nicht leer sein",
   "e3b533fc09997762": "Arbeitsbereich konnte nicht umbenannt werden",
   "937a62a7c07cedb0": "Arbeitsbereichssymbol konnte nicht aktualisiert werden",
-  "e74d12d1f5e705c4": ["„", ["title"], "“ konnte nicht entfernt werden"],
-  "f6847180c0cc3391": ["Checkout ", ["path"], " entfernen"],
+  "dac5fd5eaedde6be": ["Gespeicherten Checkout ", ["path"], " entfernen"],
   "4e7cdd98c9610cee": "Entfernen",
   "8ae0bbf23e82945a": "Checkouts",
   "93b7ec1b229a1891": "Gemeinsame Einstellungen erfordern die Berechtigung, jeden Checkout in dieser Gruppe zu ändern.",
@@ -15552,29 +15515,6 @@
   "9c05bec146fa888e": "Arbeitsbereich konnte nicht archiviert werden",
   "1e8868890c6605c5": "Archivieren",
   "49acdb7e15af8e7b": "Gefahrenzone",
-  "a7e28cc09bb85621": "Checkout entfernen",
-  "557ab41746ac7983": "Diesen Arbeitsbereich überall entfernen",
-  "d58cd2a76b084587": "Löscht die Checkout-Einträge des ausgewählten Rechners und ihre Threads. Andere Rechner und Dateien auf der Festplatte bleiben unberührt.",
-  "d99a4e78be52f928": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Löscht ",
-          ["count"],
-          " Checkout-Eintrag und seine Threads auf jedem Rechner. Dateien auf der Festplatte bleiben unberührt."
-        ],
-        "other": [
-          "Löscht alle ",
-          ["count"],
-          " Checkout-Einträge und ihre Threads auf jedem Rechner. Dateien auf der Festplatte bleiben unberührt."
-        ]
-      }
-    ]
-  ],
-  "07df0af3ace8dcc6": "Löscht den Arbeitsbereichseintrag und seine Threads. Dateien auf der Festplatte bleiben unberührt.",
-  "c10045b02d70533f": "Alle Einträge entfernen",
   "49336f518559291d": "Globalen Standard verwenden",
   "6c186272112b17a4": "Dieser Checkout ist im ausgewählten Arbeitsbereich und in der ausgewählten Umgebung nicht mehr verfügbar.",
   "4b70e5c9c9ad3924": "Die Gruppierungsregel bestimmt, wie jeder Checkout Arbeitsbereichsgruppen in der Seitenleiste beitritt. Eine Änderung kann einen Checkout in einen anderen Arbeitsbereich verschieben.",

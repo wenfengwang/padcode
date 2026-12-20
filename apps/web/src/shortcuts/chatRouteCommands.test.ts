@@ -10,6 +10,7 @@ import * as settings from "../hooks/useSettings";
 import * as storage from "../hooks/useLocalStorage";
 import * as threadActions from "../lib/chatThreadActions";
 import * as previewFocus from "../lib/previewFocus";
+import { useUiStateStore } from "../uiStateStore";
 import { useRightPanelStore } from "../rightPanelStore";
 import * as entities from "../state/entities";
 import * as projectsState from "../state/projects";
@@ -36,6 +37,7 @@ function project(id: string): Project {
 describe("new thread commands", () => {
   it.each([
     { mode: "normal", count: 2, command: "chat.new", picker: false },
+    { mode: "selected-server-pending", count: 1, command: "chat.new", picker: true },
     { mode: "boring", count: 2, command: "chat.new", picker: false },
     { mode: "multiple-servers", count: 2, command: "chat.new", picker: true },
     { mode: "boring", count: 1, command: "chat.new", picker: false },
@@ -65,6 +67,11 @@ describe("new thread commands", () => {
     using register = vi.spyOn(dispatcher, "registerCommands").mockReturnValue(() => {});
     const router = { state: { matches: [] } } as unknown as AnyRouter;
     using stack = new DisposableStack();
+    if (scenario.mode === "selected-server-pending") {
+      const previous = useUiStateStore.getState().sidebarProjectScopeKeys;
+      stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: previous }));
+      useUiStateStore.setState({ sidebarProjectScopeKeys: ["server:remote"] });
+    }
     stack.defer(installChatRouteCommands(router));
     const commands = register.mock.calls[0]![0];
     const event = {
