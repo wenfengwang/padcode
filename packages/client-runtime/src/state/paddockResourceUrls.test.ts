@@ -5,6 +5,7 @@ import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { mFallback } from "gt-i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { classifyMarkdownImageSource } from "../markdownImages.ts";
 import {
   createPaddockResourceOpener,
   createPaddockResourceUrls,
@@ -454,6 +455,43 @@ describe("view", () => {
 });
 
 describe("open", () => {
+  it.each(["doc.pdf", "image.png"])(
+    "reads the same revision of a Markdown ./%s and its file-tree path only once",
+    async (name) => {
+      const { resources } = setup();
+      const source = classifyMarkdownImageSource(`./${name}`, "/work");
+      if (source._tag !== "WorkspaceFile") throw new Error("expected a workspace file");
+      const request = { wake: false, revision: "1" };
+      const link = await resources.open(
+        agentId,
+        { _tag: "media-file", threadId: thread, path: source.path },
+        request,
+      );
+      const tree = await resources.open(agentId, { ...file, cwd: "/work", path: name }, request);
+      expect(h.reads).toEqual([{ path: `/work/${name}`, start: 0 }]);
+      expect(link.url).toBe(tree.url);
+      link.release();
+      tree.release();
+    },
+  );
+
+  it("drops only dot directories from resolved sandbox paths", () => {
+    const { resources } = setup();
+    for (const [cwd, path, expected] of [
+      [".", "doc.pdf", "doc.pdf"],
+      ["/w/.", "docs/././.图 #?%2E.png", "/w/docs/.图 #?%2E.png"],
+      ["/w", "/w/./%2E/./doc.pdf", "/w/%2E/doc.pdf"],
+      ["/w", "/w/../doc.pdf", "/w/../doc.pdf"],
+      [".//w", "doc.pdf", ".//w/doc.pdf"],
+      ["/w", "/w/.", "/w/."],
+      ["/w", "/./", "/./"],
+      ["C:/work/.", "doc.pdf", "C:/work/./doc.pdf"],
+      ["//host/share/.", "doc.pdf", "//host/share/./doc.pdf"],
+    ] as const) {
+      expect(resources.filePath(agentId, { ...file, cwd, path })).toBe(expected);
+    }
+  });
+
   it("reads a workspace file afresh for every open, so a changed file opens with its new bytes", async () => {
     const { resources } = setup();
     const first = await resources.open(agentId, file);
@@ -625,7 +663,7 @@ describe("signed URLs", () => {
   it("keys a signed file by its path and revision, apart from its bytes", async () => {
     const { registry, resources } = setup();
     const atoms = [
-      resources.view(agentId, page, "rev-1", STREAMED),
+      resources.view(agentId, { ...page, path: "report/././index.html" }, "rev-1", STREAMED),
       resources.view(agentId, page, "rev-1", STREAMED),
       resources.view(agentId, page, "rev-2", STREAMED),
       resources.view(agentId, page, "rev-1"),
