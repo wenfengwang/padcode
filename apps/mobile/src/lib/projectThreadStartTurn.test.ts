@@ -71,6 +71,10 @@ describe("project thread title", () => {
     expect(relaunched.message.attachments).toEqual(uploadedAttachments);
   });
 
+  it("titles a prompt with nothing to name it by as a new session", () => {
+    expect(deriveThreadTitleFromPrompt(" ")).toBe("New session");
+  });
+
   it("starts a worktree of a plain project folder from each repository's default branch", () => {
     const input = buildProjectThreadStartTurnInput({
       projectId: ProjectId.make("project"),

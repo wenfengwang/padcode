@@ -39,6 +39,7 @@ import { Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg, type M } from "gt-i18n";
 
 import { agentFolderPath, agentSessionCwd } from "./agentFiles.ts";
+import { UNTITLED_SESSION_TITLE } from "./operations/threadTitle.ts";
 import {
   sessionVisitWatermark,
   type SessionListUpdate,
@@ -562,7 +563,7 @@ export function paddockThreadShell(
     creationSource: "web",
     id,
     projectId,
-    title: metadataText(session, "title")?.trim() ?? UNTITLED_THREAD_TITLE,
+    title: metadataText(session, "title")?.trim() ?? resolve(UNTITLED_SESSION_TITLE),
     providerInstanceId: instanceId,
     modelSelection: sessionModelSelection(
       session,
@@ -629,9 +630,6 @@ export function paddockThreadShell(
     deletedAt: session.deleted ? updatedAt : null,
   };
 }
-
-/** The title T3 gives a thread before it has one. */
-export const UNTITLED_THREAD_TITLE = "New thread";
 
 const SESSIONS_RETRY_BASE_MS = 1_000;
 const SESSIONS_RETRY_MAX_MS = 60_000;

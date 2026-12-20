@@ -306,22 +306,28 @@ it.each(["hasPendingApprovals", "hasPendingUserInput"] as const)(
   },
 );
 
-it("presents completion notifications and sound as soon as the shell completes", async () => {
-  await using app = setup();
-  state.mode = "notifications-and-sound";
-  app.start();
-  state.shells.set(
-    "one",
-    shell({
-      title: "New thread",
-      latestTurn: { turnId: "turn", state: "completed", completedAt: "2026-09-13T07:00:01.000Z" },
-    }),
-  );
-  expect(TestNotification.sent.map((sent) => [sent.title, sent.options.body])).toEqual([
-    ["Padcode", "Finished"],
-  ]);
-  expect(state.sound).toHaveBeenCalledWith("completion", expect.any(Function));
-});
+it.each([
+  { title: "New session", shown: "Padcode" },
+  { title: "New thread", shown: "New thread" },
+])(
+  "presents completion notifications and sound as soon as the shell completes (title: $title)",
+  async ({ title, shown }) => {
+    await using app = setup();
+    state.mode = "notifications-and-sound";
+    app.start();
+    state.shells.set(
+      "one",
+      shell({
+        title,
+        latestTurn: { turnId: "turn", state: "completed", completedAt: "2026-09-13T07:00:01.000Z" },
+      }),
+    );
+    expect(TestNotification.sent.map((sent) => [sent.title, sent.options.body])).toEqual([
+      [shown, "Finished"],
+    ]);
+    expect(state.sound).toHaveBeenCalledWith("completion", expect.any(Function));
+  },
+);
 
 it.each([
   { client: "desktop app", when: "at startup", bridge: {}, beforeGesture: 1 },
