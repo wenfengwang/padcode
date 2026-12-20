@@ -323,6 +323,12 @@ it("keeps all folders of one server visible as later pages arrive, excluding the
     await userEvent.click(page.getByRole("option", { name: /Other agent/ }));
     await expect.element(sidebar.getByText("Other session")).toBeInTheDocument();
     await expect.element(sidebar.getByText("Alpha thread")).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "New session on Other agent" }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: "Working directory: /home/user/workspace" }))
+      .toBeVisible();
   } finally {
     useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
   }

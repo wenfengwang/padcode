@@ -3203,6 +3203,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       toggleProjectScopeKey(item.value);
                     } else {
                       setProjectScopeKeys([item.value]);
+                      const target = projectGroupByScopeKey.get(item.value);
+                      const draft = newThreadContext.activeDraftThread;
+                      if (target && draft && draft.environmentId !== target.environmentId) {
+                        startThreadInProjectFolder(target);
+                      }
                     }
                   }}
                 >

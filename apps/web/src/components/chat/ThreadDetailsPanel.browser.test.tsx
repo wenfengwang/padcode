@@ -396,7 +396,7 @@ it("shows a linked pull request in a folder that is not a git repository", async
     pullRequests: [linkedPullRequest],
   });
   await using _screen = await render(<Panel fixture={fixture} />);
-  await expect.element(page.getByRole("region", { name: "Workspace" })).toBeVisible();
+  await expect.element(page.getByRole("region", { name: "Folder" })).toBeVisible();
   await expect.element(page.getByText("#27513")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Initialize Git" })).toBeVisible();
 });
@@ -408,7 +408,7 @@ it("offers no Initialize Git before the server config says where No project live
     configLoaded: false,
   });
   await using _screen = await render(<Panel fixture={fixture} />);
-  await expect.element(page.getByRole("region", { name: "Workspace" })).toBeVisible();
+  await expect.element(page.getByRole("region", { name: "Folder" })).toBeVisible();
   await expect
     .element(page.getByRole("button", { name: "Initialize Git" }))
     .not.toBeInTheDocument();
@@ -422,7 +422,7 @@ it("lists the t3.json actions on disk when the actions menu opens again after th
   t3File.cached = t3File.disk;
   await using _screen = await render(<Panel fixture={fixture} withScripts />);
 
-  const chooser = page.getByRole("button", { name: "Choose workspace action" });
+  const chooser = page.getByRole("button", { name: "Choose folder action" });
   await chooser.click();
   await expect.element(page.getByRole("menuitem", { name: /Dev 4100/ })).toBeVisible();
   await chooser.click();
@@ -446,7 +446,7 @@ it.each([true, false])(
       agent: { canOperate },
     });
     await using _screen = await render(<Panel fixture={fixture} withScripts />);
-    const add = page.getByRole("button", { name: "Add workspace script" });
+    const add = page.getByRole("button", { name: "Add folder script" });
     if (canOperate) await expect.element(add).toBeEnabled();
     else await expect.element(add).toBeDisabled();
   },
