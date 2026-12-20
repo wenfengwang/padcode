@@ -5,6 +5,7 @@ import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
 import { CODEX_ARTIFACT_TEMPLATE_HAST_PROPERTIES } from "./codexArtifactTemplates.ts";
 import {
   isWindowsDrivePathHref,
+  markdownSandboxImagePath,
   normalizeMarkdownLinkDestination,
   parseMarkdownSandboxFileLink,
 } from "./markdownLinks.ts";
@@ -159,7 +160,15 @@ export function rehypePreserveImageSourceMeta() {
         };
         for (const key of ["src", "dataDarkSrc", "dataLightSrc"]) {
           const value = node.properties[key];
-          if (typeof value === "string") node.properties[key] = normalizeUrlScheme(value);
+          if (typeof value !== "string") continue;
+          if (/^sandbox:/i.test(value)) {
+            // Only the chat renderer resolves sandbox files; never emit a browser-loadable src.
+            delete node.properties[key];
+            if (markdownSandboxImagePath(value) !== null) {
+              if (key === "src") node.properties.dataLocalSrc = value;
+              else node.properties[key] = value.replace(/^sandbox:/i, "sandbox:");
+            }
+          } else node.properties[key] = normalizeUrlScheme(value);
         }
       }
       node.children?.forEach(visit);
@@ -171,6 +180,7 @@ export function rehypePreserveImageSourceMeta() {
 }
 
 const IMAGE_SRC_PROTOCOLS = [...(defaultSchema.protocols?.src ?? []), "file", "t3-context"];
+const THEME_SRC_PROTOCOLS = [...IMAGE_SRC_PROTOCOLS, "sandbox"];
 const NORMALIZED_HREF_SCHEMES = new Set([...(defaultSchema.protocols?.href ?? []), "file"]);
 
 // The sanitizer compares schemes case-sensitively, so lowercase accepted link schemes first.
@@ -247,8 +257,8 @@ export const CHAT_MARKDOWN_SANITIZE_SCHEMA = {
       ...LOCAL_FILE_LINK_SCHEMES,
     ],
     src: IMAGE_SRC_PROTOCOLS,
-    dataDarkSrc: IMAGE_SRC_PROTOCOLS,
-    dataLightSrc: IMAGE_SRC_PROTOCOLS,
+    dataDarkSrc: THEME_SRC_PROTOCOLS,
+    dataLightSrc: THEME_SRC_PROTOCOLS,
   },
 } satisfies Schema;
 
@@ -283,6 +293,9 @@ export function chatMarkdownImageSource(
   const authoredSrc = normalizeMarkdownLinkDestination(source);
   return {
     authoredSrc,
-    classifiedSrc: typeof localSrc === "string" ? authoredSrc.replaceAll("\\", "/") : authoredSrc,
+    classifiedSrc:
+      typeof localSrc === "string" && isWindowsDrivePathHref(authoredSrc)
+        ? authoredSrc.replaceAll("\\", "/")
+        : authoredSrc,
   };
 }

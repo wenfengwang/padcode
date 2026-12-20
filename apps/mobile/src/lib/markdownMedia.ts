@@ -7,7 +7,10 @@ import {
   mediaMimeTypeFromExtension,
 } from "@t3tools/shared/mediaPreview";
 import { splitFilePathPosition } from "@t3tools/shared/fileLinks";
-import { parseMarkdownFileLink } from "@t3tools/shared/markdownLinks";
+import {
+  normalizeMarkdownLinkDestination,
+  parseMarkdownFileLink,
+} from "@t3tools/shared/markdownLinks";
 import {
   mediaFileReference,
   mediaUrlReference,
@@ -47,6 +50,7 @@ export function resolveMarkdownMediaPreview(
   | { readonly kind: "pdf" | "audio" | "document" | "file"; readonly source: FilePreviewSource }
   | { readonly kind: "video"; readonly source: MediaVideoPreviewSource }
   | null {
+  if (!input.imageEmbed && /^sandbox:/i.test(normalizeMarkdownLinkDestination(href))) return null;
   if (parseMarkdownFileLink(href)?.line !== undefined) return null;
   const classified = classifyMarkdownImageSource(href, input.workspaceRoot);
   if (classified._tag === "Direct" && /^data:(?!image\/|video\/)/i.test(classified.uri))
