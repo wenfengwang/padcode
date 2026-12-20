@@ -31,9 +31,9 @@ export function canTurnThreadIntoProject(thread: EnvironmentThreadShell): boolea
 }
 
 export async function turnThreadIntoProject(thread: EnvironmentThreadShell): Promise<void> {
-  const title = m(msg("Could not turn thread into a workspace"));
+  const title = m(msg("Could not save folder"));
   if (!readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope)) {
-    Dialog.alert(title, m(msg("This connection cannot change threads.")));
+    Dialog.alert(title, m(msg("This connection cannot change sessions.")));
     return;
   }
   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

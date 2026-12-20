@@ -322,7 +322,7 @@ it("Check for updates reads the template again and Refresh providers reads the h
     act(() => detail.button("Check for updates")!.click());
     expect(harness.refreshTemplate).toHaveBeenCalledOnce();
 
-    await act(async () => detail.button("Refresh providers")!.click());
+    await act(async () => detail.button("Refresh harnesses")!.click());
     expect(harness.runCommand).toHaveBeenCalledWith({ environmentId: agentId });
   } finally {
     detail.unmount();

@@ -62,7 +62,7 @@ export function WorkspaceEmptyDetail(props: {
                   ? gt`Select a pull request`
                   : issues
                     ? gt`Select an issue`
-                    : gt`Select a thread`}
+                    : gt`Select a session`}
             </Text>
             <Text className="text-center text-base text-foreground-muted">
               {settings
@@ -71,9 +71,7 @@ export function WorkspaceEmptyDetail(props: {
                   ? gt`Choose a pull request from the sidebar to review it.`
                   : issues
                     ? gt`Choose an issue from the sidebar to read it.`
-                    : Platform.OS === "android"
-                      ? gt`Choose a thread from the sidebar or start a new thread.`
-                      : gt`Choose a thread from the sidebar or start a new task.`}
+                    : gt`Choose a session from the sidebar or start a new session.`}
             </Text>
             {props.onStartNewTask && !pullRequests && !issues && !settings ? (
               Platform.OS === "android" ? (
@@ -85,7 +83,7 @@ export function WorkspaceEmptyDetail(props: {
                   onPress={props.onStartNewTask}
                 >
                   <Text className="text-base font-t3-bold text-primary-foreground">
-                    <T>New thread</T>
+                    <T>New session</T>
                   </Text>
                 </Pressable>
               )

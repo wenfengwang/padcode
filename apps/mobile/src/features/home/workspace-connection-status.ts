@@ -25,8 +25,8 @@ function workspaceConnectionStatusLabel(state: WorkspaceState, resolve: MessageR
   if (state.networkStatus === "offline") return resolve(msg("You are offline"));
   if (state.hasReadyEnvironment && state.hasSyncingConnectedEnvironment) {
     return state.hasLoadedShellSnapshot
-      ? resolve(msg("Syncing threads..."))
-      : resolve(msg("Loading threads..."));
+      ? resolve(msg("Syncing sessions..."))
+      : resolve(msg("Loading sessions..."));
   }
   if (state.connectingEnvironments.length === 1) {
     return resolve(
@@ -38,8 +38,8 @@ function workspaceConnectionStatusLabel(state: WorkspaceState, resolve: MessageR
       msg`${plural(
         { count: state.connectingEnvironments.length },
         {
-          one: part`Reconnecting ${{ count: state.connectingEnvironments.length }} environment`,
-          other: part`Reconnecting ${{ count: state.connectingEnvironments.length }} environments`,
+          one: part`Reconnecting ${{ count: state.connectingEnvironments.length }} server`,
+          other: part`Reconnecting ${{ count: state.connectingEnvironments.length }} servers`,
         },
       )}`,
     );
@@ -48,8 +48,8 @@ function workspaceConnectionStatusLabel(state: WorkspaceState, resolve: MessageR
   if (connectionError !== null) return connectionError;
   if (state.hasPendingShellSnapshot) {
     return state.hasLoadedShellSnapshot
-      ? resolve(msg("Syncing threads..."))
-      : resolve(msg("Loading threads..."));
+      ? resolve(msg("Syncing sessions..."))
+      : resolve(msg("Loading sessions..."));
   }
   return resolve(msg("Not connected"));
 }

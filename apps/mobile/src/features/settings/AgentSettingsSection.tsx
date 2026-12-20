@@ -31,27 +31,27 @@ export function AgentSettingsSection() {
 
   const add = () =>
     Dialog.prompt({
-      title: gt`New agent`,
+      title: gt`New server`,
       initialValue: "",
       confirmText: gt`Add`,
       onConfirm: (value) => {
         const name = value.trim();
         if (name === "") return;
         createAgent(name).then(refreshAgents, (cause: unknown) =>
-          Dialog.alert(gt`Could not add agent`, toPadcodeApiError(cause).message),
+          Dialog.alert(gt`Could not create server`, toPadcodeApiError(cause).message),
         );
       },
     });
 
   const rename = (entry: AgentEntry) =>
     Dialog.prompt({
-      title: gt`Rename agent`,
+      title: gt`Rename server`,
       initialValue: entry.displayName,
       confirmText: gt`Save`,
       onConfirm: (value) => {
         const name = value.trim();
         if (name === "" || name === entry.displayName) return;
-        void run(entry.agent.id, gt`Could not rename agent`, () =>
+        void run(entry.agent.id, gt`Could not rename server`, () =>
           renameAgent(entry.agent.id, name),
         );
       },
@@ -60,21 +60,21 @@ export function AgentSettingsSection() {
   const remove = (entry: AgentEntry) =>
     Dialog.confirm({
       title: gt`Delete ${{ label: entry.displayName }}?`,
-      message: gt`The agent and its sandbox are deleted.`,
+      message: gt`The server, its files and all its sessions will be deleted. This cannot be undone.`,
       confirmText: gt`Delete`,
       destructive: true,
       onConfirm: () =>
-        void run(entry.agent.id, gt`Could not delete agent`, () => deleteAgent(entry.agent.id)),
+        void run(entry.agent.id, gt`Could not delete server`, () => deleteAgent(entry.agent.id)),
     });
 
   return (
-    <SettingsSection title={gt`Agents`}>
+    <SettingsSection title={gt`Servers`}>
       {AsyncResult.isFailure(agentsResult) ? (
-        <SettingsRow icon="exclamationmark.triangle" label={gt`Could not load agents`} />
+        <SettingsRow icon="exclamationmark.triangle" label={gt`Could not load servers`} />
       ) : agents.length === 0 ? (
         <SettingsRow
           icon="desktopcomputer"
-          label={AsyncResult.isSuccess(agentsResult) ? gt`No agents yet` : gt`Loading agents…`}
+          label={AsyncResult.isSuccess(agentsResult) ? gt`No servers yet` : gt`Loading servers…`}
         />
       ) : (
         agents.map((entry) => (
@@ -93,7 +93,7 @@ export function AgentSettingsSection() {
           />
         ))
       )}
-      <SettingsRow icon="plus" label={gt`Add agent`} onPress={add} />
+      <SettingsRow icon="plus" label={gt`New server`} onPress={add} />
     </SettingsSection>
   );
 }

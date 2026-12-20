@@ -177,7 +177,7 @@ export async function sendPaddockDraft(input: {
     } catch (error) {
       return {
         kind: "refused",
-        reason: errorText(error, m(msg("The thread settings could not be saved."))),
+        reason: errorText(error, m(msg("The session settings could not be saved."))),
       };
     }
   }

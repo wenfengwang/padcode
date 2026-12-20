@@ -1364,7 +1364,7 @@ function ThreadSettingsModelsScreen() {
   };
   const searchToolbarInset = useSearchToolbarInset(search);
   const providerFilters = [
-    { id: "all-providers", title: gt`All providers`, value: null },
+    { id: "all-providers", title: gt`All harnesses`, value: null },
     ...session.providerGroups.map((group) => ({
       id: `provider:${group.providerKey}`,
       title: group.providerLabel,
@@ -1375,9 +1375,9 @@ function ThreadSettingsModelsScreen() {
   return (
     <>
       <AppBar
-        title={gt`Thread settings`}
+        title={gt`Session settings`}
         onClose={presentation.onClose}
-        closeAccessibilityLabel={gt`Cancel thread settings`}
+        closeAccessibilityLabel={gt`Cancel session settings`}
         search={search}
         menus={[
           {
@@ -1394,7 +1394,7 @@ function ThreadSettingsModelsScreen() {
               },
               {
                 id: "provider",
-                title: gt`Provider`,
+                title: gt`Harness`,
                 items: providerFilters.map((filter) => ({
                   id: filter.id,
                   title: filter.title,
@@ -1481,7 +1481,7 @@ function ThreadSettingsPickerNavigator(props: ThreadSettingsPickerPresentation) 
         <ThreadSettingsPickerStack.Screen
           name="ThreadSettingsModels"
           component={ThreadSettingsModelsScreen}
-          options={{ headerBackVisible: false, title: gt`Thread settings` }}
+          options={{ headerBackVisible: false, title: gt`Session settings` }}
         />
         <ThreadSettingsPickerStack.Screen
           name="ThreadSettingsChoice"

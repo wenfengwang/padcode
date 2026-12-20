@@ -86,7 +86,7 @@ it("reports a deleted session, a lost connection and a timeline error", () => {
   harness.error = new PaddockError({ status: 404, code: "not_found", message: "gone" });
   expect(renderReview().turns).toMatchObject({
     isLoading: false,
-    error: "This thread was deleted or is no longer available.",
+    error: "This session was deleted or is no longer available.",
   });
 
   harness.error = null;
@@ -113,7 +113,7 @@ it("reports a child thread its session no longer has as deleted, as its thread p
 
   expect(renderReview("thread-2").turns).toMatchObject({
     isLoading: false,
-    error: "This thread was deleted or is no longer available.",
+    error: "This session was deleted or is no longer available.",
   });
 });
 
@@ -140,7 +140,7 @@ it("reports a session deleted while its review is open, with its turns still loa
 
   expect(renderReview().turns).toMatchObject({
     isLoading: false,
-    error: "This thread was deleted or is no longer available.",
+    error: "This session was deleted or is no longer available.",
     retry: null,
   });
 });

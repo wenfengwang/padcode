@@ -101,7 +101,7 @@ export function SettingsEnvironmentsRouteScreen() {
       refresh={
         relaySession
           ? {
-              accessibilityLabel: gt`Refresh cloud environments`,
+              accessibilityLabel: gt`Refresh cloud servers`,
               disabled: isRefreshingCloud,
               onPress: () => void refreshCloudEnvironments(),
             }
@@ -109,7 +109,7 @@ export function SettingsEnvironmentsRouteScreen() {
       }
       actions={[
         {
-          accessibilityLabel: signedIn ? gt`Add agent` : gt`Sign in with Paddock`,
+          accessibilityLabel: signedIn ? gt`New server` : gt`Sign in with Paddock`,
           icon: "plus",
           tintColor: headerIconColor,
           onPress: signedIn ? promptNewAgent : () => navigation.navigate("SettingsEnvironmentNew"),

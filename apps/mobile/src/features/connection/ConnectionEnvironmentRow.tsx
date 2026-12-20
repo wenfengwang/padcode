@@ -57,6 +57,7 @@ export function ConnectionEnvironmentRow(props: {
   readonly connectionReadOnly?: boolean;
   readonly onToggle: () => void;
   readonly onMembers?: (environmentId: EnvironmentId) => void;
+  readonly onOpenSessions?: ((environmentId: EnvironmentId) => void) | undefined;
   readonly onReconnect: (environmentId: EnvironmentId) => void;
   readonly onRemove: (environmentId: EnvironmentId) => void;
   readonly onSetEnabled: (environmentId: EnvironmentId, enabled: boolean) => void;
@@ -121,11 +122,12 @@ export function ConnectionEnvironmentRow(props: {
     );
   };
 
-  const toggleLabel = props.opensDetails
-    ? gt`Manage ${{ environment: props.environment.environmentLabel }}`
-    : props.expanded
-      ? gt`Collapse details for ${{ environment: props.environment.environmentLabel }}`
-      : gt`Expand details for ${{ environment: props.environment.environmentLabel }}`;
+  const toggleLabel =
+    props.opensDetails && canManage
+      ? gt`Manage ${{ environment: props.environment.environmentLabel }}`
+      : props.expanded
+        ? gt`Collapse details for ${{ environment: props.environment.environmentLabel }}`
+        : gt`Expand details for ${{ environment: props.environment.environmentLabel }}`;
 
   return (
     <View className="bg-grouped-card">
@@ -133,8 +135,16 @@ export function ConnectionEnvironmentRow(props: {
         <Pressable
           className="min-w-0 flex-1 gap-0.5 active:opacity-70"
           accessibilityRole="button"
-          accessibilityLabel={toggleLabel}
-          onPress={props.onToggle}
+          accessibilityLabel={
+            props.onOpenSessions
+              ? gt`Open sessions on ${{ environment: props.environment.environmentLabel }}`
+              : toggleLabel
+          }
+          onPress={
+            props.onOpenSessions
+              ? () => props.onOpenSessions?.(props.environment.environmentId)
+              : props.onToggle
+          }
         >
           <View className="flex-row items-center gap-1.5">
             {dotState === null ? null : (
@@ -203,9 +213,11 @@ export function ConnectionEnvironmentRow(props: {
           value={enabled}
         />
         <Pressable
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
+          accessible={props.onOpenSessions !== undefined}
+          accessibilityRole="button"
+          accessibilityLabel={toggleLabel}
+          accessibilityElementsHidden={!props.onOpenSessions}
+          importantForAccessibility={props.onOpenSessions ? "yes" : "no-hide-descendants"}
           onPress={props.onToggle}
           style={{
             minWidth: 44,

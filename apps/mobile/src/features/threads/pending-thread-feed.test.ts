@@ -402,6 +402,31 @@ describe("a message sent to an idle Paddock session", () => {
   const queued = input("msg_idle", "hello", { state: "queued" });
   const accepted = input("msg_idle", "hello", { turnId: "trn_1" });
 
+  it("regroups cached messages for the current viewer without absorbing another user's steer", () => {
+    const peer = input("peer", "hello", {
+      actor: { kind: "user", id: "usr_2", name: "Robin" },
+      turnId: "trn_1",
+      queuedDuringTurn: "trn_1",
+    });
+    const feed = buildThreadFeed(
+      paddockVisibleTurnItems({
+        sessionId: "ses_1",
+        harness: "claude-code",
+        nodes: [turn("trn_1", true, [accepted, peer])],
+        threads: new Map(),
+        tasks: new Map(),
+      }),
+    );
+    const shown = appendPendingThreadMessages(feed, feed, [
+      { ...pending("optimistic"), createdAt: "2026-12-18T10:00:03.000Z" },
+    ]);
+    const group = createThreadFeedGrouping();
+    const mine = group(shown, { viewerId: "usr_1" });
+    expect(mine[0]?.userMessageGrouping.groupedWithNext).toBe(false);
+    expect(mine[1]?.userMessageGrouping.groupedWithNext).toBe(false);
+    expect(group(shown, { viewerId: "usr_2" })[1]?.userMessageGrouping.groupedWithNext).toBe(true);
+  });
+
   it("stays one sent bubble at the end of the feed, never a pending queued one", () => {
     const cache = paddockTimelineCache();
     const optimistic = {

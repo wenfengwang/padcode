@@ -185,10 +185,10 @@ describe("React Compiler coverage", () => {
 
   // The compiler once silently dropped these caches, so the new-task context
   // value changed on every provider render and re-rendered every consumer.
-  it("caches the new-task model options and host environments", () => {
+  it("caches the new-session model options and folder choices", () => {
     const file = "src/features/threads/new-task-flow-provider.tsx";
     expect(compilerCachedCalls(file, "buildModelOptions")).toEqual([true]);
-    expect(compilerCachedCalls(file, "repositoryGroupingKeyOf")).toEqual([true, true]);
+    expect(compilerCachedCalls(file, "buildHomeProjectScopes")).toEqual([true]);
   });
 
   // An uncached registration would re-register the workspace inspector on every render.

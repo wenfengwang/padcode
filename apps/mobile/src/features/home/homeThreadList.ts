@@ -1,7 +1,7 @@
 import {
   buildProjectGroups,
   pickableProjectGroups,
-  resolveScratchProjectScopeKey,
+  derivePhysicalProjectKey,
 } from "@t3tools/client-runtime/state/project-grouping";
 import type {
   EnvironmentProject,
@@ -47,6 +47,34 @@ function getProjectSortTimestamp(
         Number.NEGATIVE_INFINITY);
 }
 
+export function serverFolderGroups(
+  projects: ReadonlyArray<EnvironmentProject>,
+  mode: SidebarProjectGroupingMode,
+  resolve: MessageResolver,
+) {
+  const byServer = new Map<EnvironmentId, EnvironmentProject[]>();
+  for (const project of projects) {
+    const folders = byServer.get(project.environmentId);
+    if (folders) folders.push(project);
+    else byServer.set(project.environmentId, [project]);
+  }
+  return Array.from(byServer).flatMap(([environmentId, folders]) =>
+    buildProjectGroups(
+      {
+        projects: folders,
+        settings: { sidebarProjectGroupingMode: mode, sidebarProjectGroupingOverrides: {} },
+      },
+      resolve,
+    ).map((group) => ({
+      ...group,
+      key:
+        group.key === derivePhysicalProjectKey(group.representative)
+          ? group.key
+          : `${environmentId}:${group.key}`,
+    })),
+  );
+}
+
 export function buildHomeProjectScopes(
   input: {
     readonly projects: ReadonlyArray<EnvironmentProject>;
@@ -58,17 +86,7 @@ export function buildHomeProjectScopes(
   const projects = input.projects.filter(
     (project) => input.environmentId === null || project.environmentId === input.environmentId,
   );
-  return buildProjectGroups(
-    {
-      projects,
-      groupScratchProjects: true,
-      settings: {
-        sidebarProjectGroupingMode: input.projectGroupingMode,
-        sidebarProjectGroupingOverrides: {},
-      },
-    },
-    resolve,
-  ).map((group) => {
+  return serverFolderGroups(projects, input.projectGroupingMode, resolve).map((group) => {
     return {
       key: group.key,
       title: group.label,
@@ -84,19 +102,11 @@ export function buildHomeProjectScopes(
 /** The scope the thread list's project filter shows; an archived or unknown key shows all projects. */
 export function resolveHomeProjectFilterScope(
   scopes: ReadonlyArray<HomeProjectScope>,
-  projects: ReadonlyArray<EnvironmentProject>,
-  options: {
-    readonly selectedProjectKey: string | null;
-    readonly projectGroupingMode: SidebarProjectGroupingMode;
-  },
+  options: { readonly selectedProjectKey: string | null },
 ): HomeProjectScope | null {
-  // A legacy per-environment scratch key resolves here; the stored value is only
-  // rewritten when the user picks a filter.
-  const key = resolveScratchProjectScopeKey(options.selectedProjectKey, projects, {
-    sidebarProjectGroupingMode: options.projectGroupingMode,
-    sidebarProjectGroupingOverrides: {},
-  });
-  return pickableProjectGroups(scopes).find((scope) => scope.key === key) ?? null;
+  return (
+    pickableProjectGroups(scopes).find((scope) => scope.key === options.selectedProjectKey) ?? null
+  );
 }
 
 export function findHomeProjectScope(
@@ -115,6 +125,30 @@ export function findHomeProjectScope(
     ) ??
     null
   );
+}
+
+export function folderFilterOptions(
+  scopes: ReadonlyArray<HomeProjectScope>,
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+  servers: ReadonlyArray<{ readonly environmentId: EnvironmentId; readonly label: string }>,
+  selectedServer: EnvironmentId | null,
+) {
+  const ordered = sortHomeProjectScopes({
+    scopes,
+    threads,
+    pendingTasks: [],
+    projectSortOrder: "updated_at",
+  });
+  return pickableProjectGroups(ordered).map((scope) => {
+    const server =
+      !selectedServer && servers.length > 1
+        ? servers.find((entry) => entry.environmentId === scope.representative.environmentId)
+        : null;
+    return {
+      key: scope.key,
+      label: server ? [server.label, scope.title].join(" · ") : scope.title,
+    };
+  });
 }
 
 export function sortHomeProjectScopes(input: {

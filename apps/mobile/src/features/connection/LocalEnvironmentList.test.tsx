@@ -30,6 +30,9 @@ vi.mock("../../components/ui/Button", () => ({
     <button onClick={onPress}>{label}</button>
   ),
 }));
+vi.mock("../layout/workspace/useOpenServerSessions", () => ({
+  useOpenServerSessions: () => vi.fn(),
+}));
 vi.mock("./ConnectionEnvironmentRow", () => ({ ConnectionEnvironmentRow: () => null }));
 
 import { LocalEnvironmentList } from "./LocalEnvironmentList";
@@ -71,20 +74,20 @@ it("explains that + opens Paddock sign-in when signed out", () => {
   harness.directory = AsyncResult.success([]);
   show();
   expect(container.textContent).toContain("sign in with Paddock");
-  expect(container.textContent).not.toContain("No agents yet");
+  expect(container.textContent).not.toContain("No servers yet");
 });
 
 it("says No agents yet only once the agent list is read and empty", () => {
   harness.directory = AsyncResult.initial(true);
   show();
-  expect(container.textContent).toContain("Loading agents…");
-  expect(container.textContent).not.toContain("No agents yet");
+  expect(container.textContent).toContain("Loading servers…");
+  expect(container.textContent).not.toContain("No servers yet");
 
   harness.directory = AsyncResult.failure(Cause.fail(new Error("Padcode API is unreachable")));
   show();
-  expect(container.textContent).toContain("Could not load agents");
+  expect(container.textContent).toContain("Could not load servers");
   expect(container.textContent).toContain("Padcode API is unreachable");
-  expect(container.textContent).not.toContain("No agents yet");
+  expect(container.textContent).not.toContain("No servers yet");
   act(() =>
     [...container.querySelectorAll("button")].find((b) => b.textContent === "Retry")!.click(),
   );
@@ -92,10 +95,10 @@ it("says No agents yet only once the agent list is read and empty", () => {
 
   harness.directory = AsyncResult.success([{ environmentId: "agt_1" }]);
   show();
-  expect(container.textContent).toContain("Loading agents…");
+  expect(container.textContent).toContain("Loading servers…");
 
   harness.directory = AsyncResult.success([]);
   show();
-  expect(container.textContent).toContain("No agents yet");
-  expect(container.textContent).not.toContain("Could not load agents");
+  expect(container.textContent).toContain("No servers yet");
+  expect(container.textContent).not.toContain("Could not load servers");
 });

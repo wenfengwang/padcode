@@ -14,11 +14,12 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { updateAgentProjects } from "../padcodeApi";
-import { agentDirectoryAtom, refreshAgents } from "./agents";
+import { agentAccessAtom, agentDirectoryAtom, refreshAgents } from "./agents";
 import { agentSessionsAtom } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
 import { m } from "../i18n/messages";
 import { updateUserWorkspaces, userWorkspaceRecordsAtom } from "./userSettings";
+import { newTaskComposerDraftsAtom } from "./use-composer-drafts";
 import { agentGitExec } from "./vcs";
 
 const userWorkspacesAtom = Atom.make((get) =>
@@ -27,14 +28,20 @@ const userWorkspacesAtom = Atom.make((get) =>
 
 const agentProjectOwnersAtom = Atom.make((get): ReadonlyArray<AgentProjectOwner> => {
   const agents = get(agentDirectoryAtom);
-  return AsyncResult.isSuccess(agents)
-    ? agents.value.map(({ environmentId, agent, displayName: label }) => ({
-        environmentId,
-        title: label,
-        createdAt: agent.createdAt,
-        folders: agentAddedFolders(agent.metadata),
-      }))
-    : [];
+  if (!AsyncResult.isSuccess(agents)) return [];
+  const drafts = Object.values(get(newTaskComposerDraftsAtom));
+  return agents.value.map(({ environmentId, agent, displayName }) => {
+    const folders = new Set(agentAddedFolders(agent.metadata));
+    const access = get(agentAccessAtom(environmentId));
+    if (access.canOperateThreads && access.canReadFiles) {
+      for (const { project } of drafts) {
+        if (project?.environmentId === environmentId && project.projectId.startsWith("/")) {
+          folders.add(project.projectId);
+        }
+      }
+    }
+    return { environmentId, title: displayName, createdAt: agent.createdAt, folders: [...folders] };
+  });
 }).pipe(Atom.withEquality(sameAgentProjectOwners), Atom.withLabel("mobile-agent-project-owners"));
 
 export const environmentProjects = createAgentProjectAtoms({

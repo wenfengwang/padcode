@@ -192,8 +192,8 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
         ? gt`Update ${{ environment: environment.environmentLabel }}?`
         : gt`Update server?`,
       capabilities.serverSelfUpdate === "desktop-managed"
-        ? gt`Install ${{ product: "Padcode" }} ${{ version: targetVersion }}. The desktop app will close and relaunch. Running threads may be interrupted.`
-        : gt`Install ${{ product: "Padcode" }} ${{ version: targetVersion }}. The server will restart and reconnect. Running threads may be interrupted.`,
+        ? gt`Install ${{ product: "Padcode" }} ${{ version: targetVersion }}. The desktop app will close and relaunch. Running sessions may be interrupted.`
+        : gt`Install ${{ product: "Padcode" }} ${{ version: targetVersion }}. The server will restart and reconnect. Running sessions may be interrupted.`,
       [
         { text: gt`Cancel`, style: "cancel" },
         {
@@ -431,7 +431,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                       <Text className="text-sm text-foreground-muted">
                         {capabilities?.serverSelfUpdate === "desktop-managed"
                           ? gt`Update the desktop app on this machine.`
-                          : gt`Update and restart ${{ product: "Padcode" }} on this machine.`}
+                          : gt`Update and restart ${{ product: "Padcode" }} on this server.`}
                       </Text>
                     ) : null}
                   </View>
@@ -486,13 +486,13 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                     />
                   ) : null}
                 </SettingsSection>
-                {connected && capabilities?.sandboxWorkspaces ? (
+                {agent === null && connected && capabilities?.sandboxWorkspaces ? (
                   <MachinesSection environmentId={environmentId} />
                 ) : null}
-                <SettingsSection title={gt`Providers`}>
+                <SettingsSection title={agent ? gt`Harnesses` : gt`Providers`}>
                   <SettingsActionRow
                     icon="arrow.clockwise"
-                    label={gt`Refresh providers`}
+                    label={agent ? gt`Refresh harnesses` : gt`Refresh providers`}
                     disabled={busy || !canRead}
                     loading={pending === "refresh"}
                     onPress={() => {
@@ -573,7 +573,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                         {provider.versionAdvisory?.status === "behind_latest" &&
                         !provider.versionAdvisory.canUpdate ? (
                           <Text className="text-sm text-foreground-muted">
-                            <T>Update this provider on the server's machine.</T>
+                            <T>Update this provider on the server.</T>
                           </Text>
                         ) : null}
                       </View>

@@ -54,30 +54,30 @@ function ArchivedThreadsHeader(props: {
   const hasCustomFilter = props.selectedEnvironmentId !== null || props.sortOrder !== "newest";
   return (
     <AppBar
-      title={gt`Archived threads`}
+      title={gt`Archived sessions`}
       onBack={() => navigation.goBack()}
       search={{
         value: props.searchQuery,
         onChangeText: props.onSearchQueryChange,
-        placeholder: gt`Search archived threads`,
+        placeholder: gt`Search archived sessions`,
         compactPlaceholder: gt({ context: "search field placeholder" })`Search`,
         mode: "inline",
         compactToolbar: width < 700,
       }}
       menus={[
         {
-          title: gt`Archived thread options`,
+          title: gt`Archived session options`,
           icon: hasCustomFilter
             ? "line.3.horizontal.decrease.circle.fill"
             : "line.3.horizontal.decrease.circle",
           items: [
             {
               id: "environment",
-              title: gt({ context: "filter menu heading" })`Environment`,
+              title: gt({ context: "filter menu heading" })`Server`,
               items: [
                 {
                   id: "all-environments",
-                  title: gt`All environments`,
+                  title: gt`All servers`,
                   selected: props.selectedEnvironmentId === null,
                   onPress: () => props.onEnvironmentChange(null),
                 },
@@ -109,7 +109,7 @@ function ArchivedThreadsHeader(props: {
             },
             {
               id: "refresh",
-              title: gt`Refresh archived threads`,
+              title: gt`Refresh archived sessions`,
               onPress: props.onRefresh,
             },
           ],
@@ -393,10 +393,10 @@ export function ArchivedThreadsScreen(props: {
       <EmptyState
         detail={
           isFiltered
-            ? gt`Try another search or environment.`
-            : gt`Threads you archive will appear here.`
+            ? gt`Try another search or server.`
+            : gt`Sessions you archive will appear here.`
         }
-        title={isFiltered ? gt`No matching threads` : gt`No archived threads`}
+        title={isFiltered ? gt`No matching sessions` : gt`No archived sessions`}
       />
     );
   }, [gt, isFiltered, isInitialLoad]);

@@ -40,7 +40,7 @@ export function ConnectionsRouteScreen() {
         closeAccessibilityLabel={gt`Close`}
         actions={[
           {
-            accessibilityLabel: signedIn ? gt`Add agent` : gt`Sign in with Paddock`,
+            accessibilityLabel: signedIn ? gt`New server` : gt`Sign in with Paddock`,
             icon: "plus",
             onPress: signedIn ? promptNewAgent : () => navigation.navigate("ConnectionsNew"),
           },

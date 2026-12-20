@@ -1,3 +1,4 @@
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { availableScratchWorkspaceRoot } from "@t3tools/client-runtime/operations/projects";
 import {
@@ -115,6 +116,8 @@ export function resolveEnvironmentProjectMatch(
   projectsOnTarget: ReadonlyArray<EnvironmentProject>,
   selectedProject: EnvironmentProject | null,
 ): EnvironmentProject | null {
+  const home = projectsOnTarget.find((folder) => folder.workspaceRoot === AGENT_WORKSPACE_PATH);
+  if (home) return home;
   const repositoryKey = selectedProject?.repositoryIdentity
     ? repositoryGroupingKeyOf(selectedProject.repositoryIdentity)
     : null;
@@ -230,24 +233,30 @@ export function newTaskFilteredProject(
 export function newTaskDestination(options: {
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly requestId: string;
+  readonly selectedEnvironmentId?: EnvironmentId | null;
   readonly useLastProject: boolean | undefined;
   readonly currentProject: ProjectRef | undefined;
   readonly filteredProject: ProjectRef | undefined;
   readonly lastProject: ProjectRef | undefined;
 }) {
+  const server = options.selectedEnvironmentId;
+  const folders = options.projects.filter((folder) => !server || folder.environmentId === server);
   const find = (ref: ProjectRef | undefined) =>
     ref &&
-    options.projects.find(
-      (project) => project.environmentId === ref.environmentId && project.id === ref.projectId,
+    folders.find(
+      (folder) => folder.environmentId === ref.environmentId && folder.id === ref.projectId,
     );
-  // A remembered project that was archived since opens the picker; the current one still wins.
   const last = find(options.lastProject);
-  const project =
+  const current = find(options.currentProject);
+  const filtered = find(options.filteredProject);
+  const remembered =
     options.useLastProject === false
       ? undefined
-      : (find(options.currentProject) ??
-        find(options.filteredProject) ??
-        (last?.archivedAt == null ? last : undefined));
+      : (current ?? filtered ?? (last?.archivedAt == null ? last : undefined));
+  const home = folders.every((folder) => folder.environmentId === folders[0]?.environmentId)
+    ? folders.find((folder) => folder.workspaceRoot === AGENT_WORKSPACE_PATH)
+    : undefined;
+  const project = (server ? filtered : undefined) ?? remembered ?? home;
   return project
     ? {
         draft: {

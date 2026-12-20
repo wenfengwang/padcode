@@ -187,7 +187,7 @@ function usePadcodeAccountRows(): readonly SettingsListRow[] {
       onPress: () =>
         Dialog.confirm({
           title: gt`Sign out of Padcode?`,
-          message: gt`This device stops showing your agents and threads until you sign in again.`,
+          message: gt`This device stops showing your servers and sessions until you sign in again.`,
           confirmText: gt`Sign out`,
           destructive: true,
           onConfirm: () => {
@@ -284,7 +284,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
           representative: scopedProjectMembers[0]!,
           members: scopedProjectMembers,
         })
-      : (selectedProject?.label ?? gt`Unavailable workspace`);
+      : (selectedProject?.label ?? gt`Unavailable folder`);
   const page = (
     target: SettingsPageTarget,
     icon: SettingsListRow["icon"],
@@ -299,7 +299,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
       rows: [
         page("SettingsOrganization", "gearshape", gt`General`),
         page("SettingsAppearance", "paintbrush", gt`Appearance`),
-        page("SettingsThreadRows", "text.alignleft", gt`Thread rows`),
+        page("SettingsThreadRows", "text.alignleft", gt`Session rows`),
         page("SettingsFollowUp", "bubble.left.and.bubble.right", gt`Chat`),
         ...(navigationCustomizationAvailable()
           ? [page("SettingsNavigation", "line.3.horizontal", gt`Navigation tabs`)]
@@ -309,9 +309,9 @@ function useSettingsIndexSections(): SettingsListSection[] {
       ],
     },
     {
-      title: gt`Agents`,
+      title: gt`Sessions & tasks`,
       rows: [
-        page("SettingsThreads", "text.bubble", gt`Threads`),
+        page("SettingsThreads", "text.bubble", gt`Sessions`),
         page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
       ],
     },
@@ -321,7 +321,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
         page(
           "SettingsProjectOverview",
           "folder",
-          gt`Workspaces`,
+          gt`Folders`,
           selectedProjectKey !== null ? { value: projectLabel } : undefined,
         ),
         page(
