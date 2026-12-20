@@ -56,7 +56,7 @@ describe("KeybindingsSettings.logic", () => {
       ]),
       "Linux x86_64",
     );
-    const german = { Custom: "Benutzerdefiniert", Workspace: "Arbeitsbereich" };
+    const german = { Custom: "Benutzerdefiniert", Folder: "Ordner" };
     const resolve = ((message: string | Msg) => {
       const source = mFallback(message);
       return german[source as keyof typeof german] ?? source;
@@ -64,7 +64,7 @@ describe("KeybindingsSettings.logic", () => {
     const search = (query: string) =>
       filterKeybindingRows(rows, query, resolve, "Linux x86_64").map((row) => row.command);
     expect(search("Benutzerdefiniert")).toEqual(["chat.new"]);
-    expect(search("arbeitsbereich")).toEqual(["script.build.run"]);
+    expect(search("ordner")).toEqual(["script.build.run"]);
     expect(search("Custom")).toEqual(["chat.new"]);
   });
 
@@ -540,7 +540,7 @@ describe("KeybindingsSettings.logic", () => {
       },
     ] satisfies ResolvedKeybindingsConfig);
 
-    expect(rows[0]?.conflicts).toEqual(["Chat: New Local"]);
+    expect(rows[0]?.conflicts).toEqual(["Session: New in Current Folder"]);
     const disabledRows = buildKeybindingRows([
       rows[0]!.binding,
       { ...rows[1]!.binding, whenAst: { type: "identifier", name: "false" } },
@@ -554,13 +554,13 @@ describe("KeybindingsSettings.logic", () => {
         key: "mod+n",
         when: "",
       }),
-    ).toEqual(["Chat: New Local"]);
+    ).toEqual(["Session: New in Current Folder"]);
   });
 
   it.each([
-    { platform: "Linux x86_64", ctrl: ["Chat: New"], meta: [] },
-    { platform: "Win32", ctrl: ["Chat: New"], meta: [] },
-    { platform: "MacIntel", ctrl: [], meta: ["Chat: New"] },
+    { platform: "Linux x86_64", ctrl: ["Session: New"], meta: [] },
+    { platform: "Win32", ctrl: ["Session: New"], meta: [] },
+    { platform: "MacIntel", ctrl: [], meta: ["Session: New"] },
   ])("resolves mod to the $platform modifier when reporting conflicts", (expected) => {
     const rows = buildKeybindingRows(
       compileResolvedKeybindingsConfig([
@@ -576,7 +576,7 @@ describe("KeybindingsSettings.logic", () => {
     expect(conflictsFor("meta+k")).toEqual(expected.meta);
     expect(
       keybindingConflictLabels(rows, { rowId: "new", key: "ctrl+k", when: "" }, expected.platform),
-    ).toEqual(["Chat: New Local", ...expected.ctrl].toSorted());
+    ).toEqual(["Session: New in Current Folder", ...expected.ctrl].toSorted());
   });
 
   it("treats a true condition like no condition when reporting conflicts", () => {
@@ -588,7 +588,10 @@ describe("KeybindingsSettings.logic", () => {
       "Linux x86_64",
     );
 
-    expect(rows.map((row) => row.conflicts)).toEqual([["Chat: New Local"], ["Chat: New"]]);
+    expect(rows.map((row) => row.conflicts)).toEqual([
+      ["Session: New in Current Folder"],
+      ["Session: New"],
+    ]);
   });
 
   it("keeps mod and ctrl shortcuts apart when their when contexts differ", () => {

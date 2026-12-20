@@ -1,3 +1,4 @@
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -47,6 +48,57 @@ function makeProject(overrides: Partial<Project> = {}): Project {
 }
 
 describe("environment grouping", () => {
+  it("lists every folder under its server, not under a shared repository or a folder alias", () => {
+    const projects = [primaryEnvironmentId, remoteEnvironmentId].flatMap((environmentId) => [
+      makeProject({
+        environmentId,
+        id: ProjectId.make("/shared"),
+        workspaceRoot: "/shared",
+        repositoryIdentity,
+      }),
+      makeProject({
+        environmentId,
+        id: ProjectId.make(AGENT_WORKSPACE_PATH),
+        workspaceRoot: AGENT_WORKSPACE_PATH,
+        title: "Alias",
+        hasCustomTitle: true,
+      }),
+      makeProject({
+        environmentId,
+        id: ProjectId.make("/elsewhere"),
+        workspaceRoot: "/elsewhere",
+        archivedAt: "2026-01-01T00:00:00Z",
+      }),
+    ]);
+    const groups = buildSidebarProjectSnapshots({
+      projects,
+      settings: defaultGroupingSettings,
+      primaryEnvironmentId,
+      byServer: true,
+      resolveEnvironmentLabel: (id) => (id === primaryEnvironmentId ? "Frontend" : "Backend"),
+    });
+    expect(groups.map((group) => group.displayName)).toEqual(["Frontend", "Backend"]);
+    expect(groups[1]?.memberProjectRefs).toEqual(
+      projects.slice(3).map(({ environmentId, id }) => ({ environmentId, projectId: id })),
+    );
+    const entries = buildSidebarProjectPickerEntries({
+      groups,
+      preferredProjectRef: {
+        environmentId: primaryEnvironmentId,
+        projectId: ProjectId.make("/shared"),
+      },
+    });
+    expect(
+      entries.map(({ targetProject }) => [
+        targetProject.environmentId,
+        targetProject.workspaceRoot,
+      ]),
+    ).toEqual([
+      [primaryEnvironmentId, "/shared"],
+      [remoteEnvironmentId, AGENT_WORKSPACE_PATH],
+    ]);
+  });
+
   it("opens physical scratch settings from the merged filter, including a remote thread target", () => {
     const local = makeProject({
       title: "No project",
@@ -152,12 +204,9 @@ describe("environment grouping", () => {
         environmentId === remoteEnvironmentId ? "remote" : "primary",
     });
 
-    expect(snapshots).toHaveLength(1);
-    expect(snapshots[0]?.groupedProjectCount).toBe(2);
-    expect(snapshots[0]?.memberProjects.map((project) => project.id)).toEqual([
-      primary.id,
-      remote.id,
-    ]);
+    expect(snapshots).toHaveLength(2);
+    expect(snapshots.map((group) => group.groupedProjectCount)).toEqual([1, 1]);
+    expect(snapshots.map((group) => group.id)).toEqual([primary.id, remote.id]);
   });
 
   it("dedupes stale project rows before logical grouping", () => {
@@ -185,18 +234,17 @@ describe("environment grouping", () => {
         environmentId === remoteEnvironmentId ? "remote" : "primary",
     });
 
-    expect(snapshots).toHaveLength(1);
-    expect(snapshots[0]?.projectKey).toBe(repositoryIdentity.canonicalKey);
-    expect(snapshots[0]?.memberProjects.map((project) => project.id)).toEqual([
-      canonical.id,
-      remote.id,
-    ]);
+    expect(snapshots).toHaveLength(2);
+    expect(snapshots[0]?.projectKey).not.toBe(snapshots[1]?.projectKey);
+    expect(snapshots[0]?.memberProjects.map((project) => project.id)).toEqual([canonical.id]);
     expect(snapshots[0]?.memberProjectRefs).toEqual([
       {
         environmentId: primaryEnvironmentId,
         projectId: staleWithoutRepositoryIdentity.id,
       },
       { environmentId: primaryEnvironmentId, projectId: canonical.id },
+    ]);
+    expect(snapshots[1]?.memberProjectRefs).toEqual([
       { environmentId: remoteEnvironmentId, projectId: remote.id },
     ]);
 
@@ -277,7 +325,9 @@ describe("environment grouping", () => {
       },
     });
     const destination = entries.find(
-      (entry) => entry.group.projectKey === destinationRepositoryIdentity.canonicalKey,
+      (entry) =>
+        entry.group.environmentId === remoteEnvironmentId &&
+        entry.group.memberProjectRefs.some((ref) => ref.projectId === destinationRemote.id),
     );
     const fallback = entries.find((entry) => entry.group.displayName === "fallback");
 
@@ -313,7 +363,7 @@ describe("environment grouping", () => {
     });
 
     expect(entry?.targetProject).toMatchObject({ environmentId: open.environmentId, id: open.id });
-    expect(entry?.group.memberProjectRefs).toContainEqual({
+    expect(entry?.group.memberProjectRefs).not.toContainEqual({
       environmentId: archived.environmentId,
       projectId: archived.id,
     });

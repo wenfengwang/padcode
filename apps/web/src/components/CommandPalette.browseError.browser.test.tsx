@@ -46,6 +46,15 @@ vi.mock("../state/agents", async (original) => {
     ),
   };
 });
+vi.mock("../state/agentFiles", async (original) => ({
+  ...(await original<typeof import("../state/agentFiles")>()),
+  useAgentFilesAccess: () => ({
+    canReadFiles: true,
+    canWriteFiles: true,
+    isPending: false,
+    error: null,
+  }),
+}));
 vi.mock("../state/filesystem", async (original) => {
   const actual = await original<typeof import("../state/filesystem")>();
   const Cause = await import("effect/Cause");
@@ -65,7 +74,7 @@ vi.mock("../state/filesystem", async (original) => {
 });
 
 const thread = scopeThreadRef(EnvironmentId.make("local"), ThreadId.make("thread"));
-const folderField = () => page.getByPlaceholder("Choose a workspace folder");
+const folderField = () => page.getByPlaceholder("Choose a folder");
 const agentMissing = "Padcode could not read your Paddock agent: agent agt_x not found.";
 
 it("shows why the folders could not be listed", async () => {

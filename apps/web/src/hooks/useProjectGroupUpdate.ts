@@ -98,13 +98,17 @@ export function useProjectPin() {
   type PinnableGroup = {
     readonly memberProjects: ReadonlyArray<ProjectGroupMember>;
     readonly pinned: boolean;
+    readonly serverScope?: boolean;
+    readonly id?: ProjectGroupMember["id"];
   };
   const canPinProjectGroup = (group: PinnableGroup) =>
     canOrganizeProjectGroup(group.memberProjects) &&
     group.memberProjects.every((member) => operableEnvironmentIds.has(member.environmentId));
   const setProjectGroupPinned = (group: PinnableGroup, pinned: boolean) => {
     void updateProjectGroup(
-      group.memberProjects,
+      group.serverScope
+        ? group.memberProjects.filter((member) => member.id === group.id)
+        : group.memberProjects,
       { pinned },
       pinned ? m(msg("Failed to pin workspace")) : m(msg("Failed to unpin workspace")),
     );

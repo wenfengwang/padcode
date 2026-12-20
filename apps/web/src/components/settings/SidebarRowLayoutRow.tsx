@@ -126,11 +126,11 @@ export function SidebarRowLayoutRow() {
   return (
     <SettingsRow
       {...searchableSetting("sidebar-row-layout")}
-      description={gt`Choose what sidebar thread cards show, and where.`}
+      description={gt`Choose what sidebar session cards show, and where.`}
       resetAction={
         isDefault ? null : (
           <SettingResetButton
-            ariaLabel={gt`Reset sidebar thread rows to default`}
+            ariaLabel={gt`Reset sidebar session rows to default`}
             onClick={reset}
           />
         )
@@ -150,10 +150,10 @@ export function SidebarRowLayoutRow() {
           <DialogPopup className="max-w-3xl">
             <DialogHeader>
               <DialogTitle>
-                <T>Sidebar thread rows</T>
+                <T>Sidebar session rows</T>
               </DialogTitle>
               <DialogDescription>
-                <T>Choose what each thread row shows, and where.</T>
+                <T>Choose what each session row shows, and where.</T>
               </DialogDescription>
             </DialogHeader>
             <DialogPanel>
@@ -896,7 +896,7 @@ function RowHeightChoice(props: { layout: SidebarRowLayout }) {
           >
             <HeightSketch same={choice === "same"} />
             <Radio value={choice} />
-            {choice === "same" ? gt`Same height` : gt`Fit each thread`}
+            {choice === "same" ? gt`Same height` : gt`Fit each session`}
           </label>
         ))}
       </RadioGroup>

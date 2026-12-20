@@ -186,7 +186,7 @@ it("adds, renames, upgrades and deletes agents through the Padcode API", async (
         body: undefined,
       });
 
-      await userEvent.click(page.getByRole("button", { name: "Add agent" }));
+      await userEvent.click(page.getByRole("button", { name: "New server" }));
       await userEvent.fill(page.getByLabelText("Name"), "  Fresh agent ");
       await userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
       await expect.element(page.getByText("Fresh agent")).toBeVisible();
@@ -207,7 +207,7 @@ it("adds, renames, upgrades and deletes agents through the Padcode API", async (
       });
 
       await userEvent.click(page.getByRole("button", { name: "Delete Renamed agent" }));
-      await userEvent.click(page.getByRole("button", { name: "Delete agent" }));
+      await userEvent.click(page.getByRole("button", { name: "Delete server" }));
       await expect.element(page.getByText("Renamed agent")).not.toBeInTheDocument();
       expect(api.agents.map((entry) => entry.id)).toEqual(["agt_old"]);
     },
@@ -222,14 +222,14 @@ it("the home screen without agents adds the first agent instead of pairing a com
       <HostedEmptyState />
     </SidebarProvider>,
     async () => {
-      await expect.element(page.getByText("No agents yet")).toBeVisible();
+      await expect.element(page.getByText("No servers yet")).toBeVisible();
       await expect
-        .element(page.getByText("Add an agent to start threads in its own sandbox."))
+        .element(page.getByText("Create a server to start your first session."))
         .toBeVisible();
       expect(document.body.textContent).not.toContain("t3 pair");
       expect(document.body.textContent).not.toContain("Add pairing link");
 
-      await userEvent.click(page.getByRole("button", { name: "Add agent" }));
+      await userEvent.click(page.getByRole("button", { name: "New server" }));
       await userEvent.fill(page.getByLabelText("Name"), "First agent");
       await userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
       await expect

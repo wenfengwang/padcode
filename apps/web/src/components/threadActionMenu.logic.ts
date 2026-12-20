@@ -79,7 +79,7 @@ export function buildDraftActionMenuItems(
       ? [
           {
             id: "project-settings" as const,
-            label: resolve(msg("Workspace settings")),
+            label: resolve(msg("Folder settings")),
             icon: "settings",
           },
         ]
@@ -143,13 +143,13 @@ export function buildThreadActionMenuItems(
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   const items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canFind
-      ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
+      ? [{ id: "find" as const, label: resolve(msg("Find in session")), icon: "text-search" }]
       : []),
     ...(state.branch
       ? [
           {
             id: "new-thread-on-branch" as const,
-            label: resolve(msg`New thread on ${{ branch: state.branch }}`),
+            label: resolve(msg`New session on ${{ branch: state.branch }}`),
             icon: "message-square-plus",
           },
         ]
@@ -157,8 +157,8 @@ export function buildThreadActionMenuItems(
     ...(state.supports.pinning
       ? [
           state.isPinned
-            ? { id: "unpin" as const, label: resolve(msg("Unpin thread")), icon: "pin-off" }
-            : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
+            ? { id: "unpin" as const, label: resolve(msg("Unpin session")), icon: "pin-off" }
+            : { id: "pin" as const, label: resolve(msg("Pin session")), icon: "pin" },
         ]
       : []),
     ...(state.supports.settlement
@@ -166,16 +166,20 @@ export function buildThreadActionMenuItems(
           state.isSettled
             ? {
                 id: "unsettle" as const,
-                label: resolve(msg("Un-settle thread")),
+                label: resolve(msg("Un-settle session")),
                 icon: "circle-check",
               }
-            : { id: "settle" as const, label: resolve(msg("Settle thread")), icon: "circle-check" },
+            : {
+                id: "settle" as const,
+                label: resolve(msg("Settle session")),
+                icon: "circle-check",
+              },
         ]
       : []),
     ...(state.supports.snooze
       ? [
           state.isSnoozed
-            ? { id: "unsnooze" as const, label: resolve(msg("Wake thread")), icon: "clock" }
+            ? { id: "unsnooze" as const, label: resolve(msg("Wake session")), icon: "clock" }
             : {
                 id: "snooze" as const,
                 label: resolve(msg({ context: "verb, snooze the thread" })`Snooze`),
@@ -198,7 +202,7 @@ export function buildThreadActionMenuItems(
       : []),
     {
       id: "rename",
-      label: resolve(msg("Rename thread")),
+      label: resolve(msg("Rename session")),
       icon: "pencil",
       disabled: state.canRename === false,
       separatorBefore: true,
@@ -225,7 +229,7 @@ export function buildThreadActionMenuItems(
       ? [
           {
             id: "move-workspace" as const,
-            label: resolve(msg("Move to workspace…")),
+            label: resolve(msg("Move to folder…")),
             icon: "folder",
             disabled: state.isRunning,
           },
@@ -236,7 +240,7 @@ export function buildThreadActionMenuItems(
           {
             id: "filter-by-project" as const,
             label: state.projectFilter.isActive
-              ? resolve(msg("Show all workspaces"))
+              ? resolve(msg("Show all servers"))
               : resolve(msg`Filter by ${{ project: state.projectFilter.label }}`),
             icon: "folder-tree",
           },
@@ -246,7 +250,7 @@ export function buildThreadActionMenuItems(
       ? [
           {
             id: "turn-into-project" as const,
-            label: resolve(msg("Turn into workspace")),
+            label: resolve(msg("Save folder")),
             icon: "folder-plus",
             disabled: state.isRunning,
           },
@@ -295,16 +299,16 @@ export function buildThreadActionMenuItems(
           : []),
         {
           id: "copy-thread",
-          label: resolve(msg({ context: "copy the thread contents" })`Thread`),
+          label: resolve(msg({ context: "copy the thread contents" })`Session`),
           icon: "message-square",
         },
-        { id: "copy-thread-id", label: resolve(msg("Thread ID")), icon: "hash" },
+        { id: "copy-thread-id", label: resolve(msg("Session ID")), icon: "hash" },
       ],
     },
-    { id: "project-settings", label: resolve(msg("Workspace settings")), icon: "settings" },
+    { id: "project-settings", label: resolve(msg("Folder settings")), icon: "settings" },
     {
       id: "archive",
-      label: resolve(msg("Archive thread")),
+      label: resolve(msg("Archive session")),
       icon: "archive",
       disabled: state.isRunning,
       separatorBefore: true,

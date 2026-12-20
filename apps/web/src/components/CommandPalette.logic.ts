@@ -53,9 +53,11 @@ export function buildLinkedThreadActionItems(
     kind: "action",
     value: `thread:${input.environmentId}:${thread.id}`,
     threadRef: { environmentId: input.environmentId, threadId: thread.id },
-    title: thread.title || resolve(msg("Untitled thread")),
+    title: thread.title || resolve(msg("Untitled session")),
     description:
-      thread.archivedAt === null ? resolve(msg("Linked thread")) : resolve(msg("Archived thread")),
+      thread.archivedAt === null
+        ? resolve(msg("Linked session"))
+        : resolve(msg("Archived session")),
     searchTerms: [input.query, thread.title],
     icon: input.icon,
     run: () => input.runThread({ environmentId: input.environmentId, id: thread.id }),
@@ -89,6 +91,7 @@ export type CommandPaletteOpenIntent =
       readonly kind: "add-project";
       /** The draft a project is being picked for; one with user content moves to it. */
       readonly draftId?: DraftId;
+      readonly folderOn?: EnvironmentId;
     }
   | {
       readonly kind: "search";
@@ -115,7 +118,11 @@ export type CommandPaletteUiAction =
       readonly query: string;
       readonly linkedThreads?: CommandPaletteLinkedThreads;
     }
-  | { readonly _tag: "OpenAddProject"; readonly draftId?: DraftId }
+  | {
+      readonly _tag: "OpenAddProject";
+      readonly draftId?: DraftId;
+      readonly folderOn?: EnvironmentId;
+    }
   | { readonly _tag: "OpenNewThreadIn" }
   | { readonly _tag: "OpenWorkspaceFolder"; readonly target: WorkspaceFolderPickerTarget }
   | { readonly _tag: "OpenChangeTheme" }
@@ -178,6 +185,7 @@ export function reduceCommandPaletteUiState(
     case "OpenAddProject":
       return openWithIntent({
         kind: "add-project",
+        ...(action.folderOn ? { folderOn: action.folderOn } : {}),
         ...(action.draftId ? { draftId: action.draftId } : {}),
       });
     case "OpenWorkspaceFolder":
@@ -501,7 +509,7 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
       thread.id === input.activeThread?.id &&
       thread.environmentId === input.activeThread.environmentId;
     if (isCurrent) {
-      descriptionParts.push(resolve(msg("Current thread")));
+      descriptionParts.push(resolve(msg("Current session")));
     }
 
     const leadingContent = input.renderLeadingContent?.(thread);
@@ -658,14 +666,14 @@ export function filterCommandPaletteGroups(
     if (input.threadSearchItems.length > 0) {
       searchableGroups.push({
         value: "threads-search",
-        label: resolve(msg("Threads")),
+        label: resolve(msg("Sessions")),
         items: input.threadSearchItems,
       });
     }
     if (input.projectSearchItems.length > 0) {
       searchableGroups.push({
         value: "projects-search",
-        label: resolve(msg("Workspaces")),
+        label: resolve(msg("Servers")),
         items: input.projectSearchItems,
       });
     }
@@ -842,7 +850,7 @@ export function buildRootGroups(
   if (input.recentThreadItems.length > 0) {
     groups.push({
       value: "recent-threads",
-      label: resolve(msg("Recent Threads")),
+      label: resolve(msg("Recent Sessions")),
       items: input.recentThreadItems,
     });
   }
@@ -855,9 +863,9 @@ export function getCommandPaletteInputPlaceholder(
 ): string {
   switch (mode) {
     case "root":
-      return resolve(msg("Search commands, workspaces, and threads..."));
+      return resolve(msg("Search commands, servers, and sessions..."));
     case "root-browse":
-      return resolve(msg("Enter workspace path (e.g. ~/projects/my-app)"));
+      return resolve(msg("Enter folder path (e.g. ~/projects/my-app)"));
     case "submenu":
       return resolve(msg("Search..."));
     case "submenu-browse":

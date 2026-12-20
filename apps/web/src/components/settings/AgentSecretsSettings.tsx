@@ -199,7 +199,7 @@ function DeleteSecretButton({
               </T>
             </AlertDialogTitle>
             <AlertDialogDescription>
-              <T>New commands in the agent's sandbox no longer see it.</T>
+              <T>New commands in the server's sandbox no longer see it.</T>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -245,7 +245,7 @@ function AgentSecretsSection({
       ) : result.value.length === 0 ? (
         <SettingsRow
           title={gt`No secrets`}
-          description={gt`Secrets reach the agent's sandbox as environment variables or, bound to hosts, only in requests to those hosts.`}
+          description={gt`Secrets reach the server's sandbox as environment variables or, bound to hosts, only in requests to those hosts.`}
         />
       ) : (
         result.value.map((secret) => (
@@ -296,24 +296,24 @@ export function AgentSecretsSettings({ agentId }: { readonly agentId?: string } 
   const error = apiFailureMessage(agentsResult);
   if (error !== null) {
     return (
-      <SettingsSection title={gt`Agent secrets`}>
-        <SettingsRow title={gt`Could not load agents`} description={error} />
+      <SettingsSection title={gt`Server secrets`}>
+        <SettingsRow title={gt`Could not load servers`} description={error} />
       </SettingsSection>
     );
   }
   if (!AsyncResult.isSuccess(agentsResult)) {
     return (
-      <SettingsSection title={gt`Agent secrets`}>
-        <SettingsRow title={gt`Loading agents…`} />
+      <SettingsSection title={gt`Server secrets`}>
+        <SettingsRow title={gt`Loading servers…`} />
       </SettingsSection>
     );
   }
   if (agentsResult.value.length === 0) {
     return (
-      <SettingsSection title={gt`Agent secrets`}>
+      <SettingsSection title={gt`Server secrets`}>
         <SettingsRow
-          title={gt`No agents yet`}
-          description={gt`Add an agent in Connections to give it secrets.`}
+          title={gt`No servers yet`}
+          description={gt`Create a server in Settings → Servers to add secrets.`}
         />
       </SettingsSection>
     );

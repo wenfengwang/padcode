@@ -87,7 +87,7 @@ export interface SettingsSearchAvailability {
 }
 
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
-  "/settings/projects": msg("Workspaces"),
+  "/settings/projects": msg("Folders"),
   "/settings/general": msg("General"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
@@ -95,12 +95,12 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/providers": msg("Providers"),
-  "/settings/threads": msg("Threads"),
+  "/settings/threads": msg("Sessions"),
   "/settings/browser": msg("Browser"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
   "/settings/source-control": msg("Source control & issues"),
   "/settings/worktrees": msg("Worktrees"),
-  "/settings/connections": msg("Environments"),
+  "/settings/connections": msg("Servers"),
   "/settings/access": msg("Sharing & access"),
   "/settings/secrets": msg("Secrets"),
   "/settings/maintenance": msg("Maintenance"),
@@ -280,7 +280,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "project-defaults",
-    title: msg("Workspace defaults and overrides"),
+    title: msg("Folder defaults and overrides"),
     to: "/settings/threads",
     scope: "project-defaults",
     searchTerms: [
@@ -290,11 +290,11 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "project-overview",
-    title: msg("Workspace overview"),
+    title: msg("Folder overview"),
     to: "/settings/projects",
     searchTerms: [
       msg("Pin"),
-      msg("Pinned workspaces come first in workspace pickers."),
+      msg("Pinned folders come first in folder pickers."),
       msg("name icon emoji image checkout remove delete"),
     ],
   },
@@ -375,7 +375,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "thread-details-items",
-    title: msg("Thread details"),
+    title: msg("Session details"),
     to: "/settings/appearance",
     searchTerms: [
       msg(
@@ -385,7 +385,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "sidebar-row-layout",
-    title: msg("Sidebar thread rows"),
+    title: msg("Sidebar session rows"),
     to: "/settings/appearance",
     searchTerms: [
       msg(
@@ -470,16 +470,16 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "project-grouping",
-    title: msg("Workspace grouping"),
+    title: msg("Folder grouping"),
     to: "/settings/general",
-    searchTerms: [msg("combine matching repositories environments sidebar")],
+    searchTerms: [msg("group folders repository server")],
   },
   {
     id: "project-order",
-    title: msg("Workspace order"),
+    title: msg("Server order"),
     to: "/settings/general",
     searchTerms: [
-      msg("sort workspaces sidebar manual created recent"),
+      msg("sort servers sidebar manual created recent"),
       msg("sort projects sidebar manual created recent"),
     ],
   },
@@ -511,7 +511,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "boring-sidebar",
-    title: msg("Boring sidebar (group by workspace)"),
+    title: msg("Boring sidebar (group by server)"),
     to: "/settings/labs",
     searchTerms: [
       msg("beta folders workspace tree classic sidebar"),
@@ -720,19 +720,19 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "auto-settle-inactive-threads",
-    title: msg("Auto-settle inactive threads"),
+    title: msg("Auto-settle inactive sessions"),
     to: "/settings/threads",
     searchTerms: [msg("sidebar inactivity days no activity automatically")],
   },
   {
     id: "auto-settle-merged-threads",
-    title: msg("Auto-settle merged threads"),
+    title: msg("Auto-settle merged sessions"),
     to: "/settings/threads",
     searchTerms: [msg("pull request merge closed automatically sidebar")],
   },
   {
     id: "keep-threads-with-pull-requests",
-    title: msg("Keep threads with a PR"),
+    title: msg("Keep sessions with a PR"),
     to: "/settings/threads",
     targetId: "auto-settle-inactive-threads",
     searchTerms: [msg("pull request inactivity auto-settle merge close sidebar")],
@@ -746,7 +746,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "thread-notifications",
-    title: msg("Thread notifications"),
+    title: msg("Session notifications"),
     to: "/settings/general",
     searchTerms: [msg("notification sound alert completion input approval desktop")],
   },
@@ -850,7 +850,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "continue-threads-after-server-update",
-    title: msg("Continue threads after restarts"),
+    title: msg("Continue sessions after restarts"),
     to: "/settings/maintenance",
     scope: "project-defaults",
     searchTerms: [
@@ -879,7 +879,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "new-threads",
-    title: msg("New threads"),
+    title: msg("New sessions"),
     to: "/settings/threads",
     scope: "project-defaults",
     searchTerms: [msg("default workspace mode draft local worktree")],
@@ -900,7 +900,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "add-project-starts-in",
-    title: msg("Add workspace starts in"),
+    title: msg("Folder browser starts in"),
     to: "/settings/threads",
     scope: "environment-defaults",
     searchTerms: [msg("base directory folder browser path home")],
@@ -952,7 +952,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "thread-title-instructions",
-    title: msg("Thread title instructions"),
+    title: msg("Session title instructions"),
     to: "/settings/threads",
     scope: "project-defaults",
     searchTerms: [msg("generated thread titles prompt custom style naming rename regenerate")],
@@ -1412,7 +1412,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "connections-environment",
-    title: msg("This machine"),
+    title: msg("This server"),
     to: "/settings/access",
     searchTerms: [
       msg(
@@ -1422,9 +1422,11 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "remote-environments",
-    title: msg("Environments"),
+    title: msg("Servers"),
     to: "/settings/connections",
-    searchTerms: [msg("add pair backend host code ssh config agent tunnel saved t3 connect")],
+    searchTerms: [
+      msg("new server create rename configure upgrade delete pair backend ssh tunnel t3 connect"),
+    ],
   },
   {
     id: "load-balancing",
@@ -1464,7 +1466,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "archive",
-    title: msg("Archived threads"),
+    title: msg("Archived sessions"),
     to: "/settings/archived",
     searchTerms: [
       msg("restore reopen deleted history workspaces"),

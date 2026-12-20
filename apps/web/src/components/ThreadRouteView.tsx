@@ -203,15 +203,15 @@ function UnreachableEnvironmentState() {
     <Empty className="flex-1">
       <EmptyHeader>
         <EmptyTitle>
-          <T>Thread unavailable</T>
+          <T>Session unavailable</T>
         </EmptyTitle>
         <EmptyDescription>
-          <T>This thread is on an environment this app is not connected to.</T>
+          <T>This session is on a server this app is not connected to.</T>
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button render={<Link to="/settings/connections" />} size="sm">
-          <T>Open Environments</T>
+          <T>Open Servers</T>
         </Button>
       </EmptyContent>
     </Empty>

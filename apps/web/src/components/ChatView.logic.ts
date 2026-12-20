@@ -419,7 +419,7 @@ export function buildLocalDraftThread(
   return presentThreadShell(draftThread.environmentId, {
     id: threadId,
     projectId: draftThread.projectId,
-    title: resolve(msg("New thread")),
+    title: resolve(msg({ context: "start a conversation" })`New session`),
     providerInstanceId: fallbackModelSelection.instanceId,
     modelSelection: fallbackModelSelection,
     runtimeMode: draftThread.runtimeMode,
@@ -763,7 +763,7 @@ export function getStartedThreadModelChangeBlockReason(
   return {
     title: resolve(msg("Start a new chat to switch providers")),
     description: resolve(
-      msg("This thread does not support switching providers after it has started."),
+      msg("This session does not support switching providers after it has started."),
     ),
   };
 }
@@ -1121,7 +1121,7 @@ export function makeModelDisabledReason(
       resolve,
     );
     return reason
-      ? resolve(msg`${{ reason: reason.description }} Start a new thread to use this model.`)
+      ? resolve(msg`${{ reason: reason.description }} Start a new session to use this model.`)
       : null;
   };
 }

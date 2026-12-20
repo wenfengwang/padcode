@@ -12,6 +12,8 @@ export interface CommandPaletteOpenDetail {
   readonly open?: "add-project" | "new-thread-in";
   /** With add-project: the draft the new project is picked for. */
   readonly draftId?: DraftId | null;
+  /** Choose the draft's working directory without saving a folder on this server. */
+  readonly folderOn?: EnvironmentId;
   readonly query?: string;
   readonly linkedThreads?: CommandPaletteLinkedThreads;
 }
@@ -26,6 +28,7 @@ export function openCommandPalette(detail: CommandPaletteOpenDetail = {}): void 
     dispatchCommandPalette({
       _tag: "OpenAddProject",
       ...(detail.draftId ? { draftId: detail.draftId } : {}),
+      ...(detail.draftId && detail.folderOn ? { folderOn: detail.folderOn } : {}),
     });
   } else if (detail.query !== undefined) {
     dispatchCommandPalette({

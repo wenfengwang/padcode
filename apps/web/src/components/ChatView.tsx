@@ -48,6 +48,7 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
 import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
+import { folderSettingsKey } from "../sidebarProjectGrouping";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import type {
@@ -241,10 +242,7 @@ import { useOpenPanelPullRequestUrl } from "../hooks/useOpenPanelPullRequestUrl"
 import { isPreviewFocused } from "../lib/previewFocus";
 import { getTerminalFocusOwner } from "../lib/terminalFocus";
 import { draftModelSelectionApplies, threadHasStarted } from "../lib/chatThreadActions";
-import {
-  deriveLogicalProjectKeyFromSettings,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
   isSameSidebarThreadRef,
   useSidebarPendingFileDropStore,
@@ -958,7 +956,7 @@ export default function ChatView(props: ChatViewProps) {
   const sideChatParent = useQuietThreadShell(sideChatParentRef);
   const parentThreadLink = (() => {
     if (sideChatParentRef !== null) {
-      const title = sideChatParent?.title ?? gt`Parent thread`;
+      const title = sideChatParent?.title ?? gt`Parent session`;
       // Embedded, the parent is the view around it.
       if (embedded) return { title, sideChat: true };
       return {
@@ -973,7 +971,7 @@ export default function ChatView(props: ChatViewProps) {
       };
     }
     if (parentSubagentThreadRef !== null) {
-      const title = paddockChild?.parentTitle ?? parentSubagentThread?.title ?? gt`Parent thread`;
+      const title = paddockChild?.parentTitle ?? parentSubagentThread?.title ?? gt`Parent session`;
       // Embedded in its parent's panel, the parent is the view around it.
       if (
         parentPanel !== undefined &&
@@ -1017,7 +1015,7 @@ export default function ChatView(props: ChatViewProps) {
       ? null
       : {
           threadId: parentSubagentThreadRef.threadId,
-          title: paddockChild?.parentTitle ?? parentSubagentThread?.title ?? gt`Parent thread`,
+          title: paddockChild?.parentTitle ?? parentSubagentThread?.title ?? gt`Parent session`,
         };
   const { threadError, sessionDismissal: threadErrorSessionDismissal } = resolveThreadErrorBanner({
     isServerThread,
@@ -1259,7 +1257,7 @@ export default function ChatView(props: ChatViewProps) {
   const projectGroupingSettings = selectProjectGroupingSettings(settings);
   const activeDraftLogicalProjectKey =
     !isServerThread && activeProject
-      ? deriveLogicalProjectKeyFromSettings(activeProject, projectGroupingSettings)
+      ? folderSettingsKey(activeProject, projectGroupingSettings)
       : undefined;
   const handleOpenDraftProjectSettings = () => {
     if (!activeDraftLogicalProjectKey) return;
@@ -1341,7 +1339,8 @@ export default function ChatView(props: ChatViewProps) {
     activeProjectIsScratch && draftId !== null,
   );
   const hasMultipleEnvironments = logicalProjectEnvironments.length > 1;
-  const canAutoBalanceEnvironments = hasMultipleEnvironments && !activeProjectIsScratch;
+  const canAutoBalanceEnvironments =
+    hasMultipleEnvironments && !activeProjectIsScratch && !activeAgentThread;
   const activeEnvironmentOption =
     logicalProjectEnvironments.find(
       (environment) => environment.environmentId === activeThread?.environmentId,
@@ -1355,7 +1354,6 @@ export default function ChatView(props: ChatViewProps) {
       routeKind,
       draftId,
       settings,
-      projectGroupingSettings,
       activeProject,
       activeThreadKey,
       isServerThread,
@@ -2068,8 +2066,6 @@ export default function ChatView(props: ChatViewProps) {
     selectedProvider,
     composerHasAttachments,
     activeProjectKey,
-    activeProjectIsScratch,
-    projectGroupingSettings,
     sendInFlightRef,
   });
 
@@ -2112,7 +2108,7 @@ export default function ChatView(props: ChatViewProps) {
   const insertArtifactTemplateStable = useStableCallback(insertArtifactTemplate);
   const sendAppMessage = async (text: string) => {
     if (!isServerThread || activeThreadId === null) {
-      throw new Error(gt`Messages from apps need a started thread.`);
+      throw new Error(gt`Messages from apps need a started session.`);
     }
     if (text.trim() === "" || paddockThread?.connection === "deleted") {
       throw new Error(gt`Message not sent`);
@@ -3028,7 +3024,7 @@ export default function ChatView(props: ChatViewProps) {
       : isSubagentThread
         ? gt`Subagent threads cannot start side chats.`
         : activeAgentThread && !agentSideChats
-          ? gt`Agent threads do not have side chats yet.`
+          ? gt`Side chats are not available for these sessions yet.`
           : serverConfig === null
             ? gt`Side chats are not ready yet. Try again in a moment.`
             : serverConfig.environment.capabilities.sideChats !== true
@@ -3040,7 +3036,7 @@ export default function ChatView(props: ChatViewProps) {
                       activeThread?.worktreePath ?? null,
                       serverProjection?.runs ?? [],
                     )
-                  ? gt`Available once the thread's worktree is set up.`
+                  ? gt`Available once the session's worktree is set up.`
                   : null;
   const openSideChatStable = useStableCallback(() => void sideChat.open());
   const openSurfaceInMainView = useOpenSurfaceInMainView(activeThreadRef);
@@ -3852,17 +3848,17 @@ export default function ChatView(props: ChatViewProps) {
                                 isRevertingCheckpoint={isRevertingCheckpoint}
                                 sendDisabledReason={
                                   !canOperateThread
-                                    ? gt`This connection cannot change threads.`
+                                    ? gt`This connection cannot change sessions.`
                                     : (paddockAttachmentProblemText(
                                         paddockComposer.attachmentProblem,
                                       ) ??
                                       (missingWorkspace && !queuedRunEdit.isEditing
                                         ? missingWorkspace.sandboxDeleted
-                                          ? gt`Workspace sandbox deleted`
-                                          : gt`Workspace folder missing`
+                                          ? gt`Server sandbox deleted`
+                                          : gt`Working directory missing`
                                         : null) ??
                                       (isEnvironmentChanging
-                                        ? gt`Preparing machine`
+                                        ? gt`Preparing server`
                                         : isRevertingCheckpoint
                                           ? gt`Rewinding conversation`
                                           : feedbackUploading

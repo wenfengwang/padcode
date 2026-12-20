@@ -1,8 +1,4 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import {
-  deriveLogicalProjectKeyFromSettings,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 
 import {
@@ -11,8 +7,8 @@ import {
   type DraftId,
   useComposerDraftStore,
 } from "../composerDraftStore";
-import { getClientSettings } from "../hooks/useSettings";
 import { hasActiveVoiceInput } from "../speech/voiceInputSession";
+import { hasExplicitComposerModelSelection } from "./chatThreadActions";
 import { trackPendingWorkspaceDefault } from "./draftWorkspaceDefaults";
 import { retargetDraftWorkspace } from "./retargetDraftWorkspace";
 import { seedDraftModelSelection } from "./seedDraftModelSelection";
@@ -22,26 +18,26 @@ import { seedDraftModelSelection } from "./seedDraftModelSelection";
  * no active dictation, the caller should open the project's own draft to avoid replacing it
  * and stranding browser tabs on it.
  */
-export function moveDraftToProject(draftId: DraftId, project: EnvironmentProject): boolean {
+export function moveDraftToProject(
+  draftId: DraftId,
+  project: Pick<EnvironmentProject, "environmentId" | "id">,
+): boolean {
   const store = useComposerDraftStore.getState();
   const session = store.getDraftSession(draftId);
   if (
     session === null ||
     session.promotedTo != null ||
     (!composerDraftHasUserContent(store.getComposerDraft(draftId)) &&
+      !hasExplicitComposerModelSelection(store.getComposerDraft(draftId)) &&
       !hasActiveVoiceInput(composerTargetKey(draftId)))
   ) {
     return false;
   }
   const projectRef = scopeProjectRef(project.environmentId, project.id);
-  store.setLogicalProjectDraftThreadId(
-    deriveLogicalProjectKeyFromSettings(
-      project,
-      selectProjectGroupingSettings(getClientSettings()),
-    ),
-    projectRef,
-    draftId,
-  );
+  store.setProjectDraftThreadId(projectRef, draftId, {
+    environmentSelection: "manual",
+    loadBalancedEnvironmentId: null,
+  });
   if (session.environmentId !== project.environmentId || session.projectId !== project.id) {
     const current = { envMode: session.envMode, startFromOrigin: session.startFromOrigin };
     // A send waits on this; a read stuck on a reconnecting machine falls back to no project file.

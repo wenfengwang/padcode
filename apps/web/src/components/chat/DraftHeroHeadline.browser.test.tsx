@@ -74,7 +74,7 @@ it("the new-thread workspace picker follows the manual sidebar order", async () 
   });
   await expect.element(trigger).toHaveTextContent("render");
   await userEvent.click(trigger);
-  await expect.element(page.getByRole("option", { name: "Add workspace" })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: "Manage servers" })).toBeVisible();
 
   // The draft's own workspace leads; the rest keep the sidebar's order.
   await vi.waitFor(() => {
@@ -87,7 +87,7 @@ it("the new-thread workspace picker follows the manual sidebar order", async () 
       expect.stringMatching(/render$/),
       expect.stringMatching(/beta$/),
       expect.stringMatching(/alpha$/),
-      "Add workspace",
+      "Manage servers",
     ]);
   });
 });
@@ -118,11 +118,26 @@ it("starts a draft in a folder over in the agent's own workspace without a works
   const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
   await router.load();
   await using _app = await render(<AppRoot router={router} />, { router: false, locale: false });
-  const startWithout = page.getByRole("button", { name: "or start without a workspace" });
+  const startWithout = page.getByRole("button", { name: "Use default folder" });
   await expect.element(startWithout).toBeVisible();
   await userEvent.click(startWithout);
   await expect
     .poll(() => useComposerDraftStore.getState().getDraftSession(draftId)?.projectId)
     .toBe("/home/user/workspace");
   await expect.element(startWithout).not.toBeInTheDocument();
+  await userEvent.click(
+    page.getByRole("button", { name: "Working directory: /home/user/workspace" }),
+  );
+  await userEvent.click(page.getByRole("option", { name: /Browse folder/ }));
+  const input = page.getByPlaceholder(/Enter path/);
+  await userEvent.fill(input, "/home/user/scratch");
+  await userEvent.keyboard("{Control>}{Enter}{/Control}");
+  await expect
+    .element(page.getByRole("button", { name: "Working directory: /home/user/scratch" }))
+    .toBeVisible();
+  expect(store.getDraftSession(draftId)).toMatchObject({
+    environmentId: "agt_alpha",
+    projectId: "/home/user/scratch",
+  });
+  expect(store.getComposerDraft(draftId)?.prompt).toBe("Keep this draft");
 });

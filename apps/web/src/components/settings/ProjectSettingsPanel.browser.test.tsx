@@ -36,6 +36,7 @@ type SessionResult = AsyncResult.AsyncResult<AuthSessionState, Error>;
 const state = vi.hoisted(() => ({
   sessions: new Map<EnvironmentId, Atom.Writable<SessionResult>>(),
   projects: [] as Project[],
+  mixedCheckouts: false,
   update:
     vi.fn<
       (request: {
@@ -148,7 +149,11 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { filesystemEnvironment } from "../../state/filesystem";
-import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
+import { buildProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
+import {
+  buildSidebarProjectSnapshots,
+  sidebarSnapshotsFromGroups,
+} from "../../sidebarProjectGrouping";
 import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
 import { ProjectsSettings } from "./ProjectsSettings";
 import { SettingsScopeProvider } from "./SettingsScopeContext";
@@ -195,6 +200,7 @@ function setup() {
   state.sessions.clear();
   for (const id of [primaryId, remoteId])
     state.sessions.set(id, Atom.make<SessionResult>(writable()).pipe(Atom.keepAlive));
+  state.mixedCheckouts = false;
   state.projects = [primaryId, remoteId].map((environmentId) => ({
     id: ProjectId.make(`project-${environmentId}`),
     environmentId,
@@ -230,6 +236,29 @@ function setup() {
   useComposerDraftStore.setState({ clearProjectDraftThreadId: state.clearDraft });
 }
 
+// Exercise the multi-checkout controls independently of server-scoped navigation.
+function mixedCheckoutGroups() {
+  const groups = buildProjectGroups({
+    projects: state.projects,
+    settings: DEFAULT_CLIENT_SETTINGS,
+    preferredEnvironmentId: primaryId,
+  });
+  return sidebarSnapshotsFromGroups(groups, {
+    primaryEnvironmentId: primaryId,
+    resolveEnvironmentLabel: (id) => id,
+  });
+}
+
+vi.mock(import("./useSettingsProjectGroups"), async (original) => {
+  const actual = await original();
+  return {
+    useSettingsProjectGroups: () => {
+      const groups = actual.useSettingsProjectGroups();
+      return state.mixedCheckouts ? mixedCheckoutGroups() : groups;
+    },
+  };
+});
+
 function projectKey() {
   return buildSidebarProjectSnapshots({
     projects: state.projects,
@@ -240,7 +269,8 @@ function projectKey() {
 }
 
 async function mountPanel(search: Omit<SettingsScopeSearch, "project"> = {}) {
-  const key = projectKey();
+  state.mixedCheckouts = true;
+  const key = mixedCheckoutGroups()[0]!.projectKey;
   const rootRoute = createRootRoute();
   const settingsRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -642,13 +672,13 @@ it("opens the fallback search target across all environments from a checkout", a
     </RegistryContext.Provider>,
     { router: false },
   );
-  await userEvent.click(page.getByRole("button", { name: "Open all environments" }));
+  await userEvent.click(page.getByRole("button", { name: "Open all servers" }));
   await vi.waitFor(() => expect(router.state.location.search).toEqual({}));
   expect(router.state.location.hash).toBe("fallback-model");
 });
 
 describe("project settings scope", () => {
-  const environmentMenu = () => page.getByRole("button", { name: /^Environment scope:/ });
+  const environmentMenu = () => page.getByRole("button", { name: /^Server scope:/ });
   const primaryOption = () => page.getByRole("menuitemradio", { name: /^primary/ });
   const remoteOption = () => page.getByRole("menuitemradio", { name: /^remote/ });
 
@@ -667,15 +697,15 @@ describe("project settings scope", () => {
     }));
     await using _screen = await mountSettings({});
 
-    await userEvent.click(page.getByLabelText("Workspace scope: All workspaces"));
+    await userEvent.click(page.getByLabelText("Folder scope: All folders"));
     const match = page.getByRole("option", { name: /^Préprod/ });
     await expect.element(match).toBeVisible();
-    await page.getByPlaceholder("Search workspaces").fill("Pre\u0301prod");
+    await page.getByPlaceholder("Search folders").fill("Pre\u0301prod");
 
     await expect.element(page.getByRole("option", { name: /^Project 0/ })).not.toBeInTheDocument();
     await expect.element(match).toBeVisible();
 
-    await page.getByPlaceholder("Search workspaces").fill("Pre");
+    await page.getByPlaceholder("Search folders").fill("Pre");
     await expect.element(page.getByRole("option", { name: /^Pre\u0301vu/ })).toBeVisible();
   });
 
@@ -723,9 +753,8 @@ describe("project settings scope", () => {
     );
   });
 
-  it("offers only the selected project's checkout environments", async () => {
+  it("keeps the same repository on another server out of the folder settings", async () => {
     setup();
-    state.projects = state.projects.filter((project) => project.environmentId === primaryId);
     await using _screen = await mountSettings({ project: projectKey() });
 
     await expect.element(page.getByRole("textbox", { name: "Workspace name" })).toBeVisible();
@@ -782,7 +811,7 @@ describe("project settings scope", () => {
   });
 
   it.each([
-    [undefined, "This workspace has no checkout on this environment."],
+    [undefined, "This folder has no checkout on this server."],
     [
       "removed-checkout",
       "This checkout is no longer available in the selected workspace and environment.",
@@ -798,18 +827,16 @@ describe("project settings scope", () => {
     });
 
     await expect.element(page.getByText(message, { exact: true })).toBeVisible();
-    await expect.element(page.getByRole("button", { name: /^Workspace scope:/ })).toBeVisible();
-    await expect
-      .element(page.getByRole("button", { name: "Environment scope: remote" }))
-      .toBeVisible();
-    await userEvent.click(page.getByRole("button", { name: "Show all environments" }));
+    await expect.element(page.getByRole("button", { name: /^Folder scope:/ })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Server scope: remote" })).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Show all servers" }));
 
     await expect
       .element(page.getByRole("textbox", { name: "Workspace name" }))
       .toHaveValue("Shared repo");
     expect(screen.router.state.location.search).toEqual({ project: key });
     await expect
-      .element(page.getByRole("button", { name: "Environment scope: All environments" }))
+      .element(page.getByRole("button", { name: "Server scope: All servers" }))
       .toBeVisible();
     await expect.element(page.getByText(message, { exact: true })).not.toBeInTheDocument();
     await expect

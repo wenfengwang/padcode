@@ -38,15 +38,15 @@ export function NoProjectsHero() {
               </EmptyTitle>
               <EmptyDescription>
                 {sandboxWorkspaces
-                  ? gt`Add a workspace to start your first thread: a folder in your sandbox, created if it does not exist yet.`
+                  ? gt`Choose a working directory for your session.`
                   : scratchTargetEnvironmentId === null
-                    ? gt`Add a workspace to start your first thread.`
-                    : gt`Add a workspace, or start without one.`}
+                    ? gt`Choose a working directory for your session.`
+                    : gt`Use the default folder or choose another one.`}
               </EmptyDescription>
               <div className="mt-6 flex justify-center gap-2">
                 <Button size="sm" onClick={() => openCommandPalette({ open: "add-project" })}>
                   <PlusIcon className="size-4" />
-                  {sandboxWorkspaces ? <T>Add workspace</T> : <T>Add workspace</T>}
+                  {sandboxWorkspaces ? <T>Choose folder</T> : <T>Choose folder</T>}
                 </Button>
                 {scratchTargetEnvironmentId === null ? null : (
                   <Button
@@ -55,7 +55,7 @@ export function NoProjectsHero() {
                     onClick={() => void startScratchThread(scratchTargetEnvironmentId)}
                   >
                     <MessageSquareDashedIcon className="size-4" />
-                    <T>Start without a workspace</T>
+                    <T>Use default folder</T>
                   </Button>
                 )}
               </div>

@@ -235,11 +235,11 @@ describe("AddProjectToMachineDialog", () => {
     await using screen = await render(<AddProjectToMachineDialogHost />);
 
     await act(() => openAddProjectToMachine({ projectRef, targetEnvironmentId: null }));
-    await expect.element(screen.getByText("Add to another machine")).toBeInTheDocument();
+    await expect.element(screen.getByText("Add to another server")).toBeInTheDocument();
 
     await act(() => project.set(null));
     await act(() => project.set(PROJECT));
-    await expect.element(screen.getByText("Add to another machine")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("Add to another server")).not.toBeInTheDocument();
   });
 
   it("does not reopen for a project that vanished before the dialog showed", async () => {
@@ -252,7 +252,7 @@ describe("AddProjectToMachineDialog", () => {
     });
     await act(() => project.set(PROJECT));
 
-    await expect.element(screen.getByText("Add to another machine")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("Add to another server")).not.toBeInTheDocument();
   });
 
   it("keeps the move waiting in the clone dialog until project setup finishes", async () => {
@@ -288,7 +288,7 @@ describe("AddProjectToMachineDialog", () => {
     const file = screen.getByRole("checkbox", { name: /\.env/ });
     await file.click();
     await expect.element(file).not.toBeChecked();
-    const dialog = screen.getByRole("dialog", { name: "Add to another machine" });
+    const dialog = screen.getByRole("dialog", { name: "Add to another server" });
     const search = screen.getByRole("searchbox", { name: "Search ignored files" });
     await search.fill("env");
     for (const composition of [

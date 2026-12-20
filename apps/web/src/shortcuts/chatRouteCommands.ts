@@ -12,7 +12,10 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import { dispatchPreviewAction, type PreviewAction } from "../components/preview/previewActionBus";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { isBrowserSurfaceFocused, isPanelFindAvailable } from "../lib/previewFocus";
-import { shouldCreateNewThreadInCurrentProject } from "../components/Sidebar.logic";
+import {
+  resolveScopedNewThreadProjectRef,
+  shouldCreateNewThreadInCurrentProject,
+} from "../components/Sidebar.logic";
 import {
   createNewThreadHandler,
   readLastUsedProjectKey,
@@ -105,7 +108,7 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
   const readProjectGroups = () =>
     buildSidebarProjectSnapshots({
       projects: readProjects(),
-      groupScratchProjects: true,
+      byServer: true,
       settings: selectProjectGroupingSettings(getClientSettings()),
       primaryEnvironmentId: appAtomRegistry.get(primaryEnvironmentIdAtom),
       resolveEnvironmentLabel: () => null,
@@ -148,8 +151,16 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
       "chat.newLocal": startNewLocal,
       "chat.newWithoutProject": (event) => {
         const { activeThread, activeDraftThread } = readThreadContext();
+        const scope = useUiStateStore.getState().sidebarProjectScopeKeys;
+        const selected =
+          scope.length === 1
+            ? readProjectGroups().find((group) => group.projectKey === scope[0])
+            : null;
         const environmentId = scratch.scratchEnvironmentId(
-          activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null,
+          selected?.environmentId ??
+            activeThread?.environmentId ??
+            activeDraftThread?.environmentId ??
+            null,
         );
         if (environmentId === null) return;
         claim(event);
@@ -157,6 +168,18 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
       },
       "chat.new": (event) => {
         const groups = readProjectGroups();
+        const scope = useUiStateStore.getState().sidebarProjectScopeKeys;
+        const context = readThreadContext();
+        const selected = resolveScopedNewThreadProjectRef({
+          shiftKey: false,
+          scopedProjectGroups: groups.filter((group) => scope.includes(group.projectKey)),
+          viewed: context.activeThread ?? context.activeDraftThread,
+        });
+        if (selected) {
+          claim(event);
+          void handleNewThread(selected);
+          return;
+        }
         if (
           !shouldCreateNewThreadInCurrentProject(
             false,

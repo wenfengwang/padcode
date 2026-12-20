@@ -210,20 +210,20 @@ async function renderApp(
 
 it("lists the agent's sessions as threads, pinned and archived from their metadata", async () => {
   await using _app = await renderApp();
-  const sidebar = page.getByRole("navigation", { name: "Threads" });
+  const sidebar = page.getByRole("navigation", { name: "Sessions" });
   await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
   const bravo = sidebar.getByTestId("sidebar-row-card").filter({ hasText: "Bravo thread" });
-  await expect.element(bravo.getByRole("button", { name: "Unpin thread" })).toBeInTheDocument();
+  await expect.element(bravo.getByRole("button", { name: "Unpin session" })).toBeInTheDocument();
   expect(sidebar.getByText("Charlie thread").elements()).toHaveLength(0);
 });
 
 it("unpins a thread through its session metadata", async () => {
   await using _app = await renderApp();
-  const sidebar = page.getByRole("navigation", { name: "Threads" });
+  const sidebar = page.getByRole("navigation", { name: "Sessions" });
   const bravo = sidebar.getByTestId("sidebar-row-card").filter({ hasText: "Bravo thread" });
   await expect.element(bravo).toBeInTheDocument();
   await userEvent.hover(bravo);
-  await userEvent.click(bravo.getByRole("button", { name: "Unpin thread" }));
+  await userEvent.click(bravo.getByRole("button", { name: "Unpin session" }));
   await expect
     .poll(() => paddock.update.mock.calls[0])
     .toEqual([
@@ -246,10 +246,10 @@ it.each([false, true])(
       error: new Error("list failed"),
       ...(withEmptyAgent ? { otherSessions: [] } : {}),
     });
-    const sidebar = page.getByRole("navigation", { name: "Threads" });
+    const sidebar = page.getByRole("navigation", { name: "Sessions" });
     const failure = sidebar.getByTestId("agent-session-list-failures");
     await expect.element(failure.getByText(/list failed/)).toBeVisible();
-    expect(sidebar.element().textContent).not.toMatch(/No threads yet|No workspaces yet/);
+    expect(sidebar.element().textContent).not.toMatch(/No sessions yet|No servers yet/);
 
     paddock.reconnect.mockImplementationOnce(() => {
       paddock.follow.error = null;
@@ -258,7 +258,7 @@ it.each([false, true])(
     await expect.element(failure).not.toBeInTheDocument();
     expect(paddock.other.loadMore).toHaveBeenCalledTimes(withEmptyAgent ? 1 : 0);
     expect(paddock.other.reconnect).not.toHaveBeenCalled();
-    await expect.element(sidebar.getByText("No threads yet")).toBeVisible();
+    await expect.element(sidebar.getByText("No sessions yet")).toBeVisible();
   },
 );
 
@@ -268,24 +268,24 @@ it("keeps a healthy agent's threads visible when another agent fails", async () 
     error: new Error("list failed"),
     otherSessions: paddock.firstPage,
   });
-  const sidebar = page.getByRole("navigation", { name: "Threads" });
+  const sidebar = page.getByRole("navigation", { name: "Sessions" });
   await expect.element(sidebar.getByTestId("agent-session-list-failures")).toBeVisible();
   await expect.element(sidebar.getByText("Alpha thread")).toBeVisible();
 });
 
 it("reads the next page while an agent's list has more", async () => {
   await using _app = await renderApp({ hasMore: true, pages: ["last"] });
-  const sidebar = page.getByRole("navigation", { name: "Threads" });
+  const sidebar = page.getByRole("navigation", { name: "Sessions" });
   await expect.element(sidebar.getByText("Delta thread")).toBeInTheDocument();
 });
 
 it("shows a page that failed until a retry after the backoff reads it again, leaving the watch alone", async () => {
   await using _app = await renderApp({ hasMore: true, pages: ["fail", "held"] });
-  const sidebar = page.getByRole("navigation", { name: "Threads" });
+  const sidebar = page.getByRole("navigation", { name: "Sessions" });
   await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
   const failure = sidebar.getByTestId("agent-session-list-failures");
   await expect
-    .element(failure.getByText("Some threads of Sidebar agent did not load: page failed"))
+    .element(failure.getByText("Some sessions on Sidebar agent did not load: page failed"))
     .toBeInTheDocument();
   await expect.poll(() => paddock.loadMore.mock.calls.length).toBe(2);
   expect(paddock.reconnect).not.toHaveBeenCalled();
@@ -297,20 +297,31 @@ it("shows a page that failed until a retry after the backoff reads it again, lea
   await expect.element(failure).not.toBeInTheDocument();
 });
 
-it("keeps a workspace scope whose project is on a page not read yet, then applies it", async () => {
-  useUiStateStore.setState({ sidebarProjectScopeKeys: ["agt_sidebar:/home/user/workspace/later"] });
+it("keeps all folders of one server visible as later pages arrive, excluding the other server", async () => {
+  useUiStateStore.setState({ sidebarProjectScopeKeys: ["server:agt_sidebar"] });
   try {
-    await using _app = await renderApp({ hasMore: true, pages: ["held"] });
-    const sidebar = page.getByRole("navigation", { name: "Threads" });
+    await using _app = await renderApp({
+      hasMore: true,
+      pages: ["held"],
+      otherSessions: [
+        { ...paddock.firstPage[0]!, id: "ses_elsewhere", metadata: { title: "Other session" } },
+      ],
+    });
+    const sidebar = page.getByRole("navigation", { name: "Sessions" });
     await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
-    await userEvent.click(sidebar.getByRole("combobox", { name: "Workspaces" }));
+    await userEvent.click(sidebar.getByRole("combobox", { name: /Servers: Sidebar agent/ }));
     await expect
-      .element(page.getByRole("option", { name: "All workspaces" }))
+      .element(page.getByRole("option", { name: "All servers" }))
       .toHaveAttribute("aria-selected", "false");
     await userEvent.keyboard("{Escape}");
 
     paddock.held.release();
     await expect.element(sidebar.getByText("Delta thread")).toBeInTheDocument();
+    await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
+    await expect.element(sidebar.getByText("Other session")).not.toBeInTheDocument();
+    await userEvent.click(sidebar.getByRole("combobox", { name: /Servers: Sidebar agent/ }));
+    await userEvent.click(page.getByRole("option", { name: /Other agent/ }));
+    await expect.element(sidebar.getByText("Other session")).toBeInTheDocument();
     await expect.element(sidebar.getByText("Alpha thread")).not.toBeInTheDocument();
   } finally {
     useUiStateStore.setState({ sidebarProjectScopeKeys: [] });

@@ -8,6 +8,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { serverScopeKey } from "../sidebarProjectGrouping";
+import { useUiStateStore } from "../uiStateStore";
 import { isElectron } from "../env";
 import { NoProjectsHero } from "../components/NoProjectsHero";
 import { sortScopedProjectsForSidebar } from "../components/Sidebar.logic";
@@ -43,6 +45,10 @@ function ChatIndexRouteView() {
 function IndexDraftLanding() {
   const projects = useProjects();
   const threads = useVisibleThreadShells();
+  const scopes = useUiStateStore((state) => state.sidebarProjectScopeKeys);
+  const selected = projects.filter((project) =>
+    scopes.includes(serverScopeKey(project.environmentId)),
+  );
   const bootstrapped = useAtomValue(allAgentSessionsReadAtom);
   const handleNewThread = useNewThreadHandler();
   const router = useRouter();
@@ -53,7 +59,7 @@ function IndexDraftLanding() {
 
   const mostRecentProject =
     sortScopedProjectsForSidebar(
-      projects.filter((project) => project.archivedAt == null),
+      (selected.length > 0 ? selected : projects).filter((project) => project.archivedAt == null),
       threads,
       "updated_at",
     )[0] ?? null;
@@ -110,10 +116,10 @@ function DraftStartError({ onRetry }: { readonly onRetry: () => void }) {
       <Empty className="flex-1">
         <EmptyHeader className="max-w-md">
           <EmptyTitle>
-            <T>Couldn’t start a new thread</T>
+            <T>Couldn’t start a new session</T>
           </EmptyTitle>
           <EmptyDescription>
-            <T>The workspace is still available. Try opening the draft again.</T>
+            <T>The server is still available. Try opening the draft again.</T>
           </EmptyDescription>
           <div className="mt-5 flex justify-center">
             <Button size="sm" onClick={onRetry}>

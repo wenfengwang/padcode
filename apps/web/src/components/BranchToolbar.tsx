@@ -137,17 +137,17 @@ function showWorkspaceContextMenu(event: ReactMouseEvent, workspacePath: string)
       const clipboardPath = formatFilePathForClipboard(workspacePath);
       void writeTextToClipboard(clipboardPath, {
         target: "workspace path",
-        unavailableMessage: msg("Clipboard API is unavailable while copying workspace path."),
-        failureMessage: msg("Failed to copy workspace path to the clipboard."),
+        unavailableMessage: msg("Clipboard API is unavailable while copying folder path."),
+        failureMessage: msg("Failed to copy folder path to the clipboard."),
       }).then(undefined, (error: unknown) => {
         toastManager.add(
           stackedThreadToast({
             type: "error",
             title: resolveMessage(msg("Failed to copy path")),
             description: isClipboardApiUnavailableError(error)
-              ? resolveMessage(msg("Clipboard API is unavailable while copying workspace path."))
+              ? resolveMessage(msg("Clipboard API is unavailable while copying folder path."))
               : isClipboardWriteError(error)
-                ? resolveMessage(msg("Failed to copy workspace path to the clipboard."))
+                ? resolveMessage(msg("Failed to copy folder path to the clipboard."))
                 : (thrownErrorMessage(error, resolveMessage) ??
                   resolveMessage(msg("An error occurred."))),
           }),
@@ -406,7 +406,7 @@ const RunContextSelector = memo(function RunContextSelector({
                     <span className={ADD_TO_MACHINE_LABEL_CLASS}>
                       <PlusIcon className="size-3" />
                       <span className="min-w-0 truncate">
-                        <T>Add to another machine</T>
+                        <T>Add to another server</T>
                       </span>
                     </span>
                   </MenuSubTrigger>
@@ -432,7 +432,7 @@ const RunContextSelector = memo(function RunContextSelector({
         {offersWorkspaceModes ? (
           <MenuGroup>
             <MenuGroupLabel>
-              <T>Workspace</T>
+              <T>Folder</T>
             </MenuGroupLabel>
             <MenuRadioGroup
               value={effectiveEnvMode}

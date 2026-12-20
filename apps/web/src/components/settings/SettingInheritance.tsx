@@ -147,7 +147,7 @@ export function settingInheritanceLayers(
   if (target.projectId !== null && isProjectScopedSettingKey(key)) {
     layers.push({
       key: "project",
-      label: resolve(msg("Workspace")),
+      label: resolve(msg("Folder")),
       value:
         source === "project"
           ? formatValue(key, target.settings[key], resolve)
@@ -238,8 +238,8 @@ export function SettingInheritance({
       ? gt`${{ summary }} · ${plural(
           { count: overridingProjects.length },
           {
-            one: part`${{ count: overridingProjects.length }} workspace override`,
-            other: part`${{ count: overridingProjects.length }} workspace overrides`,
+            one: part`${{ count: overridingProjects.length }} folder override`,
+            other: part`${{ count: overridingProjects.length }} folder overrides`,
           },
         )}`
       : summary;
@@ -344,7 +344,7 @@ export function SettingInheritance({
                         layer.effective ? "font-medium text-foreground" : "text-muted-foreground",
                       )}
                     >
-                      {layer.key === "environment" ? gt`Environment` : layer.label}
+                      {layer.key === "environment" ? gt`Server` : layer.label}
                     </span>
                     <span
                       className={cn(
@@ -396,9 +396,7 @@ export function SettingInheritance({
                             {winningLayer?.value}
                           </span>
                           <span className="text-xs text-muted-foreground">
-                            {winningLayer?.key === "environment"
-                              ? gt`Environment`
-                              : winningLayer?.label}
+                            {winningLayer?.key === "environment" ? gt`Server` : winningLayer?.label}
                           </span>
                           <ChevronRightIcon
                             aria-hidden
@@ -431,7 +429,7 @@ export function SettingInheritance({
                     {chain}
                     {hasMultipleEnvironments ? (
                       <p className="px-2 pt-1.5 text-xs text-muted-foreground">
-                        <T>Same on all machines</T>
+                        <T>Same on all servers</T>
                       </p>
                     ) : null}
                   </>

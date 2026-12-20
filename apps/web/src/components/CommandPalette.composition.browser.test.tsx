@@ -13,7 +13,11 @@ import { moveDraftToProject } from "../lib/moveDraftToProject";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { agentDirectoryAtom, agentSandboxStatusesAtom } from "../state/agents";
 import { filesystemEnvironment } from "../state/filesystem";
-import { agentProjectCommands, projectEnvironment } from "../state/projects";
+import {
+  agentAddedProjectKeysAtom,
+  agentProjectCommands,
+  projectEnvironment,
+} from "../state/projects";
 import { sandboxActivity } from "../state/sandboxActivity";
 import { agentWorkspaceCommands } from "../state/workspaceCommands";
 import { openThreadWorkspaceDialog } from "../state/threadWorkspace";
@@ -24,6 +28,7 @@ type Clone = AddFolder & { readonly remoteUrl: string };
 
 const scopes = vi.hoisted(() => ({
   isBrowsePending: false,
+  projects: [] as EnvironmentProject[],
   hasRemote: false,
   sandboxStatuses: new Map<string, unknown>(),
   browse: vi.fn().mockResolvedValue({ _tag: "Success", value: { entries: [] } }),
@@ -38,6 +43,7 @@ const scopes = vi.hoisted(() => ({
 }));
 const setup = (isBrowsePending = false) => {
   scopes.hasRemote = false;
+  scopes.projects = [];
   scopes.sandboxStatuses = new Map();
   scopes.browse.mockClear();
   scopes.moveWorkspace.mockClear();
@@ -75,7 +81,9 @@ vi.mock("@effect/atom-react", async (original) => ({
           ])
         : atom === agentSandboxStatusesAtom
           ? scopes.sandboxStatuses
-          : [],
+          : atom === agentAddedProjectKeysAtom
+            ? new Set()
+            : [],
 }));
 vi.mock("../hooks/useTheme", () => ({
   useRenderedAppearance: () => "light",
@@ -114,7 +122,12 @@ vi.mock("../state/use-atom-command", () => ({
 }));
 vi.mock("../state/agentFiles", async (original) => ({
   ...(await original<typeof import("../state/agentFiles")>()),
-  useAgentFilesAccess: () => ({ canWriteFiles: true }),
+  useAgentFilesAccess: () => ({
+    canWriteFiles: true,
+    canReadFiles: true,
+    isPending: false,
+    error: null,
+  }),
   readAgentFilesAccess: () => true,
 }));
 vi.mock("../state/use-atom-query-runner", () => ({
@@ -155,7 +168,7 @@ vi.mock("../state/environments", async (original) => ({
 }));
 vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
-  useProjects: () => [],
+  useProjects: () => scopes.projects,
   useThreadShells: () => [],
   useVisibleThreadShells: () => [],
   useHiddenThreadKeys: () => new Set(),
@@ -234,7 +247,7 @@ it("names each machine's sandbox status in the add-workspace machine list", asyn
   await expect.element(page.getByText("Awake", { exact: true })).toBeInTheDocument();
 });
 
-async function chooseAgent(source = "Local folder") {
+async function chooseAgent(source = "Browse folder") {
   await act(() => openCommandPalette({ open: "add-project" }));
   await page.getByText("Sandbox", { exact: true }).click();
   await page.getByText(source, { exact: true }).click();
@@ -297,8 +310,15 @@ it.each([
   await expect.element(page.getByRole("combobox")).toHaveAccessibleDescription(description);
 });
 
-it("starts the folder path in the chosen agent's workspace and adds the folder to it", async () => {
+it("saves a folder again even when session history still projects it on the server", async () => {
   const userAction = setup();
+  scopes.projects = [
+    {
+      ...project("app"),
+      id: ProjectId.make("/home/user/workspace/app"),
+      workspaceRoot: "/home/user/workspace/app",
+    },
+  ];
   await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
   await chooseAgent();
   const input = page.getByRole("combobox");
@@ -353,7 +373,7 @@ it("keeps the caret in place when an edit briefly makes the folder path not a pa
 async function submitProjectAdd(input: string, draftId?: DraftId) {
   await act(() => openCommandPalette({ open: "add-project", ...(draftId && { draftId }) }));
   await page.getByText("Sandbox", { exact: true }).click();
-  await page.getByText("Local folder", { exact: true }).click();
+  await page.getByText("Browse folder", { exact: true }).click();
   await page.getByRole("combobox").fill(input);
   await userEvent.keyboard("{Enter}");
 }
@@ -395,11 +415,11 @@ it("keeps the view the user went back to when a folder add finishes late", async
   await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
   const finish = await startLateProjectAdd("/workspace/existing");
   await page.getByRole("combobox").fill("");
-  await expect.element(page.getByText("Local folder", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Browse folder", { exact: true })).toBeVisible();
 
   await finish();
   expect(page.getByTestId("command-palette").element()).toHaveAttribute("data-open");
-  expect(page.getByText("Local folder", { exact: true }).element()).toBeVisible();
+  expect(page.getByText("Browse folder", { exact: true }).element()).toBeVisible();
 });
 
 it.each(["/", "/?panel=files"])(

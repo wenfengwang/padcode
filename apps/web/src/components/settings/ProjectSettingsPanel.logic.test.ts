@@ -2,7 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { EnvironmentId, ProjectId, SourceControlProviderKind, ThreadId } from "@t3tools/contracts";
 import { planProjectRemoval } from "@t3tools/client-runtime/state/projects";
 
-import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
+import { buildProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
+import { sidebarSnapshotsFromGroups } from "../../sidebarProjectGrouping";
 import type { Project } from "../../types";
 import {
   projectGroupTitleNeedsUpdate,
@@ -42,9 +43,12 @@ function makeProject(environmentId: EnvironmentId, overrides: Partial<Project> =
 }
 
 function projectGroup(projects: Project[]) {
-  return buildSidebarProjectSnapshots({
+  const groups = buildProjectGroups({
     projects,
     settings: { sidebarProjectGroupingMode: "repository", sidebarProjectGroupingOverrides: {} },
+    preferredEnvironmentId: localEnvironmentId,
+  });
+  return sidebarSnapshotsFromGroups(groups, {
     primaryEnvironmentId: localEnvironmentId,
     resolveEnvironmentLabel: (id) => id,
   })[0]!;
