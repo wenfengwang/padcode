@@ -34,6 +34,7 @@
     "eas:ios:preview:dev": "eas build --profile preview:dev -p ios",
     "eas:ios:prod": "eas build --profile production -p ios",
     "testflight:external": "node scripts/testflight-external.mts",
+    "release:mobile": "node scripts/mobile-release.mts",
     "eas:dev": "eas build --profile development",
     "eas:preview": "eas build --profile preview",
     "eas:preview:dev": "eas build --profile preview:dev",

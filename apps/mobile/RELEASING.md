@@ -1,8 +1,10 @@
-# Releasing Padcode to TestFlight
+# Releasing Padcode mobile
 
 EAS Build signs the iOS app and EAS Submit uploads it to App Store Connect. Choose internal
 TestFlight testing or distribution to the existing `External` group. External builds may need
-TestFlight Beta App Review. Neither path submits the app for an App Store release.
+TestFlight Beta App Review. Neither path submits the app for an App Store release. Android ships
+as an APK that testers install directly, never through Google Play. Between builds, both platforms
+get OTA updates.
 
 ## What this build is
 
@@ -16,12 +18,12 @@ TestFlight Beta App Review. Neither path submits the app for an App Store releas
 | App Group             | `group.dev.paddockai.padcode`                                                                   |
 | URL scheme            | `padcode`                                                                                       |
 | Version               | `0.1.0` (set `T3CODE_MOBILE_VERSION` to change it). EAS raises the build number on every build. |
-| Server                | Any Padcode server you sign in to; the Add server screen starts with `code.paddockai.dev`       |
+| Padcode API           | `https://api.code.paddockai.dev` (`EXPO_PUBLIC_PADCODE_API_URL` in `eas.json`)                  |
 
-The build has no relay, no Clerk sign-in, no T3 Connect, no push notifications and no OTA updates.
-It signs only the App Group, keychain and associated domains entitlements: no push and no Sign in
-with Apple. The Legal page in Settings → About is hidden until a build sets
-`EXPO_PUBLIC_MARKETING_SITE_URL`. That site must serve `/legal`, `/privacy-policy`,
+The build has no relay, no Clerk sign-in, no T3 Connect and no push notifications. It does get
+[OTA updates](#ota-updates). It signs only the App Group, keychain and associated domains
+entitlements: no push and no Sign in with Apple. The Legal page in Settings → About is hidden until
+a build sets `EXPO_PUBLIC_MARKETING_SITE_URL`. That site must serve `/legal`, `/privacy-policy`,
 `/terms-of-service` and `/security-policy`. Each EAS profile sets `EXPO_PUBLIC_PADCODE_API_URL`,
 the Padcode API the app calls, and `EXPO_PUBLIC_PADCODE_WEB_URL`, the web app that copied thread
 and prompt links open; thread links to that web app open in the app.
@@ -32,7 +34,7 @@ and push back on.
 
 ## Secrets
 
-Keep secrets out of git and out of chat. Store them only in these files on your own machine:
+Keep secrets out of git, GitHub and chat. Store them only in these files on your own machine:
 
 | Secret                    | Where                                                                             |
 | ------------------------- | --------------------------------------------------------------------------------- |
@@ -83,7 +85,7 @@ Run everything from `apps/mobile`, after `pnpm install` at the repository root.
    `eas env:create --environment production` for cloud builds.
 
    Check the config with `APP_VARIANT=production npx expo config --type public`. It should show
-   `owner`, `extra.eas.projectId`, `updates.enabled: false` and only `dev.paddockai.padcode` IDs.
+   `owner`, `extra.eas.projectId` and only `dev.paddockai.padcode` IDs.
 
 3. Set up the signing credentials. This is done for `@wellswangs-team/padcode`, except the App
    Group identifier (see the last point). Repeat it only for a new team or project, or when a
@@ -113,7 +115,83 @@ Run everything from `apps/mobile`, after `pnpm install` at the repository root.
    your API Key", then "Use an existing API Key" with the `.p8` file. `--auto-submit` needs this,
    and only the interactive command can set it up.
 
+## OTA updates
+
+Only the `testflight` and `apk` profiles build with OTA updates on: EAS Update channel
+`production`, with a `fingerprint` runtime version that hashes the app's native code and config.
+An update reaches only installed builds with the same fingerprint.
+
+Turning updates on takes one new build per platform that every tester installs. Builds from
+before never check for updates, and no update can change that.
+
+### Plan
+
+Run the plan from `apps/mobile`, on Linux like CI, because fingerprints can differ between
+operating systems:
+
+```sh
+git fetch --tags
+pnpm run release:mobile                    # --platform ios|android|all (default all)
+```
+
+It reads only local git tags and this checkout's Expo fingerprints: no EAS credentials, no network
+and no changes. Each release build has a tag
+`padcode-mobile/<profile>/<appVersion>/<runtimeVersion>`. A platform gets an OTA update when a tag
+of its profile has the current fingerprint, and a new build when none has. T3 Code's
+`mobile-*-build/*` tags do not count. `--ios-review` plans a new iOS build even when an update
+would be compatible.
+
+The Mobile Release Plan workflow shows the same plan in its run summary after each push to `main`
+that can change the app, or when run by hand. It reads the tags on GitHub, has no secrets and
+never publishes; merging releases nothing.
+
+### Publish
+
+Publish only after an explicit go for that release, from a clean Linux checkout of the current
+`origin/main`, with the release environment from [Secrets](#secrets) loaded. `--what-to-test` is
+needed only when the plan has a new iOS build.
+
+```sh
+pnpm run release:mobile --publish --what-to-test /path/to/notes.txt
+```
+
+- **OTA update:** goes to channel `production`. Installed apps download it and apply it when they
+  are safely in the background or at their next launch, never by interrupting the foreground.
+- **New iOS build:** uses the `testflight` profile and the [External testing](#external-testing)
+  path, including Beta App Review when Apple requires it. Testers install it from TestFlight.
+- **New Android build:** uses the `apk` profile and never goes to Google Play. Testers download
+  the APK from the link the releaser shares and install it over the app they have.
+
+When the fingerprint changed, testers get nothing new until they install the new build. They keep
+the last update made for the build they have; later updates reach only the new build.
+
+If a finished release build has no tag, record the tag instead of building again. Pass the full
+EAS build UUID:
+
+```sh
+pnpm run release:mobile --platform ios --build-id <EAS build UUID> --publish
+```
+
+This only checks that the build is finished and matches the platform, profile, `production`
+channel, app, version and runtime version, then records the missing tag. It does not build,
+submit or send anything for review, and it is not for adopting internal builds without a go.
+Android works the same with `--platform android`. A build without the `production` channel fails
+the check, so this cannot turn on updates for older builds.
+
+### iOS review
+
+A matching fingerprint means an update can run on the installed build, not that it may skip
+review. Our policy is conservative: on iOS, an OTA update only fixes bugs or makes small changes
+that add or change no feature. Anything else ships as a new build with `--ios-review`, so it goes
+through Beta App Review, even when an update would be compatible. See App Review Guidelines
+[2.5.2](https://developer.apple.com/app-store/review/guidelines/#2.5.2) and
+[2.2](https://developer.apple.com/app-store/review/guidelines/#2.2).
+
 ## Build and submit
+
+`release:mobile --publish` takes the External testing path below for a new iOS build and records
+its tag. Use these commands directly to resume a distribution or for an internal-only build; a
+build started here has no tag, so the plan does not count it.
 
 Run these commands from `apps/mobile` with the release environment loaded:
 
@@ -172,37 +250,38 @@ TestFlight builds expire after 90 days.
 4. On the iPhone, install TestFlight from the App Store. Accept the email invitation, or open
    TestFlight while signed in with the same Apple ID. Then install Padcode.
 
-## Sign in to code.paddockai.dev
+## Sign in with Paddock
 
-The app signs in with Paddock the same way the web does. The server runs the Paddock sign-in, and
-the app receives its session through an https callback on the server's own host.
+The app signs in with Paddock the same way the web does. The Padcode API runs the Paddock sign-in,
+and the app receives its session through an https callback on the API's own host.
 
 1. On a fresh install, Padcode opens on the welcome screen. Tap Sign in with Paddock there, or tap
    Use a different server (or Settings → Servers → Add server) to open the Add server screen. Its
-   address starts as `code.paddockai.dev` (the build's `EXPO_PUBLIC_PADCODE_SERVER_URL`).
-2. Tap Sign in with Paddock. A browser sheet opens the server's `/auth/paddock/start` and Paddock's
+   address starts as `api.code.paddockai.dev`, the host of the build's
+   `EXPO_PUBLIC_PADCODE_API_URL`.
+2. Tap Sign in with Paddock. A browser sheet opens the API's `/auth/paddock/start` and Paddock's
    sign-in. A person who has not granted Padcode a project yet lands on the Paddock console's grant
-   page in the same sheet; after the grant the console returns to the server's
-   `/auth/paddock/continue`. After you approve, the server redirects to its
+   page in the same sheet; after the grant the console returns to the API's
+   `/auth/paddock/continue`. After you approve, the API redirects to its
    `https://<host>/auth/app/callback` with a one-time code, and iOS hands that URL to the app's
    sign-in sheet.
-3. The app exchanges the code at `/api/auth/app-token`. The code is bound to a challenge that only
-   this app holds. The server answers with a bearer session valid for 7 days. After it ends, sign
-   in again from Settings → Servers → Add server.
+3. The app exchanges the code at `/auth/app-token`. The code is bound to a challenge that only
+   this app holds. The API answers with a bearer session valid for 7 days. After it ends, sign in
+   again from Settings → Servers → Add server.
 
 iOS gives the https callback only to an app whose Associated Domains entitlement has
 `webcredentials:<host>` and whose ID the host lists in `/.well-known/apple-app-site-association`.
 Another app cannot catch it, unlike a URL scheme. So:
 
-- The app signs in only to the hosts in `paddockSignInHosts` in `app.config.ts`:
-  `code.paddockai.dev` and `ade.paddockai.dev`. Use Pair with a code for other servers.
-- The router serves the association file for the team `2YGR4M5Z3N` builds `dev.paddockai.padcode`,
+- The app signs in only to the API hosts in `paddockSignInHosts` in `app.config.ts`:
+  `api.code.paddockai.dev` and `api.ade.paddockai.dev`. Use Pair with a code for other servers.
+- The API serves the association file for the team `2YGR4M5Z3N` builds `dev.paddockai.padcode`,
   `.preview` and `.dev`. iOS reads it through Apple's CDN when the app is installed or updated, so
-  deploy the router to both hosts before you install a build. Check it with
-  `curl -sI https://code.paddockai.dev/.well-known/apple-app-site-association` (200,
+  deploy the API to both hosts before you install a build. Check it with
+  `curl -sI https://api.code.paddockai.dev/.well-known/apple-app-site-association` (200,
   `application/json`, no redirect) and
-  `https://app-site-association.cdn-apple.com/a/v1/code.paddockai.dev`.
-- The Paddock OAuth app needs no change, because Paddock still redirects to the server's own
+  `https://app-site-association.cdn-apple.com/a/v1/api.code.paddockai.dev`.
+- The Paddock OAuth app needs no change, because Paddock still redirects to the API's own
   `/auth/paddock/callback`.
 
 Pairing with a code is still under Add server → Pair with a code, for T3 servers on your own
