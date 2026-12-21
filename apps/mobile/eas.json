@@ -90,8 +90,10 @@
         "NODE_OPTIONS": "--max-old-space-size=4096",
         "SOURCEMAP_FILE": "/tmp/padcode-ios-main.jsbundle.map",
         "EXPO_PUBLIC_PADCODE_API_URL": "https://api.code.paddockai.dev",
-        "EXPO_PUBLIC_PADCODE_WEB_URL": "https://code.paddockai.dev"
+        "EXPO_PUBLIC_PADCODE_WEB_URL": "https://code.paddockai.dev",
+        "T3CODE_MOBILE_UPDATES_ENABLED": "1"
       },
+      "channel": "production",
       "environment": "production",
       "distribution": "store",
       "autoIncrement": true,
@@ -107,8 +109,10 @@
         "EXPO_PUBLIC_PADCODE_API_URL": "https://api.code.paddockai.dev",
         "EXPO_PUBLIC_PADCODE_WEB_URL": "https://code.paddockai.dev",
         "NODE_OPTIONS": "--max-old-space-size=4096",
-        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a,armeabi-v7a"
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a,armeabi-v7a",
+        "T3CODE_MOBILE_UPDATES_ENABLED": "1"
       },
+      "channel": "production",
       "environment": "production",
       "distribution": "internal",
       "autoIncrement": true,

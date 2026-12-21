@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
+import eas from "./eas.json";
+
 // Keep config parsing independent of local env files and build credentials.
 const repoEnv = vi.hoisted(() => ({ current: {} as Record<string, string | undefined> }));
 vi.mock("../../scripts/lib/public-config.ts", () => ({
@@ -93,7 +95,29 @@ it("leaves OTA updates off unless a build turns them on", async () => {
   expect(config.owner).toBe("owner");
   expect(config.extra?.eas?.projectId).toBe(projectId);
   expect(config.updates).toMatchObject({ url: `https://u.expo.dev/${projectId}` });
+
+  const enabled = Object.entries(eas.build).filter(
+    ([, profile]) => "env" in profile && "T3CODE_MOBILE_UPDATES_ENABLED" in profile.env,
+  );
+  expect(enabled.map(([name]) => name)).toEqual(["testflight", "apk"]);
 });
+
+it.each(["testflight", "apk"] as const)(
+  "the %s build takes OTA updates from our EAS project's production channel",
+  async (profile) => {
+    const { channel, env } = eas.build[profile];
+    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+    const config = await loadConfig(env.APP_VARIANT, env);
+    expect(channel).toBe("production");
+    expect(config.updates).toEqual({
+      enabled: true,
+      url: "https://u.expo.dev/8f1b68f1-678b-47bc-b146-e997047653c2",
+      checkAutomatically: "ON_LOAD",
+      fallbackToCacheTimeout: 0,
+    });
+    expect(config.runtimeVersion).toEqual({ policy: "fingerprint" });
+  },
+);
 
 it("keeps the push entitlement expo-notifications signs, with or without a relay", async () => {
   const config = await loadConfig("production");

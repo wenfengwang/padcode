@@ -1,0 +1,58 @@
+name: Mobile Release Plan
+
+# Shows, for each platform, whether main reaches testers as an OTA update or needs a new build.
+# Read-only and without secrets, it never publishes: publishing is a local step after an explicit
+# go (apps/mobile/RELEASING.md).
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/mobile/**
+      - apps/api/src/contract/**
+      - packages/**
+      - vendor/**
+      - assets/**
+      - scripts/**
+      - patches/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .pnpmfile.cjs
+      - third-party-licenses.config.json
+      - .github/workflows/mobile-release-plan.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # The full tree, history and tags: fingerprints hash files the sparse CI checkouts leave
+      # out, and the padcode-mobile/* tags record the builds.
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+
+      - name: Plan
+        working-directory: apps/mobile
+        shell: bash
+        run: |
+          plan="$RUNNER_TEMP/release-plan.txt"
+          node --run release:mobile | tee "$plan"
+          test -s "$plan" || { echo "::error::release:mobile printed no plan"; exit 1; }
+          {
+            echo "## Mobile release plan"
+            echo
+            echo '```text'
+            cat "$plan"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
