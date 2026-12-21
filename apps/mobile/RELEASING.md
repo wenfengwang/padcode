@@ -1,8 +1,8 @@
 # Releasing Padcode to TestFlight
 
-This build goes to TestFlight internal testing only. It needs no App Store review. Expo's cloud
-builds (EAS Build) compile and sign it, and EAS Submit uploads it to App Store Connect, so you do
-not need a Mac.
+EAS Build signs the iOS app and EAS Submit uploads it to App Store Connect. Choose internal
+TestFlight testing or distribution to the existing `External` group. External builds may need
+TestFlight Beta App Review. Neither path submits the app for an App Store release.
 
 ## What this build is
 
@@ -115,8 +115,41 @@ Run everything from `apps/mobile`, after `pnpm install` at the repository root.
 
 ## Build and submit
 
+Run these commands from `apps/mobile` with the release environment loaded:
+
 ```sh
 source ~/.config/padcode/release.env
+```
+
+### External testing
+
+For a **new** external release, supply the en-US What to Test notes as a UTF-8 text file:
+
+```sh
+pnpm run testflight:external --what-to-test /path/to/notes.txt
+```
+
+This starts one EAS build with the `testflight` profile and auto-submit. It needs the EAS Submit
+credentials configured above, plus the local `EXPO_ASC_*` settings for Apple's API. The command
+waits for Apple to process that exact version and build, sets the notes and automatic notification,
+links the existing `External` group and submits Beta App Review only if needed. It does not create a
+group or change its public link. Approval is separate from submission.
+
+For an **already uploaded** build, use both numbers. The first command only checks status. The
+second resumes distribution without building or uploading again:
+
+```sh
+pnpm run testflight:external --version 0.1.0 --build 15 --dry-run
+pnpm run testflight:external --version 0.1.0 --build 15
+```
+
+Use the intended version and build instead of the example numbers. Add `--what-to-test` to the
+second command if the notes are missing or need updating. If a step times out or conflicts, check
+EAS and the read-only status before resuming. Do not start a second build to retry distribution.
+
+### Internal testing only
+
+```sh
 eas build -p ios --profile testflight --auto-submit
 ```
 
