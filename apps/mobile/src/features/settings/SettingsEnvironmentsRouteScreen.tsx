@@ -15,7 +15,6 @@ import { LocalEnvironmentList } from "../connection/LocalEnvironmentList";
 import { PullRequestRoutingSettings } from "../connection/PullRequestRoutingSettings";
 import { splitEnvironmentSections } from "../connection/environmentSections";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
-import { promptNewAgent } from "../../state/agentCommands";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { relayEnvironmentDiscovery } from "../../state/relay";
@@ -112,7 +111,9 @@ export function SettingsEnvironmentsRouteScreen() {
           accessibilityLabel: signedIn ? gt`New server` : gt`Sign in with Paddock`,
           icon: "plus",
           tintColor: headerIconColor,
-          onPress: signedIn ? promptNewAgent : () => navigation.navigate("SettingsEnvironmentNew"),
+          onPress: signedIn
+            ? () => navigation.navigate("NewServer")
+            : () => navigation.navigate("SettingsEnvironmentNew"),
         },
       ]}
     >

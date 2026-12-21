@@ -83,7 +83,6 @@ import {
 import { agentWorkspaceKey } from "@t3tools/client-runtime/paddock-projects";
 import { agentDirectoryAtom } from "../../state/agents";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
-import { promptNewAgent } from "../../state/agentCommands";
 import { openSettings } from "../settings/settings-navigation";
 import { sandboxActivity } from "../../state/sandboxActivity";
 import { AGENT_WORKSPACE_PATH, agentAbsolutePath } from "@t3tools/client-runtime/agent-files";
@@ -517,7 +516,7 @@ function EmptyEnvironmentState() {
           tone="primary"
           onPress={
             noAgents
-              ? promptNewAgent
+              ? () => navigation.navigate("NewServer")
               : signedIn
                 ? () => openSettings(navigation, "SettingsEnvironments")
                 : () => navigation.dispatch(StackActions.replace("ConnectionsNew"))

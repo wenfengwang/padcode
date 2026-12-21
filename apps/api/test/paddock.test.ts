@@ -41,7 +41,22 @@ interface FakeAgent {
   projectId: string;
   template: { name: string; version: number } | null;
   metadata: Record<string, unknown>;
+  sandboxProvider?: string;
 }
+
+const PROVIDER_PAGE = 2;
+
+const providerInstance = (id: string, scope: "deployment" | "project", isDefault = false) => ({
+  id,
+  name: scope === "deployment" ? id : `${id} machine`,
+  kind: scope === "deployment" ? "e2b" : "ssh",
+  scope,
+  default: isDefault,
+  config: { host: "10.0.0.7", user: "root", hostKey: "ssh-ed25519 AAAAC3Nza" },
+  createdAt: scope === "deployment" ? null : "2030-01-01T00:00:00.000Z",
+  orphans: [{ agentId: "agt_gone", lastError: "dial tcp 10.0.0.7:22: connection refused" }],
+  apiKey: "e2b_never_listed",
+});
 
 const readBody = (req: NodeHttp.IncomingMessage) =>
   new Promise<string>((resolve) => {
@@ -90,10 +105,14 @@ const makeFakePaddock = Effect.gen(function* () {
   const keys: Array<string> = [];
   const writes: Array<string> = [];
   const upgrades: Array<Record<string, unknown>> = [];
+  const created: Array<Record<string, unknown>> = [];
+  const sandboxProviders = new Map<string, Array<{ readonly id: string }>>();
   const state = {
     uploads: 0,
     version: 1,
     missingVersions: new Set<number>(),
+    occupiedProviders: new Set<string>(),
+    missingSecret: null as string | null,
     conflictOnDelete: false,
     holdGet: null as { agentId: string; entered: () => void; resume: Promise<void> } | null,
   };
@@ -129,18 +148,65 @@ const makeFakePaddock = Effect.gen(function* () {
       }
       if (sub === "agents" && method === "POST") {
         const input = json();
+        created.push(input);
         const [templateName, version] = String(input.template).split("@");
         if (state.missingVersions.has(Number(version))) {
           return send(res, 404, paddockError("not_found", "no such template version"));
+        }
+        if (state.missingSecret !== null) {
+          return send(res, 400, {
+            error: {
+              code: "invalid_request",
+              message: `secret ${state.missingSecret} is required`,
+              reason: null,
+              details: { field: "secrets", missing: [state.missingSecret] },
+            },
+          });
+        }
+        const sandboxProvider =
+          typeof input.sandboxProvider === "string" ? input.sandboxProvider : undefined;
+        if (
+          sandboxProvider !== undefined &&
+          !sandboxProviders.get(project)?.some((provider) => provider.id === sandboxProvider)
+        ) {
+          return send(res, 400, {
+            error: {
+              code: "invalid_request",
+              message: `${sandboxProvider} is not a sandbox provider of ${project}`,
+              reason: null,
+              details: { field: "sandboxProvider" },
+            },
+          });
+        }
+        if (sandboxProvider !== undefined && state.occupiedProviders.has(sandboxProvider)) {
+          return send(
+            res,
+            409,
+            paddockError(
+              "conflict",
+              "another agent runs on the machine",
+              "sandbox_provider_in_use",
+            ),
+          );
         }
         const agent: FakeAgent = {
           id: `agt_${NodeCrypto.randomBytes(8).toString("hex")}`,
           projectId: project,
           template: { name: templateName ?? "", version: Number(version) },
           metadata: input.metadata as Record<string, unknown>,
+          ...(sandboxProvider !== undefined ? { sandboxProvider } : {}),
         };
         agents.set(agent.id, agent);
         return send(res, 200, agent);
+      }
+      if (sub === "sandbox-providers" && method === "GET") {
+        const all = sandboxProviders.get(project) ?? [];
+        const start = Number(url.searchParams.get("cursor") ?? 0);
+        const end = start + PROVIDER_PAGE;
+        return send(res, 200, {
+          data: all.slice(start, end),
+          nextCursor: end < all.length ? String(end) : null,
+        });
       }
       if (sub === "tokens" && method === "POST") {
         const input = json();
@@ -347,6 +413,8 @@ const makeFakePaddock = Effect.gen(function* () {
     keys,
     writes,
     upgrades,
+    created,
+    sandboxProviders,
     state,
     addAgent,
     addSession,
@@ -485,6 +553,113 @@ describe("Paddock endpoints", () => {
 
         const tooLong = yield* request(token, "POST", "/paddock/agents", { name: "x".repeat(65) });
         assert.strictEqual(tooLong.status, 400);
+      }),
+    );
+
+    it.effect(
+      "creates a server on the named sandbox provider and otherwise sends the same request",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const sql = yield* SqlClient.SqlClient;
+          const token = yield* signIn(USER, PROJECT);
+          fake.sandboxProviders.set(PROJECT, [
+            providerInstance("builtin", "deployment", true),
+            providerInstance("sbp_lab", "project"),
+          ]);
+          const plain = yield* request(token, "POST", "/paddock/agents", { name: "lab" });
+          assert.strictEqual(plain.status, 200);
+          const plainRequest = fake.created.at(-1);
+          assert.notProperty(plainRequest, "sandboxProvider");
+
+          const placed = yield* request(token, "POST", "/paddock/agents", {
+            name: " lab ",
+            sandboxProvider: "sbp_lab",
+          });
+          assert.strictEqual(placed.status, 200);
+          assert.deepStrictEqual(fake.created.at(-1), {
+            ...plainRequest,
+            sandboxProvider: "sbp_lab",
+          });
+          assert.deepStrictEqual(placed.body, fake.agents.get(placed.body.id));
+          assert.deepStrictEqual(
+            yield* sql`SELECT owner_id, project_id FROM servers WHERE agent_id = ${placed.body.id}`,
+            [{ owner_id: USER, project_id: PROJECT }],
+          );
+
+          fake.writes.length = 0;
+          for (const payload of [
+            { name: "x", sandboxProvider: "" },
+            { name: "x", sandboxProvider: "   " },
+            { name: "x", sandboxProvider: " sbp_lab" },
+            { name: "x", sandboxProvider: "sbp_lab\n" },
+            { name: "x", sandboxProvider: null },
+            { name: "x", sandboxProvider: ["sbp_lab"] },
+            { name: "x", sandboxProvider: "sbp_lab", sandboxOptions: {} },
+          ]) {
+            const refused = yield* request(token, "POST", "/paddock/agents", payload);
+            assert.deepStrictEqual(
+              [refused.status, refused.body.error.code],
+              [400, "invalid_request"],
+              JSON.stringify(payload),
+            );
+          }
+          const renamed = yield* request(token, "PATCH", `/paddock/agents/${placed.body.id}`, {
+            name: "moved",
+            sandboxProvider: "builtin",
+          });
+          assert.strictEqual(renamed.status, 400);
+          assert.deepStrictEqual(fake.writes, []);
+        }),
+    );
+
+    it.effect("refuses a busy or unavailable sandbox provider without falling back", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const token = yield* signIn(USER, PROJECT);
+        fake.sandboxProviders.set(PROJECT, [
+          providerInstance("builtin", "deployment", true),
+          providerInstance("sbp_lab", "project"),
+        ]);
+        yield* request(token, "POST", "/paddock/agents", { name: "template" });
+        const attempt = (sandboxProvider: string) =>
+          request(token, "POST", "/paddock/agents", { name: "lab", sandboxProvider });
+        fake.writes.length = 0;
+
+        fake.state.occupiedProviders.add("sbp_lab");
+        const busy = yield* attempt("sbp_lab");
+        fake.state.occupiedProviders.delete("sbp_lab");
+        assert.strictEqual(busy.status, 409);
+        assert.deepStrictEqual(busy.body, {
+          error: { code: "sandbox_provider_in_use", message: "another agent runs on the machine" },
+        });
+
+        const gone = yield* attempt("sbp_gone");
+        assert.strictEqual(gone.status, 400);
+        assert.deepStrictEqual(gone.body, {
+          error: {
+            code: "sandbox_provider_unavailable",
+            message: "The sandbox provider is not available in your Paddock project",
+          },
+        });
+
+        fake.state.missingSecret = "API_KEY";
+        const unrelated = yield* attempt("sbp_lab");
+        fake.state.missingSecret = null;
+        assert.strictEqual(unrelated.status, 400);
+        assert.deepStrictEqual(unrelated.body, {
+          error: { code: "invalid_request", message: "secret API_KEY is required" },
+        });
+
+        assert.deepStrictEqual(fake.writes, [
+          `POST /v1/projects/${PROJECT}/agents`,
+          `POST /v1/projects/${PROJECT}/agents`,
+          `POST /v1/projects/${PROJECT}/agents`,
+        ]);
+        assert.deepStrictEqual(
+          fake.created.slice(-3).map((input) => input.sandboxProvider),
+          ["sbp_lab", "sbp_gone", "sbp_lab"],
+        );
       }),
     );
 
@@ -1250,6 +1425,68 @@ describe("Server collaboration", () => {
             `prj_${b}`,
           );
           assert.strictEqual((yield* sdkToken(owner, { sessionId })).status, 200);
+        }),
+    );
+
+    it.effect(
+      "lists and uses only the caller's own project's sandbox providers, every page, with picker fields only",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const { b, project, owner, member, invite } = yield* collab;
+          yield* accept(member, invite);
+          const owned = [
+            providerInstance("builtin", "deployment", true),
+            providerInstance("gpu", "deployment"),
+            providerInstance("sbp_lab", "project"),
+            providerInstance("sbp_mini", "project"),
+            { ...providerInstance("sbp_next", "project"), kind: "firecracker" },
+          ];
+          fake.sandboxProviders.set(project, owned);
+          fake.sandboxProviders.set(`prj_${b}`, [
+            providerInstance("builtin", "deployment", true),
+            providerInstance("sbp_home", "project"),
+          ]);
+
+          const listed = yield* request(owner, "GET", "/paddock/sandbox-providers");
+          assert.strictEqual(listed.status, 200);
+          assert.strictEqual(listed.headers["cache-control"], "no-store");
+          assert.deepStrictEqual(listed.body, {
+            data: owned.map(({ id, name, kind, scope, default: isDefault }) => ({
+              id,
+              name,
+              kind,
+              scope,
+              default: isDefault,
+            })),
+          });
+
+          const joined = yield* request(member, "GET", "/paddock/sandbox-providers");
+          assert.deepStrictEqual(
+            joined.body.data.map((option: { id: string }) => option.id),
+            ["builtin", "sbp_home"],
+          );
+          assert.strictEqual(fake.keys.at(-1), keyFor(b));
+
+          fake.writes.length = 0;
+          const borrowed = yield* request(member, "POST", "/paddock/agents", {
+            name: "borrowed",
+            sandboxProvider: "sbp_lab",
+          });
+          assert.deepStrictEqual(
+            [borrowed.status, borrowed.body.error.code],
+            [400, "sandbox_provider_unavailable"],
+          );
+          assert.strictEqual(fake.keys.at(-1), keyFor(b));
+          const home = yield* request(member, "POST", "/paddock/agents", {
+            name: "home",
+            sandboxProvider: "sbp_home",
+          });
+          assert.deepStrictEqual(
+            [home.body.projectId, home.body.sandboxProvider],
+            [`prj_${b}`, "sbp_home"],
+          );
+          assert.isFalse(fake.writes.some((write) => write.includes(`/projects/${project}/`)));
         }),
     );
 

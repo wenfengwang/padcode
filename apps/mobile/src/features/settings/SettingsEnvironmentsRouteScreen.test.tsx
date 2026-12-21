@@ -7,7 +7,6 @@ import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-typ
 
 const harness = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  promptNewAgent: vi.fn(),
   navigate: vi.fn(),
   signedIn: true,
   connected: null as ReadonlyArray<ConnectedEnvironmentSummary> | null,
@@ -41,7 +40,6 @@ vi.mock("../../components/ui/RefreshControl", () => ({ RefreshControl: () => nul
 vi.mock("../../lib/useUniwindTheme", () => ({ useUniwindTheme: () => ({}) }));
 vi.mock("../../state/relay", () => ({ relayEnvironmentDiscovery: { refresh: {} } }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
-vi.mock("../../state/agentCommands", () => ({ promptNewAgent: harness.promptNewAgent }));
 vi.mock("../../state/padcodeAuthState", () => ({
   usePadcodeAuth: () => ({ status: harness.signedIn ? "signedIn" : "signedOut" }),
 }));
@@ -108,7 +106,7 @@ vi.mock("./components/SettingsScreen", () => ({
 
 import { SettingsEnvironmentsRouteScreen } from "./SettingsEnvironmentsRouteScreen";
 
-it("Servers lists each agent once, read-only for connection settings, and + adds an agent", () => {
+it("Servers lists each agent once, read-only for connection settings, and + opens the new server form", () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const el = document.createElement("div");
   const root = createRoot(el);
@@ -123,14 +121,13 @@ it("Servers lists each agent once, read-only for connection settings, and + adds
       (button) => button.textContent === "New server",
     )!;
     act(() => add.click());
-    expect(harness.promptNewAgent).toHaveBeenCalledOnce();
-    expect(harness.navigate).not.toHaveBeenCalled();
+    expect(harness.navigate).toHaveBeenCalledExactlyOnceWith("NewServer");
     act(() =>
       [...el.querySelectorAll("button")]
         .find((button) => button.textContent === "Join server")!
         .click(),
     );
-    expect(harness.navigate).toHaveBeenCalledWith("JoinServer");
+    expect(harness.navigate).toHaveBeenLastCalledWith("JoinServer");
   } finally {
     act(() => root.unmount());
   }
@@ -140,7 +137,7 @@ it("Servers sends a signed-out user to sign-in from +", () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   harness.signedIn = false;
   harness.connected = [];
-  harness.promptNewAgent.mockClear();
+  harness.navigate.mockClear();
   harness.listProps.length = 0;
   const el = document.createElement("div");
   const root = createRoot(el);
@@ -151,8 +148,7 @@ it("Servers sends a signed-out user to sign-in from +", () => {
       (button) => button.textContent === "Sign in with Paddock",
     )!;
     act(() => add.click());
-    expect(harness.navigate).toHaveBeenCalledWith("SettingsEnvironmentNew");
-    expect(harness.promptNewAgent).not.toHaveBeenCalled();
+    expect(harness.navigate).toHaveBeenCalledExactlyOnceWith("SettingsEnvironmentNew");
   } finally {
     act(() => root.unmount());
     harness.signedIn = true;

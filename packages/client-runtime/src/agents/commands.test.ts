@@ -15,7 +15,7 @@ class ApiError {
 
 function harness(role: string | null = "owner") {
   const api = {
-    createAgent: vi.fn(async (_name: string) => ({ id: "agt_fresh" })),
+    createAgent: vi.fn(async (_name: string, _sandboxProvider: string) => ({ id: "agt_fresh" })),
     renameAgent: vi.fn(async (_agentId: string, _name: string): Promise<unknown> => ({})),
     deleteAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
     upgradeAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
@@ -43,17 +43,21 @@ function failure(result: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>)
 }
 
 describe("agent commands", () => {
-  it("creates an agent with the trimmed name and reads the directory again", async () => {
+  it("creates an agent with the trimmed name on the chosen sandbox provider and reads the directory again", async () => {
     const { api, refreshAgentDirectory, commands, run } = harness();
-    expect(await run(commands.create, { name: "  Fresh " })).toMatchObject({
+    expect(
+      await run(commands.create, { name: "  Fresh ", sandboxProvider: "sbp_chosen" }),
+    ).toMatchObject({
       _tag: "Success",
       value: "agt_fresh",
     });
-    expect(api.createAgent).toHaveBeenCalledExactlyOnceWith("Fresh");
+    expect(api.createAgent).toHaveBeenCalledExactlyOnceWith("Fresh", "sbp_chosen");
     expect(refreshAgentDirectory).toHaveBeenCalledOnce();
 
     api.createAgent.mockRejectedValueOnce(new ApiError(409));
-    expect(failure(await run(commands.create, { name: "Fresh" }))).toEqual(new ApiError(409));
+    expect(
+      failure(await run(commands.create, { name: "Fresh", sandboxProvider: "sbp_chosen" })),
+    ).toEqual(new ApiError(409));
     expect(refreshAgentDirectory).toHaveBeenCalledOnce();
   });
 

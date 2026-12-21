@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useNavigation } from "@react-navigation/native";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
-import { createAgent, deleteAgent, renameAgent, toPadcodeApiError } from "../../padcodeApi";
+import { deleteAgent, renameAgent, toPadcodeApiError } from "../../padcodeApi";
 import type { AgentEntry } from "@t3tools/client-runtime/agents/directory";
 import { agentDirectoryAtom, refreshAgents } from "../../state/agents";
 import { SettingsRow } from "./components/SettingsRow";
@@ -12,6 +13,7 @@ import { SettingsSection } from "./components/SettingsSection";
 
 export function AgentSettingsSection() {
   const gt = useGT();
+  const navigation = useNavigation();
   const agentsResult = useAtomValue(agentDirectoryAtom);
   const agents = AsyncResult.getOrElse(agentsResult, (): ReadonlyArray<AgentEntry> => []);
   const [busyAgentId, setBusyAgentId] = useState<string | null>(null);
@@ -28,20 +30,6 @@ export function AgentSettingsSection() {
         refreshAgents();
       });
   };
-
-  const add = () =>
-    Dialog.prompt({
-      title: gt`New server`,
-      initialValue: "",
-      confirmText: gt`Add`,
-      onConfirm: (value) => {
-        const name = value.trim();
-        if (name === "") return;
-        createAgent(name).then(refreshAgents, (cause: unknown) =>
-          Dialog.alert(gt`Could not create server`, toPadcodeApiError(cause).message),
-        );
-      },
-    });
 
   const rename = (entry: AgentEntry) =>
     Dialog.prompt({
@@ -93,7 +81,11 @@ export function AgentSettingsSection() {
           />
         ))
       )}
-      <SettingsRow icon="plus" label={gt`New server`} onPress={add} />
+      <SettingsRow
+        icon="plus"
+        label={gt`New server`}
+        onPress={() => navigation.navigate("NewServer")}
+      />
     </SettingsSection>
   );
 }

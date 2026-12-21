@@ -498,8 +498,8 @@ export function regenerateSessionTitle(
 
 const agentPath = (agentId: string) => `/paddock/agents/${encodeURIComponent(agentId)}`;
 
-export function createAgent(name: string): Promise<Agent> {
-  return sendJson<Agent>("/paddock/agents", "POST", { name });
+export function createAgent(name: string, sandboxProvider: string): Promise<Agent> {
+  return sendJson<Agent>("/paddock/agents", "POST", { name, sandboxProvider });
 }
 
 export function renameAgent(agentId: string, name: string): Promise<Agent> {

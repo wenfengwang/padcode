@@ -40,7 +40,6 @@ import {
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { deriveHomeEmptyState } from "./home-empty-state";
-import { promptNewAgent } from "../../state/agentCommands";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { openSettings } from "../settings/settings-navigation";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
@@ -77,7 +76,7 @@ export function HomeRouteScreen() {
   const signedIn = usePadcodeAuth().status === "signedIn";
   const addConnection = () => {
     if (signedIn && !catalogState.hasConnections && catalogState.connectionError === null)
-      promptNewAgent();
+      navigation.navigate("NewServer");
     else openSettings(navigation, signedIn ? "SettingsEnvironments" : "SettingsEnvironmentNew");
   };
   const selectTab = useSelectWorkspaceTab();

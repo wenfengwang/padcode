@@ -22,3 +22,13 @@ export const AgentDirectoryFields = Schema.Struct({
   memberCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
 });
 export type AgentDirectoryFields = typeof AgentDirectoryFields.Type;
+
+/** A sandbox provider instance of the user's Paddock project; a new server names one by `id`. */
+export const SandboxProviderOption = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  kind: Schema.String,
+  scope: Schema.Literals(["deployment", "project"]),
+  default: Schema.Boolean,
+});
+export type SandboxProviderOption = typeof SandboxProviderOption.Type;

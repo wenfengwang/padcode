@@ -18,24 +18,16 @@ function failureMessage(result: AtomCommandResult<unknown, PadcodeApiError>): st
     : null;
 }
 
-export function promptNewAgent(): void {
-  Dialog.prompt({
-    title: m(msg("New server")),
-    initialValue: "",
-    confirmText: m(msg("Add")),
-    onConfirm: (value) => {
-      if (value.trim() === "") return;
-      void runAtomCommand(
-        appAtomRegistry,
-        agentCommands.create,
-        { name: value },
-        { reportFailure: false },
-      ).then((result) => {
-        const message = failureMessage(result);
-        if (message !== null) Dialog.alert(m(msg("Could not create server")), message);
-      });
-    },
-  });
+export function createAgentOn(
+  name: string,
+  sandboxProvider: string,
+): Promise<AtomCommandResult<string, PadcodeApiError>> {
+  return runAtomCommand(
+    appAtomRegistry,
+    agentCommands.create,
+    { name, sandboxProvider },
+    { reportFailure: false },
+  );
 }
 
 export function renameAgentTo(

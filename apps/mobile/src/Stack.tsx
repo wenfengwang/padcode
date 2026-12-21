@@ -80,6 +80,7 @@ import {
 } from "./features/threads/ThreadRouteScreen";
 import { McpAppFullscreenScreen } from "./features/threads/McpAppFullscreenScreen";
 import { JoinServerScreen } from "./features/connection/JoinServerScreen";
+import { NewServerScreen } from "./features/connection/NewServerScreen";
 import { ServerMembersScreen } from "./features/connection/ServerMembersScreen";
 import { ConnectionsRouteScreen } from "./features/connection/ConnectionsRouteScreen";
 import { ConnectionsNewRouteScreen } from "./features/connection/ConnectionsNewRouteScreen";
@@ -847,6 +848,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
     JoinServer: createNativeStackScreen({
       screen: JoinServerScreen,
       linking: "join",
+      options: modalRoute({ header: "solid" }),
+    }),
+    NewServer: createNativeStackScreen({
+      screen: NewServerScreen,
       options: modalRoute({ header: "solid" }),
     }),
     ServerMembers: createNativeStackScreen({
