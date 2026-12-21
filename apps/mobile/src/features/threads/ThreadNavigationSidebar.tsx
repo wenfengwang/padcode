@@ -88,7 +88,6 @@ import {
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
-import { promptNewAgent } from "../../state/agentCommands";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 
 type SidebarListItem =
@@ -106,6 +105,7 @@ interface ThreadNavigationSidebarProps {
   readonly selectedThreadKey: string | null;
   readonly onOpenSettings: () => void;
   readonly onOpenEnvironmentSettings: () => void;
+  readonly onNewServer: () => void;
   readonly onNewThreadOnBranch: (thread: EnvironmentThreadShell) => void;
   readonly onNewThreadInProject: (project: EnvironmentProject) => void;
   readonly onOpenPendingTask: (pendingTask: PendingNewTask) => void;
@@ -648,7 +648,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             size="compact"
             icon="plus"
             label={offerNewServer ? gt`New server` : gt`Manage servers`}
-            onPress={offerNewServer ? promptNewAgent : props.onOpenEnvironmentSettings}
+            onPress={offerNewServer ? props.onNewServer : props.onOpenEnvironmentSettings}
           />
         </View>
       ) : null}

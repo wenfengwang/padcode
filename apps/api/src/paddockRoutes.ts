@@ -24,6 +24,7 @@ import {
   PADCODE_APP_KEY,
   userPaddock,
 } from "./paddock.ts";
+import type { SandboxProviderOption } from "./contract/agents.ts";
 import { SessionId } from "./contract/readState.ts";
 import { ServerInviteRequest } from "./contract/servers.ts";
 import * as Servers from "./servers.ts";
@@ -150,29 +151,70 @@ const execInAgent = Effect.gen(function* () {
   return json(result);
 });
 
-const AgentName = Schema.Struct({ name: Schema.String });
-
-const agentName = Effect.gen(function* () {
-  const input = yield* body(AgentName, "name must be a string");
-  const name = input.name.trim();
-  if (name.length === 0 || name.length > 64)
-    return yield* invalid("name must be 1 to 64 characters");
-  return name;
+const listSandboxProviders = Effect.gen(function* () {
+  const user = yield* userPaddock;
+  const providers = yield* collect((signal) =>
+    user.project.sandboxProviders.list({ limit: 200 }, { signal }),
+  );
+  return json({
+    data: providers.map((provider): SandboxProviderOption => ({
+      id: provider.id,
+      name: provider.name,
+      kind: provider.kind,
+      scope: provider.scope,
+      default: provider.default,
+    })),
+  });
 });
 
+const AgentName = Schema.Struct({ name: Schema.String });
+
+const NewAgent = Schema.Struct({
+  ...AgentName.fields,
+  sandboxProvider: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isTrimmed()),
+  ),
+});
+
+const agentName = (input: string) => {
+  const name = input.trim();
+  return name.length === 0 || name.length > 64
+    ? Effect.fail(invalid("name must be 1 to 64 characters"))
+    : Effect.succeed(name);
+};
+
 const createAgent = Effect.gen(function* () {
-  const name = yield* agentName;
+  const input = yield* body(NewAgent, "The body must be {name, sandboxProvider?}");
+  const name = yield* agentName(input.name);
+  const { sandboxProvider } = input;
   const user = yield* userPaddock;
   const secrets = yield* GitHubAccounts.agentSecrets(user.userId);
   const agent = yield* withTemplate(user.project, (template, signal) =>
-    user.project.agents.create(
-      {
-        template,
-        metadata: { [PADCODE_APP_KEY]: PADCODE_APP, name },
-        ...(secrets !== undefined ? { secrets } : {}),
-      },
-      { signal },
-    ),
+    user.project.agents
+      .create(
+        {
+          template,
+          metadata: { [PADCODE_APP_KEY]: PADCODE_APP, name },
+          ...(secrets !== undefined ? { secrets } : {}),
+          ...(sandboxProvider !== undefined ? { sandboxProvider } : {}),
+        },
+        { signal },
+      )
+      .catch((error: unknown) => {
+        if (
+          sandboxProvider !== undefined &&
+          PaddockError.is(error) &&
+          error.status === 400 &&
+          error.details.field === "sandboxProvider"
+        ) {
+          throw new ApiError({
+            status: 400,
+            code: "sandbox_provider_unavailable",
+            message: "The sandbox provider is not available in your Paddock project",
+          });
+        }
+        throw error;
+      }),
   );
   yield* Servers.created(user, agent);
   return json(agent);
@@ -180,7 +222,7 @@ const createAgent = Effect.gen(function* () {
 
 const renameAgent = Effect.gen(function* () {
   const agentId = yield* pathParam("agentId");
-  const name = yield* agentName;
+  const name = yield* agentName((yield* body(AgentName, "name must be a string")).name);
   const user = yield* userPaddock;
   yield* ownedAgent(user, agentId);
   const agent = yield* call((signal) =>
@@ -551,6 +593,7 @@ export const layer = Layer.mergeAll(
   HttpRouter.add("POST", "/paddock/invites/accept", openInvite("accept")),
   HttpRouter.add("POST", "/paddock/template", currentTemplate),
   HttpRouter.add("GET", "/paddock/agents", listAgents),
+  HttpRouter.add("GET", "/paddock/sandbox-providers", listSandboxProviders),
   HttpRouter.add("POST", "/paddock/agents", createAgent),
   HttpRouter.add("PATCH", "/paddock/agents/:agentId", renameAgent),
   HttpRouter.add("DELETE", "/paddock/agents/:agentId", deleteAgent),

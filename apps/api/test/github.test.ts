@@ -546,6 +546,15 @@ describe("GitHub", () => {
           (paddock.created.at(-1) as { secrets: Record<string, unknown> }).secrets.GITHUB_TOKEN,
           expected,
         );
+        const placed = yield* call("POST", "/paddock/agents", user.bearer, {
+          name: "with token",
+          sandboxProvider: "sbp_lab",
+        });
+        assert.strictEqual(placed.status, 200);
+        assert.deepStrictEqual(paddock.created.at(-1), {
+          ...paddock.created.at(-2),
+          sandboxProvider: "sbp_lab",
+        });
       }),
     );
 

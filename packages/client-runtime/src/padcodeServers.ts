@@ -1,4 +1,5 @@
 import { EnvironmentId } from "@t3tools/contracts";
+import { SandboxProviderOption } from "@t3tools/padcode-api/contract/agents";
 import {
   ServerInviteRequest,
   type ServerInvite,
@@ -6,12 +7,15 @@ import {
   type ServerMembers,
 } from "@t3tools/padcode-api/contract/servers";
 import * as Schema from "effect/Schema";
-import { msg } from "gt-i18n";
+import { mFallback, msg, type M } from "gt-i18n";
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 
 import type { PadcodeApiRequest } from "./padcodeShares.ts";
 
 const isToken = Schema.is(ServerInviteRequest.fields.token);
+const decodeSandboxProviders = Schema.decodeUnknownSync(
+  Schema.Struct({ data: Schema.Array(SandboxProviderOption) }),
+);
 
 export function readServerInvite(link: string, webUrl: string | null): string | null {
   if (!webUrl || !/^https?:\/\//.test(webUrl)) return null;
@@ -64,6 +68,8 @@ export function createPadcodeServers(request: PadcodeApiRequest) {
       request<void>(`${path(id)}/members/${encodeURIComponent(userId)}`, { method: "DELETE" }),
     preview: (token: string) => open("preview", token),
     accept: (token: string) => open("accept", token),
+    sandboxProviders: async () =>
+      decodeSandboxProviders(await request<unknown>("/paddock/sandbox-providers")),
   };
 }
 
@@ -221,4 +227,87 @@ export function useServerInvite(input: {
     setState({ status: "pending" });
   };
   return { state, confirm, retry };
+}
+
+/** The sandbox provider field of a new server, worded the same in every app. */
+export const sandboxProviderCopy = {
+  label: msg("Sandbox provider"),
+  placeholder: msg("Select a sandbox provider"),
+  empty: msg("No sandbox providers available"),
+  loadFailed: msg("Could not load sandbox providers"),
+  default: msg("Default"),
+  retry: msg("Retry"),
+};
+
+/** Why Padcode refused a new server's sandbox provider, or null for a failure with another cause. */
+export function sandboxProviderRefusal(code: string, resolve: M = mFallback): string | null {
+  if (code === "sandbox_provider_in_use")
+    return resolve(msg("This sandbox provider is already in use."));
+  if (code === "sandbox_provider_unavailable")
+    return resolve(msg("This sandbox provider is unavailable."));
+  return null;
+}
+
+/**
+ * The instance a newly read list leaves chosen. `undefined` is a form that has read no list yet:
+ * only then is the default chosen for the user. A later list keeps a choice while it is listed and
+ * never falls back to another instance.
+ */
+export function sandboxProviderChoice(
+  chosen: string | null | undefined,
+  providers: ReadonlyArray<SandboxProviderOption>,
+): string | null {
+  if (chosen === undefined) return providers.find((provider) => provider.default)?.id ?? null;
+  return providers.some(({ id }) => id === chosen) ? chosen : null;
+}
+
+export interface SandboxProviders {
+  /** The instances of the last read, while it is ready. */
+  readonly providers: ReadonlyArray<SandboxProviderOption>;
+  /** The listed instance to create the server on, while the list is ready. */
+  readonly selected: SandboxProviderOption | null;
+  readonly select: (id: string) => void;
+  readonly status: "loading" | "ready" | "error";
+  readonly reload: () => void;
+}
+
+/**
+ * The sandbox provider of a new server's create form. Mount it with the form and key the form by
+ * the signed-in account: each mount reads the list again, and unmounting drops a late answer.
+ */
+export function useSandboxProviders(servers: Pick<Servers, "sandboxProviders">): SandboxProviders {
+  const [listing, setListing] = useState<
+    { readonly providers: ReadonlyArray<SandboxProviderOption> } | "loading" | "error"
+  >("loading");
+  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the instances from the Padcode API while the form is mounted, and again on reload
+  useEffect(() => {
+    if (listing !== "loading") return;
+    let current = true;
+    void servers.sandboxProviders().then(
+      ({ data }) => {
+        if (!current) return;
+        setListing({ providers: data });
+        setChosen((choice) => sandboxProviderChoice(choice, data));
+      },
+      () => {
+        if (current) setListing("error");
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [servers, listing]);
+
+  const providers = typeof listing === "object" ? listing.providers : [];
+  return {
+    providers,
+    selected: providers.find(({ id }) => id === chosen) ?? null,
+    select: (id) => {
+      if (providers.some((provider) => provider.id === id)) setChosen(id);
+    },
+    status: typeof listing === "object" ? "ready" : listing,
+    reload: () => setListing("loading"),
+  };
 }

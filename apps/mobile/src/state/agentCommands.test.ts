@@ -3,21 +3,19 @@ import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
-import type { ConfirmDialogRequest, TextInputDialogRequest } from "../components/ui/Dialog.types";
+import type { ConfirmDialogRequest } from "../components/ui/Dialog.types";
 
 const harness = vi.hoisted(() => ({
-  createAgent: vi.fn(async (_name: string) => ({ id: "agt_fresh" })),
+  createAgent: vi.fn(async (_name: string, _sandboxProvider: string) => ({ id: "agt_fresh" })),
   renameAgent: vi.fn(async (_agentId: string, _name: string) => ({})),
   deleteAgent: vi.fn(async (_agentId: string) => {}),
   refreshAgents: vi.fn(),
   confirms: [] as ConfirmDialogRequest[],
-  prompts: [] as TextInputDialogRequest[],
   alerts: [] as unknown[][],
 }));
 
 vi.mock("../components/ui/Dialog", () => ({
   confirm: (request: ConfirmDialogRequest) => harness.confirms.push(request),
-  prompt: (request: TextInputDialogRequest) => harness.prompts.push(request),
   alert: (...args: unknown[]) => harness.alerts.push(args),
 }));
 vi.mock("../padcodeApi", async (importOriginal) => ({
@@ -51,15 +49,22 @@ vi.mock("./agents", async () => {
 });
 
 import { PadcodeApiError } from "../padcodeApi";
-import { confirmDeleteAgent, promptNewAgent, renameAgentTo } from "./agentCommands";
+import { confirmDeleteAgent, createAgentOn, renameAgentTo } from "./agentCommands";
 
 const agentId = EnvironmentId.make("agt_one");
 
 beforeEach(() => {
   vi.clearAllMocks();
   harness.confirms.length = 0;
-  harness.prompts.length = 0;
   harness.alerts.length = 0;
+});
+
+it("creates an agent on the chosen sandbox provider and answers with its id", async () => {
+  const created = await createAgentOn(" Build box ", "sbp_01");
+  if (!AsyncResult.isSuccess(created)) throw new Error("expected the create to succeed");
+  expect(created.value).toBe("agt_fresh");
+  expect(harness.createAgent).toHaveBeenCalledExactlyOnceWith("Build box", "sbp_01");
+  expect(harness.refreshAgents).toHaveBeenCalledOnce();
 });
 
 it("renames an agent through the Padcode API, and only when the name changed", async () => {
@@ -117,18 +122,4 @@ it("deletes an agent only after a confirmation that names what is deleted", asyn
   await vi.waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(2));
   expect(harness.refreshAgents).toHaveBeenCalledTimes(3);
   expect(harness.alerts).toHaveLength(1);
-});
-
-it("adds an agent with the name typed into the prompt", async () => {
-  promptNewAgent();
-  expect(harness.prompts).toHaveLength(1);
-  const prompt = harness.prompts[0]!;
-  expect(prompt).toMatchObject({ title: "New server", confirmText: "Add" });
-
-  prompt.onConfirm("   ");
-  expect(harness.createAgent).not.toHaveBeenCalled();
-
-  prompt.onConfirm("  Fresh agent ");
-  await vi.waitFor(() => expect(harness.refreshAgents).toHaveBeenCalledOnce());
-  expect(harness.createAgent).toHaveBeenCalledWith("Fresh agent");
 });

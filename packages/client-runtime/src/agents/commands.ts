@@ -8,7 +8,8 @@ import type { AgentDirectory, AgentEntry } from "./directory.ts";
 
 /** The Padcode API calls that create, rename, delete and upgrade the signed-in user's agents. */
 export interface AgentCommandsApi {
-  readonly createAgent: (name: string) => Promise<{ readonly id: string }>;
+  /** Creates the agent on the sandbox provider instance with this id. */
+  readonly createAgent: (name: string, sandboxProvider: string) => Promise<{ readonly id: string }>;
   readonly renameAgent: (agentId: string, name: string) => Promise<unknown>;
   readonly deleteAgent: (agentId: string) => Promise<unknown>;
   readonly upgradeAgent: (agentId: string) => Promise<unknown>;
@@ -27,7 +28,11 @@ export function createAgentCommands<E>(input: {
   readonly isGone: (error: E) => boolean;
   readonly directory: Pick<AgentDirectory<unknown>, "agentEntryAtom" | "refreshAgentDirectory">;
 }): {
-  readonly create: AtomCommand<{ readonly name: string }, string, E>;
+  readonly create: AtomCommand<
+    { readonly name: string; readonly sandboxProvider: string },
+    string,
+    E
+  >;
   readonly rename: AtomCommand<
     { readonly environmentId: EnvironmentId; readonly name: string },
     void,
@@ -50,8 +55,8 @@ export function createAgentCommands<E>(input: {
   return {
     create: {
       label: "agents:create",
-      run: (registry, { name }) =>
-        call(() => input.api.createAgent(name.trim())).pipe(
+      run: (registry, { name, sandboxProvider }) =>
+        call(() => input.api.createAgent(name.trim(), sandboxProvider)).pipe(
           Effect.tap(() => Effect.sync(() => input.directory.refreshAgentDirectory(registry))),
           Effect.map((agent) => agent.id),
         ),

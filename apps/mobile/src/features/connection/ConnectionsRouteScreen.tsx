@@ -9,7 +9,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { JoinServerButton } from "./JoinServerButton";
 import { AppBar } from "../../components/ui/AppBar";
-import { promptNewAgent } from "../../state/agentCommands";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { LocalEnvironmentList } from "./LocalEnvironmentList";
@@ -42,7 +41,9 @@ export function ConnectionsRouteScreen() {
           {
             accessibilityLabel: signedIn ? gt`New server` : gt`Sign in with Paddock`,
             icon: "plus",
-            onPress: signedIn ? promptNewAgent : () => navigation.navigate("ConnectionsNew"),
+            onPress: signedIn
+              ? () => navigation.navigate("NewServer")
+              : () => navigation.navigate("ConnectionsNew"),
           },
         ]}
       />

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import {
   toPadcodeApiError,
+  createAgent,
   deleteVoiceConfig,
   fetchQueuedAttachment,
   fetchVoiceConfig,
@@ -129,6 +130,22 @@ it("surfaces the API's error when the voice config is rejected", async () => {
     status: 400,
     code: "invalid_voice_config",
     message: "The API key is not valid",
+  });
+});
+
+it("creates an agent on the chosen sandbox provider with a POST to /paddock/agents", async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({ id: "agt_1" }));
+
+  await expect(createAgent("Build box", "sbp_01")).resolves.toEqual({ id: "agt_1" });
+  const request = lastRequest();
+  expect(request).toMatchObject({
+    url: "https://api.padcode.test/paddock/agents",
+    method: "POST",
+    headers: { authorization: "Bearer app-token", "content-type": "application/json" },
+  });
+  expect(JSON.parse(String(request.body))).toEqual({
+    name: "Build box",
+    sandboxProvider: "sbp_01",
   });
 });
 

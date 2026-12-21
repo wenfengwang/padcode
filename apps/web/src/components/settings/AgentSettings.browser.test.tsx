@@ -1,9 +1,11 @@
 import { AppAtomRegistryProvider, appAtomRegistry } from "~/rpc/atomRegistry";
 import { refreshAgentDirectory } from "~/state/agents";
+import { activatePadcodeAccount } from "~/state/padcodeAuth";
 import { padcodeServers } from "~/padcodeApi";
-import { installPadcodeAccount } from "../../../test/paddockApp";
+import { installPadcodeAccount, SIGNED_IN } from "../../../test/paddockApp";
 import type { Agent, SecretInfo } from "@paddockai/client";
 import type { ModelProvider } from "@paddockai/server";
+import type { SandboxProviderOption } from "@t3tools/padcode-api/contract/agents";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -41,6 +43,11 @@ function Servers() {
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const click = (name: string) => userEvent.click(button(name));
 const breadcrumb = () => page.getByRole("navigation", { name: "Settings breadcrumb" });
+const sandboxSelect = () => page.getByRole("combobox", { name: "Sandbox provider" });
+const chooseSandbox = async (name: string | RegExp) => {
+  await userEvent.click(sandboxSelect());
+  await userEvent.click(page.getByRole("option", { name }));
+};
 
 function agent(id: string, name: string, version: number, memberCount = 1): Agent {
   return {
@@ -66,11 +73,27 @@ function agent(id: string, name: string, version: number, memberCount = 1): Agen
   } as unknown as Agent;
 }
 
+const instance = (id: string, name: string, isDefault = false): SandboxProviderOption => ({
+  id,
+  name,
+  kind: "e2b",
+  scope: id.startsWith("sbp_") ? "project" : "deployment",
+  default: isDefault,
+});
+
+type SandboxRead = ReadonlyArray<SandboxProviderOption> | "error";
+
 interface FakeApi {
   agents: Agent[];
   directoryError?: string;
   secrets: Map<string, SecretInfo[]>;
   providers: ModelProvider[];
+  /** Answers each sandbox provider read in turn, the last one again and again. */
+  readonly sandboxes?: Array<SandboxRead | Promise<SandboxRead>>;
+  /** Refuses the next server creations with these codes. */
+  readonly createRefusals?: string[];
+  /** Holds server creations until it settles. */
+  createGate?: Promise<void>;
   readonly config?: unknown;
   readonly reads?: string[];
   readonly writes: Array<{
@@ -112,7 +135,21 @@ async function withApi(
         );
       return Response.json({ data: api.agents, unavailableAgentIds: [] });
     }
+    if (path === "/paddock/sandbox-providers") {
+      const sandboxes = api.sandboxes ?? [[instance("e2b", "e2b", true)]];
+      const answer = await (sandboxes.length > 1 ? sandboxes.shift()! : sandboxes[0]!);
+      if (answer === "error")
+        return Response.json(
+          { error: { code: "unavailable", message: "Paddock is down" } },
+          { status: 503 },
+        );
+      return Response.json({ data: answer });
+    }
     if (path === "/paddock/agents" && request.method === "POST") {
+      await api.createGate;
+      const refusal = api.createRefusals?.shift();
+      if (refusal)
+        return Response.json({ error: { code: refusal, message: refusal } }, { status: 409 });
       const created = agent(`agt_${api.agents.length + 1}`, (payload as { name: string }).name, 3);
       api.agents = [...api.agents, created];
       return Response.json(created);
@@ -351,6 +388,7 @@ it("adds, renames, upgrades and deletes agents through the Padcode API", async (
     await expect.element(button("Create server")).toBeDisabled();
     await userEvent.fill(page.getByLabelText("Server name"), "  Fresh agent ");
     await expect.element(page.getByText("1 member")).toBeVisible();
+    await expect.element(sandboxSelect().getByText("e2b", { exact: true })).toBeVisible();
     await click("Create server");
     await expect
       .element(page.getByRole("heading", { name: "Fresh agent", level: 2 }))
@@ -360,7 +398,7 @@ it("adds, renames, upgrades and deletes agents through the Padcode API", async (
     expect(api.writes).toContainEqual({
       method: "POST",
       path: "/paddock/agents",
-      body: { name: "Fresh agent" },
+      body: { name: "Fresh agent", sandboxProvider: "e2b" },
     });
 
     await click("Rename server");
@@ -530,7 +568,14 @@ it("does not infer a member count or fall back to another server for an unknown 
 });
 
 it("the home screen without agents adds the first agent instead of pairing a computer", async () => {
-  const api: FakeApi = { agents: [], secrets: new Map(), providers: [], writes: [] };
+  const api: FakeApi = {
+    agents: [],
+    secrets: new Map(),
+    providers: [],
+    sandboxes: [[instance("e2b", "e2b"), instance("sbp_lab", "Lab")]],
+    reads: [],
+    writes: [],
+  };
   await withApi(
     api,
     <SidebarProvider>
@@ -546,9 +591,13 @@ it("the home screen without agents adds the first agent instead of pairing a com
         .toBeVisible();
       expect(document.body.textContent).not.toContain("t3 pair");
       expect(document.body.textContent).not.toContain("Add pairing link");
+      expect(api.reads).not.toContain("/paddock/sandbox-providers");
 
       await userEvent.click(page.getByRole("button", { name: "New server" }));
       await userEvent.fill(page.getByLabelText("Name"), "First agent");
+      await expect.element(sandboxSelect()).toHaveTextContent("Select a sandbox provider");
+      await expect.element(page.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
+      await chooseSandbox("Lab");
       await userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
       await expect
         .poll(() => api.agents.map((entry) => entry.metadata.name))
@@ -556,10 +605,147 @@ it("the home screen without agents adds the first agent instead of pairing a com
       expect(api.writes).toContainEqual({
         method: "POST",
         path: "/paddock/agents",
-        body: { name: "First agent" },
+        body: { name: "First agent", sandboxProvider: "sbp_lab" },
       });
     },
   );
+});
+
+it("reads the dialog's sandbox providers anew on each opening and for each account, never from an earlier form", async () => {
+  type Listing = { readonly data: ReadonlyArray<SandboxProviderOption> };
+  const reads: Array<PromiseWithResolvers<Listing>> = [];
+  const answer = async (index: number, data: ReadonlyArray<SandboxProviderOption>) => {
+    reads[index]!.resolve({ data });
+    await reads[index]!.promise;
+  };
+  using sandboxProviders = vi.spyOn(padcodeServers, "sandboxProviders").mockImplementation(() => {
+    const read = Promise.withResolvers<Listing>();
+    reads.push(read);
+    return read.promise;
+  });
+  const api: FakeApi = { agents: [], secrets: new Map(), providers: [], writes: [] };
+  await withApi(
+    api,
+    <SidebarProvider>
+      <HostedEmptyState />
+    </SidebarProvider>,
+    async () => {
+      const add = page.getByRole("button", { name: "Add", exact: true });
+      const open = async (reads: number) => {
+        await userEvent.click(page.getByRole("button", { name: "New server" }));
+        await expect.poll(() => sandboxProviders.mock.calls.length).toBe(reads);
+      };
+      const cancel = () => userEvent.click(page.getByRole("button", { name: "Cancel" }));
+      await expect.element(page.getByText("No servers yet")).toBeVisible();
+      expect(sandboxProviders).not.toHaveBeenCalled();
+
+      await open(1);
+      await userEvent.fill(page.getByLabelText("Name"), "Draft");
+      await expect.element(sandboxSelect()).toBeDisabled();
+      await expect.element(add).toBeDisabled();
+      await cancel();
+      await open(2);
+      await expect.element(page.getByLabelText("Name")).toHaveValue("");
+      await answer(0, [instance("sbp_stale", "Stale", true)]);
+      await answer(1, [
+        instance("shared", "shared", true),
+        instance("sbp_twin", "shared"),
+        instance("sbp_lab", "Lab"),
+      ]);
+      await expect.element(sandboxSelect().getByText("shared", { exact: true })).toBeVisible();
+      await expect.element(sandboxSelect().getByText("Default", { exact: true })).toBeVisible();
+      await userEvent.click(sandboxSelect());
+      const listbox = page.getByRole("listbox");
+      await expect.poll(() => listbox.getByRole("option").elements().length).toBe(3);
+      const twin = listbox.getByRole("option", { name: /sbp_twin/ });
+      await expect.element(twin.getByText("shared", { exact: true })).toBeVisible();
+      expect(listbox.element().textContent).not.toMatch(/Stale|·/);
+      await userEvent.keyboard("{Escape}");
+      await cancel();
+
+      await open(3);
+      activatePadcodeAccount({ status: "authenticated", me: { ...SIGNED_IN, userId: "other" } });
+      await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+      await open(4);
+      await answer(2, [instance("sbp_previous", "Previous", true)]);
+      await answer(3, [instance("sbp_other", "Other")]);
+      await expect.element(sandboxSelect()).toHaveTextContent("Select a sandbox provider");
+      await userEvent.click(sandboxSelect());
+      await expect.poll(() => page.getByRole("option").elements().length).toBe(1);
+      await expect.element(page.getByRole("option", { name: "Other" })).toBeVisible();
+    },
+  );
+});
+
+it("keeps the name and choice in place when the sandbox provider is refused, and creates only with a listed choice", async () => {
+  const shared = instance("shared", "shared", true);
+  const lab = instance("sbp_lab", "Lab");
+  const reloading = Promise.withResolvers<SandboxRead>();
+  const gate = Promise.withResolvers<void>();
+  const api: FakeApi = {
+    agents: [],
+    secrets: new Map(),
+    providers: [],
+    sandboxes: ["error", [shared, lab], reloading.promise, [shared]],
+    createRefusals: ["server_busy", "sandbox_provider_in_use", "sandbox_provider_unavailable"],
+    reads: [],
+    writes: [],
+  };
+  await withApi(api, <Servers />, async () => {
+    const create = button("Create server");
+    const name = page.getByLabelText("Server name");
+    const sandboxReads = () =>
+      api.reads!.filter((path) => path === "/paddock/sandbox-providers").length;
+    const creations = () =>
+      api.writes.filter(({ method, path }) => method === "POST" && path === "/paddock/agents");
+    await click("New server");
+    await userEvent.fill(name, "Build box");
+    await expect.element(page.getByText("Could not load sandbox providers")).toBeVisible();
+    await expect.element(create).toBeDisabled();
+    await click("Retry");
+    await expect.element(sandboxSelect().getByText("shared", { exact: true })).toBeVisible();
+    await chooseSandbox("Lab");
+
+    await click("Create server");
+    await expect.element(page.getByText("Could not create server")).toBeVisible();
+    await expect.element(page.getByText("server_busy")).toBeVisible();
+    expect(sandboxReads()).toBe(2);
+
+    await click("Create server");
+    await expect
+      .element(page.getByRole("alert").getByText("This sandbox provider is already in use."))
+      .toBeVisible();
+    await expect.element(page.getByText("Could not create server")).not.toBeInTheDocument();
+    await expect.element(sandboxSelect()).toHaveTextContent("Select a sandbox provider");
+    await expect.element(create).toBeDisabled();
+    reloading.resolve([shared, lab]);
+    await expect.element(sandboxSelect()).toHaveTextContent("Lab");
+    await expect.element(sandboxSelect()).toHaveAttribute("aria-invalid", "true");
+    await expect.element(name).toHaveValue("Build box");
+
+    await click("Create server");
+    await expect.element(page.getByText("This sandbox provider is unavailable.")).toBeVisible();
+    await expect.element(sandboxSelect()).toHaveTextContent("Select a sandbox provider");
+    await expect.poll(sandboxReads).toBe(4);
+    await expect.element(create).toBeDisabled();
+    await chooseSandbox(/^shared/);
+    await expect
+      .element(page.getByText("This sandbox provider is unavailable."))
+      .not.toBeInTheDocument();
+
+    api.createGate = gate.promise;
+    await userEvent.dblClick(create);
+    await expect.element(name).toBeDisabled();
+    await expect.element(page.getByRole("button", { name: /Create server$/ })).toBeDisabled();
+    gate.resolve();
+    await expect.element(page.getByRole("heading", { name: "Build box", level: 2 })).toBeVisible();
+    expect(creations().map(({ body }) => body)).toEqual([
+      { name: "Build box", sandboxProvider: "sbp_lab" },
+      { name: "Build box", sandboxProvider: "sbp_lab" },
+      { name: "Build box", sandboxProvider: "sbp_lab" },
+      { name: "Build box", sandboxProvider: "shared" },
+    ]);
+  });
 });
 
 it("lists an agent's secrets and sets one write-only with its hosts", async () => {

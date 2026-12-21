@@ -2,6 +2,13 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { canUpgradeAgent } from "@t3tools/client-runtime/agent-template";
 import type { AgentEntry } from "@t3tools/client-runtime/agents/directory";
 import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
+import {
+  sandboxProviderCopy,
+  sandboxProviderRefusal,
+  type SandboxProviders,
+  useSandboxProviders,
+} from "@t3tools/client-runtime/padcode-servers";
+import type { SandboxProviderOption } from "@t3tools/padcode-api/contract/agents";
 import { AsyncResult } from "effect/reactivity";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
@@ -18,6 +25,8 @@ import {
 import { type FormEvent, type ReactNode, useContext, useId, useRef, useState } from "react";
 
 import { useScratchProject } from "../../hooks/useScratchProject";
+import { cn } from "../../lib/utils";
+import { type PadcodeApiError, padcodeServers, toPadcodeApiError } from "../../padcodeApi";
 import { serverScopeKey } from "../../sidebarProjectGrouping";
 import {
   agentCommands,
@@ -30,6 +39,7 @@ import {
   runAgentCommand,
 } from "../../state/agents";
 import { padcodeAccountSignal, padcodeUserIdAtom } from "../../state/padcodeAuth";
+import { Badge } from "../ui/badge";
 import { Button, type ButtonSize, type ButtonVariant } from "../ui/button";
 import {
   Dialog,
@@ -42,6 +52,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Spinner } from "../ui/spinner";
 import { ServerConfiguration } from "./AgentConfigDialog";
 import { apiFailureMessage, toastApiError } from "./apiFeedback";
@@ -56,27 +67,42 @@ import {
 } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
-function useCreateServer(onCreated: (id: string) => void) {
-  const gt = useGT();
+/** The create form's state. Mount it with the form, keyed by the account, so it reads its own list. */
+function useCreateServer(onCreated: (id: string) => void, onSaving?: (saving: boolean) => void) {
+  const m = useMessages();
   const registry = useContext(RegistryContext);
+  const sandbox = useSandboxProviders(padcodeServers);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
-  const canSave = !saving && name.trim() !== "";
+  const [failure, setFailure] = useState<PadcodeApiError | null>(null);
+  const provider = sandbox.selected;
+  const canSave = !saving && name.trim() !== "" && provider !== null;
+  const refusal = failure === null ? null : sandboxProviderRefusal(failure.code, m);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!canSave) return;
+    if (!canSave || provider === null) return;
     const account = padcodeAccountSignal();
     setSaving(true);
+    onSaving?.(true);
+    setFailure(null);
     try {
-      const id = await runAgentCommand(registry, agentCommands.create, { name });
+      const id = await runAgentCommand(registry, agentCommands.create, {
+        name,
+        sandboxProvider: provider.id,
+      });
       if (!account?.aborted) {
         setName("");
         onCreated(id);
       }
     } catch (cause) {
-      if (!account?.aborted) toastApiError(gt`Could not create server`, cause);
+      if (!account?.aborted) {
+        const error = toPadcodeApiError(cause);
+        setFailure(error);
+        if (sandboxProviderRefusal(error.code) !== null) sandbox.reload();
+      }
     }
     setSaving(false);
+    onSaving?.(false);
   };
   const input = {
     value: name,
@@ -88,9 +114,214 @@ function useCreateServer(onCreated: (id: string) => void) {
     autoComplete: "off",
     spellCheck: false,
   };
-  return { input, submit, canSave, saving };
+  const field = {
+    sandbox,
+    disabled: saving,
+    refusal,
+    onSelect: (id: string) => {
+      sandbox.select(id);
+      setFailure(null);
+    },
+  };
+  return { input, field, failure: refusal === null ? failure : null, submit, canSave, saving };
 }
 
+function SandboxProviderName({
+  provider,
+  providers,
+}: {
+  readonly provider: SandboxProviderOption;
+  readonly providers: ReadonlyArray<SandboxProviderOption>;
+}) {
+  const m = useMessages();
+  const ambiguous =
+    provider.id !== provider.name &&
+    providers.some(({ id, name }) => id !== provider.id && name === provider.name);
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="min-w-0 truncate">{provider.name}</span>
+      {ambiguous ? (
+        <span className="min-w-0 truncate text-xs text-muted-foreground">{provider.id}</span>
+      ) : null}
+      {provider.default ? (
+        <Badge variant="outline" size="sm">
+          {m(sandboxProviderCopy.default)}
+        </Badge>
+      ) : null}
+    </span>
+  );
+}
+
+/** The select and its notes, laid out by the form's own field grid under the form's label. */
+function SandboxProviderSelect({
+  id,
+  size,
+  sandbox,
+  disabled,
+  refusal,
+  onSelect,
+}: {
+  readonly id: string;
+  readonly size: "default" | "lg";
+  readonly sandbox: SandboxProviders;
+  readonly disabled: boolean;
+  readonly refusal: string | null;
+  readonly onSelect: (id: string) => void;
+}) {
+  const m = useMessages();
+  const noteId = useId();
+  const { providers, selected, status } = sandbox;
+  const missing =
+    status === "error"
+      ? m(sandboxProviderCopy.loadFailed)
+      : status === "ready" && providers.length === 0
+        ? m(sandboxProviderCopy.empty)
+        : null;
+  return (
+    <>
+      <Select
+        value={selected?.id ?? null}
+        disabled={disabled || providers.length === 0}
+        onValueChange={(value) => {
+          if (value !== null) onSelect(value);
+        }}
+      >
+        <SelectTrigger
+          id={id}
+          size={size}
+          aria-busy={status === "loading"}
+          aria-invalid={missing === null && refusal !== null}
+          aria-describedby={(missing ?? refusal) ? noteId : undefined}
+          icon={status === "loading" ? <Spinner size="sm" tone="muted" /> : undefined}
+        >
+          <SelectValue placeholder={m(sandboxProviderCopy.placeholder)}>
+            {selected ? <SandboxProviderName provider={selected} providers={providers} /> : null}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectPopup className="max-w-(--available-width)">
+          {providers.map((provider) => (
+            <SelectItem key={provider.id} value={provider.id}>
+              <SandboxProviderName provider={provider} providers={providers} />
+            </SelectItem>
+          ))}
+        </SelectPopup>
+      </Select>
+      {missing !== null ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          <p
+            id={noteId}
+            role={status === "error" ? "alert" : undefined}
+            className="text-sm text-muted-foreground"
+          >
+            {missing}
+          </p>
+          <Button size="xs" variant="outline" onClick={sandbox.reload}>
+            {m(sandboxProviderCopy.retry)}
+          </Button>
+        </div>
+      ) : refusal !== null ? (
+        <p id={noteId} role="alert" className="text-sm text-destructive">
+          {refusal}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function CreateFailure({
+  failure,
+  className,
+}: {
+  readonly failure: PadcodeApiError | null;
+  readonly className?: string;
+}) {
+  const gt = useGT();
+  if (failure === null) return null;
+  return (
+    <div role="alert" className={cn("text-sm wrap-anywhere", className)}>
+      <p className="font-medium text-destructive">{gt`Could not create server`}</p>
+      <p className="mt-0.5 text-muted-foreground">{failure.message}</p>
+    </div>
+  );
+}
+
+function NewServerForm({
+  onCreated,
+  onSaving,
+}: {
+  readonly onCreated: () => void;
+  readonly onSaving: (saving: boolean) => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const providerId = useId();
+  const { input, field, failure, submit, canSave, saving } = useCreateServer(onCreated, onSaving);
+  return (
+    <form className="flex min-h-0 flex-col" onSubmit={submit}>
+      <DialogHeader>
+        <DialogTitle>
+          <T>New server</T>
+        </DialogTitle>
+      </DialogHeader>
+      <DialogPanel>
+        <div className="grid gap-1.5">
+          <Label htmlFor="agent-name">
+            <T>Name</T>
+          </Label>
+          <Input id="agent-name" {...input} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={providerId}>{m(sandboxProviderCopy.label)}</Label>
+          <SandboxProviderSelect id={providerId} size="default" {...field} />
+        </div>
+        <CreateFailure failure={failure} />
+      </DialogPanel>
+      <DialogFooter>
+        <DialogClose render={<Button type="button" variant="outline" disabled={saving} />}>
+          <T>Cancel</T>
+        </DialogClose>
+        <Button type="submit" disabled={!canSave}>
+          {saving ? <Spinner size="sm" /> : null}
+          {saving ? gt`Adding…` : gt`Add`}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+function NewServerDialog({
+  size,
+  variant,
+}: {
+  readonly size: ButtonSize;
+  readonly variant: ButtonVariant;
+}) {
+  const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState(0);
+  const [saving, setSaving] = useState(false);
+  return (
+    <>
+      <Button
+        size={size}
+        variant={variant}
+        onClick={() => {
+          setOpened(opened + 1);
+          setOpen(true);
+        }}
+      >
+        <PlusIcon className={size === "xs" ? "size-3" : "size-4"} aria-hidden />
+        <T>New server</T>
+      </Button>
+      <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
+        <DialogPopup className="max-w-md">
+          <NewServerForm key={opened} onCreated={() => setOpen(false)} onSaving={setSaving} />
+        </DialogPopup>
+      </Dialog>
+    </>
+  );
+}
+
+/** Each opening mounts a fresh form, and another account gets another dialog. */
 export function AddAgentDialog({
   size = "xs",
   variant = "outline",
@@ -98,45 +329,8 @@ export function AddAgentDialog({
   readonly size?: ButtonSize;
   readonly variant?: ButtonVariant;
 }) {
-  const gt = useGT();
-  const [open, setOpen] = useState(false);
-  const { input, submit, canSave, saving } = useCreateServer(() => setOpen(false));
-  return (
-    <>
-      <Button size={size} variant={variant} onClick={() => setOpen(true)}>
-        <PlusIcon className={size === "xs" ? "size-3" : "size-4"} aria-hidden />
-        <T>New server</T>
-      </Button>
-      <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
-        <DialogPopup className="max-w-md">
-          <form className="flex min-h-0 flex-col" onSubmit={submit}>
-            <DialogHeader>
-              <DialogTitle>
-                <T>New server</T>
-              </DialogTitle>
-            </DialogHeader>
-            <DialogPanel>
-              <div className="grid gap-1.5">
-                <Label htmlFor="agent-name">
-                  <T>Name</T>
-                </Label>
-                <Input id="agent-name" {...input} />
-              </div>
-            </DialogPanel>
-            <DialogFooter>
-              <DialogClose render={<Button type="button" variant="outline" disabled={saving} />}>
-                <T>Cancel</T>
-              </DialogClose>
-              <Button type="submit" disabled={!canSave}>
-                {saving ? <Spinner size="sm" /> : null}
-                {saving ? gt`Adding…` : gt`Add`}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogPopup>
-      </Dialog>
-    </>
-  );
+  const userId = useAtomValue(padcodeUserIdAtom);
+  return <NewServerDialog key={userId} size={size} variant={variant} />;
 }
 
 function MemberCount({ count }: { count: number | undefined }) {
@@ -158,7 +352,9 @@ function NewServerSettings({
   onCreated: (id: string) => void;
 }) {
   const gt = useGT();
-  const { input, submit, canSave, saving } = useCreateServer(onCreated);
+  const m = useMessages();
+  const providerId = useId();
+  const { input, field, failure, submit, canSave, saving } = useCreateServer(onCreated);
   const name = input.value.trim();
   return (
     <form onSubmit={submit} className="w-full max-w-[530px] pt-px">
@@ -169,6 +365,12 @@ function NewServerSettings({
         <T>Server name</T>
         <Input {...input} size="lg" placeholder={gt`Enter a name`} />
       </label>
+      <div className="mt-5 grid gap-2">
+        <label htmlFor={providerId} className="text-sm font-medium">
+          {m(sandboxProviderCopy.label)}
+        </label>
+        <SandboxProviderSelect id={providerId} size="lg" {...field} />
+      </div>
       {name ? (
         <div className="mt-6 flex items-center gap-3">
           <ServerMark name={name} />
@@ -176,6 +378,7 @@ function NewServerSettings({
           <MemberCount count={1} />
         </div>
       ) : null}
+      <CreateFailure failure={failure} className="mt-6" />
       <div className="mt-6 flex justify-end gap-1.5">
         <Button variant="ghost" size="sm" disabled={saving} onClick={onCancel}>
           <T>Cancel</T>
