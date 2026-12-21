@@ -50,7 +50,8 @@ function NewServerForm() {
   const gt = useGT();
   const m = useMessages();
   const navigation = useNavigation();
-  const { providers, selected, select, status, reload } = useSandboxProviders(padcodeServers);
+  const { providers, inUse, selected, select, status, reload } =
+    useSandboxProviders(padcodeServers);
   const [name, setName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -71,9 +72,11 @@ function NewServerForm() {
   const providerRefusal = refusal !== null && failure?.provider === selected?.id ? refusal : null;
   const createFailure = failure !== null && refusal === null ? failure.message : null;
   const nameCounts = new Map<string, number>();
-  for (const provider of providers) {
+  for (const provider of [...providers, ...inUse]) {
     nameCounts.set(provider.name, (nameCounts.get(provider.name) ?? 0) + 1);
   }
+  const detail = (provider: SandboxProviderOption) =>
+    (nameCounts.get(provider.name) ?? 0) > 1 && provider.id !== provider.name ? provider.id : null;
 
   const submit = async () => {
     if (choice === null || trimmedName === "" || submittingRef.current) return;
@@ -167,11 +170,7 @@ function NewServerForm() {
             <SandboxProviderRow
               key={provider.id}
               provider={provider}
-              detail={
-                (nameCounts.get(provider.name) ?? 0) > 1 && provider.id !== provider.name
-                  ? provider.id
-                  : null
-              }
+              detail={detail(provider)}
               selected={provider.id === selected?.id}
               disabled={submitting || status !== "ready"}
               separated={index > 0}
@@ -196,13 +195,13 @@ function NewServerForm() {
               </View>
               {retry}
             </>
-          ) : providers.length === 0 ? (
+          ) : providers.length === 0 && inUse.length === 0 ? (
             <>
               <ListRowLayout label={m(sandboxProviderCopy.empty)} />
               {retry}
             </>
-          ) : providerRefusal ? (
-            <View className="border-t border-border-subtle">
+          ) : providerRefusal || providers.length === 0 ? (
+            <View className={cn(providers.length > 0 && "border-t border-border-subtle")}>
               <ListActionRow
                 icon="arrow.clockwise"
                 label={gt`Refresh`}
@@ -213,6 +212,21 @@ function NewServerForm() {
           ) : null}
         </ListSection>
         {providerRefusal ? <ErrorBanner message={providerRefusal} /> : null}
+        {inUse.length > 0 ? (
+          <ListSection title={m(sandboxProviderCopy.notAvailable)}>
+            {inUse.map((provider, index) => (
+              <SandboxProviderRow
+                key={provider.id}
+                provider={provider}
+                detail={detail(provider)}
+                selected={false}
+                disabled
+                separated={index > 0}
+                onPress={() => choose(provider.id)}
+              />
+            ))}
+          </ListSection>
+        ) : null}
       </ScreenScrollView>
     </View>
   );
@@ -228,7 +242,11 @@ function SandboxProviderRow(props: {
 }) {
   const m = useMessages();
   const rippleStyle = useResolveClassNames("bg-subtle-strong");
-  const badge = props.provider.default ? m(sandboxProviderCopy.default) : null;
+  const badge = props.provider.inUse
+    ? m(sandboxProviderCopy.inUse)
+    : props.provider.default
+      ? m(sandboxProviderCopy.default)
+      : null;
   return (
     <RowPressable
       accessibilityRole="radio"
@@ -247,16 +265,9 @@ function SandboxProviderRow(props: {
         )}
       >
         <View className="min-w-0 flex-1 gap-1">
-          <View className="flex-row items-center gap-2">
-            <Text textRole="body" numberOfLines={1} className="min-w-0 shrink text-foreground">
-              {props.provider.name}
-            </Text>
-            {badge ? (
-              <View className="rounded-md bg-subtle-strong px-1.5 py-0.5">
-                <Text className="text-3xs font-t3-bold text-foreground-muted">{badge}</Text>
-              </View>
-            ) : null}
-          </View>
+          <Text textRole="body" numberOfLines={1} className="text-foreground">
+            {props.provider.name}
+          </Text>
           {props.detail ? (
             <Text
               textRole="footnote"
@@ -268,6 +279,23 @@ function SandboxProviderRow(props: {
             </Text>
           ) : null}
         </View>
+        {badge ? (
+          <View
+            className={cn(
+              "rounded-md px-1.5 py-0.5",
+              props.provider.inUse ? "bg-subtle-strong" : "bg-primary/10",
+            )}
+          >
+            <Text
+              className={cn(
+                "text-3xs font-t3-bold",
+                props.provider.inUse ? "text-foreground-muted" : "text-primary-text",
+              )}
+            >
+              {badge}
+            </Text>
+          </View>
+        ) : null}
         <View
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"

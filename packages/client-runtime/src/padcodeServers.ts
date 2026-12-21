@@ -236,6 +236,8 @@ export const sandboxProviderCopy = {
   empty: msg("No sandbox providers available"),
   loadFailed: msg("Could not load sandbox providers"),
   default: msg("Default"),
+  notAvailable: msg("Not available"),
+  inUse: msg({ context: "sandbox provider occupied by another server" })`In use`,
   retry: msg("Retry"),
 };
 
@@ -251,20 +253,25 @@ export function sandboxProviderRefusal(code: string, resolve: M = mFallback): st
 /**
  * The instance a newly read list leaves chosen. `undefined` is a form that has read no list yet:
  * only then is the default chosen for the user. A later list keeps a choice while it is listed and
- * never falls back to another instance.
+ * not in use, and never falls back to another instance.
  */
 export function sandboxProviderChoice(
   chosen: string | null | undefined,
   providers: ReadonlyArray<SandboxProviderOption>,
 ): string | null {
-  if (chosen === undefined) return providers.find((provider) => provider.default)?.id ?? null;
-  return providers.some(({ id }) => id === chosen) ? chosen : null;
+  const choice =
+    chosen === undefined
+      ? providers.find((provider) => provider.default)
+      : providers.find(({ id }) => id === chosen);
+  return choice === undefined || choice.inUse ? null : choice.id;
 }
 
 export interface SandboxProviders {
-  /** The instances of the last read, while it is ready. */
+  /** The instances of the last read a new server can use, in listed order, while it is ready. */
   readonly providers: ReadonlyArray<SandboxProviderOption>;
-  /** The listed instance to create the server on, while the list is ready. */
+  /** The instances of the last read already in use, in listed order, while it is ready. */
+  readonly inUse: ReadonlyArray<SandboxProviderOption>;
+  /** The instance of `providers` to create the server on; `select` ignores any other id. */
   readonly selected: SandboxProviderOption | null;
   readonly select: (id: string) => void;
   readonly status: "loading" | "ready" | "error";
@@ -277,7 +284,12 @@ export interface SandboxProviders {
  */
 export function useSandboxProviders(servers: Pick<Servers, "sandboxProviders">): SandboxProviders {
   const [listing, setListing] = useState<
-    { readonly providers: ReadonlyArray<SandboxProviderOption> } | "loading" | "error"
+    | {
+        readonly providers: ReadonlyArray<SandboxProviderOption>;
+        readonly inUse: ReadonlyArray<SandboxProviderOption>;
+      }
+    | "loading"
+    | "error"
   >("loading");
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
 
@@ -288,7 +300,10 @@ export function useSandboxProviders(servers: Pick<Servers, "sandboxProviders">):
     void servers.sandboxProviders().then(
       ({ data }) => {
         if (!current) return;
-        setListing({ providers: data });
+        setListing({
+          providers: data.filter((provider) => !provider.inUse),
+          inUse: data.filter((provider) => provider.inUse),
+        });
         setChosen((choice) => sandboxProviderChoice(choice, data));
       },
       () => {
@@ -303,6 +318,7 @@ export function useSandboxProviders(servers: Pick<Servers, "sandboxProviders">):
   const providers = typeof listing === "object" ? listing.providers : [];
   return {
     providers,
+    inUse: typeof listing === "object" ? listing.inUse : [],
     selected: providers.find(({ id }) => id === chosen) ?? null,
     select: (id) => {
       if (providers.some((provider) => provider.id === id)) setChosen(id);

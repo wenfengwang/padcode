@@ -30,5 +30,7 @@ export const SandboxProviderOption = Schema.Struct({
   kind: Schema.String,
   scope: Schema.Literals(["deployment", "project"]),
   default: Schema.Boolean,
+  /** A project SSH machine that another sandbox holds: Paddock refuses a new server on it. */
+  inUse: Schema.Boolean,
 });
 export type SandboxProviderOption = typeof SandboxProviderOption.Type;

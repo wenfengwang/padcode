@@ -73,12 +73,18 @@ function agent(id: string, name: string, version: number, memberCount = 1): Agen
   } as unknown as Agent;
 }
 
-const instance = (id: string, name: string, isDefault = false): SandboxProviderOption => ({
+const instance = (
+  id: string,
+  name: string,
+  isDefault = false,
+  inUse = false,
+): SandboxProviderOption => ({
   id,
   name,
   kind: "e2b",
   scope: id.startsWith("sbp_") ? "project" : "deployment",
   default: isDefault,
+  inUse,
 });
 
 type SandboxRead = ReadonlyArray<SandboxProviderOption> | "error";
@@ -659,7 +665,7 @@ it("reads the dialog's sandbox providers anew on each opening and for each accou
       await expect.poll(() => listbox.getByRole("option").elements().length).toBe(3);
       const twin = listbox.getByRole("option", { name: /sbp_twin/ });
       await expect.element(twin.getByText("shared", { exact: true })).toBeVisible();
-      expect(listbox.element().textContent).not.toMatch(/Stale|·/);
+      expect(listbox.element().textContent).not.toMatch(/Stale|·|Not available/);
       await userEvent.keyboard("{Escape}");
       await cancel();
 
@@ -744,6 +750,117 @@ it("keeps the name and choice in place when the sandbox provider is refused, and
       { name: "Build box", sandboxProvider: "sbp_lab" },
       { name: "Build box", sandboxProvider: "sbp_lab" },
       { name: "Build box", sandboxProvider: "shared" },
+    ]);
+  });
+});
+
+it("lists sandbox providers in use last and unselectable, lined up with the trigger, and never picks another one for a taken choice", async () => {
+  const team = instance("e2b", "Team sandbox with a name far longer than the field", true);
+  const lab = instance("sbp_lab", "Lab");
+  const office = instance(
+    "sbp_office",
+    "Office machine with a name longer than the field",
+    false,
+    true,
+  );
+  const taken = (provider: SandboxProviderOption) => ({ ...provider, inUse: true });
+  const api: FakeApi = {
+    agents: [],
+    secrets: new Map(),
+    providers: [],
+    sandboxes: [
+      [team, office, lab],
+      [team, office, taken(lab)],
+      [taken(team), office, taken(lab)],
+    ],
+    createRefusals: ["sandbox_provider_in_use", "sandbox_provider_in_use"],
+    writes: [],
+  };
+  const size = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(360, 720);
+  await using _size = { [Symbol.asyncDispose]: () => page.viewport(size.width, size.height) };
+  await withApi(api, <Servers />, async () => {
+    const listbox = page.getByRole("listbox");
+    const options = () =>
+      listbox
+        .getByRole("option")
+        .elements()
+        .map((option) => [option.textContent, option.getAttribute("aria-disabled")]);
+    const refused = page.getByRole("alert").getByText("This sandbox provider is already in use.");
+    const box = (element: Element) => element.getBoundingClientRect();
+    const create = button("Create server");
+    const settled = async () => {
+      await expect.element(refused).toBeVisible();
+      await expect.element(sandboxSelect()).toBeEnabled();
+      await expect.element(sandboxSelect()).toHaveTextContent("Select a sandbox provider");
+      await expect.element(create).toBeDisabled();
+    };
+    await click("New server");
+    await userEvent.fill(page.getByLabelText("Server name"), "Build box");
+    const badge = sandboxSelect().getByText("Default", { exact: true });
+    await expect.element(badge).toBeVisible();
+    await userEvent.click(sandboxSelect());
+    await expect.element(listbox.getByRole("group", { name: "Not available" })).toBeVisible();
+    await expect.poll(options).toEqual([
+      [`${team.name}Default`, null],
+      ["Lab", null],
+      [`${office.name}In use`, "true"],
+    ]);
+
+    const trigger = box(sandboxSelect().element());
+    const frame = box(listbox.element().parentElement!);
+    expect(frame.left).toBeCloseTo(trigger.left, 0);
+    expect(frame.right).toBeCloseTo(trigger.right, 0);
+    const edge = box(badge.element()).right;
+    expect(box(listbox.getByText("Default", { exact: true }).element()).right).toBeCloseTo(edge, 0);
+    expect(box(listbox.getByText("In use", { exact: true }).element()).right).toBeCloseTo(edge, 0);
+    const start = box(listbox.getByText("Lab", { exact: true }).element()).left;
+    expect(box(listbox.getByText("Not available").element()).left).toBeCloseTo(start, 0);
+    for (const name of [
+      sandboxSelect().getByText(team.name),
+      listbox.getByText(team.name),
+      listbox.getByText(office.name),
+    ]) {
+      expect(name.element().scrollWidth).toBeGreaterThan(name.element().clientWidth);
+    }
+
+    await userEvent.click(listbox.getByRole("option", { name: "Lab", exact: true }));
+    await expect.element(sandboxSelect()).toHaveTextContent("Lab");
+    await click("Create server");
+    await settled();
+    await expect.element(page.getByLabelText("Server name")).toHaveValue("Build box");
+    await userEvent.click(sandboxSelect());
+    await expect.poll(options).toEqual([
+      [`${team.name}Default`, null],
+      [`${office.name}In use`, "true"],
+      ["LabIn use", "true"],
+    ]);
+
+    await userEvent.click(listbox.getByRole("option", { name: /^Team sandbox/ }));
+    await expect.element(refused).not.toBeInTheDocument();
+    await click("Create server");
+    await settled();
+    await expect.element(page.getByText("No sandbox providers available")).not.toBeInTheDocument();
+    await userEvent.click(sandboxSelect());
+    await expect.poll(options).toEqual([
+      [`${team.name}In use`, "true"],
+      [`${office.name}In use`, "true"],
+      ["LabIn use", "true"],
+    ]);
+    await userEvent.keyboard("{Escape}");
+    expect(
+      api.writes.filter(({ method, path }) => method === "POST" && path === "/paddock/agents"),
+    ).toEqual([
+      {
+        method: "POST",
+        path: "/paddock/agents",
+        body: { name: "Build box", sandboxProvider: "sbp_lab" },
+      },
+      {
+        method: "POST",
+        path: "/paddock/agents",
+        body: { name: "Build box", sandboxProvider: "e2b" },
+      },
     ]);
   });
 });

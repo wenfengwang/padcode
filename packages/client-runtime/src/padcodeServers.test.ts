@@ -64,12 +64,14 @@ const instance = (id: string, name = id, isDefault = false): SandboxProviderOpti
   kind: "e2b",
   scope: id.startsWith("sbp_") ? "project" : "deployment",
   default: isDefault,
+  inUse: false,
 });
 
 it("reads sandbox providers with a plain GET and refuses an answer of another shape", async () => {
   const answers: unknown[] = [
     { data: [{ ...instance("e2b", "e2b", true), config: {} }] },
     { data: [{ id: "e2b" }] },
+    { data: [{ id: "e2b", name: "e2b", kind: "e2b", scope: "deployment", default: true }] },
   ];
   const calls: Array<{ path: string; init: RequestInit | undefined }> = [];
   const servers = createPadcodeServers(async <A>(path: string, init?: RequestInit) => {
@@ -78,6 +80,7 @@ it("reads sandbox providers with a plain GET and refuses an answer of another sh
   });
   expect(await servers.sandboxProviders()).toEqual({ data: [instance("e2b", "e2b", true)] });
   expect(calls).toEqual([{ path: "/paddock/sandbox-providers", init: undefined }]);
+  await expect(servers.sandboxProviders()).rejects.toThrow();
   await expect(servers.sandboxProviders()).rejects.toThrow();
   expect(sandboxProviderRefusal("sandbox_provider_in_use")).toBe(
     "This sandbox provider is already in use.",
@@ -88,12 +91,18 @@ it("reads sandbox providers with a plain GET and refuses an answer of another sh
   expect(sandboxProviderRefusal("invalid_request")).toBeNull();
 });
 
-it("chooses the default only on a form's first list, and never switches a choice to another instance", () => {
+it("chooses the default only on a form's first list, never one in use, and never switches a choice to another instance", () => {
   const lab = instance("sbp_lab", "Lab");
   const listed = [instance("e2b", "e2b", true), lab];
   expect(sandboxProviderChoice(undefined, listed)).toBe("e2b");
   expect(sandboxProviderChoice(undefined, [lab, instance("sbp_other")])).toBeNull();
   expect(sandboxProviderChoice(undefined, [])).toBeNull();
+  expect(
+    sandboxProviderChoice(undefined, [{ ...instance("sbp_box", "Box", true), inUse: true }, lab]),
+  ).toBeNull();
+  expect(
+    sandboxProviderChoice("sbp_lab", [instance("e2b", "e2b", true), { ...lab, inUse: true }]),
+  ).toBeNull();
   expect(
     sandboxProviderChoice("sbp_lab", [instance("e2b", "e2b", true), { ...lab, name: "Renamed" }]),
   ).toBe("sbp_lab");

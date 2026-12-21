@@ -3,6 +3,7 @@ import {
   type CreateModelProviderRequest,
   type MCPServerInput,
   PaddockError,
+  type SandboxProvider,
 } from "@paddockai/server";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -151,10 +152,23 @@ const execInAgent = Effect.gen(function* () {
   return json(result);
 });
 
+// Paddock gives a project SSH machine to one agent, the one that names it or still has its
+// sandbox there (a lost one too), and keeps it taken while a deleted agent's sandbox remains.
+const isExclusive = (provider: SandboxProvider) =>
+  provider.scope === "project" && provider.kind === "ssh";
+
 const listSandboxProviders = Effect.gen(function* () {
   const user = yield* userPaddock;
   const providers = yield* collect((signal) =>
     user.project.sandboxProviders.list({ limit: 200 }, { signal }),
+  );
+  const agents = providers.some(isExclusive)
+    ? yield* collect((signal) => user.project.agents.list({ limit: 200 }, { signal }))
+    : [];
+  const held = new Set(
+    agents.flatMap((agent) =>
+      agent.projectId === user.projectId ? [agent.sandboxProvider, agent.sandbox.provider] : [],
+    ),
   );
   return json({
     data: providers.map((provider): SandboxProviderOption => ({
@@ -163,6 +177,7 @@ const listSandboxProviders = Effect.gen(function* () {
       kind: provider.kind,
       scope: provider.scope,
       default: provider.default,
+      inUse: isExclusive(provider) && (provider.orphans.length > 0 || held.has(provider.id)),
     })),
   });
 });
