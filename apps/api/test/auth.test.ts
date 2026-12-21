@@ -642,17 +642,21 @@ describe("Login with Paddock", () => {
 
     it.effect("returns an app sign-in only to this host's app callback", () =>
       Effect.gen(function* () {
-        assert.strictEqual((yield* get("/auth/paddock/start?client=ios")).status, 400);
+        for (const client of ["ios", "android"]) {
+          assert.strictEqual((yield* get(`/auth/paddock/start?client=${client}`)).status, 400);
+        }
         assert.strictEqual(
           (yield* get("/auth/paddock/start?client=ios&app_challenge=short")).status,
           400,
         );
         assert.strictEqual((yield* get("/auth/paddock/start?client=tv")).status, 400);
-        for (const client of ["ios", "desktop"]) {
-          const { location } = yield* appSignIn(uid("gina"), client);
+        for (const client of ["ios", "android", "desktop"]) {
+          const { location, code, verifier } = yield* appSignIn(uid("gina"), client);
           assert.strictEqual(location.origin, PUBLIC_URL);
           assert.strictEqual(location.pathname, "/auth/app/callback");
           assert.deepStrictEqual([...location.searchParams.keys()], ["code"]);
+          const issued = yield* post("/auth/app-token", {}, { code, code_verifier: verifier });
+          assert.strictEqual(issued.status, 200);
         }
         const landing = yield* get("/auth/app/callback?code=x");
         assert.strictEqual(landing.status, 200);
@@ -758,7 +762,7 @@ describe("Login with Paddock", () => {
         }),
     );
 
-    it.effect("serves the Apple app site association as JSON", () =>
+    it.effect("serves the Apple and Android app associations as JSON", () =>
       Effect.gen(function* () {
         const response = yield* get("/.well-known/apple-app-site-association");
         assert.strictEqual(response.status, 200);
@@ -772,6 +776,22 @@ describe("Login with Paddock", () => {
             ],
           },
         });
+
+        const assetLinks = yield* get("/.well-known/assetlinks.json");
+        assert.strictEqual(assetLinks.status, 200);
+        assert.strictEqual(assetLinks.headers["content-type"], "application/json");
+        assert.deepStrictEqual(yield* assetLinks.json, [
+          {
+            relation: ["delegate_permission/common.handle_all_urls"],
+            target: {
+              namespace: "android_app",
+              package_name: "dev.paddockai.padcode",
+              sha256_cert_fingerprints: [
+                "7B:B4:44:8F:24:48:EE:ED:87:77:ED:62:42:D3:FD:24:92:F7:04:91:3C:98:15:FB:7E:B2:4C:74:71:BE:7A:86",
+              ],
+            },
+          },
+        ]);
       }),
     );
 

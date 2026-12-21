@@ -73,7 +73,6 @@ it("carries no T3 project, team, domain or store identifiers", async () => {
   }
   expect(config.owner).toBe("wellswangs-team");
   expect(config.extra?.eas?.projectId).toBe("8f1b68f1-678b-47bc-b146-e997047653c2");
-  expect(config.android?.intentFilters).toBeUndefined();
 });
 
 it("leaves OTA updates off unless a build turns them on", async () => {
@@ -122,6 +121,19 @@ it("associates only the Padcode hosts, for the Paddock sign-in's https callback"
   expect(config.ios?.associatedDomains).toEqual([
     "webcredentials:api.code.paddockai.dev",
     "webcredentials:api.ade.paddockai.dev",
+  ]);
+  expect(config.android?.intentFilters).toEqual([
+    {
+      action: "VIEW",
+      autoVerify: true,
+      data: [
+        { scheme: "https", host: "api.code.paddockai.dev", path: "/auth/app/callback" },
+        { scheme: "https", host: "api.code.paddockai.dev", path: "/github/connect/app-callback" },
+        { scheme: "https", host: "api.ade.paddockai.dev", path: "/auth/app/callback" },
+        { scheme: "https", host: "api.ade.paddockai.dev", path: "/github/connect/app-callback" },
+      ],
+      category: ["BROWSABLE", "DEFAULT"],
+    },
   ]);
 
   const personal = await loadConfig("development", {

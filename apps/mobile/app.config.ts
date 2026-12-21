@@ -39,6 +39,8 @@ const easOwner = repoEnv.PADCODE_EAS_OWNER?.trim() || "wellswangs-team";
 const appleTeamId = repoEnv.PADCODE_APPLE_TEAM_ID?.trim() || "2YGR4M5Z3N";
 // Padcode API hosts the Paddock sign-in returns from, at https://<host>/auth/app/callback.
 const paddockSignInHosts = ["api.code.paddockai.dev", "api.ade.paddockai.dev"];
+// The API redirects app sign-ins and GitHub connections here with a one-time code.
+const appCallbackPaths = ["/auth/app/callback", "/github/connect/app-callback"];
 // OTA updates are off unless a build turns them on.
 const updatesEnabled = repoEnv.T3CODE_MOBILE_UPDATES_ENABLED?.trim() === "1";
 
@@ -333,6 +335,17 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: true,
     // expo-sensors declares this for its pedometer, which the app does not use.
     blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
+    // Android opens these in the app only once the host's assetlinks.json verifies its signature.
+    intentFilters: [
+      {
+        action: "VIEW",
+        autoVerify: true,
+        data: paddockSignInHosts.flatMap((host) =>
+          appCallbackPaths.map((path) => ({ scheme: "https", host, path })),
+        ),
+        category: ["BROWSABLE", "DEFAULT"],
+      },
+    ],
   },
   web: {
     favicon: variant.assets.appIcon,
