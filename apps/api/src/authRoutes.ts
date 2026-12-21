@@ -50,15 +50,31 @@ const APPLE_APP_SITE_ASSOCIATION = {
   },
 };
 
+// Unlike the Apple association, Android trusts only the release build's signing certificate.
+const ANDROID_ASSET_LINKS = [
+  {
+    relation: ["delegate_permission/common.handle_all_urls"],
+    target: {
+      namespace: "android_app",
+      package_name: "dev.paddockai.padcode",
+      sha256_cert_fingerprints: [
+        "7B:B4:44:8F:24:48:EE:ED:87:77:ED:62:42:D3:FD:24:92:F7:04:91:3C:98:15:FB:7E:B2:4C:74:71:BE:7A:86",
+      ],
+    },
+  },
+];
+
 const isInviteToken = Schema.is(ServerInviteRequest.fields.token);
 const webClient = {
   client: Schema.Literal("web"),
   invite: Schema.optionalKey(ServerInviteRequest.fields.token),
 };
+const appClient = Schema.Literals(["ios", "android", "desktop"]);
+const isAppClient = Schema.is(appClient);
 const LoginState = Schema.Union([
   Schema.Struct({ ...webClient, state: Schema.String, verifier: Schema.String }),
   Schema.Struct({
-    client: Schema.Literals(["ios", "desktop"]),
+    client: appClient,
     state: Schema.String,
     verifier: Schema.String,
     appChallenge: Schema.String,
@@ -69,7 +85,7 @@ const decodeLoginState = Schema.decodeUnknownOption(LoginState);
 
 const AppClient = Schema.Union([
   Schema.Struct(webClient),
-  Schema.Struct({ client: Schema.Literals(["ios", "desktop"]), appChallenge: Schema.String }),
+  Schema.Struct({ client: appClient, appChallenge: Schema.String }),
 ]);
 type AppClient = typeof AppClient.Type;
 
@@ -107,6 +123,12 @@ const layerAppleAppSiteAssociation = HttpRouter.add(
   "GET",
   "/.well-known/apple-app-site-association",
   HttpServerResponse.jsonUnsafe(APPLE_APP_SITE_ASSOCIATION),
+);
+
+const layerAndroidAssetLinks = HttpRouter.add(
+  "GET",
+  "/.well-known/assetlinks.json",
+  HttpServerResponse.jsonUnsafe(ANDROID_ASSET_LINKS),
 );
 
 const layerAppCallback = HttpRouter.add(
@@ -358,7 +380,7 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
       state = { ...secrets, client: "web", invite };
     } else if (client === "web") {
       state = { ...secrets, client };
-    } else if (client === "ios" || client === "desktop") {
+    } else if (isAppClient(client)) {
       const appChallenge = searchParam(params, "app_challenge");
       if (appChallenge === undefined || !/^[A-Za-z0-9_-]{43}$/.test(appChallenge)) {
         return htmlPage(
@@ -495,6 +517,13 @@ export const layer = Layer.unwrap(
       config.login._tag === "Dev"
         ? layerDevLogin(config, config.login)
         : yield* layerPaddockLogin(config, config.login);
-    return Layer.mergeAll(login, layerMe, layerAppToken, layerLogout, layerAppleAppSiteAssociation);
+    return Layer.mergeAll(
+      login,
+      layerMe,
+      layerAppToken,
+      layerLogout,
+      layerAppleAppSiteAssociation,
+      layerAndroidAssetLinks,
+    );
   }),
 );

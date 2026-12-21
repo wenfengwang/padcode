@@ -5,6 +5,8 @@ import * as WebBrowser from "expo-web-browser";
 
 import { exchangeAppToken, padcodeApiBaseUrl } from "../../padcodeApi";
 
+const APP_CALLBACK_PATH = "/auth/app/callback";
+
 export type PaddockSignInResult =
   | { readonly _tag: "SignedIn"; readonly appToken: string }
   | { readonly _tag: "Cancelled" }
@@ -18,10 +20,25 @@ export function padcodeApiHost(): string {
   return new URL(padcodeApiBaseUrl()).host;
 }
 
+/** Only hosts whose callback the OS gives this app alone: associated domains, verified App Links. */
 function signsInTo(apiUrl: URL): boolean {
-  return (
-    apiUrl.protocol === "https:" &&
-    (Constants.expoConfig?.ios?.associatedDomains ?? []).includes(`webcredentials:${apiUrl.host}`)
+  if (apiUrl.protocol !== "https:") return false;
+  if (process.env.EXPO_OS === "android") {
+    return (Constants.expoConfig?.android?.intentFilters ?? []).some(
+      (filter) =>
+        filter.autoVerify === true &&
+        [filter.data ?? []]
+          .flat()
+          .some(
+            (data) =>
+              data.scheme === "https" &&
+              data.host === apiUrl.host &&
+              data.path === APP_CALLBACK_PATH,
+          ),
+    );
+  }
+  return (Constants.expoConfig?.ios?.associatedDomains ?? []).includes(
+    `webcredentials:${apiUrl.host}`,
   );
 }
 
@@ -44,9 +61,9 @@ async function authorize(apiUrl: URL): Promise<{
 } | null> {
   const { verifier, challenge } = await pkcePair();
   const startUrl = new URL("/auth/paddock/start", apiUrl);
-  startUrl.searchParams.set("client", "ios");
+  startUrl.searchParams.set("client", process.env.EXPO_OS === "android" ? "android" : "ios");
   startUrl.searchParams.set("app_challenge", challenge);
-  const redirectUrl = new URL("/auth/app/callback", apiUrl).toString();
+  const redirectUrl = new URL(APP_CALLBACK_PATH, apiUrl).toString();
   const session = await WebBrowser.openAuthSessionAsync(startUrl.toString(), redirectUrl, {
     preferUniversalLinks: true,
   });

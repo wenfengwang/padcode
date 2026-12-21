@@ -5,14 +5,32 @@ const { browser } = vi.hoisted(() => ({
   browser: { openAuthSessionAsync: vi.fn() },
 }));
 
-vi.mock("expo-constants", () => ({
-  default: {
-    expoConfig: {
-      scheme: "padcode",
-      ios: { associatedDomains: ["webcredentials:api.ade.paddockai.dev"] },
+vi.mock("expo-constants", () => {
+  const appLink = (host: string) => ({
+    scheme: "https",
+    host,
+    path: "/auth/app/callback",
+  });
+  return {
+    default: {
+      expoConfig: {
+        scheme: "padcode",
+        ios: {
+          associatedDomains: [
+            "webcredentials:api.ade.paddockai.dev",
+            "webcredentials:api.code.paddockai.dev",
+          ],
+        },
+        android: {
+          intentFilters: [
+            { action: "VIEW", autoVerify: true, data: [appLink("api.ade.paddockai.dev")] },
+            { action: "VIEW", data: [appLink("api.code.paddockai.dev")] },
+          ],
+        },
+      },
     },
-  },
-}));
+  };
+});
 vi.mock("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "SHA-256" },
   getRandomBytes: (byteCount: number) => new Uint8Array(NodeCrypto.randomBytes(byteCount)),
@@ -28,6 +46,7 @@ const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("fetch", fetchMock);
+  vi.stubEnv("EXPO_OS", "ios");
   vi.stubEnv("EXPO_PUBLIC_PADCODE_API_URL", "https://api.ade.paddockai.dev/");
 });
 
@@ -36,7 +55,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it("signs in on the API host with a challenge bound to the code it exchanges", async () => {
+it.each(["ios", "android"])("signs in on %s with a challenge bound to the code", async (os) => {
+  vi.stubEnv("EXPO_OS", os);
   let challenge = "";
   browser.openAuthSessionAsync.mockImplementation(
     async (url: string, redirectUrl: string, options: unknown) => {
@@ -45,7 +65,7 @@ it("signs in on the API host with a challenge bound to the code it exchanges", a
         "https://api.ade.paddockai.dev/auth/paddock/start",
       );
       expect([...start.searchParams.keys()]).toEqual(["client", "app_challenge"]);
-      expect(start.searchParams.get("client")).toBe("ios");
+      expect(start.searchParams.get("client")).toBe(os);
       expect(redirectUrl).toBe("https://api.ade.paddockai.dev/auth/app/callback");
       expect(options).toEqual({ preferUniversalLinks: true });
       challenge = start.searchParams.get("app_challenge")!;
@@ -123,5 +143,9 @@ it("does not start a sign-in to an API host outside the app's associated domains
     vi.stubEnv("EXPO_PUBLIC_PADCODE_API_URL", apiUrl);
     expect(await signInWithPaddock()).toEqual({ _tag: "Failed", reason: "host" });
   }
+  // Android needs a verified App Link: neither an iOS associated domain nor an unverified filter.
+  vi.stubEnv("EXPO_OS", "android");
+  vi.stubEnv("EXPO_PUBLIC_PADCODE_API_URL", "https://api.code.paddockai.dev");
+  expect(await signInWithPaddock()).toEqual({ _tag: "Failed", reason: "host" });
   expect(browser.openAuthSessionAsync).not.toHaveBeenCalled();
 });

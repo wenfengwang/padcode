@@ -13,9 +13,14 @@ export function shouldHandleAppLink(url: string, cloudConfigured: boolean): bool
     !route.includes("://expo-development-client") &&
     !route.includes("://expo-sharing") &&
     !/^padcode(-dev|-preview)?:\/*$/.test(url) &&
+    !APP_CALLBACK_LINK.test(route) &&
     (cloudConfigured || !CLOUD_ONLY_LINK_PATH.test(route))
   );
 }
+
+/** The API's App Link callbacks carry a one-time code for the waiting auth session, not a screen. */
+const APP_CALLBACK_LINK =
+  /^https:\/\/[^/]+\/(?:auth\/app\/callback|github\/connect\/app-callback)$/i;
 
 /**
  * Screens that only exist with T3 Connect configured. A build without it has

@@ -35,6 +35,13 @@ describe("shouldHandleAppLink", () => {
       expect(shouldHandleAppLink(url, true)).toBe(false);
     },
   );
+
+  it.each([
+    "https://api.code.paddockai.dev/auth/app/callback?code=x",
+    "https://api.code.paddockai.dev/github/connect/app-callback?code=x",
+  ])("leaves the App Link callback %s to the auth session", (url) => {
+    expect(shouldHandleAppLink(url, true)).toBe(false);
+  });
 });
 
 describe("file deep links", () => {
