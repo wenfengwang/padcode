@@ -13,6 +13,8 @@ const badgeVariants = cva(
     },
     variants: {
       size: {
+        compact:
+          "h-4.5 min-w-4.5 rounded-[5px] px-[calc(--spacing(1.5)-1px)] text-[11px] leading-none",
         control:
           "h-7 min-w-7 rounded-[var(--control-radius)] px-[calc(--spacing(2)-1px)] text-sm sm:h-6 sm:min-w-6 sm:text-xs",
         default:
@@ -26,6 +28,7 @@ const badgeVariants = cva(
         destructive: "bg-destructive text-white [button&,a&]:hover:bg-destructive/90",
         error: "bg-destructive/8 text-destructive-foreground dark:bg-destructive/16",
         info: "bg-info/8 text-info-foreground dark:bg-info/16",
+        neutral: "bg-foreground/8 text-foreground dark:bg-foreground/16",
         outline:
           "border-input bg-background text-foreground dark:bg-input/32 [button&,a&]:hover:bg-accent/50 dark:[button&,a&]:hover:bg-input/48",
         secondary: "bg-secondary text-secondary-foreground [button&,a&]:hover:bg-secondary/90",

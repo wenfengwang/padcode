@@ -6,13 +6,20 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
-type ProviderList = Pick<SandboxProviders, "providers" | "selected" | "status">;
+type ProviderList = Pick<SandboxProviders, "providers" | "inUse" | "selected" | "status">;
 
 const harness = vi.hoisted(() => {
   const listeners = new Set<() => void>();
   const select = vi.fn();
   const reload = vi.fn();
-  let list: SandboxProviders = { providers: [], selected: null, status: "loading", select, reload };
+  let list: SandboxProviders = {
+    providers: [],
+    inUse: [],
+    selected: null,
+    status: "loading",
+    select,
+    reload,
+  };
   return {
     Children: ({ children }: { children?: ReactNode }) => <>{children}</>,
     navigation: { goBack: vi.fn(), isFocused: vi.fn(() => true) },
@@ -96,8 +103,12 @@ vi.mock("../../components/ui/AppText", () => ({
 }));
 vi.mock("../../components/ui/ScreenScrollView", () => ({ ScreenScrollView: harness.Children }));
 vi.mock("../../components/ui/ListSection", () => ({
-  ListSection: (props: { readonly footer?: string; readonly children: ReactNode }) => (
-    <section>
+  ListSection: (props: {
+    readonly title?: string;
+    readonly footer?: string;
+    readonly children: ReactNode;
+  }) => (
+    <section aria-label={props.title}>
       {props.children}
       {props.footer ? <p>{props.footer}</p> : null}
     </section>
@@ -160,6 +171,7 @@ const provider = (
   kind: "e2b",
   scope: "project",
   default: false,
+  inUse: false,
   ...extra,
 });
 const builtin = provider("e2b", "e2b", { scope: "deployment", default: true });
@@ -176,7 +188,12 @@ function setup() {
   vi.clearAllMocks();
   harness.userId = "user_a";
   harness.mounts = 0;
-  harness.setList({ providers: [builtin, sameName, ssh], selected: builtin, status: "ready" });
+  harness.setList({
+    providers: [builtin, sameName, ssh],
+    inUse: [],
+    selected: builtin,
+    status: "ready",
+  });
   const el = document.createElement("div");
   const root = createRoot(el);
   let mounted = true;
@@ -206,7 +223,11 @@ function setup() {
         name().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       }),
     press: (text: string) => act(async () => button(text)!.click()),
-    rows: () => [...el.querySelectorAll<HTMLButtonElement>('button[role="radio"]')],
+    rows: (section?: string) => [
+      ...el.querySelectorAll<HTMLButtonElement>(
+        section ? `section[aria-label="${section}"] button[role="radio"]` : 'button[role="radio"]',
+      ),
+    ],
     alerts: () => [...el.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent),
     unmount,
     [Symbol.dispose]: unmount,
@@ -267,31 +288,78 @@ it.each([
   "keeps the name and the chosen provider on %s, offering a refresh or another provider",
   async (code, message) => {
     using screen = setup();
+    harness.setList({ selected: ssh });
     await screen.show();
     screen.type("Build box");
     harness.create.mockResolvedValueOnce(refused(code));
     await screen.press("Create server");
+    expect(harness.create).toHaveBeenLastCalledWith("Build box", "sbp_02");
     expect(screen.alerts()).toEqual([message]);
     expect(screen.name().value).toBe("Build box");
-    expect(screen.rows()[0]!.getAttribute("aria-checked")).toBe("true");
+    expect(screen.rows()[2]!.getAttribute("aria-checked")).toBe("true");
     expect(harness.select).not.toHaveBeenCalled();
     expect(screen.button("Create server")!.disabled).toBe(false);
 
     screen.type("Build box 2");
     expect(screen.alerts()).toEqual([message]);
-    await screen.press("Refresh");
-    expect(harness.reload).toHaveBeenCalledOnce();
+    act(() => screen.rows()[0]!.click());
+    expect(harness.select).toHaveBeenCalledExactlyOnceWith("e2b");
     expect(screen.alerts()).toEqual([]);
 
     harness.create.mockResolvedValueOnce(refused(code));
     await screen.press("Create server");
     expect(screen.alerts()).toEqual([message]);
-    act(() => screen.rows()[2]!.click());
-    expect(harness.select).toHaveBeenCalledExactlyOnceWith("sbp_02");
+    await screen.press("Refresh");
+    expect(harness.reload).toHaveBeenCalledOnce();
     expect(screen.alerts()).toEqual([]);
+
+    act(() =>
+      harness.setList({
+        providers: [builtin, sameName],
+        inUse: [{ ...ssh, inUse: true }],
+        selected: null,
+      }),
+    );
+    expect(
+      screen.rows("Not available").map((row) => [row.getAttribute("aria-label"), row.disabled]),
+    ).toEqual([["ssh-box, In use", true]]);
+    expect(screen.name().value).toBe("Build box 2");
+    expect(screen.button("Create server")!.disabled).toBe(true);
     expect(harness.navigation.goBack).not.toHaveBeenCalled();
   },
 );
+
+it("lists instances in use apart and disabled, and offers a refresh rather than an empty list when all are in use", async () => {
+  using screen = setup();
+  const office = provider("sbp_03", "Office", { kind: "ssh", inUse: true });
+  const twin = provider("sbp_04", "ssh-box", { kind: "ssh", default: true, inUse: true });
+  harness.setList({ providers: [builtin, ssh], inUse: [office, twin] });
+  await screen.show();
+  const labels = (section: string) =>
+    screen.rows(section).map((row) => [row.getAttribute("aria-label"), row.disabled]);
+  expect(labels("Sandbox provider")).toEqual([
+    ["e2b, Default", false],
+    ["ssh-box, sbp_02", false],
+  ]);
+  expect(labels("Not available")).toEqual([
+    ["Office, In use", true],
+    ["ssh-box, In use, sbp_04", true],
+  ]);
+
+  act(() => harness.setList({ providers: [], inUse: [office, twin], selected: null }));
+  screen.type("Build box");
+  expect(screen.rows()).toHaveLength(2);
+  expect(labels("Not available")).toEqual([
+    ["Office, In use", true],
+    ["ssh-box, In use", true],
+  ]);
+  expect(screen.el.textContent).not.toContain("No sandbox providers available");
+  expect(screen.button("Create server")!.disabled).toBe(true);
+  screen.enter();
+  expect(harness.create).not.toHaveBeenCalled();
+  await screen.press("Refresh");
+  expect(harness.reload).toHaveBeenCalledOnce();
+});
 
 it("creates nothing until the providers are ready and one is chosen, and retries a failed or empty list", async () => {
   using screen = setup();

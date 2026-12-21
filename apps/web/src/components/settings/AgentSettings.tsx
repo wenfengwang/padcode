@@ -52,7 +52,16 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import {
+  Select,
+  SelectGroup,
+  SelectGroupLabel,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
+import { Separator } from "../ui/separator";
 import { Spinner } from "../ui/spinner";
 import { ServerConfiguration } from "./AgentConfigDialog";
 import { apiFailureMessage, toastApiError } from "./apiFeedback";
@@ -128,27 +137,56 @@ function useCreateServer(onCreated: (id: string) => void, onSaving?: (saving: bo
 
 function SandboxProviderName({
   provider,
-  providers,
+  listed,
+  className,
 }: {
   readonly provider: SandboxProviderOption;
-  readonly providers: ReadonlyArray<SandboxProviderOption>;
+  readonly listed: ReadonlyArray<SandboxProviderOption>;
+  readonly className?: string;
 }) {
   const m = useMessages();
   const ambiguous =
     provider.id !== provider.name &&
-    providers.some(({ id, name }) => id !== provider.id && name === provider.name);
+    listed.some(({ id, name }) => id !== provider.id && name === provider.name);
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <span className="min-w-0 truncate">{provider.name}</span>
-      {ambiguous ? (
-        <span className="min-w-0 truncate text-xs text-muted-foreground">{provider.id}</span>
-      ) : null}
-      {provider.default ? (
-        <Badge variant="outline" size="sm">
+    <span className={cn("flex min-w-0 flex-1 items-center gap-2", className)}>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="min-w-0 truncate">{provider.name}</span>
+        {ambiguous ? (
+          <span className="min-w-0 truncate text-xs text-muted-foreground">{provider.id}</span>
+        ) : null}
+      </span>
+      {provider.inUse ? (
+        <Badge variant="neutral" size="compact">
+          {m(sandboxProviderCopy.inUse)}
+        </Badge>
+      ) : provider.default ? (
+        <Badge variant="info" size="compact">
           {m(sandboxProviderCopy.default)}
         </Badge>
       ) : null}
     </span>
+  );
+}
+
+function SandboxProviderItem({
+  provider,
+  listed,
+  checked,
+}: {
+  readonly provider: SandboxProviderOption;
+  readonly listed: ReadonlyArray<SandboxProviderOption>;
+  readonly checked: boolean;
+}) {
+  return (
+    <SelectItem value={provider.id} disabled={provider.inUse} className="min-h-9 sm:min-h-8.5">
+      <span className="flex min-w-0 items-center gap-2 pe-5.25">
+        <span className="flex w-3.5 shrink-0 justify-center">
+          {checked ? <CheckIcon className="size-3.5 text-primary" aria-hidden /> : null}
+        </span>
+        <SandboxProviderName provider={provider} listed={listed} />
+      </span>
+    </SelectItem>
   );
 }
 
@@ -170,18 +208,19 @@ function SandboxProviderSelect({
 }) {
   const m = useMessages();
   const noteId = useId();
-  const { providers, selected, status } = sandbox;
+  const { providers, inUse, selected, status } = sandbox;
+  const listed = [...providers, ...inUse];
   const missing =
     status === "error"
       ? m(sandboxProviderCopy.loadFailed)
-      : status === "ready" && providers.length === 0
+      : status === "ready" && listed.length === 0
         ? m(sandboxProviderCopy.empty)
         : null;
   return (
     <>
       <Select
         value={selected?.id ?? null}
-        disabled={disabled || providers.length === 0}
+        disabled={disabled || listed.length === 0}
         onValueChange={(value) => {
           if (value !== null) onSelect(value);
         }}
@@ -195,15 +234,46 @@ function SandboxProviderSelect({
           icon={status === "loading" ? <Spinner size="sm" tone="muted" /> : undefined}
         >
           <SelectValue placeholder={m(sandboxProviderCopy.placeholder)}>
-            {selected ? <SandboxProviderName provider={selected} providers={providers} /> : null}
+            {selected ? (
+              <SandboxProviderName provider={selected} listed={listed} className="pe-1" />
+            ) : null}
           </SelectValue>
         </SelectTrigger>
-        <SelectPopup className="max-w-(--available-width)">
+        <SelectPopup
+          alignItemWithTrigger={false}
+          opaque
+          className="w-[calc(var(--anchor-width)-2px)] max-w-[calc(var(--available-width)-2px)]"
+        >
           {providers.map((provider) => (
-            <SelectItem key={provider.id} value={provider.id}>
-              <SandboxProviderName provider={provider} providers={providers} />
-            </SelectItem>
+            <SandboxProviderItem
+              key={provider.id}
+              provider={provider}
+              listed={listed}
+              checked={provider.id === selected?.id}
+            />
           ))}
+          {inUse.length > 0 ? (
+            <>
+              {providers.length > 0 ? (
+                <div aria-hidden className="mx-2 my-1">
+                  <Separator />
+                </div>
+              ) : null}
+              <SelectGroup>
+                <SelectGroupLabel>
+                  <span className="ms-5.5">{m(sandboxProviderCopy.notAvailable)}</span>
+                </SelectGroupLabel>
+                {inUse.map((provider) => (
+                  <SandboxProviderItem
+                    key={provider.id}
+                    provider={provider}
+                    listed={listed}
+                    checked={false}
+                  />
+                ))}
+              </SelectGroup>
+            </>
+          ) : null}
         </SelectPopup>
       </Select>
       {missing !== null ? (

@@ -19183,6 +19183,8 @@
   "42a1a1844c9e36d6": "Select a sandbox provider",
   "5ea78c7a2446dc6f": "No sandbox providers available",
   "97a212ae46dbdf3e": "Could not load sandbox providers",
+  "9cc5b1693651040e": "Not available",
+  "d847e3b751206945": "In use",
   "bdec67ea97b7c892": "This sandbox provider is already in use.",
   "bc11791af781546c": "This sandbox provider is unavailable.",
   "5c7c856c172ee129": "Only the server owner can manage this server.",

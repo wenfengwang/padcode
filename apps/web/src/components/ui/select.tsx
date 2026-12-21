@@ -114,6 +114,7 @@ function SelectPopup({
   alignOffset = 0,
   alignItemWithTrigger = true,
   matchTriggerWidth = true,
+  opaque = false,
   anchor,
   ...props
 }: SelectPrimitive.Popup.Props & {
@@ -123,6 +124,8 @@ function SelectPopup({
   alignOffset?: SelectPrimitive.Positioner.Props["alignOffset"];
   alignItemWithTrigger?: SelectPrimitive.Positioner.Props["alignItemWithTrigger"];
   matchTriggerWidth?: boolean;
+  /** Fills the glass so that controls under the popup do not show through. */
+  opaque?: boolean;
   anchor?: SelectPrimitive.Positioner.Props["anchor"];
 }) {
   return (
@@ -157,7 +160,11 @@ function SelectPopup({
             )}
           >
             <SelectPrimitive.List
-              className={cn("max-h-(--available-height) overflow-y-auto p-1", className)}
+              className={cn(
+                "max-h-(--available-height) overflow-y-auto p-1",
+                opaque && "rounded-[calc(var(--radius-lg)-1px)] bg-popover/85",
+                className,
+              )}
               data-slot="select-list"
             >
               {children}
