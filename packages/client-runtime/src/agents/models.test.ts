@@ -2,7 +2,7 @@ import {
   type AgentHarness,
   type ConfigLayers,
   type Model,
-  type PaddockClient,
+  PaddockClient,
   PaddockError,
 } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
@@ -10,6 +10,7 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { runAtomCommand } from "../state/runtime.ts";
+import { paddockTestModel } from "../testing/paddockModel.ts";
 import {
   agentCatalogProviders,
   agentSessionProviders,
@@ -29,12 +30,10 @@ const harness = (name: string, commands: AgentHarness["commands"] = null): Agent
 });
 
 const CLAUDE_MODELS: ReadonlyArray<Model> = [
-  { name: "claude-opus-5-5", provider: "anthropic", scope: "deployment" },
-  { name: "acme/claude-sonnet-5-5", provider: "acme", scope: "project" },
+  paddockTestModel("claude-opus-5-5", "anthropic"),
+  paddockTestModel("acme/claude-sonnet-5-5", "acme", "project"),
 ];
-const CODEX_MODELS: ReadonlyArray<Model> = [
-  { name: "gpt-5.5", provider: "openai", scope: "deployment" },
-];
+const CODEX_MODELS: ReadonlyArray<Model> = [paddockTestModel("gpt-5.5", "openai")];
 const CATALOG: ReadonlyArray<Model> = [...CLAUDE_MODELS, ...CODEX_MODELS];
 const CATALOG_NAMES = CATALOG.map((model) => model.name);
 
@@ -130,6 +129,61 @@ describe("agent model catalog", () => {
     registry.set(access, null);
     expect(registry.get(catalog.agentProvidersAtom(AGENT))).toEqual([]);
     expect(AsyncResult.isInitial(registry.get(session))).toBe(true);
+    registry.dispose();
+  });
+
+  it("keeps the SDK's vendor limits through paging for drafts and open sessions", async () => {
+    const known = {
+      ...paddockTestModel("custom/reasoner", "custom", "project"),
+      efforts: ["minimal", "low", "high"],
+      defaultEffort: "high",
+    };
+    const sdk = new PaddockClient({
+      baseUrl: "https://paddock.invalid",
+      token: async () => ({
+        token: "test",
+        id: "tok_test",
+        projectId: "prj_test",
+        agents: [AGENT],
+        grants: [],
+        author: { kind: "user", id: "user", name: null },
+        session: null,
+        expiresAt: "2099-01-01T00:00:00.000Z",
+      }),
+      fetch: async (url) => {
+        const { pathname, search } = new URL(String(url));
+        if (pathname.endsWith("/harnesses")) {
+          return Response.json({ harnesses: [harness("claude-code"), harness("pi")] });
+        }
+        return Response.json(
+          search === "?cursor=next"
+            ? { data: [known], nextCursor: null }
+            : { data: CODEX_MODELS, nextCursor: "next" },
+        );
+      },
+    });
+    const { catalog } = fixture({ client: async () => sdk });
+    const registry = AtomRegistry.make();
+    const draft = AsyncResult.getOrThrow(
+      await settled(registry, catalog.agentModelCatalogAtom(AGENT)),
+    );
+    const session = AsyncResult.getOrThrow(
+      await settled(registry, catalog.agentSessionCatalogAtom(AGENT, "pi")),
+    );
+    const providers = [
+      ...agentCatalogProviders(draft),
+      ...agentSessionProviders(session, { harness: "pi", sessionModel: known.name, live: null }),
+    ];
+    expect(providers).toHaveLength(4);
+    for (const provider of providers) {
+      const row = provider.models.find((model) => model.slug === known.name);
+      const descriptor = row?.capabilities?.optionDescriptors?.[0];
+      expect(descriptor?.type === "select" && descriptor.options.map(({ id }) => id)).toEqual([
+        "low",
+        "high",
+      ]);
+      expect(descriptor?.currentValue).toBeUndefined();
+    }
     registry.dispose();
   });
 

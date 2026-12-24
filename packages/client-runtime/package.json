@@ -643,6 +643,10 @@
       "types": "./src/paddockTimeline.ts",
       "default": "./src/paddockTimeline.ts"
     },
+    "./testing/paddock-model": {
+      "types": "./src/testing/paddockModel.ts",
+      "default": "./src/testing/paddockModel.ts"
+    },
     "./testing/paddock-turns": {
       "types": "./src/testing/paddockTurns.ts",
       "default": "./src/testing/paddockTurns.ts"

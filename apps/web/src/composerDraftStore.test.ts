@@ -25,6 +25,7 @@ import {
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 import { paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
+import { paddockTestModel } from "@t3tools/client-runtime/testing/paddock-model";
 import { getDefaultServerModel, getProviderModelCapabilities } from "./providerModels";
 
 const CODEX_INSTANCE = ProviderInstanceId.make("codex");
@@ -3003,12 +3004,9 @@ describe("Paddock thread model", () => {
     model: "claude-opus-5-5",
     options: [{ id: "effort", value: "high" }],
   };
-  const deploymentModels = ["claude-opus-5-5", "claude-sonnet-5-5"].map((name) => ({
-    name,
-    harness: "claude-code",
-    provider: "anthropic",
-    scope: "deployment" as const,
-  }));
+  const deploymentModels = ["claude-opus-5-5", "claude-sonnet-5-5"].map((name) =>
+    paddockTestModel(name, "anthropic"),
+  );
   const derive = (providers: ReadonlyArray<ServerProvider>) =>
     deriveEffectiveComposerModelState({
       threadStarted: true,

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { userHiddenRoutineNoticesAtom } from "./userSettings";
 import {
   paddockComposerModel,
+  paddockUnlistedEffortStatus,
   pendingPaddockModelWrite,
 } from "@t3tools/client-runtime/paddock-session-config";
 import type { AttachmentInput, LiveFacts, Session } from "@paddockai/client";
@@ -667,7 +668,14 @@ export function useThreadComposerState(input: {
     onRemoveQueuedEditAttachment: (attachmentId: string) =>
       removeQueuedRunEditAttachment(threadKey, attachmentId),
     modelSelection: model?.selection ?? thread.modelSelection,
-    modelStatus: model?.status ?? null,
+    modelStatus:
+      model?.status ??
+      paddockUnlistedEffortStatus(
+        input.serverConfig?.providers ?? [],
+        model?.selection,
+        input.live,
+        resolve,
+      ),
     pendingHandoff: null,
     canSwitchThreadProvider: false,
     runtimeMode: draftSettings.runtimeMode ?? thread.runtimeMode,

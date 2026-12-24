@@ -3,6 +3,7 @@ import { installAgentDirectory } from "../../../test/paddockApp";
 import type { ConfigLayers, LayerConfigInput, Model, PaddockClient } from "@paddockai/client";
 import { PaddockProvider } from "@paddockai/react";
 import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
+import { paddockTestModel } from "@t3tools/client-runtime/testing/paddock-model";
 import {
   EnvironmentId,
   ProviderInstanceId,
@@ -23,9 +24,9 @@ import { ProviderModelPicker } from "./ProviderModelPicker";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 
 const models: ReadonlyArray<Model> = [
-  { name: "claude-opus-5-5", provider: "anthropic", scope: "deployment" },
-  { name: "claude-sonnet-5-5", provider: "anthropic", scope: "deployment" },
-  { name: "gpt-5.5", provider: "openai", scope: "deployment" },
+  { ...paddockTestModel("claude-opus-5-5", "anthropic"), efforts: ["low", "max"] },
+  paddockTestModel("claude-sonnet-5-5", "anthropic"),
+  paddockTestModel("gpt-5.5", "openai"),
 ];
 
 const listModels = vi.hoisted(() =>
@@ -139,6 +140,8 @@ it("a model picked for an existing thread reaches the Paddock session config bef
   await vi.waitFor(() => expect(listModels).toHaveBeenCalledWith());
   expect(new Set(agentIds)).toEqual(new Set(["agt_model_pick"]));
   await screen.getByRole("button", { name: "Choose model" }).click();
+  await expect.element(page.getByRole("radio", { name: "Low" })).toBeVisible();
+  expect(page.getByRole("radio").all()).toHaveLength(2);
   await page.getByRole("option", { name: /claude-sonnet-5-5/ }).click();
 
   await vi.waitFor(() =>

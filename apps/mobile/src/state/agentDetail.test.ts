@@ -1,4 +1,5 @@
-import type { AgentHarness, Model } from "@paddockai/client";
+import type { AgentHarness } from "@paddockai/client";
+import { paddockTestModel } from "@t3tools/client-runtime/testing/paddock-model";
 import type { AgentModelCatalog } from "@t3tools/client-runtime/agents/models";
 import { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
@@ -15,7 +16,7 @@ const harnessEntry = (name: string): AgentHarness => ({
   subagents: null,
   checkedAt: null,
 });
-const model = (name: string): Model => ({ name, provider: "anthropic", scope: "deployment" });
+const model = (name: string) => paddockTestModel(name, "anthropic");
 
 const catalogAtom = Atom.make<AsyncResult.AsyncResult<AgentModelCatalog, never>>(
   AsyncResult.initial(true),

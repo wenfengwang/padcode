@@ -5184,7 +5184,7 @@ packages:
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
   '@paddockai/client@file:vendor/paddockai/paddockai-client-0.1.0.tgz':
-    resolution: {integrity: sha512-W1SDUWPurTAwKsxBc8PkGUnVCtcARez0pMsax1B530VPhjh0trjQ7ksEsGkUq9k9fz73UTp973ZyUfcu6zVuFg==, tarball: file:vendor/paddockai/paddockai-client-0.1.0.tgz}
+    resolution: {integrity: sha512-sitV1lytaMyK+rmYp2yrg/bhXbl09Ir9PrUKeroU75XNZCL3pUxj7q7Z5WOPNSxCO16g2pDFB3tDDxLfuhRyvQ==, tarball: file:vendor/paddockai/paddockai-client-0.1.0.tgz}
     version: 0.1.0
 
   '@paddockai/react-dom@file:vendor/paddockai/paddockai-react-dom-0.1.0.tgz':
@@ -5202,7 +5202,7 @@ packages:
       react: '>=18'
 
   '@paddockai/server@file:vendor/paddockai/paddockai-server-0.1.0.tgz':
-    resolution: {integrity: sha512-gojIi/NzLUDQRu+UQsxPz+vj6pdeSP3QsE0o50O9kaxfWzrGuB7q1Au+wjDksDCEFNdc4LkXOUQxjgn2FwUHZw==, tarball: file:vendor/paddockai/paddockai-server-0.1.0.tgz}
+    resolution: {integrity: sha512-Qkd60HDbqBdD+wmc1LYppjMJv/UM93LZ/vavA0DqFFFOatf4oQWFX2r7R8WNpZLDnHZVsuZGWBh3Q1UxLsNCow==, tarball: file:vendor/paddockai/paddockai-server-0.1.0.tgz}
     version: 0.1.0
 
   '@peculiar/asn1-schema@2.8.0':
