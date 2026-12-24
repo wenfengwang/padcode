@@ -14,6 +14,7 @@ import { expect, it, vi } from "vite-plus/test";
 import "~/index.css";
 
 import { render } from "../../test/render";
+import { ThreadDetailsBackground } from "../components/chat/ThreadDetailsBackground";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { PaddockThreadScope, usePaddockThreadTimeline } from "./paddockThread";
 import { environmentThreadDetails, paddockThreadFacts } from "./threads";
@@ -434,6 +435,70 @@ it("publishes a listed workflow member even though only its coordinator spawned 
   );
   const atom = paddockThreadFacts.factsAtom(keyOf("ses_w"));
   await expect.poll(() => appAtomRegistry.get(atom)?.threads.get("planner")?.phase).toBe(1);
+});
+
+it("keeps loaded background rows and retries only the lists that failed, at their own cursors", async () => {
+  const threadId = ThreadId.make("ses_retry");
+  const snapshot = sessionSnapshot(threadId, [], null);
+  snapshot.summary.children = {
+    threads: [{ kind: "subagent", direct: true, count: 2 }],
+    tasks: [{ kind: "shell", count: 1 }],
+  };
+  const failure = new PaddockError({
+    status: 503,
+    code: "unavailable",
+    message: "internal failure",
+    retryable: true,
+  });
+  const threads = vi
+    .fn()
+    .mockResolvedValueOnce({ data: [childThread("newer")], nextCursor: "older" })
+    .mockRejectedValueOnce(failure)
+    .mockResolvedValue({ data: [childThread("older")], nextCursor: null });
+  const tasks = vi
+    .fn()
+    .mockRejectedValueOnce(failure)
+    .mockRejectedValueOnce(failure)
+    .mockResolvedValue({
+      data: [
+        {
+          id: "build",
+          kind: "shell",
+          state: "completed",
+          command: "make build",
+          startedAt: stamp(1),
+          endedAt: stamp(2),
+          position: "0000002",
+        },
+      ],
+      nextCursor: null,
+    });
+  const client = fakeClient({ [threadId]: { snapshot } });
+  const session = Object.assign(client.session(threadId), { threads, tasks });
+  client.session = () => session;
+  await using screen = await render(
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId={threadId} missing={null}>
+        <ThreadDetailsBackground environmentId={environmentId} threadId={threadId} />
+      </PaddockThreadScope>
+    </PaddockProvider>,
+  );
+  const retry = screen.getByRole("button", { name: "Retry" });
+  const more = screen.getByRole("button", { name: "Load more" });
+  await screen.getByRole("button", { name: /Completed/ }).click();
+  await expect.element(screen.getByText("Explore › newer")).toBeVisible();
+  await expect.element(retry).toBeVisible();
+  await more.click();
+  await expect.element(more).not.toBeInTheDocument();
+  expect(tasks).toHaveBeenCalledOnce();
+  await retry.click();
+  await expect.element(screen.getByText("Explore › older")).toBeVisible();
+  await expect.element(screen.getByText("Explore › newer")).toBeVisible();
+  await retry.click();
+  await expect.element(screen.getByText("make build")).toBeVisible();
+  await expect.element(retry).not.toBeInTheDocument();
+  expect(threads.mock.calls).toEqual([[{}], [{ cursor: "older" }], [{ cursor: "older" }]]);
+  expect(tasks.mock.calls).toEqual([[{}], [{}], [{}]]);
 });
 
 it("shows a child thread's task that started on a page of the main thread not loaded", async () => {
