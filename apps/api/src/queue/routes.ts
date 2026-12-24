@@ -169,10 +169,8 @@ const lockMessage = Effect.fn("Queue.lockMessage")(function* (
 
 const queueAccess = Effect.fn("Queue.access")(function* (sessionId: string) {
   const user = yield* Auth.CurrentUser;
-  const { session } = yield* sessionAccess(user.userId, sessionId);
-  const turn = session.summary.lastTurn;
-  const endedTurn = turn !== null && turn.state !== "running" ? turn.id : null;
-  return { user, agentId: session.agentId, endedTurn };
+  const access = yield* sessionAccess(user.userId, sessionId);
+  return { user, access };
 });
 
 const dispatchAfter = Effect.fn("Queue.dispatchAfter")(function* (
@@ -232,7 +230,9 @@ const layerAppend = HttpRouter.add(
   Effect.gen(function* () {
     const sessionId = yield* sessionParam;
     const { upload } = yield* readInput(QueueMessageInput);
-    const { user, agentId, endedTurn } = yield* queueAccess(sessionId);
+    const { user, access } = yield* queueAccess(sessionId);
+    const { agentId } = access.session;
+    const endedTurn = yield* Queue.endedTurn(access);
     const sql = yield* SqlClient.SqlClient;
     const messageId = newMessageId();
     yield* sql.withTransaction(
@@ -241,7 +241,7 @@ const layerAppend = HttpRouter.add(
           INSERT INTO queue_sessions (user_id, session_id, checked_turn)
           VALUES (${user.userId}, ${sessionId}, ${endedTurn})
           ON CONFLICT (user_id, session_id) DO UPDATE SET held = false,
-            checked_turn = COALESCE(EXCLUDED.checked_turn, queue_sessions.checked_turn),
+            checked_turn = EXCLUDED.checked_turn,
             wake_seq = queue_sessions.wake_seq + 1
         `;
         const [count] = yield* sql<{ readonly n: number; readonly next: string }>`
@@ -423,13 +423,14 @@ const layerResume = HttpRouter.add(
   Effect.gen(function* () {
     const sessionId = yield* sessionParam;
     const { afterSend } = yield* readResume;
-    const { user, endedTurn } = yield* queueAccess(sessionId);
+    const { user, access } = yield* queueAccess(sessionId);
+    const endedTurn = yield* Queue.endedTurn(access);
     const sql = yield* SqlClient.SqlClient;
     const queue = yield* sql.withTransaction(
       Effect.gen(function* () {
         const resumed = yield* sql`
           UPDATE queue_sessions
-          SET held = false, checked_turn = COALESCE(${endedTurn}, checked_turn),
+          SET held = false, checked_turn = ${endedTurn},
             wake_seq = wake_seq + 1,
             handled_seq = CASE WHEN ${afterSend} THEN wake_seq + 1 ELSE handled_seq END,
             checked_at = CASE WHEN ${afterSend} THEN now() ELSE checked_at END
