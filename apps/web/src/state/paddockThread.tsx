@@ -67,6 +67,7 @@ export interface PaddockThread {
   readonly shell: EnvironmentThreadShell;
   readonly tokenUsage: OrchestrationV2ProviderTurnTokenUsage | null;
   readonly connection: Connection;
+  readonly retryInMs: number | null;
   readonly reconnect: () => void;
   readonly live: LiveFacts | null;
   readonly canStop: boolean;
@@ -221,7 +222,7 @@ function PaddockThreadGate({
   readonly children: ReactNode;
 }) {
   const client = usePaddock();
-  const { session: watched, connection, error, reconnect, compact } = useSession();
+  const { session: watched, connection, retryInMs, error, reconnect, compact } = useSession();
   const session = watched?.id === sessionId && watched.agentId === environmentId ? watched : null;
   const { canStop } = useThread("main");
   const live = useLive(sessionId);
@@ -254,6 +255,7 @@ function PaddockThreadGate({
           session,
           shell: presentThreadShell(environmentId, shell),
           connection,
+          retryInMs,
           reconnect,
           live: live?.facts ?? null,
           canStop,
@@ -300,7 +302,7 @@ function PaddockChildThreadGate({
   readonly children: ReactNode;
 }) {
   const client = usePaddock();
-  const { session: watched, connection, error, reconnect } = useSession();
+  const { session: watched, connection, retryInMs, error, reconnect } = useSession();
   const session =
     watched?.id === child.sessionId && watched.agentId === environmentId ? watched : null;
   const { thread, entries, error: threadError } = useThread(child.threadId);
@@ -329,6 +331,7 @@ function PaddockChildThreadGate({
           session,
           shell: presentThreadShell(environmentId, paddockChildThreadShell(session, thread, m)),
           connection,
+          retryInMs,
           reconnect,
           live: live?.facts ?? null,
           canStop: canOperate && paddockThreadStop(child.sessionId, thread) !== null,

@@ -1,6 +1,7 @@
 import { PaddockError, type Session, type Thread } from "@paddockai/client";
 import type { Connection } from "@paddockai/react";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import { isPaddockSessionCatchUp } from "@t3tools/client-runtime/paddock-connection-banner";
 import type { EnvironmentThreadStatus } from "@t3tools/client-runtime/state/threads";
 import { msg } from "gt-react-native";
 
@@ -31,6 +32,20 @@ export function paddockConnectionPhase(connection: Connection): EnvironmentConne
     case "error":
       return "error";
   }
+}
+
+export function paddockThreadStatusLabel(
+  connection: Connection,
+  retryInMs: number | null,
+  loading: boolean,
+  resolve: MessageResolver = m,
+): string | null {
+  if (isPaddockSessionCatchUp(connection, retryInMs)) return resolve(msg("Syncing messages…"));
+  if (connection === "reconnecting" || connection === "connecting") {
+    return resolve(msg("Reconnecting…"));
+  }
+  if (connection === "error") return resolve(msg("Connection lost"));
+  return loading ? resolve(msg("Loading messages…")) : null;
 }
 
 function isNotFound(error: unknown): boolean {

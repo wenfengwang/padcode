@@ -112,6 +112,7 @@ import {
   paddockConnectionPhase,
   paddockSessionDeleted,
   paddockThreadNotFound,
+  paddockThreadStatusLabel,
   projectThreadContentPresentation,
 } from "./threadContentPresentation";
 import {
@@ -615,7 +616,7 @@ function ChildThreadRouteContent(
   const m = useMessages();
   const locale = useLocale();
   const { layout } = useAdaptiveWorkspaceLayout();
-  const { connection, reconnect } = useSession();
+  const { connection, retryInMs, reconnect } = useSession();
   const navigation = useNavigation();
   const timeline = usePaddockThreadTimeline(props.child.threadId);
   usePublishPaddockThreadFacts(timeline, { thread: props.childThread });
@@ -653,13 +654,7 @@ function ChildThreadRouteContent(
   });
   const threadStatusLabel = useDelayedStatus(
     scopedThreadKey(selectedThread.environmentId, selectedThread.id),
-    connection === "reconnecting" || connection === "connecting"
-      ? gt`Reconnecting…`
-      : connection === "error"
-        ? gt`Connection lost`
-        : timeline.loading
-          ? gt`Loading messages…`
-          : null,
+    paddockThreadStatusLabel(connection, retryInMs, timeline.loading, m),
   );
   const historyControls =
     !timeline.hasMore && timeline.error === null
@@ -908,7 +903,7 @@ function ThreadRouteContent(
   useRememberThreadProject(selectedThreadProject);
   const selectedThread = props.thread;
   const client = usePaddock();
-  const { connection, reconnect } = useSession();
+  const { connection, retryInMs, reconnect } = useSession();
   const { session, timeline } = props;
   const { canStop } = useThread("main");
   const canOperateThread = connection !== "deleted";
@@ -1284,16 +1279,10 @@ function ThreadRouteContent(
     connectionState: props.connectionPhase,
     resolve: m,
   });
-  const connectionStatusLabel =
-    connection === "reconnecting" || connection === "connecting"
-      ? gt`Reconnecting…`
-      : connection === "error"
-        ? gt`Connection lost`
-        : null;
   // Transient states go in the header subtitle so the composer's status slot doesn't jump.
   const threadStatusLabel = useDelayedStatus(
     scopedThreadKey(selectedThread.environmentId, selectedThread.id),
-    connectionStatusLabel ?? (timeline.loading ? gt`Loading messages…` : null),
+    paddockThreadStatusLabel(connection, retryInMs, timeline.loading, m),
   );
   const inspectorHeader = props.inspectorPresentation ? (
     <ThreadInspectorHeader

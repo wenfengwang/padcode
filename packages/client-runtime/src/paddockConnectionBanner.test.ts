@@ -5,21 +5,25 @@ import { paddockConnectionBanner } from "./paddockConnectionBanner.ts";
 describe("paddockConnectionBanner", () => {
   it("says the device is offline whatever the stream last reported", () => {
     for (const connection of ["connecting", "live", "reconnecting", "error"] as const) {
-      expect(paddockConnectionBanner({ connection, online: false })).toBe("disconnected");
+      expect(paddockConnectionBanner({ connection, retryInMs: null, online: false })).toBe(
+        "disconnected",
+      );
     }
   });
 
-  it("follows the session stream while online", () => {
-    expect(paddockConnectionBanner({ connection: "reconnecting", online: true })).toBe(
-      "reconnecting",
-    );
-    expect(paddockConnectionBanner({ connection: "error", online: true })).toBe("sync-failed");
-    expect(paddockConnectionBanner({ connection: "live", online: true })).toBeNull();
-    expect(paddockConnectionBanner({ connection: "connecting", online: true })).toBeNull();
+  it("distinguishes a cached catch-up from automatic and immediate retries until sync", () => {
+    const resumed = { connection: "reconnecting", retryInMs: null, online: true } as const;
+    expect(paddockConnectionBanner(resumed)).toBeNull();
+    expect(paddockConnectionBanner({ ...resumed, retryInMs: 500 })).toBe("reconnecting");
+    expect(paddockConnectionBanner({ ...resumed, retryInMs: 0 })).toBe("reconnecting");
+    expect(paddockConnectionBanner({ ...resumed, connection: "error" })).toBe("sync-failed");
+    expect(paddockConnectionBanner({ ...resumed, connection: "connecting" })).toBeNull();
+    expect(paddockConnectionBanner({ ...resumed, connection: "live" })).toBeNull();
   });
 
   it("has nothing to say for a deleted session or no open session", () => {
-    expect(paddockConnectionBanner({ connection: "deleted", online: false })).toBeNull();
-    expect(paddockConnectionBanner({ connection: null, online: false })).toBeNull();
+    for (const connection of ["deleted", null] as const) {
+      expect(paddockConnectionBanner({ connection, retryInMs: null, online: false })).toBeNull();
+    }
   });
 });
