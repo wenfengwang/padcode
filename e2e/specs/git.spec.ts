@@ -9,6 +9,7 @@ import {
   type GitExec,
   listGitRefs,
   readGitDiffPreview,
+  readGitPush,
   readGitStatus,
   runGitStackedAction,
   switchGitRef,
@@ -77,11 +78,42 @@ test("runs git in the agent sandbox through exec", async ({ page }) => {
   expect(preview.sources[0]?.diff).toContain("+new");
 
   await createGitRef(exec, { cwd, refName: "rb-f7-feature", switchRef: true });
-  const committed = await runGitStackedAction(
-    exec,
-    { cwd, action: "commit", commitMessage: "E2E commit" },
-    { started: () => {}, phase: () => {} },
+  await sh(
+    cwd,
+    `git init --quiet --bare ../remote.git && git remote add origin ../remote.git &&
+     mkdir -p .git/hooks && printf '#!/bin/sh\\nexit 0\\n' > .git/hooks/pre-push && chmod +x .git/hooks/pre-push`,
   );
+  const progress: string[] = [];
+  const committed = await runGitStackedAction(
+    {
+      exec,
+      push: async (input) => {
+        const response = await page.request.post(
+          `${stack.apiUrl}/paddock/agents/${encodeURIComponent(agentId)}/git/push`,
+          { data: input, timeout: 120_000 },
+        );
+        expect(response.status()).toBe(200);
+        await readGitPush(
+          new Response(await response.text()),
+          input.cwd,
+          AbortSignal.timeout(120_000),
+          (event) => {
+            progress.push(event.kind);
+          },
+        );
+      },
+    },
+    { cwd, action: "commit_push", commitMessage: "E2E commit" },
+    {
+      started: (phases) => expect(phases).toEqual(["commit", "push"]),
+      phase: (phase) => progress.push(phase),
+    },
+  );
+  expect(progress).toEqual(["commit", "push", "hook_started", "hook_finished"]);
+  expect(committed.push).toMatchObject({
+    status: "pushed",
+    upstreamBranch: "origin/rb-f7-feature",
+  });
   expect(committed.commit).toMatchObject({ status: "created", subject: "E2E commit" });
   expect(await readGitStatus(exec, cwd)).toMatchObject({
     refName: "rb-f7-feature",
