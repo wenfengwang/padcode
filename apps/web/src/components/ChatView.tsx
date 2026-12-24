@@ -1312,6 +1312,7 @@ export default function ChatView(props: ChatViewProps) {
   const online = useNavigatorOnline();
   const paddockBanner = paddockConnectionBanner({
     connection: paddockThread?.connection ?? null,
+    retryInMs: paddockThread?.retryInMs ?? null,
     online,
   });
   const activeEnvironmentUnavailableLabel = activeConnectionEnvironment?.label ?? null;

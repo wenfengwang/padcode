@@ -214,7 +214,7 @@
   "0730640c64f712b7": "Unknown: the agent's runtime cannot be reached.",
   "67a20c95a78fdb37": "Unknown: the sandbox is asleep.",
   "1d6d99dcb776290e": ["Ended: ", ["reason"], "."],
-  "bcbbd5121b11c142": "The agent started this turn on its own.",
+  "c544b8def9bcf13e": "Начался новый ход.",
   "37099130baf8fcbe": "Paddock started this turn to continue the conversation.",
   "f184350e123adea7": "Stopped by a guest.",
   "b3d1699affc57962": ["Stopped by guest ", ["name"], "."],

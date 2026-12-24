@@ -1250,7 +1250,7 @@ function turnStartItem(turn: TurnHead, ctx: Context): OrchestrationV2TurnItem | 
   }
   const message =
     turn.origin === "harness"
-      ? ctx.resolve(msg("The agent started this turn on its own."))
+      ? ctx.resolve(msg("A new turn started."))
       : turn.origin === "system"
         ? ctx.resolve(msg("Paddock started this turn to continue the conversation."))
         : undefined;

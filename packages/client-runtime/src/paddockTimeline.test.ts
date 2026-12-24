@@ -2624,6 +2624,37 @@ describe("paddockVisibleTurnItems edge cases", () => {
       });
     });
 
+    it("does not infer who started the next turn from a steer accepted before Stop", () => {
+      const cache = paddockTimelineCache();
+      const input = recordedTurn!.items.find((item) => item.kind === "input") as InputItem;
+      const stopped = turn(
+        "t1",
+        [{ ...input, state: "accepted", turnId: "t1", queuedDuringTurn: "t1" }],
+        {
+          state: "stopped",
+          stoppedBy: { kind: "user", id: "user_1", name: "Wen" },
+        },
+      );
+      const next = turn("t2", [], {
+        origin: "harness",
+        triggers: null,
+        state: "running",
+        endedAt: null,
+      });
+      build(cache, [stopped]);
+      const expected = [
+        { type: "user_message", status: "completed", inputIntent: "steer" },
+        { type: "run_interrupt_result", runId: "t1", message: "Stopped by Wen." },
+        { type: "system_notice", runId: "t2", message: "A new turn started." },
+      ];
+      expect(build(cache, [stopped, next]).map((row) => row.item)).toMatchObject(expected);
+      const history = [stopped, turn("t2", [text("reply")], { origin: "harness", triggers: [] })];
+      expect(rows(history).map((row) => row.item)).toMatchObject([
+        ...expected,
+        { type: "assistant_message" },
+      ]);
+    });
+
     it("rebuilds a harness turn's notice when a thread or task it names changes", () => {
       const cache = paddockTimelineCache();
       const thread = { ...recordedClaudeSession.threads[1]!, description: "Scan" } as Thread;
