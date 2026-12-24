@@ -1,3 +1,4 @@
+import { sha256 } from "@noble/hashes/sha2.js";
 import type { PaddockClient } from "@paddockai/client";
 import {
   createPaddockResourceOpener,
@@ -10,6 +11,7 @@ import {
   type PaddockSigning,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import type { EnvironmentId } from "@t3tools/contracts";
+import * as Hex from "effect/encoding/Hex";
 import { createContext, use, useEffect, useState } from "react";
 
 import { displayableBytesUrl } from "../lib/displayableBytesUrl";
@@ -25,14 +27,20 @@ import { sandboxActivity } from "./sandboxActivity";
 const MAX_BYTES = 256 * 1024 * 1024;
 const KEPT_MAX_BYTES = 64 * 1024 * 1024;
 
-async function bytesOf(chunks: AsyncIterable<Uint8Array>): Promise<Uint8Array<ArrayBuffer>> {
+async function collect(
+  chunks: AsyncIterable<Uint8Array>,
+  digest?: ReturnType<typeof sha256.create>,
+) {
   const parts: Uint8Array[] = [];
-  let size = 0;
   for await (const chunk of chunks) {
+    digest?.update(chunk);
     parts.push(chunk);
-    size += chunk.length;
   }
-  const bytes = new Uint8Array(size);
+  return parts;
+}
+
+function bytesOf(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
   let offset = 0;
   for (const part of parts) {
     bytes.set(part, offset);
@@ -60,7 +68,15 @@ function createBlobStore(): PaddockResourceStore {
     keptBytes -= file.bytes.length;
   };
   return {
-    write: async (file, chunks) => served(await bytesOf(chunks), file.mimeType),
+    write: async (file, chunks, previous) => {
+      const digest = previous === undefined ? undefined : sha256.create();
+      const parts = await collect(chunks, digest);
+      if (!digest) return served(bytesOf(parts), file.mimeType);
+      const fileRevision = Hex.encode(digest.digest());
+      return previous?.fileRevision === fileRevision
+        ? previous
+        : { ...served(bytesOf(parts), file.mimeType), fileRevision };
+    },
     kept: async (key) => {
       const file = kept.get(key);
       if (file === undefined) return null;
@@ -69,7 +85,7 @@ function createBlobStore(): PaddockResourceStore {
       return served(file.bytes, file.type);
     },
     keep: async (key, file, chunks) => {
-      const bytes = await bytesOf(chunks);
+      const bytes = bytesOf(await collect(chunks));
       drop(key);
       if (bytes.length > KEPT_MAX_BYTES) return served(bytes, file.mimeType);
       kept.set(key, { bytes, type: file.mimeType });

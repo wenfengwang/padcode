@@ -4,6 +4,8 @@ import {
   type ExecRequest,
   type ExecResult,
   type FileEntry,
+  type FileWatch,
+  type FileWatchEvent,
   type PaddockClient,
   PaddockError,
 } from "@paddockai/client";
@@ -712,50 +714,91 @@ export function createPaddockAgentFileAtoms(
 
   let filesRevision = 0;
 
-  const filesRevisionFamily = Atom.family((key: string) => {
-    const [environmentId, cwd] = JSON.parse(key) as [EnvironmentId, string];
-    return Atom.make((get): string | null => {
-      const scope = access && get(access(environmentId));
-      if (scope === null) return null;
-      let stopped = false;
-      const watch = agent(environmentId).files.watch({ path: agentSandboxPath(cwd, "") });
-      let synced = false;
-      let pending: ReturnType<typeof setTimeout> | undefined;
+  // Paddock watches directories recursively. Filter both ends of each move before throttling,
+  // so a later sibling write cannot hide the event that replaced an open file.
+  const directoryWatch = Atom.family((key: string) => {
+    const [environmentId, path] = JSON.parse(key) as [EnvironmentId, string];
+    return Atom.make((get) => {
+      if (access && get(access(environmentId)) === null) return null;
+      const listeners = new Set<(event: FileWatchEvent) => void>();
+      let watch: FileWatch | undefined;
       let retry: ReturnType<typeof setTimeout> | undefined;
-      const bump = () => {
+      let stopped = false;
+      let synced = false;
+      const connect = async () => {
+        watch = agent(environmentId).files.watch({ path });
+        for await (const event of watch) {
+          if (stopped) return;
+          if (event.kind === "resync" && !synced) {
+            synced = true;
+            continue;
+          }
+          for (const listener of listeners) listener(event);
+        }
+      };
+      const restart = () => {
+        if (stopped) return;
+        watch?.close();
+        watch = undefined;
+        synced = true;
+        retry = setTimeout(start, WATCH_RETRY_MS);
+      };
+      const start = () => void connect().then(restart, restart);
+      start();
+      get.addFinalizer(() => {
+        stopped = true;
+        clearTimeout(retry);
+        watch?.close();
+      });
+      return listeners;
+    }).pipe(Atom.withLabel(`agent-files:watch:${key}`));
+  });
+
+  const filesRevisionFamily = Atom.family((key: string) => {
+    const [environmentId, directory, target] = JSON.parse(key) as [
+      EnvironmentId,
+      string,
+      string | null,
+    ];
+    const watch = directoryWatch(JSON.stringify([environmentId, directory]));
+    return Atom.make((get): string | null => {
+      const listeners = get(watch);
+      if (listeners === null) return null;
+      let pending: ReturnType<typeof setTimeout> | undefined;
+      const matches = (path: string) =>
+        target === null
+          ? !`/${path}/`.includes("/.git/")
+          : path === target || target.startsWith(`${path}/`);
+      const onEvent = (event: FileWatchEvent) => {
+        if (event.kind === "change" && !matches(event.path) && !(event.to && matches(event.to)))
+          return;
         pending ??= setTimeout(() => {
           pending = undefined;
           get.setSelf(`files:${++filesRevision}`);
         }, WATCH_THROTTLE_MS);
       };
+      listeners.add(onEvent);
       get.addFinalizer(() => {
-        stopped = true;
+        listeners.delete(onEvent);
         clearTimeout(pending);
-        clearTimeout(retry);
-        watch.close();
       });
-      void (async () => {
-        for await (const event of watch) {
-          if (stopped) return;
-          if (event.kind === "resync") {
-            if (synced) bump();
-            synced = true;
-          } else if (!`/${event.path}/`.includes("/.git/")) {
-            bump();
-          }
-        }
-      })().catch(() => {
-        if (stopped) return;
-        bump();
-        retry = setTimeout(() => get.refreshSelf(), WATCH_RETRY_MS);
-      });
-      return null;
+      // A file can change while no one watches it, before its last cached URL expires.
+      return target === null ? null : `files:${++filesRevision}`;
     }).pipe(Atom.withLabel(`agent-files:revision:${key}`));
   });
 
-  /** A token that changes whenever a file under `cwd` changes (`agt.files.watch`). */
-  const filesRevisionAtom = (environmentId: EnvironmentId, cwd: string) =>
-    filesRevisionFamily(JSON.stringify([environmentId, cwd]));
+  const noRevision = Atom.make<string | null>(null);
+  /** Watch the whole workspace, or just one path served by its watch or an outside directory. */
+  const filesRevisionAtom = (environmentId: EnvironmentId, cwd: string, path?: string) => {
+    const root = agentFolderPath(cwd);
+    const target = path === undefined ? null : agentFolderPath(agentSandboxPath(root, path));
+    const directory =
+      target === null || root === "/" || target.startsWith(`${root}/`)
+        ? root
+        : agentParentPath(target);
+    if (directory === "/" && root !== "/") return noRevision;
+    return filesRevisionFamily(JSON.stringify([environmentId, directory, target]));
+  };
 
   return {
     optimisticAgentFile,

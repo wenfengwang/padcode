@@ -2240,7 +2240,7 @@ it("keeps a workspace PDF open across URL renewals and reloads it when the file 
       expect.anything(),
       expect.anything(),
       "second",
-      undefined,
+      "revalidate",
     );
     expect(screen.container.querySelector("iframe")).toBe(opened);
 

@@ -19,7 +19,9 @@ import {
   isResolvableResource,
   openActionUrl,
   type PaddockAttachmentResource,
+  type PaddockResourceUrl,
   type PaddockSigning,
+  type PaddockViewRevision,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { useAgentFilesAccess } from "~/state/agentFiles";
 import { usePaddockResourceOpener, usePaddockResources } from "~/state/paddockResourceUrls";
@@ -53,16 +55,17 @@ export interface AssetUrlView {
 }
 
 /**
- * Pass `revision` for a workspace file whose bytes can change under the same
- * path; each new revision gets a freshly minted URL.
+ * A new workspace revision reloads a file. Revalidation keeps the active Blob until its bytes change.
  */
 export function useAssetUrlState(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
   revision?: string | null,
-  signing?: PaddockSigning,
+  mode?: PaddockSigning | "revalidate",
 ): AssetUrlView {
   const resources = usePaddockResources();
+  const signing = mode === "revalidate" ? undefined : mode;
+  const viewRevision = mode === "revalidate" ? { revalidate: revision ?? null } : revision;
   const mintServerUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
     reportFailure: false,
     refresh: true,
@@ -71,18 +74,18 @@ export function useAssetUrlState(
     if (environmentId === null || resource === null) return;
     if (isResolvableResource(resource))
       resources.retry(environmentId, resource, {
-        revision: revision ?? null,
+        revision: viewRevision ?? null,
         ...(signing === undefined ? {} : { signing }),
       });
     else void mintServerUrl({ environmentId, input: { resource } });
   };
-  return { state: useAssetUrlStateOf(environmentId, resource, revision, signing), retry };
+  return { state: useAssetUrlStateOf(environmentId, resource, viewRevision, signing), retry };
 }
 
 function useAssetUrlStateOf(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
-  revision: string | null | undefined,
+  revision: PaddockViewRevision | undefined,
   signing: PaddockSigning | undefined,
 ): AssetUrlState {
   const resources = usePaddockResources();
@@ -90,12 +93,7 @@ function useAssetUrlStateOf(
   const paddockResource = resource !== null && isPaddockResource(resource) ? resource : null;
   const t3Resource = paddockResource === null && gitHubMedia === null ? resource : null;
   const paddockAccess = useAgentFilesAccess(paddockResource === null ? null : environmentId);
-  const paddockAtom: Atom.Atom<
-    AsyncResult.AsyncResult<
-      { readonly url: string; readonly readAt: number; readonly expiresAt?: number },
-      unknown
-    >
-  > =
+  const paddockAtom: Atom.Atom<AsyncResult.AsyncResult<PaddockResourceUrl, unknown>> =
     environmentId !== null && gitHubMedia !== null
       ? resources.view(environmentId, gitHubMedia)
       : paddockResource === null ||
@@ -114,7 +112,12 @@ function useAssetUrlStateOf(
       ? EMPTY_ASSET_URL_ATOM
       : revision === undefined
         ? assetEnvironment.createUrl({ environmentId, input: { resource: t3Resource } })
-        : revisionedAssetUrl({ environmentId, input: { resource: t3Resource }, revision }),
+        : revisionedAssetUrl({
+            environmentId,
+            input: { resource: t3Resource },
+            revision:
+              typeof revision === "object" && revision !== null ? revision.revalidate : revision,
+          }),
   );
   if (paddockResource !== null || gitHubMedia !== null) {
     const paddockBlocked =
@@ -126,6 +129,9 @@ function useAssetUrlStateOf(
     return {
       _tag: "Success",
       url: paddockResult.value.url,
+      ...(paddockResult.value.fileRevision === undefined
+        ? {}
+        : { fileRevision: paddockResult.value.fileRevision }),
       expiresAt: paddockResult.value.expiresAt ?? NEVER_EXPIRES,
     };
   }
