@@ -18,7 +18,7 @@ import {
   TerminalSquareIcon,
   WorkflowIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { openSideThread } from "../../lib/sideChatPane";
@@ -118,39 +118,54 @@ function PaddockThreadBackground({ threadRef }: { readonly threadRef: ScopedThre
   const tasks = useTasks({ allThreads: true });
   const open = useOpenBackgroundRow(threadRef);
   const background = derivePaddockThreadBackground(threadRef.threadId, threads, tasks);
-  const lists = [threadList, taskList].filter((list) => list.hasMore);
+  const [retrying, startRetry] = useTransition();
+  const lists = [threadList, taskList];
+  const failed = lists.filter((list) => list.error !== null);
+  const older = lists.filter(
+    (list) => list.hasMore && list.error === null && !(retrying && list.loadingMore),
+  );
+  const retry = () =>
+    startRetry(async () => {
+      await Promise.all(failed.map((list) => list.loadMore()));
+    });
   return (
     <ThreadBackgroundList
       background={background}
       totals={session === null ? null : paddockBackgroundTotals(session.summary, background)}
       older={
-        lists.length === 0
+        older.length === 0
           ? null
           : {
-              loading: lists.some((list) => list.loadingMore),
-              load: () => void Promise.all(lists.map((list) => list.loadMore())),
+              loading: older.some((list) => list.loadingMore),
+              load: () => void Promise.all(older.map((list) => list.loadMore())),
             }
       }
+      retry={failed.length > 0 || retrying ? { loading: retrying, load: retry } : null}
       onOpen={open}
     />
   );
+}
+
+interface BackgroundListAction {
+  readonly loading: boolean;
+  readonly load: () => void;
 }
 
 function ThreadBackgroundList(props: {
   readonly background: ThreadBackground;
   /** Each category's total, loaded or not; null counts the rows. */
   readonly totals?: ThreadBackgroundTotals | null;
-  /** Loads more of what ended; null when all of it is loaded. */
-  readonly older?: { readonly loading: boolean; readonly load: () => void } | null;
+  readonly older?: BackgroundListAction | null;
+  readonly retry?: BackgroundListAction | null;
   readonly onOpen: ReturnType<typeof useOpenBackgroundRow>;
 }) {
   const gt = useGT();
   const [expanded, setExpanded] = useState<ReadonlySet<CategoryId>>(() => new Set());
-  const { background, totals = null, older = null, onOpen: open } = props;
+  const { background, totals = null, older = null, retry = null, onOpen: open } = props;
   const count = (id: CategoryId, rows: ReadonlyArray<BackgroundRow>) => totals?.[id] ?? rows.length;
   if (
     !hasThreadBackground(background) &&
-    (totals === null || Object.values(totals).every((total) => total === 0))
+    (totals === null ? retry === null : Object.values(totals).every((total) => total === 0))
   ) {
     return null;
   }
@@ -258,6 +273,21 @@ function ThreadBackgroundList(props: {
             );
           })}
       </ul>
+      {retry !== null ? (
+        <div className="flex items-center gap-2 px-2.5 py-1">
+          <span role="status" className="min-w-0 flex-1 text-xs text-muted-foreground">
+            <T>Could not load all items.</T>
+          </span>
+          <ThreadDetailsControl
+            part="meta"
+            tone="primary"
+            aria-disabled={retry.loading}
+            onClick={retry.loading ? undefined : retry.load}
+          >
+            <T>Retry</T>
+          </ThreadDetailsControl>
+        </div>
+      ) : null}
     </ThreadDetailsSection>
   );
 }
