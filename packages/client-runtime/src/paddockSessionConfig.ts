@@ -39,7 +39,6 @@ export type PaddockPermissionMode = NonNullable<LayerConfigInput["permissionMode
  */
 export const PADCODE_HARNESS = "claude-code";
 
-// The SDK catalog and harness probe expose no supported levels. Offer the writable values, not a model-ID guess.
 const PADDOCK_EFFORTS: ReadonlyArray<{ readonly id: PaddockEffort; readonly label: string | Msg }> =
   [
     { id: "low", label: msg({ context: "reasoning effort level" })`Low` },
@@ -83,6 +82,31 @@ export function paddockEffort(
 ): PaddockEffort | null {
   const value = options?.find((option) => option.id === PADDOCK_EFFORT_OPTION_ID)?.value;
   return PADDOCK_EFFORTS.find((effort) => effort.id === value)?.id ?? null;
+}
+
+function effortStatus(effort: PaddockEffort, confirmed: boolean, resolve: M) {
+  const level = PADDOCK_EFFORTS.find(({ id }) => id === effort);
+  const label = level ? resolve(level.label) : effort;
+  return confirmed ? label : resolve(msg`Unconfirmed: ${{ effort: label }}`);
+}
+
+// A saved choice or live report can outlast its menu option. Keep it visible, not selectable.
+export function paddockUnlistedEffortStatus(
+  providers: ReadonlyArray<ServerProvider>,
+  selection: ModelSelection | null | undefined,
+  live: Pick<LiveFacts, "model" | "effort"> | null,
+  resolve: M = mFallback,
+): string | null {
+  const effort = paddockEffort(selection?.options);
+  if (!selection || !effort) return null;
+  const provider = providers.find((entry) => entry.instanceId === selection.instanceId);
+  if (provider?.driver !== PADDOCK_DRIVER) return null;
+  const model = provider.models.find((entry) => entry.slug === selection.model);
+  const descriptors = model?.capabilities?.optionDescriptors;
+  if (!descriptors) return null;
+  const menu = descriptors.find(({ id }) => id === PADDOCK_EFFORT_OPTION_ID);
+  if (menu?.type === "select" && menu.options.some(({ id }) => id === effort)) return null;
+  return effortStatus(effort, live?.model === selection.model && live.effort === effort, resolve);
 }
 
 // A session update has no application revision. Use a rejection only to stop showing an
@@ -132,11 +156,7 @@ export function paddockComposerModel(
     if (!draft && effortRejected(nodes, requested)) {
       return { selection, status: confirmed ? null : resolve(msg("Effort unknown")) };
     }
-    const level = PADDOCK_EFFORTS.find((effort) => effort.id === requested);
-    return {
-      selection,
-      status: resolve(msg`Unconfirmed: ${{ effort: level ? resolve(level.label) : requested }}`),
-    };
+    return { selection, status: effortStatus(requested, false, resolve) };
   }
   return { selection, status: null };
 }
@@ -222,6 +242,7 @@ interface HarnessModel {
   readonly name: string;
   readonly provider: string | null;
   readonly scope: Model["scope"];
+  readonly efforts: Model["efforts"];
 }
 
 function paddockModel(
@@ -231,6 +252,8 @@ function paddockModel(
   resolve: M,
 ): ServerProviderModel {
   const project = model.scope === "project";
+  // Vendor facts can rule out a level, not guarantee the harness will accept it. Null is unknown.
+  const efforts = PADDOCK_EFFORTS.filter(({ id }) => model.efforts?.includes(id) ?? true);
   return {
     slug: model.name,
     name: model.name,
@@ -238,19 +261,22 @@ function paddockModel(
     isCustom: project,
     ...((live?.model ?? defaultModel) === model.name ? { isDefault: true } : {}),
     capabilities: {
-      optionDescriptors: [
-        {
-          id: PADDOCK_EFFORT_OPTION_ID,
-          label: resolve(msg({ context: "model option name" })`Effort`),
-          type: "select",
-          role: "reasoning",
-          options: PADDOCK_EFFORTS.map((effort) => ({
-            id: effort.id,
-            label: resolve(effort.label),
-          })),
-          ...(live?.model === model.name && live.effort ? { currentValue: live.effort } : {}),
-        },
-      ],
+      optionDescriptors:
+        efforts.length === 0
+          ? []
+          : [
+              {
+                id: PADDOCK_EFFORT_OPTION_ID,
+                label: resolve(msg({ context: "model option name" })`Effort`),
+                type: "select",
+                role: "reasoning",
+                options: efforts.map((effort) => ({
+                  id: effort.id,
+                  label: resolve(effort.label),
+                })),
+                ...(live?.model === model.name && live.effort ? { currentValue: live.effort } : {}),
+              },
+            ],
     },
   };
 }
@@ -262,7 +288,7 @@ function harnessModels(
   const listed: Array<HarnessModel> = [...models];
   for (const name of own) {
     if (name && !listed.some((model) => model.name === name)) {
-      listed.push({ name, provider: null, scope: "deployment" });
+      listed.push({ name, provider: null, scope: "deployment", efforts: null });
     }
   }
   return listed;

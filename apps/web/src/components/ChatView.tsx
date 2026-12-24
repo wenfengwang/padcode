@@ -320,6 +320,7 @@ import {
   draftSessionHarness,
   paddockComposerModel,
   paddockDefaultModelSelection,
+  paddockUnlistedEffortStatus,
   PADCODE_HARNESS,
 } from "@t3tools/client-runtime/paddock-session-config";
 import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
@@ -1579,6 +1580,14 @@ export default function ChatView(props: ChatViewProps) {
             null,
           ) ?? "",
         ));
+  const modelStatus =
+    composerModel?.status ??
+    paddockUnlistedEffortStatus(
+      providerStatuses,
+      draftId !== null ? draftModelSelection : composerModel?.selection,
+      draftId !== null ? null : (paddockThread?.live ?? null),
+      messages,
+    );
   const paddockComposer = usePaddockComposer({
     agentId: environmentId,
     draftId,
@@ -3918,7 +3927,7 @@ export default function ChatView(props: ChatViewProps) {
                                 activeThreadModelSelection={
                                   composerModel?.selection ?? activeThread?.modelSelection
                                 }
-                                modelStatus={composerModel?.status ?? null}
+                                modelStatus={modelStatus}
                                 activeProjectId={activeProject?.id ?? null}
                                 projectName={activeProject?.title}
                                 compactThreadUnavailable={compactThreadUnavailable}

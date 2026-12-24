@@ -90,6 +90,7 @@ import {
 import {
   draftSessionConfig,
   draftSessionHarness,
+  paddockUnlistedEffortStatus,
 } from "@t3tools/client-runtime/paddock-session-config";
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
 import { composerAccount, composerAccountAtom } from "../../state/composerAccount";
@@ -1233,6 +1234,12 @@ export function NewTaskDraftScreen(props: {
         }}
         canOperateThread={canOperate}
         selectedThread={thread}
+        modelStatus={paddockUnlistedEffortStatus(
+          selectedEnvironmentServerConfig?.providers ?? [],
+          flow.selectedModel,
+          null,
+          m,
+        )}
         childThreadInputs={[]}
         selectedThreadDetailRef={null}
         contentPresentation={{ kind: "ready" }}

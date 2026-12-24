@@ -8,6 +8,7 @@ import type {
   Turn,
 } from "@paddockai/client";
 import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
+import { paddockTestModel } from "@t3tools/client-runtime/testing/paddock-model";
 import { EnvironmentId } from "@t3tools/contracts";
 
 import type { Me } from "~/padcodeApi";
@@ -43,9 +44,7 @@ export async function installAgentDirectory() {
 }
 
 /** The models Padcode lists for every harness. */
-const PADDOCK_MODELS: ReadonlyArray<Model> = [
-  { name: "claude-opus-5-5", provider: "anthropic", scope: "deployment" },
-];
+const PADDOCK_MODELS: ReadonlyArray<Model> = [paddockTestModel("claude-opus-5-5", "anthropic")];
 
 const AT = "2026-12-09T10:00:00.000Z";
 const stamp = { occurredAt: AT, recordedAt: AT };

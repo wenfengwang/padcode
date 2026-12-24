@@ -12,17 +12,19 @@ import {
   paddockModelConfig,
   paddockPermissionMode,
   paddockProvider,
+  paddockUnlistedEffortStatus,
   pendingPaddockModelWrite,
   savePaddockModelPick,
 } from "./paddockSessionConfig.ts";
 import { paddockRuntimeMode } from "./paddockSessions.ts";
+import { paddockTestModel } from "./testing/paddockModel.ts";
 
 const instanceId = ProviderInstanceId.make("claude-code");
 
 const models: ReadonlyArray<Model> = [
-  { name: "claude-opus-5-5", provider: "anthropic", scope: "deployment" },
-  { name: "claude-sonnet-5-5", provider: "anthropic", scope: "deployment" },
-  { name: "my-proxy-model", provider: "proxy", scope: "project" },
+  paddockTestModel("claude-opus-5-5", "anthropic"),
+  paddockTestModel("claude-sonnet-5-5", "anthropic"),
+  paddockTestModel("my-proxy-model", "proxy", "project"),
 ];
 
 const live: LiveFacts = {
@@ -161,23 +163,34 @@ describe("existing session picks", () => {
   });
 
   it("does not use an old rejection or a late application for another effort as confirmation", () => {
-    const update = {
+    const update = (id: string, from: string, to: string) => ({
       kind: "marker" as const,
       marker: {
         ...marker,
-        id: "requested_max",
+        id,
         kind: "config_updated",
         data: {
           layer: "session",
           resetSessions: null,
           configRevision: null,
-          changes: { effort: { from: "low", to: "max" } },
+          changes: { effort: { from, to } },
         },
       } satisfies Marker,
-    };
-    const nodes = [applied("max", "unsupported"), update, applied("low", null)];
+    });
+    const requestMax = update("requested_max", "low", "max");
+    const nodes = [applied("max", "unsupported"), requestMax, applied("low", null)];
     const next = { ...requested, nodes, live: { model, effort: "low" as const } };
     expect(paddockComposerModel(next)).toEqual({
+      selection: { instanceId, model, options: [{ id: "effort", value: "low" }] },
+      status: "Unconfirmed: Max",
+    });
+    const repeated = [
+      requestMax,
+      update("requested_low", "max", "low"),
+      update("requested_max_again", "low", "max"),
+      applied("max", null),
+    ];
+    expect(paddockComposerModel({ ...next, nodes: repeated })).toEqual({
       selection: { instanceId, model, options: [{ id: "effort", value: "low" }] },
       status: "Unconfirmed: Max",
     });
@@ -318,10 +331,55 @@ describe("paddockProvider", () => {
     expect(effort?.currentValue).toBeUndefined();
   });
 
+  it("does not treat empty vendor choices or unrepresentable levels as missing data", () => {
+    const provider = paddockProvider({
+      harness: "codex",
+      models: [
+        { ...paddockTestModel("empty", "vendor"), efforts: [] },
+        { ...paddockTestModel("other", "vendor"), efforts: ["none", "minimal"] },
+        { ...paddockTestModel("fixed", "vendor"), efforts: ["none", "medium", "xhigh"] },
+      ],
+      live: null,
+      checkedAt,
+    });
+    const choices = provider.models.map((model) =>
+      model.capabilities?.optionDescriptors?.flatMap((option) =>
+        option.type === "select" ? option.options.map(({ id }) => id) : [],
+      ),
+    );
+    expect(choices).toEqual([[], [], ["medium", "xhigh"]]);
+  });
+
+  it("keeps an excluded saved effort visible without treating it as active or changing the draft", () => {
+    const model = "custom/limited";
+    const selection = { instanceId, model, options: [{ id: "effort", value: "max" }] };
+    const provider = paddockProvider({
+      harness: instanceId,
+      models: [{ ...paddockTestModel(model, "custom", "project"), efforts: ["high"] }],
+      live: null,
+      checkedAt,
+    });
+    const providers = [provider];
+    const draft = paddockDefaultModelSelection(providers, selection);
+    expect(draftSessionConfig({ modelSelection: draft, runtimeMode: null })).toEqual({
+      model,
+      effort: "max",
+    });
+    expect(paddockUnlistedEffortStatus(providers, draft, null)).toBe("Unconfirmed: Max");
+    expect(paddockUnlistedEffortStatus(providers, draft, { model: "old", effort: "max" })).toBe(
+      "Unconfirmed: Max",
+    );
+    expect(paddockUnlistedEffortStatus(providers, draft, { model, effort: "max" })).toBe("Max");
+    expect(paddockUnlistedEffortStatus(providers, { instanceId, model }, null)).toBeNull();
+    const changed = { ...selection, options: [{ id: "effort", value: "high" }] };
+    expect(paddockUnlistedEffortStatus(providers, changed, null)).toBeNull();
+    expect(paddockUnlistedEffortStatus([], selection, null)).toBeNull();
+  });
+
   it("lists what the harness runs, models of other harnesses included", () => {
     const pi = paddockProvider({
       harness: "pi",
-      models: [...models, { name: "gpt-5.5", provider: "openai", scope: "deployment" }],
+      models: [...models, paddockTestModel("gpt-5.5", "openai")],
       live: null,
       checkedAt,
     });
@@ -375,8 +433,8 @@ describe("paddockProvider", () => {
     const provider = paddockProvider({
       harness: "claude-code",
       models: [
-        { name: "claude-opus-5-5", provider: "proxy", scope: "deployment" },
-        { name: "claude-opus-5-5-p", provider: "anthropic", scope: "project" },
+        paddockTestModel("claude-opus-5-5", "proxy"),
+        paddockTestModel("claude-opus-5-5-p", "anthropic", "project"),
       ],
       live: null,
       checkedAt,
@@ -514,7 +572,7 @@ describe("paddockDefaultModelSelection", () => {
     const gpt = selection("codex", "gpt-5.5");
     const onCodex = paddockProvider({
       harness: "codex",
-      models: [{ name: "gpt-5.5", provider: "openai", scope: "deployment" }],
+      models: [paddockTestModel("gpt-5.5", "openai")],
       live: null,
       checkedAt,
     });

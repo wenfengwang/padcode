@@ -11,6 +11,8 @@ import {
 } from "@t3tools/contracts";
 import { agentSessionProviders } from "@t3tools/client-runtime/agents/models";
 import { paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
+import { paddockTestModel } from "@t3tools/client-runtime/testing/paddock-model";
+import { applyProviderOptionSelection, resolveProviderOptionDescriptors } from "./providerOptions";
 
 import {
   buildModelOptions,
@@ -461,10 +463,10 @@ describe("mobile model options", () => {
   describe("an agent's harness providers", () => {
     const checkedAt = "2026-12-14T00:00:00.000Z";
     const models: ReadonlyArray<Model> = [
-      { name: "claude-opus-5-5", provider: "anthropic", scope: "deployment" },
-      { name: "claude-sonnet-5-5", provider: "anthropic", scope: "deployment" },
-      { name: "gpt-5.5", provider: "openai", scope: "deployment" },
-      { name: "kimi-k2", provider: "moonshot", scope: "deployment" },
+      paddockTestModel("claude-opus-5-5", "anthropic"),
+      paddockTestModel("claude-sonnet-5-5", "anthropic"),
+      paddockTestModel("gpt-5.5", "openai"),
+      paddockTestModel("kimi-k2", "moonshot"),
     ];
     const names = models.map((model) => model.name);
 
@@ -537,6 +539,21 @@ describe("mobile model options", () => {
         settings: DEFAULT_SERVER_SETTINGS,
       } as unknown as ServerConfig;
     }
+
+    it("offers only writable vendor choices in a custom model's settings sheet", () => {
+      const model = paddockTestModel("custom/limited", "custom", "project");
+      const config = catalogConfig("codex", [{ ...model, efforts: ["minimal", "low", "high"] }]);
+      const instanceId = ProviderInstanceId.make("codex");
+      const [option] = buildModelOptions(config, null, instanceId);
+      const descriptors = resolveProviderOptionDescriptors({
+        capabilities: option?.capabilities,
+        selections: option?.selection.options,
+      });
+      expect(applyProviderOptionSelection(descriptors, { id: "effort", value: "max" })).toBeNull();
+      expect(applyProviderOptionSelection(descriptors, { id: "effort", value: "high" })).toEqual([
+        { id: "effort", value: "high" },
+      ]);
+    });
 
     it("offers a new task every harness, each with the whole catalog", () => {
       const config = catalogConfig("claude-code");
