@@ -17,6 +17,7 @@ import {
   type WorktreeSetupStreamEvent,
 } from "@t3tools/contracts";
 import type { PaddockClient } from "@paddockai/client";
+import type { GitPushRequest } from "@t3tools/padcode-api/contract/git";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -36,6 +37,7 @@ import {
   PaddockGitError,
   pullGit,
   readGitBranch,
+  readGitPush,
   readGitStatus,
   removeGitWorktree,
   runGitStackedAction,
@@ -50,7 +52,11 @@ import {
   resolvePullRequest,
 } from "../paddockGitHub.ts";
 import { sessionMetadataPatch } from "../paddockSessions.ts";
-import { backgroundRead, type PaddockSandboxActivity } from "./paddockSandbox.ts";
+import {
+  backgroundRead,
+  execInAwakeSandbox,
+  type PaddockSandboxActivity,
+} from "./paddockSandbox.ts";
 import { type AtomCommand, createAtomCommandScheduler, executeAtomQuery } from "./runtime.ts";
 import {
   createVcsStatusRevalidationAtomFamily,
@@ -94,7 +100,7 @@ export function toGitError(operation: string, cwd: string, cause: unknown): GitE
 export function gitEffect<A>(
   operation: string,
   cwd: string,
-  evaluate: () => Promise<A>,
+  evaluate: (signal: AbortSignal) => Promise<A>,
 ): Effect.Effect<A, GitError> {
   return Effect.tryPromise({
     try: evaluate,
@@ -131,6 +137,11 @@ type CheckoutTarget = GitTarget<{ readonly cwd: string }>;
 export interface PaddockVcsOptions {
   /** Runs `git`/`gh` in the agent's sandbox. */
   readonly exec: (environmentId: EnvironmentId) => GitExec;
+  readonly pushInAgent: (
+    environmentId: EnvironmentId,
+    input: GitPushRequest,
+    signal: AbortSignal,
+  ) => Promise<Response>;
   /** Status reads and revalidations run only while the sandbox is awake; commands are user actions. */
   readonly sandbox: PaddockSandboxActivity;
   /** The signed-in user's client, which records a pull request on the thread's session. */
@@ -528,9 +539,23 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
           { mode: "serial", key: () => checkoutKey(environmentId, cwd) },
           input,
           trackVcsStackedAction(registry, { environmentId, cwd }, input, (emit) =>
-            gitEffect("runStackedAction", cwd, async () => {
+            gitEffect("runStackedAction", cwd, async (signal) => {
+              const push = async (request: GitPushRequest) => {
+                signal.throwIfAborted();
+                const response = await execInAwakeSandbox(options.sandbox, environmentId, () =>
+                  options.pushInAgent(environmentId, request, signal),
+                );
+                try {
+                  await readGitPush(response, cwd, signal, (event) => emit({ ...base, ...event }));
+                } catch (error) {
+                  if (!signal.aborted && isGitError(error)) {
+                    emit({ ...base, kind: "action_failed", phase: "push", message: error.message });
+                  }
+                  throw error;
+                }
+              };
               const result = await runGitStackedAction(
-                options.exec(environmentId),
+                { exec: options.exec(environmentId), push },
                 {
                   cwd,
                   action: input.action,

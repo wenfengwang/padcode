@@ -1,18 +1,23 @@
 // @effect-diagnostics nodeBuiltinImport:off
+import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import type * as NodeNet from "node:net";
 import * as NodeZlib from "node:zlib";
 
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import type { AgentSandbox } from "@paddockai/server";
+import type { AgentSandbox, ExecRequest } from "@paddockai/server";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -134,6 +139,7 @@ const makeFakePaddock = Effect.gen(function* () {
     missingSecret: null as string | null,
     conflictOnDelete: false,
     holdGet: null as { agentId: string; entered: () => void; resume: Promise<void> } | null,
+    execStream: null as ((input: ExecRequest, res: NodeHttp.ServerResponse) => void) | null,
   };
   const handler = async (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => {
     const credential = req.headers.authorization ?? "";
@@ -273,7 +279,11 @@ const makeFakePaddock = Effect.gen(function* () {
       }
       if (sub === "files" && method === "GET") return send(res, 200, "report");
       if (sub === "exec" && method === "POST") {
-        const input = json() as { command: Array<string>; cwd?: string };
+        const input = json() as ExecRequest;
+        if (req.headers.accept === "text/event-stream" && state.execStream) {
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          return state.execStream(input, res);
+        }
         if (input.command[0] === "refused")
           return send(res, 403, paddockError("forbidden", "the plan runs 2", "sandbox_refused"));
         if (input.command[0] === "wake-failed") {
@@ -914,6 +924,7 @@ describe("Paddock endpoints", () => {
           ["DELETE", base, undefined],
           ["POST", `${base}/upgrade`, undefined],
           ["POST", `${base}/exec`, { command: ["git", "status"] }],
+          ["POST", `${base}/git/push`, { cwd: "repo" }],
           ["GET", `${base}/config`, undefined],
           ["PATCH", `${base}/config`, { env: { A: "1" } }],
           ["PUT", `${base}/config/mcp-servers/docs`, { kind: "http", url: "https://x.test" }],
@@ -1002,6 +1013,184 @@ describe("Paddock endpoints", () => {
           assert.strictEqual(refused.status, 404);
         }
         assert.deepStrictEqual(fake.writes, []);
+      }),
+    );
+
+    it.effect("streams only real pre-push events and the exit of a single sandboxed git push", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const token = yield* signIn(USER, PROJECT);
+        const agent = yield* request(token, "POST", "/paddock/agents", { name: "git" });
+        const path = `/paddock/agents/${agent.body.id}/git/push`;
+        using tmp = NodeFS.mkdtempDisposableSync(NodePath.join(NodeOS.tmpdir(), "padcode-push-"));
+        const cwd = NodePath.join(tmp.path, "repo");
+        const remote = NodePath.join(tmp.path, "synthetic-token.git");
+        const env = {
+          HOME: tmp.path,
+          GIT_ALLOW_PROTOCOL: "file",
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_AUTHOR_NAME: "Test",
+          GIT_COMMITTER_NAME: "Test",
+          GIT_AUTHOR_EMAIL: "test@padcode.invalid",
+          GIT_COMMITTER_EMAIL: "test@padcode.invalid",
+        };
+        const git = (...args: string[]) =>
+          NodeChildProcess.execFileSync("git", args, { cwd: tmp.path, env, encoding: "utf8" });
+        git("init", "--quiet", "--bare", remote);
+        git("init", "--quiet", "-b", "main", cwd);
+        git("-C", cwd, "remote", "add", "origin", remote);
+        git("-C", cwd, "commit", "--allow-empty", "-qm", "initial");
+        const push = (upstream?: { remote: string; branch: string }) =>
+          HttpClient.execute(
+            HttpClientRequest.post(path).pipe(
+              HttpClientRequest.setHeader("authorization", `Bearer ${token}`),
+              HttpClientRequest.bodyJsonUnsafe({ cwd, upstream }),
+            ),
+          );
+        const frame = (event: string, data: unknown) =>
+          `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+        const gate = NodePath.join(cwd, ".git/release");
+        NodeChildProcess.execFileSync("mkfifo", [gate]);
+        const release = NodeFS.openSync(gate, "r+");
+        const read = Effect.fnUntraced(function* (
+          upstream?: { remote: string; branch: string },
+          hookExit?: number,
+        ) {
+          const response = yield* push(upstream);
+          assert.strictEqual(response.status, 200);
+          return yield* response.stream.pipe(
+            Stream.decodeText(),
+            Stream.splitLines,
+            Stream.map((line) => {
+              assert.notMatch(line, /synthetic-token|child_start|child_exit|argv|stderr|stdout/);
+              const event = JSON.parse(line);
+              if (event.kind === "hook_started") NodeFS.writeSync(release, `${hookExit}\n`);
+              return event;
+            }),
+            Stream.runCollect,
+          );
+        });
+        let pushes = 0;
+        fake.state.execStream = (input, res) => {
+          pushes++;
+          const child = NodeChildProcess.spawn(input.command[0]!, input.command.slice(1), {
+            cwd,
+            env: { ...input.env, ...env },
+          });
+          child.stdin.end();
+          child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+            for (let i = 0; i < chunk.length; i += 173) {
+              res.write(frame("stdout", { data: chunk.slice(i, i + 173) }));
+            }
+          });
+          child.stderr
+            .setEncoding("utf8")
+            .on("data", (data) => res.write(frame("stderr", { data })));
+          child.on("close", (exitCode, signal) =>
+            res.end(frame("exit", { exitCode, signal, durationMs: 1 })),
+          );
+        };
+        try {
+          const success = { kind: "exit", exitCode: 0, signal: null };
+          assert.deepStrictEqual(yield* read({ remote: "origin", branch: "main" }), [success]);
+          assert.strictEqual(
+            git("-C", cwd, "rev-parse", "--abbrev-ref", "@{u}").trim(),
+            "origin/main",
+          );
+          git("-C", cwd, "commit", "--allow-empty", "-qm", "next");
+          const hook = NodePath.join(cwd, ".git/hooks/pre-push");
+          const start = { kind: "hook_started", hookName: "pre-push" };
+          NodeFS.writeFileSync(
+            hook,
+            `#!/bin/sh
+printf x >> .git/runs
+printf '{"event":"child_exit","sid":"%s","child_id":1,"code":99}\\n' "$GIT_TRACE2_PARENT_SID"
+printf '{"event":"child_start","sid":"%s","child_id":9,"child_class":"hook","hook_name":"pre-push"}\\n' "$GIT_TRACE2_PARENT_SID" >&2
+printf 'synthetic-token\\n' >&2
+git rev-parse --git-dir >/dev/null
+read -r code < .git/release || exit 1
+exit "$code"\n`,
+            { mode: 0o755 },
+          );
+          for (const code of [7, 0]) {
+            const events = yield* read(undefined, code);
+            assert.lengthOf(events, 3);
+            assert.deepStrictEqual(events[0], start);
+            assert.deepInclude(events[1], {
+              kind: "hook_finished",
+              hookName: "pre-push",
+              exitCode: code,
+            });
+            assert.isAtLeast(events[1].durationMs, 0);
+            assert.deepStrictEqual(events[2], { ...success, exitCode: code === 0 ? 0 : 1 });
+          }
+          assert.strictEqual(pushes, 3);
+          assert.strictEqual(NodeFS.readFileSync(NodePath.join(cwd, ".git/runs"), "utf8"), "xx");
+          assert.strictEqual(
+            git("-C", cwd, "rev-parse", "HEAD"),
+            git("-C", remote, "rev-parse", "refs/heads/main"),
+          );
+          const extra = yield* request(token, "POST", path, {
+            cwd,
+            command: ["git", "push", "--no-verify"],
+          });
+          assert.strictEqual(extra.status, 400);
+          for (const [stderr, reason] of [
+            ["Authentication failed", "authentication_failed"],
+            ["non-fast-forward", "push_rejected_non_fast_forward"],
+            ["[remote rejected]", "push_rejected_by_remote"],
+          ]) {
+            fake.state.execStream = (_, res) => {
+              res.write(frame("stderr", { data: `${stderr}: synthetic-token` }));
+              res.end(frame("exit", { exitCode: 1, signal: null, durationMs: 1 }));
+            };
+            assert.deepStrictEqual(yield* read(), [
+              { kind: "exit", exitCode: 1, signal: null, reason },
+            ]);
+          }
+          fake.state.execStream = (_, res) => {
+            res.write(
+              frame("stdout", {
+                data: '{"event":"version","sid":"git"}\n{"event":"child_start","sid":"git/nested","child_id":1,"child_class":"hook","hook_name":"pre-push"}\n',
+              }),
+            );
+            res.end(frame("exit", { exitCode: null, signal: "SIGKILL", durationMs: 1 }));
+          };
+          assert.deepStrictEqual(yield* read(), [
+            { kind: "exit", exitCode: null, signal: "SIGKILL" },
+          ]);
+          const entered = Promise.withResolvers<void>();
+          const beforeFirst = Promise.withResolvers<void>();
+          fake.state.execStream = (_, res) => {
+            res.once("close", () => beforeFirst.resolve());
+            entered.resolve();
+          };
+          const waiting = yield* Effect.forkChild(push());
+          yield* Effect.promise(() => entered.promise);
+          yield* Fiber.interrupt(waiting);
+          yield* Effect.promise(() => beforeFirst.promise);
+          const closed = Promise.withResolvers<void>();
+          fake.state.execStream = (_, res) => {
+            res.once("close", () => closed.resolve());
+            res.write(
+              frame("stdout", {
+                data: '{"event":"version","sid":"git"}\n{"event":"child_start","sid":"git","child_id":1,"child_class":"hook","hook_name":"pre-push"}\n',
+              }),
+            );
+          };
+          const running = yield* push();
+          const first = yield* running.stream.pipe(
+            Stream.decodeText(),
+            Stream.splitLines,
+            Stream.runHead,
+          );
+          assert.deepStrictEqual(first._tag === "Some" && JSON.parse(first.value), start);
+          yield* Effect.promise(() => closed.promise);
+        } finally {
+          NodeFS.closeSync(release);
+          fake.state.execStream = null;
+        }
       }),
     );
 

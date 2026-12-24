@@ -1,6 +1,5 @@
 import type { ExecRequest, ExecResult } from "@paddockai/client";
 import {
-  type GitCommandFailureReason,
   GitCommandError,
   type GitActionProgressPhase,
   type GitRunStackedActionResult,
@@ -25,8 +24,15 @@ import {
   type VcsRefreshStatusResult,
   type VcsSwitchRefResult,
 } from "@t3tools/contracts";
+import {
+  GIT_ENV,
+  gitFailureReason,
+  GitPushEvent,
+  type GitPushRequest,
+} from "@t3tools/padcode-api/contract/git";
 import { buildTemporaryWorktreeBranchName } from "@t3tools/shared/git";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { mFallback, msg } from "gt-i18n";
 
@@ -39,7 +45,6 @@ const SECTION = "\u0001";
 const NOT_A_REPOSITORY_EXIT = 3;
 const LIST_REFS_DEFAULT_LIMIT = 100;
 const BRANCH_COMMITS_LIMIT = 50;
-const GIT_ENV = { GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" };
 const DIFF_ARGS = [
   "-c",
   "diff.suppressBlankEmpty=false",
@@ -252,34 +257,6 @@ export class PaddockGitError extends Schema.TaggedError<PaddockGitError>()("Padd
 
 const failure = (operation: string, cwd: string, kind: PaddockGitFailure, ref?: string) =>
   new PaddockGitError({ operation, cwd, failure: kind, ...(ref === undefined ? {} : { ref }) });
-
-function gitFailureReason(stderr: string): GitCommandFailureReason | undefined {
-  if (/not a git repository/i.test(stderr)) return "not_a_repository";
-  if (/Authentication failed|could not read Username|terminal prompts disabled/i.test(stderr)) {
-    return "authentication_failed";
-  }
-  if (/non-fast-forward|\[rejected\].*fetch first|Updates were rejected/i.test(stderr)) {
-    return "push_rejected_non_fast_forward";
-  }
-  if (/\[remote rejected\]|pre-receive hook declined/i.test(stderr)) {
-    return "push_rejected_by_remote";
-  }
-  if (/Could not resolve host|unable to access|Connection (refused|timed out)/i.test(stderr)) {
-    return "remote_unreachable";
-  }
-  if (/a branch named .* already exists/i.test(stderr)) {
-    return "branch_already_exists";
-  }
-  if (/is already (checked out|used by worktree)/i.test(stderr)) {
-    return "branch_checked_out_in_worktree";
-  }
-  if (
-    /did not match any|invalid reference|unknown revision|not a valid object name/i.test(stderr)
-  ) {
-    return "ref_not_found";
-  }
-  return undefined;
-}
 
 function gitFailureDetail(result: ExecResult): string {
   const lines = result.stderr
@@ -852,8 +829,64 @@ async function viewPullRequest(
   return view.state === "OPEN" ? view : null;
 }
 
+const decodePushEvent = Schema.decodeUnknownOption(Schema.fromJsonString(GitPushEvent));
+
+export async function readGitPush(
+  response: Response,
+  cwd: string,
+  signal: AbortSignal,
+  hook: (event: Exclude<GitPushEvent, { kind: "exit" }>) => void,
+): Promise<void> {
+  const base = { operation: "push", cwd, command: "git push" };
+  const incomplete = () =>
+    new GitCommandError({ ...base, detail: "Git push ended without an exit status." });
+  const reader = response.body?.getReader();
+  if (!reader) throw incomplete();
+  const decoder = new TextDecoder();
+  let pending = "";
+  let hookFailure: number | null = null;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read().catch(() => {
+        throw incomplete();
+      });
+      if (done) throw incomplete();
+      const lines = (pending + decoder.decode(value, { stream: true })).split("\n");
+      pending = lines.pop()!;
+      for (const line of lines) {
+        signal.throwIfAborted();
+        const decoded = decodePushEvent(line);
+        if (Option.isNone(decoded)) throw incomplete();
+        const event = decoded.value;
+        if (event.kind !== "exit") {
+          if (event.kind === "hook_finished" && event.exitCode !== 0) hookFailure = event.exitCode;
+          hook(event);
+          continue;
+        }
+        if (event.exitCode === 0) return;
+        throw new GitCommandError({
+          ...base,
+          ...(event.exitCode === null ? {} : { exitCode: event.exitCode }),
+          ...(hookFailure === null && event.reason ? { reason: event.reason } : {}),
+          detail:
+            hookFailure !== null
+              ? `pre-push hook failed (exit ${hookFailure}).`
+              : event.exitCode === null
+                ? (event.signal ?? "Git push was interrupted.")
+                : `Exit code ${event.exitCode}.`,
+        });
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+}
+
 export async function runGitStackedAction(
-  exec: GitExec,
+  {
+    exec,
+    push: runPush,
+  }: { readonly exec: GitExec; readonly push: (input: GitPushRequest) => Promise<void> },
   input: GitStackedActionInput,
   progress: GitStackedActionProgress,
 ): Promise<GitRunStackedActionResult> {
@@ -946,20 +979,14 @@ export async function runGitStackedAction(
     if (status.hasUpstream && status.aheadCount === 0 && !input.featureBranch) {
       push = { status: "skipped_up_to_date", branch: currentBranch };
     } else if (status.hasUpstream && !input.featureBranch) {
-      await runGit(exec, "push", cwd, ["push", "--quiet"], { timeoutSeconds: 300 });
+      await runPush({ cwd });
       push = { status: "pushed", branch: currentBranch };
     } else {
       const remotes = await runGit(exec, "push", cwd, ["remote"]);
       const names = remotes.stdout.split("\n").filter((name) => name.length > 0);
       const remote = names.includes("origin") ? "origin" : names[0];
       if (remote === undefined) throw failure("push", cwd, "no_remote");
-      await runGit(
-        exec,
-        "push",
-        cwd,
-        ["push", "--quiet", "--set-upstream", remote, `HEAD:refs/heads/${currentBranch}`],
-        { timeoutSeconds: 300 },
-      );
+      await runPush({ cwd, upstream: { remote, branch: currentBranch } });
       push = {
         status: "pushed",
         branch: currentBranch,
