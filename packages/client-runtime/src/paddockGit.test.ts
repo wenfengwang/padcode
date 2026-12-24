@@ -4,7 +4,11 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, type GitActionProgressEvent } from "@t3tools/contracts";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { createPaddockSandboxActivity } from "./state/paddockSandbox.ts";
+import { createPaddockVcsAtoms } from "./state/paddockVcs.ts";
+import { isAtomCommandInterrupted, runAtomCommand } from "./state/runtime.ts";
 import { mFallback } from "gt-i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -24,6 +28,7 @@ import {
   readGitBranchCommits,
   readGitDiffFileContents,
   readGitDiffPreview,
+  readGitPush,
   readGitStatus,
   discardGitWorktree,
   removeGitWorktree,
@@ -62,6 +67,13 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
   return result.stdout;
 }
 
+const commands: Parameters<typeof runGitStackedAction>[0] = {
+  exec,
+  push: async ({ cwd, upstream }) => {
+    if (!upstream) throw new Error("Expected a new upstream");
+    await git(cwd, "push", "-qu", "--", upstream.remote, upstream.branch);
+  },
+};
 const noProgress = { started: () => {}, phase: () => {} };
 
 describe("paddockGit", () => {
@@ -131,7 +143,7 @@ describe("paddockGit", () => {
     await NodeFSP.writeFile(NodePath.join(repo, "tracked.txt"), "changed\n");
     const phases: string[] = [];
     const result = await runGitStackedAction(
-      exec,
+      commands,
       { cwd: repo, action: "commit_push", commitMessage: "Change tracked\n\nBody" },
       { started: () => {}, phase: (phase) => phases.push(phase) },
     );
@@ -154,15 +166,102 @@ describe("paddockGit", () => {
       refName: "main",
       upstreamRef: "origin/main",
     });
-    const again = await runGitStackedAction(exec, { cwd: repo, action: "commit" }, noProgress);
+    const again = await runGitStackedAction(commands, { cwd: repo, action: "commit" }, noProgress);
     expect(again.commit.status).toBe("skipped_no_changes");
+  });
+
+  it("reports a failed pre-push while pushing and drops pending events on cancellation", async () => {
+    const remote = NodePath.join(root, "remote.git");
+    await git(root, "init", "--quiet", "--bare", remote);
+    await git(repo, "remote", "add", "origin", remote);
+    const target = { environmentId: EnvironmentId.make("agt_push"), cwd: repo };
+    const registry = AtomRegistry.make();
+    const start = { kind: "hook_started", hookName: "pre-push" };
+    const finish = { kind: "hook_finished", hookName: "pre-push", exitCode: 7, durationMs: 3 };
+    const frames = [start, finish, { kind: "exit", exitCode: 1, signal: null }]
+      .map((e) => JSON.stringify(e) + "\n")
+      .join("");
+    let requestSignal: AbortSignal | undefined;
+    const { vcsActionManager } = createPaddockVcsAtoms({
+      exec: () => exec,
+      pushInAgent: async (_agent, _input, signal) => {
+        requestSignal = signal;
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode(frames.slice(0, 9)));
+              controller.enqueue(new TextEncoder().encode(frames.slice(9)));
+              controller.close();
+            },
+          }),
+        );
+      },
+      sandbox: createPaddockSandboxActivity({ readAgents: async () => [] }),
+      paddockClient: () => {
+        throw new Error("unexpected session");
+      },
+      gitHubStatusAtom: Atom.make(AsyncResult.success({ connected: false, needsReconnect: false })),
+      isActive: () => true,
+      subscribeWake: () => () => {},
+      commitIdentity: () => undefined,
+    });
+    const state = () => registry.get(vcsActionManager.stateAtom(target));
+    for (const cancel of [false, true]) {
+      const controller = new AbortController();
+      const events: GitActionProgressEvent[] = [];
+      const result = await runAtomCommand(
+        registry,
+        vcsActionManager.runStackedAction(target),
+        {
+          actionId: cancel ? "cancel" : "fail",
+          action: "push",
+          onProgress: (event) => {
+            events.push(event);
+            if (event.kind === "hook_started" && cancel) controller.abort();
+          },
+        },
+        { signal: controller.signal, reportFailure: false },
+      );
+      expect(events.map((event) => event.kind)).toEqual([
+        "action_started",
+        "phase_started",
+        "hook_started",
+        ...(cancel ? [] : ["hook_finished", "action_failed"]),
+      ]);
+      expect(state()).toMatchObject({ isRunning: false, hookName: null });
+      if (cancel) {
+        expect(isAtomCommandInterrupted(result)).toBe(true);
+        expect(requestSignal?.aborted).toBe(true);
+        expect(state().error).toBeNull();
+      } else {
+        expect(AsyncResult.isFailure(result)).toBe(true);
+        expect(events[3]).toMatchObject(finish);
+        expect(state().error).toMatch(/pre-push.*7/);
+      }
+    }
+    registry.dispose();
+  });
+
+  it("never infers hook completion or push success from a truncated or killed stream", async () => {
+    const start = { kind: "hook_started", hookName: "pre-push" };
+    for (const [end, reason] of [
+      ["", /without an exit status/],
+      ['{"kind":"exit","exitCode":null,"signal":"SIGKILL"}\n', /SIGKILL/],
+    ] as const) {
+      const hook = vi.fn();
+      const response = new Response(JSON.stringify(start) + "\n" + end);
+      await expect(readGitPush(response, repo, new AbortController().signal, hook)).rejects.toThrow(
+        reason,
+      );
+      expect(hook.mock.calls).toEqual([[start]]);
+    }
   });
 
   it("commits only the chosen files and refuses a moved checkout", async () => {
     await NodeFSP.writeFile(NodePath.join(repo, "a.txt"), "a\n");
     await NodeFSP.writeFile(NodePath.join(repo, "b.txt"), "b\n");
     const result = await runGitStackedAction(
-      exec,
+      commands,
       { cwd: repo, action: "commit", filePaths: ["a.txt"] },
       noProgress,
     );
@@ -170,7 +269,7 @@ describe("paddockGit", () => {
     expect(await git(repo, "status", "--porcelain")).toBe("?? b.txt\n");
     await expect(
       runGitStackedAction(
-        exec,
+        commands,
         { cwd: repo, action: "commit", expectedBranch: "other" },
         noProgress,
       ),
@@ -244,7 +343,7 @@ describe("paddockGit", () => {
     expect((await exec({ command: ["git", "merge", "other"], cwd: repo })).exitCode).not.toBe(0);
     await NodeFSP.writeFile(NodePath.join(repo, "tracked.txt"), "resolved\n");
     const result = await runGitStackedAction(
-      exec,
+      commands,
       { cwd: repo, action: "commit", commitMessage: "Merge other" },
       noProgress,
     );

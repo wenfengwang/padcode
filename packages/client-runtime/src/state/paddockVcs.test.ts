@@ -84,6 +84,7 @@ describe("a thread page's reads of every agent's state", () => {
         } as never;
       },
       sandbox,
+      pushInAgent: vi.fn(),
       paddockClient: () => ({}) as never,
       gitHubStatusAtom: Atom.make(AsyncResult.success({ connected: false, needsReconnect: false })),
       isActive: () => true,
@@ -197,6 +198,7 @@ describe("an agent's page with four workspaces", () => {
     const vcs = createPaddockVcsAtoms({
       exec: () => exec,
       sandbox,
+      pushInAgent: vi.fn(),
       paddockClient: () => ({}) as never,
       gitHubStatusAtom: Atom.make(AsyncResult.success({ connected: false, needsReconnect: false })),
       isActive: () => true,

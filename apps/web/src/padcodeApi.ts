@@ -19,6 +19,7 @@ import {
   createPadcodeShares,
   type PadcodeApiRequest,
 } from "@t3tools/client-runtime/padcode-shares";
+import type { GitPushRequest } from "@t3tools/padcode-api/contract/git";
 import type { PullRequestStatus } from "@t3tools/padcode-api/contract/github";
 import type { QueuedAttachmentUpload, SessionQueue } from "@t3tools/padcode-api/contract/queue";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
@@ -187,6 +188,19 @@ export async function fetchAgents() {
   const signal = padcodeAccountSignal();
   if (!signal) throw new Error("No signed-in account");
   return agentReports(await request<AgentListing>("/paddock/agents", { signal }));
+}
+
+export function pushInAgent(
+  agentId: string,
+  input: GitPushRequest,
+  signal: AbortSignal,
+): Promise<Response> {
+  return send(`/paddock/agents/${encodeURIComponent(agentId)}/git/push`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
 }
 
 export function execInAgent(

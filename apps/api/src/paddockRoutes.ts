@@ -14,6 +14,8 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Auth from "./auth.ts";
+import { GitPushRequest } from "./contract/git.ts";
+import * as GitPush from "./gitPush.ts";
 import { ApiError } from "./http.ts";
 import * as GitHubAccounts from "./github/accounts.ts";
 import {
@@ -150,6 +152,15 @@ const execInAgent = Effect.gen(function* () {
     });
   }
   return json(result);
+});
+
+const pushGit = Effect.gen(function* () {
+  const agentId = yield* pathParam("agentId");
+  const input = yield* body(GitPushRequest, "The body must be a Git push request");
+  return HttpServerResponse.stream(yield* GitPush.push(agentId, input), {
+    contentType: "application/x-ndjson",
+    headers: { ...noStore, "x-accel-buffering": "no" },
+  });
 });
 
 // Paddock gives a project SSH machine to one agent, the one that names it or still has its
@@ -616,6 +627,7 @@ export const layer = Layer.mergeAll(
   HttpRouter.add("POST", "/paddock/sessions/:sessionId/title", regenerateTitle),
   HttpRouter.add("POST", "/paddock/agents/:agentId/upgrade", upgradeAgent),
   HttpRouter.add("POST", "/paddock/agents/:agentId/exec", execInAgent),
+  HttpRouter.add("POST", "/paddock/agents/:agentId/git/push", pushGit),
   HttpRouter.add("GET", "/paddock/agents/:agentId/config", getConfig),
   HttpRouter.add("PATCH", "/paddock/agents/:agentId/config", updateConfig),
   HttpRouter.add("PUT", "/paddock/agents/:agentId/config/mcp-servers/:name", setMcpServer),

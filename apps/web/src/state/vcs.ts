@@ -4,7 +4,7 @@ import { createPaddockVcsAtoms } from "@t3tools/client-runtime/state/paddock-vcs
 import type { EnvironmentId } from "@t3tools/contracts";
 
 import { getDocumentActivity, subscribeDocumentReturn } from "../lib/documentActivity";
-import { execInAgent } from "../padcodeApi";
+import { execInAgent, pushInAgent } from "../padcodeApi";
 import { gitHubStatusAtom } from "./github";
 import { commitIdentity, readPaddockClient } from "./paddockClient";
 import { sandboxActivity } from "./sandboxActivity";
@@ -24,6 +24,7 @@ export function agentGitExec(environmentId: EnvironmentId): GitExec {
 
 const vcs = createPaddockVcsAtoms({
   exec: agentGitExec,
+  pushInAgent,
   sandbox: sandboxActivity,
   paddockClient: readPaddockClient,
   gitHubStatusAtom,

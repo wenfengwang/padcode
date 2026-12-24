@@ -17,6 +17,7 @@ import {
   type PadcodeApiRequest,
 } from "@t3tools/client-runtime/padcode-shares";
 import type { AgentFileUrlRequest, SignedUrl } from "@t3tools/padcode-api/contract/files";
+import type { GitPushRequest } from "@t3tools/padcode-api/contract/git";
 import type {
   GitHubMediaUrlRequest,
   PullRequestStatus,
@@ -112,9 +113,9 @@ export function reportPadcodeUnauthorized(token: string | null): void {
   if (token !== null && token === bearerToken) onUnauthorized?.();
 }
 
-async function respond(path: string, init?: RequestInit): Promise<Response> {
+async function respond(path: string, init?: RequestInit, send = fetch): Promise<Response> {
   const token = bearerToken;
-  const response = await fetch(padcodeApiUrl(path), {
+  const response = await send(padcodeApiUrl(path), {
     ...init,
     headers: { ...authorizationHeaders(token), ...(init?.headers as Record<string, string>) },
   }).catch((cause: unknown) => {
@@ -351,6 +352,19 @@ export function signAgentFileUrl(agentId: string, file: AgentFileUrlRequest): Pr
 /** A URL that loads GitHub media with the user's GitHub connection. */
 export function signGitHubMediaUrl(media: GitHubMediaUrlRequest): Promise<SignedUrl> {
   return request<SignedUrl>("/github/media/url", { method: "POST", ...json(media) });
+}
+
+export async function pushInAgent(
+  agentId: string,
+  input: GitPushRequest,
+  signal: AbortSignal,
+): Promise<Response> {
+  const { fetch: expoFetch } = await import("expo/fetch");
+  return respond(
+    `/paddock/agents/${encodeURIComponent(agentId)}/git/push`,
+    { method: "POST", ...json(input), signal },
+    expoFetch as unknown as typeof fetch,
+  );
 }
 
 export function execInAgent(
