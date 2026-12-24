@@ -98,6 +98,7 @@ vi.mock("~/state/queries", () => ({
 }));
 vi.mock("~/state/agentFiles", () => ({
   listAgentRepositories: () => null,
+  useAgentFilesRevision: () => "files:1",
   useAgentFilesAccess: () => ({
     canReadFiles: true,
     canWriteFiles: true,
