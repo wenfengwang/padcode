@@ -1,5 +1,6 @@
 import type { NavigationState } from "@react-navigation/native";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 import * as Linking from "expo-linking";
 import { AppState, Dimensions, Platform } from "react-native";
 
@@ -14,10 +15,12 @@ import {
 } from "../../../native/native-layout-metrics";
 import { loadPreferences, savePreferencesPatch } from "../../../persistence/imperative";
 import { rootStackState, type RootStackNavigation } from "../../../lib/root-stack-reset";
+import { rootNavigationRef, whenRootNavigationReady } from "../../../lib/rootNavigation";
+import { selectWorkspaceDetail } from "./workspace-detail-selection";
 import { workspaceRoutesOf } from "../workspace-overlay-routes";
 import type { WorkspaceSelections } from "../../../persistence/mobile-preferences";
 import { appAtomRegistry } from "../../../state/atom-registry";
-import { agentListAtom, agentUnavailableAtom } from "../../../state/agents";
+import { agentDirectoryAtom, agentListAtom, agentUnavailableAtom } from "../../../state/agents";
 import { padcodeUserIdAtom } from "../../../state/padcodeAuthState";
 import { environmentPresentations } from "../../../state/presentation";
 import { agentSessionsReadAtom } from "../../../state/paddockSessions";
@@ -147,6 +150,57 @@ export function settingsLinkPage() {
     : undefined;
 }
 
+type RememberedThread = NonNullable<WorkspaceSelections["threads"]>;
+
+function directorySettled() {
+  const directory = appAtomRegistry.get(agentDirectoryAtom);
+  return AsyncResult.isSuccess(directory) && !directory.waiting;
+}
+
+function canRestoreThread(thread: RememberedThread) {
+  if (currentWorkspaceSelections().threads !== thread) return false;
+  if (workspaceSelectionCheck.thread(thread)) return true;
+  if (!environmentRemoved(thread.environmentId)) return false;
+  const { threads: _, ...remaining } = selections;
+  selections = remaining;
+  save();
+  return false;
+}
+
+// The directory is a network read. Never hold initial navigation for it or replace a later choice.
+function restoreFromHome(thread: RememberedThread) {
+  const navigation = rootNavigationRef.current;
+  const home = navigation?.getRootState();
+  if (!navigation || home?.routes[home.index]?.name !== "Home") return;
+  const restore = () => {
+    if (!directorySettled()) return;
+    stop();
+    if (
+      !canRestoreThread(thread) ||
+      rootNavigationRef.current !== navigation ||
+      navigation.getRootState() !== home ||
+      !workspaceHasColumns()
+    )
+      return;
+    const { environmentId, threadId } = thread;
+    startOpeningEnvironmentThread(environmentId as EnvironmentId, threadId as ThreadId);
+    navigation.dispatch(
+      selectWorkspaceDetail({ name: "Thread", params: { environmentId, threadId } }),
+    );
+  };
+  const stopDirectory = appAtomRegistry.subscribe(agentDirectoryAtom, restore);
+  const stopAccount = appAtomRegistry.subscribe(padcodeUserIdAtom, stop);
+  const stopNavigation = navigation.addListener("state", () => {
+    if (navigation.getRootState() !== home) stop();
+  });
+  function stop() {
+    stopDirectory();
+    stopAccount();
+    stopNavigation();
+  }
+  restore();
+}
+
 /**
  * Where a cold start without a link opens. A window that starts with columns reopens the last
  * chat beside the list instead of an empty detail column; a compact window opens on the list.
@@ -160,7 +214,12 @@ export async function launchWorkspaceURL(sessionRestored: Promise<void>): Promis
   if (!workspaceHasColumns()) return null;
   await sessionRestored;
   const thread = currentWorkspaceSelections().threads;
-  if (!thread || !workspaceSelectionCheck.thread(thread)) return null;
+  if (!thread) return null;
+  if (!directorySettled()) {
+    whenRootNavigationReady(() => restoreFromHome(thread));
+    return null;
+  }
+  if (!canRestoreThread(thread)) return null;
   startOpeningEnvironmentThread(thread.environmentId as EnvironmentId, thread.threadId as ThreadId);
   // createURL runs encodeURI over its path, which would encode each segment a second time.
   return `${Linking.createURL("/")}threads/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.threadId)}`;
