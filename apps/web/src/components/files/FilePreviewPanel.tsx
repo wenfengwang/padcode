@@ -189,7 +189,6 @@ function WorkspaceImagePreview(props: {
     workspaceRoot: props.workspaceRoot,
     absolutePath: props.absolutePath,
   });
-  // A linked image outside the root gets a grant pinned to its inode, so a replacement needs a new one.
   const assetUrl = useAssetUrlState(props.environmentId, resource, props.workspaceMutationId).state;
   const imageUrl =
     assetUrl._tag !== "Success"
@@ -266,12 +265,12 @@ export function WorkspaceBrowserPreview(props: {
     absolutePath: props.absolutePath,
   });
   const assetRevision = withRefreshRevision(props.workspaceMutationId, props.refreshRevision ?? 0);
-  // Each workspace mutation or manual refresh re-mints the URL: a file outside the workspace is
-  // signed by its inode, which an atomic replace changes.
-  const signing = pdf ? undefined : STREAMED;
-  const assetUrl = useAssetUrlState(props.environmentId, resource, assetRevision, signing).state;
-  // Servers that report the file's revision let an unchanged page stay loaded; older ones only
-  // offer the workspace mutation, which changes after every command.
+  const assetUrl = useAssetUrlState(
+    props.environmentId,
+    resource,
+    assetRevision,
+    pdf ? "revalidate" : STREAMED,
+  ).state;
   const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
   const latestRevision = fileRevision ?? assetRevision;
   // The HTML frame keeps the URL it loaded while a newer one is still being read; its read table
@@ -384,16 +383,13 @@ function WorkspaceVideoPreview(props: {
     workspaceRoot: props.workspaceRoot,
     absolutePath: props.absolutePath,
   });
-  // Each workspace mutation re-mints the URL, so an edited file loads its new bytes.
   const { state: assetUrl, retry: retryAssetUrl } = useAssetUrlState(
     props.environmentId,
     resource,
     props.workspaceMutationId ?? undefined,
     STREAMED,
   );
-  // Servers that report the file's revision let an unchanged file stay loaded; older ones
-  // only offer the workspace mutation, which changes after every command. The revision also
-  // goes in the URL, since two mints in the same millisecond sign identical URLs.
+  // Two mints in the same millisecond can sign identical URLs.
   const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
   const revision = fileRevision ?? props.workspaceMutationId;
   const latestUrl =
@@ -515,7 +511,6 @@ function WorkspaceDocumentPreview(props: {
           ...(props.document ? {} : { disposition: "attachment" as const }),
         };
   const gt = useGT();
-  // Drafts keep reloading on every workspace mutation, as before.
   const revisioned = resource._tag === "media-file";
   const assetUrl = useAssetUrlState(
     props.environmentId,
@@ -1293,19 +1288,29 @@ function FilePreviewPanelContent({
     attachment !== undefined || (relativePath !== null && isHostPath(relativePath));
   const fileAccess = useAgentFilesAccess(environmentId);
   const { canReadFiles, canWriteFiles } = fileAccess;
+  const breadcrumbPath =
+    attachment !== undefined ? null : (relativePath ?? (folderTrail === undefined ? null : ""));
+  const absolutePath =
+    breadcrumbPath === ""
+      ? cwd
+      : relativePath && attachment === undefined
+        ? resolvePathLinkTarget(relativePath, cwd)
+        : null;
+  const fileMutationId = useAgentFilesRevision(
+    environmentId,
+    canReadFiles && absolutePath && relativePath ? cwd : "",
+    absolutePath ?? undefined,
+  );
   const file = useProjectFileQuery(
     environmentId,
     cwd,
     relativePath,
     attachment === undefined && relativePath !== null,
     m,
+    isMedia || isPdf || isDocument || selectedFilePending ? undefined : fileMutationId,
   );
   const [fileRefreshRevision, setFileRefreshRevision] = useState(0);
   const attemptedPath = file.readError?.resolvedPath ?? file.readError?.operationPath;
-  // Folder links fail file reads; retain mutation refresh to detect conversion to files. Host folders own
-  // roots; folderTrail keeps descendants.
-  const breadcrumbPath =
-    attachment !== undefined ? null : (relativePath ?? (folderTrail === undefined ? null : ""));
   // Reset crumbs when a host trail reaches the workspace root and no longer passes through the current path.
   const breadcrumbTrail =
     breadcrumbPath === null ? null : retainedBreadcrumbTrail(folderTrail, breadcrumbPath);
@@ -1498,12 +1503,6 @@ function FilePreviewPanelContent({
         : crumbPath;
     onNavigateFolder(path, retainedBreadcrumbTrail(breadcrumbTrail ?? undefined, path), !isFolder);
   };
-  const absolutePath =
-    breadcrumbPath === ""
-      ? cwd
-      : relativePath && attachment === undefined
-        ? resolvePathLinkTarget(relativePath, cwd)
-        : null;
   const downloadFile = useFileDownload(environmentId);
   // PDFs, large text, and binary or document files render their own Save button.
   const rendersOwnSave = isPdf || showsLargeText || rendersDocumentPreview;
@@ -1513,18 +1512,10 @@ function FilePreviewPanelContent({
       : null;
   const positionKey = useContext(PreviewPositionKey);
   const fileLineReveal = useFileLineReveal(relativePath, positionKey, revealLine, revealRequestId);
-  // Mounting the file read under the workspace mutation id refetches it after each mutation.
+  // A directory with a media extension can become a file.
   useAtomMount(
-    canReadFiles &&
-      attachment === undefined &&
-      relativePath !== null &&
-      // Skip mutation reads for media and documents; folders still detect conversion to files.
-      (isFolder || (!isMedia && !isPdf && !isDocument)) &&
-      !selectedFilePending
-      ? revisionedQuery(
-          getProjectFileQueryAtom(environmentId, cwd, relativePath),
-          workspaceMutationId,
-        )
+    canReadFiles && file.isNotFile && (isMedia || isPdf || isDocument) && !selectedFilePending
+      ? revisionedQuery(getProjectFileQueryAtom(environmentId, cwd, relativePath), fileMutationId)
       : NO_FILE_REVISION_ATOM,
   );
 
@@ -1749,7 +1740,7 @@ function FilePreviewPanelContent({
               absolutePath={absolutePath}
               workspaceRoot={cwd}
               name={relativePath}
-              workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
+              workspaceMutationId={withRefreshRevision(fileMutationId, fileRefreshRevision)}
             />
           ) : relativePath && isAudio && absolutePath ? (
             <WorkspaceAudioPreview
@@ -1760,7 +1751,7 @@ function FilePreviewPanelContent({
               absolutePath={absolutePath}
               workspaceRoot={cwd}
               name={relativePath}
-              workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
+              workspaceMutationId={withRefreshRevision(fileMutationId, fileRefreshRevision)}
             />
           ) : relativePath && isImage && absolutePath ? (
             <WorkspaceImagePreview
@@ -1771,7 +1762,7 @@ function FilePreviewPanelContent({
               absolutePath={absolutePath}
               workspaceRoot={cwd}
               alt={relativePath}
-              workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
+              workspaceMutationId={withRefreshRevision(fileMutationId, fileRefreshRevision)}
             />
           ) : relativePath && renderBrowserFile && absolutePath ? (
             <WorkspaceBrowserPreview
@@ -1782,7 +1773,7 @@ function FilePreviewPanelContent({
               absolutePath={absolutePath}
               workspaceRoot={cwd}
               title={relativePath}
-              workspaceMutationId={workspaceMutationId}
+              workspaceMutationId={fileMutationId}
               refreshRevision={fileRefreshRevision}
             />
           ) : relativePath && absolutePath && showsLargeText ? (
@@ -1799,7 +1790,7 @@ function FilePreviewPanelContent({
               preview={file.data?.contents ?? ""}
               sizeBytes={file.data?.byteLength ?? 0}
               onPostRender={(complete) => fileLineReveal("codeView", complete)}
-              workspaceMutationId={workspaceMutationId}
+              workspaceMutationId={fileMutationId}
               refreshRevision={fileRefreshRevision}
               revealLine={revealLine}
               revealRequestId={revealRequestId}
@@ -1819,7 +1810,7 @@ function FilePreviewPanelContent({
               absolutePath={absolutePath}
               workspaceRoot={cwd}
               name={relativePath.split(/[\\/]/).at(-1) || relativePath}
-              workspaceMutationId={workspaceMutationId}
+              workspaceMutationId={fileMutationId}
               refreshRevision={fileRefreshRevision}
               actionsTarget={showsHeader ? documentActionsSlot : undefined}
             />
@@ -1872,8 +1863,7 @@ function FilePreviewPanelContent({
                 relativePath={relativePath}
                 threadRef={threadRef}
                 contents={file.data.contents}
-                // A refresh re-mints embedded images too; their cached URLs keep the old bytes.
-                workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
+                workspaceMutationId={withRefreshRevision(null, fileRefreshRevision)}
                 readOnly={
                   file.data.truncated || file.data.readOnly === true || isHostFile || !canWriteFiles
                 }
@@ -2079,7 +2069,6 @@ export function WorkspaceLargeTextPreview(props: {
   const resource = largeFileResource(props.threadRef, props.absolutePath, props.draftCwd);
   const gt = useGT();
   const [revision, setRevision] = useState(0);
-  // Each workspace mutation or manual refresh re-mints the file's URL and its embedded images' URLs.
   const assetRevision = withRefreshRevision(props.workspaceMutationId, props.refreshRevision ?? 0);
   const { state: assetUrl, retry: retryAssetUrl } = useAssetUrlState(
     props.environmentId,
@@ -2124,7 +2113,7 @@ export function WorkspaceLargeTextPreview(props: {
       delimiter={props.delimiter}
       markdownCwd={props.markdownCwd}
       threadRef={props.threadRef}
-      workspaceMutationId={assetRevision}
+      workspaceMutationId={withRefreshRevision(null, props.refreshRevision ?? 0)}
       copyContents={props.copyContents}
       onRetry={retry}
       onPostRender={props.onPostRender}

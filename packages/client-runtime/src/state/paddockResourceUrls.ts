@@ -99,6 +99,7 @@ export const isPaddockResourceError = Schema.is(PaddockResourceError);
 
 export interface PaddockResourceUrl {
   readonly url: string;
+  readonly fileRevision?: string;
   readonly readAt: number;
   /** When a signed URL stops working; the table signs a new one before then. */
   readonly expiresAt?: number;
@@ -150,8 +151,12 @@ export interface PaddockResourceFile {
 /** Bytes a store holds and the URL it serves them from, until `free`. */
 export interface PaddockStoredFile {
   readonly url: string;
+  readonly fileRevision?: string;
   readonly free: () => void;
 }
+
+/** A revalidation reads into the active file's entry rather than allocating one per revision. */
+export type PaddockViewRevision = string | null | { readonly revalidate: string | null };
 
 /**
  * Where a platform keeps a resource's bytes. `write` holds one read; `keep` holds an attachment
@@ -162,6 +167,8 @@ export interface PaddockResourceStore {
   readonly write: (
     file: PaddockResourceFile,
     chunks: AsyncIterable<Uint8Array>,
+    /** On a revalidation, return this file again if its bytes match. Null on the first read. */
+    previous?: PaddockStoredFile | null,
   ) => Promise<PaddockStoredFile>;
   readonly kept: (key: string) => Promise<PaddockStoredFile | null>;
   readonly keep: (
@@ -238,6 +245,7 @@ interface Entry {
   readonly stopAccess: () => void;
   readonly spec: ReadSpec;
   readonly renews: boolean;
+  revalidate: string | null | undefined;
   state: EntryState;
   holders: number;
   generation: number;
@@ -337,12 +345,13 @@ export function createPaddockResourceUrls(options: {
       : { environmentId, ref: { kind: "file", path } };
   };
 
-  const sharedKey = (spec: ReadSpec, revision: string | null) =>
-    JSON.stringify(
-      spec.ref.kind === "attachment" || spec.ref.kind === "github-media"
-        ? [spec.environmentId, spec.ref]
-        : [spec.environmentId, spec.ref, revision],
-    );
+  const sharedKey = (spec: ReadSpec, revision: PaddockViewRevision) => {
+    if (spec.ref.kind === "attachment" || spec.ref.kind === "github-media")
+      return JSON.stringify([spec.environmentId, spec.ref]);
+    if (spec.ref.kind === "file" && revision !== null && typeof revision === "object")
+      return JSON.stringify([spec.environmentId, spec.ref]);
+    return JSON.stringify([spec.environmentId, spec.ref, revision]);
+  };
 
   const describe = (environmentId: EnvironmentId, cause: unknown): string => {
     if (gate.reportFailure(environmentId, cause)) {
@@ -447,7 +456,13 @@ export function createPaddockResourceUrls(options: {
   };
 
   const loadBytes = async (entry: Entry, ref: ByteRef, fresh: boolean) => {
-    const current = begin(entry, false);
+    const previous =
+      entry.revalidate === undefined
+        ? undefined
+        : entry.state._tag === "ready"
+          ? entry.state.held.file
+          : null;
+    const current = begin(entry, Boolean(previous));
     try {
       if (ref.kind === "attachment" && !fresh) {
         const kept = await store.kept(entry.storeKey);
@@ -458,19 +473,22 @@ export function createPaddockResourceUrls(options: {
         }
         if (!current()) return;
       }
-      await awake(entry, current, false);
+      await awake(entry, current, Boolean(previous));
       if (!current()) return;
       const spec = { ...entry.spec, ref };
       const reading = new AbortController();
       entry.stop = () => reading.abort(new StoppedError());
-      setState(entry, { _tag: "reading" });
+      if (!previous) setState(entry, { _tag: "reading" });
       const chunks = readChunks(spec, reading.signal);
       const file = isKeptImage(spec)
         ? await store.keep(entry.storeKey, specFile(spec), chunks)
-        : await store.write(specFile(spec), chunks);
-      if (!current()) return file.free();
+        : await store.write(specFile(spec), chunks, previous);
+      if (!current()) {
+        if (file !== previous) file.free();
+        return;
+      }
       entry.stop = null;
-      show(entry, file);
+      if (file !== previous) show(entry, file);
     } catch (cause) {
       if (isStopped(cause) || !current()) return;
       entry.stop = null;
@@ -570,6 +588,7 @@ export function createPaddockResourceUrls(options: {
     spec: ReadSpec,
     renews: boolean,
     scope: AgentScope | undefined,
+    revalidate?: string | null,
   ): Entry => {
     let entry = entries.get(key);
     if (entry === undefined) {
@@ -584,6 +603,7 @@ export function createPaddockResourceUrls(options: {
         stopAccess: () => scope?.signal.removeEventListener("abort", revoke),
         spec,
         renews,
+        revalidate,
         state: { _tag: "checking" },
         holders: 0,
         generation: 0,
@@ -595,7 +615,8 @@ export function createPaddockResourceUrls(options: {
       scope?.signal.addEventListener("abort", revoke, { once: true });
       entries.set(key, entry);
       void load(entry, false);
-    } else if (entry.state._tag === "failed") {
+    } else if (entry.state._tag === "failed" || entry.revalidate !== revalidate) {
+      entry.revalidate = revalidate;
       void load(entry, false);
     }
     if (entry.freeTimer !== null) {
@@ -609,7 +630,7 @@ export function createPaddockResourceUrls(options: {
   const releaseEntry = (entry: Entry) => {
     entry.holders -= 1;
     if (entry.holders > 0) return;
-    if (entry.state._tag !== "ready") {
+    if (entry.state._tag !== "ready" || entry.revalidate !== undefined) {
       drop(entry);
       return;
     }
@@ -631,6 +652,9 @@ export function createPaddockResourceUrls(options: {
       case "ready":
         return AsyncResult.success({
           url: entry.state.held.file.url,
+          ...(entry.state.held.file.fileRevision !== undefined
+            ? { fileRevision: entry.state.held.file.fileRevision }
+            : {}),
           readAt: entry.state.readAt,
           ...(entry.state.expiresAt === undefined ? {} : { expiresAt: entry.state.expiresAt }),
         });
@@ -640,13 +664,13 @@ export function createPaddockResourceUrls(options: {
   };
 
   const viewFamily = Atom.family((member: string) => {
-    const [key, spec] = JSON.parse(member) as [string, ReadSpec];
+    const [key, spec, revalidate] = JSON.parse(member) as [string, ReadSpec, (string | null)?];
     return Atom.make((get): AsyncResult.AsyncResult<PaddockResourceUrl, PaddockResourceError> => {
       if (options.access !== undefined && spec.ref.kind !== "github-media")
         get(options.access.agentScopeAtom(spec.environmentId));
       const scope = accessFor(get.registry, spec);
       if (scope === null) return AsyncResult.initial();
-      const entry = acquire(key, spec, true, scope);
+      const entry = acquire(key, spec, true, scope, revalidate);
       const sync = () => get.setSelf(viewResult(entry));
       entry.listeners.add(sync);
       get.addFinalizer(() => {
@@ -657,14 +681,18 @@ export function createPaddockResourceUrls(options: {
     }).pipe(Atom.withLabel(`paddock-resource:${key}`));
   });
 
-  const viewMember = (spec: ReadSpec, revision: string | null) =>
-    JSON.stringify([sharedKey(spec, revision), spec]);
+  const viewMember = (spec: ReadSpec, revision: PaddockViewRevision) => {
+    const key = sharedKey(spec, revision);
+    return spec.ref.kind === "file" && revision !== null && typeof revision === "object"
+      ? JSON.stringify([key, spec, revision.revalidate])
+      : JSON.stringify([key, spec]);
+  };
 
   /** The resource as rendered: its URL while the atom is mounted, read without waking the sandbox. */
   const view = (
     environmentId: EnvironmentId,
     resource: ResolvableResource,
-    revision?: string | null,
+    revision?: PaddockViewRevision,
     signing?: PaddockSigning,
   ) => viewFamily(viewMember(readSpec(environmentId, resource, signing), revision ?? null));
 
@@ -784,7 +812,7 @@ export function createPaddockResourceUrls(options: {
     environmentId: EnvironmentId,
     resource: ResolvableResource,
     request: {
-      readonly revision?: string | null;
+      readonly revision?: PaddockViewRevision;
       readonly wake?: boolean;
       readonly signing?: PaddockSigning;
     } = {},

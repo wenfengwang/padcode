@@ -49,8 +49,14 @@ export const writeAgentFile = files.writeAgentFile;
 
 const NO_REVISION_ATOM = Atom.make<string | null>(null);
 
-export function useAgentFilesRevision(environmentId: EnvironmentId, cwd: string): string | null {
-  return useAtomValue(cwd === "" ? NO_REVISION_ATOM : files.filesRevisionAtom(environmentId, cwd));
+export function useAgentFilesRevision(
+  environmentId: EnvironmentId,
+  cwd: string,
+  path?: string,
+): string | null {
+  return useAtomValue(
+    cwd === "" ? NO_REVISION_ATOM : files.filesRevisionAtom(environmentId, cwd, path),
+  );
 }
 
 export function useAgentFilesAccess(environmentId: EnvironmentId | null): AgentAccess {

@@ -216,6 +216,53 @@ describe("isPaddockResource", () => {
 });
 
 describe("view", () => {
+  it("keeps the active file until a revalidation settles, not across a change of access", async () => {
+    const account = new AbortController();
+    const scope = Atom.make<AgentScope | null>({
+      environmentId: agentId,
+      role: "owner",
+      userId: "one",
+      sessions: new Set<string>(),
+      signal: account.signal,
+    });
+    const { registry, resources } = setup({ scope });
+    const view = (revision: string) => resources.view(agentId, file, { revalidate: revision });
+    const first = view("one");
+    const unmount = registry.mount(first);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(first))).toBe(true));
+    const shown = AsyncResult.getOrThrow(registry.get(first));
+    const next = view("two");
+    h.pendingRead = Promise.withResolvers<void>();
+    registry.mount(next);
+    unmount();
+    await vi.waitFor(() => expect(h.reads).toHaveLength(2));
+    expect(AsyncResult.getOrElse(registry.get(next), () => null)).toEqual(shown);
+    expect(h.freed).toEqual([]);
+    account.abort();
+    registry.set(scope, null);
+    expect(AsyncResult.isSuccess(registry.get(next))).toBe(false);
+    expect(h.freed).toEqual([shown.url]);
+    registry.set(scope, {
+      environmentId: agentId,
+      role: "owner",
+      userId: "two",
+      sessions: new Set<string>(),
+      signal: new AbortController().signal,
+    });
+    expect(AsyncResult.isInitial(registry.get(next))).toBe(true);
+    h.file = new Uint8Array([4, 5, 6]);
+    h.pendingRead.resolve();
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(next))).toBe(true));
+    const replacement = AsyncResult.getOrThrow(registry.get(next));
+    expect(replacement.url).not.toBe(shown.url);
+    expect(h.written.map(({ bytes }) => bytes)).toEqual([
+      [1, 2, 3],
+      [4, 5, 6],
+    ]);
+    registry.dispose();
+    expect(h.freed).toEqual([shown.url, replacement.url]);
+  });
+
   it("waits without waking a sleeping sandbox, then reads once it is awake", async () => {
     h.awake = false;
     const { registry, resources } = setup();

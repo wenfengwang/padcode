@@ -13,8 +13,12 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
-import { STREAMED } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import {
+  isPaddockFileResource,
+  STREAMED,
+} from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { useAssetUrlState } from "../../assets/assetUrls";
+import { useAgentFilesRevision } from "../../state/agentFiles";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
@@ -461,15 +465,17 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
   const gt = useGT();
   const resource = props.resource;
   const threadWorkspaceMutationId = use(WorkspaceMutationIdContext);
-  const workspaceMutationId = props.workspaceMutationId ?? threadWorkspaceMutationId;
-  const assetRevision =
-    workspaceMutationId !== undefined &&
-    props.kind !== "video" &&
-    (resource._tag === "media-file" ||
-      resource._tag === "workspace-file" ||
-      resource._tag === "draft-workspace-file")
-      ? workspaceMutationId
+  const file = props.kind !== "video" && isPaddockFileResource(resource) ? resource : null;
+  const previewRoot =
+    file && !props.pending && props.workspaceMutationId !== undefined
+      ? props.workspaceRoot
       : undefined;
+  const imageRevision = useAgentFilesRevision(props.environmentId, previewRoot ?? "", file?.path);
+  const assetRevision = !file
+    ? undefined
+    : previewRoot === undefined
+      ? (props.workspaceMutationId ?? threadWorkspaceMutationId)
+      : JSON.stringify([imageRevision, props.workspaceMutationId]);
   const streamed = props.kind === "video" ? STREAMED : undefined;
   const { state: assetUrl, retry: retryAssetUrl } = useAssetUrlState(
     props.environmentId,

@@ -1,8 +1,13 @@
 import type { AgentScope } from "../agents/directory.ts";
-import { PaddockError, type PaddockClient } from "@paddockai/client";
+import {
+  type FileWatch,
+  type FileWatchEvent,
+  PaddockError,
+  type PaddockClient,
+} from "@paddockai/client";
 import { EnvironmentId, ProjectListEntriesError } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { agentRepositoryFolders, createPaddockAgentFileAtoms } from "./paddockAgentFiles.ts";
 import { createPaddockSandboxActivity } from "./paddockSandbox.ts";
@@ -57,6 +62,109 @@ async function settle(atom: Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>
   const unmount = registry.mount(atom);
   return { registry, unmount };
 }
+
+function fileWatch() {
+  let next = Promise.withResolvers<IteratorResult<FileWatchEvent>>();
+  const watch: FileWatch = {
+    close: vi.fn(() => next.resolve({ done: true, value: undefined })),
+    [Symbol.asyncIterator]: () => ({ next: () => next.promise }),
+  };
+  return {
+    watch,
+    send: async (event: FileWatchEvent) => {
+      const pending = next;
+      next = Promise.withResolvers<IteratorResult<FileWatchEvent>>();
+      pending.resolve({ done: false, value: event });
+      await pending.promise;
+    },
+  };
+}
+
+it("shares a directory watch but invalidates only the affected paths, including move destinations and gaps", async () => {
+  const feeds = new Map<string, ReturnType<typeof fileWatch>>();
+  const watch = vi.fn(({ path }: { path: string }) => {
+    const feed = fileWatch();
+    feeds.set(path, feed);
+    return feed.watch;
+  });
+  const { filesRevisionAtom } = createPaddockAgentFileAtoms(
+    () => ({ agent: () => ({ files: { watch } }) }) as unknown as PaddockClient,
+    async () => {
+      throw new Error("no exec");
+    },
+    createPaddockSandboxActivity({ readAgents: async () => [] }),
+  );
+  const registry = AtomRegistry.make();
+  const root = filesRevisionAtom(agentId, workspace);
+  const doc = filesRevisionAtom(agentId, workspace, "./docs/report.pdf");
+  const source = filesRevisionAtom(agentId, workspace, "docs/file.txt");
+  const change = (path: string): FileWatchEvent => ({
+    kind: "change",
+    change: "modified",
+    path,
+    to: null,
+  });
+  const sync: FileWatchEvent = { kind: "resync" };
+  vi.useFakeTimers();
+  try {
+    for (const atom of [root, doc, source]) registry.mount(atom);
+    expect(watch).toHaveBeenCalledTimes(1);
+    const feed = feeds.get(workspace)!;
+    const opened = registry.get(doc);
+    const text = registry.get(source);
+    await feed.send(sync);
+    await feed.send(change(`${workspace}/elsewhere/report.pdf`));
+    await feed.send(change(`${workspace}/docs/report.pdf.tmp`));
+    await vi.advanceTimersByTimeAsync(250);
+    expect(registry.get(root)).not.toBeNull();
+    expect(registry.get(doc)).toBe(opened);
+    expect(registry.get(source)).toBe(text);
+
+    await feed.send({
+      kind: "change",
+      change: "moved",
+      path: `${workspace}/.git/tmp`,
+      to: `${workspace}/docs/report.pdf`,
+    });
+    await feed.send(change(`${workspace}/log`));
+    await vi.advanceTimersByTimeAsync(250);
+    const replaced = registry.get(doc);
+    expect(replaced).not.toBe(opened);
+    expect(registry.get(source)).toBe(text);
+    await feed.send({
+      kind: "change",
+      change: "moved",
+      path: `${workspace}/docs`,
+      to: `${workspace}/old`,
+    });
+    await vi.advanceTimersByTimeAsync(250);
+    expect(registry.get(doc)).not.toBe(replaced);
+    expect(registry.get(source)).not.toBe(text);
+
+    const linked = filesRevisionAtom(agentId, workspace, "/mnt/data/a.pdf");
+    const sibling = filesRevisionAtom(agentId, workspace, "/mnt/data/b.pdf");
+    registry.mount(linked);
+    registry.mount(sibling);
+    expect(watch).toHaveBeenCalledTimes(2);
+    const outside = feeds.get("/mnt/data")!;
+    const first = registry.get(linked);
+    const other = registry.get(sibling);
+    await outside.send(sync);
+    await outside.send(change("/mnt/data/a.pdf"));
+    await vi.advanceTimersByTimeAsync(250);
+    const edited = registry.get(linked);
+    expect(edited).not.toBe(first);
+    expect(registry.get(sibling)).toBe(other);
+    await outside.send(sync);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(registry.get(linked)).not.toBe(edited);
+    expect(registry.get(sibling)).not.toBe(other);
+  } finally {
+    registry.dispose();
+    vi.useRealTimers();
+  }
+  for (const feed of feeds.values()) expect(feed.watch.close).toHaveBeenCalledOnce();
+});
 
 describe("readAgentFileQuery", () => {
   it("hides cached contents when the server leaves the directory", async () => {
