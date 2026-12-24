@@ -18,6 +18,7 @@ const RECHECK_SECONDS = 60;
 const READ_TIMEOUT = Duration.seconds(20);
 const SEND_TIMEOUT = Duration.seconds(45);
 const MAX_ROUNDS = 5;
+const MAX_HISTORY_PAGES = 10;
 const RETRY_BASE_MS = 2_000;
 const RETRY_CAP_MS = 5 * 60_000;
 const SCAN_EVERY = Duration.seconds(2);
@@ -126,18 +127,20 @@ export const appendMessage = Effect.fn("Queue.appendMessage")(function* (
   const sql = yield* SqlClient.SqlClient;
   return yield* sql.withTransaction(
     Effect.gen(function* () {
+      yield* sql`
+        INSERT INTO queue_sessions (user_id, session_id)
+        VALUES (${userId}, ${sessionId})
+        ON CONFLICT (user_id, session_id) DO UPDATE SET wake_seq = queue_sessions.wake_seq + 1
+      `;
       const [count] = yield* sql<{ readonly n: number; readonly next: string }>`
         SELECT count(*)::int AS n, COALESCE(max(position), 0) + 1 AS next
         FROM queued_messages WHERE user_id = ${userId} AND session_id = ${sessionId}
       `;
       if ((count?.n ?? 0) >= QUEUE_MAX_MESSAGES) return false;
-      yield* sql`
-        INSERT INTO queue_sessions (user_id, session_id, checked_turn)
-        VALUES (${userId}, ${sessionId}, ${endedTurn})
-        ON CONFLICT (user_id, session_id) DO UPDATE SET
-          checked_turn = COALESCE(EXCLUDED.checked_turn, queue_sessions.checked_turn),
-          wake_seq = queue_sessions.wake_seq + 1
-      `;
+      if (count?.n === 0) {
+        yield* sql`UPDATE queue_sessions SET checked_turn = ${endedTurn}
+          WHERE user_id = ${userId} AND session_id = ${sessionId}`;
+      }
       const inserted = yield* sql`
         INSERT INTO queued_messages (message_id, user_id, session_id, position, text, metadata)
         VALUES (${message.messageId}, ${userId}, ${sessionId}, ${count?.next ?? 1},
@@ -277,6 +280,7 @@ const claimMessage = Effect.fn("Queue.claimMessage")(function* (
   userId: string,
   sessionId: string,
   messageId: string | null,
+  wakeSeq: string | null = null,
 ) {
   const sql = yield* SqlClient.SqlClient;
   return yield* sql.withTransaction(
@@ -290,6 +294,10 @@ const claimMessage = Effect.fn("Queue.claimMessage")(function* (
           ORDER BY position LIMIT 1
           FOR UPDATE
         ) AND (claimed_until IS NULL OR claimed_until < now())
+          AND (${wakeSeq}::bigint IS NULL OR EXISTS (
+            SELECT 1 FROM queue_sessions WHERE user_id = ${userId} AND session_id = ${sessionId}
+              AND wake_seq = ${wakeSeq} AND NOT held AND lease_until > now()
+          ))
         RETURNING message_id, text, metadata
       `;
       if (row !== undefined) yield* publish(userId, sessionId);
@@ -326,36 +334,93 @@ const delivered = Effect.fn("Queue.delivered")(function* (
   );
 });
 
-const hold = Effect.fn("Queue.hold")(function* (
+const recordCheck = Effect.fn("Queue.recordCheck")(function* (
   userId: string,
   sessionId: string,
-  turnId: string | null,
+  check: { readonly held: boolean; readonly turnId: string | null; readonly wakeSeq?: string },
 ) {
   const sql = yield* SqlClient.SqlClient;
-  yield* sql.withTransaction(
+  const wakeSeq = check.wakeSeq ?? null;
+  return yield* sql.withTransaction(
     Effect.gen(function* () {
-      yield* sql`
-        UPDATE queue_sessions SET held = true, checked_turn = COALESCE(${turnId}, checked_turn)
+      const updated = yield* sql`
+        UPDATE queue_sessions s SET held = ${check.held}, checked_turn = COALESCE(${check.turnId}, checked_turn)
         WHERE user_id = ${userId} AND session_id = ${sessionId}
+          AND (${wakeSeq}::bigint IS NULL OR (wake_seq = ${wakeSeq} AND NOT held))
+          AND EXISTS (SELECT 1 FROM queued_messages m
+            WHERE m.user_id = s.user_id AND m.session_id = s.session_id)
+        RETURNING 1
       `;
-      yield* publish(userId, sessionId);
+      if (updated.length === 0) return false;
+      if (check.held) yield* publish(userId, sessionId);
+      return true;
     }),
   );
 });
 
-const acknowledge = Effect.fn("Queue.acknowledge")(function* (
-  userId: string,
-  sessionId: string,
-  turnId: string,
-) {
-  const sql = yield* SqlClient.SqlClient;
-  yield* sql`
-    UPDATE queue_sessions SET checked_turn = ${turnId}
-    WHERE user_id = ${userId} AND session_id = ${sessionId}
-  `;
+type SessionAccess = Effect.Success<ReturnType<typeof sessionAccess>>;
+
+/** Contiguous main turns, newest first. Turn indices start at one and span generations. */
+async function* mainTurns({ owner, session }: SessionAccess, signal: AbortSignal) {
+  const handle = owner.paddock.session(session.id);
+  let cursor: string | undefined;
+  let expected: number | undefined;
+  for (let page = 0; page < MAX_HISTORY_PAGES; page++) {
+    const { turns, nextCursor } = await handle.history(
+      { threadId: "main", ...(cursor === undefined ? { limit: 2 } : { cursor, limit: 10 }) },
+      { signal },
+    );
+    if (turns.length === 0) return;
+    for (const turn of turns.toReversed()) {
+      if (turn.threadId !== "main" || (expected !== undefined && turn.index !== expected)) return;
+      yield turn;
+      if (turn.index === 1) return;
+      expected = turn.index - 1;
+    }
+    if (nextCursor === null) return;
+    cursor = nextCursor;
+  }
+}
+
+/** A user action acknowledges turns already over, never the turn open when it began. */
+export const endedTurn = Effect.fn("Queue.endedTurn")(function* (access: SessionAccess) {
+  const { lastTurn, running } = access.session.summary;
+  if (!running) return lastTurn?.id ?? null;
+  const previous = yield* call(async (signal) => {
+    let found = false;
+    for await (const turn of mainTurns(access, signal)) {
+      if (found) return turn.id;
+      if (turn.id !== lastTurn?.id) continue;
+      if (turn.index === 1) return null;
+      found = true;
+    }
+    return undefined;
+  }).pipe(
+    Effect.timeoutOrElse({ duration: READ_TIMEOUT, orElse: () => Effect.fail(serverUnavailable) }),
+  );
+  if (previous === undefined) return yield* serverUnavailable;
+  return previous;
 });
 
-type SessionAccess = Effect.Success<ReturnType<typeof sessionAccess>>;
+/** A missing boundary cannot authorize a send. */
+const completedSince = Effect.fn("Queue.completedSince")(function* (
+  access: SessionAccess,
+  checkedTurn: string | null,
+) {
+  const latest = access.session.summary.lastTurn;
+  if (latest?.state !== "completed") return false;
+  return yield* call(async (signal) => {
+    let first = true;
+    for await (const turn of mainTurns(access, signal)) {
+      if (first && turn.id !== latest.id) return serverUnavailable;
+      first = false;
+      if (turn.id === checkedTurn) return true;
+      if (turn.state !== "completed") return false;
+      if (turn.index === 1) return checkedTurn === null;
+    }
+    return false;
+  });
+});
 
 export const signedOut = new ApiError({
   status: 409,
@@ -493,7 +558,7 @@ const settle = Effect.fn("Queue.settle")(function* (
     yield* backOff(userId, sessionId, failure);
     return "failed" satisfies Settled;
   }
-  yield* hold(userId, sessionId, null);
+  yield* recordCheck(userId, sessionId, { held: true, turnId: null });
   return "held" satisfies Settled;
 });
 
@@ -523,14 +588,32 @@ const dispatchRounds = Effect.fn("Queue.dispatchRounds")(function* (
     if (!isIdle(access.session)) return "waiting" satisfies Outcome;
     const turn = access.session.summary.lastTurn;
     if (turn !== null && turn.id !== lease.checkedTurn) {
-      if (turn.state !== "completed") {
-        yield* hold(userId, sessionId, turn.id);
-        return "held" satisfies Outcome;
+      const completed = yield* completedSince(access, lease.checkedTurn).pipe(
+        Effect.timeoutOrElse({
+          duration: READ_TIMEOUT,
+          orElse: () => Effect.fail(serverUnavailable),
+        }),
+        Effect.catchTags({ ApiError: (error) => Effect.succeed(error) }),
+      );
+      if (isApiError(completed)) {
+        if (completed.code === "no_paddock_credential") return "signed_out" satisfies Outcome;
+        if (completed.status >= 500 || completed.status === 429) {
+          yield* backOff(userId, sessionId, completed);
+          return "failed" satisfies Outcome;
+        }
       }
-      yield* acknowledge(userId, sessionId, turn.id);
+      const updated = yield* recordCheck(userId, sessionId, {
+        held: completed !== true,
+        turnId: turn.id,
+        wakeSeq: lease.seq,
+      });
+      if (!updated) return "waiting" satisfies Outcome;
+      if (completed !== true) return "held" satisfies Outcome;
       lease.checkedTurn = turn.id;
+      // Recheck access and idleness after reading history, before claiming an input.
+      continue;
     }
-    const message = yield* claimMessage(userId, sessionId, null);
+    const message = yield* claimMessage(userId, sessionId, null, lease.seq);
     if (message === undefined) return "waiting" satisfies Outcome;
     claimed.current = message.message_id;
     const settled = yield* settle(userId, access, message);
@@ -575,12 +658,17 @@ export const sendNow = Effect.fn("Queue.sendNow")(function* (
 });
 
 /** One scan: dispatches every unheld queue that was woken, or not checked for a minute. */
-export const dispatchDue = Effect.fn("Queue.dispatchDue")(function* () {
+export const dispatchDue = Effect.fn("Queue.dispatchDue")(function* (
+  options: { readonly users?: ReadonlyArray<string> } = {},
+) {
   const sql = yield* SqlClient.SqlClient;
+  const scope =
+    options.users === undefined ? sql`` : sql`AND s.user_id IN ${sql.in(options.users)}`;
   const due = yield* sql<{ readonly user_id: string; readonly session_id: string }>`
     SELECT user_id, session_id FROM queue_sessions s
     JOIN users u USING (user_id)
     WHERE NOT held AND u.signed_out_at IS NULL
+      ${scope}
       AND (lease_until IS NULL OR lease_until < now())
       AND (retry_at IS NULL OR retry_at <= now())
       AND (wake_seq > handled_seq OR checked_at IS NULL

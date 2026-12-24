@@ -301,6 +301,12 @@ const makeFakePaddock = Effect.gen(function* () {
     const session = root === "sessions" && id !== undefined ? sessions.get(id) : undefined;
     if (session === undefined || session.deleted) return reply(res, 404, paddockError("not_found"));
     if (sub === undefined && method === "GET") return reply(res, 200, view(session));
+    if (sub === "history" && method === "GET") {
+      return reply(res, 200, {
+        turns: [{ ...view(session).summary.lastTurn, threadId: "main", index: 1 }],
+        nextCursor: null,
+      });
+    }
     if (sub === "events") {
       return reply(res, 200, {
         data: [

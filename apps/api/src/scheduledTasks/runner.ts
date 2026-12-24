@@ -196,12 +196,11 @@ const sendToThread = Effect.fn("ScheduledTasks.sendToThread")(function* (
       : ({ kind: "skipped" } satisfies Delivery);
   }
   if (summary.running || summary.queued > 0 || queued.waiting > 0) {
-    const turn = summary.lastTurn;
     const added = yield* Queue.appendMessage(
       row.user_id,
       sessionId,
       messageOf(row, messageId),
-      turn !== null && turn.state !== "running" ? turn.id : null,
+      yield* Queue.endedTurn(access),
     );
     return added
       ? ({ kind: "sent" } satisfies Delivery)

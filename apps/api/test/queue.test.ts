@@ -6,11 +6,18 @@ import type * as NodeNet from "node:net";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { type ClientTokenRequest, type Event, Paddock, type Session } from "@paddockai/server";
+import {
+  type ClientTokenRequest,
+  type Event,
+  newMessageId,
+  Paddock,
+  type Session,
+} from "@paddockai/server";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -36,7 +43,7 @@ const agentFor = (userId: string) => `agt_${userId}`;
 const projectFor = (agentId: string) => `prj_${agentId}`;
 const credentialFor = (agentId: string) => `pdk_sk_${agentId}`;
 
-type TurnState = "running" | "completed" | "stopped" | "failed";
+type TurnState = "running" | "completed" | "stopped" | "failed" | "interrupted" | "killed";
 
 interface FakeSession {
   readonly id: string;
@@ -45,6 +52,10 @@ interface FakeSession {
   running: boolean;
   queued: number;
   lastTurn: { id: string; state: TurnState } | null;
+  readonly ended: Array<{ id: string; state: Exclude<TurnState, "running"> }>;
+  historyError?: number;
+  historyStart?: number;
+  onHistory?: () => void | Promise<void>;
 }
 
 interface Received {
@@ -126,14 +137,19 @@ const makeFakePaddock = Effect.gen(function* () {
           ? null
           : {
               ...session.lastTurn,
-              reason: session.lastTurn.state === "failed" ? "error" : null,
+              reason:
+                session.lastTurn.state === "failed"
+                  ? "error"
+                  : session.lastTurn.state === "interrupted" || session.lastTurn.state === "killed"
+                    ? "daemon_restart"
+                    : null,
               startedAt: { at: "2026-12-10T00:00:00.000Z" },
               endedAt: null,
             },
       queued: session.queued,
       pendingQuestions: [],
       background: { threads: [], tasks: [] },
-      turns: 0,
+      turns: session.ended.filter((turn) => turn.state !== "killed").length,
       turnsDurationMs: 0,
       lastActivityAt: "2026-12-10T00:00:00.000Z",
     },
@@ -165,6 +181,38 @@ const makeFakePaddock = Effect.gen(function* () {
       return reply(res, 404, paddockError(404, "not_found"));
     }
     if (sub === undefined && method === "GET") return reply(res, 200, view(session));
+    if (sub === "history" && method === "GET") {
+      const onHistory = session.onHistory;
+      delete session.onHistory;
+      await onHistory?.();
+      if (session.historyError !== undefined) {
+        return reply(res, session.historyError, paddockError(session.historyError, "unavailable"));
+      }
+      const all = [
+        ...session.ended,
+        ...(session.running && session.lastTurn ? [session.lastTurn] : []),
+      ];
+      const before = Number(url.searchParams.get("cursor") ?? all.length);
+      const start = Math.max(
+        session.historyStart ?? 0,
+        before - Number(url.searchParams.get("limit") ?? 20),
+      );
+      const turns = all.slice(start, before).map((turn, offset) => ({
+        ...turn,
+        threadId: "main",
+        index: start + offset + 1,
+        generation: 1 + Math.floor((start + offset) / 2),
+        items: [],
+      }));
+      return reply(res, 200, {
+        turns,
+        nextCursor: start > (session.historyStart ?? 0) ? String(start) : null,
+        items: [],
+        markers: [],
+        threads: [],
+        tasks: [],
+      });
+    }
     if (sub === undefined && method === "PATCH") {
       const body = JSON.parse((await readBody(req)).toString()) as {
         metadata: Record<string, unknown>;
@@ -260,14 +308,24 @@ const makeFakePaddock = Effect.gen(function* () {
       running,
       queued: 0,
       lastTurn: running ? { id: `trn_${++turns}`, state: "running" } : null,
+      ended: [],
     });
     return sessionId;
+  };
+
+  const startTurn = (sessionId: string) => {
+    const session = sessions.get(sessionId)!;
+    session.running = true;
+    session.lastTurn = { id: `trn_${++turns}`, state: "running" };
   };
 
   const endTurn = (sessionId: string, end: Exclude<TurnState, "running"> = "completed") => {
     const session = sessions.get(sessionId)!;
     session.running = false;
-    if (session.lastTurn !== null) session.lastTurn = { ...session.lastTurn, state: end };
+    if (session.lastTurn !== null) {
+      session.ended.push({ id: session.lastTurn.id, state: end });
+      session.lastTurn = { ...session.lastTurn, state: end };
+    }
     return view(session) as unknown as Session;
   };
 
@@ -282,6 +340,7 @@ const makeFakePaddock = Effect.gen(function* () {
     patched,
     state,
     addSession,
+    startTurn,
     endTurn,
     sent,
     view: (sessionId: string) => view(sessions.get(sessionId)!) as unknown as Session,
@@ -378,19 +437,20 @@ const request = (
     return { status: response.status, body: json, contentType: response.headers["content-type"] };
   });
 
-const turnEnded = (userId: string, session: Session) =>
+const notifyTurnEnd = (userId: string, session: Session, threadId = "main") =>
   Effect.gen(function* () {
     const fake = yield* FakePaddock;
     const queueHandler = yield* FollowUps.make;
     const paddock = new Paddock({ credential: credentialFor(session.agentId), baseUrl: fake.url });
     const event = {
-      id: `evt_${session.id}`,
-      seq: 1,
+      id: `evt_${session.id}_${session.summary.turns}`,
+      seq: session.summary.turns,
       type: "session.turn.ended",
       agentId: session.agentId,
       sessionId: session.id,
-      threadId: "main",
-      data: {},
+      threadId,
+      turnId: threadId === "main" ? session.summary.lastTurn?.id : "trn_child",
+      data: { outcome: threadId === "main" ? session.summary.lastTurn?.state : "stopped" },
     } as unknown as Event;
     yield* queueHandler.handle!(event, {
       userId,
@@ -398,8 +458,12 @@ const turnEnded = (userId: string, session: Session) =>
       paddock,
       agentId: session.agentId,
     });
-    yield* Queue.dispatchDue();
   });
+
+const dispatchDueFor = (userId: string) => Queue.dispatchDue({ users: [userId] });
+
+const turnEnded = (userId: string, session: Session) =>
+  notifyTurnEnd(userId, session).pipe(Effect.andThen(dispatchDueFor(userId)));
 
 const empty = (queue: any) => queue.messages.length === 0 && queue.held === false;
 
@@ -661,7 +725,7 @@ describe("follow-up queue", () => {
           assert.strictEqual((yield* request(member.token, method, url, body)).status, 404, url);
         }
         yield* sql`UPDATE queue_sessions SET retry_at = now() WHERE session_id = ${sessionId}`;
-        yield* Queue.dispatchDue();
+        yield* dispatchDueFor(member.userId);
         assert.strictEqual(fake.issued.length, issued);
         assert.strictEqual(fake.state.attempts, attempts);
         assert.deepStrictEqual(fake.sent(sessionId), []);
@@ -728,6 +792,192 @@ describe("follow-up queue", () => {
         assert.strictEqual(resumed.status, 200);
         assert.isTrue(empty(resumed.body));
         assert.deepStrictEqual(fake.sent(sessionId), ["after stop"]);
+      }),
+    );
+
+    it.effect.each(["stopped", "failed", "interrupted", "killed"] as const)(
+      "a completed notification turn cannot hide an earlier %s turn between scans",
+      (outcome) =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const { userId, token } = yield* signIn;
+          const sessionId = fake.addSession(userId);
+          const path = `/queue/${sessionId}`;
+          yield* request(token, "POST", `${path}/messages`, { text: "needs review" });
+
+          const ended = fake.endTurn(sessionId, outcome);
+          if (outcome !== "killed") yield* notifyTurnEnd(userId, ended);
+          fake.startTurn(sessionId);
+          const completed = fake.endTurn(sessionId);
+          yield* turnEnded(userId, completed);
+          assert.deepStrictEqual(fake.sent(sessionId), []);
+          const paused = yield* Queue.read(userId, sessionId);
+          assert.isTrue(paused.held);
+          assert.deepStrictEqual(texts(paused), ["needs review"]);
+
+          yield* turnEnded(userId, completed);
+          assert.deepStrictEqual(fake.sent(sessionId), []);
+          const resumed = yield* request(token, "POST", `${path}/resume`);
+          assert.isTrue(empty(resumed.body));
+          assert.deepStrictEqual(fake.sent(sessionId), ["needs review"]);
+        }),
+    );
+
+    it.effect("keeps input queued if the open turn stops during append and another finishes", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { userId, token } = yield* signIn;
+        const sessionId = fake.addSession(userId);
+        fake.endTurn(sessionId);
+        fake.startTurn(sessionId);
+        fake.sessions.get(sessionId)!.onHistory = () => {
+          fake.endTurn(sessionId, "stopped");
+          fake.startTurn(sessionId);
+          fake.endTurn(sessionId);
+        };
+        const appended = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
+          text: "later",
+        });
+        assert.strictEqual(appended.status, 201);
+        assert.deepStrictEqual(texts(appended.body.queue), ["later"]);
+        assert.isTrue(appended.body.queue.held);
+        assert.deepStrictEqual(fake.sent(sessionId), []);
+      }),
+    );
+
+    it.effect.each(["resume", "append"] as const)(
+      "an older scan cannot undo a user's %s",
+      (action) =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const { userId, token } = yield* signIn;
+          const sessionId = fake.addSession(userId);
+          const path = `/queue/${sessionId}`;
+          yield* request(token, "POST", `${path}/messages`, { text: "first" });
+          const stopped = fake.endTurn(sessionId, "stopped");
+          fake.startTurn(sessionId);
+          fake.endTurn(sessionId);
+          const entered = Promise.withResolvers<void>();
+          const release = Promise.withResolvers<void>();
+          fake.sessions.get(sessionId)!.onHistory = () => {
+            entered.resolve();
+            return release.promise;
+          };
+          const scan = yield* Queue.dispatch(userId, sessionId).pipe(Effect.forkChild);
+          yield* Effect.promise(() => entered.promise);
+          if (action === "resume") yield* request(token, "POST", `${path}/resume`);
+          else yield* request(token, "POST", `${path}/messages`, { text: "second" });
+          release.resolve();
+          yield* Fiber.join(scan);
+          yield* turnEnded(userId, stopped);
+          yield* turnEnded(userId, stopped);
+          assert.deepStrictEqual(fake.sent(sessionId), ["first"]);
+          yield* turnEnded(userId, fake.endTurn(sessionId));
+          assert.deepStrictEqual(
+            fake.sent(sessionId),
+            action === "resume" ? ["first"] : ["first", "second"],
+          );
+        }),
+    );
+
+    it.effect("a scheduled append cannot acknowledge a stop for an earlier queued message", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { userId, token } = yield* signIn;
+        const sessionId = fake.addSession(userId);
+        yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "user" });
+        const stopped = fake.endTurn(sessionId, "stopped");
+        yield* Queue.appendMessage(
+          userId,
+          sessionId,
+          { messageId: newMessageId(), text: "scheduled", metadata: {} },
+          stopped.summary.lastTurn!.id,
+        );
+        yield* dispatchDueFor(userId);
+        assert.deepStrictEqual(fake.sent(sessionId), []);
+        const paused = yield* Queue.read(userId, sessionId);
+        assert.isTrue(paused.held);
+        assert.deepStrictEqual(texts(paused), ["user", "scheduled"]);
+      }),
+    );
+
+    it.effect("checks past missed wakes and a reconnect without replaying removed input", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, token } = yield* signIn;
+        const sessionId = fake.addSession(userId);
+        const session = fake.sessions.get(sessionId)!;
+        const path = `/queue/${sessionId}/messages`;
+        const removed = yield* request(token, "POST", path, { text: "cancel" });
+        yield* request(token, "POST", path, { text: "keep" });
+        fake.endTurn(sessionId, "stopped");
+        for (let i = 0; i < 4; i++) {
+          fake.startTurn(sessionId);
+          fake.endTurn(sessionId);
+        }
+        yield* request(token, "DELETE", `${path}/${removed.body.messageId}`);
+        session.historyError = 503;
+        yield* sql`UPDATE queue_sessions SET checked_at = now() - interval '2 minutes' WHERE session_id = ${sessionId}`;
+        yield* dispatchDueFor(userId);
+        assert.deepStrictEqual(fake.sent(sessionId), []);
+        assert.isFalse((yield* Queue.read(userId, sessionId)).held);
+        delete session.historyError;
+        yield* turnEnded(userId, fake.view(sessionId));
+        assert.isTrue((yield* Queue.read(userId, sessionId)).held);
+        assert.deepStrictEqual(fake.sent(sessionId), []);
+        yield* request(token, "POST", path, { text: "new" });
+        assert.deepStrictEqual(fake.sent(sessionId), ["keep"]);
+        yield* turnEnded(userId, fake.endTurn(sessionId));
+        assert.deepStrictEqual(fake.sent(sessionId), ["keep", "new"]);
+      }),
+    );
+
+    it.effect(
+      "ignores old and duplicate stops before the queue, but waits for earlier accepted input",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const { userId, token } = yield* signIn;
+          const sessionId = fake.addSession(userId);
+          const session = fake.sessions.get(sessionId)!;
+          const stopped = fake.endTurn(sessionId, "stopped");
+          fake.startTurn(sessionId);
+          yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "follow up" });
+          session.queued = 1;
+          yield* turnEnded(userId, fake.endTurn(sessionId));
+          yield* turnEnded(userId, stopped);
+          assert.deepStrictEqual(fake.sent(sessionId), []);
+          session.queued = 0;
+          for (let i = 0; i < 34; i++) {
+            fake.startTurn(sessionId);
+            fake.endTurn(sessionId);
+          }
+          yield* notifyTurnEnd(userId, fake.view(sessionId), "child");
+          yield* turnEnded(userId, stopped);
+          yield* turnEnded(userId, stopped);
+          assert.deepStrictEqual(fake.sent(sessionId), ["follow up"]);
+          assert.isTrue(empty(yield* Queue.read(userId, sessionId)));
+        }),
+    );
+
+    it.effect("a lost history boundary cannot authorize a send; the user can still resume", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { userId, token } = yield* signIn;
+        const sessionId = fake.addSession(userId);
+        fake.endTurn(sessionId);
+        fake.startTurn(sessionId);
+        yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "review" });
+        const stopped = fake.endTurn(sessionId, "stopped");
+        fake.startTurn(sessionId);
+        fake.sessions.get(sessionId)!.historyStart = 2;
+        yield* turnEnded(userId, fake.endTurn(sessionId));
+        assert.deepStrictEqual(fake.sent(sessionId), []);
+        assert.isTrue((yield* Queue.read(userId, sessionId)).held);
+        yield* request(token, "POST", `/queue/${sessionId}/resume`);
+        yield* turnEnded(userId, stopped);
+        assert.deepStrictEqual(fake.sent(sessionId), ["review"]);
       }),
     );
 
@@ -804,19 +1054,19 @@ describe("follow-up queue", () => {
           WHERE user_id = ${userId} AND session_id = ${sessionId}
         `;
         fake.endTurn(sessionId);
-        yield* Queue.dispatchDue();
+        yield* dispatchDueFor(userId);
         assert.deepStrictEqual(fake.sent(sessionId), ["missed"]);
 
         const quiet = fake.addSession(userId);
         yield* request(token, "POST", `/queue/${quiet}/messages`, { text: "late" });
         fake.endTurn(quiet);
-        yield* Queue.dispatchDue();
+        yield* dispatchDueFor(userId);
         assert.deepStrictEqual(fake.sent(quiet), []);
         yield* sql`
           UPDATE queue_sessions SET checked_at = now() - interval '2 minutes'
           WHERE user_id = ${userId} AND session_id = ${quiet}
         `;
-        yield* Queue.dispatchDue();
+        yield* dispatchDueFor(userId);
         assert.deepStrictEqual(fake.sent(quiet), ["late"]);
       }),
     );
@@ -854,11 +1104,11 @@ describe("follow-up queue", () => {
           UPDATE queue_sessions SET checked_at = now() - interval '2 minutes'
           WHERE user_id = ${userId} AND session_id = ${sessionId}
         `;
-          yield* Queue.dispatchDue();
+          yield* dispatchDueFor(userId);
           assert.deepStrictEqual(fake.sent(sessionId), []);
 
           yield* Queue.wake(userId, sessionId);
-          yield* Queue.dispatchDue();
+          yield* dispatchDueFor(userId);
           assert.deepStrictEqual(fake.sent(sessionId), ["later"]);
           assert.deepStrictEqual(yield* backedOff(), [{ failures: 0, waits: false }]);
           fake.state.refuseNext = {
@@ -891,10 +1141,10 @@ describe("follow-up queue", () => {
           afterSend: true,
         });
         assert.strictEqual(resumed.body.held, false);
-        yield* Queue.dispatchDue();
+        yield* dispatchDueFor(userId);
         assert.deepStrictEqual(fake.sent(sessionId), []);
 
-        fake.sessions.get(sessionId)!.running = true;
+        fake.startTurn(sessionId);
         yield* turnEnded(userId, fake.endTurn(sessionId));
         assert.deepStrictEqual(fake.sent(sessionId), ["after mine"]);
 
@@ -971,7 +1221,7 @@ describe("follow-up queue", () => {
         assert.strictEqual(waiting.body.held, false);
         assert.deepStrictEqual(texts(waiting.body), ["later"]);
         assert.strictEqual(waiting.body.messages[0].sending, false);
-        yield* Queue.dispatchDue();
+        yield* dispatchDueFor(userId);
         assert.strictEqual(fake.state.attempts, before + 1);
 
         yield* sql`UPDATE users SET signed_out_at = now() WHERE user_id = ${userId}`;

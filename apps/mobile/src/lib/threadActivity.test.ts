@@ -16,7 +16,11 @@ import {
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { summarizeToolGroup } from "@t3tools/client-runtime/work-log/presentation";
-import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  paddockTimelineRun,
+  paddockVisibleTurnItems,
+  type PaddockTimelineNode,
+} from "@t3tools/client-runtime/paddock-timeline";
 import {
   decisionBeforeSteer,
   importAnswer,
@@ -31,7 +35,7 @@ import {
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import { hiddenRoutineNotices } from "@t3tools/client-runtime/routine-notices";
 import * as DateTime from "effect/DateTime";
-import { describe, expect, it } from "vite-plus/test";
+import { assert, describe, expect, it } from "vite-plus/test";
 
 import {
   buildThreadFeed,
@@ -1678,6 +1682,50 @@ describe("buildThreadFeed", () => {
         ]),
       ),
     ).toBeUndefined();
+  });
+
+  it("times only the current turn across a chain of short task notifications", () => {
+    const timeline = paddockTestTimeline(
+      Array.from({ length: 34 }, (_, i): PaddockTestTurn => ({
+        id: `wake-${i}`,
+        start: i * 30,
+        state: i === 33 ? "running" : "completed",
+        end: i * 30 + 3,
+        steps: i === 33 ? [["think", "  ", i * 30]] : [["text", `update-${i}`, i * 30 + 2]],
+      })),
+    );
+    const nodes = timeline.nodes.map((node, i): PaddockTimelineNode =>
+      node.kind !== "turn"
+        ? node
+        : {
+            ...node,
+            turn: {
+              ...node.turn,
+              index: i + 1,
+              origin: "harness",
+              triggers: [{ kind: "task", id: `task-${i}`, outcome: "completed" }],
+            },
+          },
+    );
+    const last = nodes.at(-1)!;
+    assert(last.kind === "turn");
+    const run = paddockTimelineRun(last.turn.id, last.turn);
+    const rows = deriveThreadFeedPresentation(
+      buildThreadFeed(paddockVisibleTurnItems({ ...timeline, nodes })),
+      run.latestRun,
+      new Set(),
+      new Set(),
+      run.activeTurnStartedAt,
+    );
+    expect(
+      rows
+        .flatMap((row) => (row.type === "activity-group" ? row.activities : []))
+        .filter((activity) => activity.projectedItem.item.type === "notification"),
+    ).toHaveLength(34);
+    expect(rows.filter((row) => row.type === "run-fold" && row.workingSince)).toMatchObject([
+      { runId: "wake-33", workingSince: "2026-12-18T09:46:30.000Z" },
+    ]);
+    expect(rows.some((row) => row.type === "thinking")).toBe(false);
   });
 
   it("keeps a single status while the turn has no activity", () => {
