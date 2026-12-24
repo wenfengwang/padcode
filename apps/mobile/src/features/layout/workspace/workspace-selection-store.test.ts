@@ -1,5 +1,7 @@
 import * as NodeModule from "node:module";
-import { expect, it, vi } from "vite-plus/test";
+import type { NavigationState } from "@react-navigation/native";
+import { AsyncResult } from "effect/reactivity";
+import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 const requireFromNative = NodeModule.createRequire(
   NodeModule.createRequire(import.meta.url).resolve("@react-navigation/native/package.json"),
@@ -34,14 +36,17 @@ vi.mock("expo-constants", () => ({
 }));
 vi.mock("expo/internal/bundle-origin", () => ({ getBundleOrigin: () => null }));
 vi.mock("expo-linking", () => import(expoLinking.createURL));
+const savePreferencesPatch = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("../../../persistence/imperative", () => ({
   loadPreferences: async () => ({
     workspaceSelections: {
       userId: "one",
       threads: { environmentId: ENVIRONMENT_ID, threadId: MCP_THREAD_ID },
+      pullRequests: { environmentId: "other", projectId: "p", repository: "o/r", number: 3 },
+      settings: "SettingsAppearance",
     },
   }),
-  savePreferencesPatch: async () => undefined,
+  savePreferencesPatch,
 }));
 vi.mock("../../../native/native-layout-metrics", () => ({
   currentNativeLayoutMetrics: () => null,
@@ -53,45 +58,165 @@ vi.mock("../../../native/NativeWorkspaceColumns", () => ({
 }));
 const readLayout = vi.hoisted(() => vi.fn(() => ({ usesSplitView: true })));
 vi.mock("../../../lib/layout", () => ({ deriveLayout: readLayout }));
-// The agent list and the chat's sessions have not been read yet, as on a cold start.
-const agents = vi.hoisted(() => ({
-  isReady: false,
-  userId: "one" as string | null,
-  unavailable: false,
-}));
-vi.mock("../../../state/padcodeAuthState", () => ({
-  get padcodeUserIdAtom() {
-    return agents.userId;
-  },
-}));
+const agents = await vi.hoisted(async () => {
+  const { Atom, AtomRegistry, AsyncResult } = await import("effect/reactivity");
+  const directory = Atom.make<AsyncResult.AsyncResult<Set<string>, Error>>(AsyncResult.initial());
+  return {
+    registry: AtomRegistry.make(),
+    directory,
+    list: Atom.make((get) => {
+      const result = get(directory);
+      return {
+        isReady: AsyncResult.isSuccess(result),
+        entries: AsyncResult.getOrElse(result, () => new Set<string>()),
+      };
+    }),
+    user: Atom.make<string | null>("one"),
+    unavailable: Atom.make(false),
+    read: Atom.make("unread"),
+    index: Atom.make(new Set<string>()),
+    open: vi.fn(),
+  };
+});
+vi.mock("../../../state/padcodeAuthState", () => ({ padcodeUserIdAtom: agents.user }));
 vi.mock("../../../state/agents", () => ({
-  agentListAtom: agents,
+  agentDirectoryAtom: agents.directory,
+  agentListAtom: agents.list,
   agentUnavailableAtom: () => agents.unavailable,
 }));
-vi.mock("../../../state/presentation", () => ({
-  environmentPresentations: { presentationsAtom: new Map() },
-}));
-vi.mock("../../../state/atom-registry", () => ({
-  appAtomRegistry: { get: (atom: unknown) => atom },
-}));
-const agentThreads = vi.hoisted(() => ({
-  read: false,
-  index: new Set<string>(),
-}));
-vi.mock("../../../state/paddockSessions", () => ({
-  agentSessionsReadAtom: () => (agentThreads.read ? "read" : "unread"),
-}));
+vi.mock("../../../state/presentation", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    environmentPresentations: { presentationsAtom: Atom.make((get) => get(agents.list).entries) },
+  };
+});
+vi.mock("../../../state/atom-registry", () => ({ appAtomRegistry: agents.registry }));
+vi.mock("../../../state/paddockSessions", () => ({ agentSessionsReadAtom: () => agents.read }));
 vi.mock("../../../state/threads", () => ({
-  environmentThreadShells: { environmentThreadIndexAtom: () => agentThreads.index },
-  startOpeningEnvironmentThread: vi.fn(),
+  environmentThreadShells: { environmentThreadIndexAtom: () => agents.index },
+  startOpeningEnvironmentThread: agents.open,
+}));
+const nav = vi.hoisted(() => ({
+  state: { index: 0, routes: [{ name: "Home" }] },
+  ready: () => {},
+  changed: () => {},
+  dispatch: vi.fn(),
+}));
+vi.mock("../../../lib/rootNavigation", () => ({
+  rootNavigationRef: {
+    current: {
+      getRootState: () => nav.state,
+      dispatch: nav.dispatch,
+      addListener: (_event: string, listener: () => void) => {
+        nav.changed = listener;
+        return () => {
+          nav.changed = () => {};
+        };
+      },
+    },
+  },
+  whenRootNavigationReady: (run: () => void) => {
+    nav.ready = run;
+  },
 }));
 
-import { startOpeningEnvironmentThread } from "../../../state/threads";
 import { launchScreen, showsSignInWelcome } from "../../connection/launchScreen";
-import { launchWorkspaceURL, workspaceSelectionCheck } from "./workspace-selection-store";
+
+let store: typeof import("./workspace-selection-store");
+function list(...ids: string[]) {
+  agents.registry.set(agents.directory, AsyncResult.success(new Set(ids)));
+}
+beforeEach(async () => {
+  vi.resetModules();
+  vi.clearAllMocks();
+  nav.state = { index: 0, routes: [{ name: "Home" }] };
+  nav.ready = () => {};
+  agents.registry.set(agents.user, "one");
+  agents.registry.set(agents.unavailable, false);
+  agents.registry.set(agents.read, "unread");
+  list(ENVIRONMENT_ID);
+  store = await import("./workspace-selection-store");
+});
+
+async function launchPending() {
+  agents.registry.set(agents.directory, AsyncResult.initial(true));
+  expect(await store.launchWorkspaceURL(Promise.resolve())).toBeNull();
+  store.recordWorkspaceSelections(nav.state as NavigationState);
+  nav.ready();
+  expect(agents.open).not.toHaveBeenCalled();
+  expect(savePreferencesPatch).not.toHaveBeenCalled();
+}
+
+it.each([{ ids: [] }, { ids: ["other"] }])(
+  "drops only the removed server's remembered chat on a late listing $ids",
+  async ({ ids }) => {
+    await launchPending();
+    list(...ids);
+    expect(agents.open).not.toHaveBeenCalled();
+    expect(nav.dispatch).not.toHaveBeenCalled();
+    expect(store.currentWorkspaceSelections().threads).toBeUndefined();
+    expect(savePreferencesPatch).toHaveBeenCalledExactlyOnceWith({
+      workspaceSelections: {
+        userId: "one",
+        pullRequests: { environmentId: "other", projectId: "p", repository: "o/r", number: 3 },
+        settings: "SettingsAppearance",
+      },
+    });
+  },
+);
+
+it("does not discard the chat based on an empty listing being refreshed", async () => {
+  agents.registry.set(agents.directory, AsyncResult.success(new Set<string>(), { waiting: true }));
+  expect(await store.launchWorkspaceURL(Promise.resolve())).toBeNull();
+  expect(savePreferencesPatch).not.toHaveBeenCalled();
+  nav.ready();
+  list(ENVIRONMENT_ID);
+  expect(agents.open).toHaveBeenCalledExactlyOnceWith(ENVIRONMENT_ID, MCP_THREAD_ID);
+});
+
+it("restores a valid chat once, after Home is ready and the directory recovers", async () => {
+  await launchPending();
+  agents.registry.set(agents.directory, AsyncResult.fail(new Error("offline")));
+  expect(savePreferencesPatch).not.toHaveBeenCalled();
+  list("other", ENVIRONMENT_ID);
+  list(ENVIRONMENT_ID);
+  expect(agents.open).toHaveBeenCalledExactlyOnceWith(ENVIRONMENT_ID, MCP_THREAD_ID);
+  expect(nav.dispatch).toHaveBeenCalledExactlyOnceWith({
+    type: "SELECT_WORKSPACE_DETAIL",
+    payload: {
+      detail: {
+        name: "Thread",
+        params: { environmentId: ENVIRONMENT_ID, threadId: MCP_THREAD_ID },
+      },
+    },
+  });
+});
+
+it.each(["navigation", "sign-out", "switch user", "compact"])(
+  "does not reopen after %s while the directory loads",
+  async (change) => {
+    await launchPending();
+    if (change === "navigation") {
+      const home = nav.state;
+      nav.state = { index: 1, routes: [{ name: "Home" }, { name: "Settings" }] };
+      nav.changed();
+      nav.state = home;
+    }
+    if (change === "sign-out") {
+      agents.registry.set(agents.user, null);
+      agents.registry.set(agents.user, "one");
+    }
+    if (change === "switch user") agents.registry.set(agents.user, "two");
+    if (change === "compact") readLayout.mockReturnValueOnce({ usesSplitView: false });
+    list(ENVIRONMENT_ID);
+    expect(agents.open).not.toHaveBeenCalled();
+    expect(nav.dispatch).not.toHaveBeenCalled();
+    expect(savePreferencesPatch).not.toHaveBeenCalled();
+  },
+);
 
 it("reopens a remembered chat whose id has reserved characters at that same chat", async () => {
-  const url = await launchWorkspaceURL(Promise.resolve());
+  const url = await store.launchWorkspaceURL(Promise.resolve());
   expect(url).not.toBeNull();
 
   const state = getStateFromPath(url!.replace(/^padcode-dev:\/\//, ""), {
@@ -105,63 +230,50 @@ it("reopens a remembered chat whose id has reserved characters at that same chat
 });
 
 it("shows sign-in when a split-view cold launch remembers a thread before the keychain answers", async () => {
-  vi.mocked(startOpeningEnvironmentThread).mockClear();
   const keychain = Promise.withResolvers<void>();
   const layout = Promise.withResolvers<void>();
   readLayout.mockImplementationOnce(() => {
     layout.resolve();
     return { usesSplitView: true };
   });
-  const opening = launchWorkspaceURL(keychain.promise);
-  try {
-    await layout.promise;
-    expect(startOpeningEnvironmentThread).not.toHaveBeenCalled();
-    agents.isReady = true;
-    keychain.resolve();
-    const url = await opening;
-    const state = url
-      ? getStateFromPath(url.replace(/^padcode-dev:\/\//, ""), {
-          initialRouteName: "Home",
-          screens: { Home: "", Thread: "threads/:environmentId/:threadId" },
-        })
-      : null;
-    const routes = state?.routes.map((route) => route.name) ?? ["Home"];
-    expect(showsSignInWelcome(launchScreen({ status: "signedOut" }), routes)).toBe(true);
-    expect(url).toBeNull();
-    expect(startOpeningEnvironmentThread).not.toHaveBeenCalled();
-    expect(showsSignInWelcome(launchScreen({ status: "signedIn" }), routes)).toBe(false);
-  } finally {
-    agents.isReady = false;
-  }
+  const opening = store.launchWorkspaceURL(keychain.promise);
+  await layout.promise;
+  expect(agents.open).not.toHaveBeenCalled();
+  agents.registry.set(agents.user, null);
+  keychain.resolve();
+  const url = await opening;
+  const state = url
+    ? getStateFromPath(url.replace(/^padcode-dev:\/\//, ""), {
+        initialRouteName: "Home",
+        screens: { Home: "", Thread: "threads/:environmentId/:threadId" },
+      })
+    : null;
+  const routes = state?.routes.map((route) => route.name) ?? ["Home"];
+  expect(showsSignInWelcome(launchScreen({ status: "signedOut" }), routes)).toBe(true);
+  expect(url).toBeNull();
+  expect(agents.open).not.toHaveBeenCalled();
+  expect(showsSignInWelcome(launchScreen({ status: "signedIn" }), routes)).toBe(false);
 });
 
 it("forgets a remembered chat only once its agent's sessions are read in full without it", () => {
   const selection = { environmentId: ENVIRONMENT_ID, threadId: MCP_THREAD_ID };
-  agentThreads.read = false;
-  agentThreads.index = new Set();
-  expect(workspaceSelectionCheck.thread(selection)).toBe(true);
-  agentThreads.read = true;
-  expect(workspaceSelectionCheck.thread(selection)).toBe(false);
-  agentThreads.index = new Set([MCP_THREAD_ID]);
-  expect(workspaceSelectionCheck.thread(selection)).toBe(true);
-  agentThreads.read = false;
+  expect(store.workspaceSelectionCheck.thread(selection)).toBe(true);
+  agents.registry.set(agents.read, "read");
+  expect(store.workspaceSelectionCheck.thread(selection)).toBe(false);
+  agents.registry.set(agents.index, new Set([MCP_THREAD_ID]));
+  expect(store.workspaceSelectionCheck.thread(selection)).toBe(true);
 });
 
 it("does not restore another user's workspace, even if the new user can access the same server", async () => {
-  try {
-    agents.userId = "two";
-    expect(await launchWorkspaceURL(Promise.resolve())).toBeNull();
-    agents.userId = null;
-    expect(await launchWorkspaceURL(Promise.resolve())).toBeNull();
-    agents.userId = "one";
-    agents.isReady = true;
-    agents.unavailable = true;
-    expect(await launchWorkspaceURL(Promise.resolve())).toContain(
-      MCP_THREAD_ID.replace(":", "%3A"),
-    );
-  } finally {
-    agents.userId = "one";
-    agents.isReady = false;
-    agents.unavailable = false;
-  }
+  agents.registry.set(agents.user, "two");
+  expect(await store.launchWorkspaceURL(Promise.resolve())).toBeNull();
+  agents.registry.set(agents.user, null);
+  expect(await store.launchWorkspaceURL(Promise.resolve())).toBeNull();
+  agents.registry.set(agents.user, "one");
+  list();
+  agents.registry.set(agents.unavailable, true);
+  expect(await store.launchWorkspaceURL(Promise.resolve())).toContain(
+    MCP_THREAD_ID.replace(":", "%3A"),
+  );
+  expect(savePreferencesPatch).not.toHaveBeenCalled();
 });
