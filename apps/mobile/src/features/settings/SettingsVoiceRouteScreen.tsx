@@ -32,6 +32,8 @@ import {
 } from "../voice-input/voiceDestination";
 import { LocalModelChoice } from "./VoiceModelSection";
 import { CloudVoiceChoice } from "./CloudVoiceSection";
+import { SpeechPreferencesSection } from "./SpeechPreferencesSection";
+import { configuredVoiceAtom } from "../../state/voiceConfig";
 import type { VoiceGrant } from "../voice-input/voiceGrantStorage";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
@@ -189,7 +191,7 @@ function EnvironmentMethodSection({
 export function SettingsVoiceRouteScreen() {
   const gt = useGT();
   const m = useMessages();
-  const transcriber = null;
+  const configured = useAtomValue(configuredVoiceAtom);
   const grant = useAtomValue(voiceGrantAtom);
   const { environments, isReady } = useConnectionEnvironments();
   const grantEnvironment = grant
@@ -287,9 +289,10 @@ export function SettingsVoiceRouteScreen() {
         {hasEnvironmentVoiceCapture && grantEnvironment ? (
           <EnvironmentMethodSection environment={grantEnvironment} grant={grant} />
         ) : null}
-        {!grant && transcriber === null ? (
+        {!grant && !configured ? (
           <Text className="px-2 text-sm text-foreground-muted">{m(PROVIDER_EXPLANATION)}</Text>
         ) : null}
+        <SpeechPreferencesSection />
         {permission === "ask" || permission === "denied" ? (
           <>
             <SettingsSection title={gt`Microphone access`}>

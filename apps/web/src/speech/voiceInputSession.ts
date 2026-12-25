@@ -10,6 +10,7 @@ import type {
   SpeechCustomWords,
   SpeechTranscriptionOptions,
 } from "@t3tools/contracts";
+import type { VoiceConfig } from "@t3tools/padcode-api/contract/voice";
 import { resolveSpeechVocabulary } from "@t3tools/shared/speech";
 import { useEffect, useSyncExternalStore } from "react";
 
@@ -79,8 +80,9 @@ export class VoiceInputSession {
   private readonly activityListeners = new Set<() => void>();
   private disposed = false;
 
-  constructor() {
+  constructor(readonly revision: string) {
     const platform = createBrowserVoiceInputPlatform({
+      revision,
       getTranscriptionOptions: (): SpeechTranscriptionOptions => {
         const context = this.target?.readContext();
         if (!context) throw new Error(m(msg("Voice input has no draft to record into.")));
@@ -257,14 +259,16 @@ export function hasActiveVoiceInput(ownerKey: string): boolean {
   return false;
 }
 
-function findSession(): VoiceInputSession | null {
-  for (const session of sessions.keys()) return session;
+function findSession(revision: string): VoiceInputSession | null {
+  for (const session of sessions.keys()) {
+    if (session.revision === revision) return session;
+  }
   return null;
 }
 
 /** Every holder of a destination shares one session; the last release disposes it. */
-function retainVoiceInputSession(): () => void {
-  const session = findSession() ?? new VoiceInputSession();
+function retainVoiceInputSession(revision: string): () => void {
+  const session = findSession(revision) ?? new VoiceInputSession(revision);
   sessions.set(session, (sessions.get(session) ?? 0) + 1);
   for (const listener of registryListeners) listener();
   let released = false;
@@ -288,15 +292,17 @@ function subscribeRegistry(listener: () => void): () => void {
 }
 
 export function useRetainedVoiceInputSession(input: {
-  readonly ready: boolean;
+  readonly config: VoiceConfig | null;
 }): VoiceInputSession | null {
-  const { ready } = input;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retains the shared recording session while voice is configured
+  const { config } = input;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a recording must not cross a change to its transcription destination
   useEffect(() => {
-    if (!ready || typeof navigator === "undefined") return;
-    return retainVoiceInputSession();
-  }, [ready]);
-  return useSyncExternalStore(subscribeRegistry, () => (ready ? findSession() : null));
+    if (!config?.configured || typeof navigator === "undefined") return;
+    return retainVoiceInputSession(config.revision);
+  }, [config]);
+  return useSyncExternalStore(subscribeRegistry, () =>
+    config?.configured ? findSession(config.revision) : null,
+  );
 }
 
 const IDLE_SNAPSHOT: VoiceInputSessionSnapshot = {

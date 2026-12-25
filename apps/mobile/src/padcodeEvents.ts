@@ -18,6 +18,8 @@ import {
 export interface PadcodeEventsListener {
   readonly onEvent?: (event: UserEvent, cursor: number) => void;
   readonly onLoad?: () => void;
+  /** The stream resumed without a gap; consumers of invalidations can retry a missed read. */
+  readonly onResume?: () => void;
 }
 
 export interface ServerSentEvent {
@@ -64,6 +66,7 @@ const decodeMessage = Schema.decodeUnknownOption(EventMessage);
 
 const listeners = new Set<PadcodeEventsListener>();
 let connection: AbortController | null = null;
+let streamToken: string | null = null;
 let live = false;
 let cursor: string | null = null;
 let retryMs = MIN_RETRY_MS;
@@ -93,6 +96,7 @@ function dispatch(message: ServerSentEvent): void {
     const wasLive = live;
     live = true;
     if (!resumed || !wasLive) loadAll();
+    else for (const listener of listeners) listener.onResume?.();
     return;
   }
   for (const listener of listeners) listener.onEvent?.(event, Number(cursor));
@@ -101,7 +105,7 @@ function dispatch(message: ServerSentEvent): void {
 async function stream(controller: AbortController): Promise<void> {
   const url = new URL(padcodeApiUrl("/events"));
   if (cursor !== null) url.searchParams.set("since", cursor);
-  const token = padcodeBearerToken();
+  const token = streamToken;
   const response = await expoFetch(url.toString(), {
     headers: { accept: "text/event-stream", ...authorizationHeaders(token) },
     signal: controller.signal,
@@ -117,7 +121,7 @@ async function stream(controller: AbortController): Promise<void> {
     const { done, value } = await reader.read();
     if (done) return;
     for (const event of parser.push(decoder.decode(value, { stream: true }))) {
-      if (connection !== controller) return;
+      if (connection !== controller || token !== padcodeBearerToken()) return;
       dispatch(event);
     }
   }
@@ -132,6 +136,9 @@ function scheduleRetry(): void {
 }
 
 function connect(): void {
+  const token = padcodeBearerToken();
+  if (streamToken !== token) disconnect();
+  streamToken = token;
   const controller = new AbortController();
   connection = controller;
   stream(controller).then(
@@ -163,6 +170,7 @@ function disconnect(): void {
   retryTimer = null;
   connection?.abort();
   connection = null;
+  streamToken = null;
   live = false;
   cursor = null;
 }
@@ -174,7 +182,8 @@ function disconnect(): void {
  */
 export function subscribePadcodeEvents(listener: PadcodeEventsListener): () => void {
   listeners.add(listener);
-  if (connection === null && retryTimer === null) connect();
+  if ((connection === null && retryTimer === null) || streamToken !== padcodeBearerToken())
+    connect();
   else if (live) listener.onLoad?.();
   return () => {
     listeners.delete(listener);

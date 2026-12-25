@@ -62,8 +62,10 @@ import {
 } from "../../speech/microphoneOrder";
 import { preferredSpeechLanguages } from "../../speech/preferredSpeechLanguages";
 import { chooseTranscriptCleanup, useCleanupGrant } from "../../speech/voiceConsent";
-import { clearVoiceConfig, refreshVoiceConfig } from "../../speech/voiceConfig";
-import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
+import { useAtomValue } from "@effect/atom-react";
+import { clearVoiceConfig } from "../../speech/voiceConfig";
+import { padcodeUserIdAtom } from "../../state/padcodeAuth";
+import { updateClientSettings, updateSettings, useClientSettings } from "../../hooks/useSettings";
 import {
   getTextGenerationModelOptionsByInstance,
   resolveAppModelSelectionState,
@@ -374,7 +376,7 @@ function DictionaryEditor(props: {
   readonly label: string;
   readonly words: SpeechCustomWords;
   readonly disabled?: boolean;
-  readonly onChange: (words: SpeechCustomWords) => void;
+  readonly onChange: (words: SpeechCustomWords, onFailed?: () => void) => void;
 }) {
   const gt = useGT();
   const { words, label, disabled = false, onChange } = props;
@@ -398,7 +400,9 @@ function DictionaryEditor(props: {
     words.length + newTerms.length <= 100;
   const addTerm = () => {
     if (!canAddTerm) return;
-    onChange([...words, ...newTerms.map((term) => ({ term, aliases: [] }))]);
+    onChange([...words, ...newTerms.map((term) => ({ term, aliases: [] }))], () =>
+      setTermDraft((current) => current || termDraft),
+    );
     setTermDraft("");
   };
   const addAlias = () => {
@@ -411,6 +415,7 @@ function DictionaryEditor(props: {
           ? { term: entry.term, aliases: [...entry.aliases, value] }
           : entry,
       ),
+      () => setAliasDraft((current) => current ?? aliasDraft),
     );
     setAliasDraft(null);
   };
@@ -1248,15 +1253,15 @@ export function VoiceSettingsPanel() {
   const appleSpeechLabel = appleSpeechAvailable
     ? APPLE_SPEECH_LABEL
     : gt`Apple Speech (unavailable)`;
-  const [pendingCloud, setPendingCloud] = useState<CloudSpeechProvider | null>(null);
+  const userId = useAtomValue(padcodeUserIdAtom);
+  const [pendingCloud, setPendingCloud] = useState<{
+    provider: CloudSpeechProvider;
+    config: typeof destination.config;
+  } | null>(null);
   const { environments } = useConnectionEnvironments();
   const [microphones, setMicrophones] = useState<BrowserMicrophone[]>([]);
   const prepared = null as PreparedConnection | null;
   const catalog = useVoiceModels(prepared);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- another device may have changed the server-held voice config since it was loaded
-  useEffect(() => {
-    void refreshVoiceConfig();
-  }, []);
 
   const microphoneRefreshId = useRef(0);
   const refreshMicrophones = useStableCallback(async () => {
@@ -1424,7 +1429,7 @@ export function VoiceSettingsPanel() {
                   if (!value) return;
                   const cloud = cloudChoices.find((choice) => choice.value === value);
                   if (cloud) {
-                    setPendingCloud(cloud.provider);
+                    setPendingCloud({ provider: cloud.provider, config: destination.config });
                     return;
                   }
                   setPendingCloud(null);
@@ -1546,7 +1551,11 @@ export function VoiceSettingsPanel() {
                       variant="ghost"
                       aria-label={manageLabel}
                       onClick={() => {
-                        if (destination.cloudProvider) setPendingCloud(destination.cloudProvider);
+                        if (destination.cloudProvider)
+                          setPendingCloud({
+                            provider: destination.cloudProvider,
+                            config: destination.config,
+                          });
                       }}
                     >
                       <KeyRoundIcon aria-hidden className="size-4" />
@@ -1558,10 +1567,10 @@ export function VoiceSettingsPanel() {
             </div>
           }
         />
-        {pendingCloud && (
+        {pendingCloud && pendingCloud.config === destination.config && (
           <CloudVoiceConfiguration
-            key={pendingCloud}
-            provider={pendingCloud}
+            key={pendingCloud.provider}
+            provider={pendingCloud.provider}
             close={() => setPendingCloud(null)}
           />
         )}
@@ -1679,13 +1688,17 @@ export function VoiceSettingsPanel() {
         <SettingsRow
           {...setting("speech-dictionary")}
           title={gt`Your dictionary`}
-          description={gt`Names and terms to spell your way, saved on this device.`}
+          description={gt`Names and terms to spell your way, synced across your devices.`}
         >
           <div className="mt-3 pb-2">
             <DictionaryEditor
+              key={userId}
               label="dictionary"
               words={settings.speechCustomWords}
-              onChange={(words) => void updateClientSettings({ speechCustomWords: words })}
+              disabled={!destination.settingsLoaded}
+              onChange={(speechCustomWords, onFailed) =>
+                updateSettings({ speechCustomWords }, onFailed ? { onFailed } : undefined)
+              }
             />
           </div>
         </SettingsRow>

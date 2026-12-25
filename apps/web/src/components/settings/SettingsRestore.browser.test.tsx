@@ -84,6 +84,8 @@ describe("Restore device defaults", () => {
     state.settings = {
       ...DEFAULT_UNIFIED_SETTINGS,
       notificationMode: "sound",
+      speechLanguage: "fr",
+      speechCustomWords: [{ term: "Padcode", aliases: [] }],
       snoozePresets: [{ kind: "after", minutes: 30 }],
       sidebarAutoSettleAfterDays: 14,
       sidebarAutoSettleOnMerge: false,
@@ -91,9 +93,16 @@ describe("Restore device defaults", () => {
     state.patch = null;
     await using screen = await render(<RestoreProbe />);
 
+    expect(screen.getByRole("button").element().textContent).toContain("Transcription language");
+    expect(screen.getByRole("button").element().textContent).toContain("Your dictionary");
     await screen.getByRole("button", { name: /Snooze options/ }).click();
     await expect.element(screen.getByRole("button", { name: "Restore: nothing" })).toBeVisible();
-    expect(state.patch).toMatchObject({ defaultTheme: "" });
+    expect(state.patch).toMatchObject({
+      defaultTheme: "",
+      speechLanguage: "auto",
+      speechCustomWords: [],
+    });
+    expect(state.patch).not.toHaveProperty("speechProjectCustomWords");
     expect(
       Object.keys(state.patch ?? {}).filter(
         (key) => !isUserSettingKey(key) && !Object.hasOwn(ClientSettingsSchema.fields, key),

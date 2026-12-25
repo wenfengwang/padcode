@@ -44,14 +44,23 @@ vi.mock(import("../../state/environments"), async (importOriginal) => ({
   useEnvironment: ((environmentId: string | null) =>
     environmentId === environment.environmentId ? environment : null) as never,
 }));
-vi.mock(import("../../speech/voiceConfig"), () => ({
-  useVoiceConfig: () => ({
-    config: mocks.voiceConfigured
-      ? { configured: true, provider: "openai", model: "gpt-transcribe", maskedKey: "••••abcd" }
-      : { configured: false, provider: null, model: null, maskedKey: null },
-    error: null,
-  }),
-}));
+vi.mock(import("../../speech/voiceConfig"), () => {
+  const active = {
+    configured: true,
+    provider: "openai",
+    model: "gpt-transcribe",
+    maskedKey: "••••abcd",
+    revision: "active",
+  } as const;
+  const off = { configured: false, provider: null, model: null, maskedKey: null } as const;
+  return {
+    useVoiceConfig: () => ({
+      config: mocks.voiceConfigured ? active : off,
+      error: null,
+      settingsLoaded: true,
+    }),
+  };
+});
 vi.mock(import("../../speech/browserVoiceInput"), () => ({
   createBrowserVoiceInputPlatform: (() => ({
     recorder: {

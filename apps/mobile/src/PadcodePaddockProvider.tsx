@@ -16,6 +16,7 @@ import { PaddockRecentSessions } from "./state/paddockRecentSessions";
 import { agentSessionListsAtom, reconnectAgentSessionLists } from "./state/paddockSessions";
 import { startReadStateSync } from "./state/readState";
 import { startUserSettingsSync } from "./state/userSettings";
+import { startVoiceConfigSync } from "./state/voiceConfig";
 
 /**
  * The signed-in shell: the user's Paddock client (`PaddockProvider`), their agents' session
@@ -45,6 +46,8 @@ function SignedInPaddockProvider({
   useAtomMount(agentSessionListsAtom);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the signed-in user's settings in step with the API and /events while the shell is mounted
   useEffect(() => startUserSettingsSync(me.userId), [me.userId]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dictation and settings share the user's /voice/config and /events subscription
+  useEffect(() => startVoiceConfigSync(me.userId), [me.userId]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's read state (unread markers) in step with the API and /events while the shell is mounted
   useEffect(() => startReadStateSync(), []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's follow-up queues in step with the API and /events while the shell is mounted

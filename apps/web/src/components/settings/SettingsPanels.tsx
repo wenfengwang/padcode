@@ -51,7 +51,8 @@ import { TraitsPicker } from "../chat/TraitsPicker";
 import { isElectron } from "../../env";
 import { buildHostedChannelSelectionUrl, type HostedAppChannel } from "../../hostedApp";
 import { expectOwnThemeDefaults } from "../../hooks/useDefaultTheme";
-import { pickSavedSettings } from "../../hooks/useSettings";
+import { getClientSettings, pickSavedSettings } from "../../hooks/useSettings";
+import { padcodeAccountSignal } from "../../state/padcodeAuth";
 import {
   readAppearanceModePreference,
   readThemeHalves,
@@ -499,6 +500,8 @@ export function useSettingsRestore(onRestored?: () => void) {
     DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection ?? null,
   );
   const isBackgroundActivityDirty = hasChangedBackgroundActivitySettings(settings);
+  const resetSpeechLanguage = settings.speechLanguage !== DEFAULT_UNIFIED_SETTINGS.speechLanguage;
+  const resetDictionary = settings.speechCustomWords.length > 0;
 
   const changedSettingLabels = [
     ...(theme !== "system" ? [gt`Theme`] : []),
@@ -529,6 +532,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Environment identification`]
       : []),
     ...(settings.language !== DEFAULT_UNIFIED_SETTINGS.language ? [gt`Language`] : []),
+    ...(resetSpeechLanguage ? [gt`Transcription language`] : []),
+    ...(resetDictionary ? [gt`Your dictionary`] : []),
     ...(settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat
       ? [gt`Time format`]
       : []),
@@ -670,6 +675,8 @@ export function useSettingsRestore(onRestored?: () => void) {
 
   const restoreDefaults = async () => {
     if (changedSettingLabels.length === 0) return;
+    const account = padcodeAccountSignal();
+    const before = getClientSettings();
     const api = readLocalApi();
     const confirmed = await (api ?? ensureLocalApi()).dialogs.confirm(
       [
@@ -678,7 +685,19 @@ export function useSettingsRestore(onRestored?: () => void) {
       ].join("\n"),
       { variant: "destructive" },
     );
-    if (!confirmed) return;
+    if (!confirmed || account?.aborted) return;
+    const current = getClientSettings();
+    if (
+      (resetDictionary && before.speechCustomWords !== current.speechCustomWords) ||
+      (resetSpeechLanguage && before.speechLanguage !== current.speechLanguage)
+    ) {
+      toastManager.add({
+        type: "error",
+        title: gt`Setting not saved`,
+        description: gt`Try again.`,
+      });
+      return;
+    }
 
     // Reset only dirty theme keys so storage failures cannot block other settings; re-read after confirmation
     // for safe rollback.
@@ -728,6 +747,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       effortDisplay: DEFAULT_UNIFIED_SETTINGS.effortDisplay,
       mathRenderingEnabled: DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled,
       language: DEFAULT_UNIFIED_SETTINGS.language,
+      ...(resetSpeechLanguage ? { speechLanguage: DEFAULT_UNIFIED_SETTINGS.speechLanguage } : {}),
+      ...(resetDictionary ? { speechCustomWords: DEFAULT_UNIFIED_SETTINGS.speechCustomWords } : {}),
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
       notificationMode: DEFAULT_UNIFIED_SETTINGS.notificationMode,
       inAppNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled,

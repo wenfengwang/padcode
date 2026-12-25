@@ -63,6 +63,7 @@ const store = createUserSettingsStore({
 });
 
 export const {
+  loadedAtom: userSettingsLoadedAtom,
   confirmedAtom: userConfirmedSettingsAtom,
   pendingKeysAtom: userPendingSettingKeysAtom,
   serverSettingsAtom: userServerSettingsAtom,

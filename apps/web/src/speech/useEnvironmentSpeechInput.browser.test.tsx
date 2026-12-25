@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   voice: undefined as unknown as ReturnType<typeof useEnvironmentSpeechInput>,
   config: null as VoiceConfig | null,
   configError: null as string | null,
+  settingsLoaded: true,
   settings: {} as Record<string, unknown>,
   platforms: 0,
   microphoneRequests: 0,
@@ -38,7 +39,11 @@ vi.mock("../components/sidebar/mainAppLocation", () => ({
   useCloseAppModal: () => () => Promise.resolve(),
 }));
 vi.mock("./voiceConfig", () => ({
-  useVoiceConfig: () => ({ config: mocks.config, error: mocks.configError }),
+  useVoiceConfig: () => ({
+    config: mocks.config,
+    error: mocks.configError,
+    settingsLoaded: mocks.settingsLoaded,
+  }),
 }));
 vi.mock("../hooks/useSettings", () => ({
   updateClientSettings: vi.fn(),
@@ -104,6 +109,7 @@ const OPENAI: VoiceConfig = {
   provider: "openai",
   model: "gpt-transcribe",
   maskedKey: "••••abcd",
+  revision: "openai-key",
 };
 const NOT_CONFIGURED: VoiceConfig = {
   configured: false,
@@ -115,6 +121,7 @@ const NOT_CONFIGURED: VoiceConfig = {
 function setup(config: VoiceConfig | null = OPENAI) {
   mocks.config = config;
   mocks.configError = null;
+  mocks.settingsLoaded = true;
   mocks.settings = {};
   chooseTranscriptCleanup(false);
   mocks.platforms = 0;
@@ -199,6 +206,23 @@ it.each([
   expectNoAudioSent();
 });
 
+it("waits for account settings instead of recording with the cached dictionary", async () => {
+  setup();
+  mocks.settingsLoaded = false;
+  mocks.settings = { speechLanguage: "en", speechCustomWords: [{ term: "Old", aliases: [] }] };
+  await using screen = await render(<Probe />);
+  await act(() => mocks.voice.start());
+  expect(mocks.microphoneRequests).toBe(0);
+  expect(mocks.voice.available).toBe(false);
+  mocks.settingsLoaded = true;
+  mocks.settings = { speechLanguage: "fr", speechCustomWords: [{ term: "New", aliases: [] }] };
+  await screen.rerender(<Probe />);
+  expect(mocks.voice.available).toBe(true);
+  await act(() => mocks.voice.start());
+  expect(mocks.recordingOptions).toHaveLength(1);
+  expect(mocks.recordingOptions[0]).toMatchObject(mocks.settings);
+});
+
 it.each([true, false])(
   "transcribes through the configured provider with silence filtering %s",
   async (speechSilenceFiltering) => {
@@ -215,18 +239,25 @@ it.each([true, false])(
   },
 );
 
-it("abandons an in-progress recording when the voice config is removed", async () => {
-  setup();
-  await using screen = await render(<Probe />);
-  await act(() => mocks.voice.start());
-  expect(mocks.voice.state.phase).toBe("recording");
-  mocks.config = NOT_CONFIGURED;
-  await screen.rerender(<Probe />);
-  expect(mocks.voice.state.phase).toBe("idle");
-  await act(() => mocks.voice.stop());
-  expect(mocks.transcribeCalls).toBe(0);
-  expect(mocks.committed).not.toHaveBeenCalled();
-});
+it.each([
+  NOT_CONFIGURED,
+  { ...OPENAI, revision: "another-key-same-suffix" },
+  { ...OPENAI, provider: "xai", model: "grok", maskedKey: "••••efgh", revision: "xai-key" },
+] as const)(
+  "abandons an in-progress recording when the destination becomes $provider",
+  async (next) => {
+    setup();
+    await using screen = await render(<Probe />);
+    await act(() => mocks.voice.start());
+    expect(mocks.voice.state.phase).toBe("recording");
+    mocks.config = next;
+    await screen.rerender(<Probe />);
+    expect(mocks.voice.state.phase).toBe("idle");
+    await act(() => mocks.voice.stop());
+    expect(mocks.transcribeCalls).toBe(0);
+    expect(mocks.committed).not.toHaveBeenCalled();
+  },
+);
 
 it("retries a failed transcription", async () => {
   setup();

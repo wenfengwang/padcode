@@ -143,6 +143,43 @@ describe("client settings hydration", () => {
 });
 
 describe("persistClientSettingsPatch", () => {
+  it("does not import a previous device dictionary into a fresh account", async () => {
+    persistenceMocks.getClientSettings.mockResolvedValue({
+      ...DEFAULT_CLIENT_SETTINGS,
+      speechLanguage: "fr",
+      speechCustomWords: [{ term: "Private", aliases: [] }],
+    });
+    await ensureClientSettingsHydrated();
+    expect(getClientSettings()).toMatchObject({ speechLanguage: "auto", speechCustomWords: [] });
+    await persistClientSettingsPatch({ voiceMicrophone: "usb" });
+    expect(patchSettings).not.toHaveBeenCalled();
+  });
+
+  it("saves only personal speech preferences to the account and reports a failed save", async () => {
+    const toast = vi.spyOn(toastManager, "add").mockReturnValue("toast");
+    const speechCustomWords = [{ term: "Padcode", aliases: ["pad coat"] }];
+    const speech = { speechLanguage: "fr", speechCustomWords };
+    patchSettings.mockResolvedValueOnce({
+      settings: { ...DEFAULT_USER_SETTINGS, ...speech },
+      cursor: 1,
+    });
+    await persistClientSettingsPatch({
+      ...speech,
+      voiceMicrophone: "usb",
+      speechSilenceFiltering: false,
+    });
+    expect(patchSettings).toHaveBeenCalledExactlyOnceWith(speech, expect.any(AbortSignal));
+    expect(persistenceMocks.setClientSettings).toHaveBeenCalledExactlyOnceWith({
+      ...DEFAULT_CLIENT_SETTINGS,
+      voiceMicrophone: "usb",
+      speechSilenceFiltering: false,
+    });
+    patchSettings.mockRejectedValueOnce(new Error("offline"));
+    await persistClientSettingsPatch({ speechLanguage: "auto", speechCustomWords: [] });
+    expect(getClientSettings()).toMatchObject(speech);
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+  });
+
   it("waits for settings writes in request order", async () => {
     __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
     let finishFirst!: () => void;

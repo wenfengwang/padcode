@@ -1,6 +1,20 @@
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
+import "~/index.css";
+import type { VoiceConfig } from "@t3tools/padcode-api/contract/voice";
+import { installPadcodeAccount, SIGNED_IN } from "../../../test/paddockApp";
 import { act, render } from "../../../test/render";
+import { AppAtomRegistryProvider } from "../../rpc/atomRegistry";
+import { useVoiceTranscriptionDestination } from "../../speech/useEnvironmentSpeechInput";
+import { activatePadcodeAccount } from "../../state/padcodeAuth";
+import {
+  __setUserSettingsForTests,
+  __userSettingsSavedForTests,
+  clearUserSettings,
+  readUserSettings,
+} from "../../state/userSettings";
+import { toastManager } from "../ui/toast";
+import { PadcodePaddockProvider } from "../PadcodePaddockProvider";
 import { __setClientSettingsForTests, getClientSettings } from "../../hooks/useSettings";
 import { chooseRecordingMicrophone } from "../../speech/browserMicrophones";
 import { chooseTranscriptCleanup } from "../../speech/voiceConsent";
@@ -8,6 +22,130 @@ import { AppRouteModal } from "../AppRouteModal";
 import { SettingsScopeProvider } from "./SettingsScopeContext";
 import { SpeechLanguageSelect } from "./SpeechLanguageSelect";
 import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
+
+vi.unmock("../../padcodeEvents");
+
+function VoicePanel() {
+  return (
+    <AppAtomRegistryProvider>
+      <SettingsScopeProvider search={{}} onChange={() => {}}>
+        <VoiceSettingsPanel />
+      </SettingsScopeProvider>
+    </AppAtomRegistryProvider>
+  );
+}
+
+function ComposerDestination() {
+  const destination = useVoiceTranscriptionDestination();
+  return <output>{destination.label ?? (destination.offerFirstRunSetup ? "setup" : "off")}</output>;
+}
+
+it("keeps a mounted composer and Voice settings current across account changes and missed events", async () => {
+  using cleanup = new DisposableStack();
+  vi.stubEnv("VITE_PADCODE_API_URL", "https://api.padcode.test");
+  cleanup.defer(() => vi.unstubAllEnvs());
+  cleanup.defer(clearUserSettings);
+  cleanup.use(installPadcodeAccount());
+  const empty: VoiceConfig = { configured: false, provider: null, model: null, maskedKey: null };
+  let config: VoiceConfig = empty;
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  const events = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      stream = controller;
+    },
+  });
+  const send = (id: number, data: object) =>
+    stream.enqueue(new TextEncoder().encode(`id: ${id}\ndata: ${JSON.stringify(data)}\n\n`));
+  const requests: string[] = [];
+  using _network = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    const path = new URL(String(url)).pathname;
+    requests.push(path);
+    switch (path) {
+      case "/events":
+        return new Response(events);
+      case "/voice/config":
+        return Response.json(config);
+      case "/paddock/agents":
+        return Response.json({ data: [], unavailableAgentIds: [] });
+      case "/queue":
+        return Response.json({ queues: [] });
+      case "/read-state":
+        return Response.json({ readState: [] });
+      case "/scheduled-tasks":
+        return Response.json({ tasks: [], timeZone: null });
+      default:
+        throw new Error(`Unexpected path ${path}`);
+    }
+  });
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <PadcodePaddockProvider me={SIGNED_IN}>
+        <ComposerDestination />
+        <SettingsScopeProvider search={{}} onChange={() => {}}>
+          <VoiceSettingsPanel />
+        </SettingsScopeProvider>
+      </PadcodePaddockProvider>
+    </AppAtomRegistryProvider>,
+  );
+  const input = screen.getByRole("textbox", { name: "Add a word or phrase to the dictionary" });
+  await expect.element(input).toBeDisabled();
+  send(1, { type: "ready", cursor: 1 });
+  const composer = screen.getByRole("status").first();
+  const provider = screen.getByRole("combobox", { name: "Transcribe with" });
+  await expect.element(composer).toHaveTextContent("setup");
+  await expect.element(provider).toHaveTextContent("Not set");
+  await expect.element(input).toBeEnabled();
+  await userEvent.fill(input, "Pending");
+  config = {
+    configured: true,
+    provider: "openai",
+    model: "whisper-1",
+    maskedKey: "••••0123",
+    revision: "first",
+  };
+  send(2, { type: "voice.changed" });
+  send(3, {
+    type: "settings.changed",
+    settings: {
+      speechLanguage: "fr",
+      speechCustomWords: [{ term: "Padcode", aliases: ["pad coat"] }],
+    },
+  });
+  await expect.element(composer).toHaveTextContent("OpenAI");
+  await expect.element(screen.getByRole("button", { name: "Remove Padcode" })).toBeVisible();
+  expect(getClientSettings().speechCustomWords).toEqual([
+    { term: "Padcode", aliases: ["pad coat"] },
+  ]);
+  await expect.element(input).toHaveValue("Pending");
+  await expect.element(provider).toHaveTextContent("OpenAI via Padcode");
+  await expect
+    .element(screen.getByRole("combobox", { name: "Transcription language" }))
+    .toHaveTextContent("French");
+  await userEvent.click(screen.getByRole("button", { name: "Manage key" }));
+  await userEvent.click(page.getByRole("button", { name: "Remove key…" }));
+  config = {
+    configured: true,
+    provider: "xai",
+    model: "grok",
+    maskedKey: "••••4321",
+    revision: "second",
+  };
+  send(4, { type: "voice.changed" });
+  await expect.element(provider).toHaveTextContent("Grok Voice Transcribe via Padcode");
+  await expect
+    .element(page.getByRole("button", { name: "Remove key", exact: true }))
+    .not.toBeInTheDocument();
+  config = empty;
+  window.dispatchEvent(new FocusEvent("focus"));
+  await expect.element(composer).toHaveTextContent("setup");
+  await expect.element(provider).toHaveTextContent("Not set");
+  expect(requests.filter((path) => path === "/events")).toHaveLength(1);
+  await act(() => activatePadcodeAccount(null));
+  await expect.element(composer).toHaveTextContent("off");
+  await expect.element(input).toHaveValue("");
+  await expect.element(input).toBeDisabled();
+  expect(getClientSettings()).toMatchObject({ speechLanguage: "auto", speechCustomWords: [] });
+});
 
 it.each([
   ["speech-models", "voice-transcription-destination"],
@@ -48,9 +186,36 @@ it("shows the model's effective language and restores the saved preference when 
     <SpeechLanguageSelect model={{ languages: ["en", "de"], supportsLanguageDetection: true }} />,
   );
   await expect.element(picker).toHaveTextContent("Auto-detect (French unavailable)");
-  await screen.rerender(<SpeechLanguageSelect model={{ languages: ["en", "fr"] }} />);
+  await screen.rerender(
+    <AppAtomRegistryProvider>
+      <SpeechLanguageSelect model={{ languages: ["en", "fr"] }} />
+    </AppAtomRegistryProvider>,
+  );
   await expect.element(picker).toHaveTextContent("French");
   expect(getClientSettings().speechLanguage).toBe("fr");
+  await userEvent.click(picker);
+  await userEvent.click(page.getByRole("option", { name: "English" }));
+  await __userSettingsSavedForTests();
+  expect(readUserSettings().speechLanguage).toBe("en");
+});
+
+it("restores the unsaved draft rather than overwriting a newer dictionary", async () => {
+  const previous = getClientSettings();
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => __setClientSettingsForTests(previous));
+  __setClientSettingsForTests({ ...previous, speechCustomWords: [] });
+  using toast = vi.spyOn(toastManager, "add").mockReturnValue("toast");
+  await using screen = await render(<VoicePanel />);
+  const input = screen.getByRole("textbox", { name: "Add a word or phrase to the dictionary" });
+  await userEvent.fill(input, "Local");
+  await act(async () => {
+    input.element().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    __setUserSettingsForTests({ speechCustomWords: [{ term: "Remote", aliases: [] }] });
+    await __userSettingsSavedForTests();
+  });
+  await expect.element(input).toHaveValue("Local");
+  await expect.element(screen.getByRole("button", { name: "Remove Remote" })).toBeVisible();
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
 });
 
 it("keeps punctuation in a saved dictionary term and its alias", async () => {
@@ -58,11 +223,7 @@ it("keeps punctuation in a saved dictionary term and its alias", async () => {
   using cleanup = new DisposableStack();
   cleanup.defer(() => __setClientSettingsForTests(previous));
   __setClientSettingsForTests({ ...previous, speechCustomWords: [] });
-  await using screen = await render(
-    <SettingsScopeProvider search={{}} onChange={() => {}}>
-      <VoiceSettingsPanel />
-    </SettingsScopeProvider>,
-  );
+  await using screen = await render(<VoicePanel />);
   await userEvent.type(
     screen.getByRole("textbox", { name: "Add a word or phrase to the dictionary" }),
     "O'Reilly{Enter}",
@@ -86,11 +247,7 @@ it("keeps a dictionary term and alias draft on the Enter that confirms an IME ca
     ...previous,
     speechCustomWords: [{ term: "日本語", aliases: [] }],
   });
-  await using screen = await render(
-    <SettingsScopeProvider search={{}} onChange={() => {}}>
-      <VoiceSettingsPanel />
-    </SettingsScopeProvider>,
-  );
+  await using screen = await render(<VoicePanel />);
   const composingEnter = () =>
     new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true });
   const term = screen.getByRole("textbox", { name: "Add a word or phrase to the dictionary" });
@@ -115,9 +272,7 @@ it("cancels an alias draft on Esc without closing Settings", async () => {
   });
   await using screen = await render(
     <AppRouteModal label="Settings">
-      <SettingsScopeProvider search={{}} onChange={() => {}}>
-        <VoiceSettingsPanel />
-      </SettingsScopeProvider>
+      <VoicePanel />
     </AppRouteModal>,
     { router: "/settings/voice" },
   );
@@ -159,11 +314,7 @@ it("records from the first connected microphone in the saved order", async () =>
     getClientSettings().voiceMicrophones.map((entry) =>
       entry.kind === "default" ? "System default" : entry.label,
     );
-  await using screen = await render(
-    <SettingsScopeProvider search={{}} onChange={() => {}}>
-      <VoiceSettingsPanel />
-    </SettingsScopeProvider>,
-  );
+  await using screen = await render(<VoicePanel />);
   const list = screen.getByRole("list", { name: "Microphones, preferred first" });
   await expect.poll(saved).toEqual(["Blue Yeti", "System default", "AirPods Pro"]);
   const row = (index: number) => list.getByRole("listitem").nth(index);
@@ -201,11 +352,7 @@ it("keeps a newer microphone list when an older refresh finishes last", async ()
   using devices = vi
     .spyOn(navigator.mediaDevices, "enumerateDevices")
     .mockResolvedValue([usb, internal]);
-  await using screen = await render(
-    <SettingsScopeProvider search={{}} onChange={() => {}}>
-      <VoiceSettingsPanel />
-    </SettingsScopeProvider>,
-  );
+  await using screen = await render(<VoicePanel />);
   const row = screen
     .getByRole("list", { name: "Microphones, preferred first" })
     .getByRole("listitem")

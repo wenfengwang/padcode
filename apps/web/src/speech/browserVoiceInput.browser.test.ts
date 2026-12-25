@@ -59,7 +59,8 @@ it("posts the whole recording to the Padcode API, retries batch audio, and keeps
   vi.stubEnv("VITE_PADCODE_API_URL", "https://api.padcode.test/");
   using _env = { [Symbol.dispose]: () => vi.unstubAllEnvs() };
   let options = { ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, speechLanguage: "fr" };
-  const requests: Array<{ pcm: Uint8Array; options: typeof options }> = [];
+  let revision = "recording-start";
+  const requests: Array<{ pcm: Uint8Array; options: typeof options; revision: string | null }> = [];
   const fetch = globalThis.fetch;
   using _network = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const request = new Request(input, init);
@@ -67,7 +68,10 @@ it("posts the whole recording to the Padcode API, retries batch audio, and keeps
       expect(request.method).toBe("POST");
       expect(request.headers.get("content-type")).toBe("application/octet-stream");
       expect(init?.credentials).toBe("include");
-      requests.push(decodeSpeechPcmRequest(new Uint8Array(await request.arrayBuffer())));
+      requests.push({
+        ...decodeSpeechPcmRequest(new Uint8Array(await request.arrayBuffer())),
+        revision: request.headers.get("x-padcode-voice-revision"),
+      });
       return requests.length === 1
         ? Response.json(
             { error: { code: "provider_unavailable", message: "Provider is down" } },
@@ -79,6 +83,9 @@ it("posts the whole recording to the Padcode API, retries batch audio, and keeps
   });
   const onError = vi.fn();
   const platform = createBrowserVoiceInputPlatform({
+    get revision() {
+      return revision;
+    },
     getTranscriptionOptions: () => options,
     getMicrophoneId: () => "",
     onLevel() {},
@@ -106,6 +113,7 @@ it("posts the whole recording to the Padcode API, retries batch audio, and keeps
   using _controller = { [Symbol.dispose]: () => controller.dispose() };
   await controller.start();
   options = { ...options, speechLanguage: "en" };
+  revision = "changed-before-upload";
   expect(controller.currentState.phase).toBe("recording");
   microphone.feed(new Float32Array([0.1, 0.2]));
   microphone.feed(new Float32Array([0.3]));
@@ -114,10 +122,14 @@ it("posts the whole recording to the Padcode API, retries batch audio, and keeps
   expect(microphone.stopTrack).toHaveBeenCalledOnce();
   expect(controller.currentState).toMatchObject({ phase: "error", error: "Provider is down" });
   expect(platform.recorder.uri).not.toBeNull();
+  revision = "changed-again-before-retry";
   await controller.start();
   expect(controller.currentState.phase).toBe("idle");
   expect(commitDraft).toHaveBeenCalledWith("bonjour", { start: 7, end: 7 });
-  expect(requests).toHaveLength(2);
+  expect(requests.map((request) => request.revision)).toEqual([
+    "recording-start",
+    "recording-start",
+  ]);
   for (const request of requests) {
     expect([...new Float32Array(request.pcm.slice().buffer)]).toEqual([
       Math.fround(0.1),

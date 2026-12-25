@@ -7,23 +7,28 @@ import { vi } from "vite-plus/test";
 const api = vi.hoisted(() => ({
   fetchVoiceConfig: vi.fn<() => Promise<VoiceConfig>>(),
   fetchVoiceModels: vi.fn<() => Promise<ReadonlyArray<{ id: string; name: string }>>>(),
+  saveVoiceConfig: vi.fn(),
+  deleteVoiceConfig: vi.fn(),
 }));
 
 vi.mock("../padcodeApi", () => ({ ...api, toPadcodeApiError: (cause: unknown) => cause }));
-vi.mock("./padcodeAuthState", async () => {
-  const { Atom } = await import("effect/reactivity");
-  return { padcodeUserIdAtom: Atom.make<string | null>(null) };
-});
+vi.mock("../padcodeEvents", () => ({ subscribePadcodeEvents: vi.fn(() => () => {}) }));
 
-import { padcodeUserIdAtom } from "./padcodeAuthState";
-import { voiceConfigAtom, voiceModelsAtom } from "./voiceConfig";
+import { subscribePadcodeEvents } from "../padcodeEvents";
+import { appAtomRegistry } from "./atom-registry";
+import {
+  configuredVoiceAtom,
+  startVoiceConfigSync,
+  voiceConfigAtom,
+  voiceModelsAtom,
+} from "./voiceConfig";
 
-const signedInUser = padcodeUserIdAtom as Atom.Writable<string | null>;
 const openai: VoiceConfig = {
   configured: true,
   provider: "openai",
   model: "gpt-transcribe",
   maskedKey: "••••abcd",
+  revision: "revision-1",
 };
 
 const settled = <A, E>(
@@ -36,30 +41,35 @@ beforeEach(() => {
   api.fetchVoiceModels.mockReset();
 });
 
-it.effect("reads the signed-in user's voice config and nothing while signed out", () =>
-  Effect.gen(function* () {
-    const registry = AtomRegistry.make();
-    const unmount = registry.mount(voiceConfigAtom);
-    yield* Effect.addFinalizer(() => Effect.sync(unmount));
-
-    expect(yield* settled(registry, voiceConfigAtom)).toBeNull();
-    expect(api.fetchVoiceConfig).not.toHaveBeenCalled();
-
-    api.fetchVoiceConfig.mockResolvedValueOnce(openai);
-    registry.set(signedInUser, "user-1");
-    expect(yield* settled(registry, voiceConfigAtom)).toEqual(openai);
-
+it("does not interrupt a permission prompt on a normal resume, but disarms when the key is removed", async () => {
+  expect(appAtomRegistry.get(configuredVoiceAtom)).toBeNull();
+  expect(api.fetchVoiceConfig).not.toHaveBeenCalled();
+  api.fetchVoiceConfig.mockResolvedValueOnce(openai).mockResolvedValueOnce({ ...openai });
+  const stop = startVoiceConfigSync("user-1");
+  const loaded = Promise.withResolvers<void>();
+  const changes = vi.fn(() => loaded.resolve());
+  const unmount = appAtomRegistry.subscribe(voiceConfigAtom, changes);
+  try {
+    await loaded.promise;
+    const [listener] = vi.mocked(subscribePadcodeEvents).mock.lastCall!;
+    expect(appAtomRegistry.get(configuredVoiceAtom)).toEqual(openai);
+    changes.mockClear();
+    await listener.onResume!();
+    expect(api.fetchVoiceConfig).toHaveBeenCalledTimes(2);
+    expect(changes).not.toHaveBeenCalled();
     api.fetchVoiceConfig.mockResolvedValueOnce({
       configured: false,
       provider: null,
       model: null,
       maskedKey: null,
     });
-    registry.set(signedInUser, "user-2");
-    expect(yield* settled(registry, voiceConfigAtom)).toMatchObject({ configured: false });
-    expect(api.fetchVoiceConfig).toHaveBeenCalledTimes(2);
-  }).pipe(Effect.scoped),
-);
+    await listener.onEvent!({ type: "voice.changed" }, 2);
+    expect(appAtomRegistry.get(configuredVoiceAtom)).toBeNull();
+  } finally {
+    unmount();
+    stop();
+  }
+});
 
 it.effect("loads the OpenRouter catalog only when asked for it", () =>
   Effect.gen(function* () {
@@ -67,9 +77,9 @@ it.effect("loads the OpenRouter catalog only when asked for it", () =>
     const models = [{ id: "openai/whisper-1", name: "Whisper" }];
     api.fetchVoiceModels.mockResolvedValueOnce(models);
 
-    expect(yield* settled(registry, voiceModelsAtom(false))).toBeNull();
+    expect(yield* settled(registry, voiceModelsAtom(null))).toBeNull();
     expect(api.fetchVoiceModels).not.toHaveBeenCalled();
-    expect(yield* settled(registry, voiceModelsAtom(true))).toEqual(models);
+    expect(yield* settled(registry, voiceModelsAtom("user-1"))).toEqual(models);
     expect(api.fetchVoiceModels).toHaveBeenCalledOnce();
   }),
 );

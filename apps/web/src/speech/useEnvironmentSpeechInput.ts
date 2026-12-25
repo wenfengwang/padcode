@@ -80,9 +80,11 @@ type HookInput = {
 };
 
 export function useVoiceTranscriptionDestination() {
-  const { config } = useVoiceConfig();
+  const { config, settingsLoaded } = useVoiceConfig();
   const configured = config?.configured === true ? config : null;
   return {
+    config,
+    settingsLoaded,
     ...(config !== null && !configured ? { offerFirstRunSetup: true } : {}),
     ready: configured !== null,
     ...(configured ? { cloudProvider: configured.provider, cloudModel: configured.model } : {}),
@@ -93,14 +95,14 @@ export function useVoiceTranscriptionDestination() {
 export function useEnvironmentSpeechInput(input: HookInput) {
   const navigate = useNavigate();
   const destination = useVoiceTranscriptionDestination();
-  const ready = destination.ready;
+  const ready = destination.ready && destination.settingsLoaded;
   const clientSettings = useClientSettings();
   const projectId = input.projectId ?? null;
   const projectWords = useEnvironmentSettings(
     input.environmentId,
     (settings) => resolveProjectSettings(settings, projectId).settings.speechProjectCustomWords,
   );
-  const session = useRetainedVoiceInputSession({ ready });
+  const session = useRetainedVoiceInputSession(destination);
   const snapshot = useVoiceInputSessionSnapshot(session);
   const owns = snapshot.target?.ownerKey === input.ownerKey;
   const activity = useVoiceInputSessionActivity(session, input.ownerKey);

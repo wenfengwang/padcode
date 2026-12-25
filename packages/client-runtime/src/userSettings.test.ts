@@ -121,6 +121,26 @@ describe("user settings store", () => {
     expect(store.read().favorites).toEqual([favorite("opus"), favorite("sonnet")]);
   });
 
+  it("does not replace a dictionary that changed on another device while an edit waited to save", async () => {
+    const { store, saves, changed } = fixture();
+    store.start("user_1");
+    changed({ settings: DEFAULT_USER_SETTINGS, cursor: 1 });
+    const language = store.update({ speechLanguage: "fr" });
+    const edit = store.update({ speechCustomWords: [{ term: "Local", aliases: [] }] });
+    const remote = [{ term: "Remote", aliases: [] }];
+    changed({ settings: { ...DEFAULT_USER_SETTINGS, speechCustomWords: remote }, cursor: 3 });
+    await Promise.resolve();
+    saves[0]!.answer.resolve({
+      settings: { ...DEFAULT_USER_SETTINGS, speechLanguage: "fr" },
+      cursor: 2,
+    });
+    await language;
+    await Promise.resolve();
+    expect(saves).toHaveLength(1);
+    await expect(edit).rejects.toThrow();
+    expect(store.read().speechCustomWords).toEqual(remote);
+  });
+
   it("drops only the change whose save failed", async () => {
     const { store, loads, saves } = fixture();
     store.start("user_1");

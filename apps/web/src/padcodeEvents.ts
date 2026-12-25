@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { padcodeApiUrl, padcodeRequestHeaders } from "./padcodeApi";
+import { padcodeAccountSignal } from "./state/padcodeAuth";
 
 /**
  * One subscriber of the shared `GET /events` stream. `onLoad` asks the listener to (re)load the
@@ -12,6 +13,7 @@ import { padcodeApiUrl, padcodeRequestHeaders } from "./padcodeApi";
 export interface PadcodeEventsListener {
   readonly onEvent?: (event: UserEvent, cursor: number) => void;
   readonly onLoad?: () => void;
+  readonly onResume?: () => void;
 }
 
 const MIN_RETRY_MS = 1_000;
@@ -20,6 +22,7 @@ const MAX_RETRY_MS = 30_000;
 const decodeMessage = Schema.decodeUnknownOption(EventMessage);
 
 const listeners = new Set<PadcodeEventsListener>();
+let account: AbortSignal | undefined;
 let source: AbortController | null = null;
 let live = false;
 let cursor: string | null = null;
@@ -50,6 +53,7 @@ function dispatch(id: string | null, data: string): void {
     const wasLive = live;
     live = true;
     if (!resumed || !wasLive) loadAll();
+    else for (const listener of listeners) listener.onResume?.();
     return;
   }
   for (const listener of listeners) listener.onEvent?.(event, Number(cursor));
@@ -108,6 +112,9 @@ function connect(): void {
 }
 
 function disconnect(): void {
+  account?.removeEventListener("abort", disconnect);
+  account = undefined;
+  retryMs = MIN_RETRY_MS;
   if (retryTimer !== null) clearTimeout(retryTimer);
   retryTimer = null;
   const controller = source;
@@ -122,6 +129,12 @@ function disconnect(): void {
  * one connection that resumes from the last cursor after a drop; it closes with the last one.
  */
 export function subscribePadcodeEvents(listener: PadcodeEventsListener): () => void {
+  const lifetime = padcodeAccountSignal();
+  if (lifetime !== account) {
+    disconnect();
+    account = lifetime;
+    account?.addEventListener("abort", disconnect, { once: true });
+  }
   listeners.add(listener);
   if (source === null && retryTimer === null) connect();
   else if (live) listener.onLoad?.();

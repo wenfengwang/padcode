@@ -95,9 +95,36 @@ describe("subscribePadcodeEvents", () => {
     expect(source.closed).toBe(true);
   });
 
+  it("never resumes another account's stream when a previous listener outlives sign-out", async () => {
+    const { activatePadcodeAccount } = await import("./state/padcodeAuth");
+    const { subscribePadcodeEvents } = await import("./padcodeEvents");
+    const me = {
+      userId: "first",
+      email: "first@example.test",
+      projectId: "p",
+      paddockBaseUrl: "https://paddock.invalid",
+    };
+    activatePadcodeAccount({ status: "authenticated", me });
+    const stopFirst = subscribePadcodeEvents({});
+    await flush();
+    const first = FakeStream.instances[0]!;
+    first.emit({ type: "ready", cursor: 7 });
+    await flush();
+    activatePadcodeAccount({ status: "authenticated", me: { ...me, userId: "second" } });
+    const listener = { onLoad: vi.fn() };
+    const stopSecond = subscribePadcodeEvents(listener);
+    await flush();
+    expect(first.closed).toBe(true);
+    expect(listener.onLoad).not.toHaveBeenCalled();
+    expect(FakeStream.instances[1]!.url).toBe("http://api.test/events");
+    stopFirst();
+    stopSecond();
+    activatePadcodeAccount(null);
+  });
+
   it("resumes from the cursor without reloading, and reloads on resync", async () => {
     const { subscribePadcodeEvents } = await import("./padcodeEvents");
-    const listener = { onLoad: vi.fn(), onEvent: vi.fn() };
+    const listener = { onLoad: vi.fn(), onEvent: vi.fn(), onResume: vi.fn() };
     const stop = subscribePadcodeEvents(listener);
     await flush();
     const first = FakeStream.instances[0]!;
@@ -112,6 +139,7 @@ describe("subscribePadcodeEvents", () => {
     second.emit({ type: "ready", cursor: 7 });
     await flush();
     expect(listener.onLoad).toHaveBeenCalledTimes(1);
+    expect(listener.onResume).toHaveBeenCalledOnce();
     second.emit({ type: "resync", cursor: 9 });
     await flush();
     expect(listener.onLoad).toHaveBeenCalledTimes(2);

@@ -11,8 +11,18 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Auth from "../auth.ts";
 import { ApiConfig } from "../config.ts";
-import { type VoiceConfig, VoiceConfigInput, type VoiceProvider } from "../contract/voice.ts";
+import {
+  SPEECH_MAX_OPTIONS_BYTES,
+  SpeechCustomWords,
+  SpeechHints,
+  SpeechLanguage,
+  VOICE_REVISION_HEADER,
+  type VoiceConfig,
+  VoiceConfigInput,
+  type VoiceProvider,
+} from "../contract/voice.ts";
 import { decrypt, deriveKey, encrypt } from "../crypto.ts";
+import * as Events from "../events.ts";
 import { ApiError } from "../http.ts";
 import * as Providers from "./providers.ts";
 import { applyCustomWords, removeFillerWords } from "./text.ts";
@@ -20,9 +30,8 @@ import { applyCustomWords, removeFillerWords } from "./text.ts";
 const SAMPLE_RATE = 16_000;
 const MAX_AUDIO_SECONDS = 5 * 60;
 export const MAX_AUDIO_BYTES = SAMPLE_RATE * Float32Array.BYTES_PER_ELEMENT * MAX_AUDIO_SECONDS;
-const MAX_OPTIONS_BYTES = 300_000;
 const MAX_TRANSCRIPTIONS_PER_USER = 2;
-const MAX_BODY_BYTES = 4 + MAX_OPTIONS_BYTES + MAX_AUDIO_BYTES;
+const MAX_BODY_BYTES = 4 + SPEECH_MAX_OPTIONS_BYTES + MAX_AUDIO_BYTES;
 
 const noStore = { "cache-control": "no-store" };
 
@@ -34,28 +43,10 @@ const ApiKey = Schema.String.check(
 
 const isApiKey = Schema.is(ApiKey);
 
-const Word = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(50));
-
 const TranscriptionOptions = Schema.Struct({
-  speechLanguage: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(16)),
-  ),
-  speechCustomWords: Schema.optionalKey(
-    Schema.Array(
-      Schema.Struct({ term: Word, aliases: Schema.Array(Word).check(Schema.isMaxLength(8)) }),
-    ).check(
-      Schema.isMaxLength(100),
-      Schema.makeFilter((entries) => {
-        const keys = entries
-          .flatMap(({ term, aliases }) => [term, ...aliases])
-          .map((spelling) => spelling.trim().normalize("NFC").toLocaleLowerCase());
-        return keys.every(Boolean) && new Set(keys).size === keys.length
-          ? true
-          : "Custom words and aliases must be unique and nonempty";
-      }),
-    ),
-  ),
-  speechHints: Schema.optionalKey(Schema.Array(Word).check(Schema.isMaxLength(8))),
+  speechLanguage: Schema.optionalKey(SpeechLanguage),
+  speechCustomWords: Schema.optionalKey(SpeechCustomWords),
+  speechHints: Schema.optionalKey(SpeechHints),
   speechRemoveFillerWords: Schema.optionalKey(Schema.Boolean),
   speechSilenceFiltering: Schema.optionalKey(Schema.Boolean),
 });
@@ -80,6 +71,12 @@ const notConfigured = new ApiError({
   message: "Set up a transcription provider and API key in voice settings",
 });
 
+const configChanged = new ApiError({
+  status: 409,
+  code: "voice_config_changed",
+  message: "Voice settings changed. Check the transcription provider and record again.",
+});
+
 const busy = new ApiError({
   status: 429,
   code: "voice_busy",
@@ -97,7 +94,7 @@ export function decodeTranscribeBody(body: Uint8Array) {
   if (body.byteLength < 4) return undefined;
   const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
   const length = view.getUint32(0, true);
-  if (length > MAX_OPTIONS_BYTES || 4 + length >= body.byteLength) return undefined;
+  if (length > SPEECH_MAX_OPTIONS_BYTES || 4 + length >= body.byteLength) return undefined;
   let json: string;
   try {
     json = new TextDecoder("utf-8", { fatal: true }).decode(body.subarray(4, 4 + length));
@@ -129,7 +126,11 @@ interface StoredConfig {
   readonly provider: VoiceProvider;
   readonly model: string;
   readonly apiKey: Redacted.Redacted<string> | undefined;
+  readonly revision: string;
 }
+
+const revisionColumn = (sql: SqlClient.SqlClient) =>
+  sql`EXTRACT(EPOCH FROM updated_at)::text AS revision`;
 
 const keyAad = (userId: string) => `voice_settings:${userId}`;
 const tryDecrypt = Option.liftThrowable(decrypt);
@@ -140,8 +141,10 @@ const loadConfig = Effect.fn("loadVoiceConfig")(function* (key: Uint8Array, user
     readonly provider: VoiceProvider;
     readonly model: string;
     readonly key_ciphertext: Uint8Array;
+    readonly revision: string;
   }>`
-    SELECT provider, model, key_ciphertext FROM voice_settings WHERE user_id = ${userId}
+    SELECT provider, model, key_ciphertext, ${revisionColumn(sql)}
+    FROM voice_settings WHERE user_id = ${userId}
   `.pipe(Effect.orDie);
   if (row === undefined) return undefined;
   const apiKey = tryDecrypt(key, row.key_ciphertext, keyAad(userId));
@@ -150,6 +153,7 @@ const loadConfig = Effect.fn("loadVoiceConfig")(function* (key: Uint8Array, user
   return {
     provider: row.provider,
     model: row.model,
+    revision: row.revision,
     apiKey: Option.getOrUndefined(Option.map(apiKey, Redacted.make)),
   } satisfies StoredConfig;
 });
@@ -167,6 +171,7 @@ const configBody = (stored: StoredConfig | undefined): VoiceConfig =>
         provider: stored.provider,
         model: stored.model,
         maskedKey: maskKey(Redacted.value(stored.apiKey)),
+        revision: stored.revision,
       };
 
 const routes = Effect.gen(function* () {
@@ -198,42 +203,68 @@ const routes = Effect.gen(function* () {
     return HttpServerResponse.jsonUnsafe(configBody(stored), { headers: noStore });
   });
 
+  const changeConfig = Effect.fn("changeVoiceConfig")(function* (
+    userId: string,
+    next: Omit<StoredConfig, "revision"> | null,
+  ) {
+    const sql = yield* SqlClient.SqlClient;
+    return yield* sql.withTransaction(
+      Effect.gen(function* () {
+        // The owner row also serializes a first save against a delete, before a voice row exists.
+        yield* sql`SELECT 1 FROM users WHERE user_id = ${userId} FOR NO KEY UPDATE`;
+        if (next === null) {
+          yield* sql`DELETE FROM voice_settings WHERE user_id = ${userId}`;
+          return undefined;
+        }
+        const { provider, model, apiKey } = next;
+        if (apiKey === undefined) {
+          const stored = yield* loadConfig(key, userId);
+          if (stored?.apiKey === undefined || stored.provider !== provider)
+            return yield* invalidConfig(`An API key for ${provider} is required`);
+          const [written] = yield* sql<{ revision: string }>`
+            UPDATE voice_settings SET model = ${model}, updated_at = clock_timestamp()
+            WHERE user_id = ${userId} RETURNING ${revisionColumn(sql)}
+          `;
+          if (!written) return yield* notConfigured;
+          return { ...stored, model, revision: written.revision };
+        }
+        const ciphertext = encrypt(key, Redacted.value(apiKey), keyAad(userId));
+        const [written] = yield* sql<{ revision: string }>`
+          INSERT INTO voice_settings (user_id, provider, model, key_ciphertext, updated_at)
+          VALUES (${userId}, ${provider}, ${model}, ${ciphertext}, clock_timestamp())
+          ON CONFLICT (user_id) DO UPDATE
+            SET provider = EXCLUDED.provider, model = EXCLUDED.model,
+              key_ciphertext = EXCLUDED.key_ciphertext, updated_at = EXCLUDED.updated_at
+          RETURNING ${revisionColumn(sql)}
+        `;
+        if (!written) return yield* notConfigured;
+        return { ...next, revision: written.revision };
+      }).pipe(Effect.tap(() => Events.publish(userId, { type: "voice.changed" }))),
+    );
+  });
+
   const putConfig = Effect.gen(function* () {
     const user = yield* Auth.CurrentUser;
-    const sql = yield* SqlClient.SqlClient;
     const input = yield* HttpServerRequest.schemaBodyJson(VoiceConfigInput).pipe(
       Effect.mapError(() =>
         invalidConfig("provider (openai, xai or openrouter), model and apiKey are expected"),
       ),
     );
     const model = yield* resolveModel(input.provider, input.model);
-    let apiKey = input.apiKey?.trim();
+    const apiKey = input.apiKey?.trim();
     if (apiKey !== undefined && !isApiKey(apiKey))
       return yield* invalidConfig("The API key is not valid");
-    if (apiKey === undefined) {
-      const stored = yield* loadConfig(key, user.userId);
-      if (stored?.apiKey === undefined || stored.provider !== input.provider)
-        return yield* invalidConfig(`An API key for ${input.provider} is required`);
-      apiKey = Redacted.value(stored.apiKey);
-    }
-    const ciphertext = encrypt(key, apiKey, keyAad(user.userId));
-    yield* sql`
-      INSERT INTO voice_settings (user_id, provider, model, key_ciphertext)
-      VALUES (${user.userId}, ${input.provider}, ${model}, ${ciphertext})
-      ON CONFLICT (user_id) DO UPDATE
-        SET provider = EXCLUDED.provider, model = EXCLUDED.model,
-          key_ciphertext = EXCLUDED.key_ciphertext, updated_at = now()
-    `.pipe(Effect.orDie);
-    return HttpServerResponse.jsonUnsafe(
-      configBody({ provider: input.provider, model, apiKey: Redacted.make(apiKey) }),
-      { headers: noStore },
-    );
+    const saved = yield* changeConfig(user.userId, {
+      provider: input.provider,
+      model,
+      apiKey: apiKey === undefined ? undefined : Redacted.make(apiKey),
+    });
+    return HttpServerResponse.jsonUnsafe(configBody(saved), { headers: noStore });
   });
 
   const deleteConfig = Effect.gen(function* () {
     const user = yield* Auth.CurrentUser;
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`DELETE FROM voice_settings WHERE user_id = ${user.userId}`.pipe(Effect.orDie);
+    yield* changeConfig(user.userId, null);
     return HttpServerResponse.empty({ status: 204 });
   });
 
@@ -265,6 +296,8 @@ const routes = Effect.gen(function* () {
     if (Number(request.headers["content-length"]) > MAX_BODY_BYTES) return yield* audioTooLarge;
     const stored = yield* loadConfig(key, user.userId);
     if (stored?.apiKey === undefined) return yield* notConfigured;
+    const revision = request.headers[VOICE_REVISION_HEADER];
+    if (revision !== undefined && revision !== stored.revision) return yield* configChanged;
     yield* transcriptionSlot(user.userId);
     const body = yield* request.arrayBuffer.pipe(
       Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_BODY_BYTES)),

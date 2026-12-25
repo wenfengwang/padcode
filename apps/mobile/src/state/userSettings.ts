@@ -56,6 +56,11 @@ export const userHiddenRoutineNoticesAtom = Atom.make((get) =>
   hiddenRoutineNotices(get(store.settingsAtom)),
 ).pipe(Atom.withLabel("mobile-user-hidden-routine-notices"));
 
+export const userSpeechLanguageAtom = Atom.make((get) => get(store.settingsAtom).speechLanguage);
+export const userSpeechCustomWordsAtom = Atom.make(
+  (get) => get(store.settingsAtom).speechCustomWords,
+);
+
 export const userSnoozePresetsAtom = Atom.make((get) => get(store.settingsAtom).snoozePresets).pipe(
   Atom.withLabel("mobile-user-snooze-presets"),
 );

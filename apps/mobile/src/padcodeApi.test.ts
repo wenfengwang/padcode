@@ -61,10 +61,13 @@ it("reads the voice config from /voice/config", async () => {
     provider: "openai",
     model: "gpt-transcribe",
     maskedKey: "••••abcd",
+    revision: "revision-1",
   } as const;
   fetchMock.mockResolvedValueOnce(Response.json(config));
 
-  await expect(fetchVoiceConfig()).resolves.toEqual(config);
+  const { signal } = new AbortController();
+  await expect(fetchVoiceConfig(signal)).resolves.toEqual(config);
+  expect(fetchMock.mock.lastCall![1]?.signal).toBe(signal);
   expect(lastRequest()).toMatchObject({
     url: "https://api.padcode.test/voice/config",
     method: "GET",
@@ -78,12 +81,18 @@ it("saves the voice config with a PUT to /voice/config", async () => {
     provider: "openrouter",
     model: "openai/whisper-1",
     maskedKey: "••••wxyz",
+    revision: "revision-2",
   } as const;
   fetchMock.mockResolvedValueOnce(Response.json(saved));
 
+  const { signal } = new AbortController();
   await expect(
-    saveVoiceConfig({ provider: "openrouter", model: "openai/whisper-1", apiKey: "sk-or-key" }),
+    saveVoiceConfig(
+      { provider: "openrouter", model: "openai/whisper-1", apiKey: "sk-or-key" },
+      signal,
+    ),
   ).resolves.toEqual(saved);
+  expect(fetchMock.mock.lastCall![1]?.signal).toBe(signal);
   const request = lastRequest();
   expect(request).toMatchObject({
     url: "https://api.padcode.test/voice/config",
@@ -100,7 +109,9 @@ it("saves the voice config with a PUT to /voice/config", async () => {
 it("clears the voice config with a DELETE to /voice/config", async () => {
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
 
-  await expect(deleteVoiceConfig()).resolves.toBeUndefined();
+  const { signal } = new AbortController();
+  await expect(deleteVoiceConfig(signal)).resolves.toBeUndefined();
+  expect(fetchMock.mock.lastCall![1]?.signal).toBe(signal);
   expect(lastRequest()).toMatchObject({
     url: "https://api.padcode.test/voice/config",
     method: "DELETE",

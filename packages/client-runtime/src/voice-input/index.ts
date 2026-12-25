@@ -1,3 +1,4 @@
+export { createVoiceConfigStore } from "./config.ts";
 export {
   VoiceInputController,
   VOICE_RECORDING_LIMIT_SECONDS,

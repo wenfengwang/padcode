@@ -1,19 +1,30 @@
-import { EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, EnvironmentId } from "@t3tools/contracts";
+import { DEFAULT_USER_SETTINGS } from "@t3tools/client-runtime/user-settings";
+import type { VoiceConfig } from "@t3tools/padcode-api/contract/voice";
+import { decodeSpeechPcmRequest } from "@t3tools/shared/speech";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
+
+import { setPadcodeBearerToken } from "../../padcodeApi";
+import { subscribePadcodeEvents } from "../../padcodeEvents";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { padcodeUserIdAtom } from "../../state/padcodeAuthState";
+import { clearUserSettings, startUserSettingsSync } from "../../state/userSettings";
+import { voiceConfigAtom } from "../../state/voiceConfig";
 import { chooseVoiceDestination, voiceGrantAtom, voiceRouteAtom } from "./voiceDestination";
 import { readVoiceGrant } from "./voiceGrantStorage";
-import { padcodeUserIdAtom } from "../../state/padcodeAuthState";
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn<() => Promise<string | null>>(async () => null),
   write: vi.fn(),
   markerRead: vi.fn<() => string>(),
   markerWrite: vi.fn<(id: string) => void>(),
-  transcribe: vi.fn<(pcm: Uint8Array, options: unknown, signal: AbortSignal) => Promise<string>>(),
+  fetch: vi.fn<typeof fetch>(),
 }));
-vi.mock("../../padcodeApi", () => ({ transcribeVoice: mocks.transcribe }));
+vi.mock("../../padcodeEvents", () => ({ subscribePadcodeEvents: vi.fn(() => () => {}) }));
+vi.mock("../../state/voiceConfig", () => ({
+  voiceConfigAtom: Atom.make(AsyncResult.initial()).pipe(Atom.keepAlive),
+}));
 vi.mock("../../state/padcodeAuthState", () => ({
   padcodeUserIdAtom: Atom.make<string | null>(null).pipe(Atom.keepAlive),
 }));
@@ -88,26 +99,107 @@ it.each(["secure store", "marker"])(
   },
 );
 
-it("transcribes on the Padcode API for the signed-in user only", async () => {
-  const signedInUser = padcodeUserIdAtom as Atom.Writable<string | null>;
+const signedInUser = padcodeUserIdAtom as Atom.Writable<string | null>;
+const configure = (config: VoiceConfig) =>
+  appAtomRegistry.set(voiceConfigAtom, AsyncResult.success(config));
+const openai = {
+  configured: true,
+  provider: "openai",
+  model: "gpt-transcribe",
+  maskedKey: "••••abcd",
+  revision: "recording-revision",
+} as const;
+
+function signIn() {
+  vi.stubGlobal("fetch", mocks.fetch);
+  vi.stubEnv("EXPO_PUBLIC_PADCODE_API_URL", "https://api.padcode.test");
+  setPadcodeBearerToken("user-1-token");
   const unmount = appAtomRegistry.mount(voiceRouteAtom);
-  try {
-    expect(appAtomRegistry.get(voiceRouteAtom)).toBeNull();
-    appAtomRegistry.set(signedInUser, "user-1");
-    const transcriber = appAtomRegistry.get(voiceRouteAtom)?.transcriber;
-    expect(transcriber).toBeTruthy();
-    mocks.transcribe.mockResolvedValueOnce("hello");
-    const options = { signal: new AbortController().signal };
-    const recording = await transcriber!.prepare(options);
-    await expect(recording.transcribe("file:///voice.m4a", options)).resolves.toBe("hello");
-    expect(mocks.transcribe).toHaveBeenCalledWith(
-      expect.any(Uint8Array),
-      expect.anything(),
-      options.signal,
-    );
-    appAtomRegistry.set(signedInUser, null);
-    expect(appAtomRegistry.get(voiceRouteAtom)).toBeNull();
-  } finally {
-    unmount();
-  }
+  appAtomRegistry.set(signedInUser, "user-1");
+  const stop = startUserSettingsSync("user-1");
+  const [{ onEvent }] = vi.mocked(subscribePadcodeEvents).mock.lastCall!;
+  return {
+    settings: (cursor: number, patch: Partial<typeof DEFAULT_USER_SETTINGS> = {}) =>
+      onEvent!(
+        { type: "settings.changed", settings: { ...DEFAULT_USER_SETTINGS, ...patch } },
+        cursor,
+      ),
+    [Symbol.dispose]() {
+      stop();
+      clearUserSettings();
+      unmount();
+      appAtomRegistry.reset();
+      setPadcodeBearerToken(null);
+      mocks.fetch.mockReset();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    },
+  };
+}
+
+it("posts the recording's provider revision with the latest account language and personal dictionary", async () => {
+  using user = signIn();
+  configure(openai);
+  user.settings(1, { speechLanguage: "fr" });
+  const transcriber = appAtomRegistry.get(voiceRouteAtom)!.transcriber!;
+  const options = { signal: new AbortController().signal };
+  const recording = await transcriber.prepare(options);
+  const speechCustomWords = [{ term: "Padcode", aliases: ["pad coat"] }];
+  user.settings(2, { speechLanguage: "zh", speechCustomWords, language: "de" });
+  expect(appAtomRegistry.get(voiceRouteAtom)?.transcriber).toBe(transcriber);
+  mocks.fetch.mockResolvedValueOnce(Response.json({ text: "hello" }));
+  await expect(recording.transcribe("file:///voice.m4a", options)).resolves.toBe("hello");
+  const [url, request] = mocks.fetch.mock.lastCall!;
+  expect(url).toBe("https://api.padcode.test/voice/transcribe");
+  expect(request?.method).toBe("POST");
+  expect(request?.headers).toMatchObject({
+    authorization: "Bearer user-1-token",
+    "x-padcode-voice-revision": openai.revision,
+  });
+  expect(request?.signal).toBe(options.signal);
+  expect(decodeSpeechPcmRequest(request?.body as Uint8Array).options).toEqual({
+    ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+    speechLanguage: "zh",
+    speechCustomWords,
+  });
+});
+
+it("keeps the mic discoverable without recording until account preferences and a provider are ready", () => {
+  expect(appAtomRegistry.get(voiceRouteAtom)).toBeNull();
+  using user = signIn();
+  configure(openai);
+  expect(appAtomRegistry.get(voiceRouteAtom)).toMatchObject({ transcriber: null });
+  user.settings(1);
+  expect(appAtomRegistry.get(voiceRouteAtom)?.transcriber).toBeTruthy();
+  configure({ configured: false, provider: null, model: null, maskedKey: null });
+  expect(appAtomRegistry.get(voiceRouteAtom)).toMatchObject({
+    transcriber: null,
+    reason: expect.anything(),
+  });
+  configure(openai);
+  appAtomRegistry.set(signedInUser, null);
+  expect(appAtomRegistry.get(voiceRouteAtom)).toBeNull();
+});
+
+it("does not send a recording to another provider or account", async () => {
+  using user = signIn();
+  user.settings(1);
+  configure(openai);
+  const options = { signal: new AbortController().signal };
+  const first = await appAtomRegistry.get(voiceRouteAtom)!.transcriber!.prepare(options);
+  configure({
+    ...openai,
+    provider: "openrouter",
+    model: "openai/whisper-1",
+    revision: "new-revision",
+  });
+  await expect(first.transcribe("file:///voice.m4a", options)).rejects.toMatchObject({
+    code: "cancelled",
+  });
+  const second = await appAtomRegistry.get(voiceRouteAtom)!.transcriber!.prepare(options);
+  appAtomRegistry.set(signedInUser, "user-2");
+  await expect(second.transcribe("file:///voice.m4a", options)).rejects.toMatchObject({
+    code: "cancelled",
+  });
+  expect(mocks.fetch).not.toHaveBeenCalled();
 });
