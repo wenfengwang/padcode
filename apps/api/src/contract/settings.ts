@@ -1,6 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { SpeechCustomWords, SpeechLanguage } from "./voice.ts";
+
 const defaulted = <S extends Schema.Top>(schema: S, value: S["Encoded"]) =>
   schema.pipe(Schema.withDecodingDefault(Effect.succeed(value)));
 
@@ -224,6 +226,8 @@ export const Settings = Schema.Struct({
   threadDetailsItems: defaulted(Schema.Record(Schema.String, Schema.Boolean), {}),
   threadDetailsOrder: defaulted(Schema.Array(Schema.String), []),
   voiceShortcutMode: defaulted(Schema.Literals(["auto", "hold", "toggle"]), "auto"),
+  speechLanguage: defaulted(SpeechLanguage, "auto"),
+  speechCustomWords: defaulted(SpeechCustomWords, []),
 
   confirmQuit: defaulted(Schema.Literals(["direct", "hold", "double-click"]), "hold"),
   confirmThreadArchive: defaulted(Schema.Boolean, false),
@@ -299,5 +303,5 @@ export type SettingsPatch = Partial<
  */
 export const SETTINGS_CURSOR_HEADER = "padcode-events-cursor";
 
-/** Upper bound for a `PATCH /settings` body and for the stored settings document, in bytes. */
+/** Byte budget for a settings patch, excluding the separately bounded personal dictionary. */
 export const MAX_SETTINGS_BYTES = 64 * 1024;

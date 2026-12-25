@@ -1,62 +1,39 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import { createVoiceConfigStore } from "@t3tools/client-runtime/voice-input";
+import { AsyncResult } from "effect/reactivity";
 
-import type { VoiceConfig } from "@t3tools/padcode-api/contract/voice";
+import { subscribeDocumentReturn } from "../lib/documentActivity";
+import { deleteVoiceConfig, fetchVoiceConfig, saveVoiceConfig } from "../padcodeApi";
+import { subscribePadcodeEvents } from "../padcodeEvents";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { userSettingsLoadedAtom } from "../state/userSettings";
 
-import {
-  deleteVoiceConfig,
-  fetchVoiceConfig,
-  saveVoiceConfig,
-  toPadcodeApiError,
-} from "../padcodeApi";
+const store = createVoiceConfigStore({
+  registry: appAtomRegistry,
+  fetch: fetchVoiceConfig,
+  save: saveVoiceConfig,
+  remove: deleteVoiceConfig,
+  subscribe: subscribePadcodeEvents,
+});
 
-type VoiceConfigState = {
-  readonly config: VoiceConfig | null;
-  readonly error: string | null;
-};
-
-let state: VoiceConfigState = { config: null, error: null };
-let loading: Promise<void> | null = null;
-const listeners = new Set<() => void>();
-
-function publish(next: VoiceConfigState) {
-  state = next;
-  for (const listener of listeners) listener();
+export function startVoiceConfigSync(userId: string) {
+  const stop = store.start(userId);
+  const unsubscribe = subscribeDocumentReturn(store.refresh);
+  return () => {
+    unsubscribe();
+    stop();
+  };
 }
 
-export function refreshVoiceConfig(): Promise<void> {
-  loading ??= fetchVoiceConfig()
-    .then(
-      (config) => publish({ config, error: null }),
-      (cause: unknown) => publish({ ...state, error: toPadcodeApiError(cause).message }),
-    )
-    .finally(() => {
-      loading = null;
-    });
-  return loading;
-}
+export const { refresh: refreshVoiceConfig, update: updateVoiceConfig } = store;
+export const clearVoiceConfig = () => store.update(null);
 
-export async function updateVoiceConfig(input: Parameters<typeof saveVoiceConfig>[0]) {
-  publish({ config: await saveVoiceConfig(input), error: null });
-}
-
-export async function clearVoiceConfig() {
-  await deleteVoiceConfig();
-  publish({
-    config: { configured: false, provider: null, model: null, maskedKey: null },
-    error: null,
-  });
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-export function useVoiceConfig(): VoiceConfigState {
-  const current = useSyncExternalStore(subscribe, () => state);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads the server-held voice config, again on each mount until a load succeeds
-  useEffect(() => {
-    if (state.config === null) void refreshVoiceConfig();
-  }, []);
-  return current;
+export function useVoiceConfig() {
+  const result = useAtomValue(store.configAtom);
+  const settingsLoaded = useAtomValue(userSettingsLoadedAtom);
+  return {
+    settingsLoaded,
+    config: AsyncResult.isSuccess(result) ? result.value : null,
+    error: AsyncResult.isFailure(result) ? result.cause : null,
+  };
 }

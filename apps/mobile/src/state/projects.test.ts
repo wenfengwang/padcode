@@ -16,6 +16,7 @@ vi.mock("../padcodeApi", () => ({
   upgradeAgent: vi.fn(),
   toPadcodeApiError: (cause: unknown) => cause,
 }));
+vi.mock("../padcodeEvents", () => ({ subscribePadcodeEvents: () => () => undefined }));
 vi.mock("./padcodeAuthState", async () => {
   const reactivity = await import("effect/reactivity");
   return {

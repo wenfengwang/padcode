@@ -17,6 +17,7 @@ import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { ListRow } from "../../components/ui/ListRow";
 import { Progress } from "../../components/ui/Progress";
 import { formatBytes } from "../../lib/formatBytes";
+import { languageLabel } from "../../lib/languageLabel";
 import { useEnvironmentScope } from "../../state/session";
 
 const isDownloading = (model: EnvironmentSpeechModel) =>
@@ -41,15 +42,6 @@ export function useVoiceModels(environmentId: EnvironmentId, label: string) {
 }
 
 export type VoiceModels = ReturnType<typeof useVoiceModels>;
-
-const languageNames = new Map<string, Intl.DisplayNames>();
-function languageLabel(code: string, locale: string) {
-  if (typeof Intl.DisplayNames !== "function") return code.toUpperCase();
-  let names = languageNames.get(locale);
-  if (!names)
-    languageNames.set(locale, (names = new Intl.DisplayNames([locale], { type: "language" })));
-  return names.of(code) ?? code.toUpperCase();
-}
 
 function ModelStats(props: { readonly model: EnvironmentSpeechModel; readonly language: string }) {
   const { model, language } = props;

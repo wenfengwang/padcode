@@ -16,6 +16,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ApiConfig from "../src/config.ts";
+import { EventMessage } from "../src/contract/events.ts";
 import { SETTINGS_CURSOR_HEADER, Settings } from "../src/contract/settings.ts";
 import * as Credentials from "../src/credentials.ts";
 import * as Db from "../src/db.ts";
@@ -31,6 +32,7 @@ if (!databaseUrl) {
 
 const run = NodeCrypto.randomBytes(4).toString("hex");
 const DEFAULTS = Schema.decodeSync(Settings)({});
+const decodeEvent = Schema.decodeUnknownEffect(EventMessage);
 
 const makeFakePaddock = fakeSessionsPaddock();
 class FakePaddock extends Context.Service<FakePaddock, Effect.Success<typeof makeFakePaddock>>()(
@@ -87,8 +89,13 @@ const signUp = Effect.gen(function* () {
   return { userId, agentId, sessionId, headers: { authorization: `Bearer ${token}` } };
 });
 
+const webSession = Effect.fn("webSession")(function* (userId: string) {
+  const token = yield* Store.createSession({ userId, kind: "web" });
+  return { cookie: `padcode_session=${token}`, origin: "http://web.test" };
+});
+
 const call = (
-  method: "GET" | "PATCH" | "PUT",
+  method: "GET" | "PATCH" | "PUT" | "DELETE",
   path: string,
   headers: Record<string, string>,
   body?: unknown,
@@ -102,7 +109,7 @@ const call = (
     return {
       status: response.status,
       cursor: response.headers[SETTINGS_CURSOR_HEADER],
-      body: (yield* response.json) as any,
+      body: response.status === 204 ? undefined : ((yield* response.json) as any),
     };
   });
 
@@ -197,6 +204,37 @@ describe("user data", () => {
         assert.deepStrictEqual((yield* call("GET", "/settings", headers)).body, reset.body);
 
         for (const body of [
+          { speechLanguage: "xx" },
+          { speechLanguage: "!!" },
+          { speechLanguage: null },
+          { speechCustomWords: null },
+          { speechCustomWords: [{ term: "missing aliases" }] },
+          { speechCustomWords: [{ term: " ", aliases: [] }] },
+          { speechCustomWords: [{ term: "word", aliases: [" "] }] },
+          { speechCustomWords: [{ term: "word", aliases: ["\0"] }] },
+          { speechCustomWords: [{ term: "\ud800", aliases: [] }] },
+          { speechCustomWords: [{ term: "x".repeat(51), aliases: [] }] },
+          { speechCustomWords: [{ term: "term", aliases: ["x".repeat(51)] }] },
+          { speechCustomWords: [{ term: "term", aliases: [], extra: true }] },
+          {
+            speechCustomWords: [
+              { term: "term", aliases: Array.from({ length: 9 }, (_, i) => `${i}`) },
+            ],
+          },
+          {
+            speechCustomWords: Array.from({ length: 101 }, (_, i) => ({
+              term: `${i}`,
+              aliases: [],
+            })),
+          },
+          {
+            speechCustomWords: [
+              { term: "Café", aliases: [] },
+              { term: "Coffee", aliases: [" CAFÉ "] },
+            ],
+          },
+          { speechProjectCustomWords: [] },
+          { speechMicrophoneId: "mic" },
           { chatWidth: "huge" },
           { nope: true },
           [1],
@@ -224,6 +262,133 @@ describe("user data", () => {
           assert.strictEqual(refused.status, 400);
           assert.strictEqual(refused.body.error.code, "invalid_settings");
         }
+      }),
+    );
+
+    it.effect("syncs recognition preferences between web and app sessions, not other users", () =>
+      Effect.gen(function* () {
+        const { userId, headers: app } = yield* signUp;
+        const web = yield* webSession(userId);
+        const appNext = yield* subscribe(app);
+        const webNext = yield* subscribe(web);
+        for (const next of [appNext, webNext]) assert.strictEqual((yield* next).data.type, "ready");
+
+        const words = [{ term: "Postgres", aliases: ["post gress", "波斯特"] }];
+        const saved = yield* call("PATCH", "/settings", web, { speechCustomWords: words });
+        assert.strictEqual(saved.status, 200);
+        assert.strictEqual(saved.body.speechLanguage, "auto");
+        assert.deepStrictEqual((yield* appNext).data, {
+          type: "settings.changed",
+          settings: saved.body,
+        });
+        const changed = yield* call("PATCH", "/settings", app, { speechLanguage: "zh" });
+        assert.deepStrictEqual(changed.body, {
+          ...DEFAULTS,
+          speechLanguage: "zh",
+          speechCustomWords: words,
+        });
+        assert.strictEqual((yield* webNext).id, saved.cursor);
+        assert.deepStrictEqual(yield* webNext, {
+          id: changed.cursor,
+          data: { type: "settings.changed", settings: changed.body },
+        });
+        assert.deepStrictEqual((yield* call("GET", "/settings", web)).body, changed.body);
+        const other = yield* signUp;
+        const untouched = yield* call("GET", "/settings", other.headers);
+        assert.strictEqual(untouched.cursor, "0");
+        assert.strictEqual(untouched.body.speechLanguage, "auto");
+        assert.deepStrictEqual(untouched.body.speechCustomWords, []);
+        const cleared = yield* call("PATCH", "/settings", web, {
+          speechLanguage: "auto",
+          speechCustomWords: [],
+        });
+        assert.deepStrictEqual(cleared.body, DEFAULTS);
+        assert.deepStrictEqual((yield* call("GET", "/settings", app)).body, DEFAULTS);
+      }),
+    );
+
+    it.effect("stores and replays a full dictionary without expanding other settings' budget", () =>
+      Effect.gen(function* () {
+        const { headers } = yield* signUp;
+        const spelling = (n: number) => "\u0001".repeat(47) + String(n).padStart(3, "0");
+        const words = Array.from({ length: 100 }, (_, i) => ({
+          term: spelling(i * 9),
+          aliases: Array.from({ length: 8 }, (_, j) => spelling(i * 9 + j + 1)),
+        }));
+        const saved = yield* call("PATCH", "/settings", headers, {
+          hiddenThreadTags: ["界".repeat(20_000)],
+          speechCustomWords: words,
+        });
+        assert.strictEqual(saved.status, 200);
+        const workspace = { "agt_1:/app": { title: "App" } };
+        const updated = yield* call("PATCH", "/settings/workspaces", headers, workspace);
+        assert.strictEqual(updated.status, 200);
+        const next = yield* subscribe(headers, `?since=${saved.cursor}`);
+        const replay = yield* decodeEvent((yield* next).data);
+        assert.deepStrictEqual(replay, { type: "settings.changed", settings: updated.body });
+        assert.deepStrictEqual(updated.body.speechCustomWords, words);
+        assert.deepStrictEqual(updated.body.workspaces, workspace);
+
+        for (const speechCustomWords of [[], [{ term: "界", aliases: [] }], words]) {
+          const refused = yield* call("PATCH", "/settings", headers, {
+            hiddenThreadTags: ["界".repeat(22_000)],
+            speechCustomWords,
+          });
+          assert.strictEqual(refused.status, 400);
+          assert.strictEqual(refused.body.error.code, "invalid_settings");
+        }
+        const overflow = yield* call("PATCH", "/settings", headers, {
+          threadDetailsOrder: ["x".repeat(50_000)],
+        });
+        assert.strictEqual(overflow.status, 400);
+        const stored = yield* call("GET", "/settings", headers);
+        assert.strictEqual(stored.cursor, updated.cursor);
+        assert.deepStrictEqual(stored.body, updated.body);
+      }),
+    );
+
+    it.effect("invalidates voice config only for the owner's web and app sessions", () =>
+      Effect.gen(function* () {
+        const { userId, headers: app } = yield* signUp;
+        const web = yield* webSession(userId);
+        const { headers: other } = yield* signUp;
+        const appNext = yield* subscribe(app);
+        const webNext = yield* subscribe(web);
+        const otherNext = yield* subscribe(other);
+        for (const next of [appNext, webNext, otherNext])
+          assert.strictEqual((yield* next).data.type, "ready");
+
+        const save = (headers: Record<string, string>) =>
+          call("PUT", "/voice/config", headers, {
+            provider: "openai",
+            apiKey: `${NodeCrypto.randomBytes(16).toString("hex")}same`,
+          });
+        const first = yield* save(web);
+        assert.strictEqual(first.status, 200);
+        assert.deepStrictEqual((yield* call("GET", "/voice/config", app)).body, first.body);
+        assert.strictEqual((yield* call("GET", "/settings", app)).cursor, "1");
+        const rotated = yield* save(app);
+        assert.strictEqual(rotated.status, 200);
+        assert.strictEqual(rotated.body.maskedKey, first.body.maskedKey);
+        assert.notStrictEqual(rotated.body.revision, first.body.revision);
+        assert.deepStrictEqual((yield* call("GET", "/voice/config", web)).body, rotated.body);
+        assert.strictEqual((yield* call("GET", "/voice/config", other)).body.configured, false);
+        assert.strictEqual((yield* call("DELETE", "/voice/config", web)).status, 204);
+        assert.strictEqual((yield* call("GET", "/voice/config", app)).body.configured, false);
+        for (const next of [appNext, webNext]) {
+          for (const id of ["1", "2", "3"]) {
+            const frame = yield* next;
+            assert.deepStrictEqual(frame, { id, data: { type: "voice.changed" } });
+            assert.deepStrictEqual(yield* decodeEvent(frame.data), frame.data);
+          }
+        }
+        const untouched = yield* call("GET", "/settings", other);
+        assert.strictEqual(untouched.cursor, "0");
+        const own = yield* call("PATCH", "/settings", other, { wordWrap: false });
+        assert.deepStrictEqual(yield* otherNext, {
+          id: "1",
+          data: { type: "settings.changed", settings: own.body },
+        });
       }),
     );
 

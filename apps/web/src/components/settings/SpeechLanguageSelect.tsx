@@ -1,7 +1,9 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentSpeechStatus } from "@t3tools/contracts";
 import { effectiveSpeechLanguage } from "@t3tools/shared/speech";
 import { useGT, useLocale } from "gt-react";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
+import { userSettingsLoadedAtom } from "../../state/userSettings";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 
 const languageNamesByLocale = new Map<string, Intl.DisplayNames>();
@@ -32,6 +34,7 @@ export function SpeechLanguageSelect({
 }) {
   const gt = useGT();
   const locale = useLocale();
+  const loaded = useAtomValue(userSettingsLoadedAtom);
   const preference = useClientSettings((settings) => settings.speechLanguage);
   const languages = model?.languages ?? [];
   const resolved = model
@@ -54,7 +57,7 @@ export function SpeechLanguageSelect({
   return (
     <Select
       value={preference}
-      disabled={!model}
+      disabled={!model || !loaded}
       onValueChange={(value) => {
         if (value) void updateClientSettings({ speechLanguage: value });
       }}

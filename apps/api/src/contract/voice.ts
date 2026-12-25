@@ -1,7 +1,30 @@
 import * as Schema from "effect/Schema";
 
+/** Fits a full dictionary even when every spelling must be JSON-escaped. */
+export const SPEECH_MAX_OPTIONS_BYTES = 300_000;
+
+export const SpeechLanguage = Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(16));
+
+const Word = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(50));
+export const SpeechHints = Schema.Array(Word).check(Schema.isMaxLength(8));
+export const SpeechCustomWords = Schema.Array(
+  Schema.Struct({ term: Word, aliases: Schema.Array(Word).check(Schema.isMaxLength(8)) }),
+).check(
+  Schema.isMaxLength(100),
+  Schema.makeFilter((entries) => {
+    const spellings = entries.flatMap(({ term, aliases }) => [term, ...aliases]);
+    const keys = spellings.map((spelling) => spelling.trim().normalize("NFC").toLocaleLowerCase());
+    return keys.every(Boolean) && new Set(keys).size === keys.length
+      ? true
+      : "Dictionary terms and aliases must be unique and nonempty.";
+  }),
+);
+
 export const VoiceProvider = Schema.Literals(["openai", "xai", "openrouter"]);
 export type VoiceProvider = typeof VoiceProvider.Type;
+
+/** Send the revision from recording start on POST /voice/transcribe to reject a changed target. */
+export const VOICE_REVISION_HEADER = "x-padcode-voice-revision";
 
 /**
  * The user's transcription provider as `GET /voice/config` and `PUT /voice/config` return it, one
@@ -20,6 +43,7 @@ export const VoiceConfig = Schema.Union([
     provider: VoiceProvider,
     model: Schema.String,
     maskedKey: Schema.String,
+    revision: Schema.String,
   }),
 ]);
 export type VoiceConfig = typeof VoiceConfig.Type;

@@ -2,6 +2,7 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import { AudioModule, RecordingPresets, type RecordingStatus } from "expo-audio";
 import { File } from "expo-file-system";
+import { useMessages } from "gt-react-native";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
@@ -50,11 +51,6 @@ function keepScreenAwake(tag: string): () => void {
 
 export const deviceMicrophoneOrder = (saved?: ReadonlyArray<MicrophoneEntry>) =>
   microphoneOrder(saved, Platform.OS === "android" ? "android" : "ios");
-
-const voiceInputAvailableAtom = Atom.make((get) => {
-  const route = get(voiceRouteAtom);
-  return route !== null && route.transcriber !== null;
-});
 
 /**
  * The app has one microphone and one dictation at a time, so the session
@@ -149,11 +145,16 @@ export const voiceInputAtom = Atom.make((get) => {
 
 export function useGlobalVoiceInput() {
   const { session, audioLevels } = useAtomValue(voiceInputAtom);
-  const isTranscriberAvailable = useAtomValue(voiceInputAvailableAtom);
+  const route = useAtomValue(voiceRouteAtom);
+  const m = useMessages();
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
   return {
     ...snapshot,
-    isAvailable: isTranscriberAvailable || getNativeShowcaseScene() !== null,
+    state:
+      route?.transcriber === null && snapshot.state.errorCode === "unavailable"
+        ? { ...snapshot.state, error: m(route.reason) }
+        : snapshot.state,
+    isAvailable: route !== null || getNativeShowcaseScene() !== null,
     audioLevels,
     isBusy: voiceInputBlocksSubmission(snapshot.state),
     session,

@@ -160,6 +160,29 @@ describe("padcode session", () => {
     expect(store.has("padcode.me")).toBe(false);
   });
 
+  it("retires the old account before making requests with a replacement token", async () => {
+    store.set("padcode.app-token", "app-token");
+    fetchMock.mockResolvedValueOnce(Response.json(ME));
+    uninstall = installPadcodeSession().dispose;
+    await flush();
+    expect(appAtomRegistry.get(padcodeUserIdAtom)).toBe(ME.userId);
+
+    const confirming = Promise.withResolvers<void>();
+    const response = Promise.withResolvers<Response>();
+    fetchMock.mockImplementationOnce(() => {
+      confirming.resolve();
+      return response.promise;
+    });
+    signIn.mockResolvedValueOnce({ _tag: "SignedIn", appToken: "next-token" });
+    const change = signInToPadcode();
+    await confirming.promise;
+    const previousIdentity = appAtomRegistry.get(padcodeUserIdAtom);
+    response.resolve(Response.json({ ...ME, userId: "another" }));
+    await change;
+    expect(previousIdentity).toBeNull();
+    expect(appAtomRegistry.get(padcodeUserIdAtom)).toBe("another");
+  });
+
   it("does not keep a sign-in whose /me fails", async () => {
     uninstall = installPadcodeSession().dispose;
     await flush();

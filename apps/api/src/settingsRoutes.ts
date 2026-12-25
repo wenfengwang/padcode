@@ -20,8 +20,10 @@ import {
   Settings,
   WorkspacesPatch,
 } from "./contract/settings.ts";
+import { SPEECH_MAX_OPTIONS_BYTES } from "./contract/voice.ts";
 import * as Events from "./events.ts";
 import { ApiError } from "./http.ts";
+import { providerLanguage } from "./voice/providers.ts";
 
 const headersAt = (cursor: number) => ({
   "cache-control": "no-store",
@@ -29,8 +31,25 @@ const headersAt = (cursor: number) => ({
 });
 
 const decodeSettings = Schema.decodeUnknownEffect(Settings);
+const isDatabaseText = (text: string) => text.isWellFormed() && !text.includes("\0");
+const decodePatch = Schema.decodeUnknownEffect(
+  Settings.check(
+    Schema.makeFilter(
+      ({ speechLanguage }) =>
+        providerLanguage(speechLanguage) === speechLanguage || "Unsupported recognition language",
+    ),
+    Schema.makeFilter(
+      ({ speechCustomWords }) =>
+        speechCustomWords.every(
+          ({ term, aliases }) => isDatabaseText(term) && aliases.every(isDatabaseText),
+        ) || "Dictionary terms and aliases must be valid Unicode without null characters",
+    ),
+  ),
+);
 const decodeWorkspacesPatch = Schema.decodeUnknownEffect(WorkspacesPatch);
-const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+const Json = Schema.fromJsonString(Schema.Unknown);
+const decodeJson = Schema.decodeUnknownEffect(Json);
+const encodeJson = Schema.encodeEffect(Json);
 
 const isKnownKey = (key: string) => Object.hasOwn(Settings.fields, key);
 
@@ -73,16 +92,18 @@ const layerGet = HttpRouter.add(
   }),
 );
 
-const readBody = Effect.gen(function* () {
+const readBody = Effect.fn("readSettingsBody")(function* (maxBytes: number) {
   const request = yield* HttpServerRequest.HttpServerRequest;
-  const body = yield* request.json.pipe(
-    Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(MAX_SETTINGS_BYTES)),
-    Effect.mapError(() =>
-      invalid(`The body must be a JSON object under ${MAX_SETTINGS_BYTES} bytes`),
-    ),
+  const invalidBody = () => invalid(`The body must be a JSON object under ${maxBytes} bytes`);
+  const bytes = yield* request.arrayBuffer.pipe(
+    Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(maxBytes)),
+    Effect.mapError(invalidBody),
+  );
+  const body = yield* decodeJson(new TextDecoder().decode(bytes)).pipe(
+    Effect.mapError(invalidBody),
   );
   if (!isObject(body)) return yield* invalid("The body must be a JSON object");
-  return body;
+  return { body, byteLength: bytes.byteLength };
 });
 
 const saveSettings = Effect.fn("saveSettings")(function* (
@@ -105,8 +126,14 @@ const saveSettings = Effect.fn("saveSettings")(function* (
         yield* Clock.currentTimeMillis,
       );
       const json = yield* encodeJson(next).pipe(Effect.orDie);
+      // Keep the existing stored-document limit in UTF-16 units; only the dictionary has its own bound.
       if (json.length > MAX_SETTINGS_BYTES) {
-        return yield* invalid(`Settings are limited to ${MAX_SETTINGS_BYTES} bytes`);
+        const { speechCustomWords: _, ...other } = next;
+        const general = yield* encodeJson(other).pipe(Effect.orDie);
+        if (general.length > MAX_SETTINGS_BYTES)
+          return yield* invalid(
+            `Settings excluding the dictionary are limited to ${MAX_SETTINGS_BYTES} characters`,
+          );
       }
       yield* sql`
         UPDATE user_settings
@@ -127,7 +154,9 @@ const layerPatch = HttpRouter.add(
   "PATCH",
   "/settings",
   Effect.gen(function* () {
-    const changes = yield* readBody;
+    const { body: changes, byteLength } = yield* readBody(
+      MAX_SETTINGS_BYTES + SPEECH_MAX_OPTIONS_BYTES,
+    );
     const unknown = Object.keys(changes).filter((key) => !isKnownKey(key));
     if (unknown.length > 0) return yield* invalid(`Unknown settings: ${unknown.join(", ")}`);
     const stamped = Object.values(SET_AT_KEYS).filter((key) => Object.hasOwn(changes, key));
@@ -135,9 +164,19 @@ const layerPatch = HttpRouter.add(
     if (Object.hasOwn(changes, "workspaces")) {
       return yield* invalid("Workspaces change through PATCH /settings/workspaces");
     }
-    yield* decodeSettings(changes, { onExcessProperty: "error" }).pipe(
+    const { speechCustomWords } = yield* decodePatch(changes, { onExcessProperty: "error" }).pipe(
       Effect.mapError((error) => invalid(error.message)),
     );
+    if (byteLength > MAX_SETTINGS_BYTES) {
+      const dictionary =
+        speechCustomWords.length === 0
+          ? ""
+          : yield* encodeJson(speechCustomWords).pipe(Effect.orDie);
+      if (byteLength - Buffer.byteLength(dictionary) > MAX_SETTINGS_BYTES)
+        return yield* invalid(
+          `Settings excluding the dictionary are limited to ${MAX_SETTINGS_BYTES} bytes`,
+        );
+    }
     return yield* saveSettings((stored, now) => {
       const setAt = setTimeAfter(now, stored);
       const next: Record<string, unknown> = { ...stored, ...changes };
@@ -153,8 +192,8 @@ const layerPatchWorkspaces = HttpRouter.add(
   "PATCH",
   "/settings/workspaces",
   Effect.gen(function* () {
-    const patch = yield* readBody.pipe(
-      Effect.flatMap((body) =>
+    const patch = yield* readBody(MAX_SETTINGS_BYTES).pipe(
+      Effect.flatMap(({ body }) =>
         decodeWorkspacesPatch(body, { onExcessProperty: "error" }).pipe(
           Effect.mapError((error) => invalid(error.message)),
         ),

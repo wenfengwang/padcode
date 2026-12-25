@@ -2,7 +2,11 @@ import { msg } from "gt-react-native";
 
 import { m } from "../../i18n/messages";
 import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, type EnvironmentId } from "@t3tools/contracts";
-import { VoiceTranscriptionError } from "@t3tools/client-runtime/voice-input";
+import {
+  VoiceTranscriptionError,
+  type VoiceTranscriber,
+} from "@t3tools/client-runtime/voice-input";
+import { cloudSpeechLanguages, effectiveSpeechLanguage } from "@t3tools/shared/speech";
 import * as Effect from "effect/Effect";
 import { Atom, AsyncResult } from "effect/reactivity";
 import { requireOptionalNativeModule } from "expo";
@@ -10,6 +14,12 @@ import { requireOptionalNativeModule } from "expo";
 import { transcribeVoice } from "../../padcodeApi";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { padcodeUserIdAtom } from "../../state/padcodeAuthState";
+import {
+  userSettingsLoadedAtom,
+  userSpeechCustomWordsAtom,
+  userSpeechLanguageAtom,
+} from "../../state/userSettings";
+import { voiceConfigAtom } from "../../state/voiceConfig";
 import { uuidv4 } from "../../lib/uuid";
 import { createEnvironmentTranscriber } from "./environmentTranscriber";
 import { readVoiceGrant, writeVoiceGrant, type VoiceGrant } from "./voiceGrantStorage";
@@ -38,23 +48,44 @@ const native = requireOptionalNativeModule<{
 }>("T3VoiceTranscription");
 export const hasEnvironmentVoiceCapture = typeof native?.decodeRecording === "function";
 
-/** Dictation transcribes on the Padcode API with the signed-in user's voice config. */
-const padcodeTranscriber = createEnvironmentTranscriber({
-  canSend: () => true,
-  prepare: async () => "auto",
-  decode: (uri) => {
-    if (!native?.decodeRecording)
-      throw new VoiceTranscriptionError({
-        code: "unavailable",
-        message: m(msg("Update Padcode to use dictation.")),
-      });
-    return native.decodeRecording(uri);
-  },
-  upload: (pcm, signal) => transcribeVoice(pcm, DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, signal),
+// The destination is fixed for the recording; language and dictionary follow the account until upload.
+export const voiceRouteAtom = Atom.make((get) => {
+  if (!hasEnvironmentVoiceCapture || get(padcodeUserIdAtom) === null) return null;
+  const config = get(voiceConfigAtom);
+  if (
+    AsyncResult.isFailure(config) ||
+    (AsyncResult.isSuccess(config) && config.value?.configured === false)
+  ) {
+    return { transcriber: null, reason: msg("Check your voice provider in Settings → Voice.") };
+  }
+  if (!AsyncResult.isSuccess(config) || !config.value?.configured || !get(userSettingsLoadedAtom)) {
+    return { transcriber: null, reason: msg("Loading…") };
+  }
+  const { revision } = config.value;
+  const { registry } = get;
+  const transcriber: VoiceTranscriber = createEnvironmentTranscriber({
+    canSend: () => registry.get(voiceRouteAtom)?.transcriber === transcriber,
+    prepare: async () =>
+      effectiveSpeechLanguage(cloudSpeechLanguages, registry.get(userSpeechLanguageAtom)),
+    decode: (uri) => {
+      if (!native?.decodeRecording)
+        throw new VoiceTranscriptionError({
+          code: "unavailable",
+          message: m(msg("Update Padcode to use dictation.")),
+        });
+      return native.decodeRecording(uri);
+    },
+    upload: (pcm, signal) =>
+      transcribeVoice(
+        pcm,
+        {
+          ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+          speechLanguage: registry.get(userSpeechLanguageAtom),
+          speechCustomWords: registry.get(userSpeechCustomWordsAtom),
+        },
+        revision,
+        signal,
+      ),
+  });
+  return { transcriber };
 });
-
-export const voiceRouteAtom = Atom.make((get) =>
-  get(padcodeUserIdAtom) === null
-    ? null
-    : { transcriber: hasEnvironmentVoiceCapture ? padcodeTranscriber : null },
-);

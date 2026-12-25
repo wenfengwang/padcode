@@ -1,19 +1,40 @@
+import { createVoiceConfigStore } from "@t3tools/client-runtime/voice-input";
 import * as Effect from "effect/Effect";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 
-import { fetchVoiceConfig, fetchVoiceModels, toPadcodeApiError } from "../padcodeApi";
-import { padcodeUserIdAtom } from "./padcodeAuthState";
+import {
+  deleteVoiceConfig,
+  fetchVoiceConfig,
+  fetchVoiceModels,
+  saveVoiceConfig,
+  toPadcodeApiError,
+} from "../padcodeApi";
+import { subscribePadcodeEvents } from "../padcodeEvents";
+import { appAtomRegistry } from "./atom-registry";
 
-export const voiceConfigAtom = Atom.make((get) =>
-  get(padcodeUserIdAtom) === null
-    ? Effect.succeed(null)
-    : Effect.tryPromise({ try: fetchVoiceConfig, catch: toPadcodeApiError }),
-).pipe(Atom.withLabel("padcode-api:voice-config"));
+export const {
+  configAtom: voiceConfigAtom,
+  start: startVoiceConfigSync,
+  clear: clearVoiceConfig,
+  refresh: refreshVoiceConfig,
+  update: updateVoiceConfig,
+} = createVoiceConfigStore({
+  registry: appAtomRegistry,
+  fetch: fetchVoiceConfig,
+  save: saveVoiceConfig,
+  remove: deleteVoiceConfig,
+  subscribe: subscribePadcodeEvents,
+});
 
-export const voiceModelsAtom = Atom.family((openRouter: boolean) =>
+export const configuredVoiceAtom = Atom.make((get) => {
+  const config = get(voiceConfigAtom);
+  return AsyncResult.isSuccess(config) && config.value?.configured ? config.value : null;
+});
+
+export const voiceModelsAtom = Atom.family((userId: string | null) =>
   Atom.make(
-    openRouter
-      ? Effect.tryPromise({ try: fetchVoiceModels, catch: toPadcodeApiError })
-      : Effect.succeed(null),
+    userId === null
+      ? Effect.succeed(null)
+      : Effect.tryPromise({ try: fetchVoiceModels, catch: toPadcodeApiError }),
   ).pipe(Atom.withLabel("padcode-api:voice-models")),
 );

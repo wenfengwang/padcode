@@ -15,6 +15,7 @@ import { appAtomRegistry } from "./atom-registry";
 import { padcodeAuthAtom, type PadcodeAuthState } from "./padcodeAuthState";
 import { forgetPaddockClient } from "./paddockClient";
 import { clearUserSettings } from "./userSettings";
+import { clearVoiceConfig } from "./voiceConfig";
 
 const TOKEN_KEY = "padcode.app-token";
 const ME_RETRY_MS = 5_000;
@@ -33,6 +34,7 @@ async function clearSession(): Promise<void> {
   setPadcodeBearerToken(null);
   forgetPaddockClient();
   clearUserSettings();
+  clearVoiceConfig();
   setAuth({ status: "signedOut" });
   await Promise.all([
     clearKeptAttachmentFiles().catch(() => {}),
@@ -94,9 +96,12 @@ export function installPadcodeSession() {
 export async function signInToPadcode(): Promise<PaddockSignInResult> {
   const result = await signInWithPaddock();
   if (result._tag !== "SignedIn") return result;
-  generation += 1;
-  const signingIn = generation;
+  const replacing = appAtomRegistry.get(padcodeAuthAtom).status === "signedIn";
+  const cleared = replacing ? clearSession() : null;
+  const signingIn = ++generation;
   clearTimeout(meRetry);
+  if (cleared) await cleared;
+  if (signingIn !== generation) return result;
   setPadcodeBearerToken(result.appToken);
   let me: Me;
   try {

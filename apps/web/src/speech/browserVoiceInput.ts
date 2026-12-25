@@ -16,6 +16,7 @@ import { createBrowserPcmCapture } from "./browserPcmCapture";
 const isVoiceTranscriptionError = Schema.is(VoiceTranscriptionError);
 
 export function createBrowserVoiceInputPlatform(input: {
+  readonly revision: string;
   readonly getTranscriptionOptions: () => SpeechTranscriptionOptions;
   readonly getMicrophoneId: () => string | Promise<string>;
   readonly onLevel: (level: number) => void;
@@ -23,6 +24,7 @@ export function createBrowserVoiceInputPlatform(input: {
   readonly onError: (message: string, code?: VoiceInputErrorCode) => void;
 }) {
   return createBrowserPcmCapture(input, async (options) => {
+    const { revision } = input;
     const recordingOptions = input.getTranscriptionOptions();
     throwIfVoiceTranscriptionAborted(options.signal);
     return {
@@ -31,7 +33,7 @@ export function createBrowserVoiceInputPlatform(input: {
         try {
           const response = await fetch(uri, { signal });
           const pcm = new Uint8Array(await response.arrayBuffer());
-          const text = await transcribeVoice(pcm, recordingOptions, signal);
+          const text = await transcribeVoice(pcm, recordingOptions, revision, signal);
           throwIfVoiceTranscriptionAborted(signal);
           return text;
         } catch (cause) {

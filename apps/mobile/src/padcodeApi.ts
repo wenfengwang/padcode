@@ -36,10 +36,11 @@ import {
   type WorkspacesPatch,
 } from "@t3tools/padcode-api/contract/settings";
 import { UsagePrices } from "@t3tools/padcode-api/contract/usagePrices";
-import type {
-  VoiceConfig,
-  VoiceConfigInput,
-  VoiceModel,
+import {
+  VOICE_REVISION_HEADER,
+  type VoiceConfig,
+  type VoiceConfigInput,
+  type VoiceModel,
 } from "@t3tools/padcode-api/contract/voice";
 import type { SpeechTranscriptionOptions } from "@t3tools/contracts";
 import { encodeSpeechPcmRequest } from "@t3tools/shared/speech";
@@ -309,32 +310,38 @@ export async function fetchQueuedAttachment(
   };
 }
 
-export function fetchVoiceConfig(): Promise<VoiceConfig> {
-  return request<VoiceConfig>("/voice/config");
+export function fetchVoiceConfig(signal?: AbortSignal): Promise<VoiceConfig> {
+  return request<VoiceConfig>("/voice/config", { signal });
 }
 
-export function saveVoiceConfig(input: VoiceConfigInput): Promise<VoiceConfig> {
-  return request<VoiceConfig>("/voice/config", { method: "PUT", ...json(input) });
+export function saveVoiceConfig(
+  input: VoiceConfigInput,
+  signal?: AbortSignal,
+): Promise<VoiceConfig> {
+  return request<VoiceConfig>("/voice/config", { method: "PUT", ...json(input), signal });
 }
 
-export function deleteVoiceConfig(): Promise<void> {
-  return request<void>("/voice/config", { method: "DELETE" });
+export function deleteVoiceConfig(signal?: AbortSignal): Promise<void> {
+  return request<void>("/voice/config", { method: "DELETE", signal });
 }
 
-export async function fetchVoiceModels(): Promise<ReadonlyArray<VoiceModel>> {
-  return (await request<{ readonly models: ReadonlyArray<VoiceModel> }>("/voice/models")).models;
+export async function fetchVoiceModels(signal?: AbortSignal): Promise<ReadonlyArray<VoiceModel>> {
+  return (
+    await request<{ readonly models: ReadonlyArray<VoiceModel> }>("/voice/models", { signal })
+  ).models;
 }
 
 /** Transcribes 16 kHz mono Float32 PCM with the user's voice config on the Padcode API. */
 export async function transcribeVoice(
   pcm: Uint8Array,
   options: SpeechTranscriptionOptions,
+  revision: string,
   signal: AbortSignal,
 ): Promise<string> {
   return (
     await request<{ readonly text: string }>("/voice/transcribe", {
       method: "POST",
-      headers: { "content-type": "application/octet-stream" },
+      headers: { "content-type": "application/octet-stream", [VOICE_REVISION_HEADER]: revision },
       body: encodeSpeechPcmRequest(pcm, options),
       signal,
     })

@@ -14,6 +14,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ApiConfig from "../src/config.ts";
+import { VOICE_REVISION_HEADER, type VoiceConfig } from "../src/contract/voice.ts";
 import * as Credentials from "../src/credentials.ts";
 import * as Db from "../src/db.ts";
 import * as Server from "../src/server.ts";
@@ -117,6 +118,13 @@ const reset = Effect.fn("reset")(function* (text = "") {
 
 const errorCode = (body: unknown) => (body as { error: { code: string } }).error.code;
 
+const revisionOf = (body: unknown) => {
+  const config = body as VoiceConfig;
+  assert.isTrue(config.configured);
+  assert.isString(config.revision);
+  return config.revision;
+};
+
 describe("voice", () => {
   it.layer(layerApp, { excludeTestServices: true })((it) => {
     it.effect("stores the key encrypted and only ever returns it masked", () =>
@@ -136,6 +144,7 @@ describe("voice", () => {
           provider: "openai",
           model: "gpt-transcribe",
           maskedKey: "••••1234",
+          revision: revisionOf(saved.body),
         };
         assert.deepStrictEqual(saved, { status: 200, body: expected });
         assert.deepStrictEqual(
@@ -150,7 +159,7 @@ describe("voice", () => {
         assert.notInclude(Buffer.from(row!.key_ciphertext).toString("latin1"), "openai-test");
 
         const kept = yield* putConfig(auth, { provider: "openai", model: "gpt-transcribe" });
-        assert.deepStrictEqual(kept.body, expected);
+        assert.deepStrictEqual(kept.body, { ...expected, revision: revisionOf(kept.body) });
 
         const switched = yield* putConfig(auth, { provider: "xai" });
         assert.strictEqual(switched.status, 400);
@@ -160,6 +169,104 @@ describe("voice", () => {
         assert.strictEqual(cleared.status, 204);
         const after = yield* call(HttpClientRequest.get("/voice/config"), auth);
         assert.strictEqual((after.body as { configured: boolean }).configured, false);
+      }),
+    );
+
+    it.effect("does not forward a recording to a provider selected after recording started", () =>
+      Effect.gen(function* () {
+        const fake = yield* reset("ok");
+        const { userId, auth } = yield* signIn("recording");
+        const token = yield* Store.createSession({ userId, kind: "web" });
+        const web = { cookie: `padcode_session=${token}`, origin: "http://web.test" };
+        yield* putConfig(auth, { provider: "openai", apiKey: OPENAI_KEY });
+        const original = yield* call(HttpClientRequest.get("/voice/config"), auth);
+        assert.strictEqual(original.status, 200);
+        const sql = yield* SqlClient.SqlClient;
+        const [row] = yield* sql<{ revision: string }>`
+          SELECT EXTRACT(EPOCH FROM updated_at)::text AS revision FROM voice_settings WHERE user_id = ${userId}
+        `;
+        const revision = revisionOf(original.body);
+        assert.strictEqual(revision, row?.revision);
+        const switched = yield* putConfig(web, { provider: "xai", apiKey: "fixture" });
+        assert.strictEqual(switched.status, 200);
+        const before = fake.requests.length;
+        const stale = yield* transcribe({ ...auth, [VOICE_REVISION_HEADER]: revision }, {});
+        assert.strictEqual(fake.requests.length, before);
+        assert.strictEqual(stale.status, 409);
+        assert.strictEqual(errorCode(stale.body), "voice_config_changed");
+
+        const current = { ...auth, [VOICE_REVISION_HEADER]: revisionOf(switched.body) };
+        for (const headers of [current, auth]) {
+          const result = yield* transcribe(headers, { provider: "openai" });
+          assert.strictEqual(result.status, 200);
+          assert.strictEqual(fake.requests.at(-1)?.path, "/xai");
+        }
+        assert.strictEqual(fake.requests.length, before + 2);
+      }),
+    );
+
+    it.effect(
+      "rejects an old revision after a same-mask key rotation, model edit or re-creation",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* reset("ok");
+          const { auth } = yield* signIn("target");
+          const before = fake.requests.length;
+          const rejected = Effect.fn("rejected")(function* (
+            body: unknown,
+            code = "voice_config_changed",
+          ) {
+            const response = yield* transcribe(
+              { ...auth, [VOICE_REVISION_HEADER]: revisionOf(body) },
+              {},
+            );
+            assert.strictEqual(response.status, 409);
+            assert.strictEqual(errorCode(response.body), code);
+            assert.strictEqual(fake.requests.length, before);
+          });
+          const model = { provider: "openrouter", model: "acme/whisper-x" };
+          const saved = yield* putConfig(auth, { ...model, apiKey: "fixture-one-same" });
+          const rotated = yield* putConfig(auth, { ...model, apiKey: "fixture-two-same" });
+          yield* rejected(saved.body);
+          const moved = yield* putConfig(auth, { ...model, model: "beta/ear" });
+          yield* rejected(rotated.body);
+          assert.deepStrictEqual(yield* call(HttpClientRequest.get("/voice/config"), auth), moved);
+          assert.strictEqual(
+            (yield* call(HttpClientRequest.delete("/voice/config"), auth)).status,
+            204,
+          );
+          yield* rejected(moved.body, "voice_not_configured");
+          const restored = yield* putConfig(auth, {
+            ...model,
+            model: "beta/ear",
+            apiKey: "fixture-two-same",
+          });
+          yield* rejected(moved.body);
+          const result = yield* transcribe(
+            { ...auth, [VOICE_REVISION_HEADER]: revisionOf(restored.body) },
+            {},
+          );
+          assert.strictEqual(result.status, 200);
+          assert.strictEqual(fake.requests.length, before + 1);
+        }),
+    );
+
+    it.effect("allows the recording revision in a web transcription preflight", () =>
+      Effect.gen(function* () {
+        const preflight = yield* HttpClient.execute(
+          HttpClientRequest.make("OPTIONS")("/voice/transcribe").pipe(
+            HttpClientRequest.setHeaders({
+              origin: "http://web.test",
+              "access-control-request-method": "POST",
+              "access-control-request-headers": "content-type, x-padcode-voice-revision",
+            }),
+          ),
+        );
+        assert.strictEqual(preflight.status, 204);
+        assert.strictEqual(preflight.headers["access-control-allow-origin"], "http://web.test");
+        const allowed = preflight.headers["access-control-allow-headers"]?.split(/,\s*/) ?? [];
+        assert.include(allowed, "x-padcode-voice-revision");
+        assert.notInclude(allowed, "*");
       }),
     );
 
@@ -197,11 +304,21 @@ describe("voice", () => {
       }),
     );
 
-    it.effect("transcribes with OpenAI and cleans up the transcript", () =>
+    it.effect("transcribes and cleans up using the client's resolved language and vocabulary", () =>
       Effect.gen(function* () {
         const fake = yield* reset();
         const { auth } = yield* signIn("speaker");
         yield* putConfig(auth, { provider: "openai", apiKey: OPENAI_KEY });
+        const saved = yield* call(
+          HttpClientRequest.patch("/settings").pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              speechLanguage: "fr",
+              speechCustomWords: [{ term: "AccountTerm", aliases: ["post gress"] }],
+            }),
+          ),
+          auth,
+        );
+        assert.strictEqual(saved.status, 200);
         fake.reply.status = 200;
         fake.reply.text = " Um, deploy it to post gress now ";
         const before = fake.requests.length;
@@ -226,6 +343,7 @@ describe("voice", () => {
         assert.match(form, /name="languages\[\]"\r\n\r\nen\r\n/);
         assert.match(form, /name="keywords\[\]"\r\n\r\nPadcode\r\n/);
         assert.match(form, /name="keywords\[\]"\r\n\r\nPostgres\r\n/);
+        assert.notInclude(form, "AccountTerm");
         assert.include(form, "RIFF");
         assert.include(form, 'filename="dictation.wav"');
       }),
@@ -324,7 +442,7 @@ describe("voice", () => {
     it.effect("keeps or replaces the key on update", () =>
       Effect.gen(function* () {
         yield* reset();
-        const { auth } = yield* signIn("updater");
+        const { userId, auth } = yield* signIn("updater");
         yield* putConfig(auth, {
           provider: "openrouter",
           model: "acme/whisper-x",
@@ -336,11 +454,68 @@ describe("voice", () => {
           provider: "openrouter",
           model: "beta/ear",
           maskedKey: "••••efgh",
+          revision: revisionOf(moved.body),
         });
         const switched = yield* putConfig(auth, { provider: "openai", apiKey: OPENAI_KEY });
         assert.strictEqual((switched.body as { maskedKey: string }).maskedKey, "••••1234");
         const short = yield* putConfig(auth, { provider: "openai", apiKey: "sk-short" });
         assert.strictEqual((short.body as { maskedKey: string }).maskedKey, "••••");
+        const refused = yield* putConfig(auth, { provider: "xai" });
+        assert.strictEqual(refused.status, 400);
+        const sql = yield* SqlClient.SqlClient;
+        const events = yield* sql`
+          SELECT event FROM user_events WHERE user_id = ${userId} ORDER BY seq
+        `;
+        assert.deepStrictEqual(
+          events,
+          Array.from({ length: 4 }, () => ({ event: { type: "voice.changed" } })),
+        );
+      }),
+    );
+
+    it.effect("rolls back voice updates and deletes if their event cannot commit", () =>
+      Effect.gen(function* () {
+        const { userId, auth } = yield* signIn("atomic");
+        const saved = yield* putConfig(auth, { provider: "openai", apiKey: OPENAI_KEY });
+        assert.strictEqual(saved.status, 200);
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`INSERT INTO user_events (user_id, seq, event)
+          VALUES (${userId}, 2, '{"type":"voice.changed"}'::jsonb)`;
+        const update = yield* putConfig(auth, { provider: "xai", apiKey: "fixture" });
+        assert.strictEqual(update.status, 500);
+        assert.deepStrictEqual(yield* call(HttpClientRequest.get("/voice/config"), auth), saved);
+        const removed = yield* call(HttpClientRequest.delete("/voice/config"), auth);
+        assert.strictEqual(removed.status, 500);
+        assert.deepStrictEqual(yield* call(HttpClientRequest.get("/voice/config"), auth), saved);
+        const [cursor] =
+          yield* sql`SELECT seq::integer FROM user_event_cursors WHERE user_id = ${userId}`;
+        assert.deepStrictEqual(cursor, { seq: 1 });
+      }),
+    );
+
+    it.effect("a concurrent model-only edit cannot restore a replaced or deleted key", () =>
+      Effect.gen(function* () {
+        const { auth } = yield* signIn("concurrent");
+        const model = { provider: "openrouter", model: "acme/whisper-x" };
+        const first = yield* putConfig(auth, { ...model, apiKey: "fixture" });
+        assert.strictEqual(first.status, 200);
+        const edit = putConfig(auth, { ...model, model: "beta/ear" });
+        const [rotation, changed] = yield* Effect.all(
+          [putConfig(auth, { ...model, apiKey: "fixture-rotated" }), edit],
+          { concurrency: 2 },
+        );
+        assert.strictEqual(rotation.status, 200);
+        assert.strictEqual(changed.status, 200);
+        const active = yield* call(HttpClientRequest.get("/voice/config"), auth);
+        assert.strictEqual((active.body as { maskedKey: string }).maskedKey, "••••ated");
+        const [removed, racing] = yield* Effect.all(
+          [call(HttpClientRequest.delete("/voice/config"), auth), edit],
+          { concurrency: 2 },
+        );
+        assert.strictEqual(removed.status, 204);
+        assert.include([200, 400], racing.status);
+        const cleared = yield* call(HttpClientRequest.get("/voice/config"), auth);
+        assert.strictEqual((cleared.body as { configured: boolean }).configured, false);
       }),
     );
 

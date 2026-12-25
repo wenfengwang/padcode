@@ -36,6 +36,7 @@ import { applyServerSettingsPatch, resolveModelPreferences } from "@t3tools/shar
 import * as Equal from "effect/Equal";
 import { toastManager } from "~/components/ui/toast";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { padcodeAccountSignal } from "~/state/padcodeAuth";
 import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
 import {
   __resetUserSettingsForTests,
@@ -126,9 +127,11 @@ function splitUserPatch(patch: object): {
 
 function saveUserSettings(patch: SettingsPatch): Promise<boolean> {
   if (Object.keys(patch).length === 0) return Promise.resolve(true);
+  const account = padcodeAccountSignal();
   return updateUserSettings(patch).then(
     () => true,
     (error: unknown) => {
+      if (account?.aborted) return false;
       toastManager.add({
         type: "error",
         title: m(msg("Setting not saved")),

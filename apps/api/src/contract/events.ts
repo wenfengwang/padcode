@@ -13,6 +13,9 @@ export const SettingsChanged = Schema.Struct({
   settings: Settings,
 });
 
+/** Invalidate GET /voice/config without putting any key material in the event log. */
+export const VoiceChanged = Schema.Struct({ type: Schema.Literal("voice.changed") });
+
 export const ReadStateChanged = Schema.Struct({
   type: Schema.Literal("readState.changed"),
   readState: ReadState,
@@ -64,6 +67,7 @@ export const ScheduledTaskRan = Schema.Struct({
 export const UserEvent = Schema.Union([
   ServersChanged,
   SettingsChanged,
+  VoiceChanged,
   ReadStateChanged,
   GitHubChanged,
   PullRequestStatusChanged,

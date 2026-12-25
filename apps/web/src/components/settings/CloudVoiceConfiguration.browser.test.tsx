@@ -2,6 +2,8 @@ import type { VoiceConfig } from "@t3tools/padcode-api/contract/voice";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
+import { AppAtomRegistryProvider } from "../../rpc/atomRegistry";
+import { startVoiceConfigSync } from "../../speech/voiceConfig";
 import "~/index.css";
 import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
 import { SettingsScopeProvider } from "./SettingsScopeContext";
@@ -81,13 +83,17 @@ async function withVoicePanel(
       provider: payload.provider,
       model: payload.provider === "openrouter" ? payload.model! : FIXED_MODELS[payload.provider],
       maskedKey: `••••${key.slice(-4)}`,
+      revision: `saved-${writes.length}`,
     };
     return Response.json(config);
   });
+  cleanup.defer(startVoiceConfigSync("test"));
   await using screen = await render(
-    <SettingsScopeProvider search={{}} onChange={() => {}}>
-      <VoiceSettingsPanel />
-    </SettingsScopeProvider>,
+    <AppAtomRegistryProvider>
+      <SettingsScopeProvider search={{}} onChange={() => {}}>
+        <VoiceSettingsPanel />
+      </SettingsScopeProvider>
+    </AppAtomRegistryProvider>,
   );
   await body({ screen, writes, failNextWrite: () => (failNext = true) });
 }
@@ -134,7 +140,13 @@ it("enables the chosen provider only after the server saves its key", async () =
 
 it("shows the masked saved key and replaces it without exposing the old one", async () => {
   await withVoicePanel(
-    { configured: true, provider: "openai", model: "gpt-transcribe", maskedKey: "••••wxyz" },
+    {
+      configured: true,
+      provider: "openai",
+      model: "gpt-transcribe",
+      maskedKey: "••••wxyz",
+      revision: "initial",
+    },
     async ({ screen, writes }) => {
       await screen.getByRole("button", { name: "Manage key" }).click();
       const dialog = page.getByRole("dialog");
@@ -160,7 +172,13 @@ it.each([
   ],
 ])("%s deletes the server voice config", async (name, remove) => {
   await withVoicePanel(
-    { configured: true, provider: "xai", model: "grok-voice-transcribe-2.0", maskedKey: "••••" },
+    {
+      configured: true,
+      provider: "xai",
+      model: "grok-voice-transcribe-2.0",
+      maskedKey: "••••",
+      revision: "initial",
+    },
     async ({ screen, writes }) => {
       const destination = screen.getByRole("combobox", { name: "Transcribe with" });
       await expect.element(destination).toHaveTextContent("Grok Voice Transcribe via Padcode");

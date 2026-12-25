@@ -392,11 +392,19 @@ export function createUserSettingsStore(input: {
    * save the API refused also drops the changes to the same settings queued behind it, which may
    * build on it; one that only took too long does not, as the API may have taken it.
    */
-  const update = (patch: SettingsPatch): Promise<void> =>
-    save(
+  const update = (patch: SettingsPatch): Promise<void> => {
+    const dictionary = patch.speechCustomWords === undefined ? undefined : read().speechCustomWords;
+    return save(
       { keys: Object.keys(patch), apply: (settings) => ({ ...settings, ...patch }) as Settings },
-      (signal) => source.patch(patch, signal),
+      (signal) => {
+        // The API replaces the entire dictionary. Never send an edit based on a superseded list.
+        if (dictionary && !sameValue(dictionary, session.confirmed.speechCustomWords)) {
+          return Promise.reject(new Error("The dictionary changed on another device."));
+        }
+        return source.patch(patch, signal);
+      },
     );
+  };
 
   /** Changes workspace records the same way; the API merges each change field by field. */
   const updateWorkspaces = (patch: WorkspacesPatch): Promise<void> =>

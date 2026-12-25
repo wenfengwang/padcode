@@ -1,5 +1,5 @@
 import { T, useGT, useMessages, plural, part } from "gt-react-native";
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { cloudSpeechDisclosure } from "@t3tools/shared/speechCopy";
 import type { SecretRequestSource } from "@t3tools/client-runtime/secret-request";
 import {
@@ -11,10 +11,10 @@ import {
   type CloudSpeechModel,
   type SecretProviderId,
 } from "@t3tools/contracts";
-import type { VoiceConfig, VoiceConfigInput } from "@t3tools/padcode-api/contract/voice";
+import type { VoiceConfigInput } from "@t3tools/padcode-api/contract/voice";
 import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/reactivity";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, use, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { Sheet } from "../../components/ui/Sheet";
 import * as Dialog from "../../components/ui/Dialog";
@@ -24,18 +24,20 @@ import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { Chip } from "../../components/ui/Chip";
 import { ListSection } from "../../components/ui/ListSection";
-import { deleteVoiceConfig, saveVoiceConfig } from "../../padcodeApi";
-import { padcodeUserIdAtom } from "../../state/padcodeAuthState";
-import { voiceConfigAtom, voiceModelsAtom } from "../../state/voiceConfig";
+import { padcodeAuthAtom, padcodeUserIdAtom } from "../../state/padcodeAuthState";
+import {
+  configuredVoiceAtom,
+  refreshVoiceConfig,
+  updateVoiceConfig,
+  voiceConfigAtom,
+  voiceModelsAtom,
+} from "../../state/voiceConfig";
 
 const isApiKey = Schema.is(CloudSpeechApiKey);
 const isModelId = Schema.is(CloudSpeechModelId);
 const MODEL_ROWS = 6;
 const PADCODE = "Padcode";
 const NO_SOURCES: ReadonlyArray<SecretRequestSource> = [];
-
-const configuredVoice = (config: AsyncResult.AsyncResult<VoiceConfig | null, unknown>) =>
-  AsyncResult.isSuccess(config) && config.value?.configured ? config.value : null;
 
 export function CloudVoiceChoice({
   open,
@@ -46,8 +48,9 @@ export function CloudVoiceChoice({
 }) {
   const gt = useGT();
   const config = useAtomValue(voiceConfigAtom);
-  const active = configuredVoice(config);
-  const usable = useAtomValue(padcodeUserIdAtom) !== null;
+  const active = useAtomValue(configuredVoiceAtom);
+  const userId = useAtomValue(padcodeUserIdAtom);
+  const usable = userId !== null;
   return (
     <>
       <ListChoiceRow
@@ -59,13 +62,15 @@ export function CloudVoiceChoice({
               ? gt`Not connected`
               : AsyncResult.isFailure(config)
                 ? gt`Could not load keys · Retry`
-                : gt`Use your own API key`
+                : AsyncResult.isSuccess(config) && config.value
+                  ? gt`Use your own API key`
+                  : gt`Checking API keys…`
         }
         selected={active !== null}
         disabled={!usable}
         onPress={() => onOpenChange(true)}
       />
-      {open && <CloudChoices onClose={() => onOpenChange(false)} />}
+      {open && usable && <CloudChoices key={userId} onClose={() => onOpenChange(false)} />}
     </>
   );
 }
@@ -167,15 +172,20 @@ function Separated({ children }: { children: ReactNode }) {
 function CloudChoices({ onClose }: { onClose: () => void }) {
   const gt = useGT();
   const messages = useMessages();
+  const registry = use(RegistryContext);
+  const auth = useAtomValue(padcodeAuthAtom);
   const config = useAtomValue(voiceConfigAtom);
-  const reload = useAtomRefresh(voiceConfigAtom);
-  const canManage = useAtomValue(padcodeUserIdAtom) !== null;
-  const active = configuredVoice(config);
-  const [editing, setEditing] = useState<{
+  const canManage = auth.status === "signedIn";
+  const active = useAtomValue(configuredVoiceAtom);
+  const [editor, setEditing] = useState<{
+    base: typeof config;
     provider: CloudSpeechProvider;
     enable: boolean;
   } | null>(null);
-  const catalogAtom = voiceModelsAtom(editing?.provider === "openrouter");
+  const editing = editor?.base === config ? editor : null;
+  const catalogAtom = voiceModelsAtom(
+    canManage && editing?.provider === "openrouter" ? auth.me.userId : null,
+  );
   const models = useAtomValue(catalogAtom);
   const reloadModels = useAtomRefresh(catalogAtom);
   const [draft, setDraft] = useState("");
@@ -190,7 +200,7 @@ function CloudChoices({ onClose }: { onClose: () => void }) {
     setSourceId(null);
     setDraft("");
     setModel(provider === "openrouter" ? (activeModel ?? "") : "");
-    setEditing({ provider, enable });
+    setEditing({ base: config, provider, enable });
   };
   const reset = () => {
     setDraft("");
@@ -198,19 +208,23 @@ function CloudChoices({ onClose }: { onClose: () => void }) {
     setEditing(null);
   };
   const save = async (input: VoiceConfigInput | null) => {
-    if (!canManage || saving) return;
-    const write = input === null ? deleteVoiceConfig : () => saveVoiceConfig(input);
+    if (
+      !canManage ||
+      saving ||
+      registry.get(padcodeAuthAtom) !== auth ||
+      registry.get(voiceConfigAtom) !== config
+    )
+      return;
     setSaving(true);
     try {
-      await write();
+      await updateVoiceConfig(input);
     } catch {
+      if (registry.get(padcodeAuthAtom) !== auth) return;
       setSaving(false);
       Dialog.alert(gt`Could not update the API key`, gt`Check your connection and try again.`);
       return;
     }
-    setSaving(false);
-    reload();
-    onClose();
+    if (registry.get(padcodeAuthAtom) === auth) onClose();
   };
   const catalog = AsyncResult.isSuccess(models) ? models.value : null;
   const content = (() => {
@@ -226,7 +240,7 @@ function CloudChoices({ onClose }: { onClose: () => void }) {
                   : gt`Checking API keys…`
             }
             disabled={!canManage || config._tag !== "Failure"}
-            onPress={reload}
+            onPress={() => void refreshVoiceConfig()}
           />
         </ListSection>
       );

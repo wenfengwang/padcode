@@ -87,8 +87,37 @@ describe("subscribePadcodeEvents", () => {
       },
       5,
     );
+    stream.send('id: 6\ndata: {"type":"voice.changed"}\n\n');
+    await flush();
+    expect(onEvent).toHaveBeenLastCalledWith({ type: "voice.changed" }, 6);
     stop();
     expect(expoFetch.mock.calls[0]![1].signal.aborted).toBe(true);
+  });
+
+  it("never hands a new account the previous stream or its cursor while a listener lingers", async () => {
+    const first = streamResponse();
+    const second = streamResponse();
+    expoFetch.mockResolvedValueOnce(first.response).mockResolvedValueOnce(second.response);
+    const stop = subscribePadcodeEvents({});
+    first.send('id: 8\ndata: {"type":"ready","cursor":8}\n\n');
+    await flush();
+    setPadcodeBearerToken("another-token");
+    const onLoad = vi.fn();
+    const onEvent = vi.fn();
+    const stopNext = subscribePadcodeEvents({ onLoad, onEvent });
+    try {
+      expect(onLoad).not.toHaveBeenCalled();
+      expect(expoFetch.mock.calls[0]![1].signal.aborted).toBe(true);
+      expect(expoFetch.mock.calls[1]![0]).toBe("https://api.example.test/events");
+      first.send('id: 9\ndata: {"type":"settings.changed","settings":{}}\n\n');
+      second.send('id: 2\ndata: {"type":"ready","cursor":2}\n\n');
+      await flush();
+      expect(onEvent).not.toHaveBeenCalled();
+      expect(onLoad).toHaveBeenCalledOnce();
+    } finally {
+      stopNext();
+      stop();
+    }
   });
 
   it("resumes from the cursor on a forced reconnect", async () => {
@@ -96,7 +125,8 @@ describe("subscribePadcodeEvents", () => {
     const second = streamResponse();
     expoFetch.mockResolvedValueOnce(first.response).mockResolvedValueOnce(second.response);
     const onLoad = vi.fn();
-    const stop = subscribePadcodeEvents({ onLoad });
+    const onResume = vi.fn();
+    const stop = subscribePadcodeEvents({ onLoad, onResume });
     await flush();
     first.send('id: 9\ndata: {"type":"ready","cursor":9}\n\n');
     await flush();
@@ -110,7 +140,11 @@ describe("subscribePadcodeEvents", () => {
     second.send('id: 9\ndata: {"type":"ready","cursor":9}\n\n');
     await flush();
     expect(onLoad).toHaveBeenCalledTimes(1);
+    second.send('id: 12\ndata: {"type":"resync","cursor":12}\n\n');
+    await flush();
     stop();
+    expect(onLoad).toHaveBeenCalledTimes(2);
+    expect(onResume).toHaveBeenCalledOnce();
   });
 
   it("reports a refused token", async () => {

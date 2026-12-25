@@ -13,6 +13,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { ApiConfig } from "./config.ts";
 import { SETTINGS_CURSOR_HEADER } from "./contract/settings.ts";
+import { VOICE_REVISION_HEADER } from "./contract/voice.ts";
 import { MIGRATIONS_TABLE } from "./db.ts";
 import * as Web from "./web.ts";
 
@@ -75,7 +76,13 @@ const layerMiddleware = Layer.unwrap(
     const config = yield* ApiConfig;
     const cors = HttpMiddleware.cors({
       allowedOrigins: (origin) => config.webOrigins.includes(origin),
-      allowedHeaders: ["content-type", "authorization", "last-event-id", "range"],
+      allowedHeaders: [
+        "content-type",
+        "authorization",
+        "last-event-id",
+        "range",
+        VOICE_REVISION_HEADER,
+      ],
       exposedHeaders: ["content-range", SETTINGS_CURSOR_HEADER],
       credentials: true,
       maxAge: 600,
