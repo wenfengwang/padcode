@@ -1,12 +1,12 @@
 import type { Task, Thread } from "@paddockai/client";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   derivePaddockThreadBackground,
   paddockBackgroundTotals,
   paddockPendingBackgroundWork,
   paddockTaskRow,
-  stopPaddockBackgroundWork,
+  createPaddockBackgroundStops,
 } from "./paddockBackground.ts";
 
 const stamp = (iso: string) => ({ occurredAt: iso, recordedAt: iso });
@@ -195,17 +195,85 @@ describe("paddockPendingBackgroundWork", () => {
   });
 });
 
-describe("stopPaddockBackgroundWork", () => {
-  it("stops a subagent by its thread and a task by its id, and fails when one fails", async () => {
+describe("Paddock background stops", () => {
+  const work = [
+    { kind: "subagent", taskId: "same" },
+    { kind: "command", taskId: "same" },
+    { kind: "monitor", taskId: "logs" },
+  ] as const;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: 0 });
+  });
+  afterEach(() => {
+    vi.runAllTimers();
+    vi.useRealTimers();
+  });
+
+  it("claims each distinct stop target before sending and isolates synchronous failures", async () => {
+    const stops = createPaddockBackgroundStops();
     const stop = vi.fn(async (_target: { threadId: string } | { taskId: string }) => {});
-    await stopPaddockBackgroundWork(stop, [
-      { kind: "subagent", taskId: "agent_1" },
-      { kind: "shell", taskId: "task_1" },
+    const error = new Error("gone");
+    stop.mockImplementationOnce(() => {
+      throw error;
+    });
+    const result = await stops.send("session", stop, [
+      ...work,
+      work[0],
+      { kind: "background_task", taskId: "same" },
     ]);
-    expect(stop.mock.calls).toEqual([[{ threadId: "agent_1" }], [{ taskId: "task_1" }]]);
-    stop.mockRejectedValueOnce(new Error("gone"));
-    await expect(
-      stopPaddockBackgroundWork(stop, [{ kind: "monitor", taskId: "task_2" }]),
-    ).rejects.toThrow("gone");
+    expect(stop.mock.calls).toEqual([
+      [{ threadId: "same" }],
+      [{ taskId: "same" }],
+      [{ taskId: "logs" }],
+    ]);
+    expect(result).toMatchObject({ failed: [work[0]], total: 3, cause: error });
+    await stops.send("session", stop, work);
+    expect(stop.mock.calls.slice(3)).toEqual([[{ threadId: "same" }]]);
+    await stops.send("other", stop, [work[1]]);
+    expect(stop.mock.calls.slice(4)).toEqual([[{ taskId: "same" }]]);
+  });
+
+  it("keeps a pending batch locked and gives accepted retries their own window", async () => {
+    const stops = createPaddockBackgroundStops();
+    const late = Promise.withResolvers<void>();
+    const stop = vi.fn(async (_target: { threadId: string } | { taskId: string }) => {});
+    stop
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("gone"));
+    const first = stops.send("s", stop, work);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await stops.send("s", stop, work);
+    expect(stop).toHaveBeenCalledTimes(3);
+    late.resolve();
+    expect(await first).toMatchObject({ failed: [work[2]], total: 3 });
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(9_999);
+    await stops.send("s", stop, work);
+    expect(stop.mock.calls.slice(3)).toEqual([[{ taskId: "logs" }]]);
+    await vi.advanceTimersByTimeAsync(1);
+    await stops.send("s", stop, work);
+    expect(stop.mock.calls.slice(4)).toEqual([[{ threadId: "same" }], [{ taskId: "same" }]]);
+  });
+
+  it("forgets departed work and ignores older responses and deadlines for a reused id", async () => {
+    const stops = createPaddockBackgroundStops();
+    const late = Promise.withResolvers<void>();
+    const stop = vi.fn(async () => {});
+    stop.mockRejectedValueOnce(new Error("failed"));
+    await stops.send("s", stop, work);
+    stops.retain("s", () => false);
+    expect(stops.read("s").size).toBe(0);
+    stop.mockReturnValueOnce(late.promise);
+    const pending = stops.send("s", stop, work);
+    stops.retain("s", () => false);
+    await vi.advanceTimersByTimeAsync(1);
+    await stops.send("s", stop, work);
+    late.reject(new Error("stale"));
+    expect(await pending).toBeNull();
+    await vi.advanceTimersByTimeAsync(9_999);
+    await stops.send("s", stop, work);
+    expect(stop).toHaveBeenCalledTimes(9);
   });
 });

@@ -1,7 +1,9 @@
+import type { Task } from "@paddockai/client";
 import {
   type BackgroundRow,
   type BackgroundTiming,
   groupThreadBackground,
+  paddockTaskRow,
   type ThreadBackground,
 } from "@t3tools/client-runtime/paddock-background";
 import { promptTitle } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -135,7 +137,10 @@ function subagentRow(subagent: ThreadStructure["subagents"][number]): Background
  * The thread's background work: its subagents and workflows, and the commands its provider runs
  * outside any turn, which carry no node. Ended work stays under Completed, newest first.
  */
-export function deriveThreadBackground(projection: BackgroundProjection): ThreadBackground {
+export function deriveThreadBackground(
+  projection: BackgroundProjection,
+  childTasks: ReadonlyArray<Task> | null = null,
+): ThreadBackground {
   const subagents = projection.subagents.filter((subagent) => subagent.remoteChild === undefined);
   const rows: BackgroundRow[] = subagents.map(subagentRow);
   const recorded = new Map<string, number>();
@@ -143,9 +148,12 @@ export function deriveThreadBackground(projection: BackgroundProjection): Thread
     if (subagent.nativeTaskRef?.nativeId) recorded.set(subagent.nativeTaskRef.nativeId, index);
     if (subagent.childThreadId) recorded.set(subagent.childThreadId, index);
   });
+  for (const task of childTasks ?? []) rows.push(paddockTaskRow(task));
   const itemIds = new Set<string>();
   for (const item of projection.turnItems) {
     if (item.type !== "command_execution" || item.nodeId !== null) continue;
+    // An SDK task has its own id, distinct from the timeline item that launched it.
+    if (childTasks !== null && item.nativeItemRef?.driver === PADDOCK_DRIVER) continue;
     itemIds.add(item.id);
     rows.push({
       kind: item.monitor ? "monitor" : "shell",

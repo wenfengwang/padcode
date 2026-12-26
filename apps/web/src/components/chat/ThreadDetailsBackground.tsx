@@ -25,7 +25,7 @@ import { openSideThread } from "../../lib/sideChatPane";
 import { cn } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useQuietThreadProjection } from "../../state/entities";
-import { usePaddockChildThreads } from "../../state/paddockChildThreads";
+import { usePaddockChildTasks, usePaddockChildThreads } from "../../state/paddockChildThreads";
 import { usePaddockThread } from "../../state/paddockThread";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { AgentElapsed } from "./AgentElapsed";
@@ -101,9 +101,15 @@ export function ThreadDetailsBackground(props: {
 
 function ProjectedThreadBackground({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const projection = useQuietThreadProjection(threadRef)?.projection;
+  const childTasks = usePaddockChildTasks(threadRef);
   const open = useOpenBackgroundRow(threadRef);
   if (!projection) return null;
-  return <ThreadBackgroundList background={deriveThreadBackground(projection)} onOpen={open} />;
+  return (
+    <ThreadBackgroundList
+      background={deriveThreadBackground(projection, childTasks)}
+      onOpen={open}
+    />
+  );
 }
 
 /**

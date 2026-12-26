@@ -2843,6 +2843,39 @@ describe("PaddockTimelineSink", () => {
     expect(sink.snapshot().visibleTurnItems[0]).not.toBe(snapshot.visibleTurnItems[0]);
   });
 
+  it("retires a completion lookup when a loaded launch supplies the thread", async () => {
+    const sink = new PaddockTimelineSink();
+    const child = { ...recordedClaudeSession.threads[1]!, description: "Live" } as Thread;
+    sink.setView(view());
+    sink.setTurn(
+      head.id,
+      {
+        ...head,
+        origin: "harness",
+        triggers: [{ kind: "thread", id: child.id, outcome: "completed" }],
+      },
+      [],
+    );
+    const started = Promise.withResolvers<AbortSignal>();
+    const late = Promise.withResolvers<Thread>();
+    const release = sink.acquireTriggerLabel(child.id, (_, signal) => {
+      started.resolve(signal);
+      return late.promise;
+    });
+    const signal = await started.promise;
+    sink.setThread(child.id, child);
+    expect(signal.aborted).toBe(true);
+    const snapshot = sink.snapshot();
+    expect(snapshot.visibleTurnItems[0]?.item).toMatchObject({
+      summary: 'Subagent "Live" finished',
+    });
+    late.resolve({ ...child, description: "Stale" });
+    await late.promise;
+    expect(sink.snapshot()).toBe(snapshot);
+    release();
+    expect(sink.snapshot().threads.get(child.id)).toBe(child);
+  });
+
   it("tells its listeners of a batch once", async () => {
     const sink = new PaddockTimelineSink();
     let heard = 0;

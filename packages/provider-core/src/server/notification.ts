@@ -20,6 +20,7 @@ export type BackgroundWork = {
 
 export type BackgroundWorkReport = BackgroundWork & { readonly outcome: NotificationOutcome };
 
+export const MAX_NAMED_BACKGROUND_REPORTS = 3;
 const LABEL_MAX_LENGTH = 80;
 
 export function reportLabel(label: string | undefined): string | undefined {
@@ -113,7 +114,10 @@ function reportsSummary(
     ).length;
     return count === 0 ? [] : [{ group, count }];
   });
-  if (reports.length > 3 || reports.every((report) => reportLabel(report.label) === undefined)) {
+  if (
+    reports.length > MAX_NAMED_BACKGROUND_REPORTS ||
+    reports.every((report) => reportLabel(report.label) === undefined)
+  ) {
     const kinds = new Set(reports.map((report) => report.kind));
     const [noun, nouns] = kinds.size === 1 ? KIND_NOUN[first.kind] : KIND_NOUN.background_task;
     return joinNames(

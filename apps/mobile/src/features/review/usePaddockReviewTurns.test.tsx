@@ -18,7 +18,7 @@ const harness = vi.hoisted(() => ({
   },
   timelineThreadIds: [] as Array<string | undefined>,
 }));
-const changes = paddockTurnChanges([], null);
+const changes = paddockTurnChanges(null);
 
 vi.mock("@paddockai/react", () => ({
   useSession: () => ({
@@ -66,7 +66,7 @@ it("reviews a child thread in its session's folder", () => {
   const { cwd, turns } = renderReview("thread-2");
 
   expect(cwd).toBe("/home/user/workspace/project");
-  expect(turns).toEqual({ changes, isLoading: false, error: null, retry: null });
+  expect(turns).toMatchObject({ changes, isLoading: false, error: null, retry: null });
   expect(harness.timelineThreadIds).toEqual(["thread-2"]);
 });
 
@@ -127,11 +127,21 @@ it("retries a child thread's failed first load on a live connection", () => {
   expect(loadMore).toHaveBeenCalledOnce();
 });
 
-it("leaves a failed history page to the thread page once the timeline has loaded", () => {
+it("lets a missing pick retry a failed history page without failing the other turns", async () => {
   loadSession("project");
-  harness.timeline = { ...harness.timeline, error: "could not load older messages" };
+  const loadMore = vi.fn(async () => {});
+  harness.timeline = { ...harness.timeline, error: "could not load older messages", loadMore };
 
-  expect(renderReview().turns).toMatchObject({ isLoading: false, error: null, retry: null });
+  const { turns } = renderReview();
+  expect(turns).toMatchObject({
+    isLoading: false,
+    error: null,
+    retry: null,
+    historyError: "could not load older messages",
+  });
+  expect(loadMore).not.toHaveBeenCalled();
+  await turns.loadMore();
+  expect(loadMore).toHaveBeenCalledOnce();
 });
 
 it("reports a session deleted while its review is open, with its turns still loaded", () => {

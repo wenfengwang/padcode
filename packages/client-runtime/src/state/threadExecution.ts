@@ -726,20 +726,53 @@ function joinWithAnd(parts: ReadonlyArray<string>, resolve: M): string {
 export const BACKGROUND_WORK_STOP_RETRY_AFTER_MS = 10_000;
 
 export interface BackgroundWorkStopRequest {
-  readonly threadKey: string;
-  readonly taskIds: ReadonlyArray<string>;
-  readonly retryAt: number | null;
+  readonly state: "pending" | "accepted" | "failed";
 }
 
-/** Acceptance does not end the tasks, so an accepted Stop stays pending while they are listed. */
-export function isBackgroundWorkStopPending(
-  request: BackgroundWorkStopRequest | null,
-  threadKey: string,
-  tasks: ReadonlyArray<Pick<OrchestrationV2PendingBackgroundTask, "taskId">>,
-  retryExpired: boolean,
-): boolean {
-  if (request === null || request.threadKey !== threadKey || retryExpired) return false;
-  return request.retryAt === null || tasks.some((task) => request.taskIds.includes(task.taskId));
+export type BackgroundWorkStopTarget = Pick<PendingBackgroundWorkItem, "kind" | "taskId">;
+
+/** The two stop target namespaces are independent. Task kinds all use the same task endpoint. */
+export function backgroundWorkStopKey(work: BackgroundWorkStopTarget) {
+  return `${work.kind === "subagent" ? "thread" : "task"}:${work.taskId}`;
+}
+
+function failedStopLabels(failed: ReadonlyArray<OrchestrationV2PendingBackgroundTask>, resolve: M) {
+  const items = presentPendingBackgroundWork(failed, resolve)?.items ?? [];
+  return items
+    .map((item) =>
+      item.label === resolve(BACKGROUND_WORK_KINDS[item.kind].singular) ? item.taskId : item.label,
+    )
+    .join(", ");
+}
+
+export function backgroundWorkStopFailure(
+  failed: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
+  total: number,
+  resolve: M,
+): string {
+  const labels = failedStopLabels(failed, resolve);
+  return resolve(msg`Could not stop ${{ count: failed.length }} of ${{ total }}: ${{ labels }}`);
+}
+
+export function backgroundWorkStopPlan(
+  work: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
+  requests: ReadonlyMap<string, BackgroundWorkStopRequest>,
+  resolve: M = mFallback,
+) {
+  const ready = [];
+  const failed = [];
+  for (const task of work) {
+    const request = requests.get(backgroundWorkStopKey(task));
+    if (!request) ready.push(task);
+    else if (request.state === "failed") failed.push(task);
+  }
+  const targets = failed.length > 0 ? failed : ready;
+  return {
+    targets,
+    stopping: work.length > 0 && targets.length === 0,
+    retry:
+      failed.length > 0 && failed.length < work.length ? failedStopLabels(failed, resolve) : null,
+  };
 }
 
 export function presentPendingBackgroundWork(

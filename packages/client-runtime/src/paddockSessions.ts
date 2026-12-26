@@ -592,6 +592,7 @@ export function paddockThreadShell(
     latestRunCompletedAt: lastTurn?.endedAt ? stampTime(lastTurn.endedAt) : null,
     latestRunStopRequested: lastTurn !== null && stoppedTurn(lastTurn),
     activeRunId: session.summary.running && lastTurn ? RunId.make(lastTurn.id) : null,
+    activityRunStatus: session.summary.running ? "running" : null,
     activityRunStartedAt:
       session.summary.running && lastTurn ? stampTime(lastTurn.startedAt) : null,
     status: shellStatus(session),

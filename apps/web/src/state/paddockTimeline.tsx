@@ -2,6 +2,7 @@ import { useSession } from "@paddockai/react";
 import {
   type PaddockQueuedInput,
   paddockQueuedInputs,
+  paddockThreadTaskList,
   paddockTimelineRun,
   type PaddockTimelineSink,
   paddockUsageLimitRun,
@@ -36,6 +37,7 @@ export function usePaddockVisibleTurnItems(
   sessionId?: string,
 ): PaddockTimelineSnapshot & {
   readonly snapshot: PaddockTimelineSnapshot;
+  readonly taskList: ReturnType<typeof paddockThreadTaskList>;
   readonly usageLimitRun: ReturnType<typeof paddockUsageLimitRun>;
   readonly sources: React.ReactNode;
   readonly sink: PaddockTimelineSink;
@@ -45,7 +47,7 @@ export function usePaddockVisibleTurnItems(
   const resolve = useMessages();
   const locale = useLocale();
   const { session } = useSession();
-  const { snapshot, sink, sources } = usePaddockTimelineSink({
+  const { snapshot, sink, sources, thread } = usePaddockTimelineSink({
     ...(threadId === undefined ? {} : { threadId }),
     sessionId: sessionId ?? session?.id ?? "",
     resolve,
@@ -55,6 +57,7 @@ export function usePaddockVisibleTurnItems(
   return {
     ...snapshot,
     snapshot,
+    taskList: paddockThreadTaskList(thread.thread),
     usageLimitRun: paddockUsageLimitRun(snapshot.nodes, snapshot.visibleTurnItems),
     sources,
     sink,

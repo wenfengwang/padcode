@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { usePaddock } from "@paddockai/react";
+import type { BackgroundStopAction } from "@t3tools/client-runtime/paddock-background";
 import { paddockThreadStop } from "@t3tools/client-runtime/paddock-child-threads";
 import { stopPaddockSession } from "@t3tools/client-runtime/paddock-sessions";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
@@ -17,6 +18,7 @@ import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 export function SubagentStopButton(props: {
   readonly environmentId: EnvironmentId;
   readonly subagent: OrchestrationV2Subagent;
+  readonly backgroundStop?: BackgroundStopAction | null;
   readonly className?: string;
 }) {
   const gt = useGT();
@@ -36,15 +38,22 @@ export function SubagentStopButton(props: {
   if (stop === null) return null;
 
   const { workflow } = stop;
-  const stopping = inFlight === stop.run;
+  const stopping = props.backgroundStop?.stopping ?? inFlight === stop.run;
   const label =
     props.subagent.workflow?.name ?? resolveSubagentRowPresentation(props.subagent, messages).title;
   const send = () => {
-    setInFlight(stop.run);
-    stopPaddockSession(client, stop.ref.sessionId, { threadId: stop.ref.threadId }).catch(() => {
+    const failed = () => {
       setInFlight(null);
       Dialog.alert(workflow ? gt`Could not stop workflow` : gt`Could not stop agent`);
-    });
+    };
+    if (props.backgroundStop) {
+      void props.backgroundStop.submit().then((failure) => {
+        if (failure !== null) failed();
+      });
+      return;
+    }
+    setInFlight(stop.run);
+    stopPaddockSession(client, stop.ref.sessionId, { threadId: stop.ref.threadId }).catch(failed);
   };
 
   return (

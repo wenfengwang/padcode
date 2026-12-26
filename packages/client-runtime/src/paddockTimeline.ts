@@ -408,6 +408,7 @@ interface Context {
   readonly runId: RunId | null;
   readonly ordinal: number;
   readonly threads: PaddockTimelineInput["threads"];
+  readonly triggerLabel: (id: string) => string | undefined;
   readonly tasks: PaddockTimelineInput["tasks"];
   readonly phases: ReadonlyMap<string, AssistantPhase>;
   readonly resolve: M;
@@ -980,20 +981,29 @@ function isPlanEntry(
   return entry.kind === "item" && entry.item.kind === "plan";
 }
 
-function planItem(first: PlanSnapshotItem, ctx: Context, latest = first) {
-  const steps = latest.entries
+function planSteps(id: string, entries: PlanSnapshotItem["entries"]) {
+  return entries
     .map((entry, index) => ({ entry, index }))
     .filter(({ entry }) => entry.text.trim() !== "")
     .map(({ entry, index }) => ({
-      id: `${first.id}:${index}`,
+      id: `${id}:${index}`,
       text: entry.text.trim(),
       status: entry.status === "in_progress" ? ("running" as const) : entry.status,
     }));
+}
+
+export function paddockThreadTaskList(thread: Thread | undefined) {
+  if (!thread?.plan) return null;
+  const steps = planSteps(thread.id, thread.plan);
+  return steps.length === 0 ? null : { steps };
+}
+
+function planItem(first: PlanSnapshotItem, ctx: Context, latest = first) {
   return {
     ...base(first, ctx, "completed", stampTime(latest.at)),
     type: "todo_list" as const,
     planId: PlanId.make(first.id),
-    steps,
+    steps: planSteps(first.id, latest.entries),
   };
 }
 
@@ -1152,6 +1162,7 @@ function taskItem(
   const status = paddockTaskStatus(task.state);
   return {
     ...base(item, ctx, status, task.endedAt ? stampTime(task.endedAt) : null, task.description),
+    nativeItemRef: { driver: PADDOCK_DRIVER, nativeId: task.id, strength: "strong" },
     type: "command_execution",
     input: task.command ?? task.description ?? task.id,
     ...(task.output ? { output: task.output.text, outputTruncated: task.output.truncated } : {}),
@@ -1209,16 +1220,19 @@ const TASK_WORK = {
   other: "background_task",
 } as const satisfies Record<Task["kind"], BackgroundWorkReport["kind"]>;
 
+function threadLabel(thread: Thread) {
+  return thread.description ?? thread.agentType ?? undefined;
+}
+
 function triggerReport(
   trigger: NonNullable<TurnHead["triggers"]>[number],
   ctx: Context,
 ): BackgroundWorkReport {
   const outcome = TRIGGER_OUTCOMES[trigger.outcome];
   if (trigger.kind === "thread") {
-    const thread = ctx.threads.get(trigger.id);
     return {
       kind: "subagent",
-      label: thread?.description ?? thread?.agentType ?? undefined,
+      label: ctx.triggerLabel(trigger.id),
       childThreadId: paddockChildThreadId({ sessionId: ctx.sessionId, threadId: trigger.id }),
       outcome,
     };
@@ -1471,7 +1485,7 @@ function markerItem(marker: Marker, ctx: Context, cwd: string): OrchestrationV2T
  * call on the timeline spawned a thread.
  */
 interface SourceRead {
-  readonly from: "thread" | "task" | "spawned";
+  readonly from: "thread" | "triggerLabel" | "task" | "spawned";
   readonly id: string;
 }
 
@@ -1500,22 +1514,10 @@ function entryReads(entry: PaddockTimelineEntry): ReadonlyArray<SourceRead> {
 function turnStartReads(turn: TurnHead): ReadonlyArray<SourceRead> {
   return turn.origin === "harness"
     ? (turn.triggers ?? []).map((trigger): SourceRead => ({
-        from: trigger.kind === "thread" ? "thread" : "task",
+        from: trigger.kind === "thread" ? "triggerLabel" : "task",
         id: trigger.id,
       }))
     : NO_READS;
-}
-
-function readValue(
-  read: SourceRead,
-  sources: Pick<PaddockTimelineInput, "threads" | "tasks">,
-  spawnedByToolCall: ReadonlyMap<string, unknown>,
-): unknown {
-  return read.from === "thread"
-    ? sources.threads.get(read.id)
-    : read.from === "task"
-      ? sources.tasks.get(read.id)
-      : spawnedByToolCall.has(read.id);
 }
 
 interface CachedRow {
@@ -1530,7 +1532,7 @@ interface CachedRow {
 export interface PaddockTimelineSegment {
   readonly turn: TurnHead | null;
   readonly rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
-  /** An explicit clear has no visible row but must still supersede earlier turns in the task panel. */
+  /** An explicit clear has no visible row but is still part of this turn's plan history. */
   readonly clearedPlan?: Extract<OrchestrationV2TurnItem, { type: "todo_list" }> | undefined;
 }
 
@@ -1618,6 +1620,7 @@ export function paddockVisibleTurnItems(
 function paddockTimelineRows(
   input: PaddockTimelineInput,
   cache?: PaddockTimelineCache,
+  triggerLabels?: ReadonlyMap<string, { readonly label: string | undefined }>,
 ): PaddockTimelineRows {
   const sessionId = ThreadId.make(input.sessionId);
   const cwd = input.cwd ?? AGENT_WORKSPACE_PATH;
@@ -1640,18 +1643,34 @@ function paddockTimelineRows(
     readonly ctx: Context;
   } | null = null;
   const provider = ProviderInstanceId.make(input.harness);
+  const triggerLabel = (id: string) => {
+    const thread = input.threads.get(id);
+    return thread === undefined ? triggerLabels?.get(id)?.label : threadLabel(thread);
+  };
   const context = (runId: RunId | null, phases: ReadonlyMap<string, AssistantPhase>): Context => ({
     sessionId,
     provider,
     runId,
     ordinal: out.length,
     threads: input.threads,
+    triggerLabel,
     tasks: input.tasks,
     phases,
     resolve: input.resolve ?? mFallback,
   });
-  const deps = (reads: ReadonlyArray<SourceRead>) =>
-    reads.map((read) => readValue(read, input, spawnedByToolCall));
+  const readValue = ({ from, id }: SourceRead) => {
+    switch (from) {
+      case "thread":
+        return input.threads.get(id);
+      case "triggerLabel":
+        return triggerLabel(id);
+      case "task":
+        return input.tasks.get(id);
+      case "spawned":
+        return spawnedByToolCall.has(id);
+    }
+  };
+  const deps = (reads: ReadonlyArray<SourceRead>) => reads.map(readValue);
   const row = (
     item: OrchestrationV2TurnItem,
     position: number,
@@ -1832,9 +1851,7 @@ function paddockTimelineRows(
     if (
       hit !== undefined &&
       hit.start === start &&
-      hit.reads.every((read, index) =>
-        Object.is(hit.deps[index], readValue(read, input, spawnedByToolCall)),
-      )
+      hit.reads.every((read, index) => Object.is(hit.deps[index], readValue(read)))
     ) {
       for (const projected of hit.segment.rows) out.push(projected);
       spans.push({ turn: node.turn, start, end: out.length, segment: hit.segment });
@@ -2081,6 +2098,12 @@ function sameView(left: PaddockTimelineView, right: PaddockTimelineView): boolea
   );
 }
 
+interface TriggerLabel {
+  users: number;
+  label: string | undefined;
+  readonly controller: AbortController;
+}
+
 /**
  * The open thread's timeline, the one source its views and its thread projection read. A snapshot
  * is built once per batch of changes, rebuilding only the turns whose head, items or markers
@@ -2093,6 +2116,7 @@ export class PaddockTimelineSink {
   #items = new Map<string, Item>();
   #markers = new Map<string, Marker>();
   #threads = new Map<string, Thread>();
+  #triggerLabels = new Map<string, TriggerLabel>();
   #turnNodes = new Map<string, PaddockTimelineNode>();
   #entryTurns = new Map<string, string>();
   #looseNodes = new WeakMap<Item | Marker, PaddockTimelineEntry>();
@@ -2151,9 +2175,57 @@ export class PaddockTimelineSink {
 
   setThread(id: string, thread: Thread | undefined) {
     if (thread === undefined) this.#threads.delete(id);
-    else this.#threads.set(id, thread);
+    else {
+      this.#threads.set(id, thread);
+      const trigger = this.#triggerLabels.get(id);
+      if (trigger) {
+        trigger.controller.abort();
+        trigger.label = threadLabel(thread);
+      }
+    }
     this.#threadMap = null;
     this.#changed();
+  }
+
+  /** A completion owns only a label while its turn is loaded, never a live child or its history. */
+  acquireTriggerLabel(
+    id: string,
+    read: (sessionId: string, signal: AbortSignal) => Promise<Thread>,
+  ) {
+    const existing = this.#triggerLabels.get(id);
+    const trigger: TriggerLabel = existing ?? {
+      users: 0,
+      label: undefined,
+      controller: new AbortController(),
+    };
+    trigger.users++;
+    if (!existing) {
+      this.#triggerLabels.set(id, trigger);
+      const { signal } = trigger.controller;
+      queueMicrotask(() => {
+        const session = this.#view?.session;
+        if (!session || signal.aborted) return;
+        const known = this.#threads.get(id);
+        if (known) {
+          trigger.label = threadLabel(known);
+          return;
+        }
+        void read(session.id, signal).then(
+          (thread) => {
+            if (signal.aborted || thread.id !== id) return;
+            trigger.label = threadLabel(thread);
+            if (trigger.label !== undefined) this.#changed();
+          },
+          () => {},
+        );
+      });
+    }
+    return () => {
+      if (--trigger.users !== 0) return;
+      trigger.controller.abort();
+      this.#triggerLabels.delete(id);
+      if (trigger.label !== undefined && !this.#threads.has(id)) this.#changed();
+    };
   }
 
   dropTurn(id: string) {
@@ -2259,7 +2331,7 @@ export class PaddockTimelineSink {
       harness: session.harness,
       resolve: view.resolve,
     };
-    const { rows, segments } = paddockTimelineRows(input, this.#cache);
+    const { rows, segments } = paddockTimelineRows(input, this.#cache, this.#triggerLabels);
     return {
       ...shared,
       session,

@@ -1,3 +1,5 @@
+import { RegistryContext } from "@effect/atom-react";
+import type { PaddockTimelineSegment } from "@t3tools/client-runtime/paddock-timeline";
 import { paddockTurnChanges } from "@t3tools/client-runtime/paddock-turn-changes";
 import {
   EnvironmentId,
@@ -12,8 +14,13 @@ import * as DateTime from "effect/DateTime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
+import { appAtomRegistry } from "../../state/atom-registry";
+import { buildReviewSectionMenu } from "./review-section-menu";
+import { reviewCommentComposerDraft } from "./reviewCommentSelection";
 import { applyReviewDiffMetadata, buildReviewParsedDiff } from "./reviewModel";
+import { setReviewSelectedSectionId, useReviewCacheForThread } from "./reviewState";
 import type { PaddockReviewTurns } from "./usePaddockReviewTurns";
+import { useReviewDiffData } from "./useReviewDiffData";
 import { useReviewSections } from "./useReviewSections";
 
 const checkpointDiff = vi.hoisted(() => ({
@@ -82,18 +89,26 @@ vi.mock("../../state/use-thread-detail", () => ({ useSelectedThreadProjection: (
 vi.mock("../../state/use-thread-selection", () => ({
   useThreadSelection: () => ({ selectedThreadProject: null }),
 }));
-vi.mock("./reviewState", () => ({ setReviewSelectedSectionId: () => {} }));
+vi.mock("../pull-requests/usePullRequestFileFilter", () => ({
+  useHideTestFilesPreference: () => ({ hideTestFiles: false }),
+}));
 
 const at = DateTime.makeUnsafe("2026-12-15T00:00:00.000Z");
 
-function fileChange(
-  runId: string,
-  itemId: string,
-  change: Pick<
-    Extract<OrchestrationV2TurnItem, { type: "file_change" }>,
-    "fileName" | "oldStr" | "newStr" | "changes"
-  >,
-): OrchestrationV2ProjectedTurnItem {
+type Edit = Pick<
+  Extract<OrchestrationV2TurnItem, { type: "file_change" }>,
+  "fileName" | "oldStr" | "newStr" | "changes"
+>;
+
+function agentTurn(index: number, ...edits: Edit[]): PaddockTimelineSegment {
+  const id = `run-${index}`;
+  return {
+    turn: { id, index, state: "completed" } as PaddockTimelineSegment["turn"],
+    rows: edits.map((edit, i) => fileChange(id, `${id}-edit-${i}`, edit)),
+  };
+}
+
+function fileChange(runId: string, itemId: string, change: Edit): OrchestrationV2ProjectedTurnItem {
   return {
     position: 0,
     visibility: "local",
@@ -121,11 +136,23 @@ function fileChange(
 }
 
 function agentTurns(
-  rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>,
-  state: Partial<Omit<PaddockReviewTurns, "changes">> = {},
+  segments: ReadonlyArray<PaddockTimelineSegment>,
+  {
+    hasMore = false,
+    ...state
+  }: Partial<Omit<PaddockReviewTurns, "changes">> & { hasMore?: boolean } = {},
 ): PaddockReviewTurns {
   return {
-    changes: paddockTurnChanges(rows, null),
+    changes: paddockTurnChanges({
+      segments,
+      openTurnId: null,
+      loading: false,
+      loadingMore: false,
+      hasMore,
+      error: null,
+    }),
+    loadMore: async () => {},
+    historyError: null,
     isLoading: false,
     error: null,
     retry: null,
@@ -138,48 +165,59 @@ beforeEach(() => {
   git.previewCwds = [];
   git.sources = [];
   git.errors = {};
+  setReviewSelectedSectionId("agent:session", null);
 });
 
-function renderSections(turns: PaddockReviewTurns) {
+function renderSections(
+  turns: PaddockReviewTurns,
+  draft?: ReturnType<typeof reviewCommentComposerDraft>,
+) {
   let result: ReturnType<typeof useReviewSections> | undefined;
+  let data: ReturnType<typeof useReviewDiffData> | undefined;
   function Consumer() {
-    result = useReviewSections({
-      environmentId: EnvironmentId.make("agent"),
-      threadId: ThreadId.make("session"),
+    const ref = { environmentId: EnvironmentId.make("agent"), threadId: ThreadId.make("session") };
+    const reviewCache = useReviewCacheForThread(ref);
+    result = useReviewSections({ ...ref, cwd: "/w", reviewCache, paddockTurns: turns });
+    data = useReviewDiffData({
+      threadKey: reviewCache.threadKey,
+      environmentId: ref.environmentId,
       cwd: "/w",
-      reviewCache: {
-        threadKey: "agent:session",
-        selectedSectionId: null,
-        expandedFileIdsBySection: {},
-        revealedLargeFileIdsBySection: {},
-        viewedFileIdsBySection: {},
-      },
-      paddockTurns: turns,
+      selectedSection: result.selectedSection,
+      draftMessage: draft?.text ?? "",
+      draftContext: draft ? { version: 1, records: draft.records } : undefined,
+      repositoryFilter: null,
     });
     return null;
   }
-  renderToStaticMarkup(<Consumer />);
-  return result!;
+  renderToStaticMarkup(
+    <RegistryContext value={appAtomRegistry}>
+      <Consumer />
+    </RegistryContext>,
+  );
+  return { ...result!, ...data!.nativeReviewDiffData };
 }
 
 it("shows one section per agent turn, with its files named from the session's folder", () => {
   const turns = agentTurns([
-    fileChange("turn-1", "write-a", {
+    agentTurn(1, {
       fileName: "/w/src/a.ts",
       newStr: "one\n",
       changes: [{ operation: "add", path: "/w/src/a.ts" }],
     }),
-    fileChange("turn-2", "edit-a", {
-      fileName: "/w/src/a.ts",
-      oldStr: "one\n",
-      newStr: "two\n",
-      changes: [{ operation: "update", path: "/w/src/a.ts" }],
-    }),
-    fileChange("turn-2", "write-readme", {
-      fileName: "/w/README.md",
-      newStr: "# Notes\n",
-      changes: [{ operation: "add", path: "/w/README.md" }],
-    }),
+    agentTurn(
+      2,
+      {
+        fileName: "/w/src/a.ts",
+        oldStr: "one\n",
+        newStr: "two\n",
+        changes: [{ operation: "update", path: "/w/src/a.ts" }],
+      },
+      {
+        fileName: "/w/README.md",
+        newStr: "# Notes\n",
+        changes: [{ operation: "add", path: "/w/README.md" }],
+      },
+    ),
   ]);
 
   const sections = renderSections(turns).reviewSections;
@@ -196,20 +234,61 @@ it("shows one section per agent turn, with its files named from the session's fo
     }),
   ).toEqual([
     {
-      id: "turn:2",
+      id: "turn:run-2",
       title: "Turn 2",
       subtitle: "2 files changed",
       files: ["src/a.ts", "README.md"],
     },
-    { id: "turn:1", title: "Turn 1", subtitle: "1 file changed", files: ["src/a.ts"] },
+    { id: "turn:run-1", title: "Turn 1", subtitle: "1 file changed", files: ["src/a.ts"] },
   ]);
   expect(checkpointDiff.targets.every((target) => target.environmentId === null)).toBe(true);
+});
+
+it("keeps the picked edit and its inline draft on the same turn when earlier pages arrive", () => {
+  const edit = (index: number, text: string) =>
+    agentTurn(index, {
+      fileName: "/w/app.ts",
+      oldStr: "a\n",
+      newStr: `a\n${text}\n`,
+      changes: [{ operation: "update", path: "/w/app.ts" }],
+    });
+  const recent = [edit(30, "thirty"), edit(44, "latest")];
+  const first = renderSections(agentTurns(recent, { hasMore: true }));
+  const picked = buildReviewSectionMenu(first.reviewSections).turns[1]!;
+  first.selectSection(picked.id);
+  const opened = renderSections(agentTurns(recent));
+  const line = opened.rows.find((row) => row.kind === "line" && row.content === "thirty")!;
+  const target = opened.commentTargetsByRowId.get(line.id)!;
+  const draft = reviewCommentComposerDraft(
+    {
+      ...target,
+      sectionId: picked.id,
+      sectionTitle: picked.title,
+      startIndex: target.lineIndex,
+      endIndex: target.lineIndex,
+    },
+    "Keep this line",
+  );
+
+  const narrowed = renderSections(agentTurns(recent.slice(-1), { hasMore: true }), draft);
+  expect(narrowed.selectedSection).toBeNull();
+  const all = agentTurns([edit(5, "five"), ...recent]);
+  const reopened = renderSections(all, draft);
+  expect(reopened.selectedSection?.diff).toContain("+thirty");
+  expect(reopened.selectedSection?.title).toBe("Turn 30");
+  const comment = reopened.rows.findIndex((row) => row.kind === "comment");
+  expect(reopened.rows[comment - 1]).toMatchObject({ kind: "line", content: "thirty" });
+  const other = reopened.reviewSections.find((section) => section.diff?.includes("+five"))!;
+  reopened.selectSection(other.id);
+  const earlier = renderSections(all, draft);
+  expect(earlier.selectedSection?.title).toBe("Turn 5");
+  expect(earlier.rows.some((row) => row.kind === "comment")).toBe(false);
 });
 
 it("shows the size-limit notice for a turn whose only edit was cut for transport", () => {
   const { selectedSection } = renderSections(
     agentTurns([
-      fileChange("turn-1", "edit-a", {
+      agentTurn(1, {
         fileName: "/w/src/a.ts",
         oldStr: "one\n",
         newStr: "two\n… output truncated for transport",
@@ -218,7 +297,7 @@ it("shows the size-limit notice for a turn whose only edit was cut for transport
     ]),
   );
 
-  expect(selectedSection).toMatchObject({ id: "turn:1", truncated: true });
+  expect(selectedSection).toMatchObject({ id: "turn:run-1", truncated: true });
   expect(
     applyReviewDiffMetadata(
       buildReviewParsedDiff(selectedSection!.diff, selectedSection!.id),
@@ -275,7 +354,7 @@ it("shows the session's error above its turns, as when it was deleted while open
   const { selectedSection, error } = renderSections(
     agentTurns(
       [
-        fileChange("turn-1", "write-a", {
+        agentTurn(1, {
           fileName: "/w/src/a.ts",
           newStr: "one\n",
           changes: [{ operation: "add", path: "/w/src/a.ts" }],
@@ -285,7 +364,7 @@ it("shows the session's error above its turns, as when it was deleted while open
     ),
   );
 
-  expect(selectedSection?.id).toBe("turn:1");
+  expect(selectedSection?.id).toBe("turn:run-1");
   expect(error).toBe("This thread was deleted or is no longer available.");
 });
 
@@ -304,7 +383,7 @@ it("shows the session's error on the default Changes section of a git workspace"
   const { selectedSection, error } = renderSections(
     agentTurns(
       [
-        fileChange("turn-1", "write-a", {
+        agentTurn(1, {
           fileName: "/w/src/a.ts",
           newStr: "one\n",
           changes: [{ operation: "add", path: "/w/src/a.ts" }],
@@ -319,7 +398,7 @@ it("shows the session's error on the default Changes section of a git workspace"
 });
 
 const oneTurn = () => [
-  fileChange("turn-1", "write-a", {
+  agentTurn(1, {
     fileName: "/w/src/a.ts",
     newStr: "one\n",
     changes: [{ operation: "add", path: "/w/src/a.ts" }],

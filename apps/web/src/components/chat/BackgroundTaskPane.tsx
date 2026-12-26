@@ -24,7 +24,7 @@ import { cn } from "~/lib/utils";
 import { type BackgroundTaskSurface } from "../../rightPanelStore";
 import { agentAccessAtom } from "../../state/agents";
 import { useQuietThreadProjection } from "../../state/entities";
-import { usePaddockChildThreads } from "../../state/paddockChildThreads";
+import { usePaddockChildTasks, usePaddockChildThreads } from "../../state/paddockChildThreads";
 import { usePaddockThread } from "../../state/paddockThread";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -55,7 +55,12 @@ export function BackgroundTaskPane(props: {
   readonly surface: BackgroundTaskSurface;
 }) {
   const paddockThread = usePaddockThread();
-  return paddockThread?.session.id === props.surface.threadId ? (
+  const childTasks = usePaddockChildTasks(
+    scopeThreadRef(props.panelRef.environmentId, props.surface.threadId),
+  );
+  const childTask =
+    !props.surface.workflow && childTasks?.some((task) => task.id === props.surface.itemId);
+  return paddockThread?.session.id === props.surface.threadId || childTask ? (
     <PaddockBackgroundTaskPane {...props} />
   ) : (
     <ProjectedBackgroundTaskPane {...props} />

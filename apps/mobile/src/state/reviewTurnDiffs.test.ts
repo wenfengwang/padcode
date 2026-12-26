@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 
@@ -108,10 +108,13 @@ describe("recordReviewTurnDiffAnswer", () => {
       const cached = registry.get(lastReviewTurnDiffsAtom(environmentId, threadId));
       expect(
         reviewTurnDiffsBySectionId(
-          [{ checkpointTurnCount: 1 }, { checkpointTurnCount: 2 }, { checkpointTurnCount: 3 }],
+          [1, 2, 3].map((checkpointTurnCount) => ({
+            runId: RunId.make(`run-${checkpointTurnCount}`),
+            checkpointTurnCount,
+          })),
           cached,
         ),
-      ).toEqual({ "turn:1": "turn one", "turn:2": "turn two", "turn:3": undefined });
+      ).toEqual({ "turn:run-1": "turn one", "turn:run-2": "turn two", "turn:run-3": undefined });
       registry.dispose();
     }),
   );

@@ -293,6 +293,7 @@ export function paddockChildThreadShell(
     latestRunCompletedAt: null,
     latestRunStopRequested: false,
     activeRunId: running ? openTurnId : null,
+    activityRunStatus: running ? "running" : null,
     activityRunStartedAt: running ? startedAt : null,
     status: SHELL_STATUS[thread.state],
     lastError: thread.error,

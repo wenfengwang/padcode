@@ -13,6 +13,8 @@ import {
 
 export interface PaddockReviewTurns {
   readonly changes: PaddockTurnChanges;
+  readonly loadMore: () => Promise<void>;
+  readonly historyError: string | null;
   readonly isLoading: boolean;
   readonly error: string | null;
   readonly retry: (() => void) | null;
@@ -45,6 +47,8 @@ export function usePaddockReviewTurns(childThreadId: string | undefined): {
     sources: timeline.sources,
     turns: {
       changes,
+      loadMore: timeline.loadMore,
+      historyError: timeline.error,
       isLoading: presentation.kind === "loading",
       error: presentation.kind === "unavailable" ? presentation.detail : null,
       retry:

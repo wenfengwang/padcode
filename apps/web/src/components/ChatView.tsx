@@ -3518,7 +3518,11 @@ export default function ChatView(props: ChatViewProps) {
     projectId: detailsProjectId,
     worktreePath: detailsWorktreePath,
   } = activeThread;
-  const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
+  const detailsTaskList = embedded
+    ? null
+    : paddockTimeline === null
+      ? findLatestTaskList(serverProjection)
+      : paddockTimeline.taskList;
 
   const content = (
     <div

@@ -14,7 +14,6 @@ import {
   type PaddockTurnChanges,
 } from "@t3tools/client-runtime/paddock-turn-changes";
 import type { PaddockThreadShellInputs } from "@t3tools/client-runtime/agents/thread-facts";
-import { RunId } from "@t3tools/contracts";
 import { useLocale, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 
@@ -56,10 +55,7 @@ export function usePaddockThreadTimeline(threadId?: string): PaddockThreadTimeli
 }
 
 export function usePaddockTurnChanges(timeline: PaddockThreadTimeline): PaddockTurnChanges {
-  const next = paddockTurnChanges(
-    timeline.visibleTurnItems,
-    timeline.openTurnId === null ? null : RunId.make(timeline.openTurnId),
-  );
+  const next = paddockTurnChanges(timeline);
   const key = paddockTurnChangesKey(next);
   const [stable, setStable] = useState({ key, value: next });
   if (stable.key === key) return stable.value;

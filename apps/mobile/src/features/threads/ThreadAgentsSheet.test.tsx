@@ -1,6 +1,8 @@
 import type { Task, Thread } from "@paddockai/client";
 import type { ThreadTurnSubagents } from "@t3tools/client-runtime/state/thread-subagents";
-import type { OrchestrationV2Subagent } from "@t3tools/contracts";
+import { paddockWorkflowSubagent } from "@t3tools/client-runtime/paddock-child-threads";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
+import { ProviderDriverKind, ThreadId, type OrchestrationV2Subagent } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -14,7 +16,8 @@ const { Slot, harness } = vi.hoisted(() => ({
     canOperateThreads: true,
     sessions: [] as string[],
     stops: [] as unknown[],
-    stopFails: false,
+    stop: vi.fn<() => Promise<void>>(),
+    confirm: vi.fn<(onConfirm: () => void) => void>(),
     alerts: [] as string[],
     confirms: [] as string[],
     dispatch: vi.fn(),
@@ -36,8 +39,18 @@ vi.mock("@react-navigation/native", () => ({
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 vi.mock("expo-haptics", () => ({ selectionAsync: async () => {} }));
 vi.mock("@effect/atom-react", () => ({
-  useAtomValue: (atom: { readonly kind?: string }) =>
-    atom.kind === "turn" ? harness.turn : atom.kind === "facts" ? harness.facts : null,
+  useAtomValue: (
+    atom: { readonly kind?: string; readonly target?: string },
+    select?: (value: unknown) => unknown,
+  ) => {
+    const value =
+      atom.kind === "turn"
+        ? harness.turn
+        : atom.kind === "facts"
+          ? harness.facts
+          : (atom.target ?? null);
+    return select ? select(value) : value;
+  },
 }));
 vi.mock("@paddockai/react", () => ({
   usePaddock: () => ({
@@ -46,8 +59,7 @@ vi.mock("@paddockai/react", () => ({
       return {
         stop: async (request: unknown) => {
           harness.stops.push(request);
-          if (harness.stopFails) throw new Error("gone");
-          return {};
+          return harness.stop();
         },
       };
     },
@@ -67,10 +79,28 @@ vi.mock("./SubagentRow", () => ({
     <span>{`agent:${props.subagent.title}`}</span>
   ),
 }));
-vi.mock("./SubagentStopButton", () => ({ SubagentStopButton: () => null }));
-vi.mock("./ThreadWorkflowGroup", () => ({
-  ThreadWorkflowGroup: (props: { subagent: OrchestrationV2Subagent }) => (
-    <span>{`workflow:${props.subagent.title}`}</span>
+vi.mock("../../state/entities", () => ({
+  useEnvironmentServerConfig: () => null,
+  useThreadShell: (ref: { threadId: string } | null) =>
+    ref?.threadId === "ses_1" || ref?.threadId === "listed" ? ref : null,
+}));
+vi.mock("../../state/paddockSessions", () => ({
+  agentSessionTargetAtom: (environmentId: string, sessionId: string) => ({
+    target: environmentId === "agt_1" && sessionId === "ses_1" ? "available" : "missing",
+  }),
+}));
+vi.mock("../../components/ui/ListSection", () => ({ ListSection: Slot }));
+vi.mock("../../components/ui/ListRowLayout", () => ({ ListRowLayout: () => null }));
+vi.mock("../../components/ui/Chip", () => ({
+  Chip: (props: { label: string; onPress: () => void }) => (
+    <button onClick={props.onPress}>{props.label}</button>
+  ),
+}));
+vi.mock("../../components/ui/RowPressable", () => ({
+  RowPressable: (props: { accessibilityLabel: string; disabled: boolean; onPress: () => void }) => (
+    <button disabled={props.disabled} onClick={props.onPress}>
+      {props.accessibilityLabel}
+    </button>
   ),
 }));
 vi.mock("../../components/ui/SheetHeader", () => ({
@@ -119,7 +149,7 @@ vi.mock("../../components/ui/Dialog", () => ({
   alert: (title: string) => harness.alerts.push(title),
   confirm: (options: { title: string; onConfirm: () => void }) => {
     harness.confirms.push(options.title);
-    options.onConfirm();
+    harness.confirm(options.onConfirm);
   },
 }));
 
@@ -197,10 +227,11 @@ beforeEach(() => {
     canOperateThreads: true,
     sessions: [],
     stops: [],
-    stopFails: false,
     alerts: [],
     confirms: [],
   });
+  harness.stop.mockReset().mockResolvedValue(undefined);
+  harness.confirm.mockReset().mockImplementation((confirm) => confirm());
   harness.dispatch.mockClear();
   container = document.createElement("div");
   root = createRoot(container);
@@ -294,6 +325,59 @@ it("shows a short empty state on an empty tab", () => {
   expect(button("Stop all")).toBeUndefined();
 });
 
+it("opens members of an accessible workflow by child id, not as listed sessions", () => {
+  const workflow = {
+    ...backgroundAgent,
+    id: "wf",
+    kind: "workflow",
+    spawnedBy: null,
+    result: null,
+  } as const;
+  const members = ["planner", "builder"].map((id) => ({
+    ...workflow,
+    id,
+    description: id,
+    kind: "workflow_agent" as const,
+    parentThreadId: "wf",
+  }));
+  harness.canOperateThreads = false;
+  harness.turn = turn([paddockWorkflowSubagent("ses_1", "claude-code", workflow, members)]);
+  renderSheet();
+  act(() => button("0/2 Agents")!.click());
+  for (const member of members) act(() => button(`${member.id}, Working`)!.click());
+  expect(harness.dispatch.mock.calls.map(([action]) => action.params)).toEqual([
+    { environmentId: "agt_1", threadId: "ses_1~planner" },
+    { environmentId: "agt_1", threadId: "ses_1~builder" },
+  ]);
+});
+
+it("keeps unavailable workflow targets disabled and requires the actual shell outside Paddock", () => {
+  const workflow = {
+    ...subagent("wf", "workflow", "running"),
+    driver: PADDOCK_DRIVER,
+    workflow: {
+      phases: [],
+      agents: ["ses_2~child", "listed", null].map((id, index) => ({
+        index,
+        label: `member ${index}`,
+        state: "running" as const,
+        ...(id === null ? {} : { childThreadId: ThreadId.make(id) }),
+      })),
+    },
+  };
+  harness.turn = turn([workflow]);
+  renderSheet();
+  act(() => button("0/3 Agents")!.click());
+  const disabled = () => [0, 1, 2].map((i) => button(`member ${i}, Working`)!.disabled);
+  expect(disabled()).toEqual([true, true, true]);
+  harness.turn = turn([{ ...workflow, threadId: ThreadId.make("ses_2") }]);
+  renderSheet({ threadId: "ses_2" });
+  expect(disabled()).toEqual([true, true, true]);
+  harness.turn = turn([{ ...workflow, driver: ProviderDriverKind.make("claudeAgent") }]);
+  renderSheet();
+  expect(disabled()).toEqual([true, false, true]);
+});
+
 it("stops one task by its id through the thread's session", async () => {
   renderSheet({ tab: "commands" });
   await act(async () => button("Stop npm run dev")!.click());
@@ -303,19 +387,37 @@ it("stops one task by its id through the thread's session", async () => {
   expect(button("Stopping npm run dev")?.disabled).toBe(true);
 });
 
-it("stops a subagent's own task through the session the subagent runs in", async () => {
-  harness.facts = {
-    threads: new Map([[backgroundAgent.id, backgroundAgent]]),
-    tasks: [task("task_sub", { threadId: "agent_bg", command: "sleep 240" })],
-  };
-  renderSheet({ threadId: "ses_1~agent_bg", tab: "commands" });
-  await act(async () => button("Stop sleep 240")!.click());
-  expect(harness.sessions).toEqual(["ses_1"]);
-  expect(harness.stops).toEqual([{ target: { taskId: "task_sub" } }]);
+it("allows Stop all to retry a child's individual stop after the acceptance window", async () => {
+  vi.useFakeTimers({ now: 0 });
+  try {
+    harness.facts = {
+      threads: new Map([[backgroundAgent.id, backgroundAgent]]),
+      tasks: [task("task_sub", { threadId: "agent_bg", command: "sleep 240" })],
+    };
+    renderSheet({ threadId: "ses_1~agent_bg", tab: "commands" });
+    await act(async () => button("Stop sleep 240")!.click());
+    expect(harness.sessions).toEqual(["ses_1"]);
+    expect(harness.stops).toEqual([{ target: { taskId: "task_sub" } }]);
+    act(() => {
+      vi.advanceTimersByTime(9_999);
+    });
+    expect(button("Stopping...")?.disabled).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    await act(async () => button("Stop all")!.click());
+    expect(harness.sessions).toEqual(["ses_1", "ses_1"]);
+    expect(harness.stops[1]).toEqual({ target: { taskId: "task_sub" } });
+    act(() => {
+      vi.runAllTimers();
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("says when a task could not be stopped and lets it be stopped again", async () => {
-  harness.stopFails = true;
+  harness.stop.mockRejectedValueOnce(new Error("gone"));
   renderSheet({ tab: "commands" });
   await act(async () => button("Stop npm run dev")!.click());
   expect(harness.alerts).toEqual(["Could not stop npm run dev"]);
@@ -332,6 +434,68 @@ it("stops every running background item with Stop all: subagents by thread, the 
     { target: { taskId: "task_watch" } },
   ]);
   expect(button("Stopping...")?.disabled).toBe(true);
+  expect(button("Stopping agent BG sleeper")?.disabled).toBe(true);
+});
+
+it("does not resend an individual stop through Stop all, and keeps a total failure retryable", async () => {
+  renderSheet();
+  harness.stop.mockRejectedValue(new Error("gone"));
+  await act(async () => button("Stop all")!.click());
+  expect(harness.alerts).toEqual(["Could not stop background work"]);
+  harness.stop.mockResolvedValue(undefined);
+  await act(async () => button("Stop agent BG sleeper")!.click());
+  await act(async () => button("Retry")!.click());
+  expect(harness.stops.slice(3)).toEqual([
+    { target: { threadId: "agent_bg" } },
+    { target: { taskId: "task_dev" } },
+    { target: { taskId: "task_watch" } },
+  ]);
+});
+
+it("protects an unanswered stop after an early failure, then retries just the failed agent", async () => {
+  const pending = Promise.withResolvers<void>();
+  harness.stop.mockRejectedValueOnce(new Error("gone")).mockReturnValueOnce(pending.promise);
+  renderSheet({ tab: "commands" });
+  const stopAll = button("Stop all")!;
+  await act(async () => stopAll.click());
+  await act(async () => stopAll.click());
+  expect(harness.stops).toHaveLength(3);
+  expect(stopAll.disabled).toBe(true);
+  expect(button("Stopping npm run dev")?.disabled).toBe(true);
+  expect(button("Stopping watch logs")?.disabled).toBe(true);
+  await act(async () => pending.resolve());
+  expect(harness.alerts).toEqual(["Could not stop 1 of 3: BG sleeper"]);
+  await act(async () => button("Retry")!.click());
+  expect(harness.confirms.at(-1)).toBe("Stop BG sleeper?");
+  expect(harness.stops.slice(3)).toEqual([{ target: { threadId: "agent_bg" } }]);
+  expect(stopAll.disabled).toBe(true);
+});
+
+it("restricts a delayed confirmation to work still listed in the same authorized thread", async () => {
+  harness.confirm.mockImplementation(() => {});
+  renderSheet();
+  act(() => button("Stop all")!.click());
+  harness.facts = { threads: new Map(), tasks: [task("task_watch"), task("new")] };
+  renderSheet();
+  const confirm = harness.confirm.mock.calls[0]![0];
+  await act(async () => {
+    confirm();
+    confirm();
+  });
+  expect(harness.stops).toEqual([{ target: { taskId: "task_watch" } }]);
+
+  renderSheet({ threadId: "ses_2" });
+  act(() => button("Stop all")!.click());
+  renderSheet();
+  await act(async () => harness.confirm.mock.calls[1]![0]());
+  expect(harness.sessions).toEqual(["ses_1"]);
+
+  renderSheet({ threadId: "ses_2" });
+  act(() => button("Stop all")!.click());
+  harness.canOperateThreads = false;
+  renderSheet({ threadId: "ses_2" });
+  await act(async () => harness.confirm.mock.calls[2]![0]());
+  expect(harness.sessions).toEqual(["ses_1"]);
 });
 
 it("offers no stop without access to operate the agent", () => {

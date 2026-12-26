@@ -1,7 +1,11 @@
 import * as Cause from "effect/Cause";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  type OrchestrationV2PendingBackgroundTask,
+  ThreadId,
+} from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -159,6 +163,7 @@ function RestoreBranchHarness(props: {
   };
   readonly setThreadError?: (threadId: ThreadId | null, error: string | null) => void;
   readonly pendingUserInput?: unknown;
+  readonly backgroundTasks?: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
 }) {
   const lifecycle = useThreadLifecycle({
     ...props.thread,
@@ -173,7 +178,9 @@ function RestoreBranchHarness(props: {
     serverConfig: props.shell ? ({} as never) : null,
     isWorking: false,
     runIsLive: false,
-    pendingBackgroundTasks: [{ taskId: "background-command", kind: "command" }] as never,
+    pendingBackgroundTasks: props.backgroundTasks ?? [
+      { taskId: "background-command", kind: "command" },
+    ],
     turnItems: [],
     activePendingApproval: null as never,
     activePendingUserInput: (props.pendingUserInput ?? null) as never,
@@ -339,6 +346,45 @@ it.each(["Success", "Failure"] as const)(
     completions[1]!({ _tag: "Success", value: undefined });
   },
 );
+
+it("retries a late failure without repeating an accepted stop or including newer work", async () => {
+  setup();
+  const last = Promise.withResolvers<unknown>();
+  state.switchRef = vi
+    .fn<typeof state.switchRef>()
+    .mockResolvedValue({ _tag: "Success" })
+    .mockResolvedValueOnce({ _tag: "Success" })
+    .mockReturnValueOnce(last.promise);
+  const thread = threadInput("thread:a", "main");
+  const setThreadError = vi.fn();
+  const work = [
+    { taskId: "agent", kind: "subagent", description: "Build" },
+    { taskId: "watch", kind: "monitor", description: "Watch logs" },
+  ] as const;
+  const harness = (tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>) => (
+    <RestoreBranchHarness
+      thread={thread}
+      currentRouteThreadKeyRef={{ current: thread.routeThreadKey }}
+      refreshGitStatus={() => undefined}
+      focusComposer={() => undefined}
+      setThreadError={setThreadError}
+      backgroundTasks={tasks}
+    />
+  );
+  await using screen = await render(harness(work));
+  await screen.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect.element(screen.getByRole("button", { name: "Stopping..." })).toBeDisabled();
+  last.resolve({ _tag: "Failure" });
+  await vi.waitFor(() => expect(setThreadError).toHaveBeenCalled());
+  await screen.rerender(harness([...work, { taskId: "new", kind: "command" }]));
+  await screen.getByRole("button", { name: "Retry" }).click();
+  expect(state.switchRef).toHaveBeenCalledTimes(3);
+  expect(state.switchRef).toHaveBeenLastCalledWith({ taskId: "watch" });
+  expect(setThreadError).toHaveBeenCalledWith(
+    thread.activeThreadId,
+    expect.stringContaining("Watch logs"),
+  );
+});
 
 it.each(["thread.settle", "thread.pin"] as const)(
   "does not toggle back when the %s shortcut is held down",
