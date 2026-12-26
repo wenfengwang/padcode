@@ -3322,6 +3322,7 @@
     ]
   ],
   "e9f7bbee69f6ff6b": [["items"], " und ", ["last"]],
+  "816cfc9022c287b9": ["Stopp fehlgeschlagen (", ["count"], " von ", ["total"], "): ", ["labels"]],
   "6c9cb181dee397d3": ["Wartet · ", ["label"]],
   "d6e16bc660376879": ["Läuft · ", ["label"]],
   "82aeb2358dc16045": ["Wartet auf ", ["groups"]],

@@ -72,9 +72,9 @@ describe("buildReviewSectionItems", () => {
     });
 
     expect(sections).toMatchObject([
-      { id: "turn:3", subtitle: "1 file changed · api, web", unlistedRepositories: ["web"] },
+      { id: "turn:run-3", subtitle: "1 file changed · api, web", unlistedRepositories: ["web"] },
       {
-        id: "turn:2",
+        id: "turn:run-2",
         subtitle: "3 files changed · api, web",
         repositoryGroups: [
           { key: "/work/api", name: "api", relativePath: "api" },

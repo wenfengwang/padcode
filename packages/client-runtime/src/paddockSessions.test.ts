@@ -35,7 +35,12 @@ import {
   sessionsRetryDelayMs,
   stopPaddockSession,
 } from "./paddockSessions.ts";
-import { presentThreadShell } from "./state/models.ts";
+import { resolveFollowUpDispatch } from "./padcodeFollowUpQueue.ts";
+import {
+  presentThreadShell,
+  threadRuntimeCanArchive,
+  threadRuntimeIsActive,
+} from "./state/models.ts";
 import { githubPullRequestKey, pullRequestMetadataKey } from "@t3tools/padcode-api/contract/github";
 import { sourceControlClients } from "./sourceControlClients.ts";
 import { threadPullRequestMetadataKey } from "./threadPullRequests.ts";
@@ -121,6 +126,37 @@ describe("paddockBackgroundWork", () => {
       2,
     );
     expect(backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])).toBe(true);
+  });
+
+  it("keeps Queue and the archive guard active until the main turn ends, even with a direct child", () => {
+    const work = withBackground({
+      threads: [{ kind: "subagent", direct: true, count: 1 }],
+      tasks: [{ kind: "shell", count: 2 }],
+    });
+    const show = () =>
+      presentThreadShell(EnvironmentId.make(work.agentId), paddockThreadShell(work));
+    const at = { occurredAt: work.createdAt, recordedAt: null };
+    const turn = { id: "trn_1", reason: null, startedAt: at };
+    work.summary.running = true;
+    expect(show().runtime?.status).toBe("running");
+    work.summary.lastTurn = { ...turn, state: "running", endedAt: null };
+    const busy = show();
+    expect(busy.pendingBackgroundTasks).toHaveLength(3);
+    const dispatch = {
+      defaultBehavior: "queue",
+      running: threadRuntimeIsActive(busy.runtime),
+      queued: 0,
+    } as const;
+    expect(resolveFollowUpDispatch({ ...dispatch, invert: false })).toBe("queue");
+    expect(resolveFollowUpDispatch({ ...dispatch, invert: true })).toBe("steer");
+    expect(threadRuntimeCanArchive(busy.runtime)).toBe(false);
+    expect(busy.runtime).toMatchObject({ status: "running", activeRunId: "trn_1" });
+
+    work.summary.running = false;
+    work.summary.lastTurn = { ...turn, state: "completed", endedAt: at };
+    const waiting = show();
+    expect(waiting.runtime).toMatchObject({ status: "idle", activeRunId: null });
+    expect(waiting.pendingBackgroundTasks).toEqual(busy.pendingBackgroundTasks);
   });
 
   it("does not hold a thread for background commands alone", () => {

@@ -16,7 +16,7 @@ const harness = vi.hoisted(() => ({
   sheets: [] as Array<{ readonly cwd: string | null; readonly paddockTurns: unknown }>,
 }));
 const turns = {
-  changes: paddockTurnChanges([], null),
+  changes: paddockTurnChanges(null),
   isLoading: false,
   error: null,
   reconnect: null,

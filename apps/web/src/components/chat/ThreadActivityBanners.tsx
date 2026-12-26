@@ -7,6 +7,7 @@ import type {
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
+  backgroundWorkStopKey,
   presentPendingBackgroundWork,
   presentProviderGoal,
   type RunStopPresentation,
@@ -203,6 +204,7 @@ export function backgroundWorkNowItem(
     readonly turnItems: ThreadStructure["turnItems"];
     readonly stopDisabled: boolean;
     readonly stopping: boolean;
+    readonly retry?: string | null;
     readonly onStop: () => Promise<void>;
     readonly onOpenThread: (threadId: ThreadId) => void;
   },
@@ -213,7 +215,8 @@ export function backgroundWorkNowItem(
   if (presentation === null) return null;
   const rows = presentation.items.map((task) => {
     const itemKey =
-      input.tasks.find((pending) => pending.taskId === task.taskId)?.nativeItemId ?? task.taskId;
+      input.tasks.find((pending) => pending.kind === task.kind && pending.taskId === task.taskId)
+        ?.nativeItemId ?? task.taskId;
     // Same key derivePendingBackgroundWork gives turn-item tasks; subagent items carry progress.
     const item = input.turnItems.findLast(
       (candidate) => (candidate.nativeItemRef?.nativeId || candidate.id) === itemKey,
@@ -269,7 +272,7 @@ export function backgroundWorkNowItem(
       </>
     ) : (
       rows.map((row, index) => (
-        <Fragment key={row.task.taskId}>
+        <Fragment key={backgroundWorkStopKey(row.task)}>
           {index > 0 ? ", " : null}
           {row.label}
         </Fragment>
@@ -293,8 +296,18 @@ export function backgroundWorkNowItem(
           turnItems={input.turnItems}
           onOpenThread={onOpenThread}
         />
-        <InlineButton disabled={input.stopDisabled} onClick={() => void input.onStop()}>
-          {input.stopping ? <T>Stopping...</T> : <T context="verb, stops background work">Stop</T>}
+        <InlineButton
+          disabled={input.stopDisabled}
+          aria-description={input.retry ?? undefined}
+          onClick={() => void input.onStop()}
+        >
+          {input.stopping ? (
+            <T>Stopping...</T>
+          ) : input.retry ? (
+            resolve(msg("Retry"))
+          ) : (
+            <T context="verb, stops background work">Stop</T>
+          )}
         </InlineButton>
       </>
     ),

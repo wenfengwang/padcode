@@ -37,7 +37,8 @@ import {
   formatModelSelectionEffort,
   formatProviderSubagentStatus,
   formatSubagentEffort,
-  isBackgroundWorkStopPending,
+  backgroundWorkStopPlan,
+  type BackgroundWorkStopRequest,
   presentPendingBackgroundWork,
   presentProviderGoal,
   presentRunStop,
@@ -969,32 +970,32 @@ describe("formatModelSelectionEffort", () => {
   });
 });
 
-describe("isBackgroundWorkStopPending", () => {
-  const tasks = [{ taskId: "dev-server" }];
-  const sent = { threadKey: "env:thread", taskIds: ["dev-server"], retryAt: null };
-  const accepted = { ...sent, retryAt: 10_000 };
+describe("backgroundWorkStopPlan", () => {
+  const agent = { kind: "subagent", taskId: "same" } as const;
+  const command = { kind: "command", taskId: "same" } as const;
+  const monitor = { kind: "monitor", taskId: "logs", description: "Watch logs" } as const;
+  const next = { kind: "background_task", taskId: "new" } as const;
+  const requests = new Map<string, BackgroundWorkStopRequest>([
+    ["thread:same", { state: "pending" }],
+    ["task:same", { state: "accepted" }],
+    ["task:logs", { state: "failed" }],
+  ]);
 
-  it("stays pending after acceptance while a stopped task is still listed", () => {
-    expect(isBackgroundWorkStopPending(sent, "env:thread", tasks, false)).toBe(true);
-    expect(isBackgroundWorkStopPending(accepted, "env:thread", tasks, false)).toBe(true);
+  it("only retries failed work still listed, never the new arrivals", () => {
+    const plan = backgroundWorkStopPlan([agent, command, monitor, next], requests);
+    expect(plan.targets).toEqual([monitor]);
+    expect(plan.retry).toContain("Watch logs");
+    expect(backgroundWorkStopPlan([next], requests)).toMatchObject({
+      targets: [next],
+      retry: null,
+    });
   });
 
-  it("ends once the stopped tasks leave, even if new work starts", () => {
-    expect(isBackgroundWorkStopPending(accepted, "env:thread", [], false)).toBe(false);
-    expect(isBackgroundWorkStopPending(accepted, "env:thread", [{ taskId: "next" }], false)).toBe(
-      false,
-    );
-  });
-
-  it("allows retry at the deadline even if a stopped task remains", () => {
-    const request = { ...accepted, retryAt: 10_000 };
-    expect(isBackgroundWorkStopPending(request, "env:thread", tasks, false)).toBe(true);
-    expect(isBackgroundWorkStopPending(request, "env:thread", tasks, true)).toBe(false);
-  });
-
-  it("only applies to the thread that sent the Stop", () => {
-    expect(isBackgroundWorkStopPending(null, "env:thread", tasks, false)).toBe(false);
-    expect(isBackgroundWorkStopPending(sent, "env:other", tasks, false)).toBe(false);
+  it("keeps pending and accepted targets protected until they leave or become retryable", () => {
+    expect(backgroundWorkStopPlan([agent, command], requests).stopping).toBe(true);
+    expect(backgroundWorkStopPlan([command], requests).stopping).toBe(true);
+    expect(backgroundWorkStopPlan([], requests).stopping).toBe(false);
+    expect(backgroundWorkStopPlan([command], new Map()).targets).toEqual([command]);
   });
 });
 

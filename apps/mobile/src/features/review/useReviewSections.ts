@@ -143,6 +143,7 @@ export function useReviewSections(input: {
   const selectedSectionId = resolveReviewSelectedSectionId(
     cachedSections,
     reviewCache.selectedSectionId,
+    turnChanges?.history,
   );
 
   const selectedCheckpoint =
@@ -228,7 +229,7 @@ export function useReviewSections(input: {
       selectedSection?.kind === "turn"
         ? activeTurnDiff.isPending
         : (selectedGitPreview?.isPending ?? false),
-    isLoadingTurns: paddockTurns?.isLoading === true,
+    isLoadingTurns: paddockTurns?.isLoading === true || turnChanges?.history === "loading",
     reviewSections,
     selectedSection,
     refreshSelectedSection,

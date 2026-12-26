@@ -36,7 +36,6 @@ import {
 } from "@t3tools/client-runtime/state/models";
 import {
   isOrchestrationV2WorkActive,
-  RunId,
   type EnvironmentId,
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ProviderTurnTokenUsage,
@@ -100,7 +99,7 @@ const PaddockThreadContext = createContext<PaddockThread | null>(null);
 const PaddockThreadOpeningContext = createContext<PaddockThreadOpening | null>(null);
 const PaddockTimelineContext = createContext<PaddockThreadTimeline | null>(null);
 const PaddockTurnChangesContext = createContext<PaddockTurnChanges | null>(null);
-const NO_TURN_CHANGES = paddockTurnChanges([], null);
+const NO_TURN_CHANGES = paddockTurnChanges(null);
 
 export function usePaddockThread(): PaddockThread | null {
   return use(PaddockThreadContext);
@@ -121,10 +120,7 @@ export function usePaddockTurnChanges(): PaddockTurnChanges {
 }
 
 function useTurnChanges(timeline: PaddockThreadTimeline) {
-  const next = paddockTurnChanges(
-    timeline.visibleTurnItems,
-    timeline.openTurnId === null ? null : RunId.make(timeline.openTurnId),
-  );
+  const next = paddockTurnChanges(timeline);
   const key = paddockTurnChangesKey(next);
   const [stable, setStable] = useState({ key, value: next });
   if (stable.key === key) return stable.value;

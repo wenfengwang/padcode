@@ -1,7 +1,11 @@
 import type { Thread } from "@paddockai/client";
 import { usePaddock, useThreadList } from "@paddockai/react";
-import type { PaddockThreadStop } from "@t3tools/client-runtime/paddock-child-threads";
+import {
+  parsePaddockChildThreadId,
+  type PaddockThreadStop,
+} from "@t3tools/client-runtime/paddock-child-threads";
 import { stopPaddockSession } from "@t3tools/client-runtime/paddock-sessions";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-react";
 import { useState } from "react";
 
@@ -19,6 +23,19 @@ export function usePaddockChildThreads(): ReadonlyArray<Thread> {
   const merged = new Map(threads);
   for (const thread of listed) if (!merged.has(thread.id)) merged.set(thread.id, thread);
   return [...merged.values()];
+}
+
+export function usePaddockChildTasks(ref: ScopedThreadRef) {
+  const timeline = usePaddockThreadTimeline();
+  const child = parsePaddockChildThreadId(ref.threadId);
+  if (
+    child === null ||
+    timeline?.session?.agentId !== ref.environmentId ||
+    timeline.session.id !== child.sessionId ||
+    timeline.threadId !== child.threadId
+  )
+    return null;
+  return timeline.tasks.filter((task) => task.threadId === child.threadId);
 }
 
 /**

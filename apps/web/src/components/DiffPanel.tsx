@@ -74,7 +74,12 @@ import {
 } from "../lib/diffCollapse";
 import { LIVE_REFRESH_MIN_INTERVAL_MS, useLiveRefresh } from "../hooks/useLiveRefresh";
 import { useProject, useQuietThreadProjection } from "../state/entities";
-import { usePaddockThread, usePaddockTurnChanges } from "../state/paddockThread";
+import { threadErrorText } from "@t3tools/client-runtime/state/threads";
+import {
+  usePaddockThread,
+  usePaddockThreadTimeline,
+  usePaddockTurnChanges,
+} from "../state/paddockThread";
 import { paddockChildFileChangeAtom } from "../state/paddockChildThreadAtoms";
 import {
   paddockFileChangeKey,
@@ -234,6 +239,21 @@ const DiffFileHeaderSuffix = memo(function DiffFileHeaderSuffix({
     </>
   );
 });
+
+function LoadEarlierTurns() {
+  const gt = useGT();
+  const messages = useMessages();
+  const timeline = usePaddockThreadTimeline();
+  if (!timeline) return null;
+  return (
+    <div className="flex flex-col items-center gap-2">
+      {timeline.error ? <p role="status">{threadErrorText(timeline.error, messages)}</p> : null}
+      <InlineButton onClick={() => void timeline.loadMore()}>
+        {timeline.error ? gt`Retry` : gt`Load earlier turns`}
+      </InlineButton>
+    </div>
+  );
+}
 
 interface DiffPanelProps {
   mode?: DiffPanelMode;
@@ -425,14 +445,15 @@ export default function DiffPanel({
       ? undefined
       : (turnChanges.items.get(toolCallKey) ?? childToolCallItem ?? undefined);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- rewrites the persisted diff store selection to the latest turn when the selected turn disappears
+  const historyComplete = turnChanges.history === "complete";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only a complete timeline can retire a persisted turn selection
   useEffect(() => {
-    if (!routeThreadRef || storedDiffSelection.kind !== "turn") return;
+    if (!routeThreadRef || storedDiffSelection.kind !== "turn" || !historyComplete) return;
     useDiffPanelStore.getState().reconcileTurnSelection(
       routeThreadRef,
       orderedTurnDiffSummaries.map((summary) => summary.runId),
     );
-  }, [storedDiffSelection, orderedTurnDiffSummaries, routeThreadRef]);
+  }, [storedDiffSelection, historyComplete, orderedTurnDiffSummaries, routeThreadRef]);
 
   const selectedRunId = diffSelection.kind === "turn" ? diffSelection.turnId : null;
   const selectedGitScope =
@@ -451,12 +472,13 @@ export default function DiffPanel({
     selectedRunId === null
       ? undefined
       : (orderedTurnDiffSummaries.find((summary) => summary.runId === selectedRunId) ??
-        orderedTurnDiffSummaries[0]);
+        (historyComplete ? latestTurn : undefined));
+  const isLatestTurn = selectedTurn !== undefined && selectedTurn === latestTurn;
   const selectedCheckpointTurnCount = selectedTurn?.checkpointTurnCount;
   const reviewSectionId = toolCallSelection
     ? `tool-call:${toolCallSelection.threadId}:${toolCallSelection.itemId}`
-    : selectedTurn
-      ? `turn:${selectedTurn.runId}`
+    : selectedRunId !== null
+      ? `turn:${selectedTurn?.runId ?? selectedRunId}`
       : selectedCommitSha !== null
         ? `commit:${selectedCommitSha}`
         : selectedGitScope;
@@ -556,21 +578,22 @@ export default function DiffPanel({
       : selectedGitScope === "unstaged"
         ? gt`Uncommitted`
         : gt`Changes`;
-  const selectedTurnLabel = gt`Turn ${{ count: selectedCheckpointTurnCount ?? "?" }}`;
+  const selectedTurnLabel =
+    selectedCheckpointTurnCount === undefined
+      ? null
+      : gt`Turn ${{ count: selectedCheckpointTurnCount }}`;
   const selectedScopeLabel = toolCallSelection
     ? gt`Tool call`
     : selectedRunId === null
       ? selectedCommitSha !== null
         ? (selectedCommitSubject ?? gt({ context: "a git commit" })`Commit`)
         : selectedGitScopeLabel
-      : selectedTurn?.runId === latestTurn?.runId
+      : isLatestTurn
         ? gt`Latest turn`
         : selectedTurnLabel;
   const reviewSectionTitle = toolCallSelection
     ? gt`Tool call`
-    : selectedTurn
-      ? selectedTurnLabel
-      : selectedGitScopeLabel;
+    : (selectedTurnLabel ?? selectedGitScopeLabel);
   const headerCommitSha = selectedRunId === null ? selectedCommitSha : null;
   // The project's remote is the thread folder's; another repository's commits are not on it.
   const commitLinkIdentity =
@@ -611,7 +634,7 @@ export default function DiffPanel({
   const shownSections = selectedSection ? [selectedSection] : repositorySections;
   const selectedPatch = toolCallSelection
     ? toolCallPreview?.patch
-    : selectedTurn
+    : selectedRunId !== null
       ? turnDiff?.patch
       : gitDiff;
   const isSelectedPatchTruncated =
@@ -619,15 +642,16 @@ export default function DiffPanel({
     (isGitSelection && selectedGitSource?.truncated === true) ||
     (!toolCallSelection && turnDiff?.truncated === true);
   const isLoadingSelectedPatch =
-    !toolCallSelection &&
-    selectedTurn === undefined &&
-    branchDiffPreview.isPending &&
-    (branchDiffPreview.data === null ||
-      (isGitSelection && preview?.incomplete === true && selectedGitSource?.files?.length === 0));
-  const selectedPatchError = toolCallSelection || selectedTurn ? null : branchDiffPreview.error;
+    selectedRunId !== null
+      ? selectedTurn === undefined && turnChanges.history === "loading"
+      : isGitSelection &&
+        branchDiffPreview.isPending &&
+        (branchDiffPreview.data === null ||
+          (preview?.incomplete === true && selectedGitSource?.files?.length === 0));
+  const selectedPatchError = isGitSelection ? branchDiffPreview.error : null;
   const selectedPatchLoadingLabel = toolCallSelection
     ? gt`Loading tool call diff...`
-    : selectedTurn
+    : selectedRunId !== null
       ? gt`Loading checkpoint diff...`
       : selectedGitScope === "unstaged"
         ? gt`Loading uncommitted changes...`
@@ -1052,7 +1076,7 @@ export default function DiffPanel({
     ? ""
     : selectedRunId === null
       ? selectedCommitValue || selectedGitScope
-      : selectedTurn?.runId === latestTurn?.runId
+      : isLatestTurn
         ? "latest"
         : selectedTurnValue;
   const selectRepository = (key: string) => {
@@ -1091,6 +1115,7 @@ export default function DiffPanel({
   // Two pickers leave no room for these in a phone-width panel, where a split view cannot fit anyway.
   const narrowHeaderHidden =
     repositorySections.length > 0 ? "@max-[30rem]/diff-header:hidden" : undefined;
+  const turnMenuLabel = <T context="agent turn">Turn</T>;
   const headerRow = (
     <>
       <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-3 [-webkit-app-region:no-drag]">
@@ -1102,10 +1127,14 @@ export default function DiffPanel({
               headerCommitSha !== null && "min-w-0 shrink",
               repositorySections.length > 0 && "min-w-14 shrink",
             )}
-            aria-label={gt`Diff scope: ${{ scope: selectedScopeLabel }}`}
+            aria-label={
+              selectedScopeLabel === null
+                ? undefined
+                : gt`Diff scope: ${{ scope: selectedScopeLabel }}`
+            }
             data-workspace-focus-default
           >
-            <span className="truncate">{selectedScopeLabel}</span>
+            <span className="truncate">{selectedScopeLabel ?? turnMenuLabel}</span>
             <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
           </DropdownMenuTrigger>
           {headerCommitSha !== null ? (
@@ -1154,9 +1183,7 @@ export default function DiffPanel({
             </DropdownMenuRadioGroup>
             {orderedTurnDiffSummaries.length > 0 ? (
               <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <T context="agent turn">Turn</T>
-                </DropdownMenuSubTrigger>
+                <DropdownMenuSubTrigger>{turnMenuLabel}</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
                   <DropdownMenuRadioGroup
                     value={selectedTurnValue}
@@ -1666,9 +1693,9 @@ export default function DiffPanel({
         <div className="flex flex-1 items-center justify-center px-5 text-center text-xs text-muted-foreground/70">
           <T>Turn diffs are unavailable because this workspace is not a git repository.</T>
         </div>
-      ) : selectedRunId !== null && orderedTurnDiffSummaries.length === 0 ? (
+      ) : selectedRunId !== null && selectedTurn === undefined && !isLoadingSelectedPatch ? (
         <div className="flex flex-1 items-center justify-center px-5 text-center text-xs text-muted-foreground/70">
-          <T>No completed turns yet.</T>
+          {historyComplete ? <T>No completed turns yet.</T> : <LoadEarlierTurns />}
         </div>
       ) : isGitSelection && !canReadFiles ? (
         fileAccess.isPending ? (

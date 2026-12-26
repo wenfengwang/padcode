@@ -4,18 +4,22 @@ import {
   type SessionSnapshot,
   type Task,
   type Thread,
+  type TurnHead,
 } from "@paddockai/client";
 import { PaddockProvider } from "@paddockai/react";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import { StrictMode } from "react";
 import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
 
 import { render } from "../../test/render";
+import { BackgroundTaskPane } from "../components/chat/BackgroundTaskPane";
 import { ThreadDetailsBackground } from "../components/chat/ThreadDetailsBackground";
-import { appAtomRegistry } from "../rpc/atomRegistry";
+import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
+import { AppAtomRegistryProvider, appAtomRegistry } from "../rpc/atomRegistry";
 import { PaddockThreadScope, usePaddockThreadTimeline } from "./paddockThread";
 import { environmentThreadDetails, paddockThreadFacts } from "./threads";
 
@@ -26,6 +30,7 @@ vi.mock("./agents", async (importOriginal) => {
   const { Atom } = await import("effect/reactivity");
   return {
     ...actual,
+    agentAccessAtom: () => Atom.make({ canOperateThreads: false }),
     agentListAtom: Atom.make({
       isReady: true,
       entries: new Map([["agt_facts", { enabled: true }]]),
@@ -38,7 +43,13 @@ const stamp = (second: number) => {
   return { occurredAt: at, recordedAt: at };
 };
 
-function turnOf(threadId: string, id: string, index: number, text: string) {
+function turnOf(
+  threadId: string,
+  id: string,
+  index: number,
+  text: string,
+  triggers: TurnHead["triggers"] = null,
+) {
   const at = stamp(index);
   const item = (kind: string, n: number, fields: Record<string, unknown>) => ({
     id: `${id}_${kind}`,
@@ -54,8 +65,8 @@ function turnOf(threadId: string, id: string, index: number, text: string) {
     threadId,
     generation: 1,
     index,
-    origin: threadId === "main" ? "user" : null,
-    triggers: null,
+    origin: triggers ? "harness" : threadId === "main" ? "user" : null,
+    triggers,
     harnessTurnId: null,
     state: "completed",
     reason: null,
@@ -159,6 +170,7 @@ function fakeClient(
     string,
     {
       readonly snapshot: SessionSnapshot;
+      readonly replacement?: Promise<SessionSnapshot>;
       readonly history?: (params: { threadId: string; cursor?: string }) => Promise<Page>;
       /** The tasks `getTask` reads by id: those the snapshot and the pages leave out. */
       readonly tasks?: ReadonlyArray<Task>;
@@ -166,13 +178,17 @@ function fakeClient(
     }
   >,
 ) {
+  const getThread = vi.fn(async (threadId: string) => childThread(threadId));
   const session = (id: string) => ({
+    getThread,
     watch: () => ({
       close: () => {},
       reconnect: () => {},
       async *[Symbol.asyncIterator]() {
         yield { kind: "snapshot", session: sessions[id]!.snapshot, cursor: "c" };
         yield { kind: "synced", cursor: "c" };
+        const replacement = sessions[id]!.replacement;
+        if (replacement) yield { kind: "snapshot", session: await replacement, cursor: "d" };
         await new Promise(() => {});
       },
     }),
@@ -194,7 +210,7 @@ function fakeClient(
     },
   });
   const reads: string[] = [];
-  return Object.assign({ session } as unknown as PaddockClient, { reads });
+  return Object.assign({ session } as unknown as PaddockClient, { reads, getThread });
 }
 
 const keyOf = (id: string) => threadKey({ environmentId, threadId: ThreadId.make(id) });
@@ -274,6 +290,104 @@ it("holds an older page in the thread's state by the time paging resolves", asyn
   expect(projection.runs.map((run) => run.id)).toEqual(["trn_p1", "trn_p2"]);
   expect(appAtomRegistry.get(environmentThreadDetails.historyAtom(ref)).hasMoreHistory).toBe(false);
   unmount();
+});
+
+it("keeps the thread's current checklist across paging and respects a cleared replacement", async () => {
+  const id = "ses_plan";
+  const latest = turnOf("main", "recent", 3, "recent");
+  const old = turnOf("main", "old", 1, "old");
+  old.items.push({
+    ...old.items[1]!,
+    id: "old_plan",
+    kind: "plan",
+    position: "0000013",
+    entries: [{ text: "Historical", status: "pending" }],
+  } as (typeof old.items)[number]);
+  const snapshot = sessionSnapshot(id, [latest], "older");
+  snapshot.threads[0]!.plan = [{ text: " Current ", status: "in_progress" }];
+  const replacement = Promise.withResolvers<SessionSnapshot>();
+  const client = fakeClient({
+    [id]: {
+      snapshot,
+      replacement: replacement.promise,
+      history: async () => ({ turns: [old], nextCursor: null }),
+    },
+  });
+  function Checklist() {
+    const timeline = usePaddockThreadTimeline();
+    const step = timeline?.taskList?.steps[0];
+    return <p data-testid="tasks">{step ? `${step.status}: ${step.text}` : "empty"}</p>;
+  }
+  await using screen = await render(
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId={id} missing={null}>
+        <TimelineRows />
+        <Checklist />
+      </PaddockThreadScope>
+    </PaddockProvider>,
+  );
+  await shows(screen, "recent_text");
+  const tasks = screen.getByTestId("tasks");
+  await expect.element(tasks).toHaveTextContent("running: Current");
+  await paddockThreadFacts.loadEarlier(appAtomRegistry, environmentId, ThreadId.make(id));
+  await shows(screen, "old_plan");
+  await expect.element(tasks).toHaveTextContent("running: Current");
+  replacement.resolve(sessionSnapshot(id, [old, latest], null));
+  await expect.element(tasks).toHaveTextContent("empty");
+  await shows(screen, "old_plan");
+});
+
+it("names repeated completion notices without loading child history or publishing those children", async () => {
+  const id = "ses_notices";
+  const done = { kind: "thread", id: "early", outcome: "completed" } as const;
+  const snapshot = sessionSnapshot(
+    id,
+    [
+      turnOf("main", "first", 2, "one", [done]),
+      turnOf("main", "second", 3, "two", [done, { ...done, id: "other" }]),
+      turnOf(
+        "main",
+        "group",
+        4,
+        "group",
+        ["a", "b", "c", "d"].map((id) => ({ ...done, id })),
+      ),
+    ],
+    "older",
+  );
+  const client = fakeClient({ [id]: { snapshot } });
+  const history = vi.fn();
+  const threads = vi.fn();
+  const session = Object.assign(client.session(id), { history, threads });
+  client.session = () => session;
+  await using screen = await render(
+    <StrictMode>
+      <PaddockProvider client={client}>
+        <PaddockThreadScope environmentId={environmentId} threadId={id} missing={null}>
+          <TimelineRows />
+        </PaddockThreadScope>
+      </PaddockProvider>
+    </StrictMode>,
+    // The test router mounts route content without StrictMode's effect replay.
+    { router: false },
+  );
+  await shows(screen, "group_text");
+  const facts = () => appAtomRegistry.get(paddockThreadFacts.factsAtom(keyOf(id)));
+  await vi.waitFor(() => {
+    expect(
+      facts()?.visibleTurnItems.flatMap(({ item }) =>
+        item.type === "notification" ? [item.summary] : [],
+      ),
+    ).toEqual([
+      'Subagent "early" finished',
+      'Subagent "early" and subagent "other" finished',
+      "4 subagents finished",
+    ]);
+  });
+  expect(client.getThread.mock.calls.map(([threadId]) => threadId)).toEqual(["early", "other"]);
+  expect(history).not.toHaveBeenCalled();
+  expect(threads).not.toHaveBeenCalled();
+  expect(facts()?.threads.size).toBe(0);
 });
 
 it("never publishes one session's rows under another's when the view switches sessions", async () => {
@@ -416,9 +530,15 @@ it("gives up a page whose view leaves before it lands", async () => {
 it("publishes a listed workflow member even though only its coordinator spawned on the main timeline", async () => {
   const turn = turnOf("main", "trn_w", 1, "launch");
   const spawn = { ...turn.items[1], kind: "thread", spawnedThreadId: "wf" };
-  const snapshot = sessionSnapshot("ses_w", [{ ...turn, items: [spawn] } as typeof turn], null, [
-    { ...childThread("wf"), kind: "workflow" },
+  const done = turnOf("main", "trn_w_done", 2, "done", [
+    { kind: "thread", id: "wf", outcome: "completed" },
   ]);
+  const snapshot = sessionSnapshot(
+    "ses_w",
+    [{ ...turn, items: [spawn] } as typeof turn, done],
+    null,
+    [{ ...childThread("wf"), kind: "workflow" }],
+  );
   const member = {
     ...childThread("planner"),
     kind: "workflow_agent",
@@ -435,6 +555,7 @@ it("publishes a listed workflow member even though only its coordinator spawned 
   );
   const atom = paddockThreadFacts.factsAtom(keyOf("ses_w"));
   await expect.poll(() => appAtomRegistry.get(atom)?.threads.get("planner")?.phase).toBe(1);
+  expect(client.getThread).not.toHaveBeenCalled();
 });
 
 it("keeps loaded background rows and retries only the lists that failed, at their own cursors", async () => {
@@ -499,6 +620,92 @@ it("keeps loaded background rows and retries only the lists that failed, at thei
   await expect.element(retry).not.toBeInTheDocument();
   expect(threads.mock.calls).toEqual([[{}], [{ cursor: "older" }], [{ cursor: "older" }]]);
   expect(tasks.mock.calls).toEqual([[{}], [{}], [{}]]);
+});
+
+it("opens only the child's own tasks, including one started before the loaded turns", async () => {
+  const panelRef = { environmentId, threadId: ThreadId.make("ses_tasks~kid") };
+  const snapshot = sessionSnapshot("ses_tasks", [], null, [
+    childThread("kid"),
+    childThread("other"),
+  ]);
+  const task = (id: string, threadId: string, index: number): Task => ({
+    id,
+    threadId,
+    startedBy: null,
+    kind: "shell",
+    command: `make ${id}`,
+    description: null,
+    state: "running",
+    reason: null,
+    exitCode: null,
+    output: null,
+    startedAt: stamp(index),
+    endedAt: null,
+    position: String(index),
+  });
+  snapshot.tasks = [
+    task("old", "kid", 1),
+    task("sibling", "other", 2),
+    task("main", "main", 3),
+    task("new", "kid", 4),
+  ];
+  const launch = (id: string, index: number) => {
+    const turn = turnOf("kid", `launch_${id}`, index, id);
+    const item = { ...turn.items[1], kind: "task", taskId: id };
+    return { ...turn, items: [item] } as typeof turn;
+  };
+  const client = fakeClient({
+    ses_tasks: {
+      snapshot,
+      history: async ({ cursor }) =>
+        cursor
+          ? { turns: [launch("old", 1), launch("finished", 2)], nextCursor: null }
+          : { turns: [launch("new", 4)], nextCursor: "earlier" },
+      tasks: [
+        {
+          ...task("finished", "kid", 2),
+          state: "completed",
+          reason: null,
+          exitCode: 0,
+          endedAt: stamp(3),
+          output: { text: "built\n", totalBytes: 6, truncated: false },
+        },
+      ],
+    },
+  });
+  const view = (detail?: React.ReactNode) => (
+    <AppAtomRegistryProvider>
+      <PaddockProvider client={client}>
+        <PaddockThreadScope {...panelRef} missing={null}>
+          <ThreadDetailsBackground {...panelRef} />
+          {detail}
+        </PaddockThreadScope>
+      </PaddockProvider>
+    </AppAtomRegistryProvider>
+  );
+  await using screen = await render(view());
+  const shells = screen.getByRole("button", { name: /Shells/ });
+  await shells.click();
+  await expect.element(screen.getByText("make new")).toBeVisible();
+  expect(shells.element().textContent).toBe("Shells2");
+  const pane = screen.getByTestId("background-task-pane");
+  const open = async (command: string) => {
+    await screen.getByText(command).click();
+    const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, panelRef);
+    const surface = panel.surfaces.find((item) => item.id === panel.activeSurfaceId);
+    if (surface?.kind !== "background-task") throw new Error("Missing task tab");
+    expect(surface.threadId).toBe(panelRef.threadId);
+    await screen.rerender(view(<BackgroundTaskPane panelRef={panelRef} surface={surface} />));
+    await expect.element(pane.getByRole("heading", { name: command })).toBeVisible();
+  };
+  await open("make old");
+  await expect.element(pane.getByRole("button", { name: "Stop" })).not.toBeInTheDocument();
+  await paddockThreadFacts.loadEarlier(appAtomRegistry, environmentId, panelRef.threadId);
+  await screen.getByRole("button", { name: /Completed/ }).click();
+  await expect.element(shells).toHaveTextContent("Shells2");
+  await expect.element(pane.getByRole("heading", { name: "make old" })).toBeVisible();
+  await open("make finished");
+  await expect.element(pane.getByText("built")).toBeVisible();
 });
 
 it("shows a child thread's task that started on a page of the main thread not loaded", async () => {

@@ -30,6 +30,24 @@ const rows = paddockVisibleTurnItems({
 });
 
 const write = rows.find((row) => row.item.type === "file_change")!;
+const timeline = {
+  openTurnId: null,
+  loading: false,
+  loadingMore: false,
+  hasMore: false,
+  error: null,
+};
+
+function recordedChanges(
+  rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>,
+  openTurnId: string | null,
+) {
+  return paddockTurnChanges({
+    ...timeline,
+    segments: [{ turn: snapshot.turns[0]!, rows }],
+    openTurnId,
+  });
+}
 
 function withChange(
   change: Partial<PaddockFileChange>,
@@ -46,7 +64,7 @@ function withChange(
 
 describe("paddockTurnChanges", () => {
   it("summarizes a recorded turn's file write as that turn's changed files", () => {
-    const { summaries, fileChanges, items } = paddockTurnChanges(rows, null);
+    const { summaries, fileChanges, items } = recordedChanges(rows, null);
     const turnId = snapshot.turns[0]!.id;
     const lastAnswer = rows.findLast((row) => row.item.type === "assistant_message")!.item;
     expect(summaries).toEqual([
@@ -66,8 +84,27 @@ describe("paddockTurnChanges", () => {
     );
   });
 
+  it("keeps Paddock's thread index through gaps, generation changes and earlier pages", () => {
+    const segment = (index: number, generation: number, edited = true) => {
+      const id = `run-${index}`;
+      const turn = { ...snapshot.turns[0]!, id, index, generation };
+      const item = { ...write.item, runId: RunId.make(id) };
+      return { turn, rows: edited ? [{ ...write, item }] : [] };
+    };
+    const recent = [segment(30, 1), segment(41, 2, false), segment(44, 2)];
+    for (const segments of [recent, [segment(5, 1), ...recent]]) {
+      const changes = paddockTurnChanges({ ...timeline, segments });
+      expect(
+        changes.summaries.slice(-2).map((summary) => [summary.runId, summary.checkpointTurnCount]),
+      ).toEqual([
+        ["run-30", 30],
+        ["run-44", 44],
+      ]);
+    }
+  });
+
   it("counts a patch by the lines inside its hunks", () => {
-    const { summaries } = paddockTurnChanges(
+    const { summaries } = recordedChanges(
       withChange({
         newStr: undefined,
         diffStr: "--- a/notes.txt\n+++ b/notes.txt\n@@ -1,2 +1,2 @@\n--- a comment\n+beta\n same\n",
@@ -80,7 +117,7 @@ describe("paddockTurnChanges", () => {
   });
 
   it("counts an edit by the lines that differ, with the kind Paddock reports", () => {
-    const { summaries } = paddockTurnChanges(
+    const { summaries } = recordedChanges(
       [
         ...rows.filter((row) => row.item.type !== "file_change"),
         {
@@ -101,7 +138,7 @@ describe("paddockTurnChanges", () => {
   });
 
   it("splits a multi-file patch into the files Paddock reports", () => {
-    const { summaries } = paddockTurnChanges(
+    const { summaries } = recordedChanges(
       [
         ...rows.filter((row) => row.item.type !== "file_change"),
         {
@@ -147,12 +184,12 @@ describe("paddockTurnChanges", () => {
   });
 
   it("leaves out failed edits, running turns and turns without changes", () => {
-    expect(paddockTurnChanges(withChange({ status: "failed" }), null).summaries[0]!.files).toEqual([
+    expect(recordedChanges(withChange({ status: "failed" }), null).summaries[0]!.files).toEqual([
       { path: "/home/user/workspace/notes.txt", kind: "added", additions: 1, deletions: 0 },
     ]);
-    expect(paddockTurnChanges(rows, RunId.make(snapshot.turns[0]!.id)).summaries).toEqual([]);
+    expect(recordedChanges(rows, RunId.make(snapshot.turns[0]!.id)).summaries).toEqual([]);
     expect(
-      paddockTurnChanges(
+      recordedChanges(
         rows.filter((row) => row.item.type !== "file_change"),
         null,
       ).summaries,
@@ -161,14 +198,29 @@ describe("paddockTurnChanges", () => {
 });
 
 describe("paddockTurnChangesKey", () => {
-  it("changes only when a turn summary or a file tool call's revision does", () => {
-    const key = paddockTurnChangesKey(paddockTurnChanges(rows, null));
-    expect(paddockTurnChangesKey(paddockTurnChanges([...rows], null))).toBe(key);
+  it("publishes history completion even if the last page adds no edits", () => {
+    const complete = paddockTurnChanges({ ...timeline, segments: [] });
+    expect(complete.history).toBe("complete");
+    for (const paging of [
+      { loading: true },
+      { hasMore: true },
+      { loadingMore: true },
+      { error: "offline" },
+    ]) {
+      const pending = paddockTurnChanges({ ...timeline, ...paging, segments: [] });
+      expect(pending.history).not.toBe("complete");
+      expect(paddockTurnChangesKey(pending)).not.toBe(paddockTurnChangesKey(complete));
+    }
+  });
+
+  it("distinguishes changes to summaries and file tool call revisions", () => {
+    const key = paddockTurnChangesKey(recordedChanges(rows, null));
+    expect(paddockTurnChangesKey(recordedChanges([...rows], null))).toBe(key);
+    expect(paddockTurnChangesKey(recordedChanges(withChange({ status: "failed" }), null))).not.toBe(
+      key,
+    );
     expect(
-      paddockTurnChangesKey(paddockTurnChanges(withChange({ status: "failed" }), null)),
-    ).not.toBe(key);
-    expect(
-      paddockTurnChangesKey(paddockTurnChanges(rows, RunId.make(snapshot.turns[0]!.id))),
+      paddockTurnChangesKey(recordedChanges(rows, RunId.make(snapshot.turns[0]!.id))),
     ).not.toBe(key);
   });
 });

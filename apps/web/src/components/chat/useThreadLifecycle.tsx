@@ -3,7 +3,7 @@ import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime
 import { m } from "~/i18n/messages";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { stopPaddockBackgroundWork } from "@t3tools/client-runtime/paddock-background";
+import { usePaddockBackgroundStops } from "@t3tools/client-runtime/paddock-background";
 import type { Composer } from "@paddockai/react";
 import { sendPaddockText } from "../../state/paddockComposer";
 import type { PaddockThread } from "../../state/paddockThread";
@@ -18,7 +18,7 @@ import {
   makeThreadErrorSetter,
 } from "../ChatView.logic";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { useDeadlinePassed, useNowAfter } from "../../hooks/useDeadline";
+import { useNowAfter } from "../../hooks/useDeadline";
 import type { usePendingThreadRequests } from "./usePendingThreadRequests";
 import {
   AuthOrchestrationOperateScope,
@@ -32,11 +32,6 @@ import {
   snoozeWakeLabel,
   threadWokeAt,
 } from "@t3tools/client-runtime/state/thread-settled";
-import {
-  BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
-  type BackgroundWorkStopRequest,
-  isBackgroundWorkStopPending,
-} from "@t3tools/client-runtime/state/thread-execution";
 import { useAcknowledgeThreadWoke, useThreadActions } from "../../hooks/useThreadActions";
 import { settleAndAdvance } from "../../settleAndAdvance";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
@@ -366,48 +361,23 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     void handleSwitchCheckoutToThread();
   });
   const activeBackgroundTasks = activeThread ? pendingBackgroundTasks : [];
-  const [backgroundWorkStops, setBackgroundWorkStops] = useState<
-    Record<string, BackgroundWorkStopRequest | undefined>
-  >({});
-  const backgroundWorkStop = backgroundWorkStops[`${environmentId}:${activeThreadId}`] ?? null;
-  const isStoppingBackgroundWork = isBackgroundWorkStopPending(
-    backgroundWorkStop,
-    `${environmentId}:${activeThreadId}`,
-    pendingBackgroundTasks,
-    useDeadlinePassed(backgroundWorkStop?.retryAt ?? null),
+  // Interrupt stops the active run first, not this work; the composer owns that Stop.
+  const stop =
+    !runIsLive && canOperateThread && canStopBackgroundWork && paddockThread
+      ? paddockThread.stop
+      : null;
+  const backgroundStops = usePaddockBackgroundStops(
+    paddockThread ? activeThreadKey : null,
+    activeBackgroundTasks,
+    stop,
+    messages,
   );
   const handleStopBackgroundWork = async () => {
-    if (isStoppingBackgroundWork || !canStopBackgroundWork || !activeThread || !paddockThread)
-      return;
-    const request: BackgroundWorkStopRequest = {
-      threadKey: `${environmentId}:${activeThread.id}`,
-      taskIds: pendingBackgroundTasks.map((task) => task.taskId),
-      retryAt: null,
-    };
-    setBackgroundWorkStops((current) => ({ ...current, [request.threadKey]: request }));
-    const stopped = await stopPaddockBackgroundWork(
-      paddockThread.stop,
-      pendingBackgroundTasks,
-    ).then(
-      () => null,
-      (error: unknown) => error,
-    );
-    setBackgroundWorkStops((current) =>
-      current[request.threadKey] !== request
-        ? current
-        : {
-            ...current,
-            [request.threadKey]:
-              stopped === null
-                ? { ...request, retryAt: Date.now() + BACKGROUND_WORK_STOP_RETRY_AFTER_MS }
-                : undefined,
-          },
-    );
-    if (stopped !== null) {
-      setThreadError(
-        activeThread.id,
-        thrownErrorMessage(stopped, m) ?? m(msg("Failed to stop background work.")),
-      );
+    const failure = await backgroundStops.submit();
+    if (failure !== null) {
+      const reason =
+        thrownErrorMessage(failure.cause, m) ?? m(msg("Failed to stop background work."));
+      setThreadError(activeThreadId, failure.partial ? `${failure.partial}\n${reason}` : reason);
     }
   };
   const handleStopBackgroundWorkStable = useStableCallback(handleStopBackgroundWork);
@@ -540,10 +510,9 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
           threadId: activeThread.id,
           tasks: activeBackgroundTasks,
           turnItems,
-          // Interrupt stops the active run first, not this work; the composer owns that Stop.
-          stopDisabled:
-            runIsLive || !canOperateThread || !canStopBackgroundWork || isStoppingBackgroundWork,
-          stopping: isStoppingBackgroundWork,
+          stopDisabled: stop === null || backgroundStops.stoppingAll,
+          stopping: backgroundStops.stoppingAll,
+          retry: backgroundStops.retry,
           onStop: handleStopBackgroundWorkStable,
           onOpenThread: onOpenRelatedThreadStable,
         },

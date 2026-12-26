@@ -843,6 +843,19 @@ export function ReviewSheet(
               {!selectedSection ? (
                 error ? null : isLoadingTurns ? (
                   <ContentStatus loading detail={gt`Loading diff…`} />
+                ) : props.paddockTurns?.changes.history === "partial" ? (
+                  <View className="items-center gap-2 py-4">
+                    {props.paddockTurns.historyError ? (
+                      <ContentStatus detail={props.paddockTurns.historyError} />
+                    ) : null}
+                    <Button
+                      tone="secondary"
+                      label={
+                        props.paddockTurns.historyError ? gt`Retry` : gt`Load earlier activity`
+                      }
+                      onPress={() => void props.paddockTurns?.loadMore()}
+                    />
+                  </View>
                 ) : (
                   <ContentStatus
                     title={gt`No review diffs`}

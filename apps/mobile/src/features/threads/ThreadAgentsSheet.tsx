@@ -3,7 +3,8 @@ import { usePaddock } from "@paddockai/react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   paddockPendingBackgroundWork,
-  stopPaddockBackgroundWork,
+  usePaddockBackgroundStops,
+  type BackgroundStopAction,
 } from "@t3tools/client-runtime/paddock-background";
 import { paddockSessionIdOf } from "@t3tools/client-runtime/paddock-child-threads";
 import { stopPaddockSession } from "@t3tools/client-runtime/paddock-sessions";
@@ -13,9 +14,6 @@ import {
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
-  BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
-  type BackgroundWorkStopRequest,
-  isBackgroundWorkStopPending,
   presentPendingBackgroundWork,
   type PendingBackgroundWorkItem,
 } from "@t3tools/client-runtime/state/thread-execution";
@@ -43,7 +41,6 @@ import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { IconButton } from "../../components/ui/IconButton";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
-import { useDeadlinePassed } from "../../lib/clock";
 import { useAgentAccess } from "../../state/agentFiles";
 import { paddockThreadFacts, threadTurnSubagentsAtom } from "../../state/threads";
 import { SubagentRow } from "./SubagentRow";
@@ -66,10 +63,6 @@ export type ThreadAgentsTab = "agents" | "commands";
 type CommandItem = PendingBackgroundWorkItem & {
   readonly kind: Exclude<PendingBackgroundWorkItem["kind"], "subagent">;
 };
-
-type StopBackgroundWork = (
-  work: ReadonlyArray<Pick<PendingBackgroundWorkItem, "kind" | "taskId">>,
-) => Promise<void>;
 
 const KIND_LABELS = {
   command: msg({ context: "noun, a running shell command" })`Command`,
@@ -123,42 +116,18 @@ export function ThreadAgentsSheet({
   const client = usePaddock();
   const canOperate = useAgentAccess(target.environmentId).canOperateThreads;
   const sessionId = paddockSessionIdOf(target.threadId);
-  const stop: StopBackgroundWork | null = canOperate
-    ? (work) =>
-        stopPaddockBackgroundWork(
-          (stopTarget) => stopPaddockSession(client, sessionId, stopTarget),
-          work,
-        )
-    : null;
-  const [stopAllRequest, setStopAllRequest] = useState<BackgroundWorkStopRequest | null>(null);
-  const stoppingAll = isBackgroundWorkStopPending(
-    stopAllRequest,
-    key,
+  const stops = usePaddockBackgroundStops(
+    facts === null ? null : key,
     background,
-    useDeadlinePassed(stopAllRequest?.retryAt ?? null),
+    canOperate ? (stopTarget) => stopPaddockSession(client, sessionId, stopTarget) : null,
+    messages,
   );
-  const stopAll = async (stopWork: StopBackgroundWork) => {
-    const request: BackgroundWorkStopRequest = {
-      threadKey: key,
-      taskIds: background.map((task) => task.taskId),
-      retryAt: null,
-    };
-    setStopAllRequest(request);
-    const failure = await stopWork(background).then(
-      () => null,
-      (error: unknown) => error,
-    );
-    setStopAllRequest((current) =>
-      current !== request
-        ? current
-        : failure === null
-          ? { ...request, retryAt: Date.now() + BACKGROUND_WORK_STOP_RETRY_AFTER_MS }
-          : null,
-    );
+  const stopAll = async () => {
+    const failure = await stops.submit();
     if (failure !== null) {
       Dialog.alert(
-        gt`Could not stop background work`,
-        errorDisplayMessage(failure, messages) ?? gt`Try again.`,
+        failure.partial ?? gt`Could not stop background work`,
+        errorDisplayMessage(failure.cause, messages) ?? gt`Try again.`,
       );
     }
   };
@@ -173,12 +142,17 @@ export function ThreadAgentsSheet({
     ) : (
       orderAgentsSheetRows(subagents).map((subagent) => {
         const group = workflowGroups.get(subagent.id);
+        const backgroundStop =
+          subagent.threadId === sessionId
+            ? stops.one({ kind: "subagent", taskId: subagent.id })
+            : null;
         return group === undefined ? (
           <View key={subagent.id} className="border-b border-border">
             <AgentRow
               subagent={subagent}
               environmentId={target.environmentId}
               tickSeconds={hasLiveAgent}
+              backgroundStop={backgroundStop}
               onOpen={openChildThread}
             />
           </View>
@@ -188,6 +162,7 @@ export function ThreadAgentsSheet({
             environmentId={target.environmentId}
             subagent={subagent}
             group={group}
+            backgroundStop={backgroundStop}
             onOpen={(threadId) =>
               openChildThread({ environmentId: target.environmentId, threadId })
             }
@@ -202,7 +177,7 @@ export function ThreadAgentsSheet({
         <T>Nothing running in the background.</T>
       </Text>
     ) : (
-      commands.map((item) => <CommandRow key={item.taskId} item={item} stop={stop} />)
+      commands.map((item) => <CommandRow key={item.taskId} item={item} stop={stops.one(item)} />)
     );
 
   const content = (
@@ -234,19 +209,21 @@ export function ThreadAgentsSheet({
           selected={tab}
           onSelect={setTab}
         />
-        {stop === null || background.length === 0 ? null : (
+        {!canOperate || background.length === 0 ? null : (
           <Button
             size="compact"
             tone="text"
-            label={stoppingAll ? gt`Stopping...` : gt`Stop all`}
-            accessibilityLabel={gt`Stop background work`}
-            disabled={stoppingAll}
+            label={stops.stoppingAll ? gt`Stopping...` : stops.retry ? gt`Retry` : gt`Stop all`}
+            accessibilityLabel={stops.retry ? gt`Retry` : gt`Stop background work`}
+            disabled={stops.stoppingAll}
             onPress={() =>
               Dialog.confirm({
-                title: gt`Stop all background work?`,
-                confirmText: gt`Stop all`,
+                title: stops.retry
+                  ? gt`Stop ${{ label: stops.retry }}?`
+                  : gt`Stop all background work?`,
+                confirmText: stops.retry ? gt`Retry` : gt`Stop all`,
                 destructive: true,
-                onConfirm: () => void stopAll(stop),
+                onConfirm: () => void stopAll(),
               })
             }
           />
@@ -266,13 +243,12 @@ export function ThreadAgentsSheet({
 
 function CommandRow(props: {
   readonly item: CommandItem;
-  readonly stop: StopBackgroundWork | null;
+  readonly stop: BackgroundStopAction | null;
 }) {
   const { item, stop } = props;
   const label = item.label;
   const gt = useGT();
   const m = useMessages();
-  const [stopping, setStopping] = useState(false);
   return (
     <View className="flex-row items-center gap-3 border-b border-border py-3.5">
       <View accessible className="min-w-0 flex-1 flex-row items-center gap-3">
@@ -291,20 +267,19 @@ function CommandRow(props: {
         <IconButton
           icon="stop.fill"
           variant="danger"
-          accessibilityLabel={stopping ? gt`Stopping ${{ label }}` : gt`Stop ${{ label }}`}
-          disabled={stopping}
+          accessibilityLabel={stop.stopping ? gt`Stopping ${{ label }}` : gt`Stop ${{ label }}`}
+          disabled={stop.stopping}
           onPress={() =>
             Dialog.confirm({
               title: gt`Stop ${{ label }}?`,
               confirmText: gt({ context: "verb, confirm button" })`Stop`,
               destructive: true,
               onConfirm: () => {
-                setStopping(true);
-                stop([item]).catch((cause: unknown) => {
-                  setStopping(false);
+                void stop.submit().then((failure) => {
+                  if (failure === null) return;
                   Dialog.alert(
                     gt`Could not stop ${{ label }}`,
-                    errorDisplayMessage(cause, m) ?? gt`Try again.`,
+                    errorDisplayMessage(failure.cause, m) ?? gt`Try again.`,
                   );
                 });
               },
@@ -320,6 +295,7 @@ function AgentRow(props: {
   readonly environmentId: EnvironmentId;
   readonly subagent: OrchestrationV2Subagent;
   readonly tickSeconds: boolean;
+  readonly backgroundStop: BackgroundStopAction | null;
   readonly onOpen: (child: SubagentThreadTarget) => void;
 }) {
   const { subagent } = props;
@@ -359,7 +335,11 @@ function AgentRow(props: {
   return (
     <View className="flex-row items-center">
       {content}
-      <SubagentStopButton environmentId={props.environmentId} subagent={subagent} />
+      <SubagentStopButton
+        environmentId={props.environmentId}
+        subagent={subagent}
+        backgroundStop={props.backgroundStop}
+      />
     </View>
   );
 }

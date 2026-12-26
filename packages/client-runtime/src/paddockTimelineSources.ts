@@ -3,6 +3,7 @@ import {
   type Entry,
   useItem,
   useMarker,
+  usePaddock,
   useSession,
   useTask,
   useTasks,
@@ -11,6 +12,7 @@ import {
   useTimeline,
   useTurn,
 } from "@paddockai/react";
+import { MAX_NAMED_BACKGROUND_REPORTS } from "@t3tools/provider-core/server/notification";
 import type { M } from "gt-i18n";
 import {
   createElement,
@@ -95,6 +97,19 @@ function MarkerSource({ sink, markerId }: SinkProps & { readonly markerId: strin
   return null;
 }
 
+function TriggerLabelSource({ sink, threadId }: SinkProps & { readonly threadId: string }) {
+  const client = usePaddock();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- requests missing descriptions after this render's launch rows have published their threads
+  useLayoutEffect(
+    () =>
+      sink.acquireTriggerLabel(threadId, (sessionId, signal) =>
+        client.session(sessionId).getThread(threadId, { signal }),
+      ),
+    [client, sink, threadId],
+  );
+  return null;
+}
+
 function TurnSource({ sink, turnId }: SinkProps & { readonly turnId: string }) {
   const { turn, entries } = useTurn(turnId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this turn's header and entry order to the timeline sink the views read
@@ -103,12 +118,20 @@ function TurnSource({ sink, turnId }: SinkProps & { readonly turnId: string }) {
   }, [sink, turnId, turn, entries]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops this turn from the timeline sink when it leaves the timeline
   useLayoutEffect(() => () => sink.dropTurn(turnId), [sink, turnId]);
+  const triggers = turn?.triggers ?? [];
+  const named = turn?.origin === "harness" && triggers.length <= MAX_NAMED_BACKGROUND_REPORTS;
   return [
     createElement(PaddockTimelineSources, { key: "entries", sink, entries }),
-    ...(turn?.triggers ?? []).flatMap((trigger) =>
+    ...triggers.map((trigger) =>
       trigger.kind === "task"
-        ? [createElement(TaskSource, { key: `task:${trigger.id}`, taskId: trigger.id })]
-        : [],
+        ? createElement(TaskSource, { key: `task:${trigger.id}`, taskId: trigger.id })
+        : named
+          ? createElement(TriggerLabelSource, {
+              key: `thread:${trigger.id}`,
+              sink,
+              threadId: trigger.id,
+            })
+          : null,
     ),
   ];
 }

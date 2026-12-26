@@ -1,5 +1,6 @@
 import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
 import type { ChangeTypes, FileDiffMetadata } from "@pierre/diffs/types";
+import type { PaddockTurnChanges } from "@t3tools/client-runtime/paddock-turn-changes";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { turnChanges, turnHasChanges } from "@t3tools/client-runtime/state/thread-repositories";
 import type { ReviewDiffPreviewSource } from "@t3tools/contracts";
@@ -557,9 +558,9 @@ function mapRenderableFile(
 }
 
 export function getReviewSectionIdForCheckpoint(
-  checkpoint: Pick<ThreadCheckpointSummary, "checkpointTurnCount">,
+  checkpoint: Pick<ThreadCheckpointSummary, "runId">,
 ): string {
-  return `turn:${checkpoint.checkpointTurnCount}`;
+  return `turn:${checkpoint.runId}`;
 }
 
 export function getReadyReviewCheckpoints(
@@ -574,7 +575,7 @@ export function getReadyReviewCheckpoints(
 }
 
 export function reviewTurnDiffsBySectionId(
-  checkpoints: ReadonlyArray<Pick<ThreadCheckpointSummary, "checkpointTurnCount">>,
+  checkpoints: ReadonlyArray<Pick<ThreadCheckpointSummary, "runId" | "checkpointTurnCount">>,
   diffByTurnCount: Readonly<Record<number, string | undefined>>,
 ): Readonly<Record<string, string | undefined>> {
   return Object.fromEntries(
@@ -658,18 +659,16 @@ export function getDefaultReviewSectionId(
   return (sections.find((section) => section.id === CHANGES_SECTION_ID) ?? sections[0])?.id ?? null;
 }
 
-/**
- * The store holds only the user's pick. While that section is missing (still loading, or the
- * working tree went clean) the default shows, and the pick returns once the section does: the
- * thread-feed entry relies on this, as it selects a section before the sections have loaded.
- */
 export function resolveReviewSelectedSectionId(
   sections: ReadonlyArray<ReviewSectionItem>,
   storedSectionId: string | null,
+  history: PaddockTurnChanges["history"] = "complete",
 ): string | null {
-  return storedSectionId !== null && sections.some((section) => section.id === storedSectionId)
-    ? storedSectionId
-    : getDefaultReviewSectionId(sections);
+  if (storedSectionId !== null && sections.some((section) => section.id === storedSectionId)) {
+    return storedSectionId;
+  }
+  if (history !== "complete" && storedSectionId?.startsWith("turn:")) return null;
+  return getDefaultReviewSectionId(sections);
 }
 
 export function buildReviewParsedDiff(

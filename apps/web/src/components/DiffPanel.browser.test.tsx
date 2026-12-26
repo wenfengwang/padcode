@@ -1,6 +1,9 @@
 import { RegistryContext } from "@effect/atom-react";
 import { scopeProjectRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { paddockFileChangeKey } from "@t3tools/client-runtime/paddock-turn-changes";
+import {
+  paddockFileChangeKey,
+  paddockTurnChanges,
+} from "@t3tools/client-runtime/paddock-turn-changes";
 import {
   DEFAULT_CLIENT_SETTINGS,
   EnvironmentId,
@@ -47,6 +50,15 @@ const state = vi.hoisted(() => ({
   localRefs: null as unknown as ResultAtom<VcsListRefsResult>,
   remoteRefs: null as unknown as ResultAtom<VcsListRefsResult>,
   commits: null as unknown as ResultAtom<ReviewBranchCommitsResult>,
+  timeline: {
+    segments: [],
+    openTurnId: null,
+    loading: false,
+    loadingMore: false,
+    hasMore: false,
+    error: null as string | null,
+    loadMore: vi.fn(async () => {}),
+  },
   turnChanges: {
     summaries: [] as unknown[],
     fileChanges: new Map<unknown, unknown[]>(),
@@ -114,7 +126,8 @@ vi.mock("~/state/paddockThread", () => ({
           shell: state.thread,
           session: { cwd: state.thread.worktreePath ?? state.project.workspaceRoot },
         },
-  usePaddockTurnChanges: () => state.turnChanges,
+  usePaddockThreadTimeline: () => state.timeline,
+  usePaddockTurnChanges: () => ({ ...paddockTurnChanges(state.timeline), ...state.turnChanges }),
 }));
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => async () => {} }));
 vi.mock("~/browser/useOpenLink", () => ({ useOpenLink: () => async () => {} }));
@@ -157,9 +170,9 @@ import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { useDiffPanelSessionStore, useDiffPanelStore } from "~/diffPanelStore";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 
-const turnSummary = (runId: string) => ({
+const turnSummary = (runId: string, checkpointTurnCount = 1) => ({
   runId: RunId.make(runId),
-  checkpointTurnCount: 1,
+  checkpointTurnCount,
   checkpointRef: CheckpointRef.make(`paddock-turn:${runId}`),
   status: "ready",
   files: [],
@@ -214,6 +227,12 @@ function setup(failedBaseRef: string | null) {
   state.project = { workspaceRoot: "/project", repositoryIdentity: null };
   state.statusByCwd.clear();
   state.taskFolder = null;
+  state.timeline = {
+    ...state.timeline,
+    hasMore: false,
+    error: null,
+    loadMore: vi.fn(async () => {}),
+  };
   state.turnChanges = { summaries: [], fileChanges: new Map(), items: new Map() };
   const patch = Atom.make<AsyncResult.AsyncResult<ReviewDiffPreviewSource, Error>>(
     AsyncResult.initial(),
@@ -637,6 +656,71 @@ it.each([
   );
   await expect.element(image).not.toHaveAttribute("src", firstSrc);
 });
+
+it.each(["found", "missing", "reselected"])(
+  "keeps a saved turn outside the first page until it is %s",
+  async (outcome) => {
+    using context = setup("origin/orphan");
+    const key = scopedThreadKey(context.threadRef);
+    const saved = turnSummary("saved", 12);
+    const latest = turnSummary("latest", 44);
+    const edit = (fileName: string) => [
+      { type: "file_change", status: "completed", fileName, oldStr: "a\n", newStr: "b\n" },
+    ];
+    state.timeline.hasMore = true;
+    state.turnChanges.summaries = [latest];
+    state.turnChanges.fileChanges.set(latest.runId, edit("latest.ts"));
+    useDiffPanelStore.getState().selectTurn(context.threadRef, saved.runId, "saved.ts");
+    const selection = () => useDiffPanelStore.getState().byThreadKey[key];
+    const original = selection();
+    const panel = () => (
+      <RegistryContext.Provider value={context.registry}>
+        <div className="flex h-[600px] flex-col">
+          <DiffPanel composerDraftTarget={context.threadRef} workspaceMutationId={null} visible />
+        </div>
+      </RegistryContext.Provider>
+    );
+    await using screen = await render(panel());
+    await act(async () => {
+      await useDiffPanelStore.persist.rehydrate();
+    });
+    expect(selection()).toEqual(original);
+    await expect.element(screen.getByText("latest.ts", { exact: true })).not.toBeInTheDocument();
+
+    expect(state.timeline.loadMore).not.toHaveBeenCalled();
+    if (outcome === "reselected") {
+      await userEvent.click(screen.getByRole("button", { name: "Turn", exact: true }));
+      await userEvent.click(page.getByRole("menuitemradio", { name: "Latest turn" }));
+    } else {
+      await userEvent.click(screen.getByRole("button", { name: "Load earlier turns" }));
+      expect(state.timeline.loadMore).toHaveBeenCalledOnce();
+      if (outcome === "found") {
+        state.timeline.error = "offline";
+        await screen.rerender(panel());
+        expect(selection()).toEqual(original);
+        await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+        expect(state.timeline.loadMore).toHaveBeenCalledTimes(2);
+        state.timeline.error = null;
+      }
+    }
+    if (outcome !== "missing") {
+      state.turnChanges = {
+        ...state.turnChanges,
+        summaries: [saved, latest],
+        fileChanges: new Map(state.turnChanges.fileChanges).set(saved.runId, edit("saved.ts")),
+      };
+    } else {
+      state.timeline.hasMore = false;
+    }
+    await screen.rerender(panel());
+    const expected = outcome === "found" ? saved : latest;
+    await expect
+      .element(screen.getByText(`${expected.runId}.ts`, { exact: true }).first())
+      .toBeVisible();
+    expect(selection()).toMatchObject({ kind: "turn", turnId: expected.runId });
+    if (outcome === "found") expect(selection()).toEqual(original);
+  },
+);
 
 it("says a turn diff its tool call recorded only in part is incomplete", async () => {
   using context = setup("origin/orphan");

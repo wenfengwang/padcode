@@ -1,5 +1,6 @@
 import type { SessionSummary, Task, TaskOutput, Thread } from "@paddockai/client";
-import type { useSession } from "@paddockai/react";
+import type { M } from "gt-i18n";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   isOrchestrationV2WorkActive,
   type OrchestrationV2PendingBackgroundTask,
@@ -22,6 +23,15 @@ import {
   stampTime,
 } from "./paddockTimeline.ts";
 import { promptTitle } from "./state/subagentRuntime.ts";
+import { deadlineAfter, deadlineStore } from "./clock.ts";
+import {
+  BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
+  backgroundWorkStopFailure,
+  backgroundWorkStopKey,
+  backgroundWorkStopPlan,
+  type BackgroundWorkStopRequest,
+  type BackgroundWorkStopTarget,
+} from "./state/threadExecution.ts";
 
 export interface BackgroundTiming {
   readonly status: OrchestrationV2Subagent["status"];
@@ -240,18 +250,148 @@ export function paddockPendingBackgroundWork(
   ];
 }
 
-/**
- * Stops pieces of a Paddock session's background work together: a subagent by its thread, the
- * rest by their task. Rejects with the first failure.
- */
-export async function stopPaddockBackgroundWork(
-  stop: ReturnType<typeof useSession>["stop"],
-  work: ReadonlyArray<{
-    readonly kind: OrchestrationV2PendingBackgroundTask["kind"] | BackgroundTaskRow["kind"];
-    readonly taskId: string;
-  }>,
-): Promise<void> {
-  await Promise.all(
-    work.map(({ kind, taskId }) => stop(kind === "subagent" ? { threadId: taskId } : { taskId })),
-  );
+type Stop = (target: { threadId: string } | { taskId: string }) => Promise<void>;
+type StopRequests = ReadonlyMap<string, BackgroundWorkStopRequest>;
+const NO_STOPS: StopRequests = new Map();
+
+export function createPaddockBackgroundStops() {
+  const threads = new Map<string, StopRequests>();
+  const listeners = new Set<() => void>();
+  const read = (scope: string) => threads.get(scope) ?? NO_STOPS;
+  const publish = (scope: string, requests: StopRequests) => {
+    if (requests.size === 0) threads.delete(scope);
+    else threads.set(scope, requests);
+    for (const listener of listeners) listener();
+  };
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+
+  function retain(
+    scope: string,
+    keep: (key: string, request: BackgroundWorkStopRequest) => boolean,
+  ) {
+    const current = read(scope);
+    let next: Map<string, BackgroundWorkStopRequest> | undefined;
+    for (const [key, request] of current) {
+      if (!keep(key, request)) (next ??= new Map(current)).delete(key);
+    }
+    if (next) publish(scope, next);
+  }
+
+  async function send(
+    scope: string,
+    stop: Stop,
+    work: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
+    mode: "all" | "one" = "all",
+  ) {
+    const previous = read(scope);
+    const requests = new Map(previous);
+    const pending: BackgroundWorkStopRequest = { state: "pending" };
+    const batch = [];
+    for (const task of work) {
+      const key = backgroundWorkStopKey(task);
+      const request = requests.get(key);
+      if (request && request.state !== "failed") continue;
+      requests.set(key, pending);
+      batch.push(task);
+    }
+    if (batch.length === 0) return null;
+    publish(scope, requests);
+    const results = await Promise.allSettled(
+      batch.map(async ({ kind, taskId }) =>
+        stop(kind === "subagent" ? { threadId: taskId } : { taskId }),
+      ),
+    );
+    const next = new Map(read(scope));
+    const accepted: BackgroundWorkStopRequest = { state: "accepted" };
+    const failed: OrchestrationV2PendingBackgroundTask[] = [];
+    let cause: unknown;
+    for (const [index, result] of results.entries()) {
+      const task = batch[index]!;
+      const key = backgroundWorkStopKey(task);
+      if (next.get(key) !== pending) continue;
+      if (result.status === "fulfilled") {
+        next.set(key, accepted);
+      } else {
+        if (failed.length === 0) cause = result.reason;
+        failed.push(task);
+        if (mode === "one" && !previous.has(key)) next.delete(key);
+        else next.set(key, { state: "failed" });
+      }
+    }
+    publish(scope, next);
+    // Acceptance starts one retry window for these targets, without expiring another batch's stops.
+    if ([...next.values()].includes(accepted)) {
+      const release = deadlineStore(deadlineAfter(BACKGROUND_WORK_STOP_RETRY_AFTER_MS)).subscribe(
+        () => {
+          release();
+          retain(scope, (_, request) => request !== accepted);
+        },
+      );
+    }
+    return failed.length === 0 ? null : { failed, total: batch.length, cause };
+  }
+
+  return { read, subscribe, send, retain };
+}
+
+export interface BackgroundStopAction {
+  readonly stopping: boolean;
+  readonly submit: () => Promise<{ readonly cause: unknown } | null>;
+}
+
+export function usePaddockBackgroundStops(
+  scope: string | null,
+  work: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
+  stop: Stop | null,
+  resolve: M,
+) {
+  const [stops] = useState(createPaddockBackgroundStops);
+  const read = () => (scope === null ? NO_STOPS : stops.read(scope));
+  const requests = useSyncExternalStore(stops.subscribe, read, read);
+  const plan = backgroundWorkStopPlan(work, requests, resolve);
+  const roster = new Map(work.map((task) => [backgroundWorkStopKey(task), task]));
+  const active = useRef<{ scope: string; stop: Stop; roster: typeof roster } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a native confirmation can outlive its sheet, its permissions or the displayed work
+  useLayoutEffect(() => {
+    if (scope !== null) stops.retain(scope, (key) => roster.has(key));
+    active.current = scope !== null && stop !== null ? { scope, stop, roster } : null;
+    return () => {
+      active.current = null;
+    };
+  }, [scope, stop, roster, stops]);
+
+  const submit = async (single?: OrchestrationV2PendingBackgroundTask) => {
+    const current = active.current;
+    if (!current || current.scope !== scope) return null;
+    const selected = single ? [single] : plan.targets;
+    const confirmed = selected.filter((task) => {
+      const key = backgroundWorkStopKey(task);
+      return current.roster.has(key) && requests.get(key) === stops.read(current.scope).get(key);
+    });
+    const result = await stops.send(current.scope, current.stop, confirmed, single ? "one" : "all");
+    if (result === null || active.current?.scope !== scope) return null;
+    return {
+      cause: result.cause,
+      partial:
+        result.failed.length === result.total
+          ? null
+          : backgroundWorkStopFailure(result.failed, result.total, resolve),
+    };
+  };
+  const one = (target: BackgroundWorkStopTarget): BackgroundStopAction | null => {
+    const key = backgroundWorkStopKey(target);
+    const task = roster.get(key);
+    if (!task || !stop) return null;
+    const request = requests.get(key);
+    return {
+      stopping: request !== undefined && request.state !== "failed",
+      submit: () => submit(task),
+    };
+  };
+  return { submit: () => submit(), one, stoppingAll: plan.stopping, retry: plan.retry };
 }

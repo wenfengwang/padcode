@@ -372,6 +372,8 @@ describe("paddockChildThreadShell", () => {
     expect(shell.status).toBe("running");
     expect(shell.activeRunId).toBe("trn_child");
     expect(DateTime.formatIso(shell.createdAt)).toBe("2026-12-14T10:01:00.000Z");
+    const idle = paddockChildThreadShell(session, thread({ state: "idle", openTurnId: null }));
+    expect(idle.activityRunStatus).toBeNull();
   });
 
   it("has none of the session's metadata, questions or background work", () => {

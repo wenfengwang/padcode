@@ -1,4 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { BackgroundStopAction } from "@t3tools/client-runtime/paddock-background";
+import { parsePaddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
 import {
   isActiveSubagentStatus,
   type RuntimeSubagent,
@@ -12,6 +16,7 @@ import {
 } from "@t3tools/contracts";
 import { deriveSubagentElapsedMs } from "@t3tools/shared/orchestrationTiming";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
+import { Atom } from "effect/reactivity";
 import { T, useGT, useMessages, select } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
@@ -24,6 +29,7 @@ import { ListSection } from "../../components/ui/ListSection";
 import { RowPressable } from "../../components/ui/RowPressable";
 import { cn } from "../../lib/cn";
 import { useEnvironmentServerConfig, useThreadShell } from "../../state/entities";
+import { agentSessionTargetAtom } from "../../state/paddockSessions";
 import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
 import { SubagentStopButton } from "./SubagentStopButton";
 import {
@@ -35,6 +41,8 @@ import {
   type WorkflowRailTone,
 } from "./threadAgentsPresentation";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
+
+const NO_SESSION_TARGET = Atom.make(null);
 
 const RAIL_ICON = {
   working: "circle.inset.filled",
@@ -48,6 +56,7 @@ export function ThreadWorkflowGroup(props: {
   readonly environmentId: EnvironmentId;
   readonly subagent: OrchestrationV2Subagent;
   readonly group: SubagentWorkflowGroup;
+  readonly backgroundStop: BackgroundStopAction | null;
   readonly onOpen: (threadId: ThreadId) => void;
 }) {
   const { group } = props;
@@ -55,6 +64,10 @@ export function ThreadWorkflowGroup(props: {
   const m = useMessages();
   const provider = useEnvironmentServerConfig(props.environmentId)?.providers.find(
     (candidate) => candidate.instanceId === props.subagent.providerInstanceId,
+  );
+  const sessionId = props.subagent.driver === PADDOCK_DRIVER ? props.subagent.threadId : null;
+  const target = useAtomValue(
+    sessionId === null ? NO_SESSION_TARGET : agentSessionTargetAtom(props.environmentId, sessionId),
   );
   const [selected, setSelected] = useState<string | null>(null);
   const rail = workflowRail(group, m);
@@ -93,6 +106,7 @@ export function ThreadWorkflowGroup(props: {
           <SubagentStopButton
             environmentId={props.environmentId}
             subagent={props.subagent}
+            backgroundStop={props.backgroundStop}
             className="mr-2"
           />
         </View>
@@ -156,7 +170,8 @@ export function ThreadWorkflowGroup(props: {
               environmentId={props.environmentId}
               member={member}
               provider={provider}
-              onOpen={props.onOpen}
+              sessionId={sessionId}
+              onOpen={sessionId === null || target === "available" ? props.onOpen : null}
             />
           ))
         )}
@@ -169,16 +184,24 @@ function WorkflowMemberRow(props: {
   readonly environmentId: EnvironmentId;
   readonly member: RuntimeSubagent;
   readonly provider: ServerProvider | undefined;
-  readonly onOpen: (threadId: ThreadId) => void;
+  readonly sessionId: ThreadId | null;
+  readonly onOpen: ((threadId: ThreadId) => void) | null;
 }) {
-  const { member } = props;
+  const { member, sessionId, onOpen } = props;
   const gt = useGT();
   const m = useMessages();
   const threadId = member.childThreadId === null ? null : ThreadId.make(member.childThreadId);
   const shell = useThreadShell(
-    threadId === null ? null : scopeThreadRef(props.environmentId, threadId),
+    threadId === null || sessionId !== null ? null : scopeThreadRef(props.environmentId, threadId),
   );
-  const canOpen = threadId !== null && shell !== null;
+  const child =
+    sessionId !== null && threadId !== null ? parsePaddockChildThreadId(threadId) : null;
+  const canOpen =
+    onOpen !== null &&
+    threadId !== null &&
+    (sessionId === null
+      ? shell !== null
+      : child?.sessionId === sessionId && child.threadId !== "main");
   const presentation = resolveSubagentRowPresentation(
     {
       title: member.title,
@@ -206,7 +229,7 @@ function WorkflowMemberRow(props: {
         canOpen ? gt`Opens this agent's thread` : gt`Its thread is not available yet`
       }
       disabled={!canOpen}
-      onPress={() => threadId !== null && props.onOpen(threadId)}
+      onPress={canOpen ? () => onOpen(threadId) : undefined}
       className="min-h-11 flex-row gap-3 border-t border-border-subtle px-4 py-3 active:opacity-70"
     >
       <View className="h-5 justify-center">
