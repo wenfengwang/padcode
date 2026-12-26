@@ -47,7 +47,7 @@ function recordedTimeline(count: number) {
       .map((item) => ({ ...item, id: `${item.id}_${index}`, turnId: id }) as Item);
     return { head: { ...recordedHead, id, index: index + 1 } as TurnHead, items };
   });
-  for (const thread of recordedSession.threads) sink.setThread(thread.id, thread);
+  const threads = new Map(recordedSession.threads.map((thread) => [thread.id, thread]));
   for (const { head, items } of turns) {
     for (const item of items) sink.setItem(item.id, item);
     sink.setTurn(
@@ -62,6 +62,7 @@ function recordedTimeline(count: number) {
     session,
     threadId: "main",
     entries,
+    threads,
     tasks: recordedSession.tasks,
     openTurnId: null,
     loading: false,

@@ -80,7 +80,6 @@ import { agentSessionTargetAtom } from "../../state/paddockSessions";
 import { agentEntryAtom, refreshAgents, useAgentSessionServerConfig } from "../../state/agents";
 import { pullRequestStatusesAtom } from "../../state/github";
 import { useSessionReadState } from "../../state/readState";
-import { usePaddockAskingThreads } from "@t3tools/client-runtime/paddock-timeline-sources";
 import { usePaddockThreadTimeline, usePublishPaddockThreadFacts } from "../../state/paddockThread";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";
@@ -947,8 +946,7 @@ function ThreadRouteContent(
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
   const requests = useSelectedThreadRequests("main");
-  const asking = usePaddockAskingThreads();
-  const childThreadInputs = paddockChildThreadInputs(session, asking.threads, m).map((shell) =>
+  const childThreadInputs = paddockChildThreadInputs(session, timeline.threads, m).map((shell) =>
     presentThreadShell(selectedThread.environmentId, shell),
   );
   useThreadStatusAnnouncements({
@@ -1295,7 +1293,6 @@ function ThreadRouteContent(
   return (
     <>
       {timeline.sources}
-      {asking.sources}
       {contentPresentation.kind === "ready" ? (
         <ThreadVisitWatermark thread={selectedThread} />
       ) : null}

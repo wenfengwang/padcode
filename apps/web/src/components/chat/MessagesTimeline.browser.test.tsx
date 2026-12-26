@@ -4020,6 +4020,7 @@ describe("MessagesTimeline on a Paddock session", () => {
     startedAt: stamp,
     endedAt: null,
     position: "0000000001",
+    modelMessageStops: {},
   } as TurnHead;
   const items = (answer: string, state: "streaming" | "complete"): Item[] => [
     {
@@ -4048,10 +4049,19 @@ describe("MessagesTimeline on a Paddock session", () => {
       rawName: "Bash",
       input: { command: "ls /" },
       state: "done",
-      result: { messageId: "msg_out", output: "bin\nboot", isError: false, at: stamp },
+      result: {
+        messageId: "msg_out",
+        output: "bin\nboot",
+        isError: false,
+        at: stamp,
+        modelMessageId: null,
+        blockIndex: null,
+      },
       progress: null,
       spawnedThreadId: null,
       continuedThreadId: null,
+      modelMessageId: null,
+      blockIndex: null,
     },
     {
       ...base,
@@ -4062,6 +4072,8 @@ describe("MessagesTimeline on a Paddock session", () => {
       state,
       phase: null,
       stopReason: null,
+      modelMessageId: null,
+      blockIndex: null,
     },
   ];
   const entriesForItems = (turnItems: Item[]) =>
@@ -4096,6 +4108,8 @@ describe("MessagesTimeline on a Paddock session", () => {
         position: "0000000003",
         text: "",
         state: "streaming",
+        modelMessageId: null,
+        blockIndex: null,
       },
     ]);
     await using screen = await renderTimeline(timelineEntries, {
@@ -4301,6 +4315,7 @@ describe("Paddock model errors", () => {
     startedAt: stamp,
     endedAt: null,
     position: "0000000001",
+    modelMessageStops: {},
   } as TurnHead;
   const at = { threadId: "main", turnId: "trn_1", at: stamp };
   const input = {

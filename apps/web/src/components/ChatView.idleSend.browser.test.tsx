@@ -152,6 +152,7 @@ function turnFrame(state: "running" | "completed", at: string) {
       startedAt: stamp,
       endedAt: state === "running" ? null : stamp,
       position: "91",
+      modelMessageStops: {},
     },
   };
 }
@@ -291,6 +292,8 @@ it("a message sent to an idle session stays a sent bubble from queued to accepte
     state: "complete",
     phase: null,
     stopReason: null,
+    modelMessageId: null,
+    blockIndex: null,
   } as const;
   const completed = turnFrame("completed", "2026-12-09T10:05:03.000Z");
   const idle = mainThreadFrame(null, "2026-12-09T10:05:01.000Z");

@@ -42,7 +42,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { IconButton } from "../../components/ui/IconButton";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { useAgentAccess } from "../../state/agentFiles";
-import { paddockThreadFacts, threadTurnSubagentsAtom } from "../../state/threads";
+import { paddockThreadFacts, threadAgentsAtom } from "../../state/threads";
 import { SubagentRow } from "./SubagentRow";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import { SubagentStopButton } from "./SubagentStopButton";
@@ -70,14 +70,11 @@ const KIND_LABELS = {
   background_task: msg("Background task"),
 } as const;
 
-const EMPTY_TURN_SUBAGENTS_ATOM = Atom.make<ThreadTurnSubagents | null>(null).pipe(
-  Atom.withLabel("mobile-thread-turn-subagents:empty"),
-);
+const NO_AGENTS = Atom.make(null);
 
 export function useThreadTurnSubagents(target: AgentsTarget | null): ThreadTurnSubagents | null {
-  return useAtomValue(
-    target === null ? EMPTY_TURN_SUBAGENTS_ATOM : threadTurnSubagentsAtom(threadKey(target)),
-  );
+  const agents = useAtomValue(target === null ? NO_AGENTS : threadAgentsAtom(threadKey(target)));
+  return agents?.turn ?? null;
 }
 
 export function ThreadAgentsSheet({
@@ -88,9 +85,10 @@ export function ThreadAgentsSheet({
   const insets = useSafeAreaInsets();
   const gt = useGT();
   const messages = useMessages();
-  const turn = useThreadTurnSubagents(target);
-  const subagents = turn?.subagents ?? [];
-  const hasLiveAgent = (turn?.liveCount ?? 0) > 0;
+  const key = threadKey(target);
+  const agents = useAtomValue(threadAgentsAtom(key));
+  const subagents = agents?.subagents ?? [];
+  const hasLiveAgent = (agents?.turn?.liveCount ?? 0) > 0;
   const workflowGroups = useMemo(
     () =>
       new Map(
@@ -101,7 +99,6 @@ export function ThreadAgentsSheet({
       ),
     [messages, subagents],
   );
-  const key = threadKey(target);
   const facts = useAtomValue(paddockThreadFacts.factsAtom(key));
   const background =
     facts === null

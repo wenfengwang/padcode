@@ -18,9 +18,10 @@ import "~/index.css";
 import { render } from "../../test/render";
 import { BackgroundTaskPane } from "../components/chat/BackgroundTaskPane";
 import { ThreadDetailsBackground } from "../components/chat/ThreadDetailsBackground";
+import { ThreadRelationshipsPanel } from "../components/chat/ThreadRelationshipsControl";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../rpc/atomRegistry";
-import { PaddockThreadScope, usePaddockThreadTimeline } from "./paddockThread";
+import { PaddockThreadScope, usePaddockThread, usePaddockThreadTimeline } from "./paddockThread";
 import { environmentThreadDetails, paddockThreadFacts } from "./threads";
 
 const environmentId = EnvironmentId.make("agt_facts");
@@ -96,7 +97,7 @@ function turnOf(
   };
 }
 
-function childThread(id: string) {
+function childThread(id: string, state: Thread["state"] = "completed") {
   return {
     id,
     generation: 1,
@@ -108,11 +109,11 @@ function childThread(id: string) {
     prompt: id,
     background: false,
     harnessSessionId: null,
-    state: "completed",
+    state,
     reason: null,
     startedAt: stamp(1),
-    endedAt: stamp(2),
-    openTurnId: null,
+    endedAt: state === "running" ? null : stamp(2),
+    openTurnId: state === "running" ? `open_${id}` : null,
     model: null,
     usage: null,
     totalTokens: null,
@@ -174,7 +175,6 @@ function fakeClient(
       readonly history?: (params: { threadId: string; cursor?: string }) => Promise<Page>;
       /** The tasks `getTask` reads by id: those the snapshot and the pages leave out. */
       readonly tasks?: ReadonlyArray<Task>;
-      readonly threads?: ReadonlyArray<Thread>;
     }
   >,
 ) {
@@ -196,7 +196,7 @@ function fakeClient(
       const page = (await sessions[id]!.history?.(params)) ?? { turns: [], nextCursor: null };
       return { items: [], markers: [], threads: [], tasks: [], ...page };
     },
-    threads: async () => ({ data: sessions[id]!.threads ?? [], nextCursor: null }),
+    threads: async () => ({ data: [], nextCursor: null }),
     getTask: async (taskId: string) => {
       reads.push(taskId);
       const task = sessions[id]!.tasks?.find((candidate) => candidate.id === taskId);
@@ -337,6 +337,67 @@ it("keeps the thread's current checklist across paging and respects a cleared re
   await shows(screen, "old_plan");
 });
 
+it("gets early background work and launch cards from the watch without opening children", async () => {
+  const id = "ses_roster";
+  const launch = turnOf("main", "recent", 25, "launch");
+  const children = Array.from({ length: 60 }, (_, i) => childThread(`child_${i}`));
+  launch.items = children.map((child, i) => ({
+    ...launch.items[1]!,
+    kind: "thread",
+    id: `spawn_${i}`,
+    spawnedThreadId: child.id,
+    position: `000025${String(i).padStart(2, "0")}`,
+  }));
+  const early = { ...childThread("early", "running"), background: true };
+  const nested = {
+    ...childThread("nested", "running"),
+    background: true,
+    parentThreadId: early.id,
+  };
+  const replacement = Promise.withResolvers<SessionSnapshot>();
+  const snapshot = sessionSnapshot(id, [launch], "older", [early, nested, ...children]);
+  const client = fakeClient({ [id]: { snapshot, replacement: replacement.promise } });
+  const session = client.session(id);
+  const history = vi.spyOn(session, "history");
+  const threads = vi.spyOn(session, "threads");
+  client.session = () => session;
+  function Roster() {
+    const work = usePaddockThread()?.backgroundTasks ?? [];
+    return <p data-testid="pending">{work.map((task) => task.taskId).join(" ")}</p>;
+  }
+  await using screen = await render(
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId={id} missing={null}>
+        <TimelineRows />
+        <Roster />
+      </PaddockThreadScope>
+    </PaddockProvider>,
+  );
+  await shows(screen, "spawn_59");
+  expect(history).not.toHaveBeenCalled();
+  const pending = screen.getByTestId("pending");
+  expect(pending.element().textContent).toBe("early");
+  const facts = () => appAtomRegistry.get(paddockThreadFacts.factsAtom(keyOf(id)));
+  expect(facts()?.threads.get("nested")?.parentThreadId).toBe("early");
+  expect(facts()?.subagents.size).toBe(children.length);
+  expect(facts()?.visibleTurnItems.at(-1)?.item).toMatchObject({
+    type: "subagent",
+    subagentId: "child_59",
+    title: "child_59",
+    status: "completed",
+  });
+  const resumed = { ...childThread("child_59", "running"), background: true, generation: 2 };
+  replacement.resolve(
+    sessionSnapshot(id, [launch], "older", [early, ...children.slice(0, -1), resumed]),
+  );
+  await vi.waitFor(() => expect(pending.element().textContent).toBe("early child_59"));
+  expect(facts()?.threads.has("nested")).toBe(false);
+  expect(facts()?.visibleTurnItems.at(-1)?.item.status).toBe("running");
+  expect(history).not.toHaveBeenCalled();
+  expect(threads).not.toHaveBeenCalled();
+  expect(client.getThread).not.toHaveBeenCalled();
+});
+
 it("names repeated completion notices without loading child history or publishing those children", async () => {
   const id = "ses_notices";
   const done = { kind: "thread", id: "early", outcome: "completed" } as const;
@@ -391,10 +452,15 @@ it("names repeated completion notices without loading child history or publishin
 });
 
 it("never publishes one session's rows under another's when the view switches sessions", async () => {
+  const first = turnOf("main", "trn_a1", 1, "one");
+  const spawn = { ...first.items[1]!, id: "trn_a1_child", kind: "thread", spawnedThreadId: "old" };
+  first.items.push(spawn);
   const client = fakeClient({
-    ses_a: { snapshot: sessionSnapshot("ses_a", [turnOf("main", "trn_a1", 1, "one")], null) },
+    ses_a: { snapshot: sessionSnapshot("ses_a", [first], null) },
     ses_b: { snapshot: sessionSnapshot("ses_b", [turnOf("main", "trn_b1", 1, "two")], null) },
   });
+  const late = Promise.withResolvers<ReturnType<typeof childThread>>();
+  client.getThread.mockReturnValueOnce(late.promise);
   const [a, b] = [recordFacts("ses_a"), recordFacts("ses_b")];
   const shown = (threadId: string) => (
     <PaddockProvider client={client}>
@@ -405,8 +471,12 @@ it("never publishes one session's rows under another's when the view switches se
   );
   await using screen = await render(shown("ses_a"));
   await shows(screen, "trn_a1_text");
+  expect(client.getThread).toHaveBeenCalledOnce();
   await screen.rerender(shown("ses_b"));
   await shows(screen, "trn_b1_text");
+  late.resolve(childThread("old"));
+  await late.promise;
+  expect(appAtomRegistry.get(paddockThreadFacts.factsAtom(keyOf("ses_b")))?.threads.size).toBe(0);
   expect(a.published.flat().filter((id) => id?.startsWith("trn_b"))).toEqual([]);
   expect(b.published.flat().filter((id) => id?.startsWith("trn_a"))).toEqual([]);
   expect(b.published.at(-1)).toEqual(["trn_b1_input", "trn_b1_text"]);
@@ -478,6 +548,41 @@ it("publishes a child thread's view under that child thread", async () => {
   child.stop();
 });
 
+it("reads one missing nested launch header for its card and completion, not a second history", async () => {
+  const id = "ses_nested";
+  const launch = turnOf("kid", "launch", 1, "nested");
+  const item = { ...launch.items[1]!, kind: "thread", spawnedThreadId: "nested" };
+  launch.items = [item];
+  const done = turnOf("kid", "done", 2, "done", [
+    { kind: "thread", id: "nested", outcome: "completed" },
+  ]);
+  const history = vi.fn(async () => ({ turns: [launch, done], nextCursor: null }));
+  const client = fakeClient({
+    [id]: { snapshot: sessionSnapshot(id, [], null, [childThread("kid")]), history },
+  });
+  client.getThread.mockResolvedValue({ ...childThread("nested"), parentThreadId: "kid" });
+  const threadId = `${id}~kid`;
+  await using screen = await render(
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId={threadId} missing={null}>
+        <TimelineRows />
+      </PaddockThreadScope>
+    </PaddockProvider>,
+  );
+  await shows(screen, "done_text");
+  await vi.waitFor(() => {
+    const facts = appAtomRegistry.get(paddockThreadFacts.factsAtom(keyOf(threadId)));
+    expect(facts?.visibleTurnItems.map(({ item }) => item)).toMatchObject([
+      { type: "subagent", title: "nested", status: "completed", childThreadId: `${id}~nested` },
+      { type: "notification", summary: 'Subagent "nested" finished' },
+      { type: "user_message" },
+      { type: "assistant_message" },
+    ]);
+  });
+  expect(history.mock.calls).toEqual([[{ threadId: "kid" }]]);
+  expect(client.getThread.mock.calls.map(([id]) => id)).toEqual(["nested"]);
+});
+
 it("ends a page that brings no turns", async () => {
   let pages = 0;
   const client = fakeClient({
@@ -527,7 +632,7 @@ it("gives up a page whose view leaves before it lands", async () => {
   await expect(page).resolves.toEqual({ _tag: "noop" });
 });
 
-it("publishes a listed workflow member even though only its coordinator spawned on the main timeline", async () => {
+it("keeps known workflow members outside the list page alongside its historical members", async () => {
   const turn = turnOf("main", "trn_w", 1, "launch");
   const spawn = { ...turn.items[1], kind: "thread", spawnedThreadId: "wf" };
   const done = turnOf("main", "trn_w_done", 2, "done", [
@@ -537,15 +642,23 @@ it("publishes a listed workflow member even though only its coordinator spawned 
     "ses_w",
     [{ ...turn, items: [spawn] } as typeof turn, done],
     null,
-    [{ ...childThread("wf"), kind: "workflow" }],
+    [
+      { ...childThread("wf"), kind: "workflow" },
+      { ...childThread("early", "running"), kind: "workflow_agent", parentThreadId: "wf" },
+    ],
   );
   const member = {
     ...childThread("planner"),
     kind: "workflow_agent",
     parentThreadId: "wf",
     phase: 1,
+    position: "0000042",
   } as Thread;
-  const client = fakeClient({ ses_w: { snapshot, threads: [member] } });
+  const client = fakeClient({ ses_w: { snapshot } });
+  const threads = vi.fn(async () => ({ data: [member], nextCursor: "earlier" }));
+  const session = Object.assign(client.session("ses_w"), { threads });
+  const history = vi.spyOn(session, "history");
+  client.session = () => session;
   await using _screen = await render(
     <PaddockProvider client={client}>
       <PaddockThreadScope environmentId={environmentId} threadId="ses_w" missing={null}>
@@ -555,14 +668,18 @@ it("publishes a listed workflow member even though only its coordinator spawned 
   );
   const atom = paddockThreadFacts.factsAtom(keyOf("ses_w"));
   await expect.poll(() => appAtomRegistry.get(atom)?.threads.get("planner")?.phase).toBe(1);
+  expect(appAtomRegistry.get(atom)?.threads.get("early")?.state).toBe("running");
+  expect(threads).toHaveBeenCalledOnce();
+  expect(history).not.toHaveBeenCalled();
   expect(client.getThread).not.toHaveBeenCalled();
 });
 
-it("keeps loaded background rows and retries only the lists that failed, at their own cursors", async () => {
+it("keeps early work in Background and Lineage across partial pages and retries the failed cursors", async () => {
   const threadId = ThreadId.make("ses_retry");
-  const snapshot = sessionSnapshot(threadId, [], null);
+  const active = { ...childThread("active", "running"), background: true };
+  const snapshot = sessionSnapshot(threadId, [], "earlier", [active]);
   snapshot.summary.children = {
-    threads: [{ kind: "subagent", direct: true, count: 2 }],
+    threads: [{ kind: "subagent", direct: true, count: 52 }],
     tasks: [{ kind: "shell", count: 1 }],
   };
   const failure = new PaddockError({
@@ -571,11 +688,12 @@ it("keeps loaded background rows and retries only the lists that failed, at thei
     message: "internal failure",
     retryable: true,
   });
+  const first = Promise.withResolvers<ReturnType<typeof childThread>[]>();
   const threads = vi
     .fn()
-    .mockResolvedValueOnce({ data: [childThread("newer")], nextCursor: "older" })
+    .mockImplementationOnce(async () => ({ data: await first.promise, nextCursor: "older" }))
     .mockRejectedValueOnce(failure)
-    .mockResolvedValue({ data: [childThread("older")], nextCursor: null });
+    .mockResolvedValue({ data: [childThread("older"), active], nextCursor: null });
   const tasks = vi
     .fn()
     .mockRejectedValueOnce(failure)
@@ -601,20 +719,44 @@ it("keeps loaded background rows and retries only the lists that failed, at thei
     <PaddockProvider client={client}>
       <PaddockThreadScope environmentId={environmentId} threadId={threadId} missing={null}>
         <ThreadDetailsBackground environmentId={environmentId} threadId={threadId} />
+        <ThreadRelationshipsPanel
+          environmentId={environmentId}
+          threadId={threadId}
+          showLineage
+          showSideChats={false}
+        />
       </PaddockThreadScope>
     </PaddockProvider>,
   );
   const retry = screen.getByRole("button", { name: "Retry" });
   const more = screen.getByRole("button", { name: "Load more" });
-  await screen.getByRole("button", { name: /Completed/ }).click();
-  await expect.element(screen.getByText("Explore › newer")).toBeVisible();
+  const completed = screen.getByRole("button", { name: /Completed/ });
+  const checkActive = async () => {
+    await expect
+      .element(screen.getByRole("button", { name: /^Agents/ }))
+      .toHaveTextContent("Agents1");
+    await expect.element(screen.getByText("active", { exact: true })).toBeVisible();
+    await expect.element(completed).toHaveTextContent("Completed52");
+  };
   await expect.element(retry).toBeVisible();
+  await checkActive();
+  first.resolve(
+    Array.from({ length: 50 }, (_, i) => ({
+      ...childThread(`newer_${i}`),
+      position: String(52 - i).padStart(7, "0"),
+    })),
+  );
+  await completed.click();
+  await expect.element(screen.getByText("Explore › newer_0", { exact: true })).toBeVisible();
+  await checkActive();
   await more.click();
   await expect.element(more).not.toBeInTheDocument();
+  await checkActive();
   expect(tasks).toHaveBeenCalledOnce();
   await retry.click();
   await expect.element(screen.getByText("Explore › older")).toBeVisible();
-  await expect.element(screen.getByText("Explore › newer")).toBeVisible();
+  await expect.element(screen.getByText("Explore › newer_0", { exact: true })).toBeVisible();
+  await checkActive();
   await retry.click();
   await expect.element(screen.getByText("make build")).toBeVisible();
   await expect.element(retry).not.toBeInTheDocument();

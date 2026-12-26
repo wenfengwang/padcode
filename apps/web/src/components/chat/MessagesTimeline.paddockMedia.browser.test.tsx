@@ -122,6 +122,7 @@ const turn = {
   startedAt: stamp,
   endedAt: null,
   position: "0000000001",
+  modelMessageStops: {},
 } as TurnHead;
 
 function attachment(name: keyof typeof BYTES, mediaType: string) {

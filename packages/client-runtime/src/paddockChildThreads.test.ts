@@ -15,7 +15,7 @@ import {
   paddockSubagentHeader,
   paddockSubagentStatus,
   paddockThreadStop,
-  paddockTurnSubagents,
+  paddockThreadAgents,
   parsePaddockChildThreadId,
 } from "./paddockChildThreads.ts";
 import {
@@ -129,10 +129,10 @@ describe("paddockMainChildThreads", () => {
     const earlier = thread({ id: "a", position: "0003" });
     const nested = thread({ id: "c", parentThreadId: "a", position: "0004" });
     const main = thread({ id: "main", kind: "main", parentThreadId: null, position: "0001" });
-    expect(paddockMainChildThreads([later, nested, main, earlier]).map((t) => t.id)).toEqual([
-      "a",
-      "b",
-    ]);
+    const member = thread({ id: "member", kind: "workflow_agent", parentThreadId: null });
+    expect(
+      paddockMainChildThreads([later, nested, main, member, earlier]).map((t) => t.id),
+    ).toEqual(["a", "b"]);
   });
 });
 
@@ -152,7 +152,7 @@ describe("paddockLineage", () => {
 
 const CLAUDE_CODE = "claude-code";
 
-describe("paddockTurnSubagents", () => {
+describe("paddockThreadAgents", () => {
   const row = (id: string, status: OrchestrationV2Subagent["status"], runId = "run_1") =>
     ({
       id,
@@ -170,7 +170,7 @@ describe("paddockTurnSubagents", () => {
     }) as unknown as OrchestrationV2Run;
 
   it("orders the timeline's subagent rows as Lineage does and counts the running ones", () => {
-    const turn = paddockTurnSubagents(
+    const agents = paddockThreadAgents(
       "ses_01m9",
       CLAUDE_CODE,
       [
@@ -183,18 +183,18 @@ describe("paddockTurnSubagents", () => {
         subagents: [row("a", "completed"), row("c", "running"), row("b", "running")],
       },
     );
-    expect(turn?.subagents.map((subagent) => subagent.id)).toEqual(["b", "c", "a"]);
-    expect(turn).toMatchObject({ liveCount: 2, settledCount: 1, turnActive: true });
+    expect(agents?.subagents.map((subagent) => subagent.id)).toEqual(["b", "c", "a"]);
+    expect(agents?.turn).toMatchObject({ liveCount: 2, settledCount: 1, turnActive: true });
   });
 
   it("gives a child thread whose spawn has no subagent row a row of its own", () => {
-    const turn = paddockTurnSubagents(
+    const agents = paddockThreadAgents(
       "ses_01m9",
       "codex",
       [thread({ id: "wf", kind: "workflow", agentType: null, description: "Release" })],
       { runs: [], subagents: [] },
     );
-    expect(turn?.subagents).toMatchObject([
+    expect(agents?.subagents).toMatchObject([
       {
         id: "wf",
         threadId: "ses_01m9",
@@ -205,7 +205,7 @@ describe("paddockTurnSubagents", () => {
         model: "claude-sonnet-5",
       },
     ]);
-    expect(turn?.latestTurn).toBe(true);
+    expect(agents?.turn?.latestTurn).toBe(true);
   });
 
   it("groups workflow members on the existing mobile row without inventing missing phases or results", () => {
@@ -213,7 +213,7 @@ describe("paddockTurnSubagents", () => {
       { index: 1, title: "Plan" },
       { index: 2, title: "Build" },
     ];
-    const turn = paddockTurnSubagents(
+    const agents = paddockThreadAgents(
       "ses_01m9",
       CLAUDE_CODE,
       [
@@ -230,8 +230,8 @@ describe("paddockTurnSubagents", () => {
       ].values(),
       { runs: [], subagents: [row("wf", "running")] },
     );
-    expect(turn).toMatchObject({ liveCount: 1, settledCount: 0 });
-    expect(turn?.subagents).toMatchObject([
+    expect(agents?.turn).toMatchObject({ liveCount: 1, settledCount: 0 });
+    expect(agents?.subagents).toMatchObject([
       {
         id: "wf",
         runId: "run_1",
@@ -251,8 +251,30 @@ describe("paddockTurnSubagents", () => {
         },
       },
     ]);
-    expect(turn?.subagents[0]?.workflow?.agents[1]?.phaseIndex).toBeUndefined();
-    expect(turn?.subagents[0]?.workflow?.agents[1]?.result).toBeUndefined();
+    expect(agents?.subagents[0]?.workflow?.agents[1]?.phaseIndex).toBeUndefined();
+    expect(agents?.subagents[0]?.workflow?.agents[1]?.result).toBeUndefined();
+  });
+
+  it("nests a workflow under its parent but lists the members only in the workflow's own scope", () => {
+    const threads = [
+      thread({ id: "parent" }),
+      thread({ id: "wf", kind: "workflow", parentThreadId: "parent" }),
+      thread({ id: "member", kind: "workflow_agent", parentThreadId: "wf" }),
+      thread({ id: "other", kind: "workflow_agent", parentThreadId: "sibling" }),
+    ];
+    const agents = (id: string) =>
+      paddockThreadAgents(`ses_01m9~${id}`, CLAUDE_CODE, threads, { runs: [], subagents: [] });
+    expect(agents("parent")?.subagents).toMatchObject([
+      {
+        threadId: "ses_01m9~parent",
+        childThreadId: "ses_01m9~wf",
+        workflow: { agents: [{ childThreadId: "ses_01m9~member" }] },
+      },
+    ]);
+    expect(agents("wf")?.turn?.subagents).toMatchObject([
+      { threadId: "ses_01m9~wf", childThreadId: "ses_01m9~member" },
+    ]);
+    expect(agents("member")).toBeNull();
   });
 
   it("keeps a finished workflow on the pill until a later turn runs without agents", () => {
@@ -264,38 +286,38 @@ describe("paddockTurnSubagents", () => {
       spawnedBy: { turnId: "run_1", itemId: "itm_1" },
       result: "Released.",
     });
-    const done = paddockTurnSubagents("ses_01m9", CLAUDE_CODE, [workflow], {
+    const done = paddockThreadAgents("ses_01m9", CLAUDE_CODE, [workflow], {
       runs: [run("run_1", 1, "completed")],
       subagents: [],
     });
     expect(done?.subagents).toMatchObject([{ id: "wf", runId: "run_1", result: "Released." }]);
-    expect(resolveSubagentPillSegment(done)?.label).toBe("1 done");
-    const later = paddockTurnSubagents("ses_01m9", CLAUDE_CODE, [workflow], {
+    expect(resolveSubagentPillSegment(done?.turn ?? null)?.label).toBe("1 done");
+    const later = paddockThreadAgents("ses_01m9", CLAUDE_CODE, [workflow], {
       runs: [run("run_1", 1, "completed"), run("run_2", 2, "completed")],
       subagents: [],
     });
-    expect(resolveSubagentPillSegment(later)).toBeNull();
+    expect(resolveSubagentPillSegment(later?.turn ?? null)).toBeNull();
   });
 
   it("shows ended agents on the pill until a later turn runs without any", () => {
     const threads = [thread({ id: "a", state: "completed", position: "0001" })];
     const subagents = [row("a", "completed")];
-    const done = paddockTurnSubagents("ses_01m9", CLAUDE_CODE, threads, {
+    const done = paddockThreadAgents("ses_01m9", CLAUDE_CODE, threads, {
       runs: [run("run_1", 1, "completed")],
       subagents,
     });
-    expect(resolveSubagentPillSegment(done)?.label).toBe("1 done");
-    const later = paddockTurnSubagents("ses_01m9", CLAUDE_CODE, threads, {
+    expect(resolveSubagentPillSegment(done?.turn ?? null)?.label).toBe("1 done");
+    const later = paddockThreadAgents("ses_01m9", CLAUDE_CODE, threads, {
       runs: [run("run_1", 1, "completed"), run("run_2", 2, "completed")],
       subagents,
     });
     expect(later?.subagents).toHaveLength(1);
-    expect(resolveSubagentPillSegment(later)).toBeNull();
+    expect(resolveSubagentPillSegment(later?.turn ?? null)).toBeNull();
   });
 
   it("is empty without a child thread", () => {
     expect(
-      paddockTurnSubagents("ses_01m9", CLAUDE_CODE, [], { runs: [], subagents: [] }),
+      paddockThreadAgents("ses_01m9", CLAUDE_CODE, [], { runs: [], subagents: [] }),
     ).toBeNull();
   });
 });

@@ -114,16 +114,19 @@ afterEach(() => {
   container = null;
 });
 
-it("stops a running subagent's child thread through its session", async () => {
-  const view = render();
-  const button = view.querySelector("button")!;
-  expect(button.textContent).toBe("Stop agent BG sleeper");
-  await act(async () => button.click());
-  expect(harness.factsKeys).toContain("agt_1\u0000ses_01m9");
-  expect(harness.sessions).toEqual(["ses_01m9"]);
-  expect(harness.stops).toEqual([{ target: { threadId: "a8cb" } }]);
-  expect(harness.alerts).toEqual([]);
-});
+it.each(["ses_01m9", "ses_01m9~parent"])(
+  "reads the agent from %s and stops it through its owning session",
+  async (parentId) => {
+    const view = render(subagent({ threadId: ThreadId.make(parentId) }));
+    const button = view.querySelector("button")!;
+    expect(button.textContent).toBe("Stop agent BG sleeper");
+    await act(async () => button.click());
+    expect(harness.factsKeys).toContain(`agt_1\u0000${parentId}`);
+    expect(harness.sessions).toEqual(["ses_01m9"]);
+    expect(harness.stops).toEqual([{ target: { threadId: "a8cb" } }]);
+    expect(harness.alerts).toEqual([]);
+  },
+);
 
 it("keeps the stop in flight while the subagent still runs, so a second press sends nothing", async () => {
   const view = render();

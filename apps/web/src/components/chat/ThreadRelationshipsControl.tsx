@@ -555,7 +555,7 @@ function PaddockThreadLineage({ threadRef }: { readonly threadRef: ScopedThreadR
   const m = useMessages();
   const navigate = useNavigate();
   const trigger = useSideThreadTrigger();
-  const threads = usePaddockChildThreads();
+  const { threads } = usePaddockChildThreads();
   const canOperate = useAtomValue(agentAccessAtom(threadRef.environmentId)).canOperateThreads;
   const stops = usePaddockThreadStops();
   const [previousExpanded, setPreviousExpanded] = useState(false);

@@ -1,8 +1,7 @@
 import { createPaddockThreadFacts } from "@t3tools/client-runtime/agents/thread-facts";
 import type { Thread } from "@paddockai/client";
-import { paddockTurnSubagents } from "@t3tools/client-runtime/paddock-child-threads";
+import { paddockThreadAgents } from "@t3tools/client-runtime/paddock-child-threads";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
-import type { ThreadTurnSubagents } from "@t3tools/client-runtime/state/thread-subagents";
 import { parseThreadKey } from "@t3tools/client-runtime/state/entities";
 import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomValue } from "@effect/atom-react";
@@ -57,16 +56,17 @@ export const environmentThreads = createEnvironmentThreadStateAtoms(connectionAt
 export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(
   environmentThreads.stateAtom,
 );
-export const threadTurnSubagentsAtom = Atom.family((key: string) => {
+export const threadAgentsAtom = Atom.family((key: string) => {
   const ref = parseThreadKey(key);
   let previous: {
     readonly threads: ReadonlyMap<string, Thread>;
     readonly projection: Pick<ThreadStructure, "runs" | "subagents">;
-    readonly value: ThreadTurnSubagents | null;
+    readonly value: ReturnType<typeof paddockThreadAgents>;
   } | null = null;
   return Atom.make((get) => {
     if (!get(agentListAtom).entries.has(ref.environmentId)) {
-      return get(environmentThreadDetails.turnSubagentsAtom(ref));
+      const turn = get(environmentThreadDetails.turnSubagentsAtom(ref));
+      return turn === null ? null : { turn, subagents: turn.subagents };
     }
     const facts = get(paddockThreadFacts.factsAtom(key));
     const projection = get(environmentThreadDetails.quietThreadAtom(ref))?.projection ?? null;
@@ -80,7 +80,7 @@ export const threadTurnSubagentsAtom = Atom.family((key: string) => {
       previous = {
         threads,
         projection,
-        value: paddockTurnSubagents(
+        value: paddockThreadAgents(
           ref.threadId,
           facts.shell.providerInstanceId,
           threads.values(),
@@ -89,7 +89,7 @@ export const threadTurnSubagentsAtom = Atom.family((key: string) => {
       };
     }
     return previous.value;
-  }).pipe(Atom.withLabel(`mobile-thread-turn-subagents:${key}`));
+  }).pipe(Atom.withLabel(`mobile-thread-agents:${key}`));
 });
 export const hiddenThreadTagsAtom = Atom.family((_environmentId: EnvironmentId) =>
   Atom.make((get) => get(userHiddenThreadTagsAtom)),

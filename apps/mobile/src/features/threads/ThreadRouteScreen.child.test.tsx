@@ -19,7 +19,6 @@ const harness = vi.hoisted(() => ({
   alerts: [] as string[],
   canOperateThreads: true,
   requestThreadIds: [] as string[],
-  askingThreads: new Map<string, unknown>(),
   binding: null as null | Record<string, unknown>,
   dispatch: vi.fn(),
   watermarks: 0,
@@ -104,9 +103,6 @@ vi.mock("../../state/paddockThread", () => ({
   ) => {
     harness.publishedThreadIds.push(inputs.thread?.id ?? "main");
   },
-}));
-vi.mock("@t3tools/client-runtime/paddock-timeline-sources", () => ({
-  usePaddockAskingThreads: () => ({ threads: harness.askingThreads, sources: null }),
 }));
 vi.mock("../../state/paddockSessions", async () => {
   const { Atom } = await import("effect/reactivity");
@@ -277,7 +273,6 @@ beforeEach(() => {
     unavailable: 0,
     canOperateThreads: true,
     requestThreadIds: [],
-    askingThreads: new Map(),
     stopSessions: [],
     alerts: [],
     readStates: new Map(),
@@ -316,6 +311,13 @@ it.each(["ses_01m9", "ses_01m9~a8cb82871a275031c"])(
 );
 
 it("opens a subagent's thread read only, in its session, with the subagent bar's facts", async () => {
+  harness.timelineThreads.set(child.id, child);
+  harness.thread = undefined;
+  renderRoute("ses_01m9~a8cb82871a275031c");
+  expect(harness.binding).toBeNull();
+  expect(harness.publishedThreadIds).toEqual([]);
+
+  harness.thread = child;
   renderRoute("ses_01m9~a8cb82871a275031c");
   expect(harness.scopes).toContain("ses_01m9");
   expect(harness.timelineThreadIds).toContain("a8cb82871a275031c");
@@ -472,7 +474,7 @@ it("names the session's child threads that wait for an answer on the main thread
       ],
     },
   };
-  harness.askingThreads = new Map([[child.id, child]]);
+  harness.timelineThreads = new Map([[child.id, { ...child, parentThreadId: "parent" }]]);
   renderRoute("ses_01m9");
   expect(harness.requestThreadIds).toContain("main");
   const inputs = harness.binding!.childThreadInputs as ReadonlyArray<{

@@ -1,5 +1,4 @@
-import type { Thread } from "@paddockai/client";
-import { usePaddock, useThreadList } from "@paddockai/react";
+import { usePaddock, useThreadList, useThreads } from "@paddockai/react";
 import {
   parsePaddockChildThreadId,
   type PaddockThreadStop,
@@ -13,16 +12,13 @@ import { toastManager } from "../components/ui/toast";
 import { m } from "../i18n/messages";
 import { usePaddockThreadTimeline } from "./paddockThread";
 
-const NO_THREADS: ReadonlyMap<string, Thread> = new Map();
 const NO_STOPS: ReadonlySet<string> = new Set();
 
-/** The open session's timeline and thread-list pages, including nested workflow members. */
-export function usePaddockChildThreads(): ReadonlyArray<Thread> {
-  const threads = usePaddockThreadTimeline()?.threads ?? NO_THREADS;
-  const listed = useThreadList().items;
-  const merged = new Map(threads);
-  for (const thread of listed) if (!merged.has(thread.id)) merged.set(thread.id, thread);
-  return [...merged.values()];
+/** Pages extend the session's known threads; they never bound the running roster. */
+export function usePaddockChildThreads() {
+  const threads = useThreads();
+  const threadList = useThreadList();
+  return { threads, threadList };
 }
 
 export function usePaddockChildTasks(ref: ScopedThreadRef) {

@@ -1,4 +1,4 @@
-import type { PendingQuestion } from "@paddockai/client";
+import type { PendingQuestion, Thread } from "@paddockai/client";
 import { useAtomValue } from "@effect/atom-react";
 import { useQuestionForm, usePaddock, useSession } from "@paddockai/react";
 import { paddockChildThreadInputs } from "@t3tools/client-runtime/paddock-child-threads";
@@ -17,9 +17,7 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { createContext, type ReactNode, use, useLayoutEffect, useRef } from "react";
 
 import { m } from "../i18n/messages";
-import { publishPaddockChildShells } from "./paddockChildThreadAtoms";
 import { paddockQuestionTimes } from "./paddockSessions";
-import { usePaddockAskingThreads } from "@t3tools/client-runtime/paddock-timeline-sources";
 
 const NO_DRAFT: Record<string, PendingUserInputDraftAnswer> = {};
 
@@ -57,7 +55,13 @@ export function usePaddockQuestionDraft(): Record<string, PendingUserInputDraftA
   return use(PaddockQuestionDraftContext);
 }
 
-export function PaddockQuestionsProvider({ children }: { readonly children: ReactNode }) {
+export function PaddockQuestionsProvider({
+  threads,
+  children,
+}: {
+  readonly threads: ReadonlyMap<string, Thread>;
+  readonly children: ReactNode;
+}) {
   const client = usePaddock();
   const { session } = useSession();
   const sessionId = session?.id ?? null;
@@ -71,21 +75,10 @@ export function PaddockQuestionsProvider({ children }: { readonly children: Reac
     paddockPendingUserInput(question, askedAt.get(question.id) ?? null),
   );
   const activeId = pending[0]?.requestId ?? "";
-  const asking = usePaddockAskingThreads();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the shells of the child threads that ask, so the banner's links open them in a tab, nested ones too
-  useLayoutEffect(() => {
-    if (session !== null) {
-      publishPaddockChildShells(
-        EnvironmentId.make(session.agentId),
-        session,
-        asking.threads.values(),
-      );
-    }
-  }, [session, asking.threads]);
   const childThreadInputs =
     session === null
       ? []
-      : paddockChildThreadInputs(session, asking.threads, m).map((shell) =>
+      : paddockChildThreadInputs(session, threads, m).map((shell) =>
           presentThreadShell(EnvironmentId.make(session.agentId), shell),
         );
   const form = useQuestionForm(activeId);
@@ -173,7 +166,6 @@ export function PaddockQuestionsProvider({ children }: { readonly children: Reac
   };
   return (
     <PaddockQuestionsContext value={questions}>
-      {asking.sources}
       <PaddockQuestionDraftContext value={draft}>{children}</PaddockQuestionDraftContext>
     </PaddockQuestionsContext>
   );

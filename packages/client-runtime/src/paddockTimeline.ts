@@ -25,6 +25,7 @@ import {
   ChatAttachmentId,
   deletedSandboxWorkspaceMessage,
   GuestMessageId,
+  isOrchestrationV2WorkActive,
   MessageId,
   OrchestrationMessageContext,
   NodeId,
@@ -784,10 +785,15 @@ export interface PaddockSubagentFacts {
 /** The facts of each subagent thread on the timeline, by the subagent id its row carries. */
 export function paddockSubagentFacts(
   input: PaddockTimelineInput,
+  rows = paddockVisibleTurnItems(input),
 ): ReadonlyMap<string, PaddockSubagentFacts> {
+  if (input.threads.size === 0) return NO_SUBAGENT_FACTS;
   const calls = spawnCalls(input.nodes);
   const facts = new Map<string, PaddockSubagentFacts>();
-  for (const thread of input.threads.values()) {
+  for (const { item } of rows) {
+    if (item.type !== "subagent") continue;
+    const thread = input.threads.get(item.subagentId);
+    if (!thread) continue;
     const requested = text(record(calls.get(thread.id)?.input).model)?.trim();
     facts.set(thread.id, {
       agentType: thread.agentType,
@@ -2050,6 +2056,7 @@ export interface PaddockTimelineView {
   /** "main", or the harness's id of the child thread the scope shows. */
   readonly threadId: string;
   readonly entries: readonly Entry[];
+  readonly threads: ReadonlyMap<string, Thread>;
   readonly tasks: ReadonlyArray<Task>;
   readonly openTurnId: string | null;
   readonly loading: boolean;
@@ -2089,6 +2096,7 @@ export interface PaddockTimelineSnapshot {
 const NO_ROWS: ReadonlyArray<OrchestrationV2ProjectedTurnItem> = Object.freeze([]);
 const NO_SEGMENTS: ReadonlyArray<PaddockTimelineSegment> = Object.freeze([]);
 const NO_TASKS: ReadonlyArray<Task> = Object.freeze([]);
+const NO_THREADS: ReadonlyMap<string, Thread> = new Map();
 const NO_SUBAGENT_FACTS: ReadonlyMap<string, PaddockSubagentFacts> = new Map();
 const noPage = async () => {};
 
@@ -2098,10 +2106,12 @@ function sameView(left: PaddockTimelineView, right: PaddockTimelineView): boolea
   );
 }
 
-interface TriggerLabel {
+interface ThreadLookup {
   users: number;
+  launches: number;
   label: string | undefined;
-  readonly controller: AbortController;
+  thread: Thread | undefined;
+  controller: AbortController | null;
 }
 
 /**
@@ -2115,8 +2125,7 @@ export class PaddockTimelineSink {
   #turns = new Map<string, { turn: TurnHead | undefined; entries: readonly Entry[] }>();
   #items = new Map<string, Item>();
   #markers = new Map<string, Marker>();
-  #threads = new Map<string, Thread>();
-  #triggerLabels = new Map<string, TriggerLabel>();
+  #threadLookups = new Map<string, ThreadLookup>();
   #turnNodes = new Map<string, PaddockTimelineNode>();
   #entryTurns = new Map<string, string>();
   #looseNodes = new WeakMap<Item | Marker, PaddockTimelineEntry>();
@@ -2149,6 +2158,14 @@ export class PaddockTimelineSink {
   setView(view: PaddockTimelineView) {
     if (this.#view !== null && sameView(this.#view, view)) return;
     if (this.#view?.entries !== view.entries) this.#nodes = null;
+    if (this.#view?.threads !== view.threads) {
+      this.#threadMap = null;
+      for (const [id, lookup] of this.#threadLookups) {
+        if (!view.threads.has(id)) continue;
+        lookup.controller?.abort();
+        this.#threadLookups.delete(id);
+      }
+    }
     if (this.#view !== null && this.#view.locale !== view.locale)
       this.#cache = paddockTimelineCache();
     this.#view = view;
@@ -2173,58 +2190,61 @@ export class PaddockTimelineSink {
     this.#entryChanged(id);
   }
 
-  setThread(id: string, thread: Thread | undefined) {
-    if (thread === undefined) this.#threads.delete(id);
-    else {
-      this.#threads.set(id, thread);
-      const trigger = this.#triggerLabels.get(id);
-      if (trigger) {
-        trigger.controller.abort();
-        trigger.label = threadLabel(thread);
-      }
-    }
-    this.#threadMap = null;
-    this.#changed();
-  }
-
-  /** A completion owns only a label while its turn is loaded, never a live child or its history. */
-  acquireTriggerLabel(
+  /** A launch needs the header; a completion owns only its label. Neither acquires a timeline. */
+  acquireThreadLookup(
     id: string,
+    kind: "launch" | "trigger",
     read: (sessionId: string, signal: AbortSignal) => Promise<Thread>,
   ) {
-    const existing = this.#triggerLabels.get(id);
-    const trigger: TriggerLabel = existing ?? {
+    const existing = this.#threadLookups.get(id);
+    const lookup: ThreadLookup = existing ?? {
       users: 0,
+      launches: 0,
       label: undefined,
-      controller: new AbortController(),
+      thread: undefined,
+      controller: null,
     };
-    trigger.users++;
-    if (!existing) {
-      this.#triggerLabels.set(id, trigger);
-      const { signal } = trigger.controller;
+    lookup.users++;
+    if (kind === "launch") lookup.launches++;
+    if (!existing || (kind === "launch" && lookup.launches === 1 && !lookup.controller)) {
+      this.#threadLookups.set(id, lookup);
+      lookup.controller = new AbortController();
+      const { signal } = lookup.controller;
       queueMicrotask(() => {
         const session = this.#view?.session;
-        if (!session || signal.aborted) return;
-        const known = this.#threads.get(id);
-        if (known) {
-          trigger.label = threadLabel(known);
-          return;
-        }
+        if (!session || signal.aborted || this.#view?.threads.has(id)) return;
         void read(session.id, signal).then(
           (thread) => {
+            lookup.controller = null;
             if (signal.aborted || thread.id !== id) return;
-            trigger.label = threadLabel(thread);
-            if (trigger.label !== undefined) this.#changed();
+            lookup.label = threadLabel(thread);
+            // Only the watch can put a thread in the active roster or make it a Stop target.
+            if (
+              lookup.launches > 0 &&
+              !isOrchestrationV2WorkActive(paddockThreadStatus(thread.state))
+            ) {
+              lookup.thread = thread;
+              this.#threadMap = null;
+            }
+            if (lookup.thread || lookup.label !== undefined) this.#changed();
           },
-          () => {},
+          () => {
+            lookup.controller = null;
+          },
         );
       });
     }
     return () => {
-      if (--trigger.users !== 0) return;
-      trigger.controller.abort();
-      this.#triggerLabels.delete(id);
-      if (trigger.label !== undefined && !this.#threads.has(id)) this.#changed();
+      if (this.#threadLookups.get(id) !== lookup) return;
+      if (kind === "launch" && --lookup.launches === 0 && lookup.thread) {
+        lookup.thread = undefined;
+        this.#threadMap = null;
+        this.#changed();
+      }
+      if (--lookup.users !== 0) return;
+      lookup.controller?.abort();
+      this.#threadLookups.delete(id);
+      if (lookup.label !== undefined && !this.#view?.threads.has(id)) this.#changed();
     };
   }
 
@@ -2292,9 +2312,18 @@ export class PaddockTimelineSink {
     return this.#taskMap.map;
   }
 
+  #threads(): ReadonlyMap<string, Thread> {
+    const known = this.#view?.threads ?? NO_THREADS;
+    let withLaunches: Map<string, Thread> | undefined;
+    for (const [id, lookup] of this.#threadLookups) {
+      if (lookup.thread && !known.has(id)) (withLaunches ??= new Map(known)).set(id, lookup.thread);
+    }
+    return withLaunches ?? known;
+  }
+
   #build(): PaddockTimelineSnapshot {
     this.#nodes ??= this.#buildNodes();
-    this.#threadMap ??= new Map(this.#threads);
+    this.#threadMap ??= this.#threads();
     const nodes = this.#nodes;
     const threads = this.#threadMap;
     const view = this.#view;
@@ -2331,13 +2360,13 @@ export class PaddockTimelineSink {
       harness: session.harness,
       resolve: view.resolve,
     };
-    const { rows, segments } = paddockTimelineRows(input, this.#cache, this.#triggerLabels);
+    const { rows, segments } = paddockTimelineRows(input, this.#cache, this.#threadLookups);
     return {
       ...shared,
       session,
       visibleTurnItems: rows,
       segments,
-      subagents: paddockSubagentFacts(input),
+      subagents: paddockSubagentFacts(input, rows),
       loading: view.loading,
     };
   }
