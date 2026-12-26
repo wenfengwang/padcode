@@ -236,7 +236,18 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
         }
         const { messageId, output, isError, at } = entry.result;
         const report = { diff: " 1 alpha", patch: "--- notes.txt", firstChangedLine: 1 };
-        return { ...entry, result: { messageId, output, isError, at, report } };
+        return {
+          ...entry,
+          result: {
+            messageId,
+            output,
+            isError,
+            at,
+            report,
+            modelMessageId: null,
+            blockIndex: null,
+          },
+        };
       }),
     );
     const change = paddockVisibleTurnItems(inputOf(snapshot)).find(
@@ -1481,6 +1492,8 @@ describe("Paddock facts on the timeline", () => {
     state: "complete",
     phase: null,
     stopReason: null,
+    modelMessageId: null,
+    blockIndex: null,
     ...edit,
   });
   const turnOf = (
@@ -2018,6 +2031,8 @@ describe("Paddock facts on the timeline", () => {
       progress: null,
       spawnedThreadId: null,
       continuedThreadId: null,
+      modelMessageId: null,
+      blockIndex: null,
     };
     expect(rows([{ kind: "item", item: call }])[0]).toMatchObject({
       type: "dynamic_tool",
@@ -2039,6 +2054,8 @@ describe("Paddock facts on the timeline", () => {
       progress: "ok 1\nok 2\n",
       spawnedThreadId: null,
       continuedThreadId: null,
+      modelMessageId: null,
+      blockIndex: null,
     };
     expect(rows([{ kind: "item", item: call }])[0]).toMatchObject({
       type: "command_execution",
@@ -2049,7 +2066,14 @@ describe("Paddock facts on the timeline", () => {
       ...call,
       state: "done",
       progress: null,
-      result: { messageId: "msg_1", output: "ok 1\nok 2\nok 3\n", isError: false, at },
+      result: {
+        messageId: "msg_1",
+        output: "ok 1\nok 2\nok 3\n",
+        isError: false,
+        at,
+        modelMessageId: null,
+        blockIndex: null,
+      },
     };
     expect(rows([{ kind: "item", item: done }])[0]).toMatchObject({
       status: "completed",
@@ -2166,6 +2190,7 @@ describe("Paddock facts on the timeline", () => {
       session: null,
       threadId: "main",
       entries,
+      threads: new Map(),
       tasks: [],
       openTurnId: null,
       loading: false,
@@ -2414,6 +2439,8 @@ describe("paddockVisibleTurnItems edge cases", () => {
     state: "complete",
     phase: null,
     stopReason: null,
+    modelMessageId: null,
+    blockIndex: null,
     ...edit,
   });
   const turn = (id: string, items: Item[], edit: Partial<TurnHead> = {}): PaddockTimelineNode => ({
@@ -2784,10 +2811,12 @@ describe("PaddockTimelineSink", () => {
     .map((item) => ({ kind: "item", id: item.id }) as Entry);
   const loadMore = async () => {};
   const entries = [turnEntry];
+  const threads = new Map<string, Thread>();
   const view = (edit: Partial<PaddockTimelineView> = {}): PaddockTimelineView => ({
     session,
     threadId: "main",
     entries,
+    threads,
     tasks: recordedClaudeSession.tasks,
     openTurnId: null,
     loading: false,
@@ -2858,12 +2887,12 @@ describe("PaddockTimelineSink", () => {
     );
     const started = Promise.withResolvers<AbortSignal>();
     const late = Promise.withResolvers<Thread>();
-    const release = sink.acquireTriggerLabel(child.id, (_, signal) => {
+    const release = sink.acquireThreadLookup(child.id, "trigger", (_, signal) => {
       started.resolve(signal);
       return late.promise;
     });
     const signal = await started.promise;
-    sink.setThread(child.id, child);
+    sink.setView(view({ threads: new Map([[child.id, child]]) }));
     expect(signal.aborted).toBe(true);
     const snapshot = sink.snapshot();
     expect(snapshot.visibleTurnItems[0]?.item).toMatchObject({
@@ -2874,6 +2903,56 @@ describe("PaddockTimelineSink", () => {
     expect(sink.snapshot()).toBe(snapshot);
     release();
     expect(sink.snapshot().threads.get(child.id)).toBe(child);
+  });
+
+  async function launchLookup(sink: PaddockTimelineSink, id: string) {
+    const started = Promise.withResolvers<AbortSignal>();
+    const result = Promise.withResolvers<Thread>();
+    const release = sink.acquireThreadLookup(id, "launch", (_, signal) => {
+      started.resolve(signal);
+      return result.promise;
+    });
+    return {
+      release,
+      signal: await started.promise,
+      finish: async (thread: Thread) => {
+        result.resolve(thread);
+        await result.promise;
+      },
+    };
+  }
+
+  it.each(["running", "unknown"] as const)(
+    "does not turn a late %s launch lookup into background work",
+    async (state) => {
+      const sink = new PaddockTimelineSink();
+      sink.setView(view());
+      const child = { ...recordedClaudeSession.threads[1]!, state } as Thread;
+      const lookup = await launchLookup(sink, child.id);
+      await lookup.finish(child);
+      expect(sink.snapshot().threads).toBe(threads);
+      lookup.release();
+    },
+  );
+
+  it("keeps a historical launch only until superseded and ignores a lookup after release", async () => {
+    const sink = new PaddockTimelineSink();
+    sink.setView(view());
+    const child = { ...recordedClaudeSession.threads[1]!, state: "completed" } as Thread;
+    const first = await launchLookup(sink, child.id);
+    await first.finish(child);
+    expect(sink.snapshot().threads.get(child.id)).toBe(child);
+    const known = new Map([[child.id, { ...child, state: "running" } as Thread]]);
+    sink.setView(view({ threads: known }));
+    expect(sink.snapshot().threads).toBe(known);
+    sink.setView(view());
+    expect(sink.snapshot().threads).toBe(threads);
+    first.release();
+    const second = await launchLookup(sink, child.id);
+    second.release();
+    expect(second.signal.aborted).toBe(true);
+    await second.finish(child);
+    expect(sink.snapshot().threads).toBe(threads);
   });
 
   it("tells its listeners of a batch once", async () => {

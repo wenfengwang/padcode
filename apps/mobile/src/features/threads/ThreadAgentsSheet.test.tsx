@@ -11,7 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 const { Slot, harness } = vi.hoisted(() => ({
   Slot: ({ children }: { children?: ReactNode }) => children,
   harness: {
-    turn: null as unknown,
+    turn: null as ThreadTurnSubagents | null,
     facts: null as unknown,
     canOperateThreads: true,
     sessions: [] as string[],
@@ -45,7 +45,7 @@ vi.mock("@effect/atom-react", () => ({
   ) => {
     const value =
       atom.kind === "turn"
-        ? harness.turn
+        ? { turn: harness.turn, subagents: harness.turn?.subagents ?? [] }
         : atom.kind === "facts"
           ? harness.facts
           : (atom.target ?? null);
@@ -67,7 +67,7 @@ vi.mock("@paddockai/react", () => ({
 }));
 vi.mock("../../state/threads", () => ({
   paddockThreadFacts: { factsAtom: (key: string) => ({ kind: "facts", key }) },
-  threadTurnSubagentsAtom: (key: string) => ({ kind: "turn", key }),
+  threadAgentsAtom: (key: string) => ({ kind: "turn", key }),
 }));
 vi.mock("../../state/agentFiles", () => ({
   useAgentAccess: () => ({ canOperateThreads: harness.canOperateThreads }),
@@ -325,11 +325,12 @@ it("shows a short empty state on an empty tab", () => {
   expect(button("Stop all")).toBeUndefined();
 });
 
-it("opens members of an accessible workflow by child id, not as listed sessions", () => {
+it.each(["main", "parent"])("opens members and scopes Stop all on %s", async (parentThreadId) => {
   const workflow = {
     ...backgroundAgent,
     id: "wf",
     kind: "workflow",
+    parentThreadId,
     spawnedBy: null,
     result: null,
   } as const;
@@ -340,14 +341,30 @@ it("opens members of an accessible workflow by child id, not as listed sessions"
     kind: "workflow_agent" as const,
     parentThreadId: "wf",
   }));
+  const threadId = parentThreadId === "main" ? "ses_1" : "ses_1~parent";
   harness.canOperateThreads = false;
   harness.turn = turn([paddockWorkflowSubagent("ses_1", "claude-code", workflow, members)]);
-  renderSheet();
+  harness.facts = {
+    threads: new Map([workflow, ...members].map((thread) => [thread.id, thread])),
+    tasks: [task("main-task"), task("parent-task", { threadId: "parent" })],
+  };
+  renderSheet({ threadId });
+  expect(button("Stop all")).toBeUndefined();
   act(() => button("0/2 Agents")!.click());
   for (const member of members) act(() => button(`${member.id}, Working`)!.click());
   expect(harness.dispatch.mock.calls.map(([action]) => action.params)).toEqual([
     { environmentId: "agt_1", threadId: "ses_1~planner" },
     { environmentId: "agt_1", threadId: "ses_1~builder" },
+  ]);
+
+  harness.canOperateThreads = true;
+  renderSheet({ threadId });
+  await act(async () => button("Stop all")!.click());
+  expect(harness.stops).toEqual([
+    ...(parentThreadId === "main"
+      ? [{ target: { threadId: "wf" } }, { target: { taskId: "main-task" } }]
+      : []),
+    { target: { taskId: "parent-task" } },
   ]);
 });
 

@@ -9,6 +9,7 @@ import {
   useTasks,
   useThread,
   useThreadList,
+  useThreads,
   useTimeline,
   useTurn,
 } from "@paddockai/react";
@@ -18,12 +19,12 @@ import {
   createElement,
   type ReactNode,
   useLayoutEffect,
+  useMemo,
   useState,
   useSyncExternalStore,
 } from "react";
 
 import type { PaddockThreadFactsOwner, PaddockThreadShellInputs } from "./agents/threadFacts.ts";
-import { paddockChildThreadsAsking } from "./paddockChildThreads.ts";
 import {
   PaddockTimelineSink,
   type PaddockTimelineSnapshot,
@@ -34,30 +35,13 @@ interface SinkProps {
   readonly sink: PaddockTimelineSink;
 }
 
-function ThreadSource({ sink, threadId }: SinkProps & { readonly threadId: string }) {
-  const { thread } = useThread(threadId);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this thread to the timeline sink the views read
-  useLayoutEffect(() => {
-    sink.setThread(threadId, thread);
-    return () => sink.setThread(threadId, undefined);
-  }, [sink, threadId, thread]);
-  return thread?.kind === "workflow"
-    ? createElement(WorkflowMembersSource, { sink, threadId })
-    : null;
+interface TimelineProps extends SinkProps {
+  readonly threads: ReadonlyMap<string, Thread>;
 }
 
-function WorkflowMembersSource({ sink, threadId }: SinkProps & { readonly threadId: string }) {
-  const { items } = useThreadList();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- members spawn under the workflow, not on the main timeline the Agents sheet reads
-  useLayoutEffect(() => {
-    const members = items.filter(
-      (thread) => thread.kind === "workflow_agent" && thread.parentThreadId === threadId,
-    );
-    for (const member of members) sink.setThread(member.id, member);
-    return () => {
-      for (const member of members) sink.setThread(member.id, undefined);
-    };
-  }, [sink, threadId, items]);
+/** A visible workflow also gets the members on the session's child-list pages via useThreads. */
+function WorkflowMembersSource() {
+  useThreadList();
   return null;
 }
 
@@ -70,7 +54,7 @@ function TaskSource({ taskId }: { readonly taskId: string }) {
   return null;
 }
 
-function ItemSource({ sink, itemId }: SinkProps & { readonly itemId: string }) {
+function ItemSource({ sink, itemId, threads }: TimelineProps & { readonly itemId: string }) {
   const item = useItem(itemId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this item, with its streamed text, to the timeline sink the views read
   useLayoutEffect(() => {
@@ -78,13 +62,12 @@ function ItemSource({ sink, itemId }: SinkProps & { readonly itemId: string }) {
     return () => sink.setItem(itemId, undefined);
   }, [sink, itemId, item]);
   if (item?.kind === "task") return createElement(TaskSource, { taskId: item.taskId });
-  const spawned =
-    item?.kind === "thread"
-      ? item.spawnedThreadId
-      : item?.kind === "tool_call"
-        ? item.spawnedThreadId
-        : null;
-  return spawned ? createElement(ThreadSource, { sink, threadId: spawned }) : null;
+  if (item?.kind !== "thread" && item?.kind !== "tool_call") return null;
+  const threadId = item.spawnedThreadId;
+  if (!threadId) return null;
+  const thread = threads.get(threadId);
+  if (!thread) return createElement(ThreadLookupSource, { sink, threadId, kind: "launch" });
+  return thread.kind === "workflow" ? createElement(WorkflowMembersSource) : null;
 }
 
 function MarkerSource({ sink, markerId }: SinkProps & { readonly markerId: string }) {
@@ -97,20 +80,24 @@ function MarkerSource({ sink, markerId }: SinkProps & { readonly markerId: strin
   return null;
 }
 
-function TriggerLabelSource({ sink, threadId }: SinkProps & { readonly threadId: string }) {
+function ThreadLookupSource({
+  sink,
+  threadId,
+  kind,
+}: SinkProps & { readonly threadId: string; readonly kind: "launch" | "trigger" }) {
   const client = usePaddock();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- requests missing descriptions after this render's launch rows have published their threads
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a nested launch or completion can name a thread outside the session's loaded headers
   useLayoutEffect(
     () =>
-      sink.acquireTriggerLabel(threadId, (sessionId, signal) =>
+      sink.acquireThreadLookup(threadId, kind, (sessionId, signal) =>
         client.session(sessionId).getThread(threadId, { signal }),
       ),
-    [client, sink, threadId],
+    [client, sink, threadId, kind],
   );
   return null;
 }
 
-function TurnSource({ sink, turnId }: SinkProps & { readonly turnId: string }) {
+function TurnSource({ sink, turnId, threads }: TimelineProps & { readonly turnId: string }) {
   const { turn, entries } = useTurn(turnId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this turn's header and entry order to the timeline sink the views read
   useLayoutEffect(() => {
@@ -121,34 +108,32 @@ function TurnSource({ sink, turnId }: SinkProps & { readonly turnId: string }) {
   const triggers = turn?.triggers ?? [];
   const named = turn?.origin === "harness" && triggers.length <= MAX_NAMED_BACKGROUND_REPORTS;
   return [
-    createElement(PaddockTimelineSources, { key: "entries", sink, entries }),
+    createElement(PaddockTimelineSources, { key: "entries", sink, entries, threads }),
     ...triggers.map((trigger) =>
       trigger.kind === "task"
         ? createElement(TaskSource, { key: `task:${trigger.id}`, taskId: trigger.id })
-        : named
-          ? createElement(TriggerLabelSource, {
+        : named && !threads.has(trigger.id)
+          ? createElement(ThreadLookupSource, {
               key: `thread:${trigger.id}`,
               sink,
               threadId: trigger.id,
+              kind: "trigger",
             })
           : null,
     ),
   ];
 }
 
-/**
- * The SDK hooks that feed a timeline sink: one source per turn, item and marker of `entries`, one
- * per thread an item spawned, and one per task an item or a turn's trigger names.
- */
 function PaddockTimelineSources({
   sink,
   entries,
-}: SinkProps & { readonly entries: readonly Entry[] }): ReactNode {
+  threads,
+}: TimelineProps & { readonly entries: readonly Entry[] }): ReactNode {
   return entries.map((entry) =>
     entry.kind === "item"
-      ? createElement(ItemSource, { key: entry.id, sink, itemId: entry.id })
+      ? createElement(ItemSource, { key: entry.id, sink, itemId: entry.id, threads })
       : entry.kind === "turn"
-        ? createElement(TurnSource, { key: entry.id, sink, turnId: entry.id })
+        ? createElement(TurnSource, { key: entry.id, sink, turnId: entry.id, threads })
         : entry.kind === "marker"
           ? createElement(MarkerSource, { key: entry.id, sink, markerId: entry.id })
           : null,
@@ -181,11 +166,14 @@ export function usePaddockTimelineSink(input: {
   const main = useTimeline();
   const child = useThread(threadId ?? "main");
   const timeline = threadId === undefined ? main : child;
+  const known = useThreads();
+  const threads = useMemo(() => new Map(known.map((thread) => [thread.id, thread])), [known]);
   const tasks = useTasks({ allThreads: true });
   const view: PaddockTimelineView = {
     session,
     threadId: threadId ?? "main",
     entries: timeline.entries,
+    threads,
     tasks,
     openTurnId: child.thread?.openTurnId ?? null,
     loading: timeline.loading,
@@ -202,7 +190,7 @@ export function usePaddockTimelineSink(input: {
   return {
     snapshot,
     sink,
-    sources: createElement(PaddockTimelineSources, { sink, entries: timeline.entries }),
+    sources: createElement(PaddockTimelineSources, { sink, entries: timeline.entries, threads }),
     thread: child,
   };
 }
@@ -226,23 +214,4 @@ export function usePublishPaddockThreadFacts(
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the thread has no projection once its view or its sink is gone, and a page it loads ends there
   useLayoutEffect(() => facts.release, [facts]);
-}
-
-/**
- * The scoped session's child threads that wait for an answer, read wherever they live (a nested
- * subagent's or a workflow agent's too), with the sources that read them.
- */
-export function usePaddockAskingThreads(): {
-  readonly threads: ReadonlyMap<string, Thread>;
-  readonly sources: ReactNode;
-} {
-  const [sink] = useState(() => new PaddockTimelineSink());
-  const { session } = useSession();
-  const { threads } = useSyncExternalStore(sink.subscribe, sink.snapshot);
-  return {
-    threads,
-    sources: paddockChildThreadsAsking(session?.summary.pendingQuestions ?? []).map((threadId) =>
-      createElement(ThreadSource, { key: threadId, sink, threadId }),
-    ),
-  };
 }

@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { usePaddock } from "@paddockai/react";
 import type { BackgroundStopAction } from "@t3tools/client-runtime/paddock-background";
-import { paddockThreadStop } from "@t3tools/client-runtime/paddock-child-threads";
+import {
+  paddockSessionIdOf,
+  paddockThreadStop,
+} from "@t3tools/client-runtime/paddock-child-threads";
 import { stopPaddockSession } from "@t3tools/client-runtime/paddock-sessions";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentId, OrchestrationV2Subagent } from "@t3tools/contracts";
@@ -25,15 +28,16 @@ export function SubagentStopButton(props: {
   const messages = useMessages();
   const client = usePaddock();
   const canOperate = useAgentAccess(props.environmentId).canOperateThreads;
-  const sessionId = props.subagent.threadId;
+  const { threadId } = props.subagent;
   const thread = useAtomValue(
-    paddockThreadFacts.factsAtom(
-      threadKey({ environmentId: props.environmentId, threadId: sessionId }),
-    ),
+    paddockThreadFacts.factsAtom(threadKey({ environmentId: props.environmentId, threadId })),
     (facts) => facts?.threads.get(props.subagent.id),
   );
   const [inFlight, setInFlight] = useState<string | null>(null);
-  const stop = canOperate && thread !== undefined ? paddockThreadStop(sessionId, thread) : null;
+  const stop =
+    canOperate && thread !== undefined
+      ? paddockThreadStop(paddockSessionIdOf(threadId), thread)
+      : null;
 
   if (stop === null) return null;
 

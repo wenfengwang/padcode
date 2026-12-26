@@ -126,7 +126,7 @@ function PaddockCommandDetail(props: PaddockDetailProps) {
 
 function PaddockWorkflowDetail(props: PaddockDetailProps & { readonly panelRef: ScopedThreadRef }) {
   const { thread, canStop } = useThread(props.itemId);
-  const threads = usePaddockChildThreads();
+  const { threads } = usePaddockChildThreads();
   const paddock = usePaddockThread();
   if (thread?.kind !== "workflow" || !paddock) return <UnavailableTask />;
   const members = paddockWorkflowMembers(threads).get(thread.id) ?? [];

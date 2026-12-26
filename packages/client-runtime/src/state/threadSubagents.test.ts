@@ -116,9 +116,9 @@ describe("deriveThreadTurnSubagents", () => {
     expect(turn?.turnActive).toBe(true);
   });
 
-  it("falls back to the most recently updated agent's run once the turn settles", () => {
+  it("falls back to the most recently updated agent's run when no started run is known", () => {
     const turn = deriveThreadTurnSubagents({
-      runs: [finishedRun, run("run-2", "completed")],
+      runs: [run("run-3", "queued", { started: false })],
       subagents: [
         subagent({ id: "old", status: "completed", updatedAt: at("2026-06-20T00:00:01.000Z") }),
         subagent({
@@ -133,6 +133,26 @@ describe("deriveThreadTurnSubagents", () => {
     expect(turn?.runId).toBe("run-2");
     expect(turn?.turnActive).toBe(false);
     expect(turn?.subagents.map((entry) => entry.id)).toEqual(["recent"]);
+  });
+
+  it("keeps only live work from older runs after a turn finishes without agents", () => {
+    const turn = deriveThreadTurnSubagents({
+      runs: [finishedRun, run("run-2", "completed"), run("run-3", "completed")],
+      subagents: [
+        subagent({ id: "still-live" }),
+        ...Array.from({ length: 13 }, (_, index) =>
+          subagent({
+            id: `finished-${index}`,
+            runId: RunId.make("run-2"),
+            status: "completed",
+            updatedAt: at("2026-06-20T00:00:09.000Z"),
+          }),
+        ),
+      ],
+    });
+
+    expect(turn?.runId).toBe("run-3");
+    expect(resolveSubagentPillSegment(turn)?.label).toBe("1/1");
   });
 
   it("lists every live agent from earlier turns once no turn is running", () => {

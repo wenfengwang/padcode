@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { BackgroundStopAction } from "@t3tools/client-runtime/paddock-background";
-import { parsePaddockChildThreadId } from "@t3tools/client-runtime/paddock-child-threads";
+import {
+  paddockSessionIdOf,
+  parsePaddockChildThreadId,
+} from "@t3tools/client-runtime/paddock-child-threads";
 import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
 import {
   isActiveSubagentStatus,
@@ -65,7 +68,8 @@ export function ThreadWorkflowGroup(props: {
   const provider = useEnvironmentServerConfig(props.environmentId)?.providers.find(
     (candidate) => candidate.instanceId === props.subagent.providerInstanceId,
   );
-  const sessionId = props.subagent.driver === PADDOCK_DRIVER ? props.subagent.threadId : null;
+  const sessionId =
+    props.subagent.driver === PADDOCK_DRIVER ? paddockSessionIdOf(props.subagent.threadId) : null;
   const target = useAtomValue(
     sessionId === null ? NO_SESSION_TARGET : agentSessionTargetAtom(props.environmentId, sessionId),
   );

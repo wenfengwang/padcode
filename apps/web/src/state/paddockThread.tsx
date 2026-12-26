@@ -149,7 +149,7 @@ function PaddockTimelineScope({
   const turnChanges = useTurnChanges(timeline);
   const { session } = useSession();
   const { threads } = timeline;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the shells of the child threads this timeline spawned, for their tabs and their own children's parent links
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes known child shells for their tabs, parent links and questions
   useLayoutEffect(() => {
     if (session !== null) publishPaddockChildShells(environmentId, session, threads.values());
   }, [environmentId, session, threads]);
@@ -183,7 +183,11 @@ function PaddockTimelineScope({
       <PaddockTimelineContext value={timeline}>
         <PaddockTurnChangesContext value={turnChanges}>
           {timeline.sources}
-          {children}
+          {threadId === undefined ? (
+            <PaddockQuestionsProvider threads={threads}>{children}</PaddockQuestionsProvider>
+          ) : (
+            <PaddockNoQuestions>{children}</PaddockNoQuestions>
+          )}
         </PaddockTurnChangesContext>
       </PaddockTimelineContext>
     </PaddockThreadContext>
@@ -362,7 +366,7 @@ function PaddockChildThreadGate({
         thread={value}
         shellInputs={thread === undefined ? null : { thread }}
       >
-        <PaddockNoQuestions>{children}</PaddockNoQuestions>
+        {children}
       </PaddockTimelineScope>
     </PaddockThreadOpeningContext>
   );
@@ -401,7 +405,7 @@ export function PaddockThreadScope({
     <SessionScope sessionId={child?.sessionId ?? threadId}>
       {child === null ? (
         <PaddockThreadGate environmentId={environmentId} sessionId={threadId} missing={missing}>
-          <PaddockQuestionsProvider>{children}</PaddockQuestionsProvider>
+          {children}
         </PaddockThreadGate>
       ) : (
         <PaddockChildThreadGate environmentId={environmentId} child={child} missing={missing}>

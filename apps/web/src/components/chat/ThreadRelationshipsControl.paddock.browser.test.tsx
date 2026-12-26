@@ -36,7 +36,7 @@ vi.mock(import("@paddockai/react"), async (original) => ({
 
 vi.mock(import("../../state/paddockChildThreads"), async (original) => ({
   ...(await original()),
-  usePaddockChildThreads: (() => state.threads) as never,
+  usePaddockChildThreads: (() => ({ threads: state.threads })) as never,
 }));
 
 vi.mock(import("../../state/agents"), async (original) => ({

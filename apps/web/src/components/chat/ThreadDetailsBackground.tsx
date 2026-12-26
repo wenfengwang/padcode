@@ -8,7 +8,7 @@ import {
   type ThreadBackgroundTotals,
 } from "@t3tools/client-runtime/paddock-background";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import { useSession, useTaskList, useTasks, useThreadList } from "@paddockai/react";
+import { useSession, useTaskList, useTasks } from "@paddockai/react";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import {
@@ -118,8 +118,7 @@ function ProjectedThreadBackground({ threadRef }: { readonly threadRef: ScopedTh
  */
 function PaddockThreadBackground({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const { session } = useSession();
-  const threads = usePaddockChildThreads();
-  const threadList = useThreadList();
+  const { threads, threadList } = usePaddockChildThreads();
   const taskList = useTaskList();
   const tasks = useTasks({ allThreads: true });
   const open = useOpenBackgroundRow(threadRef);

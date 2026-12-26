@@ -42,13 +42,6 @@ export function deriveThreadTurnSubagents(
   const [first] = eligible;
   if (first === undefined) return null;
   const activeRun = resolveActiveThreadRun(projection);
-  const latestUpdated = eligible.reduce(
-    (latest, subagent) =>
-      DateTime.toEpochMillis(subagent.updatedAt) > DateTime.toEpochMillis(latest.updatedAt)
-        ? subagent
-        : latest,
-    first,
-  );
   // Ordinal, not array position: a reordered queue can leave the projection's runs out of order.
   // Queued and never-started runs have not replaced anything yet.
   const latestStartedRun = projection.runs.reduce<Projection["runs"][number] | null>(
@@ -60,11 +53,16 @@ export function deriveThreadTurnSubagents(
         : latest,
     null,
   );
-  const latestStartedRunHasAgents =
-    latestStartedRun !== null &&
-    eligible.some((subagent) => subagent.runId === latestStartedRun.id);
   const runId =
-    activeRun?.id ?? (latestStartedRunHasAgents ? latestStartedRun.id : latestUpdated.runId);
+    activeRun?.id ??
+    latestStartedRun?.id ??
+    eligible.reduce(
+      (latest, subagent) =>
+        DateTime.toEpochMillis(subagent.updatedAt) > DateTime.toEpochMillis(latest.updatedAt)
+          ? subagent
+          : latest,
+      first,
+    ).runId;
   const subagents = copySorted(
     eligible.filter(
       (subagent) =>

@@ -81,7 +81,8 @@ const list = (items: readonly unknown[], hasMore: boolean, loadMore: () => Promi
 vi.mock(import("@paddockai/react"), async (original) => ({
   ...(await original()),
   useSession: (() => ({ session: paddock.session })) as never,
-  useThreadList: (() => list(paddock.threads, false, async () => {})) as never,
+  useThreads: () => paddock.threads,
+  useThreadList: (() => list([], false, async () => {})) as never,
   useThread: ((id: string) => {
     const thread = paddock.threads.find((t) => t.id === id);
     return { thread, canStop: thread?.state === "running" };
@@ -93,9 +94,6 @@ vi.mock(import("@paddockai/react"), async (original) => ({
 vi.mock(import("~/state/paddockThread"), async (original) => ({
   ...(await original()),
   usePaddockThread: (() => ({ session: paddock.session, stop: paddock.stop })) as never,
-  usePaddockThreadTimeline: (() => ({
-    threads: new Map(paddock.threads.slice(0, 1).map((thread) => [thread.id, thread])),
-  })) as never,
 }));
 vi.mock(import("~/state/agents"), async (original) => {
   const { Atom } = await import("effect/reactivity");

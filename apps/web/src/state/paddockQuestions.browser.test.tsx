@@ -1,5 +1,5 @@
 import type { PaddockClient, Question, SessionSnapshot, Thread } from "@paddockai/client";
-import { PaddockProvider, SessionScope } from "@paddockai/react";
+import { PaddockProvider } from "@paddockai/react";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
@@ -11,7 +11,8 @@ import {
   usePendingThreadRequests,
   usePendingUserInputDraft,
 } from "../components/chat/usePendingThreadRequests";
-import { PaddockQuestionsProvider, usePaddockQuestions } from "./paddockQuestions";
+import { usePaddockQuestions } from "./paddockQuestions";
+import { PaddockThreadScope } from "./paddockThread";
 
 const environmentId = EnvironmentId.make("agt_questions");
 const threadId = ThreadId.make("ses_questions");
@@ -81,7 +82,7 @@ function fakeClient(questions: Question[], askedBy?: string) {
   const answer = vi.fn(async () => ({}));
   const session = {
     answer,
-    history: async () => ({ turns: [], items: [], markers: [], nextCursor: null }),
+    history: vi.fn(async () => ({ turns: [], items: [], markers: [], nextCursor: null })),
     watch: () => ({
       close: () => {},
       async *[Symbol.asyncIterator]() {
@@ -91,7 +92,11 @@ function fakeClient(questions: Question[], askedBy?: string) {
       },
     }),
   };
-  return { client: { session: () => session } as unknown as PaddockClient, answer };
+  return {
+    client: { session: () => session } as unknown as PaddockClient,
+    answer,
+    history: session.history,
+  };
 }
 
 function QuestionComposer() {
@@ -154,14 +159,13 @@ function renderQuestions(questions: Question[], askedBy?: string) {
   const fake = fakeClient(questions, askedBy);
   return {
     answer: fake.answer,
+    history: fake.history,
     screen: render(
       <PaddockProvider client={fake.client}>
-        <SessionScope sessionId={threadId}>
-          <PaddockQuestionsProvider>
-            <QuestionComposer />
-            <AskingThreads />
-          </PaddockQuestionsProvider>
-        </SessionScope>
+        <PaddockThreadScope {...threadRef} missing={null}>
+          <QuestionComposer />
+          <AskingThreads />
+        </PaddockThreadScope>
       </PaddockProvider>,
     ),
   };
@@ -275,11 +279,12 @@ it("dismisses the question", async () => {
 });
 
 it("names the subagent whose question the panel shows, and answers it by its id", async () => {
-  const { answer, screen: rendering } = renderQuestions([color], "a8cb");
+  const { answer, history, screen: rendering } = renderQuestions([color], "a8cb");
   await using screen = await rendering;
   await expect
     .element(screen.getByTestId("asking"))
     .toHaveTextContent("asked by: ses_questions~a8cb Pick a color");
+  expect(history).not.toHaveBeenCalled();
 
   await screen.getByRole("button", { name: /Blue/ }).click();
 
