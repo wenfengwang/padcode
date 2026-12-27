@@ -5,6 +5,7 @@ import {
   type ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
 import { RegistryContext } from "@effect/atom-react";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
 import { T, useGT, plural, part } from "gt-react";
 import {
   createContext,
@@ -82,6 +83,13 @@ function lockBackgroundScroll(popup: HTMLElement | null) {
     body.style.overflow = previousBodyOverflow;
     body.style.paddingRight = previousBodyPaddingRight;
   };
+}
+
+function triggerModelLabels(model: ModelEsque, driver: ProviderDriverKind | undefined) {
+  if (driver === PADDOCK_DRIVER && model.subProvider) {
+    return { short: model.slug, full: model.slug };
+  }
+  return { short: getTriggerDisplayModelName(model, driver), full: getDisplayModelName(model) };
 }
 
 /** What a docked effort column needs from its picker: the model it serves. */
@@ -172,14 +180,11 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     }) ??
     retainedModelWhileProviderLocked(activeEntry, props.model) ??
     selectedInstanceOptions[0];
-  const triggerTitle = selectedModel
-    ? getTriggerDisplayModelName(selectedModel, activeEntry?.driverKind)
-    : props.model || gt`Choose model`;
+  const labels = selectedModel ? triggerModelLabels(selectedModel, activeEntry?.driverKind) : null;
+  const triggerTitle = labels?.short ?? (props.model || gt`Choose model`);
   const withUnavailable = (model: string, isUnavailable: boolean | undefined) =>
     isUnavailable ? gt`${{ model }} (Unavailable)` : model;
-  const triggerLabel = selectedModel
-    ? withUnavailable(getDisplayModelName(selectedModel), selectedModel.isUnavailable)
-    : triggerTitle;
+  const triggerLabel = withUnavailable(labels?.full ?? triggerTitle, selectedModel?.isUnavailable);
   const showInstanceBadge =
     activeEntry !== null && shouldShowInstanceBadge(activeEntry, props.instanceEntries);
 
@@ -242,15 +247,12 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       model: selection.model,
       options: props.modelOptionsByInstance.get(selection.instanceId) ?? [],
     });
+    const names = model ? triggerModelLabels(model, entry?.driverKind) : null;
     return {
       ...selection,
       entry,
-      label: model
-        ? withUnavailable(getTriggerDisplayModelName(model, entry?.driverKind), model.isUnavailable)
-        : selection.model,
-      fullLabel: model
-        ? withUnavailable(getDisplayModelName(model), model.isUnavailable)
-        : selection.model,
+      label: withUnavailable(names?.short ?? selection.model, model?.isUnavailable),
+      fullLabel: withUnavailable(names?.full ?? selection.model, model?.isUnavailable),
     };
   });
   const multipleLabel = selectedEntries

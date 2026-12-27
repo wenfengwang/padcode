@@ -14,6 +14,7 @@ const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
 });
 const RUNTIME_MODEL_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
+  PADDOCK_DRIVER,
   "codex",
   "opencode",
   "cursor",
@@ -97,16 +98,23 @@ function withoutPlanAgentOption(caps: ModelCapabilities): ModelCapabilities {
   };
 }
 
+export function getDefaultCatalogModel(
+  provider: ProviderDriverKind,
+  models: ReadonlyArray<ServerProviderModel>,
+): string | undefined {
+  const candidates =
+    provider === PADDOCK_DRIVER ? models : models.filter((model) => !model.isCustom);
+  return (
+    candidates.find((model) => model.isDefault)?.slug ??
+    candidates[0]?.slug ??
+    models[0]?.slug ??
+    DEFAULT_MODEL_BY_PROVIDER[provider]
+  );
+}
+
 export function getDefaultServerModel(
   providers: ReadonlyArray<ServerProvider>,
   provider: ProviderDriverKind,
 ): string {
-  const models = getProviderModels(providers, provider);
-  return (
-    models.find((model) => model.isDefault && !model.isCustom)?.slug ??
-    models.find((model) => !model.isCustom)?.slug ??
-    models[0]?.slug ??
-    DEFAULT_MODEL_BY_PROVIDER[provider] ??
-    ""
-  );
+  return getDefaultCatalogModel(provider, getProviderModels(providers, provider)) ?? "";
 }
