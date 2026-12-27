@@ -17988,6 +17988,12 @@
   "2852779774344558": "Gewählte Umgebung (nicht verfügbar)",
   "5e9c9a38a3605adb": "Prüfe, welche Sprachen das Modell unterstützt…",
   "93fbea9e08d34925": "„Automatisch“ verwendet die Sprache deines Mac. Bei der ersten Verwendung einer Sprache wird sie geladen.",
+  "bbd9ece6c7275f1a": [
+    "Bei der ersten Verwendung lädt dein Mac die Spracherkennung für ",
+    ["language"],
+    " herunter."
+  ],
+  "0fa45b2488885c9f": ["Die Spracherkennung ist auf ", ["language"], " eingestellt."],
   "366c2e196d62d437": "Der Anbieter erkennt deine Sprache automatisch.",
   "b85ba380508d8652": [["model"], " erkennt die Sprache automatisch."],
   "d05b9862a47ea56a": [["model"], " verwendet eine feste Sprache."],

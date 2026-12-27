@@ -119,7 +119,7 @@ import { MicrophoneOrderList } from "./MicrophoneOrderList";
 import { MicrophoneTest } from "./MicrophoneTest";
 import { CloudVoiceConfiguration } from "./CloudVoiceConfiguration";
 import { ModelBenchmarks, orderSpeechLanguages } from "./SpeechModelComparison";
-import { languageLabel, SpeechLanguageSelect } from "./SpeechLanguageSelect";
+import { languageLabel, useSpeechLanguageSelect } from "./SpeechLanguageSelect";
 import { filterSpeechModels, type SpeechModelSort } from "./speechModelBrowser";
 import { AdvancedSettings } from "./AdvancedSettings";
 import {
@@ -1231,6 +1231,57 @@ function TranscriptionTest(props: {
   );
 }
 
+type SpeechLanguageModel = Pick<
+  Extract<EnvironmentSpeechStatus, { supported: true }>,
+  "model" | "languages" | "supportsLanguageDetection"
+>;
+
+export function SpeechLanguageRow(
+  props:
+    | { readonly source: "device"; readonly languages: readonly string[] }
+    | { readonly source: "cloud" }
+    | { readonly source: "model"; readonly model: SpeechLanguageModel },
+) {
+  const gt = useGT();
+  const setting = useSearchableSetting();
+  const { control, language } = useSpeechLanguageSelect({
+    model:
+      props.source === "device"
+        ? { languages: props.languages, supportsLanguageDetection: true }
+        : props.source === "cloud"
+          ? cloudSpeechLanguages
+          : props.model,
+    automaticLabel:
+      props.source === "device" ? gt({ context: "automatic language detection" })`Auto` : undefined,
+  });
+  let description;
+  if (props.source === "device") {
+    description =
+      language === null
+        ? gt`Automatic uses your Mac’s language. The first use of a language downloads it.`
+        : gt`Your Mac downloads speech recognition for ${{ language }} on first use.`;
+  } else if (language !== null) {
+    description = gt`Speech recognition is set to ${{ language }}.`;
+  } else if (props.source === "cloud") {
+    description = gt`The provider detects your language automatically.`;
+  } else {
+    const { model, supportsLanguageDetection } = props.model;
+    description = supportsLanguageDetection
+      ? gt`${{ model }} detects the language automatically.`
+      : model
+        ? gt`${{ model }} uses one fixed language.`
+        : gt`This model uses one fixed language.`;
+  }
+  return (
+    <SettingsRow
+      {...setting("speech-language")}
+      title={gt`Language`}
+      description={description}
+      control={control}
+    />
+  );
+}
+
 export function VoiceSettingsPanel() {
   const messages = useMessages();
   const setting = useSearchableSetting();
@@ -1581,39 +1632,13 @@ export function VoiceSettingsPanel() {
             control={<Skeleton shape="card" className="h-8 w-40 sm:h-7" />}
           />
         ) : null}
-        {(model || destination.cloudProvider || destination.device) && (
-          <SettingsRow
-            {...setting("speech-language")}
-            title={gt`Language`}
-            description={
-              destination.device
-                ? gt`Automatic uses your Mac’s language. The first use of a language downloads it.`
-                : destination.cloudProvider
-                  ? gt`The provider detects your language automatically.`
-                  : model?.supportsLanguageDetection
-                    ? gt`${{ model: model.model }} detects the language automatically.`
-                    : model
-                      ? gt`${{ model: model.model }} uses one fixed language.`
-                      : gt`This model uses one fixed language.`
-            }
-            control={
-              <SpeechLanguageSelect
-                automaticLabel={
-                  destination.device
-                    ? gt({ context: "automatic language detection" })`Auto`
-                    : undefined
-                }
-                model={
-                  destination.device
-                    ? { languages: appleSpeechLanguages, supportsLanguageDetection: true }
-                    : destination.cloudProvider
-                      ? cloudSpeechLanguages
-                      : model
-                }
-              />
-            }
-          />
-        )}
+        {destination.device ? (
+          <SpeechLanguageRow source="device" languages={appleSpeechLanguages} />
+        ) : destination.cloudProvider ? (
+          <SpeechLanguageRow source="cloud" />
+        ) : model ? (
+          <SpeechLanguageRow source="model" model={model} />
+        ) : null}
         {model?.supportsTranslation ? (
           <SettingsRow
             title={gt`Translate to English`}

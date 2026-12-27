@@ -17956,6 +17956,12 @@
   "2852779774344558": "Ambiente escolhido (indisponível)",
   "5e9c9a38a3605adb": "Verificando quais idiomas o modelo suporta…",
   "93fbea9e08d34925": "Automático usa o idioma do seu Mac. Um idioma é baixado no primeiro uso.",
+  "bbd9ece6c7275f1a": [
+    "No primeiro uso, o Mac baixa os dados de reconhecimento de fala em ",
+    ["language"],
+    "."
+  ],
+  "0fa45b2488885c9f": ["O idioma do reconhecimento de fala é ", ["language"], "."],
   "366c2e196d62d437": "O provedor detecta seu idioma automaticamente.",
   "b85ba380508d8652": [["model"], " detecta o idioma automaticamente."],
   "d05b9862a47ea56a": [["model"], " usa um idioma fixo."],

@@ -20,8 +20,7 @@ import { chooseRecordingMicrophone } from "../../speech/browserMicrophones";
 import { chooseTranscriptCleanup } from "../../speech/voiceConsent";
 import { AppRouteModal } from "../AppRouteModal";
 import { SettingsScopeProvider } from "./SettingsScopeContext";
-import { SpeechLanguageSelect } from "./SpeechLanguageSelect";
-import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
+import { SpeechLanguageRow, VoiceSettingsPanel } from "./VoiceSettingsPanel";
 
 vi.unmock("../../padcodeEvents");
 
@@ -46,6 +45,7 @@ it("keeps a mounted composer and Voice settings current across account changes a
   cleanup.defer(() => vi.unstubAllEnvs());
   cleanup.defer(clearUserSettings);
   cleanup.use(installPadcodeAccount());
+  using _devices = vi.spyOn(navigator.mediaDevices, "enumerateDevices").mockResolvedValue([]);
   const empty: VoiceConfig = { configured: false, provider: null, model: null, maskedKey: null };
   let config: VoiceConfig = empty;
   let stream!: ReadableStreamDefaultController<Uint8Array>;
@@ -104,6 +104,18 @@ it("keeps a mounted composer and Voice settings current across account changes a
     revision: "first",
   };
   send(2, { type: "voice.changed" });
+  const language = screen.getByRole("combobox", { name: "Transcription language" });
+  const automatic = "The provider detects your language automatically.";
+  await expect.element(language).toHaveTextContent("Auto-detect");
+  const hint = page
+    .elementLocator(language.element().closest('[data-slot="settings-row"]')!)
+    .getByRole("paragraph");
+  await expect.element(hint).toHaveTextContent(automatic);
+  await userEvent.click(language);
+  await userEvent.click(page.getByRole("option", { name: "Chinese" }));
+  await __userSettingsSavedForTests();
+  await expect.element(language).toHaveTextContent("Chinese");
+  await expect.element(hint).toHaveTextContent("Speech recognition is set to Chinese.");
   send(3, {
     type: "settings.changed",
     settings: {
@@ -118,9 +130,11 @@ it("keeps a mounted composer and Voice settings current across account changes a
   ]);
   await expect.element(input).toHaveValue("Pending");
   await expect.element(provider).toHaveTextContent("OpenAI via Padcode");
-  await expect
-    .element(screen.getByRole("combobox", { name: "Transcription language" }))
-    .toHaveTextContent("French");
+  await expect.element(language).toHaveTextContent("French");
+  await expect.element(hint).toHaveTextContent("Speech recognition is set to French.");
+  send(4, { type: "settings.changed", settings: { speechLanguage: "auto" } });
+  await expect.element(language).toHaveTextContent("Auto-detect");
+  await expect.element(hint).toHaveTextContent(automatic);
   await userEvent.click(screen.getByRole("button", { name: "Manage key" }));
   await userEvent.click(page.getByRole("button", { name: "Remove key…" }));
   config = {
@@ -130,8 +144,11 @@ it("keeps a mounted composer and Voice settings current across account changes a
     maskedKey: "••••4321",
     revision: "second",
   };
-  send(4, { type: "voice.changed" });
+  send(5, { type: "voice.changed" });
   await expect.element(provider).toHaveTextContent("Grok Voice Transcribe via Padcode");
+  send(6, { type: "settings.changed", settings: { speechLanguage: "!!" } });
+  await expect.element(language).toHaveTextContent("Auto-detect (!! unavailable)");
+  await expect.element(hint).toHaveTextContent(automatic);
   await expect
     .element(page.getByRole("button", { name: "Remove key", exact: true }))
     .not.toBeInTheDocument();
@@ -179,19 +196,37 @@ it("shows the model's effective language and restores the saved preference when 
   using cleanup = new DisposableStack();
   cleanup.defer(() => __setClientSettingsForTests(previous));
   __setClientSettingsForTests({ ...previous, speechLanguage: "fr" });
-  await using screen = await render(<SpeechLanguageSelect model={{ languages: ["en"] }} />);
+  const model = { model: "Local", supportsLanguageDetection: true };
+  await using screen = await render(
+    <SpeechLanguageRow source="model" model={{ model: "Local", languages: ["en"] }} />,
+  );
   const picker = screen.getByRole("combobox", { name: "Transcription language" });
+  const hint = screen.getByRole("paragraph");
   await expect.element(picker).toHaveTextContent("English (French unavailable)");
+  await expect.element(hint).toHaveTextContent("Speech recognition is set to English.");
   await screen.rerender(
-    <SpeechLanguageSelect model={{ languages: ["en", "de"], supportsLanguageDetection: true }} />,
+    <SpeechLanguageRow source="model" model={{ ...model, languages: ["en", "de"] }} />,
   );
   await expect.element(picker).toHaveTextContent("Auto-detect (French unavailable)");
+  await expect.element(hint).toHaveTextContent("Local detects the language automatically.");
+  await screen.rerender(<SpeechLanguageRow source="device" languages={["en", "de"]} />);
+  await expect.element(picker).toHaveTextContent("Auto (French unavailable)");
+  await expect
+    .element(hint)
+    .toHaveTextContent(
+      "Automatic uses your Mac’s language. The first use of a language downloads it.",
+    );
+  await screen.rerender(<SpeechLanguageRow source="device" languages={["en", "fr"]} />);
+  await expect
+    .element(hint)
+    .toHaveTextContent("Your Mac downloads speech recognition for French on first use.");
   await screen.rerender(
     <AppAtomRegistryProvider>
-      <SpeechLanguageSelect model={{ languages: ["en", "fr"] }} />
+      <SpeechLanguageRow source="model" model={{ ...model, languages: ["en", "fr"] }} />
     </AppAtomRegistryProvider>,
   );
   await expect.element(picker).toHaveTextContent("French");
+  await expect.element(hint).toHaveTextContent("Speech recognition is set to French.");
   expect(getClientSettings().speechLanguage).toBe("fr");
   await userEvent.click(picker);
   await userEvent.click(page.getByRole("option", { name: "English" }));
