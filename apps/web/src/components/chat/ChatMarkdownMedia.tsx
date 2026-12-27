@@ -17,7 +17,7 @@ import {
   isPaddockFileResource,
   STREAMED,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
-import { useAssetUrlState } from "../../assets/assetUrls";
+import { useAssetUrlState, withAssetUrlRevision } from "../../assets/assetUrls";
 import { useAgentFilesRevision } from "../../state/agentFiles";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
@@ -324,6 +324,7 @@ export function ChatMarkdownVideo(props: {
   readonly unavailableDetail?: string | undefined;
   readonly style?: CSSProperties | undefined;
   readonly mediaIdentity?: string | undefined;
+  readonly revision?: string | null | undefined;
   readonly actionsSource?: MediaActionSource | undefined;
   readonly onRetry?: (() => Promise<unknown>) | undefined;
 }) {
@@ -331,6 +332,7 @@ export function ChatMarkdownVideo(props: {
     <MediaVideoPlayer
       key={props.mediaIdentity ?? props.copyMarkdown ?? props.src}
       src={props.src}
+      revision={props.revision}
       sourceFailed={props.sourceFailed}
       unavailableDetail={props.unavailableDetail}
       label={props.alt}
@@ -465,23 +467,27 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
   const gt = useGT();
   const resource = props.resource;
   const threadWorkspaceMutationId = use(WorkspaceMutationIdContext);
-  const file = props.kind !== "video" && isPaddockFileResource(resource) ? resource : null;
+  const file = isPaddockFileResource(resource) ? resource : null;
+  const isVideo = props.kind === "video";
   const previewRoot =
-    file && !props.pending && props.workspaceMutationId !== undefined
+    file &&
+    !props.pending &&
+    props.workspaceMutationId !== undefined &&
+    (!isVideo || mediaFileReference(file.path, props.workspaceRoot).relativePath !== undefined)
       ? props.workspaceRoot
       : undefined;
-  const imageRevision = useAgentFilesRevision(props.environmentId, previewRoot ?? "", file?.path);
-  const assetRevision = !file
-    ? undefined
-    : previewRoot === undefined
-      ? (props.workspaceMutationId ?? threadWorkspaceMutationId)
-      : JSON.stringify([imageRevision, props.workspaceMutationId]);
-  const streamed = props.kind === "video" ? STREAMED : undefined;
+  const fileRevision = useAgentFilesRevision(props.environmentId, previewRoot ?? "", file?.path);
+  const assetRevision =
+    previewRoot !== undefined
+      ? JSON.stringify([fileRevision, props.workspaceMutationId])
+      : file && !isVideo
+        ? (props.workspaceMutationId ?? threadWorkspaceMutationId)
+        : undefined;
   const { state: assetUrl, retry: retryAssetUrl } = useAssetUrlState(
     props.environmentId,
     props.pending ? null : resource,
     assetRevision,
-    streamed,
+    isVideo ? STREAMED : undefined,
   );
   const fallbackSrc = assetUrl._tag === "Failure" ? props.fallbackSrc : undefined;
   const missingFileAccess =
@@ -491,12 +497,13 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
   const unavailableDetail = missingFileAccess
     ? gt`This connection cannot read host files. Pair again with a new link to view it.`
     : undefined;
+  const url = assetUrl._tag === "Success" ? assetUrl.url : fallbackSrc;
   const src =
-    assetUrl._tag === "Success"
-      ? assetUrl.url + (props.srcFragment ?? "")
-      : fallbackSrc === undefined
-        ? null
-        : fallbackSrc + (props.srcFragment ?? "");
+    url === undefined
+      ? null
+      : (isVideo && assetRevision
+          ? withAssetUrlRevision(url, "workspace-revision", assetRevision)
+          : url) + (props.srcFragment ?? "");
   const knownSize = assetUrl._tag === "Success" ? assetUrl.imageDimensions : undefined;
   const maxHeightRem = props.maxHeightRem ?? 30;
   const unavailable = assetUrl._tag === "Failure" && fallbackSrc === undefined;
@@ -522,10 +529,11 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
     pending: props.pending,
   });
 
-  if (props.kind === "video") {
+  if (isVideo) {
     return (
       <ChatMarkdownVideo
         src={src}
+        revision={assetRevision}
         sourceFailed={unavailable}
         unavailableDetail={unavailableDetail}
         alt={props.alt}
