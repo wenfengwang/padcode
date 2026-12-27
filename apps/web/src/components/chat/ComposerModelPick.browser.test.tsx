@@ -10,6 +10,7 @@ import {
   type ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
+import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
@@ -17,6 +18,7 @@ import "~/index.css";
 
 import { render } from "../../../test/render";
 import { useComposerDraftStore } from "../../composerDraftStore";
+import { getCustomModelOptionsByInstance } from "../../modelSelection";
 import { deriveProviderInstanceEntries } from "../../providerInstances";
 import { useAgentSessionProviders } from "../../state/agents";
 import { ComposerEffortColumn } from "./ComposerModelEffort";
@@ -27,7 +29,10 @@ const models: ReadonlyArray<Model> = [
   { ...paddockTestModel("claude-opus-5-5", "anthropic"), efforts: ["low", "max"] },
   paddockTestModel("claude-sonnet-5-5", "anthropic"),
   paddockTestModel("gpt-5.5", "openai"),
+  paddockTestModel("model-a", "vendor"),
 ];
+const projectModel = paddockTestModel("team/model-a", "team", "project");
+const listCatalog = () => ({ all: async () => [...models, projectModel] });
 
 const listModels = vi.hoisted(() =>
   vi.fn<(...params: ReadonlyArray<unknown>) => { all: () => Promise<ReadonlyArray<Model>> }>(),
@@ -65,6 +70,7 @@ vi.mock(import("../../padcodeApi"), async (original) => {
       paddockAgent("agt_harness_pick", "harness pick"),
       paddockAgent("agt_empty_pick", "empty pick"),
     ],
+    fetchModelProviders: async () => [],
     fetchAgentConfig: async () =>
       ({ merged: { model: "claude-opus-5-5" } }) as unknown as ConfigLayers,
   };
@@ -83,9 +89,6 @@ function Picker() {
   });
   const applyThreadModelPick = useApplyThreadModelPick();
   const entries = deriveProviderInstanceEntries(providers);
-  const options = new Map<ProviderInstanceId, ReadonlyArray<{ slug: string; name: string }>>(
-    providers.map((provider) => [provider.instanceId, provider.models]),
-  );
   const instanceId = entries[0]?.instanceId;
   if (instanceId === undefined) return null;
   return (
@@ -93,9 +96,10 @@ function Picker() {
       environmentId={threadRef.environmentId}
       activeInstanceId={instanceId}
       model="claude-opus-5-5"
-      lockedProvider={null}
+      lockedProvider={PADDOCK_DRIVER}
+      lockedContinuationGroupKey={instanceId}
       instanceEntries={entries}
-      modelOptionsByInstance={options}
+      modelOptionsByInstance={getCustomModelOptionsByInstance(DEFAULT_UNIFIED_SETTINGS, providers)}
       triggerAriaLabel="Choose model"
       effortColumn={
         <ComposerEffortColumn
@@ -137,15 +141,19 @@ it("a model picked for an existing thread reaches the Paddock session config bef
       </PaddockProvider>
     </AppAtomRegistryProvider>,
   );
-  await vi.waitFor(() => expect(listModels).toHaveBeenCalledWith());
+  const trigger = screen.getByRole("button", { name: "Choose model" });
+  await expect.element(trigger).toBeVisible();
+  expect(listModels).toHaveBeenCalledWith();
   expect(new Set(agentIds)).toEqual(new Set(["agt_model_pick"]));
-  await screen.getByRole("button", { name: "Choose model" }).click();
+  listModels.mockImplementation(listCatalog);
+  await trigger.click();
   await expect.element(page.getByRole("radio", { name: "Low" })).toBeVisible();
   expect(page.getByRole("radio").all()).toHaveLength(2);
-  await page.getByRole("option", { name: /claude-sonnet-5-5/ }).click();
+  await page.getByPlaceholder("Search models...").fill(projectModel.name);
+  await page.getByRole("option", { name: /team/ }).click();
 
   await vi.waitFor(() =>
-    expect(update).toHaveBeenCalledWith({ model: "claude-sonnet-5-5", effort: null }),
+    expect(update).toHaveBeenCalledWith({ model: projectModel.name, effort: null }),
   );
   expect(session).toHaveBeenCalledWith("ses_model_pick");
   // The picker is still showing the old live report when the user picks Max.
@@ -167,7 +175,7 @@ function HarnessPicker(props: { readonly started: boolean; readonly agentId?: En
   const { providers } = useAgentSessionProviders(agentId, {
     harness,
     live: null,
-    sessionModel: props.started ? "gpt-5.5" : null,
+    sessionModel: props.started ? projectModel.name : null,
   });
   const entries = deriveProviderInstanceEntries(providers);
   if (entries.length < 3) return null;
@@ -175,20 +183,16 @@ function HarnessPicker(props: { readonly started: boolean; readonly agentId?: En
     <ProviderModelPicker
       environmentId={agentId}
       activeInstanceId={ProviderInstanceId.make(harness)}
-      model={props.started ? "gpt-5.5" : "claude-opus-5-5"}
+      model={props.started ? projectModel.name : "claude-opus-5-5"}
       lockedProvider={props.started ? PADDOCK_DRIVER : null}
       lockedContinuationGroupKey={props.started ? harness : null}
       instanceEntries={entries}
-      modelOptionsByInstance={
-        new Map(providers.map((provider) => [provider.instanceId, provider.models]))
-      }
-      triggerAriaLabel="Choose model"
+      modelOptionsByInstance={getCustomModelOptionsByInstance(DEFAULT_UNIFIED_SETTINGS, providers)}
+      {...(props.started ? {} : { triggerAriaLabel: "Choose model" })}
       onInstanceModelChange={() => {}}
     />
   );
 }
-
-const listCatalog = () => ({ all: async (): Promise<ReadonlyArray<Model>> => models });
 
 it("a new thread picks from every harness, each running the whole catalog", async () => {
   using _directory = await installAgentDirectory();
@@ -206,6 +210,7 @@ it("a new thread picks from every harness, each running the whole catalog", asyn
   await expect.element(page.getByRole("option", { name: /gpt-5\.5/ })).toBeVisible();
   await expect.element(page.getByRole("option", { name: /claude-sonnet-5-5/ })).toBeVisible();
   await page.getByRole("button", { name: "Pi", exact: true }).click();
+  await expect.element(page.getByRole("option", { name: /team/ })).toBeVisible();
   await expect.element(page.getByRole("option", { name: /gpt-5\.5/ })).toBeVisible();
   await expect.element(page.getByRole("option", { name: /claude-opus-5-5/ })).toBeVisible();
 });
@@ -236,7 +241,9 @@ it("a started thread keeps to its own harness, with every model of the catalog",
       <HarnessPicker started />
     </AppAtomRegistryProvider>,
   );
-  await screen.getByRole("button", { name: "Choose model" }).click();
+  const trigger = screen.getByRole("button", { name: projectModel.name });
+  await expect.element(trigger).toHaveTextContent(projectModel.name);
+  await trigger.click();
   await expect.element(page.getByRole("button", { name: "Codex", exact: true })).toBeEnabled();
   await expect
     .element(

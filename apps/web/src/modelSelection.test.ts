@@ -12,6 +12,11 @@ import {
   type UnifiedSettings,
 } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
+import {
+  draftSessionConfig,
+  paddockProvider,
+} from "@t3tools/client-runtime/paddock-session-config";
+import { paddockTestModel } from "@t3tools/client-runtime/testing/paddock-model";
 import { createModelSelection } from "@t3tools/shared/model";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { deriveEffectiveComposerModelState } from "./composerDraftStore";
@@ -21,12 +26,14 @@ import {
   deriveProviderInstanceEntries,
   NO_PROVIDER_MODEL_SELECTION,
   providerInstanceEntriesFor,
+  resolveProjectDefaultProviderModelSelection,
 } from "./providerInstances";
 import {
   defaultModelSelectionsAreMixed,
   getAppModelOptionsForInstance,
   getCustomModelOptionsByInstance,
   getTextGenerationModelOptionsByInstance,
+  resolveAppModelSelection,
   resolveAppModelSelectionForInstance,
   resolveAppModelSelectionState,
   resolveEffectiveDefaultModelSelection,
@@ -228,6 +235,112 @@ describe("scoped default model selections", () => {
         },
       ]),
     ).toBe(true);
+  });
+});
+
+describe("Paddock project models", () => {
+  const catalog = {
+    live: null,
+    checkedAt: "2026-01-01T00:00:00.000Z",
+    models: [
+      { ...paddockTestModel("model-a", "vendor"), efforts: [] },
+      { ...paddockTestModel("team/model-a", "team", "project"), efforts: ["high"] },
+    ],
+  };
+
+  it.each(["codex", "claude-code", "pi"])("keeps the qualified pick on %s", (harness) => {
+    const snapshot = paddockProvider({ ...catalog, harness });
+    const { instanceId, driver, models } = snapshot;
+    const providers = [snapshot];
+    const entry = deriveProviderInstanceEntries(providers)[0]!;
+    const settings = DEFAULT_UNIFIED_SETTINGS;
+    const options = getAppModelOptionsForInstance(settings, entry);
+    expect(options.map((option) => option.slug)).toEqual(["model-a", "team/model-a"]);
+    expect(options[1]).toMatchObject({ subProvider: "team", isCustom: true });
+
+    const saved = createModelSelection(instanceId, "team/model-a", [
+      { id: "effort", value: "high" },
+    ]);
+    expect(resolveEffectiveDefaultModelSelection(settings, providers, saved)).toEqual(saved);
+    const composer = deriveEffectiveComposerModelState({
+      threadStarted: false,
+      draft: null,
+      providers,
+      selectedProvider: driver,
+      selectedInstanceId: instanceId,
+      threadModelSelection: saved,
+      projectModelSelection: saved,
+      settings,
+    });
+    const { modelOptionsForDispatch } = getComposerProviderState({
+      provider: driver,
+      models,
+      model: composer.selectedModel,
+      modelOptions: composer.modelOptions?.[instanceId],
+    });
+    const modelSelection = createModelSelection(
+      instanceId,
+      composer.selectedModel,
+      modelOptionsForDispatch,
+    );
+    expect(draftSessionConfig({ modelSelection, runtimeMode: null })).toEqual({
+      model: "team/model-a",
+      effort: "high",
+    });
+  });
+
+  it("keeps a qualified selection through a catalog gap without treating the harness as a model", () => {
+    const snapshot = paddockProvider({
+      ...catalog,
+      harness: "codex",
+      models: catalog.models.slice(0, 1),
+    });
+    const { instanceId } = snapshot;
+    const saved = createModelSelection(instanceId, "team/model-a", [
+      { id: "effort", value: "high" },
+    ]);
+    const settings = DEFAULT_UNIFIED_SETTINGS;
+    const entry = deriveProviderInstanceEntries([snapshot])[0]!;
+    expect(resolveEffectiveDefaultModelSelection(settings, [snapshot], saved)).toEqual(saved);
+    expect(getAppModelOptionsForInstance(settings, entry, saved.model)).toContainEqual(
+      expect.objectContaining({ slug: saved.model, isUnavailable: true }),
+    );
+    expect(
+      resolveAppModelSelectionForInstance(instanceId, settings, [snapshot], instanceId, {
+        preserveUnavailableSelection: true,
+      }),
+    ).toBe("model-a");
+  });
+
+  it("uses the agent's project default even with a local instance of the same name", () => {
+    const snapshot = paddockProvider({
+      ...catalog,
+      harness: "claude-code",
+      defaultModel: "team/model-a",
+      models: [...catalog.models, paddockTestModel("hidden", "vendor")],
+    });
+    const { instanceId } = snapshot;
+    const settings: UnifiedSettings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      providerInstances: {
+        [instanceId]: {
+          driver: ProviderDriverKind.make("claudeAgent"),
+          config: { customModels: ["local/other"] },
+        },
+      },
+      providerModelPreferences: {
+        [instanceId]: { hiddenModels: ["hidden"], modelOrder: ["team/model-a"] },
+      },
+    };
+    expect(resolveProjectDefaultProviderModelSelection([snapshot], settings, null)).toEqual({
+      instanceId,
+      model: "team/model-a",
+    });
+    expect(resolveAppModelSelection(snapshot.driver, settings, [snapshot], null)).toBe(
+      "team/model-a",
+    );
+    const options = getCustomModelOptionsByInstance(settings, [snapshot]).get(instanceId);
+    expect(options?.map((option) => option.slug)).toEqual(["team/model-a", "model-a"]);
   });
 });
 
