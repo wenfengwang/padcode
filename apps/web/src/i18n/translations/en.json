@@ -17742,6 +17742,12 @@
   "2852779774344558": "Chosen environment (unavailable)",
   "5e9c9a38a3605adb": "Checking which languages the model supports…",
   "93fbea9e08d34925": "Automatic uses your Mac’s language. The first use of a language downloads it.",
+  "bbd9ece6c7275f1a": [
+    "Your Mac downloads speech recognition for ",
+    ["language"],
+    " on first use."
+  ],
+  "0fa45b2488885c9f": ["Speech recognition is set to ", ["language"], "."],
   "366c2e196d62d437": "The provider detects your language automatically.",
   "b85ba380508d8652": [["model"], " detects the language automatically."],
   "d05b9862a47ea56a": [["model"], " uses one fixed language."],

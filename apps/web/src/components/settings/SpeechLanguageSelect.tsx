@@ -13,7 +13,11 @@ export function languageLabel(code: string, locale = "en"): string {
     languageNames = new Intl.DisplayNames([locale], { type: "language" });
     languageNamesByLocale.set(locale, languageNames);
   }
-  return languageNames.of(code) ?? code;
+  try {
+    return languageNames.of(code) ?? code;
+  } catch {
+    return code;
+  }
 }
 
 export function compareLanguageLabels(left: string, right: string, locale: string): number {
@@ -25,7 +29,7 @@ type ModelLanguages = Pick<
   "languages" | "supportsLanguageDetection"
 >;
 
-export function SpeechLanguageSelect({
+export function useSpeechLanguageSelect({
   model,
   automaticLabel,
 }: {
@@ -54,7 +58,7 @@ export function SpeechLanguageSelect({
     : preference === "auto" && resolved !== "auto"
       ? gt`Auto (${{ language: effectiveLabel }})`
       : effectiveLabel;
-  return (
+  const control = (
     <Select
       value={preference}
       disabled={!model || !loaded}
@@ -84,4 +88,5 @@ export function SpeechLanguageSelect({
       </SelectPopup>
     </Select>
   );
+  return { control, language: resolved === "auto" ? null : effectiveLabel };
 }

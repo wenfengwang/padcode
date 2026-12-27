@@ -17879,6 +17879,12 @@
   "2852779774344558": "Vald miljö (inte tillgänglig)",
   "5e9c9a38a3605adb": "Kontrollerar vilka språk modellen stöder…",
   "93fbea9e08d34925": "Automatiskt använder din Macs språk. Ett språk hämtas första gången det används.",
+  "bbd9ece6c7275f1a": [
+    "Din Mac hämtar taligenkänning för ",
+    ["language"],
+    " första gången du använder språket."
+  ],
+  "0fa45b2488885c9f": ["Taligenkänningen är inställd på ", ["language"], "."],
   "366c2e196d62d437": "Leverantören identifierar ditt språk automatiskt.",
   "b85ba380508d8652": [["model"], " identifierar språket automatiskt."],
   "d05b9862a47ea56a": [["model"], " använder ett fast språk."],
