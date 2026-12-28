@@ -30,6 +30,7 @@ import {
 import { linkedPullRequests, type PullRequestLink } from "@t3tools/padcode-api/contract/github";
 import {
   interruptedTurnContinues,
+  paddockSessionName,
   turnFailureLabel,
 } from "@t3tools/padcode-api/contract/threadAlerts";
 import { TEXT_GENERATION_PURPOSE } from "@t3tools/padcode-api/contract/threads";
@@ -529,13 +530,6 @@ export function paddockSessionTakesModel(session: Session, pick: ModelSelection)
   );
 }
 
-/** The name of a session without a title; Paddock starts some itself, under external ids of its own. */
-function untitledSessionTitle({ externalId }: Session, resolve: M): string {
-  if (externalId === "template") return resolve(msg("Template updates"));
-  const entry = /^inbox-(.+)$/u.exec(externalId ?? "")?.[1];
-  return entry === undefined ? resolve(UNTITLED_SESSION_TITLE) : resolve(msg`Inbox: ${{ entry }}`);
-}
-
 /**
  * A Paddock session as the T3 thread shell: the agent is the environment, metadata the shared
  * attributes, `readState` the viewer's visits and list placement, the summary the status and last
@@ -569,7 +563,10 @@ export function paddockThreadShell(
     creationSource: "web",
     id,
     projectId,
-    title: metadataText(session, "title")?.trim() ?? untitledSessionTitle(session, resolve),
+    title:
+      metadataText(session, "title")?.trim() ??
+      paddockSessionName(session.externalId, resolve) ??
+      resolve(UNTITLED_SESSION_TITLE),
     providerInstanceId: instanceId,
     modelSelection: sessionModelSelection(
       session,

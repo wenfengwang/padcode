@@ -28,6 +28,16 @@ function alertBody({ kind, detail }: ThreadAlert, resolve: M): string {
   }
 }
 
+/** The name of a session that Paddock started itself, under an external id of its own; null for any other. */
+export function paddockSessionName(
+  externalId: string | null,
+  resolve: M = mFallback,
+): string | null {
+  if (externalId === "template") return resolve(msg("Template updates"));
+  const entry = /^inbox-(.+)$/u.exec(externalId ?? "")?.[1];
+  return entry === undefined ? null : resolve(msg`Inbox: ${{ entry }}`);
+}
+
 const TURN_FAILURES: ReadonlyMap<string, string> = new Map(
   Object.entries({
     model_unavailable: msg("Model service temporarily unavailable"),

@@ -739,6 +739,41 @@ describe("push", () => {
       }),
     );
 
+    it.effect("names Paddock's own sessions, and keeps an agent's template updates quiet", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const started = Effect.fnUntraced(function* (externalId: string, origin: string) {
+          const session = yield* startSession(null, null);
+          const snapshot = fakes.sessions.get(session.sessionId)! as Record<string, any>;
+          snapshot.externalId = externalId;
+          snapshot.turns[0].origin = origin;
+          return session;
+        });
+        const inbox = yield* started("inbox-daily", "system");
+        const followed = yield* started("template", "system");
+        const talked = yield* started("template", "user");
+
+        yield* handle(yield* turnEnded(inbox, "completed"), userId);
+        yield* handle(yield* turnEnded(followed, "completed"), userId);
+        yield* handle(yield* turnEnded(followed, "failed", 0, "rate_limited"), userId);
+        yield* handle(yield* questionAsked(followed), userId);
+        yield* handle(yield* turnEnded(talked, "completed"), userId);
+        assert.deepStrictEqual(
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.aps.alert.title, r.body.aps.alert.body]),
+          [
+            ["Inbox: daily", "Finished"],
+            ["Template updates", "Deploy to staging?"],
+            ["Template updates", "Finished"],
+          ],
+        );
+      }),
+    );
+
     it.effect("words failed and question pushes; skips interrupted, stopped and stale", () =>
       Effect.gen(function* () {
         const fakes = yield* Fakes;

@@ -223,9 +223,13 @@ export function createAgentSessionLists<E>(input: {
             registry,
             sessions.filter((session) => !session.deleted),
           );
+          // A turn that only waits for an answer stays open while its sandbox sleeps.
           if (
             sessions.some(
-              (session) => !session.deleted && session.summary.lastTurn?.state === "running",
+              ({ deleted, summary }) =>
+                !deleted &&
+                summary.lastTurn?.state === "running" &&
+                summary.pendingQuestions.length === 0,
             )
           ) {
             input.sandbox.observe(environmentId, "awake");

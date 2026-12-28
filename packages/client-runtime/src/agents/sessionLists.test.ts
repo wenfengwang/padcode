@@ -228,11 +228,12 @@ describe("agent session lists", () => {
 
   it("reports an agent's sandbox awake while one of its sessions runs a turn, asking nothing", async () => {
     const one = fakeAgent(4);
-    const two = fakeAgent(1, TWO);
-    const lastTurn = (state: string) => ({ running: true, lastTurn: { state } }) as never;
-    one.all[3] = { ...one.all[3]!, summary: lastTurn("running") };
-    // A turn stays open while its sandbox sleeps, and nobody can tell what it does.
-    two.all[0] = { ...two.all[0]!, summary: lastTurn("unknown") };
+    const two = fakeAgent(2, TWO);
+    const open = (state: string, ...pendingQuestions: ReadonlyArray<object>) =>
+      ({ running: true, lastTurn: { state }, pendingQuestions }) as never;
+    one.all[3] = { ...one.all[3]!, summary: open("running") };
+    two.all[0] = { ...two.all[0]!, summary: open("unknown") };
+    two.all[1] = { ...two.all[1]!, summary: open("running", { id: "question" }) };
     const h = harness({ [ONE]: one, [TWO]: two });
     h.listAgents(ONE, TWO);
     const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
