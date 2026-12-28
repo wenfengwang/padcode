@@ -15,8 +15,7 @@ const agentName = "rb-e2e-usage";
 test.use({ baseURL: stack.webUrl });
 
 interface AgentUsage {
-  readonly requests: number;
-  readonly models: ReadonlyArray<{ readonly model: string; readonly requests: number }>;
+  readonly rows: ReadonlyArray<{ readonly model: string | null; readonly requests: number }>;
 }
 
 async function paddock<T>(
@@ -62,13 +61,17 @@ test("shows an agent's real token usage on the usage page", async ({ page, reque
   await expect
     .poll(
       async () => {
-        const usage = await paddock<AgentUsage>(request, "GET", `/agents/${agentId}/usage`);
-        model = usage.models.find((entry) => entry.requests > 0)?.model ?? "";
-        return usage.requests;
+        const { rows } = await paddock<AgentUsage>(
+          request,
+          "GET",
+          `/agents/${agentId}/usage?group=model`,
+        );
+        model = rows.find((row) => row.requests > 0)?.model ?? "";
+        return model;
       },
       { timeout: 240_000, intervals: [5_000] },
     )
-    .toBeGreaterThan(0);
+    .not.toBe("");
 
   const usageReads: number[] = [];
   page.on("response", (response) => {
