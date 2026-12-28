@@ -108,13 +108,8 @@ function finishedPullRequest(
   return open ? null : (latest?.status ?? null);
 }
 
-const hasBackgroundWork = (session: AutoSettleSession) => {
-  const { threads, tasks } = session.summary.background;
-  return (
-    (threads ?? []).some((group) => group.count > 0) ||
-    (tasks ?? []).some((group) => group.count > 0)
-  );
-};
+const hasBackgroundWork = (session: AutoSettleSession) =>
+  session.summary.background.some((work) => (work.running ?? 0) > 0);
 
 /**
  * When the user's auto-settle rules settle a thread, as its last activity; null to leave it. A

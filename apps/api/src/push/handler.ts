@@ -129,7 +129,7 @@ const resultText = (snapshot: SessionSnapshot, turnId: string | null) =>
   nonEmpty(
     snapshot.turns
       .find((turn) => turn.id === turnId)
-      ?.results.findLast((result) => nonEmpty(result.text))?.text,
+      ?.results.findLast((result) => nonEmpty(result.data.text))?.data.text,
   ) ?? null;
 
 const makePushes = Effect.gen(function* () {

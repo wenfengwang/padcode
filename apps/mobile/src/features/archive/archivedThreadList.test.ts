@@ -37,7 +37,7 @@ function session(id: string, cwd: string | null): Session {
       lastTurn: null,
       queued: 0,
       pendingQuestions: [],
-      background: { threads: [], tasks: [] },
+      background: [],
       turns: 0,
       turnsDurationMs: 0,
       lastActivityAt: "2026-12-09T11:00:00.000Z",

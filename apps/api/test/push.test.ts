@@ -118,7 +118,6 @@ const makeFakes = Effect.gen(function* () {
   const fcmReplies = new Map<string, { readonly status: number; readonly body: unknown }>();
   const sessions = new Map<string, Record<string, unknown>>();
   const paddockRequests: Array<string> = [];
-  const building = new Map<string, number>();
   const failing = new Map<string, number>();
   const refused = new Set<string>();
   const beforeView = new Map<string, () => Promise<unknown>>();
@@ -230,20 +229,6 @@ const makeFakes = Effect.gen(function* () {
           error: { code: "not_found", message: "no such session", reason: null, details: {} },
         });
       }
-      const pending = building.get(parts[2] ?? "") ?? 0;
-      if (pending > 0) {
-        building.set(parts[2] ?? "", pending - 1);
-        res.setHeader("retry-after", "0.05");
-        return send(res, 503, {
-          error: {
-            code: "unavailable",
-            message: "the session's view is being built; retry",
-            reason: "view_building",
-            retryable: true,
-            details: {},
-          },
-        });
-      }
       send(res, 200, session);
     }),
   );
@@ -257,7 +242,6 @@ const makeFakes = Effect.gen(function* () {
     fcmReplies,
     sessions,
     paddockRequests,
-    building,
     failing,
     refused,
     beforeView,
@@ -393,14 +377,16 @@ const startSession = (title: string | null, resultText: string | null) =>
     fakes.sessions.set(sessionId, {
       id: sessionId,
       agentId: `agt_${PREFIX}`,
-      key: null,
+      externalId: null,
       harness: "claude",
       cwd: null,
       metadata: title === null ? {} : { title },
       createdAt: "2026-12-09T00:00:00.000Z",
       deleted: false,
       threads: [{ id: "main", kind: "main", state: "idle" }],
-      turns: [{ id: turnId, threadId: "main", results: [{ id: "evt_r", text: resultText }] }],
+      turns: [
+        { id: turnId, threadId: "main", results: [{ id: "evt_r", data: { text: resultText } }] },
+      ],
       tasks: [],
       queue: [],
       markers: [],
@@ -408,7 +394,7 @@ const startSession = (title: string | null, resultText: string | null) =>
         running: false,
         queued: 0,
         pendingQuestions: [],
-        background: { threads: [], tasks: [] },
+        background: [],
         turns: 0,
         turnsDurationMs: 0,
         lastTurn: {
@@ -1161,25 +1147,6 @@ describe("push", () => {
           fakes.paddockRequests.some((url) =>
             url.endsWith(`/sessions/${shelled.sessionId}/tasks/tsk_dev`),
           ),
-        );
-      }),
-    );
-
-    it.effect("waits out a view that Paddock is still building, then pushes", () =>
-      Effect.gen(function* () {
-        const fakes = yield* Fakes;
-        const { userId, headers } = yield* signUp;
-        const token = apnsToken();
-        yield* registerIos(headers, token);
-        const session = yield* startSession("Imported", "Built");
-        fakes.building.set(session.sessionId, 3);
-        yield* handle(yield* turnEnded(session, "completed"), userId);
-        assert.strictEqual(fakes.building.get(session.sessionId), 0);
-        assert.deepStrictEqual(
-          fakes.apnsRequests
-            .filter((r) => r.token === token)
-            .map((r) => [r.body.body.kind, r.body.aps.alert.body]),
-          [["turn.completed", "Built"]],
         );
       }),
     );

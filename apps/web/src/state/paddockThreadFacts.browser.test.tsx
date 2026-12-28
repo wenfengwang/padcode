@@ -52,13 +52,18 @@ function turnOf(
   triggers: TurnHead["triggers"] = null,
 ) {
   const at = stamp(index);
-  const item = (kind: string, n: number, fields: Record<string, unknown>) => ({
-    id: `${id}_${kind}`,
+  const item = (
+    name: string,
+    n: number,
+    message: Record<string, unknown>,
+    fields: Record<string, unknown>,
+  ) => ({
+    id: `${id}_${name}`,
     threadId,
     turnId: id,
     at,
     position: `${String(index).padStart(6, "0")}${n}`,
-    kind,
+    message: { id: `${id}_${name}`, replyTo: null, metadata: {}, ...message },
     ...fields,
   });
   return {
@@ -79,23 +84,41 @@ function turnOf(
     position: `${String(index).padStart(6, "0")}0`,
     stats: null,
     items: [
-      item("input", 1, {
-        message: {
-          kind: "user.text",
-          text: `ask ${text}`,
-          target: null,
-          reason: null,
-          metadata: {},
-        },
-        actor: { id: "user_1", name: "Wen", kind: "user" },
-        state: "accepted",
-        queuedDuringTurn: null,
-        attachments: [],
-      }),
-      item("text", 2, { text, state: "complete", phase: null, stopReason: null }),
+      item(
+        "input",
+        1,
+        { kind: "user.text", text: `ask ${text}` },
+        { actor: { id: "user_1", name: "Wen", kind: "user" }, state: "accepted" },
+      ),
+      item(
+        "text",
+        2,
+        { kind: "assistant.text", text, phase: null, stopReason: null },
+        { state: "complete" },
+      ),
     ],
   };
 }
+
+type TurnItem = ReturnType<typeof turnOf>["items"][number];
+
+function itemOf(id: string, threadId: string, turnId: string, fields: object): TurnItem {
+  return {
+    id,
+    threadId,
+    turnId,
+    at: stamp(1),
+    position: "0000013",
+    state: "complete",
+    ...fields,
+  } as unknown as TurnItem;
+}
+
+const spawnItem = (id: string, threadId: string, turnId: string, spawnedThreadId: string) =>
+  itemOf(id, threadId, turnId, { type: "session.thread.started", data: {}, spawnedThreadId });
+
+const taskItem = (id: string, threadId: string, turnId: string, taskId: string) =>
+  itemOf(id, threadId, turnId, { type: "session.task.started", data: { taskId } });
 
 function childThread(id: string, state: Thread["state"] = "completed") {
   return {
@@ -147,8 +170,7 @@ function sessionSnapshot(
       lastTurn: null,
       queued: 0,
       pendingQuestions: [],
-      background: { threads: [], tasks: [] },
-      children: { threads: [], tasks: [] },
+      background: [],
       turns: turns.length,
       turnsDurationMs: 0,
       lastActivityAt: stamp(0).occurredAt,
@@ -296,13 +318,17 @@ it("keeps the thread's current checklist across paging and respects a cleared re
   const id = "ses_plan";
   const latest = turnOf("main", "recent", 3, "recent");
   const old = turnOf("main", "old", 1, "old");
-  old.items.push({
-    ...old.items[1]!,
-    id: "old_plan",
-    kind: "plan",
-    position: "0000013",
-    entries: [{ text: "Historical", status: "pending" }],
-  } as (typeof old.items)[number]);
+  old.items.push(
+    itemOf("old_plan", "main", "old", {
+      message: {
+        id: "old_plan",
+        kind: "assistant.plan",
+        items: [{ text: "Historical", status: "pending" }],
+        replyTo: null,
+        metadata: {},
+      },
+    }),
+  );
   const snapshot = sessionSnapshot(id, [latest], "older");
   snapshot.threads[0]!.plan = [{ text: " Current ", status: "in_progress" }];
   const replacement = Promise.withResolvers<SessionSnapshot>();
@@ -342,10 +368,7 @@ it("gets early background work and launch cards from the watch without opening c
   const launch = turnOf("main", "recent", 25, "launch");
   const children = Array.from({ length: 60 }, (_, i) => childThread(`child_${i}`));
   launch.items = children.map((child, i) => ({
-    ...launch.items[1]!,
-    kind: "thread",
-    id: `spawn_${i}`,
-    spawnedThreadId: child.id,
+    ...spawnItem(`spawn_${i}`, "main", "recent", child.id),
     position: `000025${String(i).padStart(2, "0")}`,
   }));
   const early = { ...childThread("early", "running"), background: true };
@@ -453,8 +476,7 @@ it("names repeated completion notices without loading child history or publishin
 
 it("never publishes one session's rows under another's when the view switches sessions", async () => {
   const first = turnOf("main", "trn_a1", 1, "one");
-  const spawn = { ...first.items[1]!, id: "trn_a1_child", kind: "thread", spawnedThreadId: "old" };
-  first.items.push(spawn);
+  first.items.push(spawnItem("trn_a1_child", "main", "trn_a1", "old"));
   const client = fakeClient({
     ses_a: { snapshot: sessionSnapshot("ses_a", [first], null) },
     ses_b: { snapshot: sessionSnapshot("ses_b", [turnOf("main", "trn_b1", 1, "two")], null) },
@@ -551,8 +573,7 @@ it("publishes a child thread's view under that child thread", async () => {
 it("reads one missing nested launch header for its card and completion, not a second history", async () => {
   const id = "ses_nested";
   const launch = turnOf("kid", "launch", 1, "nested");
-  const item = { ...launch.items[1]!, kind: "thread", spawnedThreadId: "nested" };
-  launch.items = [item];
+  launch.items = [spawnItem("launch_nested", "kid", "launch", "nested")];
   const done = turnOf("kid", "done", 2, "done", [
     { kind: "thread", id: "nested", outcome: "completed" },
   ]);
@@ -634,19 +655,14 @@ it("gives up a page whose view leaves before it lands", async () => {
 
 it("keeps known workflow members outside the list page alongside its historical members", async () => {
   const turn = turnOf("main", "trn_w", 1, "launch");
-  const spawn = { ...turn.items[1], kind: "thread", spawnedThreadId: "wf" };
+  turn.items = [spawnItem("trn_w_launch", "main", "trn_w", "wf")];
   const done = turnOf("main", "trn_w_done", 2, "done", [
     { kind: "thread", id: "wf", outcome: "completed" },
   ]);
-  const snapshot = sessionSnapshot(
-    "ses_w",
-    [{ ...turn, items: [spawn] } as typeof turn, done],
-    null,
-    [
-      { ...childThread("wf"), kind: "workflow" },
-      { ...childThread("early", "running"), kind: "workflow_agent", parentThreadId: "wf" },
-    ],
-  );
+  const snapshot = sessionSnapshot("ses_w", [turn, done], null, [
+    { ...childThread("wf"), kind: "workflow" },
+    { ...childThread("early", "running"), kind: "workflow_agent", parentThreadId: "wf" },
+  ]);
   const member = {
     ...childThread("planner"),
     kind: "workflow_agent",
@@ -678,10 +694,10 @@ it("keeps early work in Background and Lineage across partial pages and retries 
   const threadId = ThreadId.make("ses_retry");
   const active = { ...childThread("active", "running"), background: true };
   const snapshot = sessionSnapshot(threadId, [], "earlier", [active]);
-  snapshot.summary.children = {
-    threads: [{ kind: "subagent", direct: true, count: 52 }],
-    tasks: [{ kind: "shell", count: 1 }],
-  };
+  snapshot.summary.background = [
+    { kind: "subagent", direct: true, running: 1, total: 52 },
+    { kind: "shell", direct: true, running: 0, total: 1 },
+  ];
   const failure = new PaddockError({
     status: 503,
     code: "unavailable",
@@ -793,8 +809,8 @@ it("opens only the child's own tasks, including one started before the loaded tu
   ];
   const launch = (id: string, index: number) => {
     const turn = turnOf("kid", `launch_${id}`, index, id);
-    const item = { ...turn.items[1], kind: "task", taskId: id };
-    return { ...turn, items: [item] } as typeof turn;
+    turn.items = [taskItem(`launch_${id}_task`, "kid", turn.id, id)];
+    return turn;
   };
   const client = fakeClient({
     ses_tasks: {
@@ -852,22 +868,8 @@ it("opens only the child's own tasks, including one started before the loaded tu
 
 it("shows a child thread's task that started on a page of the main thread not loaded", async () => {
   const kid = turnOf("kid_t", "trn_kt", 1, "kid");
+  kid.items.push(taskItem("trn_kt_task", "kid_t", "trn_kt", "tsk_old"));
   const at = stamp(1);
-  const withTask = {
-    ...kid,
-    items: [
-      ...kid.items,
-      {
-        id: "trn_kt_task",
-        threadId: "kid_t",
-        turnId: "trn_kt",
-        at,
-        position: "0000013",
-        kind: "task",
-        taskId: "tsk_old",
-      },
-    ],
-  } as unknown as ReturnType<typeof turnOf>;
   const task = {
     id: "tsk_old",
     threadId: "kid_t",
@@ -887,7 +889,7 @@ it("shows a child thread's task that started on a page of the main thread not lo
     ses_t: {
       snapshot: sessionSnapshot("ses_t", [], null, [childThread("kid_t")]),
       history: async ({ threadId }) => ({
-        turns: threadId === "kid_t" ? [withTask] : [],
+        turns: threadId === "kid_t" ? [kid] : [],
         nextCursor: null,
       }),
       tasks: [task],

@@ -89,14 +89,15 @@ export const make = Effect.gen(function* () {
       if (message.kind !== "user.text") return;
       const written = writtenText(message);
       const body =
-        written === undefined ? legacyMessage(message.content.text).text : searchableText(written);
+        written === undefined ? legacyMessage(message.text).text : searchableText(written);
       if (body.trim() !== "") yield* put(doc, message.id, "user", body);
       return;
     }
     if (event.type === "message.created") {
-      const message = event.data.message;
-      if (message.kind === "assistant.text" && message.content.text.trim() !== "") {
-        yield* put(doc, message.id, "assistant", message.content.text);
+      const { message, state } = event.data;
+      if (state === "superseded") return;
+      if (message.kind === "assistant.text" && message.text.trim() !== "") {
+        yield* put(doc, message.id, "assistant", message.text);
       }
     }
   });

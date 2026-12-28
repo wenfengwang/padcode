@@ -32,7 +32,7 @@ import { SessionId } from "./contract/readState.ts";
 import { ServerInviteRequest } from "./contract/servers.ts";
 import * as Servers from "./servers.ts";
 import * as ServerInvites from "./serverInvites.ts";
-import { ensureTemplate, withTemplate } from "./template.ts";
+import { ensureTemplate, upgradeScript, withTemplate } from "./template.ts";
 import { firstMessage, titleFromMessage } from "./streams/titles.ts";
 
 const MAX_TOKEN_AGENTS = 100;
@@ -170,9 +170,7 @@ const isExclusive = (provider: SandboxProvider) =>
 
 const listSandboxProviders = Effect.gen(function* () {
   const user = yield* userPaddock;
-  const providers = yield* collect((signal) =>
-    user.project.sandboxProviders.list({ limit: 200 }, { signal }),
-  );
+  const providers = yield* collect((signal) => user.project.sandboxProviders.list({ signal }));
   const agents = providers.some(isExclusive)
     ? yield* collect((signal) => user.project.agents.list({ limit: 200 }, { signal }))
     : [];
@@ -373,13 +371,29 @@ const deleteAgent = Effect.gen(function* () {
   return noContent;
 });
 
+const UPGRADE_SECONDS = 900;
+const MAX_UPGRADE_ERROR = 600;
+
 const upgradeAgent = Effect.gen(function* () {
   const agentId = yield* pathParam("agentId");
   const user = yield* userPaddock;
   yield* ownedAgent(user, agentId);
-  const agent = yield* withTemplate(user.project, (template, signal) =>
-    user.paddock.agent(agentId).upgrade({ template, rerunSetup: true }, { signal }),
+  const { version } = yield* ensureTemplate(user.project);
+  const handle = user.paddock.agent(agentId);
+  const done = yield* call((signal) =>
+    handle.exec.run(
+      { command: ["sh", "-c", upgradeScript(version)], timeoutSeconds: UPGRADE_SECONDS },
+      { signal },
+    ),
   );
+  if (done.exitCode !== 0) {
+    return yield* new ApiError({
+      status: 409,
+      code: "not_upgraded",
+      message: done.stdout.trim().slice(-MAX_UPGRADE_ERROR),
+    });
+  }
+  const agent = yield* call((signal) => handle.get({ signal }));
   yield* Servers.changed(user.userId, agentId);
   return json(agent);
 });

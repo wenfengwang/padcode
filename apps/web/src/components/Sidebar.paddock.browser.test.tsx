@@ -48,18 +48,18 @@ const paddock = vi.hoisted(() => {
       lastTurn: null,
       queued: 0,
       pendingQuestions: [],
-      background: { threads: [], tasks: [] },
-      children: { threads: [], tasks: [] },
+      background: [],
       turns: 0,
       turnsDurationMs: 0,
       lastActivityAt: "2026-12-09T11:00:00.000Z",
     },
   });
-  const firstPage = [
+  const sessions = [
     session("ses_alpha", { title: "Alpha thread", pinned: "2026-12-09T10:30:00.000Z" }),
     { ...session("ses_bravo", { title: "Bravo thread" }), cwd: "other" },
     session("ses_charlie", { title: "Charlie thread", archived: "true" }),
   ];
+  const later = { ...session("ses_delta", { title: "Delta thread" }), cwd: "later" };
   const readStates = [
     {
       sessionId: "ses_bravo",
@@ -69,59 +69,48 @@ const paddock = vi.hoisted(() => {
       pinOrder: "n",
     },
   ];
-  const secondPage = [{ ...session("ses_delta", { title: "Delta thread" }), cwd: "later" }];
-  // What each next-page read does: fail, read the second (last) page, or read it once released.
-  const pages: Array<"fail" | "last" | "held"> = [];
-  const held = { release: () => {} };
-  const follow = {
-    sessions: firstPage as ReadonlyArray<Session>,
-    loading: false,
-    hasMore: false,
-    loadingMore: false,
-    error: null as Error | null,
-    listeners: new Set<() => void>(),
-    emit() {
-      for (const listener of Array.from(follow.listeners)) listener();
-    },
+  /** What the server says of one agent's sessions: the list, a refusal, or nothing yet. */
+  type Answer = ReadonlyArray<Session> | Error | null;
+  /** One agent's sessions as the SDK follows them, answered by the test. */
+  const list = () => {
+    let answer: Answer = null;
+    let waiting: Array<() => void> = [];
+    const follow = vi.fn(
+      () =>
+        ({
+          cursor: null,
+          state: "open",
+          reconnect,
+          close: () => {},
+          async *[Symbol.asyncIterator]() {
+            for (let given: Answer = null; ;) {
+              if (answer instanceof Error) throw answer;
+              if (answer !== given && answer !== null) {
+                given = answer;
+                yield { sessions: given, hasMore: false };
+              } else await new Promise<void>((resolve) => waiting.push(resolve));
+            }
+          },
+        }) satisfies SessionsFollow,
+    );
+    const reconnect = vi.fn();
+    return {
+      follow,
+      reconnect,
+      answer(next: Answer) {
+        answer = next;
+        for (const wake of waiting.splice(0)) wake();
+      },
+    };
   };
-  // Like the SDK's follow: a page read starts by announcing itself, then lands or fails.
-  const loadMore = vi.fn(async () => {
-    if (!follow.hasMore) return;
-    const next = pages.shift();
-    follow.loadingMore = true;
-    follow.error = null;
-    follow.emit();
-    if (next === "held") await new Promise<void>((resolve) => (held.release = resolve));
-    if (next === "fail") {
-      follow.error = new Error("page failed");
-    } else {
-      follow.sessions = [...firstPage, ...secondPage];
-      follow.hasMore = false;
-    }
-    follow.loadingMore = false;
-    follow.emit();
-  });
   return {
     agent,
     agents: [agent],
-    other: {
-      sessions: [] as ReadonlyArray<Session>,
-      loading: false,
-      hasMore: false,
-      loadingMore: false,
-      error: null,
-      loadMore: vi.fn(async () => {}),
-      subscribe: () => () => {},
-      reconnect: vi.fn(),
-      close: () => {},
-    } satisfies SessionsFollow,
-    firstPage,
+    sessions,
+    later,
+    list: list(),
+    other: list(),
     readStates,
-    follow,
-    pages,
-    held,
-    loadMore,
-    reconnect: vi.fn(),
     update: vi.fn(async () => ({})),
     visit: vi.fn(async (sessionId: string, _update?: unknown) => ({
       sessionId,
@@ -154,33 +143,7 @@ vi.mock(import("~/state/paddockClient"), async (original) => ({
   readPaddockClient: () =>
     ({
       agent: (id: string) => ({
-        sessions: {
-          follow: (): SessionsFollow => ({
-            get sessions() {
-              return paddock.follow.sessions;
-            },
-            get loading() {
-              return paddock.follow.loading;
-            },
-            get hasMore() {
-              return paddock.follow.hasMore;
-            },
-            get loadingMore() {
-              return paddock.follow.loadingMore;
-            },
-            get error() {
-              return paddock.follow.error as SessionsFollow["error"];
-            },
-            loadMore: paddock.loadMore,
-            subscribe: (listener) => {
-              paddock.follow.listeners.add(listener);
-              return () => paddock.follow.listeners.delete(listener);
-            },
-            reconnect: paddock.reconnect,
-            close: () => {},
-            ...(id === paddock.agent.id ? {} : paddock.other),
-          }),
-        },
+        sessions: { follow: (id === paddock.agent.id ? paddock.list : paddock.other).follow },
       }),
       session: () => ({ update: paddock.update }),
     }) as unknown as ReturnType<Awaited<ReturnType<typeof original>>["readPaddockClient"]>,
@@ -188,32 +151,26 @@ vi.mock(import("~/state/paddockClient"), async (original) => ({
 
 async function renderApp(
   next: {
-    readonly hasMore: boolean;
     readonly joining?: boolean;
-    readonly pages?: Array<"fail" | "last" | "held">;
-    readonly error?: Error;
+    readonly refused?: Error;
     readonly otherSessions?: ReadonlyArray<Session>;
-  } = { hasMore: false },
+  } = {},
 ) {
   await page.viewport(1400, 900);
   paddock.agents = next.joining ? [] : [paddock.agent];
-  paddock.other.reconnect.mockClear();
-  paddock.other.loadMore.mockClear();
+  for (const list of [paddock.list, paddock.other]) {
+    list.follow.mockClear();
+    list.reconnect.mockClear();
+  }
   if (next.otherSessions) {
     paddock.agents.push({ ...paddock.agent, id: "agt_other", metadata: { name: "Other agent" } });
-    paddock.other.sessions = next.otherSessions.map((session) => ({
-      ...session,
-      agentId: "agt_other",
-    }));
+    paddock.other.answer(
+      next.otherSessions.map((session) => ({ ...session, agentId: "agt_other" })),
+    );
   }
   paddock.update.mockClear();
   paddock.visit.mockClear();
-  paddock.loadMore.mockClear();
-  paddock.reconnect.mockClear();
-  paddock.follow.sessions = next.error ? [] : paddock.firstPage;
-  paddock.follow.hasMore = next.hasMore;
-  paddock.follow.error = next.error ?? null;
-  paddock.pages.splice(0, paddock.pages.length, ...(next.pages ?? []));
+  paddock.list.answer(next.refused ?? paddock.sessions);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     confirmThreadUnpin: false,
@@ -253,11 +210,10 @@ it("unpins a thread in the user's own list, leaving the shared session alone", a
 });
 
 it.each([false, true])(
-  "shows an empty list only after retrying a failed first page successfully (other agent: %s)",
+  "shows an empty list only after retrying a refused list successfully (other agent: %s)",
   async (withEmptyAgent) => {
     await using _app = await renderApp({
-      hasMore: false,
-      error: new Error("list failed"),
+      refused: new Error("list failed"),
       ...(withEmptyAgent ? { otherSessions: [] } : {}),
     });
     const sidebar = page.getByRole("navigation", { name: "Sessions" });
@@ -267,18 +223,10 @@ it.each([false, true])(
 
     const retry = failure.getByRole("button", { name: "Retry" });
     // Automatic retries while Playwright waits for the button must still see the failure.
-    retry.element().addEventListener(
-      "click",
-      () => {
-        paddock.reconnect.mockImplementationOnce(() => {
-          paddock.follow.error = null;
-        });
-      },
-      { once: true },
-    );
+    retry.element().addEventListener("click", () => paddock.list.answer([]), { once: true });
     await userEvent.click(retry);
     await expect.element(failure).not.toBeInTheDocument();
-    expect(paddock.other.loadMore).toHaveBeenCalledTimes(withEmptyAgent ? 1 : 0);
+    expect(paddock.other.follow).toHaveBeenCalledTimes(withEmptyAgent ? 1 : 0);
     expect(paddock.other.reconnect).not.toHaveBeenCalled();
     await expect.element(sidebar.getByText("No sessions yet")).toBeVisible();
   },
@@ -286,37 +234,33 @@ it.each([false, true])(
 
 it("keeps a healthy agent's threads visible when another agent fails", async () => {
   await using _app = await renderApp({
-    hasMore: false,
-    error: new Error("list failed"),
-    otherSessions: paddock.firstPage,
+    refused: new Error("list failed"),
+    otherSessions: paddock.sessions,
   });
   const sidebar = page.getByRole("navigation", { name: "Sessions" });
   await expect.element(sidebar.getByTestId("agent-session-list-failures")).toBeVisible();
   await expect.element(sidebar.getByText("Alpha thread")).toBeVisible();
 });
 
-it("reads the next page while an agent's list has more", async () => {
-  await using _app = await renderApp({ hasMore: true, pages: ["last"] });
-  const sidebar = page.getByRole("navigation", { name: "Sessions" });
-  await expect.element(sidebar.getByText("Delta thread")).toBeInTheDocument();
-});
-
-it("shows a page that failed until a retry after the backoff reads it again, leaving the watch alone", async () => {
-  await using _app = await renderApp({ hasMore: true, pages: ["fail", "held"] });
+it("keeps the threads and says what failed while a list that stopped is read again", async () => {
+  await using _app = await renderApp();
   const sidebar = page.getByRole("navigation", { name: "Sessions" });
   await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
+  paddock.list.answer(new Error("watch lost"));
   const failure = sidebar.getByTestId("agent-session-list-failures");
   await expect
-    .element(failure.getByText("Some sessions on Sidebar agent did not load: page failed"))
+    .element(failure.getByText("Some sessions on Sidebar agent did not load: watch lost"))
     .toBeInTheDocument();
-  await expect.poll(() => paddock.loadMore.mock.calls.length).toBe(2);
-  expect(paddock.reconnect).not.toHaveBeenCalled();
+  paddock.list.answer(null);
+  await userEvent.click(failure.getByRole("button", { name: "Retry" }));
+  await expect.poll(() => paddock.list.follow.mock.calls.length).toBe(2);
   await expect.element(failure).toBeInTheDocument();
-  expect(sidebar.getByText("Delta thread").elements()).toHaveLength(0);
+  await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
 
-  paddock.held.release();
+  paddock.list.answer([...paddock.sessions, paddock.later]);
   await expect.element(sidebar.getByText("Delta thread")).toBeInTheDocument();
   await expect.element(failure).not.toBeInTheDocument();
+  expect(paddock.list.reconnect).not.toHaveBeenCalled();
 });
 
 it("does not open the only loaded server when the selected server is unavailable", async () => {
@@ -332,14 +276,12 @@ it("does not open the only loaded server when the selected server is unavailable
   await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
 });
 
-it("keeps all folders of one server visible as later pages arrive, excluding the other server", async () => {
+it("keeps all folders of one server visible as sessions arrive, excluding the other server", async () => {
   useUiStateStore.setState({ sidebarProjectScopeKeys: ["server:agt_sidebar"] });
   try {
     await using _app = await renderApp({
-      hasMore: true,
-      pages: ["held"],
       otherSessions: [
-        { ...paddock.firstPage[0]!, id: "ses_elsewhere", metadata: { title: "Other session" } },
+        { ...paddock.sessions[0]!, id: "ses_elsewhere", metadata: { title: "Other session" } },
       ],
     });
     const sidebar = page.getByRole("navigation", { name: "Sessions" });
@@ -350,7 +292,7 @@ it("keeps all folders of one server visible as later pages arrive, excluding the
       .toHaveAttribute("aria-selected", "false");
     await userEvent.keyboard("{Escape}");
 
-    paddock.held.release();
+    paddock.list.answer([...paddock.sessions, paddock.later]);
     await expect.element(sidebar.getByText("Delta thread")).toBeInTheDocument();
     await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
     await expect.element(sidebar.getByText("Other session")).not.toBeInTheDocument();
@@ -396,12 +338,11 @@ it.each([false, true])(
     });
     await using _app = await renderApp({
       joining: true,
-      hasMore: false,
       ...(previous
         ? {
             otherSessions: [
               {
-                ...paddock.firstPage[0]!,
+                ...paddock.sessions[0]!,
                 id: "ses_elsewhere",
                 metadata: { title: "Other session" },
               },

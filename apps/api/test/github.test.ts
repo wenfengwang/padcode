@@ -265,7 +265,7 @@ const makeFakePaddock = Effect.gen(function* () {
             deleted: false,
             summary: {},
           }));
-        return send(res, 200, { data, nextCursor: null, watchCursor: "c" });
+        return send(res, 200, { data, nextCursor: null });
       }
       if (sub === "agents" && method === "GET") {
         return send(res, 200, {

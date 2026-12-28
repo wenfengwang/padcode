@@ -298,8 +298,7 @@ const session = {
     lastTurn: null,
     queued: 1,
     pendingQuestions: [],
-    background: { threads: [], tasks: [] },
-    children: { threads: [], tasks: [] },
+    background: [],
     turns: 0,
     turnsDurationMs: 0,
     lastActivityAt: at,
@@ -426,19 +425,19 @@ it("keeps the composer and first bubble through create, a faster list update, a 
   check();
   const startedAt = { occurredAt: at, recordedAt: at };
   const turnId = "trn_1";
-  const input = {
-    kind: "input",
+  const input = (id: string, text: string) => ({
+    id,
     threadId: "main",
     at: startedAt,
-    attachments: [],
     actor: { kind: "user", id: "user", name: null },
-  };
+    message: { id, kind: "user.text", text, replyTo: null, metadata: {} },
+  });
   const running = { id: turnId, state: "running", startedAt, endedAt: null };
   await act(async () =>
     snapshot.resolve({
       ...session,
       summary: { ...session.summary, running: true, lastTurn: running, turns: 1 },
-      threads: [{ id: "main", kind: "main", openTurnId: turnId }],
+      threads: [{ id: "main", kind: "main", openTurnId: turnId, position: "09" }],
       turns: [
         {
           ...running,
@@ -454,17 +453,7 @@ it("keeps the composer and first bubble through create, a faster list update, a 
           stoppedBy: null,
           harnessTurnId: null,
           position: "10",
-          items: [
-            {
-              ...input,
-              id,
-              turnId,
-              state: "accepted",
-              position: "11",
-              queuedDuringTurn: null,
-              message: { kind: "user.text", text: "first", metadata: {} },
-            },
-          ],
+          items: [{ ...input(id, "first"), turnId, state: "accepted", position: "11" }],
         },
       ],
       nextCursor: null,
@@ -475,13 +464,11 @@ it("keeps the composer and first bubble through create, a faster list update, a 
       live: null,
       queue: [
         {
-          ...input,
-          id: fake.send.mock.calls[0]![1].messageId,
+          ...input(fake.send.mock.calls[0]![1].messageId, "second"),
           turnId: null,
           position: null,
           state: "queued",
           queuedDuringTurn: turnId,
-          message: { kind: "user.text", text: "second", metadata: {} },
         },
       ],
     } as unknown as SessionSnapshot),

@@ -1,8 +1,9 @@
-// @effect-diagnostics globalTimers:off - The lists page and retry outside an Effect runtime.
+// @effect-diagnostics globalTimers:off - The lists wait and retry outside an Effect runtime.
 import type { PaddockClient, Session, SessionsFollow } from "@paddockai/client";
 import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import { msg } from "gt-i18n";
 
 import { paddockSessionIdOf } from "../paddockChildThreadRef.ts";
 import { sessionsRetryDelayMs } from "../paddockSessions.ts";
@@ -17,7 +18,7 @@ export type AgentSessionListRead =
 
 /** One agent's session list, kept current by Paddock's session watch. */
 export interface AgentSessionList {
-  /** Newest first by creation; null until the first page has been read. */
+  /** Newest first by creation; null until the list has been read. */
   readonly sessions: ReadonlyArray<Session> | null;
   readonly read: AgentSessionListRead;
 }
@@ -42,14 +43,17 @@ export function sessionListFailureInScope(
 }
 
 /**
- * Whether an agent's sessions are read in full: `unlisted` once the directory is read and the id
+ * Whether an agent's sessions are read: `unlisted` once the directory is read and the id
  * is not one of its agents (or is null), `unread` while the directory or the list is not read.
  */
 export type AgentSessionsRead = "read" | "unread" | "unlisted";
 
 const UNREAD: AgentSessionList = { sessions: null, read: { state: "reading" } };
 const READ: AgentSessionListRead = { state: "read" };
-const HEALTHY_MS = 30_000;
+/** More sessions than an agent has: the list is read whole. */
+const EVERY_SESSION = 1_000_000;
+const UNANSWERED_MS = 3_000;
+const NO_CONNECTION = msg("no connection to Paddock");
 
 function sameRead(left: AgentSessionListRead, right: AgentSessionListRead): boolean {
   return (
@@ -62,25 +66,6 @@ function causeMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-/** Older in the list's order: newest first by creation, then by id. */
-function olderThan(left: Session, right: Session): boolean {
-  return (
-    left.createdAt < right.createdAt || (left.createdAt === right.createdAt && left.id < right.id)
-  );
-}
-
-/** The sessions read so far, then the part of the list read before that is older than all of them. */
-function withOlder(
-  fresh: ReadonlyArray<Session>,
-  older: ReadonlyArray<Session>,
-): ReadonlyArray<Session> {
-  const oldest = fresh.at(-1);
-  if (oldest === undefined) return fresh;
-  const ids = new Set(fresh.map((session) => session.id));
-  const tail = older.filter((session) => !ids.has(session.id) && olderThan(session, oldest));
-  return tail.length === 0 ? fresh : [...fresh, ...tail];
-}
-
 interface SessionListDriver {
   readonly retry: () => void;
   readonly resume: () => void;
@@ -88,9 +73,8 @@ interface SessionListDriver {
 }
 
 /**
- * Reads one agent's list to its last page. A failed page is read again from its cursor; a stopped
- * watch reads the list again from its first page, showing the older part of the last list until
- * it is read in full.
+ * Keeps one agent's list, all of its sessions. The SDK connects again by itself; a list the server
+ * refuses is opened anew, showing the sessions read before until it is read.
  */
 function driveSessionList(input: {
   readonly environmentId: EnvironmentId;
@@ -99,21 +83,10 @@ function driveSessionList(input: {
   readonly onSessions: (sessions: ReadonlyArray<Session>) => void;
 }): SessionListDriver {
   let follow: SessionsFollow | null = null;
-  let unsubscribe = () => {};
   let current = UNREAD;
-  let paging = false;
   let closed = false;
   let failures = 0;
-  let failedPage = false;
-  let pageRead = false;
-  let stoppedWhilePaging = false;
-  let older: ReadonlyArray<Session> | null = null;
-  let merged: {
-    readonly fresh: ReadonlyArray<Session>;
-    readonly sessions: ReadonlyArray<Session>;
-  } | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
-  let healthyTimer: ReturnType<typeof setTimeout> | undefined;
 
   const set = (sessions: ReadonlyArray<Session> | null, read: AgentSessionListRead) => {
     if (closed || (sessions === current.sessions && sameRead(read, current.read))) return;
@@ -126,112 +99,49 @@ function driveSessionList(input: {
     if (changed && sessions !== null) input.onSessions(sessions);
   };
 
-  const sessionsOf = (list: SessionsFollow): ReadonlyArray<Session> | null => {
-    if (list.loading) return current.sessions;
-    if (list.error !== null && list.sessions.length === 0 && current.sessions === null) return null;
-    if (older === null) return list.sessions;
-    if (merged?.fresh !== list.sessions) {
-      merged = { fresh: list.sessions, sessions: withOlder(list.sessions, older) };
-    }
-    return merged.sessions;
-  };
+  const fail = (error: string) => set(current.sessions, { state: "failed", error });
 
-  const fail = (error: string, page: boolean) => {
-    clearTimeout(healthyTimer);
+  const read = async () => {
     clearTimeout(retryTimer);
-    failedPage = page;
-    set(current.sessions, { state: "failed", error });
-    retryTimer = setTimeout(retry, sessionsRetryDelayMs(failures));
-    failures += 1;
-  };
-
-  const page = async (list: SessionsFollow) => {
-    paging = true;
+    let unanswered: ReturnType<typeof setInterval> | undefined;
     try {
-      for (;;) {
-        pageRead = false;
-        stoppedWhilePaging = false;
-        await list.loadMore();
-        if (closed || list !== follow) return;
-        if (list.error !== null) {
-          set(sessionsOf(list), current.read);
-          return fail(list.error.message, pageRead && !stoppedWhilePaging);
-        }
-        if (!list.hasMore) {
-          older = null;
-          merged = null;
-          set(list.sessions, READ);
-          clearTimeout(healthyTimer);
-          healthyTimer = setTimeout(() => {
-            failures = 0;
-          }, HEALTHY_MS);
-          return;
-        }
+      const list = input.open();
+      follow = list;
+      unanswered = setInterval(() => {
+        if (list.state === "reconnecting") fail(NO_CONNECTION);
+      }, UNANSWERED_MS);
+      for await (const { sessions } of list) {
+        clearInterval(unanswered);
+        failures = 0;
+        set(sessions, READ);
       }
-    } finally {
-      if (list === follow) paging = false;
-    }
-  };
-
-  const changed = () => {
-    const list = follow;
-    if (list === null || closed) return;
-    const sessions = sessionsOf(list);
-    if (paging && list.loadingMore) {
-      if (list.error === null) pageRead = true;
-      else stoppedWhilePaging = true;
-    }
-    if (list.error !== null && !paging && current.read.state !== "failed") {
-      set(sessions, current.read);
-      fail(list.error.message, false);
-      return;
-    }
-    set(sessions, current.read);
-  };
-
-  const start = () => {
-    let list: SessionsFollow;
-    try {
-      list = input.open();
     } catch (cause) {
-      fail(causeMessage(cause), false);
-      return;
+      follow = null;
+      if (closed) return;
+      fail(causeMessage(cause));
+      retryTimer = setTimeout(() => void read(), sessionsRetryDelayMs(failures));
+      failures += 1;
+    } finally {
+      clearInterval(unanswered);
     }
-    follow = list;
-    unsubscribe = list.subscribe(changed);
-    void page(list);
-    changed();
   };
 
-  function retry() {
-    clearTimeout(retryTimer);
-    retryTimer = undefined;
-    if (closed || paging) return;
-    if (follow === null) return start();
-    if (!failedPage) {
-      older = current.sessions;
-      follow.reconnect();
-    }
-    void page(follow);
-  }
+  const resume = () => {
+    if (closed || current.read.state === "reading") return;
+    if (follow === null) void read();
+    else follow.reconnect();
+  };
 
-  start();
+  void read();
   return {
     retry: () => {
-      if (!closed && current.read.state === "failed") retry();
+      if (current.read.state === "failed") resume();
     },
-    resume: () => {
-      if (closed) return;
-      if (current.read.state === "failed") retry();
-      else if (current.read.state === "read") follow?.reconnect();
-    },
+    resume,
     close: () => {
       closed = true;
       clearTimeout(retryTimer);
-      clearTimeout(healthyTimer);
-      unsubscribe();
       follow?.close();
-      follow = null;
     },
   };
 }
@@ -256,8 +166,8 @@ function sameFailures(
 }
 
 /**
- * The session list of every listed agent, read to its last page, and the one rule for whether an
- * agent's sessions (its projects) are read in full. A list opens while `agentSessionListsAtom` is
+ * The session list of every listed agent, and the one rule for whether an agent's sessions (its
+ * projects) are read. A list opens while `agentSessionListsAtom` is
  * mounted and the agent is listed; reading the other atoms never opens one.
  */
 export function createAgentSessionLists<E>(input: {
@@ -291,7 +201,11 @@ export function createAgentSessionLists<E>(input: {
       if (scope === null) return;
       const driver = driveSessionList({
         environmentId,
-        open: () => input.client().agent(environmentId).sessions.follow({ order: "createdAt" }),
+        open: () =>
+          input
+            .client()
+            .agent(environmentId)
+            .sessions.follow({ order: "createdAt", limit: EVERY_SESSION }),
         publish: (list) => {
           if (scope.signal.aborted) return;
           const sessions = list.sessions;
@@ -309,7 +223,11 @@ export function createAgentSessionLists<E>(input: {
             registry,
             sessions.filter((session) => !session.deleted),
           );
-          if (sessions.some((session) => !session.deleted && session.summary.running)) {
+          if (
+            sessions.some(
+              (session) => !session.deleted && session.summary.lastTurn?.state === "running",
+            )
+          ) {
             input.sandbox.observe(environmentId, "awake");
           }
         },
@@ -360,7 +278,7 @@ export function createAgentSessionLists<E>(input: {
       const scope = get(input.directory.agentScopeAtom(environmentId));
       if (scope === null) return "missing";
       if (get(listed) || scope.sessions.has(sessionId)) return "available";
-      // A deep link can arrive before this page of the list. Probe with the requested server's
+      // A deep link can arrive before the list. Probe with the requested server's
       // credential, never the unverified session's, before mounting any SDK session hooks.
       const controller = new AbortController();
       get.addFinalizer(() => controller.abort());
@@ -401,8 +319,8 @@ export function createAgentSessionLists<E>(input: {
   );
 
   /**
-   * An agent's sessions as an async result: initial until the first page is read, a failure while
-   * the list failed with no sessions, else the sessions, waiting until they are read in full.
+   * An agent's sessions as an async result: initial until they are read, a failure while the list
+   * failed with no sessions, else the sessions, waiting while a failed list is read again.
    */
   const agentSessionsResultAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get): AsyncResult.AsyncResult<ReadonlyArray<Session>, string> => {
@@ -439,7 +357,7 @@ export function createAgentSessionLists<E>(input: {
     return true;
   }).pipe(Atom.withLabel(`${input.label}:answered`));
 
-  /** The directory is read, and it lists no agent or one agent's first page has been read. */
+  /** The directory is read, and it lists no agent or one agent's sessions have been read. */
   const agentSessionsListedAtom = Atom.make((get) => {
     const agents = get(input.directory.agentListAtom);
     if (!agents.isReady) return false;

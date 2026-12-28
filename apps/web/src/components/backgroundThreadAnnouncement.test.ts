@@ -208,7 +208,7 @@ describe("an agent's session whose turn Paddock interrupted", () => {
         running,
         queued: 0,
         pendingQuestions: [],
-        background: { threads: [], tasks: [] },
+        background: [],
         turns: 1,
         turnsDurationMs: 0,
         lastActivityAt: "2026-12-15T10:05:00.000Z",

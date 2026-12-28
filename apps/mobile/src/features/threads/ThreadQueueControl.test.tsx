@@ -104,18 +104,23 @@ const paddockInput = (
   options: {
     readonly attachments?: ReadonlyArray<typeof shot>;
     readonly actor?: { readonly kind: "user"; readonly id: string; readonly name: string };
-    readonly queuedDuringTurn?: string | null;
+    readonly queuedDuringTurn?: string | undefined;
   } = {},
 ) => ({
   kind: "item",
   item: {
     id,
-    kind: "input",
     state: "queued",
-    queuedDuringTurn: options.queuedDuringTurn === undefined ? "turn_0" : options.queuedDuringTurn,
+    queuedDuringTurn: "queuedDuringTurn" in options ? options.queuedDuringTurn : "turn_0",
     actor: options.actor ?? { kind: "user", id: "usr_1", name: null },
-    message: { kind: "user.text", text, metadata: {}, reason: null },
-    attachments: options.attachments ?? [],
+    message: {
+      id,
+      kind: "user.text",
+      text,
+      replyTo: null,
+      metadata: {},
+      ...(options.attachments ? { attachments: options.attachments } : {}),
+    },
     at: stamp,
   },
 });
@@ -216,7 +221,7 @@ it("labels an input steered into the running turn as waiting to be read, still w
 
 it("leaves out an input sent while the thread was idle: the thread shows it as sent", () => {
   harness.facts = {
-    nodes: [paddockInput("in_idle", "Sent while idle", { queuedDuringTurn: null })],
+    nodes: [paddockInput("in_idle", "Sent while idle", { queuedDuringTurn: undefined })],
     session: { summary: { pendingQuestions: [] } },
     openTurnId: null,
   };

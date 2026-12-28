@@ -96,6 +96,9 @@ const send = (res: NodeHttp.ServerResponse, status: number, body?: unknown) => {
   res.end(JSON.stringify(body));
 };
 
+const frame = (event: string, data: unknown) =>
+  `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+
 const paddockError = (code: string, message: string, reason?: string) => ({
   error: { code, message, reason: reason ?? null, details: {} },
 });
@@ -127,7 +130,6 @@ const makeFakePaddock = Effect.gen(function* () {
   const keys: Array<string> = [];
   const reads: Array<string> = [];
   const writes: Array<string> = [];
-  const upgrades: Array<Record<string, unknown>> = [];
   const created: Array<Record<string, unknown>> = [];
   const sandboxProviders = new Map<string, Array<{ readonly id: string }>>();
   const state = {
@@ -280,7 +282,7 @@ const makeFakePaddock = Effect.gen(function* () {
       if (sub === "files" && method === "GET") return send(res, 200, "report");
       if (sub === "exec" && method === "POST") {
         const input = json() as ExecRequest;
-        if (req.headers.accept === "text/event-stream" && state.execStream) {
+        if (state.execStream) {
           res.writeHead(200, { "content-type": "text/event-stream" });
           return state.execStream(input, res);
         }
@@ -320,14 +322,9 @@ const makeFakePaddock = Effect.gen(function* () {
             error: { code: "not_found", message: "no such command", reason: null, details: null },
           });
         }
-        return send(res, 200, {
-          exitCode: 0,
-          signal: null,
-          stdout: input.command.join(" "),
-          stderr: "",
-          truncated: false,
-          durationMs: 1,
-        });
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.write(frame("stdout", { data: input.command.join(" ") }));
+        return res.end(frame("exit", { exitCode: 0, signal: null, durationMs: 1 }));
       }
       if (sub === undefined && method === "PATCH") {
         agent.metadata = { ...agent.metadata, ...(json().metadata as Record<string, unknown>) };
@@ -340,10 +337,7 @@ const makeFakePaddock = Effect.gen(function* () {
         agents.delete(id);
         return send(res, 204);
       }
-      if (sub === "template" && method === "POST") {
-        upgrades.push(json());
-        return send(res, 200, agent);
-      }
+
       if (sub === "config") return send(res, 200, { agent: json() });
       if (sub === "secrets" && method === "GET")
         return send(res, 200, { data: [], nextCursor: null });
@@ -351,7 +345,6 @@ const makeFakePaddock = Effect.gen(function* () {
         return send(res, 200, {
           name,
           setAt: "2030-01-01T00:00:00.000Z",
-          declared: false,
           hosts: null,
         });
       }
@@ -379,7 +372,7 @@ const makeFakePaddock = Effect.gen(function* () {
                 message: {
                   id: "msg_1",
                   kind: "user.text",
-                  content: { text: session.firstMessage },
+                  text: session.firstMessage,
                   replyTo: null,
                   metadata: {},
                 },
@@ -448,7 +441,6 @@ const makeFakePaddock = Effect.gen(function* () {
     keys,
     reads,
     writes,
-    upgrades,
     created,
     sandboxProviders,
     state,
@@ -1048,8 +1040,6 @@ describe("Paddock endpoints", () => {
               HttpClientRequest.bodyJsonUnsafe({ cwd, upstream }),
             ),
           );
-        const frame = (event: string, data: unknown) =>
-          `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
         const gate = NodePath.join(cwd, ".git/release");
         NodeChildProcess.execFileSync("mkfifo", [gate]);
         const release = NodeFS.openSync(gate, "r+");
@@ -1194,14 +1184,75 @@ exit "$code"\n`,
       }),
     );
 
-    it.effect("upgrades to this build's template and reruns its setup", () =>
+    it.effect("upgrades by merging this build's template into the agent's directory", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const token = yield* signIn(USER, PROJECT);
         const agent = yield* request(token, "POST", "/paddock/agents", { name: "up" });
-        const upgraded = yield* request(token, "POST", `/paddock/agents/${agent.body.id}/upgrade`);
-        assert.strictEqual(upgraded.status, 200);
-        assert.deepStrictEqual(fake.upgrades.at(-1), { template: "padcode@1", rerunSetup: true });
+        const { version } = (yield* request(token, "POST", "/paddock/template")).body;
+        using home = NodeFS.mkdtempDisposableSync(NodePath.join(NodeOS.tmpdir(), "padcode-up-"));
+        const cwd = NodePath.join(home.path, ".paddock");
+        const live = NodePath.join(home.path, "live.git");
+        const env = {
+          ...process.env,
+          HOME: home.path,
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_AUTHOR_NAME: "Test",
+          GIT_COMMITTER_NAME: "Test",
+          GIT_AUTHOR_EMAIL: "test@padcode.invalid",
+          GIT_COMMITTER_EMAIL: "test@padcode.invalid",
+        };
+        const git = (...args: string[]) =>
+          NodeChildProcess.execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
+        const commit = (files: Record<string, string>) => {
+          for (const [name, text] of Object.entries(files)) {
+            NodeFS.writeFileSync(NodePath.join(cwd, name), text);
+          }
+          git("add", "-A");
+          git("commit", "-qm", "change");
+        };
+        NodeFS.mkdirSync(cwd);
+        git("init", "--quiet", "--bare", live);
+        git("init", "--quiet", "-b", "main");
+        git("remote", "add", "origin", live);
+        commit({ "paddock.yaml": "name: padcode\n", "setup.sh": "exit 1\n" });
+        git("checkout", "--quiet", "--detach");
+        commit({ "paddock.yaml": "name: padcode\nharness: codex\n", "setup.sh": ": >~/tools\n" });
+        git("tag", `template-${version}`);
+        git("checkout", "--quiet", "main");
+        git("push", "--quiet", "--set-upstream", "origin", "main");
+
+        fake.state.execStream = (input, res) => {
+          const done = NodeChildProcess.spawnSync(input.command[0]!, input.command.slice(1), {
+            env,
+            encoding: "utf8",
+          });
+          res.write(frame("stdout", { data: done.stdout }));
+          res.end(frame("exit", { exitCode: done.status, signal: done.signal, durationMs: 1 }));
+        };
+        const upgrade = request(token, "POST", `/paddock/agents/${agent.body.id}/upgrade`);
+        try {
+          commit({ "paddock.yaml": "name: padcode\nharness: pi\n" });
+          const own = git("rev-parse", "HEAD");
+          const refused = yield* upgrade;
+          assert.deepStrictEqual([refused.status, refused.body.error.code], [409, "not_upgraded"]);
+          assert.include(refused.body.error.message, "Merge conflict in paddock.yaml");
+          assert.deepStrictEqual([git("rev-parse", "HEAD"), git("status", "--short")], [own, ""]);
+
+          git("reset", "--quiet", "--hard", "origin/main");
+          commit({ "AGENTS.md": "Written by the agent\n" });
+          assert.strictEqual((yield* upgrade).status, 200);
+          assert.isTrue(NodeFS.existsSync(NodePath.join(home.path, "tools")));
+          assert.strictEqual(
+            git("--git-dir", live, "show", "main:paddock.yaml"),
+            "name: padcode\nharness: codex",
+          );
+          assert.strictEqual(git("rev-parse", "HEAD"), git("rev-parse", "origin/main"));
+          assert.strictEqual(git("show", "HEAD:AGENTS.md"), "Written by the agent");
+        } finally {
+          fake.state.execStream = null;
+        }
       }),
     );
 
@@ -1232,9 +1283,7 @@ exit "$code"\n`,
         });
         assert.strictEqual(ok.status, 200);
         assert.deepStrictEqual(ok.body.agent, {
-          kind: "stdio",
-          command: "docs-mcp",
-          args: ["--port", "1"],
+          mcpServers: { docs: { kind: "stdio", command: "docs-mcp", args: ["--port", "1"] } },
         });
         const bad = yield* request(token, "PUT", path, { kind: "ws", url: "x" });
         const extra = yield* request(token, "PUT", path, {
@@ -1841,7 +1890,7 @@ describe("Server collaboration", () => {
 describe("template bundle", () => {
   it("packs paddock.yaml and an executable setup script that installs pinned gh and rg", () => {
     const files = untar(templateBundle());
-    assert.deepStrictEqual([...files.keys()], [".paddock/bundle.json", "paddock.yaml", "setup.sh"]);
+    assert.deepStrictEqual([...files.keys()], ["paddock.yaml", "setup.sh"]);
     assert.include(files.get("paddock.yaml")?.text, "name: padcode\n");
     assert.include(files.get("paddock.yaml")?.text, "setup: setup.sh");
     assert.strictEqual(files.get("setup.sh")?.mode, 0o755);

@@ -44,7 +44,7 @@ const task = (overrides: Partial<Task>): Task =>
   }) as Task;
 
 describe("paddockBackgroundTotals", () => {
-  it("counts the running rows, and what ended from the summary's children less the open work", () => {
+  it("counts the running rows, and what ended from the summary's totals less the open work", () => {
     const background = derivePaddockThreadBackground(
       "ses_1",
       [thread({}), thread({ id: "agent_0", state: "completed" })],
@@ -53,16 +53,12 @@ describe("paddockBackgroundTotals", () => {
     expect(
       paddockBackgroundTotals(
         {
-          children: {
-            threads: [
-              { kind: "subagent", direct: true, count: 5 },
-              { kind: "subagent", direct: false, count: 7 },
-            ],
-            tasks: [
-              { kind: "shell", count: 40 },
-              { kind: "monitor", count: 2 },
-            ],
-          },
+          background: [
+            { kind: "subagent", direct: true, running: 1, total: 5 },
+            { kind: "subagent", direct: false, running: 0, total: 7 },
+            { kind: "shell", direct: true, running: 1, total: 40 },
+            { kind: "monitor", direct: true, running: 0, total: 2 },
+          ],
         },
         background,
       ),
@@ -75,9 +71,7 @@ describe("paddockBackgroundTotals", () => {
       [],
       [task({ state: "completed" }), task({ id: "task_2", state: "failed" })],
     );
-    expect(
-      paddockBackgroundTotals({ children: { threads: [], tasks: [] } }, background).completed,
-    ).toBe(2);
+    expect(paddockBackgroundTotals({ background: [] }, background).completed).toBe(2);
   });
 });
 

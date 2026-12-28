@@ -280,10 +280,7 @@ function McpServers({
   const [name, setName] = useState("");
   const [kind, setKind] = useState<"stdio" | "http">("stdio");
   const [target, setTarget] = useState("");
-  const servers = config.merged.mcpServers;
-  const ownNames = new Set(
-    config.agent.mcpServers.flatMap((entry) => ("kind" in entry ? [entry.name] : [])),
-  );
+  const servers = config.agent.mcpServers;
   const canAdd = !busy && name.trim() !== "" && target.trim() !== "";
   const add = async () => {
     if (!canAdd) return;
@@ -325,21 +322,19 @@ function McpServers({
                     : [server.command, ...(server.args ?? [])].join(" ")}
                 </div>
               </div>
-              {ownNames.has(server.name) ? (
-                <Button
-                  size="xs"
-                  variant="ghost-destructive"
-                  disabled={busy}
-                  aria-label={gt`Remove ${{ name: server.name }}`}
-                  onClick={() =>
-                    void run(gt`Could not remove MCP server`, () =>
-                      removeAgentMcpServer(agentId, server.name),
-                    )
-                  }
-                >
-                  <T>Remove</T>
-                </Button>
-              ) : null}
+              <Button
+                size="xs"
+                variant="ghost-destructive"
+                disabled={busy}
+                aria-label={gt`Remove ${{ name: server.name }}`}
+                onClick={() =>
+                  void run(gt`Could not remove MCP server`, () =>
+                    removeAgentMcpServer(agentId, server.name),
+                  )
+                }
+              >
+                <T>Remove</T>
+              </Button>
               <Switch
                 size="sm"
                 checked={server.enabled}

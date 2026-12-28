@@ -168,7 +168,7 @@ describe("agent session watch consumer", () => {
         text: string,
         metadata: Record<string, unknown> = {},
         attachments: ReadonlyArray<{ name: string; mediaType: string }> = [],
-      ) => Titles.titleFromMessage({ content: { text, attachments }, metadata });
+      ) => Titles.titleFromMessage({ text, attachments, metadata });
       assert.strictEqual(title("\n\n  Fix   the login bug \nmore"), "Fix the login bug more");
       assert.isUndefined(title(" \n "));
       assert.strictEqual(title("x".repeat(300)), `${"x".repeat(50)}...`);

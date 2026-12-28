@@ -109,13 +109,10 @@ it("opens a workflow from Background, follows the live phase and stops only the 
     id: "ses_1",
     harness: "claude-code",
     summary: {
-      children: {
-        threads: [
-          { kind: "workflow", direct: true, count: 1 },
-          { kind: "workflow_agent", direct: false, count: 2 },
-        ],
-        tasks: [],
-      },
+      background: [
+        { kind: "workflow", direct: true, running: 1, total: 1 },
+        { kind: "workflow_agent", direct: false, running: 1, total: 2 },
+      ],
     },
   };
   const live = { ...subagent, state: "running", reason: null, endedAt: null } as const;
@@ -185,10 +182,10 @@ it("counts what ended from the session's summary and loads older pages of it", a
   paddock.session = {
     id: "ses_1",
     summary: {
-      children: {
-        threads: [{ kind: "subagent", direct: true, count: 1 }],
-        tasks: [{ kind: "shell", count: 61 }],
-      },
+      background: [
+        { kind: "subagent", direct: true, running: 0, total: 1 },
+        { kind: "shell", direct: true, running: 1, total: 61 },
+      ],
     },
   } as unknown as Session;
   paddock.threads = [subagent];
@@ -217,7 +214,7 @@ it("counts what ended from the session's summary and loads older pages of it", a
 it("offers no more pages once every one is loaded", async () => {
   paddock.session = {
     id: "ses_1",
-    summary: { children: { threads: [], tasks: [{ kind: "shell", count: 2 }] } },
+    summary: { background: [{ kind: "shell", direct: true, running: 0, total: 2 }] },
   } as unknown as Session;
   paddock.threads = [];
   paddock.tasks = [task(1), task(2)];

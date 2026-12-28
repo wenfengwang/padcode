@@ -57,7 +57,7 @@ const session = {
     lastTurn: null,
     queued: 0,
     pendingQuestions: [],
-    background: { threads: [], tasks: [] },
+    background: [],
     turns: 1,
     turnsDurationMs: 0,
     lastActivityAt: "2026-12-14T10:05:00.000Z",
@@ -283,7 +283,7 @@ describe("paddockThreadAgents", () => {
       kind: "workflow",
       state: "completed",
       endedAt: stamp("2026-12-14T10:03:00.000Z"),
-      spawnedBy: { turnId: "run_1", itemId: "itm_1" },
+      spawnedBy: { turnId: "run_1", messageId: "itm_1" },
       result: "Released.",
     });
     const done = paddockThreadAgents("ses_01m9", CLAUDE_CODE, [workflow], {

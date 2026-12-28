@@ -62,7 +62,7 @@ function snapshot(questions: Question[], askedBy = "main"): SessionSnapshot {
       lastTurn: null,
       queued: 0,
       pendingQuestions: [{ id: "evt_q", threadId: askedBy, turnId: "trn_1", questions }],
-      background: { threads: [], tasks: [] },
+      background: [],
       turns: 0,
       turnsDurationMs: 0,
       lastActivityAt: stamp.recordedAt,

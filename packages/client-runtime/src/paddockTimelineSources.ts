@@ -61,9 +61,9 @@ function ItemSource({ sink, itemId, threads }: TimelineProps & { readonly itemId
     sink.setItem(itemId, item);
     return () => sink.setItem(itemId, undefined);
   }, [sink, itemId, item]);
-  if (item?.kind === "task") return createElement(TaskSource, { taskId: item.taskId });
-  if (item?.kind !== "thread" && item?.kind !== "tool_call") return null;
-  const threadId = item.spawnedThreadId;
+  if (item?.type === "session.task.started")
+    return createElement(TaskSource, { taskId: item.data.taskId });
+  const threadId = item?.spawnedThreadId;
   if (!threadId) return null;
   const thread = threads.get(threadId);
   if (!thread) return createElement(ThreadLookupSource, { sink, threadId, kind: "launch" });

@@ -471,11 +471,16 @@ it("a queued message keeps its context and attachments, read from Paddock or fro
   const at = { occurredAt: "2026-12-16T10:00:00.000Z", recordedAt: "2026-12-16T10:00:00.000Z" };
   const queued = (id: string, text: string, metadata: Record<string, unknown>) => ({
     id,
-    kind: "input",
     state: "queued",
     actor: { kind: "user", id: "usr_1", name: null },
-    message: { kind: "user.text", text, metadata, reason: null },
-    attachments: [{ name: "shot.png", mediaType: "image/png", size: 3 }],
+    message: {
+      id,
+      kind: "user.text",
+      text,
+      replyTo: null,
+      metadata,
+      attachments: [{ name: "shot.png", mediaType: "image/png", size: 3 }],
+    },
     at,
   });
   harness.queue = [

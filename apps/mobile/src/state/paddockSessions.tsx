@@ -13,6 +13,7 @@ import {
 import type { EnvironmentId, OrchestrationV2ArchivedShellSnapshot } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 
+import { m } from "../i18n/messages";
 import { agentEntryAtom, agentListAtom, agentScopeAtom, agentUnavailableAtom } from "./agents";
 import { pullRequestStatusesAtom } from "./github";
 import { readPaddockClient } from "./paddockClient";
@@ -102,7 +103,7 @@ export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId)
 );
 
 export function agentSessionListFailureText(failure: AgentSessionListFailure): string {
-  return `${failure.agentName}: ${failure.error}`;
+  return `${failure.agentName}: ${m(failure.error)}`;
 }
 
 /** The failure of an agent's session list while it is not read in full; null otherwise. */

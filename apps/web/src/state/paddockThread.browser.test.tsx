@@ -37,7 +37,7 @@ const snapshot = {
     lastTurn: null,
     queued: 0,
     pendingQuestions: [],
-    background: { threads: [], tasks: [] },
+    background: [],
     turns: 0,
     turnsDurationMs: 0,
     lastActivityAt: stamp,

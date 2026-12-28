@@ -112,7 +112,7 @@ describe("an agent thread's announcements", () => {
         lastTurn: null,
         queued: 0,
         pendingQuestions: [],
-        background: { threads: [], tasks: [] },
+        background: [],
         lastActivityAt: "2026-12-15T10:00:00.000Z",
         ...summary,
       },

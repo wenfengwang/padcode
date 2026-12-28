@@ -24,7 +24,7 @@ function configuration(env: Record<string, string>): ConfigLayers {
     skills: [],
     askUserTimeout: null,
   };
-  return { template: null, session: null, agent: { ...layer }, merged: layer };
+  return { session: null, agent: { ...layer }, merged: layer };
 }
 
 function installConfigApi(reply: (request: Request, path: string) => Response | Promise<Response>) {
@@ -110,10 +110,9 @@ it("preserves drafts through folding and retry, but never across servers with ca
   await expect.element(textbox("MCP server name")).toHaveValue("");
 });
 
-it("rejects invalid or duplicate names, preserves exact values and clears only the edited layer", async () => {
+it("rejects invalid or duplicate names, preserves exact values and clears what was emptied", async () => {
   const config = configuration({ KEEP: "1" });
   config.agent.rules = { allow: ["Read"], deny: [] };
-  config.merged.env = { KEEP: "1", INHERITED: "2" };
   const writes: unknown[] = [];
   using _api = installConfigApi(async (request) => {
     if (request.method === "PATCH") {
@@ -149,7 +148,7 @@ it("rejects invalid or duplicate names, preserves exact values and clears only t
   expect(writes).toEqual([{ env: { KEEP: " a=b " } }, { env: {} }, { rules: null }]);
 });
 
-it("only removes server-defined MCP entries and supports HTTP alongside inherited switches", async () => {
+it("switches, removes and adds the server's MCP entries, HTTP ones too", async () => {
   const config = configuration({});
   const own = {
     name: "own",
@@ -161,24 +160,22 @@ it("only removes server-defined MCP entries and supports HTTP alongside inherite
     headers: null,
     enabled: true,
   } as const;
-  const inherited = { ...own, name: "inherited", enabled: false };
-  config.agent.mcpServers = [own, { name: inherited.name, enabled: false }];
-  config.merged.mcpServers = [own, inherited];
+  const off = { ...own, name: "off", enabled: false };
+  config.agent.mcpServers = [own, off];
   const writes: unknown[] = [];
   using _api = installConfigApi(async (request, path) => {
     if (request.method === "DELETE") {
       writes.push([request.method, path]);
-      config.merged.mcpServers = [inherited];
+      config.agent.mcpServers = [off];
     } else if (request.method === "PUT") {
       writes.push([request.method, path, await request.json()]);
-      if (path.endsWith("/enabled")) inherited.enabled = true;
+      if (path.endsWith("/enabled")) off.enabled = true;
     }
     return Response.json(config);
   });
   await using screen = await render(panel("agt_one"));
   await button(/MCP servers.*1 enabled/).click();
-  await expect.element(button("Remove inherited")).not.toBeInTheDocument();
-  await screen.getByRole("switch", { name: "Enable inherited" }).click();
+  await screen.getByRole("switch", { name: "Enable off" }).click();
   await expect.element(button(/MCP servers.*2 enabled/)).toBeVisible();
   await button("Remove own").click();
   await expect.element(button("Remove own")).not.toBeInTheDocument();
@@ -190,7 +187,7 @@ it("only removes server-defined MCP entries and supports HTTP alongside inherite
   await expect.element(textbox("MCP server name")).toHaveValue("");
   const base = "/paddock/agents/agt_one/config/mcp-servers";
   expect(writes).toEqual([
-    ["PUT", `${base}/inherited/enabled`, { enabled: true }],
+    ["PUT", `${base}/off/enabled`, { enabled: true }],
     ["DELETE", `${base}/own`],
     ["PUT", `${base}/net`, { kind: "http", url: "https://tool.test/mcp" }],
   ]);

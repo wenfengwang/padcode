@@ -193,9 +193,9 @@ Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=prod
   queue wake) follows one Paddock project session watch per user and reads a changed session's log
   after its own cursor. On its first start for a user it reads every session's log once to fill the
   search index and title untitled sessions; expect one burst of reads per user after the switch.
-  A session whose log cannot be read for a while (a sandbox waking, 503 `view_building`) is
-  retried on its own with backoff (Paddock's `retryAt` or `Retry-After` when it gives one, else
-  1 s doubling to 5 min) while the user's other sessions go on.
+  A session whose log cannot be read for a while is retried on its own with backoff (Paddock's
+  `retryAt` or `Retry-After` when it gives one, else 1 s doubling to 5 min) while the user's other
+  sessions go on.
 - Follow-up queues (migration `012_FollowUpQueue`, applied on start like the others): a message
   the user queues waits in the API database with its attachments (up to 32 MiB a message) until the
   API sends it as the next turn; `POST`/`PUT` on `/queue/...` accept bodies up to 48 MiB, so a proxy

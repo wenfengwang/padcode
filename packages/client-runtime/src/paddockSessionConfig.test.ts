@@ -1,4 +1,11 @@
-import type { LiveFacts, Marker, Model, PaddockClient } from "@paddockai/client";
+import type {
+  Config,
+  LayerConfig,
+  LiveFacts,
+  Marker,
+  Model,
+  PaddockClient,
+} from "@paddockai/client";
 import { ProviderInstanceId, type RuntimeMode } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -43,9 +50,8 @@ const live: LiveFacts = {
       description: " Reviews a diff ",
       scope: "project",
       enabled: true,
-      files: null,
     },
-    { name: "off", description: null, scope: null, enabled: false, files: null },
+    { name: "off", description: null, scope: null, enabled: false },
   ],
   env: null,
   context: null,
@@ -111,23 +117,21 @@ describe("existing session picks", () => {
   const session = { harness: "claude-code", config: { model, effort: "max" as const } };
   const requested = { session, draft: null, nodes: [] };
   const marker = {
-    scope: "session",
     turnId: null,
     at: { occurredAt: null, recordedAt: null },
     position: null,
   } as const;
-  const applied = (to: string, error: string | null) => ({
+  const applied = (effort: Config["effort"], refused: Record<string, string> = {}) => ({
     kind: "marker" as const,
     marker: {
       ...marker,
-      id: `applied_${to}`,
-      kind: "config_applied",
+      id: `applied_${effort}`,
+      type: "session.config.applied",
       data: {
-        configRevision: 2,
-        changes: [
-          { change: "model", from: live.model, to: model, action: "changed", error: null },
-          { change: "effort", from: "low", to, action: "changed", error },
-        ],
+        commit: "c1",
+        config: { model, effort } as Config,
+        had: { model: live.model, effort: "low" },
+        refused,
       },
     } satisfies Marker,
   });
@@ -151,7 +155,7 @@ describe("existing session picks", () => {
       selection: { instanceId, model },
       status: "Unconfirmed: Max",
     });
-    const nodes = [applied("max", "unsupported")];
+    const nodes = [applied("max", { effort: "unsupported" })];
     expect(paddockComposerModel({ ...switched, nodes })).toEqual({
       selection: { instanceId, model },
       status: "Effort unknown",
@@ -163,22 +167,20 @@ describe("existing session picks", () => {
   });
 
   it("does not use an old rejection or a late application for another effort as confirmation", () => {
-    const update = (id: string, from: string, to: string) => ({
+    const update = (id: string, from: Config["effort"], to: Config["effort"]) => ({
       kind: "marker" as const,
       marker: {
         ...marker,
         id,
-        kind: "config_updated",
+        type: "session.config.updated",
         data: {
-          layer: "session",
-          resetSessions: null,
-          configRevision: null,
-          changes: { effort: { from, to } },
+          from: { model, effort: from } as LayerConfig,
+          to: { model, effort: to } as LayerConfig,
         },
       } satisfies Marker,
     });
     const requestMax = update("requested_max", "low", "max");
-    const nodes = [applied("max", "unsupported"), requestMax, applied("low", null)];
+    const nodes = [applied("max", { effort: "unsupported" }), requestMax, applied("low")];
     const next = { ...requested, nodes, live: { model, effort: "low" as const } };
     expect(paddockComposerModel(next)).toEqual({
       selection: { instanceId, model, options: [{ id: "effort", value: "low" }] },
@@ -188,7 +190,7 @@ describe("existing session picks", () => {
       requestMax,
       update("requested_low", "max", "low"),
       update("requested_max_again", "low", "max"),
-      applied("max", null),
+      applied("max"),
     ];
     expect(paddockComposerModel({ ...next, nodes: repeated })).toEqual({
       selection: { instanceId, model, options: [{ id: "effort", value: "low" }] },
@@ -247,7 +249,10 @@ describe("existing session picks", () => {
 describe("draftSessionHarness", () => {
   const agents = [
     { environmentId: "bare", agent: { template: null } },
-    { environmentId: "configured", agent: { template: { name: "padcode", version: 2 } } },
+    {
+      environmentId: "configured",
+      agent: { template: { name: "padcode", version: 2, latest: 2 } },
+    },
   ];
 
   it("leaves the template's harness to the template, except on a bare agent", () => {

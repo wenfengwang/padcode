@@ -95,7 +95,6 @@ const tarHeader = (name: string, size: number, mode: number) => {
 
 export const templateBundle = (): Uint8Array<ArrayBuffer> => {
   const files: Array<readonly [string, string, number]> = [
-    [".paddock/bundle.json", JSON.stringify({ format: 1, template: "." }), 0o644],
     ["paddock.yaml", document, 0o644],
     ["setup.sh", setupScript, 0o755],
   ];
@@ -111,6 +110,35 @@ export const templateBundle = (): Uint8Array<ArrayBuffer> => {
   parts.push(new Uint8Array(1024));
   return new Uint8Array(NodeZlib.gzipSync(Buffer.concat(parts)));
 };
+
+/**
+ * Brings an agent's directory to `version` of the template, run in its sandbox: Paddock tags the
+ * version there, and a push to `main` puts the merge into effect. A failure changes nothing.
+ */
+export const upgradeScript = (version: number) => `set -e
+exec 2>&1
+cd ~/.paddock
+tag=template-${version}
+waited=0
+until git rev-parse -q --verify "refs/tags/$tag" >/dev/null; do
+  if [ "$waited" -ge 60 ]; then
+    echo "Version ${version} has not reached this server yet. Try again in ten minutes."
+    exit 1
+  fi
+  waited=$((waited + 1))
+  sleep 1
+done
+setup=$(mktemp)
+trap 'rm -f "$setup"' EXIT
+git show "$tag:setup.sh" >"$setup"
+sh "$setup"
+git merge --no-edit "$tag" || {
+  git merge --abort 2>/dev/null || true
+  echo "Nothing was changed. Ask the agent to merge $tag in ~/.paddock."
+  exit 1
+}
+git push
+`;
 
 export interface TemplateRef {
   readonly name: string;

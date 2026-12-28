@@ -461,27 +461,26 @@ function turnFailure(
   };
 }
 
-/**
- * The sidebar tracks the running child threads the main thread spawned and the task kinds the
- * summary reports.
- */
+const BACKGROUND_WORK_KIND = {
+  subagent: "subagent",
+  workflow: "subagent",
+  workflow_agent: "subagent",
+  ...BACKGROUND_TASK_KIND,
+} as const satisfies Record<
+  Session["summary"]["background"][number]["kind"],
+  OrchestrationV2PendingBackgroundTask["kind"]
+>;
+
+/** The sidebar tracks the running child threads the main thread spawned and the running tasks. */
 export function paddockBackgroundWork(
   session: Session,
 ): ReadonlyArray<OrchestrationV2PendingBackgroundTask> {
-  const { threads, tasks } = session.summary.background;
-  const threadCount =
-    threads?.reduce((total, group) => total + (group.direct ? group.count : 0), 0) ?? 0;
-  const pending: OrchestrationV2PendingBackgroundTask[] = Array.from(
-    { length: threadCount },
-    (_, index) => ({ taskId: `${session.id}:thread:${index}`, kind: "subagent" }),
+  return session.summary.background.flatMap(({ kind, direct, running }) =>
+    Array.from({ length: direct ? (running ?? 0) : 0 }, (_, index) => ({
+      taskId: `${session.id}:${kind}:${index}`,
+      kind: BACKGROUND_WORK_KIND[kind],
+    })),
   );
-  let index = 0;
-  for (const { count, kind } of tasks ?? []) {
-    for (let i = 0; i < count; i++) {
-      pending.push({ taskId: `${session.id}:task:${index++}`, kind: BACKGROUND_TASK_KIND[kind] });
-    }
-  }
-  return pending;
 }
 
 /** The model option a Paddock session's effort is carried in. */
@@ -530,6 +529,13 @@ export function paddockSessionTakesModel(session: Session, pick: ModelSelection)
   );
 }
 
+/** The name of a session without a title; Paddock starts some itself, under external ids of its own. */
+function untitledSessionTitle({ externalId }: Session, resolve: M): string {
+  if (externalId === "template") return resolve(msg("Template updates"));
+  const entry = /^inbox-(.+)$/u.exec(externalId ?? "")?.[1];
+  return entry === undefined ? resolve(UNTITLED_SESSION_TITLE) : resolve(msg`Inbox: ${{ entry }}`);
+}
+
 /**
  * A Paddock session as the T3 thread shell: the agent is the environment, metadata the shared
  * attributes, `readState` the viewer's visits and list placement, the summary the status and last
@@ -563,7 +569,7 @@ export function paddockThreadShell(
     creationSource: "web",
     id,
     projectId,
-    title: metadataText(session, "title")?.trim() ?? resolve(UNTITLED_SESSION_TITLE),
+    title: metadataText(session, "title")?.trim() ?? untitledSessionTitle(session, resolve),
     providerInstanceId: instanceId,
     modelSelection: sessionModelSelection(
       session,

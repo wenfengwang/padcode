@@ -52,7 +52,6 @@ export const defaultOptions = (): ConsumerOptions => ({
 
 const HANDLER_ATTEMPTS = 3;
 const EVENTS_PAGE = 200;
-const SESSIONS_PAGE = 100;
 const RETRY_BATCH = 10;
 const RETRY_IDLE = Duration.seconds(30);
 const RETRY_PAUSE = Duration.seconds(5);
@@ -630,19 +629,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
         if (typeof cursor === "string") yield* saveWatch(lease, agentId, cursor);
       });
 
-      const sweep = Effect.fn("Streams.sweep")(function* (context: StreamContext) {
-        const sessions = context.paddock.agent(agentId).sessions;
-        const { listed, since } = yield* call(async (signal) => {
-          const listed: Array<Session> = [];
-          let since: string | undefined;
-          for await (const page of sessions.list({ limit: SESSIONS_PAGE }, { signal }).pages()) {
-            since ??= page.watchCursor;
-            listed.push(
-              ...page.data.filter((session) => session.agentId === agentId && !session.deleted),
-            );
-          }
-          return { listed, since };
-        }).pipe(Effect.mapError(failed));
+      const sweep = Effect.fn("Streams.sweep")(function* (listed: ReadonlyArray<Session>) {
         const ids = listed.map((session) => session.id);
         yield* claimCursors(lease, agentId, ids);
         for (const session of listed) yield* consume(session, true);
@@ -654,8 +641,6 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
             }
           }),
         );
-        if (since !== undefined) yield* saveWatch(lease, agentId, since);
-        return since;
       });
 
       const attempt = Effect.gen(function* () {
@@ -665,7 +650,24 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
         );
         const context = contextFor(owner, agentId);
         const sessions = owner.paddock.agent(agentId).sessions;
-        const since = (yield* loadWatch(lease, agentId)) ?? (yield* sweep(context));
+        const since = yield* loadWatch(lease, agentId);
+        // A watch without `since` begins with every session; a cut before `synced` begins it anew.
+        let listing: Array<Session> | null = since === undefined ? [] : null;
+        const receive = Effect.fn("Streams.receive")(function* (update: SessionsUpdate) {
+          if (listing !== null) {
+            if (update.kind === "connection" && update.state === "reconnecting") listing = [];
+            if (update.kind === "session") {
+              if (update.session.agentId === agentId) listing.push(update.session);
+              return;
+            }
+            if (update.kind === "synced") {
+              const listed = listing;
+              listing = null;
+              yield* sweep(listed);
+            }
+          }
+          yield* onUpdate(update, context);
+        });
         return yield* Effect.acquireUseRelease(
           Effect.sync(() => sessions.watch(since === undefined ? {} : { since })),
           (watch) =>
@@ -673,9 +675,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
               since !== undefined && isRejectedCursor(error) ? new WatchRejected() : failed(error),
             ).pipe(
               Stream.runForEach((update) =>
-                onUpdate(update, context).pipe(
-                  Effect.tap(() => Effect.sync(() => (progressed = true))),
-                ),
+                receive(update).pipe(Effect.tap(() => Effect.sync(() => (progressed = true)))),
               ),
               Effect.andThen(Effect.fail(failed(new Error("session watch closed")))),
             ),
