@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
-import { readStack } from "./stack.ts";
+import { readStack, runInSandbox } from "./stack.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
@@ -68,12 +68,10 @@ test("saves a folder with no sessions, keeps it after a reload, and starts a ses
   await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
   const agentId = await seedAgent(page);
   const folder = `rb-pf-added-${NodeCrypto.randomUUID().slice(0, 8)}`;
-  const made = await paddock<{ exitCode: number; stderr: string }>(
-    request,
-    "POST",
-    `/agents/${agentId}/exec`,
-    { command: ["mkdir", "-p", folder], cwd: workspace },
-  );
+  const made = await runInSandbox(request, agentId, {
+    command: ["mkdir", "-p", folder],
+    cwd: workspace,
+  });
   expect(made.exitCode, made.stderr).toBe(0);
   await paddock(request, "POST", `/agents/${agentId}/sessions`, {
     metadata: { title: `PF root ${folder}` },

@@ -132,12 +132,19 @@ setup=$(mktemp)
 trap 'rm -f "$setup"' EXIT
 git show "$tag:setup.sh" >"$setup"
 sh "$setup"
-git merge --no-edit "$tag" || {
-  git merge --abort 2>/dev/null || true
+before=$(git rev-parse HEAD)
+unchanged() {
   echo "Nothing was changed. Ask the agent to merge $tag in ~/.paddock."
   exit 1
 }
-git push
+git merge --no-edit "$tag" || {
+  git merge --abort 2>/dev/null || true
+  unchanged
+}
+git push || {
+  git reset --quiet --keep "$before"
+  unchanged
+}
 `;
 
 export interface TemplateRef {

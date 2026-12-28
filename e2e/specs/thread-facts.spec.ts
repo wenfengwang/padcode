@@ -211,8 +211,8 @@ test("the agent's todo list shows in Thread Details under Tasks", async ({ page,
   const viewItems = [
     ...(view.items ?? []),
     ...(view.turns ?? []).flatMap((turn) => turn.items),
-  ] as Array<{ kind: string; entries?: { text: string; status: string }[] }>;
-  const planItems = viewItems.filter((item) => item.kind === "plan");
+  ] as Array<{ message?: { kind: string } }>;
+  const planItems = viewItems.filter((item) => item.message?.kind === "assistant.plan");
   expect(planItems.length, "the harness emitted no plan item for the todo list").toBeGreaterThan(0);
 
   const details = page.locator("[data-thread-details-card]");

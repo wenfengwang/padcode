@@ -1242,6 +1242,20 @@ exit "$code"\n`,
 
           git("reset", "--quiet", "--hard", "origin/main");
           commit({ "AGENTS.md": "Written by the agent\n" });
+          const written = git("rev-parse", "HEAD");
+          const check = NodePath.join(live, "hooks", "pre-receive");
+          NodeFS.writeFileSync(check, "#!/bin/sh\necho 'paddock.yaml is not valid'\nexit 1\n", {
+            mode: 0o755,
+          });
+          const rejected = yield* upgrade;
+          assert.strictEqual(rejected.status, 409);
+          assert.include(rejected.body.error.message, "paddock.yaml is not valid");
+          assert.deepStrictEqual(
+            [git("rev-parse", "HEAD"), git("status", "--short")],
+            [written, ""],
+          );
+
+          NodeFS.rmSync(check);
           assert.strictEqual((yield* upgrade).status, 200);
           assert.isTrue(NodeFS.existsSync(NodePath.join(home.path, "tools")));
           assert.strictEqual(

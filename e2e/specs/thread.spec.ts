@@ -114,9 +114,11 @@ test("a reply sent from the composer shows as a reply, and the agent reads its c
     ...(view.queue ?? []),
     ...(view.items ?? []),
     ...(view.turns ?? []).flatMap((turn: { items: unknown[] }) => turn.items),
-  ] as Array<{ kind: string; message?: { text?: string; metadata?: Record<string, unknown> } }>;
+  ] as Array<{
+    message?: { kind: string; text?: string; metadata?: Record<string, unknown> };
+  }>;
   const sent = inputs.find(
-    (item) => item.kind === "input" && (item.message?.text ?? "").includes("R4-FOLLOW"),
+    (item) => item.message?.kind === "user.text" && (item.message.text ?? "").includes("R4-FOLLOW"),
   );
   expect(sent?.message?.text).toContain("<t3_context");
   expect(sent?.message?.metadata?.context).toBeTruthy();

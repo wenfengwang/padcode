@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import { type APIRequestContext, expect, test } from "@playwright/test";
 
-import { readStack } from "./stack.ts";
+import { readStack, runInSandbox } from "./stack.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
@@ -48,19 +48,14 @@ test("opening a thread while its sandbox sleeps runs nothing in the sandbox and 
   });
   expect(created.status()).toBe(200);
   const agentId = ((await created.json()) as { id: string }).id;
-  const made = await paddock<{ exitCode: number; stderr: string }>(
-    request,
-    "POST",
-    `/agents/${agentId}/exec`,
-    {
-      command: [
-        "sh",
-        "-c",
-        `mkdir -p repo-${run} plain-${run} && git -C repo-${run} init -q && git -C repo-${run} remote add origin https://github.com/acme/sleep-${run}.git`,
-      ],
-      cwd: workspace,
-    },
-  );
+  const made = await runInSandbox(request, agentId, {
+    command: [
+      "sh",
+      "-c",
+      `mkdir -p repo-${run} plain-${run} && git -C repo-${run} init -q && git -C repo-${run} remote add origin https://github.com/acme/sleep-${run}.git`,
+    ],
+    cwd: workspace,
+  });
   expect(made.exitCode, made.stderr).toBe(0);
   const opened = await paddock<{ session: { id: string } }>(
     request,

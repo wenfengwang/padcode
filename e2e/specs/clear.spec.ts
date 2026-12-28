@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
-import { readStack } from "./stack.ts";
+import { readStack, runInSandbox } from "./stack.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
@@ -111,12 +111,10 @@ test("/clear starts the next message in a new linked session and opens it", asyn
   test.setTimeout(480_000);
   const agentId = await signIn(page);
   const folder = `rb-clear-${NodeCrypto.randomUUID().slice(0, 8)}`;
-  const made = await paddock<{ exitCode: number; stderr: string }>(
-    request,
-    "POST",
-    `/agents/${agentId}/exec`,
-    { command: ["mkdir", "-p", folder], cwd: workspace },
-  );
+  const made = await runInSandbox(request, agentId, {
+    command: ["mkdir", "-p", folder],
+    cwd: workspace,
+  });
   expect(made.exitCode, made.stderr).toBe(0);
   agentWithLayerValue = agentId;
   await paddock(request, "PATCH", `/agents/${agentId}/config`, { askUserTimeout: 321 });

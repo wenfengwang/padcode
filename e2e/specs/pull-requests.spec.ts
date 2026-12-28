@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
-import { readStack, runDir } from "./stack.ts";
+import { readStack, runDir, runInSandbox } from "./stack.ts";
 import {
   githubPullRequestKey,
   linkedPullRequests,
@@ -70,19 +70,14 @@ async function signIn(page: Page): Promise<string> {
 }
 
 async function seedRepository(request: APIRequestContext, agentId: string, folder: string) {
-  const result = await paddock<{ exitCode: number; stderr: string }>(
-    request,
-    "POST",
-    `/agents/${agentId}/exec`,
-    {
-      command: [
-        "sh",
-        "-c",
-        `git init --quiet -b main ${folder} && cd ${folder} && git remote add origin https://github.com/acme/widgets.git && git -c user.name=e2e -c user.email=e2e@padcode.invalid commit --quiet --allow-empty -m init && git branch rb-333-other`,
-      ],
-      cwd: workspace,
-    },
-  );
+  const result = await runInSandbox(request, agentId, {
+    command: [
+      "sh",
+      "-c",
+      `git init --quiet -b main ${folder} && cd ${folder} && git remote add origin https://github.com/acme/widgets.git && git -c user.name=e2e -c user.email=e2e@padcode.invalid commit --quiet --allow-empty -m init && git branch rb-333-other`,
+    ],
+    cwd: workspace,
+  });
   expect(result.exitCode, result.stderr).toBe(0);
 }
 

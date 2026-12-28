@@ -13,20 +13,19 @@ const agentName = "rb-e2e-q1";
 
 test.use({ baseURL: stack.webUrl });
 
-interface InputItem {
-  readonly kind: "input";
-  readonly state: "queued" | "accepted" | "cancelled" | "refused";
-  readonly message: { readonly text?: string | null };
+interface ViewItem {
+  readonly state: string;
+  readonly message?: { readonly kind: string; readonly text?: string };
 }
 
 interface SessionView {
   readonly summary: { readonly running: boolean };
   readonly turns: ReadonlyArray<{
     readonly id: string;
-    readonly items: ReadonlyArray<{ readonly kind: string; readonly state?: string }>;
+    readonly items: ReadonlyArray<ViewItem>;
   }>;
-  readonly queue: ReadonlyArray<InputItem>;
-  readonly items: ReadonlyArray<unknown>;
+  readonly queue: ReadonlyArray<ViewItem>;
+  readonly items: ReadonlyArray<ViewItem>;
 }
 
 interface PadcodeQueue {
@@ -43,16 +42,16 @@ async function view(request: APIRequestContext, sessionId: string): Promise<Sess
 }
 
 /** The inputs Paddock has for the session, in the order it took them. */
-function inputs(session: SessionView): ReadonlyArray<InputItem> {
+function inputs(session: SessionView): ReadonlyArray<ViewItem> {
   return [
     ...session.turns.flatMap((turn) => turn.items),
     ...session.items,
     ...session.queue,
-  ].filter((item): item is InputItem => (item as { kind?: string }).kind === "input");
+  ].filter((item) => item.message?.kind === "user.text");
 }
 
 function inputIndex(session: SessionView, marker: string): number {
-  return inputs(session).findIndex((input) => (input.message.text ?? "").includes(marker));
+  return inputs(session).findIndex((input) => (input.message?.text ?? "").includes(marker));
 }
 
 async function padcodeQueue(page: Page, sessionId: string): Promise<PadcodeQueue> {
@@ -99,7 +98,9 @@ async function startSleepingTurn(
     .poll(
       async () =>
         (await view(request, session.id)).turns.some((turn) =>
-          turn.items.some((item) => item.kind === "tool_call" && item.state === "running"),
+          turn.items.some(
+            (item) => item.message?.kind === "assistant.tool_call" && item.state === "running",
+          ),
         ),
       { timeout: 180_000 },
     )

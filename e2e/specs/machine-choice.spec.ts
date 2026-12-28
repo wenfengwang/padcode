@@ -1,28 +1,20 @@
 import * as NodeCrypto from "node:crypto";
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
 
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
-import { readStack } from "./stack.ts";
+import { readStack, runInSandbox } from "./stack.ts";
 
 const stack = readStack();
-const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
-const credential = NodeFS.readFileSync(NodePath.join(keys, "local-secret"), "utf8").trim();
 const workspace = "/home/user/workspace";
 const names = ["rb-w2a-g05-a", "rb-w2a-g05-b"] as const;
 
 test.use({ baseURL: stack.webUrl });
 
 async function exec(request: APIRequestContext, agentId: string, script: string) {
-  const response = await request.post(`${stack.paddockUrl}/v1/agents/${agentId}/exec`, {
-    headers: { authorization: `Bearer ${credential}` },
-    data: { command: ["sh", "-c", script], cwd: workspace },
-    timeout: 180_000,
+  const result = await runInSandbox(request, agentId, {
+    command: ["sh", "-c", script],
+    cwd: workspace,
   });
-  expect(response.ok(), await response.text()).toBe(true);
-  const result = (await response.json()) as { exitCode: number; stderr: string };
   expect(result.exitCode, result.stderr).toBe(0);
 }
 
