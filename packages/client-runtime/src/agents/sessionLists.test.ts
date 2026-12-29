@@ -1,4 +1,10 @@
-import type { PaddockClient, Session, SessionList, SessionsFollow } from "@paddockai/client";
+import type {
+  ConnectionUpdate,
+  PaddockClient,
+  Session,
+  SessionList,
+  SessionsFollow,
+} from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -25,9 +31,9 @@ function session(index: number, agentId = ONE): Session {
   } as unknown as Session;
 }
 
-/** The SDK's follow of one agent's sessions, given its lists by the test. */
+/** The SDK's follow of one agent's sessions, given its lists and its connection by the test. */
 function fakeFollow() {
-  const lists: Array<SessionList> = [];
+  const updates: Array<SessionList | ConnectionUpdate> = [];
   let refusal: Error | null = null;
   let wake = () => {};
   const follow = {
@@ -35,8 +41,13 @@ function fakeFollow() {
     reconnects: 0,
     closed: false,
     give(sessions: ReadonlyArray<Session>) {
-      follow.state = "open";
-      lists.push({ sessions, hasMore: false });
+      follow.connect("open");
+      updates.push({ kind: "list", sessions, hasMore: false });
+      wake();
+    },
+    connect(state: ConnectionUpdate["state"]) {
+      follow.state = state;
+      updates.push({ kind: "connection", state, retryInMs: null, error: null });
       wake();
     },
     refuse(error: Error) {
@@ -52,9 +63,9 @@ function fakeFollow() {
     },
     async *[Symbol.asyncIterator]() {
       while (!follow.closed) {
-        const list = lists.shift();
-        if (list !== undefined) {
-          yield list;
+        const update = updates.shift();
+        if (update !== undefined) {
+          yield update;
           continue;
         }
         if (refusal !== null) throw refusal;
@@ -341,7 +352,7 @@ describe("agent session lists", () => {
     const read = () => h.registry.get(h.lists.agentSessionListAtom(ONE)).read;
     await vi.advanceTimersByTimeAsync(60_000);
     expect(read()).toEqual({ state: "reading" });
-    one.follows[0]!.state = "reconnecting";
+    one.follows[0]!.connect("reconnecting");
     await vi.advanceTimersByTimeAsync(3_000);
     expect(read()).toEqual({ state: "failed", error: "no connection to Paddock" });
     h.lists.retryFailedAgentSessionLists();
@@ -350,7 +361,7 @@ describe("agent session lists", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(read()).toEqual({ state: "read" });
     // What is in view stays current by itself, so a later cut is not worth a word.
-    one.follows[0]!.state = "reconnecting";
+    one.follows[0]!.connect("reconnecting");
     await vi.advanceTimersByTimeAsync(60_000);
     expect(read()).toEqual({ state: "read" });
     expect(one.follows).toHaveLength(1);

@@ -100,7 +100,6 @@ function turn(sessionId: string, index: number): Turn {
         ...said(answer, `Answer ${index} for ${sessionId}.`),
         kind: "assistant.text",
         phase: null,
-        stopReason: null,
       },
       state: "complete",
     },
@@ -222,6 +221,7 @@ export function fakePaddockClient(): PaddockClient {
         follow: () =>
           openWatch([
             {
+              kind: "list",
               sessions: installed.sessions
                 .filter((session) => session.agentId === agentId)
                 .map(sessionOf),

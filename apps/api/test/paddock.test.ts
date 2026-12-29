@@ -75,7 +75,6 @@ const sandboxOn = (provider: string, state: AgentSandbox["state"] = "sleeping"):
   state,
   provider,
   scope: provider.startsWith("sbp_") ? "project" : "deployment",
-  options: {},
   holds: null,
   idleSleepSeconds: 0,
 });

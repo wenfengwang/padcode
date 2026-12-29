@@ -783,8 +783,7 @@ function PaddockThreadRoute(
     receipt.session.id === props.route.params?.threadId &&
     timeline.session === null &&
     connection !== "error" &&
-    connection !== "deleted" &&
-    error === null
+    connection !== "deleted"
       ? receipt
       : null;
   if (submitted !== receipt) setReceipt(submitted);

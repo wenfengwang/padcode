@@ -110,10 +110,11 @@ function driveSessionList(input: {
       unanswered = setInterval(() => {
         if (list.state === "reconnecting") fail(NO_CONNECTION);
       }, UNANSWERED_MS);
-      for await (const { sessions } of list) {
+      for await (const update of list) {
+        if (update.kind !== "list") continue;
         clearInterval(unanswered);
         failures = 0;
-        set(sessions, READ);
+        set(update.sessions, READ);
       }
     } catch (cause) {
       follow = null;

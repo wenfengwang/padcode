@@ -176,9 +176,9 @@ function testItem(turnId: string, step: PaddockTestStep, position: string): Item
           kind: "assistant.text",
           text: id,
           phase: step[3]?.phase ?? null,
-          stopReason: step[3]?.stopReason ?? null,
         },
         state: step[3]?.state ?? "complete",
+        modelMessageId: id,
       };
     case "subagent":
     case "tool": {
@@ -229,8 +229,12 @@ export function paddockTestTimeline(
     nodes: turns.map((spec): PaddockTimelineNode => {
       const start = next();
       const results: TurnHead["results"] = [];
+      const modelMessageStops: TurnHead["modelMessageStops"] = {};
       const entries = spec.steps.map((step) => {
         const item = testItem(spec.id, step, next());
+        if (step[0] === "text" && step[3]?.stopReason !== undefined) {
+          modelMessageStops[step[1]] = step[3].stopReason;
+        }
         if (step[0] === "text" && step[3]?.result) {
           results.push({
             id: `${item.id}:result`,
@@ -264,6 +268,7 @@ export function paddockTestTimeline(
           error: null,
           stats: null,
           results,
+          modelMessageStops,
           stoppedBy:
             spec.state === "stopped" ? { kind: "user", id: "usr_1", name: TEST_USER } : null,
           startedAt: stamp(spec.start),

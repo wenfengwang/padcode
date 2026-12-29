@@ -600,7 +600,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
             id,
             kind,
             text,
-            ...(kind === "user.text" ? {} : { phase: null, stopReason: null }),
+            ...(kind === "user.text" ? {} : { phase: null }),
             replyTo: null,
             metadata,
           },

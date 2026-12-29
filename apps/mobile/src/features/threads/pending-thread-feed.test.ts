@@ -379,6 +379,7 @@ describe("a message sent to an idle Paddock session", () => {
         startedAt: stamp,
         endedAt: open ? null : stamp,
         position: `${id}_0`,
+        modelMessageStops: {},
       } as unknown as TurnHead,
       entries: entries as never,
     }) satisfies PaddockTimelineNode;

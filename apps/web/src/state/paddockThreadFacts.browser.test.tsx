@@ -82,6 +82,7 @@ function turnOf(
     startedAt: at,
     endedAt: at,
     position: `${String(index).padStart(6, "0")}0`,
+    modelMessageStops: {},
     stats: null,
     items: [
       item(
@@ -90,12 +91,7 @@ function turnOf(
         { kind: "user.text", text: `ask ${text}` },
         { actor: { id: "user_1", name: "Wen", kind: "user" }, state: "accepted" },
       ),
-      item(
-        "text",
-        2,
-        { kind: "assistant.text", text, phase: null, stopReason: null },
-        { state: "complete" },
-      ),
+      item("text", 2, { kind: "assistant.text", text, phase: null }, { state: "complete" }),
     ],
   };
 }

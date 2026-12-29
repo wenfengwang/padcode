@@ -4067,7 +4067,6 @@ describe("MessagesTimeline on a Paddock session", () => {
         kind: "assistant.text",
         text: answer,
         phase: null,
-        stopReason: null,
       },
       state,
     },
@@ -4215,8 +4214,6 @@ describe("routine sandbox and runtime notices", () => {
       optimisticMessages: [],
     });
   const markers = [
-    marker("evt_slept", "agent.sandbox.slept"),
-    marker("evt_woke", "agent.sandbox.woke", { trigger: "message" }),
     marker("evt_cold", "agent.sandbox.rebooted", { reason: "cold_boot" }),
     marker("evt_upgrade", "agent.daemon.upgraded", { from: "0.2.0", to: "0.2.1" }),
     marker("evt_hung", "agent.sandbox.rebooted", { reason: "daemon_hung" }),
@@ -4234,32 +4231,24 @@ describe("routine sandbox and runtime notices", () => {
     await using screen = await renderTimeline(entriesOf(markers));
     await vi.waitFor(() => expect(screen.text()).toContain(LOST));
     expect(screen.text()).toContain(HUNG);
-    expect(screen.text()).not.toContain("The sandbox went to sleep.");
-    expect(screen.text()).not.toContain("The sandbox woke up for a new message.");
     expect(screen.text()).not.toContain("The sandbox restarted.");
     expect(screen.text()).not.toContain("The agent's runtime was upgraded");
 
-    await act(async () => __setUserSettingsForTests({ showSandboxSleepWakeNotices: true }));
-    await vi.waitFor(() => expect(screen.text()).toContain("The sandbox went to sleep."));
-    expect(screen.text()).toContain("The sandbox woke up for a new message.");
-    expect(screen.text()).not.toContain("The sandbox restarted.");
-    expect(screen.text()).not.toContain("The agent's runtime was upgraded");
-
-    await act(async () =>
-      __setUserSettingsForTests({
-        showSandboxRestartNotices: true,
-        showRuntimeUpgradeNotices: true,
-      }),
-    );
+    await act(async () => __setUserSettingsForTests({ showSandboxRestartNotices: true }));
     await vi.waitFor(() => expect(screen.text()).toContain("The sandbox restarted."));
-    expect(screen.text()).toContain("The agent's runtime was upgraded from 0.2.0 to 0.2.1.");
     expect(labelWith(screen.container, "The sandbox restarted.")?.className).not.toContain(
       "text-warning",
     );
+    expect(screen.text()).not.toContain("The agent's runtime was upgraded");
 
-    await act(async () => __setUserSettingsForTests({ showSandboxSleepWakeNotices: false }));
-    await vi.waitFor(() => expect(screen.text()).not.toContain("The sandbox went to sleep."));
-    expect(screen.text()).toContain("The sandbox restarted.");
+    await act(async () => __setUserSettingsForTests({ showRuntimeUpgradeNotices: true }));
+    await vi.waitFor(() =>
+      expect(screen.text()).toContain("The agent's runtime was upgraded from 0.2.0 to 0.2.1."),
+    );
+
+    await act(async () => __setUserSettingsForTests({ showSandboxRestartNotices: false }));
+    await vi.waitFor(() => expect(screen.text()).not.toContain("The sandbox restarted."));
+    expect(screen.text()).toContain("The agent's runtime was upgraded from 0.2.0 to 0.2.1.");
   });
 
   it("keeps notices that need the user in zen, errors in red and warnings in amber", async () => {
@@ -4270,7 +4259,7 @@ describe("routine sandbox and runtime notices", () => {
     await using screen = await renderTimeline(entriesOf(markers));
     await vi.waitFor(() => expect(screen.text()).toContain(LOST));
     expect(screen.text()).toContain(HUNG);
-    expect(screen.text()).not.toContain("The sandbox went to sleep.");
+    expect(screen.text()).not.toContain("The sandbox restarted.");
     expect(labelWith(screen.container, LOST)?.className).toContain("text-destructive");
     expect(labelWith(screen.container, HUNG)?.className).toContain("text-warning");
   });
@@ -4339,7 +4328,6 @@ describe("Paddock model errors", () => {
       kind: "assistant.text",
       text: value,
       phase: null,
-      stopReason: null,
     },
     state: "complete",
   });

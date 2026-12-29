@@ -282,7 +282,6 @@ it("a message sent to an idle session stays a sent bubble from queued to accepte
       kind: "assistant.text",
       text: "Answered while idle.",
       phase: null,
-      stopReason: null,
       replyTo: null,
       metadata: {},
     },

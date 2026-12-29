@@ -1,6 +1,12 @@
 import { installTestComposer } from "../../testing/composerAccount";
 import { RegistryContext } from "@effect/atom-react";
-import type { PaddockClient, Session, SessionSnapshot } from "@paddockai/client";
+import {
+  PaddockConnectionError,
+  type ConnectionUpdate,
+  type PaddockClient,
+  type Session,
+  type SessionSnapshot,
+} from "@paddockai/client";
 import { PaddockProvider } from "@paddockai/react";
 import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -307,7 +313,7 @@ const session = {
 
 installTestComposer();
 
-async function mountDraft() {
+async function mountDraft(before: ReadonlyArray<ConnectionUpdate> = []) {
   fake.frames = [];
   fake.branch = null;
   fake.account = "one";
@@ -340,6 +346,7 @@ async function mountDraft() {
         close: () => {},
         reconnect: () => {},
         async *[Symbol.asyncIterator]() {
+          yield* before;
           const first = await snapshot.promise;
           if (first === null) {
             yield { kind: "end", reason: "deleted" };
@@ -453,6 +460,7 @@ it("keeps the composer and first bubble through create, a faster list update, a 
           stoppedBy: null,
           harnessTurnId: null,
           position: "10",
+          modelMessageStops: {},
           items: [{ ...input(id, "first"), turnId, state: "accepted", position: "11" }],
         },
       ],
@@ -520,6 +528,27 @@ it("keeps a failed draft and reuses its message id on retry, without replaying i
   expect(screen.container.textContent).not.toContain("first");
   expect(fake.create).toHaveBeenCalledTimes(2);
   expect(fake.send).not.toHaveBeenCalled();
+});
+
+it("keeps the first bubble while the watch's first connection is tried again", async () => {
+  using screen = await mountDraft([
+    {
+      kind: "connection",
+      state: "reconnecting",
+      retryInMs: 500,
+      error: new PaddockConnectionError("offline"),
+    },
+  ]);
+  fake.create.mockImplementationOnce(async ({ message }) => ({
+    session,
+    created: true,
+    messageId: message.messageId,
+  }));
+  await act(async () => {
+    await screen.send();
+  });
+  expect(screen.container.textContent).toContain("first");
+  expect(fake.opening).not.toHaveBeenCalled();
 });
 
 it.each(["thread", "account", "deletion"])(

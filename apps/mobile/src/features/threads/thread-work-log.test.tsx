@@ -145,6 +145,7 @@ const turnHead = {
   startedAt: stamp,
   endedAt: stamp,
   position: "0000000001",
+  modelMessageStops: {},
 };
 
 const written = { replyTo: null, metadata: {} };
@@ -371,7 +372,6 @@ describe("Paddock error rows", () => {
       kind: "assistant.text",
       text: value,
       phase: null,
-      stopReason: null,
     },
     state: "complete",
   });

@@ -87,7 +87,7 @@ const paddock = vi.hoisted(() => {
               if (answer instanceof Error) throw answer;
               if (answer !== given && answer !== null) {
                 given = answer;
-                yield { sessions: given, hasMore: false };
+                yield { kind: "list" as const, sessions: given, hasMore: false };
               } else await new Promise<void>((resolve) => waiting.push(resolve));
             }
           },

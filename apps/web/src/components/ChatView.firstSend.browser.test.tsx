@@ -70,7 +70,7 @@ vi.mock(import("~/state/paddockClient"), async () => {
             close: () => {},
             async *[Symbol.asyncIterator]() {
               while (true) {
-                yield { sessions: fake.listed, hasMore: false };
+                yield { kind: "list", sessions: fake.listed, hasMore: false };
                 await new Promise<void>((resolve) => fake.listeners.add(resolve));
               }
             },

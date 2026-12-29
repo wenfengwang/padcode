@@ -1,7 +1,6 @@
 import type {
   Actor,
   AgentCommitAcceptedData,
-  AgentSandboxWokeData,
   Item,
   KilledReason,
   KnownMessage,
@@ -648,20 +647,23 @@ function textItem(item: TextItem, ctx: Context): OrchestrationV2TurnItem | null 
   };
 }
 
-function harnessPhase({ message }: TextItem): AssistantPhase | undefined {
+function harnessPhase(
+  { message }: TextItem,
+  stopReason: string | undefined,
+): AssistantPhase | undefined {
   switch (message.phase) {
     case "commentary":
     case "partial_answer":
     case "final_answer":
       return message.phase;
   }
-  return message.stopReason === "toolUse" ? "commentary" : undefined;
+  return stopReason === "toolUse" ? "commentary" : undefined;
 }
 
 /**
- * Which texts of a turn are its answer. Codex marks each text with a phase and Pi with its stop
- * reason; Claude Code reports the answer as the turn's result. A settled turn no harness marked
- * answers with its last text.
+ * Which texts of a turn are its answer. Codex marks each text with a phase and Pi each model
+ * message with its stop reason; Claude Code reports the answer as the turn's result. A settled turn
+ * no harness marked answers with its last text.
  */
 export function paddockTextPhases(
   turn: TurnHead,
@@ -674,12 +676,13 @@ export function paddockTextPhases(
       ? [entry.item]
       : [],
   );
+  const stopReason = (item: TextItem) => turn.modelMessageStops[item.modelMessageId ?? ""];
   const phases = new Map<string, AssistantPhase>();
   for (const item of texts) {
-    const phase = harnessPhase(item);
+    const phase = harnessPhase(item, stopReason(item));
     if (phase !== undefined) phases.set(item.id, phase);
   }
-  const stopped = texts.findLast((item) => item.message.stopReason === "stop");
+  const stopped = texts.findLast((item) => stopReason(item) === "stop");
   if (stopped !== undefined && !phases.has(stopped.id)) phases.set(stopped.id, "final_answer");
   if (turn.endedAt === null) return phases;
   if (turn.results.length > 1) {
@@ -1358,16 +1361,6 @@ function turnEndItem(
   return { ...end, type: "system_notice", message, level: open ? "info" : "warning" };
 }
 
-const WAKE_NOTICES: Readonly<Record<string, Msg | string>> = {
-  message: msg("The sandbox woke up for a new message."),
-  file: msg("The sandbox woke up to read files."),
-  exec: msg("The sandbox woke up to run a command."),
-  pty: msg("The sandbox woke up for a terminal."),
-  fork: msg("The sandbox woke up for the first time after the fork."),
-  inbox: msg("The sandbox woke up for work in the agent's inbox."),
-  commit: msg("The sandbox woke up to load a change to the agent."),
-} satisfies Record<AgentSandboxWokeData["trigger"], Msg | string>;
-
 function configValue(value: unknown, resolve: M): string {
   if (value === null || value === undefined) return resolve(msg("default"));
   const shown = typeof value === "string" ? value : JSON.stringify(value);
@@ -1417,18 +1410,6 @@ function commitNotice({ author, message }: AgentCommitAcceptedData, resolve: M):
 
 function markerNotice(marker: Marker, cwd: string, resolve: M): Notice | null {
   switch (marker.type) {
-    case "agent.sandbox.woke":
-      return {
-        message: resolve(WAKE_NOTICES[marker.data.trigger] ?? msg("The sandbox woke up.")),
-        level: "info",
-        routine: "sandbox_sleep_wake",
-      };
-    case "agent.sandbox.slept":
-      return {
-        message: resolve(msg("The sandbox went to sleep.")),
-        level: "info",
-        routine: "sandbox_sleep_wake",
-      };
     case "agent.sandbox.lost":
       return { message: deletedSandboxWorkspaceMessage(cwd), level: "error" };
     case "agent.sandbox.recreated":

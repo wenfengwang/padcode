@@ -142,13 +142,13 @@ const textItem = (
   id,
   state,
   position,
+  modelMessageId: id,
   message: {
     ...written,
     id,
     kind: "assistant.text",
     text: id,
     phase: null,
-    stopReason: null,
     ...message,
   },
 });
@@ -1536,7 +1536,9 @@ describe("Paddock facts on the timeline", () => {
     expect(
       phaseOf(
         rows([
-          turnOf([textItem("a", { stopReason: "toolUse" }), textItem("b", { stopReason: "stop" })]),
+          turnOf([textItem("a"), textItem("b")], {
+            modelMessageStops: { a: "toolUse", b: "stop" },
+          }),
         ]),
       ),
     ).toEqual(["commentary", "final_answer"]);
@@ -1822,14 +1824,6 @@ describe("Paddock facts on the timeline", () => {
   it("marks each routine sandbox and runtime notice with its kind and leaves the rest unmarked", () => {
     expect(
       notices([
-        marker("agent.sandbox.slept", {}),
-        marker("agent.sandbox.woke", { trigger: "message" }),
-        marker("agent.sandbox.woke", { trigger: "file" }),
-        marker("agent.sandbox.woke", { trigger: "exec" }),
-        marker("agent.sandbox.woke", { trigger: "pty" }),
-        marker("agent.sandbox.woke", { trigger: "fork" }),
-        marker("agent.sandbox.woke", { trigger: "inbox" }),
-        marker("agent.sandbox.woke", { trigger: "commit" }),
         marker("agent.sandbox.rebooted", { reason: "cold_boot" }),
         marker("agent.sandbox.rebooted", { reason: "daemon_hung" }),
         marker("agent.sandbox.lost", { message: "not found" }),
@@ -1841,14 +1835,6 @@ describe("Paddock facts on the timeline", () => {
         marker("agent.daemon.upgraded", { from: "0.2.0", to: "0.2.1" }),
       ]),
     ).toEqual([
-      ["The sandbox went to sleep.", "info", "sandbox_sleep_wake"],
-      ["The sandbox woke up for a new message.", "info", "sandbox_sleep_wake"],
-      ["The sandbox woke up to read files.", "info", "sandbox_sleep_wake"],
-      ["The sandbox woke up to run a command.", "info", "sandbox_sleep_wake"],
-      ["The sandbox woke up for a terminal.", "info", "sandbox_sleep_wake"],
-      ["The sandbox woke up for the first time after the fork.", "info", "sandbox_sleep_wake"],
-      ["The sandbox woke up for work in the agent's inbox.", "info", "sandbox_sleep_wake"],
-      ["The sandbox woke up to load a change to the agent.", "info", "sandbox_sleep_wake"],
       ["The sandbox restarted.", "info", "sandbox_restart"],
       ["The sandbox restarted because the agent's runtime stopped responding.", "warning", null],
       ["This thread's workspace sandbox was deleted: /home/user/workspace/app", "error", null],
