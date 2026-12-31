@@ -1,7 +1,3 @@
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
-
 import { expect, type Page, test } from "@playwright/test";
 
 import {
@@ -14,11 +10,9 @@ import {
   runGitStackedAction,
   switchGitRef,
 } from "../../packages/client-runtime/src/paddockGit.ts";
-import { readStack } from "./stack.ts";
+import { readStack, runInSandbox } from "./stack.ts";
 
 const stack = readStack();
-const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
-const credential = NodeFS.readFileSync(NodePath.join(keys, "local-secret"), "utf8").trim();
 const agentName = "rb-f7-git";
 
 test.use({ baseURL: stack.webUrl });
@@ -44,15 +38,7 @@ test("runs git in the agent sandbox through exec", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
   const agentId = await seedAgent(page);
 
-  const exec: GitExec = async (request) => {
-    const response = await page.request.post(`${stack.paddockUrl}/v1/agents/${agentId}/exec`, {
-      headers: { authorization: `Bearer ${credential}`, accept: "application/json" },
-      data: request,
-      timeout: 120_000,
-    });
-    expect(response.ok(), await response.text()).toBe(true);
-    return await response.json();
-  };
+  const exec: GitExec = (command) => runInSandbox(page.request, agentId, command);
   const sh = async (cwd: string, script: string) => {
     const result = await exec({ command: ["sh", "-c", script], cwd });
     expect(result.exitCode, result.stderr).toBe(0);

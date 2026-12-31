@@ -4,7 +4,6 @@ import type {
   CreateSessionRequest,
   LayerConfigInput,
   LiveFacts,
-  Marker,
   Model,
   PaddockClient,
   Session,
@@ -118,14 +117,12 @@ function effortRejected(nodes: ReadonlyArray<PaddockTimelineNode>, effort: Paddo
     for (let j = entries.length - 1; j >= 0; j--) {
       const entry = entries[j]!;
       if (entry.kind !== "marker") continue;
-      const marker = entry.marker;
-      if (marker.kind === "config_updated") {
-        const { changes } = (marker as Extract<Marker, { kind: "config_updated" }>).data;
-        if (changes.model || changes.effort) return false;
-      } else if (marker.kind === "config_applied") {
-        const { changes } = (marker as Extract<Marker, { kind: "config_applied" }>).data;
-        const result = changes.find((change) => change.change === "effort" && change.to === effort);
-        if (result) return result.error !== null;
+      const { type, data } = entry.marker;
+      if (type === "session.config.updated") {
+        if (data.from.model !== data.to.model || data.from.effort !== data.to.effort) return false;
+      } else if (type === "session.config.applied" && data.config.effort === effort) {
+        if ("effort" in data.refused) return true;
+        if ("effort" in data.had) return false;
       }
     }
   }

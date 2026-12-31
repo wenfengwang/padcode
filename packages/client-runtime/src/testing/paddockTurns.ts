@@ -151,47 +151,66 @@ const TEST_USER = "Wen";
 function testItem(turnId: string, step: PaddockTestStep, position: string): Item {
   const [kind, id, second] = step;
   const common = { id, threadId: "main", turnId, at: stamp(second), position };
+  const written = { id, replyTo: null, metadata: {} };
   switch (step[0]) {
     case "prompt":
     case "steer":
       return {
         ...common,
-        kind: "input",
-        message: { kind: "user.text", text: id, target: null, reason: null, metadata: {} },
+        message: { ...written, kind: "user.text", text: id },
         actor: { kind: "user", id: "usr_1", name: TEST_USER },
         state: "accepted",
-        queuedDuringTurn: kind === "steer" ? turnId : null,
-        attachments: [],
-      } as Item;
+        ...(kind === "steer" ? { queuedDuringTurn: turnId } : {}),
+      };
     case "think":
-      return { ...common, kind: "reasoning", text: id, state: "complete" } as Item;
+      return {
+        ...common,
+        message: { ...written, kind: "assistant.reason", text: id },
+        state: "complete",
+      };
     case "text":
       return {
         ...common,
-        kind: "text",
-        text: id,
+        message: {
+          ...written,
+          kind: "assistant.text",
+          text: id,
+          phase: step[3]?.phase ?? null,
+        },
         state: step[3]?.state ?? "complete",
-        phase: step[3]?.phase ?? null,
-        stopReason: step[3]?.stopReason ?? null,
-      } as Item;
+        modelMessageId: id,
+      };
     case "subagent":
     case "tool": {
       const state = step[3] ?? "done";
+      const tool = kind === "subagent" ? "subagent" : "shell";
       return {
         ...common,
-        kind: "tool_call",
-        ...(kind === "subagent"
-          ? { tool: "subagent", rawName: "Task", input: { prompt: id } }
-          : { tool: "shell", rawName: "Bash", input: { command: id } }),
+        message: {
+          ...written,
+          kind: "assistant.tool_call",
+          tool,
+          ...(kind === "subagent"
+            ? { rawName: "Task", input: { prompt: id } }
+            : { rawName: "Bash", input: { command: id } }),
+        },
         state,
-        result:
-          state === "done"
-            ? { messageId: `${id}:out`, output: "ok", isError: false, at: stamp(second + 5) }
-            : null,
-        progress: null,
-        spawnedThreadId: null,
-        continuedThreadId: null,
-      } as Item;
+        ...(state === "done"
+          ? {
+              result: {
+                message: {
+                  ...written,
+                  id: `${id}:out`,
+                  kind: "assistant.tool_result",
+                  tool,
+                  output: "ok",
+                  isError: false,
+                },
+                at: stamp(second + 5),
+              },
+            }
+          : {}),
+      };
     }
   }
 }
@@ -210,19 +229,25 @@ export function paddockTestTimeline(
     nodes: turns.map((spec): PaddockTimelineNode => {
       const start = next();
       const results: TurnHead["results"] = [];
+      const modelMessageStops: TurnHead["modelMessageStops"] = {};
       const entries = spec.steps.map((step) => {
         const item = testItem(spec.id, step, next());
+        if (step[0] === "text" && step[3]?.stopReason !== undefined) {
+          modelMessageStops[step[1]] = step[3].stopReason;
+        }
         if (step[0] === "text" && step[3]?.result) {
           results.push({
             id: `${item.id}:result`,
-            text: step[1],
-            subtype: "success",
-            isError: false,
-            usage: null,
-            costUsd: null,
-            durationMs: null,
             at: stamp(step[2]),
             position: next(),
+            data: {
+              text: step[1],
+              subtype: "success",
+              isError: false,
+              usage: null,
+              costUsd: null,
+              durationMs: null,
+            },
           });
         }
         return { kind: "item" as const, item };
@@ -243,6 +268,7 @@ export function paddockTestTimeline(
           error: null,
           stats: null,
           results,
+          modelMessageStops,
           stoppedBy:
             spec.state === "stopped" ? { kind: "user", id: "usr_1", name: TEST_USER } : null,
           startedAt: stamp(spec.start),

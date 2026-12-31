@@ -1,4 +1,3 @@
-import type { InputItem } from "@paddockai/client";
 import {
   paddockMessageMetadata,
   type PaddockQueuedInput,
@@ -62,18 +61,34 @@ function queuedInput(
     readonly delivery?: PaddockQueuedInput["delivery"];
   } = {},
 ): PaddockQueuedInput {
-  const input = {
-    id,
-    threadId: "main",
-    turnId: null,
-    kind: "input",
-    actor: options.actor ?? { kind: "user", id: "usr_1", name: null },
-    message: { kind: "user.text", text, metadata: options.metadata ?? {}, reason: null },
-    state: "queued",
-    queuedDuringTurn: "turn_1",
-    attachments: (options.attachments ?? []).map((attachment) => ({ ...attachment, size: 3 })),
-  } as unknown as InputItem;
-  return { input, delivery: options.delivery ?? "next_turn" };
+  const at = { occurredAt: "2026-12-09T10:00:00.000Z", recordedAt: "2026-12-09T10:00:00.000Z" };
+  const attachments = (options.attachments ?? []).map((attachment) => ({
+    ...attachment,
+    path: `/tmp/${attachment.name}`,
+    size: 3,
+    sha256: "0",
+  }));
+  return {
+    input: {
+      id,
+      threadId: "main",
+      turnId: null,
+      at,
+      position: "9",
+      actor: options.actor ?? { kind: "user", id: "usr_1", name: null },
+      message: {
+        id,
+        kind: "user.text",
+        text,
+        attachments,
+        replyTo: null,
+        metadata: options.metadata ?? {},
+      },
+      state: "queued",
+      queuedDuringTurn: "turn_1",
+    },
+    delivery: options.delivery ?? "next_turn",
+  };
 }
 
 const baseProps = {

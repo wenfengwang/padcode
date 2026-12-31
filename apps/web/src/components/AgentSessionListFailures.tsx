@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 
 import {
   failedAgentSessionListsAtom,
@@ -9,6 +9,7 @@ import { Button } from "./ui/button";
 
 export function AgentSessionListFailures() {
   const gt = useGT();
+  const m = useMessages();
   const failures = useAtomValue(failedAgentSessionListsAtom);
   if (failures.length === 0) return null;
   return (
@@ -19,7 +20,7 @@ export function AgentSessionListFailures() {
     >
       {failures.map((failure) => (
         <p key={failure.environmentId} className="break-words">
-          {gt`Some sessions on ${{ agent: failure.agentName }} did not load: ${{ error: failure.error }}`}
+          {gt`Some sessions on ${{ agent: failure.agentName }} did not load: ${{ error: m(failure.error) }}`}
         </p>
       ))}
       <Button

@@ -60,12 +60,20 @@ describe("readDraftAttachmentInputs", () => {
 describe("a draft's attachments on React Native", () => {
   const rn = loadReactNativeBlob();
 
-  const client = (requests: Array<{ readonly body: unknown }>) =>
+  const client = (requests: Array<ReadonlyArray<unknown>>) =>
     new PaddockClient({
       baseUrl: "https://api.paddock.test",
-      fetch: async (_url, init) => {
-        requests.push({ body: init?.body });
-        return Response.json({ messageId: "msg_1", session: { id: "ses_1" } });
+      fetch: async (url, init) => {
+        const path = new URL(String(url)).pathname;
+        const [, name] = /\/attachments\/([^/]+)$/.exec(path) ?? [];
+        if (name === undefined) {
+          requests.push([init?.method, path, JSON.parse(String(init?.body)).message]);
+          return Response.json({ messageId: "msg_1", session: { id: "ses_1" } });
+        }
+        const bytes = Array.from(new Uint8Array(init?.body as ArrayBuffer | Uint8Array));
+        const mediaType = new Headers(init?.headers).get("content-type");
+        requests.push([init?.method, path, mediaType, bytes]);
+        return Response.json({ name, mediaType, size: bytes.length, sha256: name });
       },
       token: async () => ({
         token: "pdk_at_test",
@@ -79,7 +87,7 @@ describe("a draft's attachments on React Native", () => {
       }),
     });
 
-  it("go out in one multipart body the SDK reads from the native Blobs", async () => {
+  it("go out one by one as the bytes of the native Blobs, before the message that names them", async () => {
     const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
     const notes = new TextEncoder().encode("notes");
     vi.mocked(fetch).mockImplementation(async (uri) =>
@@ -89,35 +97,35 @@ describe("a draft's attachments on React Native", () => {
     );
     using _globals = rn.asGlobals();
     const attachments = await readDraftAttachmentInputs([image, file]);
-    const requests: Array<{ readonly body: unknown }> = [];
-    await client(requests).session("ses_1").send({ text: "see these", attachments });
+    const requests: Array<ReadonlyArray<unknown>> = [];
+    await client(requests)
+      .session("ses_1")
+      .send({ messageId: "msg_1", text: "see these", attachments });
 
-    expect(requests).toHaveLength(1);
-    const body = requests[0]!.body as Uint8Array;
-    expect(body).toBeInstanceOf(Uint8Array);
-    const text = Buffer.from(body).toString("latin1");
-    expect(
-      [...text.matchAll(/name="(\w+)"(?:; filename="([^"]+)")?\r\nContent-Type: ([^\r]+)/g)].map(
-        ([, name, fileName, type]) => [name, fileName ?? null, type],
-      ),
-    ).toEqual([
-      ["message", null, "application/json"],
-      ["attachment", "IMG_6012.png", "image/png"],
-      ["attachment", "notes.txt", "text/plain"],
+    const sent = "/v1/sessions/ses_1/messages";
+    const [first, second, message] = requests;
+    expect([first, second]).toEqual([
+      ["PUT", `${sent}/msg_1/attachments/IMG_6012.png`, "image/png", Array.from(png)],
+      ["PUT", `${sent}/msg_1/attachments/notes.txt`, "text/plain", Array.from(notes)],
     ]);
-    expect(text).toContain(Buffer.from(png).toString("latin1"));
-    expect(text).toContain("notes");
+    expect(message).toMatchObject([
+      "POST",
+      sent,
+      { text: "see these", attachments: [{ name: "IMG_6012.png" }, { name: "notes.txt" }] },
+    ]);
+    expect(requests).toHaveLength(3);
   });
 
   it("go out as the bytes the app read, too", async () => {
     using _globals = rn.asGlobals();
-    const requests: Array<{ readonly body: unknown }> = [];
+    const requests: Array<ReadonlyArray<unknown>> = [];
     await client(requests)
       .session("ses_1")
       .send({
         text: "see image",
         attachments: [{ name: "IMG_6012.png", mediaType: "image/png", data: new Uint8Array(12) }],
       });
-    expect(requests).toHaveLength(1);
+    expect(requests.map(([method]) => method)).toEqual(["PUT", "POST"]);
+    expect(requests[0]?.at(-1)).toEqual(Array.from(new Uint8Array(12)));
   });
 });

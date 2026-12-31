@@ -1,13 +1,6 @@
-import type {
-  InputItem,
-  Item,
-  Model,
-  PaddockClient,
-  Session,
-  SessionSnapshot,
-  Turn,
-} from "@paddockai/client";
+import type { Item, Model, PaddockClient, Session, SessionSnapshot, Turn } from "@paddockai/client";
 import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
+import type { PaddockInputItem } from "@t3tools/client-runtime/paddock-timeline";
 import { paddockTestModel } from "@t3tools/client-runtime/testing/paddock-model";
 import { EnvironmentId } from "@t3tools/contracts";
 
@@ -65,54 +58,52 @@ export function paddockAgent(id: string, name: string): ListedAgent {
   } as unknown as ListedAgent;
 }
 
-export function queuedInput(id: string, text: string): InputItem {
+const sender = { kind: "user", id: SIGNED_IN.userId, name: null } as const;
+
+function said(id: string, text: string) {
+  return { id, text, replyTo: null, metadata: {} };
+}
+
+export function queuedInput(id: string, text: string): PaddockInputItem {
   return {
     id,
     threadId: "main",
     turnId: null,
     at: stamp,
-    position: null,
-    kind: "input",
-    message: { kind: "user.text", text, target: null, reason: null, metadata: {} },
-    actor: { kind: "user", id: SIGNED_IN.userId, name: null },
+    position: "9",
+    message: { ...said(id, text), kind: "user.text" },
+    actor: sender,
     state: "queued",
     queuedDuringTurn: "trn_0",
-    attachments: [],
-  } as unknown as InputItem;
+  };
 }
 
 function turn(sessionId: string, index: number): Turn {
   const id = `trn_${index}`;
   const base = { threadId: "main", turnId: id, at: stamp };
+  const question = `${sessionId}_in_${index}`;
+  const answer = `${sessionId}_answer_${index}`;
   const items: Item[] = [
     {
       ...base,
-      id: `${sessionId}_in_${index}`,
+      id: question,
       position: `${index}1`,
-      kind: "input",
-      message: {
-        kind: "user.text",
-        text: `Question ${index}`,
-        target: null,
-        reason: null,
-        metadata: {},
-      },
-      actor: { kind: "user", id: SIGNED_IN.userId, name: null },
+      message: { ...said(question, `Question ${index}`), kind: "user.text" },
+      actor: sender,
       state: "accepted",
-      queuedDuringTurn: null,
-      attachments: [],
     },
     {
       ...base,
-      id: `${sessionId}_answer_${index}`,
+      id: answer,
       position: `${index}2`,
-      kind: "text",
-      text: `Answer ${index} for ${sessionId}.`,
+      message: {
+        ...said(answer, `Answer ${index} for ${sessionId}.`),
+        kind: "assistant.text",
+        phase: null,
+      },
       state: "complete",
-      phase: null,
-      stopReason: null,
     },
-  ] as unknown as Item[];
+  ];
   return {
     id,
     threadId: "main",
@@ -130,15 +121,16 @@ function turn(sessionId: string, index: number): Turn {
     startedAt: stamp,
     endedAt: stamp,
     position: `${index}0`,
+    modelMessageStops: {},
     items,
-  } as unknown as Turn;
+  };
 }
 
 /** A finished session on the agent with `turns` question/answer turns ("Answer 0 for <id>.") and the queued inputs. */
 export function sessionWithHistory(
   id: string,
   turns: number,
-  queue: ReadonlyArray<InputItem> = [],
+  queue: ReadonlyArray<PaddockInputItem> = [],
 ): SessionSnapshot {
   return {
     id,
@@ -155,8 +147,7 @@ export function sessionWithHistory(
       lastTurn: null,
       queued: queue.length,
       pendingQuestions: [],
-      background: { threads: [], tasks: [] },
-      children: { threads: [], tasks: [] },
+      background: [],
       turns: 0,
       turnsDurationMs: 0,
       lastActivityAt: AT,
@@ -190,6 +181,7 @@ function sessionOf({
 
 function openWatch<T>(updates: ReadonlyArray<T>) {
   return {
+    state: "open",
     close: () => {},
     reconnect: () => {},
     async *[Symbol.asyncIterator]() {
@@ -226,19 +218,16 @@ export function fakePaddockClient(): PaddockClient {
         },
       }),
       sessions: {
-        follow: () => ({
-          sessions: installed.sessions
-            .filter((session) => session.agentId === agentId)
-            .map(sessionOf),
-          loading: false,
-          hasMore: false,
-          loadingMore: false,
-          error: null,
-          loadMore: async () => {},
-          subscribe: () => () => {},
-          reconnect: () => {},
-          close: () => {},
-        }),
+        follow: () =>
+          openWatch([
+            {
+              kind: "list",
+              sessions: installed.sessions
+                .filter((session) => session.agentId === agentId)
+                .map(sessionOf),
+              hasMore: false,
+            },
+          ]),
       },
       models: () => ({ all: async () => [...PADDOCK_MODELS] }),
       harnesses: async () => ({

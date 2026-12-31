@@ -477,7 +477,7 @@ describe("thread search", () => {
             message: {
               id: `msg_${sessionId}_${seq}`,
               kind: "user.text",
-              content: { text },
+              text,
               replyTo: null,
               metadata: {},
             },

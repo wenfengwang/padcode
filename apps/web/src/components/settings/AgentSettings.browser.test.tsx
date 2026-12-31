@@ -212,7 +212,6 @@ async function withApi(
         const info: SecretInfo = {
           name,
           setAt: "2026-12-09T12:00:00.000Z",
-          declared: false,
           hosts: input.hosts ?? null,
         };
         api.secrets.set(id!, [...others, info]);
@@ -875,7 +874,6 @@ it("lists an agent's secrets and sets one write-only with its hosts", async () =
           {
             name: "GITHUB_TOKEN",
             setAt: "2026-12-09T10:00:00.000Z",
-            declared: true,
             hosts: [{ host: "github.com" }],
           },
         ],
@@ -886,8 +884,8 @@ it("lists an agent's secrets and sets one write-only with its hosts", async () =
   };
   await withApi(api, <AgentSecretsSettings />, async () => {
     await expect.element(page.getByText("GITHUB_TOKEN")).toBeVisible();
-    await expect.element(page.getByText("github.com · Required by the template")).toBeVisible();
-    await expect.element(page.getByRole("button", { name: "Delete GITHUB_TOKEN" })).toBeDisabled();
+    await expect.element(page.getByText("github.com", { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Delete GITHUB_TOKEN" })).toBeEnabled();
 
     await userEvent.click(page.getByRole("button", { name: "Add secret" }));
     await userEvent.fill(page.getByLabelText("Name"), "API_TOKEN");
@@ -918,7 +916,6 @@ it("shows only the selected agent's secrets", async () => {
   const secret = (name: string): SecretInfo => ({
     name,
     setAt: "2026-12-09T10:00:00.000Z",
-    declared: false,
     hosts: null,
   });
   const api: FakeApi = {

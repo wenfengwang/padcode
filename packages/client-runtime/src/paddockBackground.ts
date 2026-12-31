@@ -185,16 +185,14 @@ export type ThreadBackgroundTotals = Readonly<Record<keyof ThreadBackground, num
 /**
  * The totals of a Paddock session's background work as `derivePaddockThreadBackground` groups its
  * main thread's child threads and every task. The open work is always loaded, so the running
- * categories count their rows; what ended is every child thread and task the summary's `children`
+ * categories count their rows; what ended is every child thread and task the summary's `background`
  * counts, less the open ones, or the ended rows when more of them are loaded.
  */
 export function paddockBackgroundTotals(
-  summary: Pick<SessionSummary, "children">,
+  summary: Pick<SessionSummary, "background">,
   background: ThreadBackground,
 ): ThreadBackgroundTotals {
-  const started =
-    summary.children.threads.reduce((sum, group) => sum + (group.direct ? group.count : 0), 0) +
-    summary.children.tasks.reduce((sum, group) => sum + group.count, 0);
+  const started = summary.background.reduce((sum, work) => sum + (work.direct ? work.total : 0), 0);
   const open =
     background.agents.length +
     background.shells.length +

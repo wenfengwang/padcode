@@ -25,7 +25,7 @@ const page = (turns: ReadonlyArray<Turn>, items: ReadonlyArray<Item> = []): Turn
 });
 
 function laterTurn(text: string): Turn {
-  const input = recordedTurn.items.find((item) => item.kind === "input")!;
+  const input = recordedTurn.items.find((item) => item.message?.kind === "user.text")!;
   return {
     ...recordedTurn,
     id: "trn_later",
@@ -36,7 +36,7 @@ function laterTurn(text: string): Turn {
         id: "msg_later",
         turnId: "trn_later",
         position: "0000000101",
-        message: { ...(input as Extract<Item, { kind: "input" }>).message, text },
+        message: { ...input.message, text },
       } as Item,
     ],
   };

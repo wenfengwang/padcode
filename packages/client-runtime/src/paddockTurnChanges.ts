@@ -158,7 +158,7 @@ export function paddockTurnChanges(
     if (
       turn === null ||
       turn.id === timeline?.openTurnId ||
-      turn.state === "running" ||
+      turn.endedAt === null ||
       changes.length === 0
     )
       continue;

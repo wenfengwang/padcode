@@ -107,6 +107,7 @@ const makeFakePaddock = Effect.gen(function* () {
   const received: Array<Received> = [];
   const patched = new Map<string, Record<string, unknown>>();
   const known = new Map<string, string>();
+  const files = new Map<string, { name: string; type: string; text: string }>();
   const issued: Array<{ token: string; body: ClientTokenRequest }> = [];
   const state = {
     emptyToken: false,
@@ -148,7 +149,7 @@ const makeFakePaddock = Effect.gen(function* () {
             },
       queued: session.queued,
       pendingQuestions: [],
-      background: { threads: [], tasks: [] },
+      background: [],
       turns: session.ended.filter((turn) => turn.state !== "killed").length,
       turnsDurationMs: 0,
       lastActivityAt: "2026-12-10T00:00:00.000Z",
@@ -157,7 +158,7 @@ const makeFakePaddock = Effect.gen(function* () {
 
   const handler = async (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const [root, id, sub] = url.pathname.split("/").filter(Boolean).slice(1);
+    const [root, id, sub, messageId, , file] = url.pathname.split("/").filter(Boolean).slice(1);
     const method = req.method ?? "GET";
     const owns = (agentId: string) =>
       req.headers.authorization === `Bearer ${credentialFor(agentId)}`;
@@ -220,24 +221,20 @@ const makeFakePaddock = Effect.gen(function* () {
       patched.set(session.id, { ...patched.get(session.id), ...body.metadata });
       return reply(res, 200, view(session));
     }
+    if (sub === "messages" && method === "PUT" && file !== undefined) {
+      const type = req.headers["content-type"] ?? "";
+      const text = (await readBody(req)).toString("utf8");
+      files.set(`${messageId}/${file}`, { name: file, type, text });
+      return reply(res, 200, { name: file, mediaType: type, size: text.length, sha256: "" });
+    }
     if (sub === "messages" && method === "POST") {
       state.attempts++;
-      const body = await readBody(req);
-      const type = req.headers["content-type"] ?? "";
-      let message: { messageId: string; text: string };
-      const attachments: Array<{ name: string; type: string; text: string }> = [];
-      if (type.startsWith("multipart/")) {
-        const form = await new Response(new Uint8Array(body), {
-          headers: { "content-type": type },
-        }).formData();
-        message = JSON.parse(String(form.get("message"))).message;
-        for (const entry of form.getAll("attachment")) {
-          const file = entry as File;
-          attachments.push({ name: file.name, type: file.type, text: await file.text() });
-        }
-      } else {
-        message = JSON.parse(body.toString("utf8")).message;
-      }
+      const { message } = JSON.parse((await readBody(req)).toString("utf8")) as {
+        message: { messageId: string; text: string; attachments?: Array<{ name: string }> };
+      };
+      const attachments = (message.attachments ?? []).map(({ name }) =>
+        files.get(`${message.messageId}/${name}`)!,
+      );
       if (state.refuseNext !== null) {
         const refusal = state.refuseNext;
         state.refuseNext = null;

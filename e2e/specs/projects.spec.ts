@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
-import { readStack } from "./stack.ts";
+import { readStack, runInSandbox } from "./stack.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
@@ -73,19 +73,14 @@ test("lists each folder a server's sessions work in, one per repository, and sta
   const one = `rb-pf-one-${run}`;
   const two = `rb-pf-two-${run}`;
   const repository = `acme/rb-pf-shared-${run}`;
-  const made = await paddock<{ exitCode: number; stderr: string }>(
-    request,
-    "POST",
-    `/agents/${agentId}/exec`,
-    {
-      command: [
-        "sh",
-        "-c",
-        `mkdir -p ${alpha} ${beta} ${one} ${two} && for d in ${one} ${two}; do git -C $d init --quiet && git -C $d remote add origin https://github.com/${repository}.git || exit 1; done`,
-      ],
-      cwd: workspace,
-    },
-  );
+  const made = await runInSandbox(request, agentId, {
+    command: [
+      "sh",
+      "-c",
+      `mkdir -p ${alpha} ${beta} ${one} ${two} && for d in ${one} ${two}; do git -C $d init --quiet && git -C $d remote add origin https://github.com/${repository}.git || exit 1; done`,
+    ],
+    cwd: workspace,
+  });
   expect(made.exitCode, made.stderr).toBe(0);
   for (const folder of [alpha, beta, one, two]) {
     await paddock(request, "POST", `/agents/${agentId}/sessions`, {

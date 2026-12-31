@@ -1,4 +1,12 @@
-import type { Item, Session, SessionSnapshot, Task, Thread, TurnHead } from "@paddockai/client";
+import type {
+  AssistantTextMessage,
+  Item,
+  Session,
+  SessionSnapshot,
+  Task,
+  Thread,
+  TurnHead,
+} from "@paddockai/client";
 import type { Entry } from "@paddockai/react";
 import {
   EnvironmentId,
@@ -38,6 +46,13 @@ const noShell = { liveModel: null, pullRequestStatuses: NO_PULL_REQUESTS } as co
 const noMore = async () => {};
 
 /** The recorded turn repeated `count` times, as the SDK hooks publish it to the sink. */
+/** A turn's last reply once another delta has arrived. */
+function grownReply(items: ReadonlyArray<Item>): Item {
+  const reply = items.findLast((item) => item.message?.kind === "assistant.text")!;
+  const { text } = reply.message as AssistantTextMessage;
+  return { ...reply, message: { ...reply.message, text: `${text}!` } } as Item;
+}
+
 function recordedTimeline(count: number) {
   const sink = new PaddockTimelineSink();
   const turns = Array.from({ length: count }, (_, index) => {
@@ -400,19 +415,24 @@ describe("createPaddockThreadFacts", () => {
   it("keeps historical checklists when paging without reviving one after the latest was cleared", () => {
     const timeline = recordedTimeline(2);
     const [older, newer] = timeline.turns;
-    const plans = newer!.items.filter((item) => item.kind === "plan");
+    const plans = newer!.items.flatMap((item) =>
+      item.message?.kind === "assistant.plan" ? [{ ...item, message: item.message }] : [],
+    );
     const latest = plans.at(-1)!;
     const facts = () => ({ ...timeline.sink.snapshot(), shell });
     timeline.setView({ entries: [{ kind: "turn", id: newer!.head.id }], hasMore: true });
     const initial = paddockThreadState(facts(), null);
     expect(Option.getOrThrow(initial.data).plans).toMatchObject([
-      { id: plans[0]!.id, runId: newer!.head.id, steps: latest.entries },
+      { id: plans[0]!.id, runId: newer!.head.id, steps: latest.message.items },
     ]);
     timeline.setView();
     const paged = paddockThreadState(facts(), initial);
     const before = Option.getOrThrow(paged.data);
     expect(before.plans.map((plan) => plan.runId)).toEqual([older!.head.id, newer!.head.id]);
-    timeline.sink.setItem(latest.id, { ...latest, entries: [{ text: " ", status: "pending" }] });
+    timeline.sink.setItem(latest.id, {
+      ...latest,
+      message: { ...latest.message, items: [{ text: " ", status: "pending" }] },
+    } as Item);
     const cleared = Option.getOrThrow(paddockThreadState(facts(), paged).data);
     expect(cleared.plans[0]).toBe(before.plans[0]);
     expect(cleared.plans[1]).toMatchObject({ id: plans[0]!.id, steps: [] });
@@ -463,11 +483,8 @@ describe("createPaddockThreadFacts", () => {
       ];
       const before = h.projection();
       expect(before.runs).toHaveLength(300);
-      const reply = timeline.turns[299]!.items.findLast((item) => item.kind === "text")!;
-      timeline.sink.setItem(reply.id, {
-        ...reply,
-        text: `${(reply as { text: string }).text}!`,
-      } as Item);
+      const reply = grownReply(timeline.turns[299]!.items);
+      timeline.sink.setItem(reply.id, reply);
       view.publish(timeline.sink.snapshot(), {
         liveModel: "m",
         pullRequestStatuses: NO_PULL_REQUESTS,
@@ -491,11 +508,8 @@ describe("createPaddockThreadFacts", () => {
       const { timeline, view } = setup();
       const before = timeline.sink.snapshot();
       expect(before.segments).toHaveLength(300);
-      const reply = timeline.turns[299]!.items.findLast((item) => item.kind === "text")!;
-      timeline.sink.setItem(reply.id, {
-        ...reply,
-        text: `${(reply as { text: string }).text}!`,
-      } as Item);
+      const reply = grownReply(timeline.turns[299]!.items);
+      timeline.sink.setItem(reply.id, reply);
       const after = timeline.sink.snapshot();
       expect(after.nodes.slice(0, 299).every((node, index) => node === before.nodes[index])).toBe(
         true,

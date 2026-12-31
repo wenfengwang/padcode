@@ -34,7 +34,7 @@ function commandText(input: unknown): string | null {
 const onMainThread = (event: Event) => event.threadId === null || event.threadId === "main";
 
 const shellResult = (message: CreatedMessage) =>
-  message.kind === "assistant.tool_result" && message.content.tool === "shell" ? message : null;
+  message.kind === "assistant.tool_result" && message.tool === "shell" ? message : null;
 
 /**
  * Links a thread to each pull request its own shell command opened with `gh pr create`, as T3 Code
@@ -51,8 +51,9 @@ export const make = Effect.sync(() =>
       const result = shellResult(event.data.message);
       if (sessionId === null || seq === undefined || !onMainThread(event) || result === null)
         return;
-      const output = outputText(result.content.output);
-      if (!output.includes("/pull/") || result.replyTo === null) return;
+      const output = outputText(result.output);
+      const callId = result.replyTo?.messageId;
+      if (!output.includes("/pull/") || callId === undefined) return;
       const session = paddock.session(sessionId);
       const recent = yield* call(
         async (signal) =>
@@ -64,10 +65,10 @@ export const make = Effect.sync(() =>
       const shellCall = recent.data.flatMap((candidate) =>
         candidate.type === "message.created" &&
         onMainThread(candidate) &&
-        candidate.data.message.id === result.replyTo &&
+        candidate.data.message.id === callId &&
         candidate.data.message.kind === "assistant.tool_call" &&
-        candidate.data.message.content.tool === "shell"
-          ? [candidate.data.message.content.input]
+        candidate.data.message.tool === "shell"
+          ? [candidate.data.message.input]
           : [],
       )[0];
       const command = commandText(shellCall);

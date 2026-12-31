@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { InputItem, TurnHead } from "@paddockai/client";
+import type { TurnHead } from "@paddockai/client";
 import {
   paddockQueuedInputs,
   paddockTimelineCache,
   paddockVisibleTurnItems,
+  type PaddockInputItem,
   type PaddockTimelineNode,
 } from "@t3tools/client-runtime/paddock-timeline";
 import {
@@ -378,10 +379,15 @@ describe("a message sent to an idle Paddock session", () => {
         startedAt: stamp,
         endedAt: open ? null : stamp,
         position: `${id}_0`,
+        modelMessageStops: {},
       } as unknown as TurnHead,
       entries: entries as never,
     }) satisfies PaddockTimelineNode;
-  const input = (id: string, text: string, edit: Partial<InputItem>): PaddockTimelineNode => ({
+  const input = (
+    id: string,
+    text: string,
+    edit: Partial<PaddockInputItem>,
+  ): PaddockTimelineNode => ({
     kind: "item",
     item: {
       id,
@@ -389,14 +395,11 @@ describe("a message sent to an idle Paddock session", () => {
       turnId: null,
       at: stamp,
       position: `${id}_1`,
-      kind: "input",
-      message: { kind: "user.text", text, target: null, reason: null, metadata: {} },
+      message: { id, kind: "user.text", text, replyTo: null, metadata: {} },
       actor: { kind: "user", id: "usr_1", name: null },
       state: "accepted",
-      queuedDuringTurn: null,
-      attachments: [],
       ...edit,
-    } as InputItem,
+    },
   });
   const earlier = turn("trn_0", false, [input("msg_0", "earlier", { turnId: "trn_0" })]);
   const queued = input("msg_idle", "hello", { state: "queued" });

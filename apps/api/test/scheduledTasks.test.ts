@@ -235,7 +235,7 @@ const makeFakePaddock = Effect.gen(function* () {
       lastTurn: { id: "trn_1", state: session.running ? "running" : "completed" },
       queued: 0,
       pendingQuestions: [],
-      background: { threads: [], tasks: [] },
+      background: [],
     },
   });
 

@@ -154,7 +154,6 @@ function agentUsage(windowKey: string): PaddockUsageStatuses {
         models: [
           {
             provider: "anthropic",
-            scope: "deployment",
             model: "claude-sonnet-4-5",
             mode: null,
             usage: {
@@ -164,8 +163,6 @@ function agentUsage(windowKey: string): PaddockUsageStatuses {
               cacheWriteTokens: 0,
             },
             requests: 4,
-            errors: 0,
-            durationMs: 900,
           },
         ],
       },

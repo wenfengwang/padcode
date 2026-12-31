@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type {
-  InputItem,
+  Actor,
+  AgentCommitAcceptedData,
   Item,
+  KnownMarker,
+  KnownMessage,
+  LayerConfig,
   LiveContext,
   Marker,
-  PlanSnapshotItem,
-  QuestionItem,
+  MessageItem,
+  PlanItem,
   Session,
+  SessionErrorRaisedData,
+  SessionQuestionAskedItem,
   SessionSnapshot,
+  SystemMessage,
   Task,
   Thread,
   TurnHead,
@@ -53,6 +60,7 @@ import {
   paddockTokenUsage,
   paddockTimelineCache,
   paddockVisibleTurnItems,
+  type PaddockInputItem,
   type PaddockTimelineCache,
   type PaddockTimelineEntry,
   type PaddockTimelineInput,
@@ -86,10 +94,137 @@ function inputOf(snapshot: SessionSnapshot): PaddockTimelineInput {
   };
 }
 
-function withTurn(snapshot: SessionSnapshot, edit: (items: Item[]) => Item[]): SessionSnapshot {
-  const [turn] = snapshot.turns;
-  return { ...snapshot, turns: [{ ...turn!, items: edit(turn!.items) }] };
+type ItemOf<Kind extends KnownMessage["kind"]> = MessageItem & {
+  readonly message: Extract<KnownMessage, { kind: Kind }>;
+};
+
+function recordedItems<Kind extends KnownMessage["kind"]>(kind: Kind) {
+  return recordedClaudeSession.turns[0]!.items.filter(
+    (item): item is ItemOf<Kind> => item.message?.kind === kind,
+  );
 }
+
+const recordedTurn = recordedClaudeSession.turns[0]!;
+const recordedInput = recordedItems("user.text")[0] as ItemOf<"user.text"> & {
+  readonly actor: Actor;
+};
+
+/** The recorded input under another id, which is its message's id too, saying something else. */
+const sentInput = (
+  id: string,
+  message: Partial<ItemOf<"user.text">["message"]> = {},
+  edit: Partial<Omit<MessageItem, "message" | "actor">> = {},
+) => ({
+  ...recordedInput,
+  id,
+  ...edit,
+  message: { ...recordedInput.message, id, ...message },
+});
+
+/** Where an item the recording lacks stands: in its turn, behind the turn's own items. */
+const ref = {
+  threadId: "main",
+  turnId: recordedTurn.id,
+  at: recordedTurn.startedAt,
+  position: "0000000090",
+};
+const written = { replyTo: null, metadata: {} };
+
+const textItem = (
+  id: string,
+  {
+    state = "complete",
+    position = ref.position,
+    ...message
+  }: Partial<ItemOf<"assistant.text">["message"] & Pick<MessageItem, "state" | "position">> = {},
+): Item => ({
+  ...ref,
+  id,
+  state,
+  position,
+  modelMessageId: id,
+  message: {
+    ...written,
+    id,
+    kind: "assistant.text",
+    text: id,
+    phase: null,
+    ...message,
+  },
+});
+
+const errorItem = (id: string, data: Partial<SessionErrorRaisedData> = {}): Item => ({
+  ...ref,
+  id,
+  type: "session.error.raised",
+  state: "complete",
+  data: {
+    type: "rate_limited",
+    message: "Slow down",
+    retrying: false,
+    attempt: null,
+    httpStatus: 429,
+    ...data,
+  },
+});
+
+const planSnapshot = (id: string, ...items: PlanItem[]) =>
+  ({
+    ...ref,
+    id,
+    state: "complete",
+    message: { ...written, id, kind: "assistant.plan", items },
+  }) satisfies Item;
+
+const toolCall = (
+  id: string,
+  call: Pick<ItemOf<"assistant.tool_call">["message"], "tool" | "rawName" | "input">,
+  edit: Partial<MessageItem> = {},
+): MessageItem => ({
+  ...ref,
+  id,
+  state: "running",
+  message: { ...written, id, kind: "assistant.tool_call", ...call },
+  ...edit,
+});
+
+const childThread = (id: string): Item => ({
+  ...ref,
+  id,
+  type: "session.thread.started",
+  state: "complete",
+  data: {
+    kind: "subagent",
+    harnessSessionId: null,
+    parentThreadId: "main",
+    spawnedBy: null,
+    agentType: null,
+    description: null,
+    prompt: null,
+    background: null,
+  },
+  spawnedThreadId: "child",
+});
+
+/** The recorded session with each item that carries a message of this kind edited. */
+function recordedWith<Kind extends KnownMessage["kind"]>(
+  kind: Kind,
+  edit: (item: ItemOf<Kind>) => Item,
+): SessionSnapshot {
+  const [turn] = recordedClaudeSession.turns;
+  const items = turn!.items.map((item) =>
+    item.message?.kind === kind ? edit(item as ItemOf<Kind>) : item,
+  );
+  return { ...recordedClaudeSession, turns: [{ ...turn!, items }] };
+}
+
+const attachment = (name: string, mediaType: string, size = 5) => ({
+  name,
+  path: `/tmp/${name}`,
+  mediaType,
+  size,
+  sha256: "0",
+});
 
 describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
   const rows = paddockVisibleTurnItems(inputOf(recordedClaudeSession));
@@ -169,6 +304,15 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
     expect(items.find((item) => item.type === "dynamic_tool")).toMatchObject({ toolName: "Read" });
   });
 
+  const recordedWithReport = (report: unknown) =>
+    recordedWith("assistant.tool_call", (item) =>
+      item.message.tool === "file_write" && item.result
+        ? {
+            ...item,
+            result: { ...item.result, message: { ...item.result.message, report } },
+          }
+        : item,
+    );
   const reportedFile = "/home/user/workspace/output.txt";
   // Claude Code's tool_use_result for Write and Edit, as Paddock keeps it whole in `report`.
   it.each([
@@ -212,14 +356,7 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
       "update",
     ],
   ])("uses the reported file and operation for a %s result", (_name, report, operation) => {
-    const snapshot = withTurn(recordedClaudeSession, (entries) =>
-      entries.map((entry) =>
-        entry.kind === "tool_call" && entry.tool === "file_write" && entry.result
-          ? { ...entry, result: { ...entry.result, report } }
-          : entry,
-      ),
-    );
-    const change = paddockVisibleTurnItems(inputOf(snapshot)).find(
+    const change = paddockVisibleTurnItems(inputOf(recordedWithReport(report))).find(
       (row) => row.item.type === "file_change",
     );
     expect(change?.item).toMatchObject({
@@ -229,28 +366,8 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
   });
 
   it("lists no changed file for a report that names no file, as Pi's edit details", () => {
-    const snapshot = withTurn(recordedClaudeSession, (entries) =>
-      entries.map((entry) => {
-        if (entry.kind !== "tool_call" || entry.tool !== "file_write" || !entry.result) {
-          return entry;
-        }
-        const { messageId, output, isError, at } = entry.result;
-        const report = { diff: " 1 alpha", patch: "--- notes.txt", firstChangedLine: 1 };
-        return {
-          ...entry,
-          result: {
-            messageId,
-            output,
-            isError,
-            at,
-            report,
-            modelMessageId: null,
-            blockIndex: null,
-          },
-        };
-      }),
-    );
-    const change = paddockVisibleTurnItems(inputOf(snapshot)).find(
+    const report = { diff: " 1 alpha", patch: "--- notes.txt", firstChangedLine: 1 };
+    const change = paddockVisibleTurnItems(inputOf(recordedWithReport(report))).find(
       (row) => row.item.type === "file_change",
     );
     expect(change?.item).toMatchObject({ fileName: "/home/user/workspace/notes.txt" });
@@ -264,12 +381,10 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
       { kind: "delete", path: "gone.ts", diff: "" },
       { kind: "unknown", path: "unconfirmed" },
     ];
-    const snapshot = withTurn(recordedClaudeSession, (entries) =>
-      entries.map((entry) =>
-        entry.kind === "tool_call" && entry.tool === "file_write"
-          ? { ...entry, tool: "file_patch" as const, input: { changes } }
-          : entry,
-      ),
+    const snapshot = recordedWith("assistant.tool_call", (item) =>
+      item.message.tool === "file_write"
+        ? { ...item, message: { ...item.message, tool: "file_patch", input: { changes } } }
+        : item,
     );
     const change = paddockVisibleTurnItems(inputOf(snapshot)).find(
       (row) => row.item.type === "file_change",
@@ -315,7 +430,7 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
   });
 
   it("keeps one checklist at the first snapshot with the last snapshot's steps", () => {
-    const plans = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "plan");
+    const plans = recordedItems("assistant.plan");
     const first = plans[0]!;
     const last = plans.at(-1)!;
     expect(rows.filter(({ item }) => item.type === "todo_list")).toMatchObject([
@@ -328,7 +443,7 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
           ordinal: 1,
           startedAt: stampTime(first.at),
           updatedAt: stampTime(last.at),
-          steps: last.entries,
+          steps: last.message.items,
         },
       },
     ]);
@@ -367,19 +482,19 @@ describe("paddockAttachmentMessageId", () => {
   it("finds the input an attachment id was made from", () => {
     const [ref] = paddockAttachmentRefs({
       id: "itm-01-abc",
-      attachments: [{ name: "a.pdf", mediaType: "application/pdf", size: 3 }],
-    } as unknown as InputItem);
+      attachments: [attachment("a.pdf", "application/pdf")],
+    });
     expect(ref?.id).toBe("itm-01-abc-0");
     expect(paddockAttachmentMessageId(ref!.id)).toBe("itm-01-abc");
   });
 });
 
 describe("paddockVisibleTurnItems while a turn streams", () => {
-  const streaming = withTurn(recordedClaudeSession, (items) =>
-    items.map((item) =>
-      item.kind === "text" ? { ...item, text: "I couldn't", state: "streaming" as const } : item,
-    ),
-  );
+  const streaming = recordedWith("assistant.text", (item) => ({
+    ...item,
+    message: { ...item.message, text: "I couldn't" },
+    state: "streaming",
+  }));
 
   it("marks streaming text as a streaming assistant message", () => {
     const answer = paddockVisibleTurnItems(inputOf(streaming)).at(-1)!.item;
@@ -394,11 +509,11 @@ describe("paddockVisibleTurnItems while a turn streams", () => {
 
   it("shows streaming reasoning only once text arrives", () => {
     const thoughts = (text: string) => {
-      const thinking = withTurn(recordedClaudeSession, (items) =>
-        items.map((item) =>
-          item.kind === "reasoning" ? { ...item, text, state: "streaming" as const } : item,
-        ),
-      );
+      const thinking = recordedWith("assistant.reason", (item) => ({
+        ...item,
+        message: { ...item.message, text },
+        state: "streaming",
+      }));
       return paddockVisibleTurnItems(inputOf(thinking)).filter(
         (row) => row.item.type === "reasoning",
       );
@@ -412,40 +527,31 @@ describe("paddockVisibleTurnItems while a turn streams", () => {
   });
 
   it("drops superseded text", () => {
-    const superseded = withTurn(recordedClaudeSession, (items) =>
-      items.map((item) =>
-        item.kind === "text" ? { ...item, state: "superseded" as const } : item,
-      ),
-    );
+    const superseded = recordedWith("assistant.text", (item) => ({ ...item, state: "superseded" }));
     const types = paddockVisibleTurnItems(inputOf(superseded)).map((row) => row.item.type);
     expect(types).not.toContain("assistant_message");
   });
 });
 
 describe("paddockVisibleTurnItems for items the recording lacks", () => {
-  const [turn] = recordedClaudeSession.turns;
-  const at = turn!.startedAt;
-  const ref = { threadId: "main", turnId: turn!.id, at, position: "0000000090" };
-
   it("maps a pending question to an input request with Paddock option ids as values", () => {
     const question: Item = {
       ...ref,
       id: "q_1",
-      kind: "question",
-      questions: [
-        {
-          id: "color",
-          header: null,
-          prompt: "Pick a color",
-          options: [{ id: "red", label: "Red", description: null }],
-          multiSelect: false,
-          freeText: true,
-        },
-      ],
+      type: "session.question.asked",
       state: "pending",
-      answers: null,
-      answeredBy: null,
-      answeredAt: null,
+      data: {
+        questions: [
+          {
+            id: "color",
+            header: null,
+            prompt: "Pick a color",
+            options: [{ id: "red", label: "Red", description: null }],
+            multiSelect: false,
+            freeText: true,
+          },
+        ],
+      },
     };
     const [row] = paddockVisibleTurnItems({
       ...inputOf({ ...recordedClaudeSession, turns: [] }),
@@ -468,46 +574,22 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
   });
 
   it("maps errors, compaction and a queued input with an image attachment", () => {
-    const error: Item = {
-      ...ref,
-      id: "e_1",
-      kind: "error",
-      errorType: "rate_limited",
-      message: "Slow down",
-      retrying: false,
-      attempt: null,
-      httpStatus: 429,
-    };
     const compaction: Item = {
       ...ref,
       id: "c_1",
-      kind: "compaction",
-      trigger: "auto",
-      tokensBefore: 1000,
-      tokensAfter: 200,
+      type: "session.context.compacted",
+      state: "complete",
+      data: { trigger: "auto", tokensBefore: 1000, tokensAfter: 200 },
     };
-    const [queued] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
-    const input: Item = {
-      ...(queued as Extract<Item, { kind: "input" }>),
-      id: "msg_q",
-      state: "queued",
-      turnId: null,
-      queuedDuringTurn: "turn_running",
-      attachments: [
-        {
-          name: "shot.png",
-          path: "/tmp/shot.png",
-          mediaType: "image/png",
-          size: 12,
-          sha256: "0",
-          delivery: "native",
-        },
-      ],
-    };
+    const input = sentInput(
+      "msg_q",
+      { attachments: [attachment("shot.png", "image/png")] },
+      { state: "queued", turnId: null, queuedDuringTurn: "turn_running" },
+    );
     const items = paddockVisibleTurnItems({
       ...inputOf({ ...recordedClaudeSession, turns: [] }),
       nodes: [
-        { kind: "item", item: error },
+        { kind: "item", item: errorItem("e_1") },
         { kind: "item", item: compaction },
         { kind: "item", item: input },
       ],
@@ -531,24 +613,14 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
   });
 
   it("names the scheduled task a user's message was sent for, never an agent's", () => {
-    const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
-    const input = sent as Extract<Item, { kind: "input" }>;
-    const scheduled: Item = {
-      ...input,
-      message: {
-        ...input.message,
-        metadata: { ...input.message.metadata, scheduledTask: "sct_1" },
-      },
-    };
+    const { actor } = recordedInput;
+    const scheduled = (id: string) => sentInput(id, { metadata: { scheduledTask: "sct_1" } });
     const items = paddockVisibleTurnItems({
       ...inputOf({ ...recordedClaudeSession, turns: [] }),
       nodes: [
-        { kind: "item", item: { ...scheduled, actor: { ...input.actor, kind: "user" } } },
-        { kind: "item", item: { ...input, id: "msg_typed" } },
-        {
-          kind: "item",
-          item: { ...scheduled, id: "msg_agent", actor: { ...input.actor, kind: "agent" } },
-        },
+        { kind: "item", item: { ...scheduled("msg_task"), actor: { ...actor, kind: "user" } } },
+        { kind: "item", item: sentInput("msg_typed") },
+        { kind: "item", item: { ...scheduled("msg_agent"), actor: { ...actor, kind: "agent" } } },
       ],
     }).map((row) => row.item);
     expect(items[0]).toMatchObject({ type: "user_message", scheduledTaskId: "sct_1" });
@@ -557,13 +629,8 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
   });
 
   it("keeps a queued input a stop cancelled as a cancelled message and a steer as sent", () => {
-    const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
-    const input = (id: string, edit: Partial<Extract<Item, { kind: "input" }>>): Item => ({
-      ...(sent as Extract<Item, { kind: "input" }>),
-      id,
-      message: { ...(sent as Extract<Item, { kind: "input" }>).message, text: id },
-      ...edit,
-    });
+    const input = (id: string, edit: Parameters<typeof sentInput>[2]) =>
+      sentInput(id, { text: id }, edit);
     const items = paddockVisibleTurnItems({
       ...inputOf({ ...recordedClaudeSession, turns: [] }),
       nodes: [
@@ -627,8 +694,22 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
       sessionId: recordedClaudeSession.id,
       harness: recordedClaudeSession.harness,
       nodes: [
-        { kind: "item", item: { ...ref, id: "t_1", kind: "task", taskId: task.id } },
-        { kind: "item", item: { ...ref, id: "r_1", kind: "thread", spawnedThreadId: "child" } },
+        {
+          kind: "item",
+          item: {
+            ...ref,
+            id: "t_1",
+            type: "session.task.started",
+            state: "complete",
+            data: {
+              taskId: task.id,
+              kind: task.kind,
+              command: task.command,
+              description: task.description,
+            },
+          },
+        },
+        { kind: "item", item: childThread("r_1") },
       ],
       threads: new Map([[thread.id, thread]]),
       tasks: new Map([[task.id, task]]),
@@ -646,9 +727,10 @@ describe("paddockVisibleTurnItems with a cache", () => {
   it("returns the same row objects for unchanged items and rebuilds changed ones", () => {
     const cache = paddockTimelineCache();
     const first = paddockVisibleTurnItems(inputOf(recordedClaudeSession), cache);
-    const streamed = withTurn(recordedClaudeSession, (items) =>
-      items.map((item) => (item.kind === "text" ? { ...item, text: `${item.text}!` } : item)),
-    );
+    const streamed = recordedWith("assistant.text", (item) => ({
+      ...item,
+      message: { ...item.message, text: `${item.message.text}!` },
+    }));
     const second = paddockVisibleTurnItems(inputOf(streamed), cache);
     expect(second.slice(0, -1).filter((row, index) => row !== first[index])).toEqual([]);
     expect(second.at(-1)).not.toBe(first.at(-1));
@@ -691,19 +773,19 @@ describe("Paddock questions", () => {
   const at = { occurredAt: "2026-12-09T16:48:21.642Z", recordedAt: "2026-12-09T16:48:21.668Z" };
   const questionItem = (
     state: "pending" | "answered" | "dismissed",
-    answers: Record<string, { optionIds: string[]; text?: string }> | null,
-  ): QuestionItem => ({
+    answers: Record<string, { optionIds: string[]; text?: string }> = {},
+  ): SessionQuestionAskedItem => ({
     id: "evt_q",
     threadId: "main",
     turnId: "trn_1",
     at,
     position: "0000000014",
-    kind: "question",
-    questions,
+    type: "session.question.asked",
+    data: { questions },
     state,
-    answers,
-    answeredBy: null,
-    answeredAt: state === "pending" ? null : at,
+    ...(state === "pending"
+      ? {}
+      : { answer: { answers, actor: { kind: "user", id: null, name: null }, at } }),
   });
 
   it("maps a pending question to the composer panel's request", () => {
@@ -798,17 +880,16 @@ describe("Paddock questions", () => {
     });
     expect(dismissedRow!.item).toMatchObject({ type: "user_input_request", status: "cancelled" });
     expect(dismissedRow!.item).not.toHaveProperty("questionAnswer");
-    expect(paddockQuestionAnswer(questionItem("pending", null))).toBeUndefined();
+    expect(paddockQuestionAnswer(questionItem("pending"))).toBeUndefined();
   });
 
   it("leaves out the AskUserQuestion tool call beside its question item", () => {
-    const toolCall = recordedClaudeSession.turns
-      .flatMap((turn) => turn.items)
-      .find((item) => item.kind === "tool_call");
+    const toolCall = recordedItems("assistant.tool_call")[0]!;
+    const asked = { ...toolCall, message: { ...toolCall.message, rawName: "AskUserQuestion" } };
     expect(
       paddockVisibleTurnItems({
         ...inputOf({ ...recordedClaudeSession, turns: [] }),
-        nodes: [{ kind: "item", item: { ...toolCall!, rawName: "AskUserQuestion" } as Item }],
+        nodes: [{ kind: "item", item: asked }],
       }),
     ).toEqual([]);
   });
@@ -838,7 +919,6 @@ describe("subagentReport", () => {
 
 describe("user message chips", () => {
   it("binds the image and file chips to the message's attachments in order", () => {
-    const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
     const file = (id: string, name: string) => ({
       version: 1,
       contextId: `ctx_${id}`,
@@ -853,23 +933,10 @@ describe("user message chips", () => {
       version: 1,
       records: [file("local-2", "b.txt"), file("local-1", "a.txt"), file("local-3", "gone.txt")],
     });
-    const attachment = (name: string) => ({
-      name,
-      path: `/tmp/${name}`,
-      mediaType: "text/plain",
-      size: 5,
-      sha256: "0",
-      delivery: "native",
+    const input = sentInput("msg_f", {
+      attachments: [attachment("a.txt", "text/plain"), attachment("b.txt", "text/plain")],
+      metadata: paddockMessageMetadata("see the notes", context),
     });
-    const input = {
-      ...(sent as Extract<Item, { kind: "input" }>),
-      id: "msg_f",
-      message: {
-        ...(sent as Extract<Item, { kind: "input" }>).message,
-        metadata: paddockMessageMetadata("see the notes", context),
-      },
-      attachments: [attachment("a.txt"), attachment("b.txt")],
-    } as Item;
     const [row] = paddockVisibleTurnItems({
       ...inputOf({ ...recordedClaudeSession, turns: [] }),
       nodes: [{ kind: "item", item: input }],
@@ -884,28 +951,10 @@ describe("user message chips", () => {
 });
 
 describe("paddockInputMessage", () => {
-  const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
-  const attachment = (name: string, mediaType: string) => ({
-    name,
-    path: `/tmp/${name}`,
-    mediaType,
-    size: 3,
-    sha256: "0",
-    delivery: "native" as const,
-  });
   const queued = (
     message: { readonly text: string; readonly metadata: Record<string, unknown> },
-    attachments: ReadonlyArray<ReturnType<typeof attachment>>,
-  ): InputItem => {
-    const input = sent as InputItem;
-    return {
-      ...input,
-      id: "msg_q",
-      state: "queued",
-      message: { ...input.message, ...message },
-      attachments: [...attachments],
-    };
-  };
+    attachments: Array<ReturnType<typeof attachment>>,
+  ) => sentInput("msg_q", { ...message, attachments }, { state: "queued" });
 
   it("keeps the attachments of an input sent with no words", () => {
     expect(
@@ -919,7 +968,7 @@ describe("paddockInputMessage", () => {
       creationSource: "web",
       author: { userId: null, name: "local" },
       attachments: [
-        { type: "image", id: "msg_q-0", name: "shot.png", mimeType: "image/png", sizeBytes: 3 },
+        { type: "image", id: "msg_q-0", name: "shot.png", mimeType: "image/png", sizeBytes: 5 },
       ],
     });
   });
@@ -985,9 +1034,7 @@ describe("paddockInputMessage", () => {
 });
 
 describe("search results and attachment sources", () => {
-  const shell = recordedClaudeSession.turns[0]!.items.find(
-    (item) => item.kind === "tool_call" && item.tool === "shell",
-  ) as Extract<Item, { kind: "tool_call" }>;
+  const shell = recordedItems("assistant.tool_call").find((item) => item.message.tool === "shell")!;
   const searchRow = (call: {
     readonly tool: string;
     readonly rawName: string;
@@ -995,14 +1042,14 @@ describe("search results and attachment sources", () => {
     readonly output: unknown;
     readonly isError?: boolean;
   }) => {
-    const item = {
+    const { tool, rawName, input, output, isError = false } = call;
+    const result = shell.result!;
+    const item: Item = {
       ...shell,
       id: "msg_search",
-      tool: call.tool,
-      rawName: call.rawName,
-      input: call.input,
-      result: { ...shell.result!, output: call.output, isError: call.isError ?? false },
-    } as Item;
+      message: { ...shell.message, tool, rawName, input },
+      result: { ...result, message: { ...result.message, output, isError } },
+    };
     const [row] = paddockVisibleTurnItems({
       ...inputOf({ ...recordedClaudeSession, turns: [] }),
       nodes: [{ kind: "item", item }],
@@ -1226,7 +1273,6 @@ describe("search results and attachment sources", () => {
   });
 
   it("gives a message's attachments the source its chips carry", () => {
-    const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
     const snapShot = {
       kind: "snap-shot",
       capturedAt: "2026-12-15T00:00:00.000Z",
@@ -1251,26 +1297,13 @@ describe("search results and attachment sources", () => {
         record("local-2", "file", "pasted-text.txt", "text/plain"),
       ],
     });
-    const attachment = (name: string, mediaType: string) => ({
-      name,
-      path: `/tmp/${name}`,
-      mediaType,
-      size: 5,
-      sha256: "0",
-      delivery: "native",
-    });
-    const input = {
-      ...(sent as Extract<Item, { kind: "input" }>),
-      id: "msg_s",
-      message: {
-        ...(sent as Extract<Item, { kind: "input" }>).message,
-        metadata: paddockMessageMetadata("see these", context),
-      },
+    const input = sentInput("msg_s", {
       attachments: [
         attachment("shot.png", "image/png"),
         attachment("pasted-text.txt", "text/plain"),
       ],
-    } as Item;
+      metadata: paddockMessageMetadata("see these", context),
+    });
     const [row] = paddockVisibleTurnItems({
       ...inputOf({ ...recordedClaudeSession, turns: [] }),
       nodes: [{ kind: "item", item: input }],
@@ -1285,7 +1318,6 @@ describe("search results and attachment sources", () => {
   });
 
   it("keeps an attachment with a file chip a file, and no chip makes one an image", () => {
-    const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
     const record = (kind: "image" | "file", name: string, mimeType: string) => ({
       version: 1,
       contextId: `ctx_${name.replace(".", "_")}`,
@@ -1296,14 +1328,6 @@ describe("search results and attachment sources", () => {
       mimeType,
       sizeBytes: 5,
     });
-    const attachment = (name: string, mediaType: string) => ({
-      name,
-      path: `/tmp/${name}`,
-      mediaType,
-      size: 5,
-      sha256: "0",
-      delivery: "native",
-    });
     const context = decodeMessageContext({
       version: 1,
       records: [
@@ -1312,19 +1336,14 @@ describe("search results and attachment sources", () => {
         record("image", "shot.webp", "image/webp"),
       ],
     });
-    const input = {
-      ...(sent as Extract<Item, { kind: "input" }>),
-      id: "msg_k",
-      message: {
-        ...(sent as Extract<Item, { kind: "input" }>).message,
-        metadata: paddockMessageMetadata("see these", context),
-      },
+    const input = sentInput("msg_k", {
       attachments: [
         attachment("scan.png", "image/png"),
         attachment("photo.jpg", "image/jpg"),
         attachment("shot.webp", "image/webp"),
       ],
-    } as Item;
+      metadata: paddockMessageMetadata("see these", context),
+    });
     const [row] = paddockVisibleTurnItems({
       ...inputOf({ ...recordedClaudeSession, turns: [] }),
       nodes: [{ kind: "item", item: input }],
@@ -1339,24 +1358,13 @@ describe("search results and attachment sources", () => {
   });
 
   it("keeps images a provider cannot read as files, as the composer staged them", () => {
-    const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
-    const attachment = (name: string, mediaType: string) => ({
-      name,
-      path: `/tmp/${name}`,
-      mediaType,
-      size: 5,
-      sha256: "0",
-      delivery: "native",
-    });
-    const input = {
-      ...(sent as Extract<Item, { kind: "input" }>),
-      id: "msg_m",
+    const input = sentInput("msg_m", {
       attachments: [
         attachment("shot.PNG", "IMAGE/PNG"),
         attachment("logo.svg", "image/svg+xml"),
         attachment("raw.dng", "image/x-adobe-dng"),
       ],
-    } as Item;
+    });
     const [row] = paddockVisibleTurnItems({
       ...inputOf({ ...recordedClaudeSession, turns: [] }),
       nodes: [{ kind: "item", item: input }],
@@ -1400,7 +1408,6 @@ describe("Paddock message metadata", () => {
   });
 
   it("accepts chips but not a forged author or guest from writable metadata", () => {
-    const input = recordedClaudeSession.turns[0]!.items.find((item) => item.kind === "input")!;
     const metadata = {
       text: "see @terminal:ctx_1",
       context: {
@@ -1412,9 +1419,9 @@ describe("Paddock message metadata", () => {
     expect(paddockMessageView("sent", metadata)).toEqual({ text: metadata.text, context });
     const message = paddockInputMessage(
       {
-        ...input,
+        ...recordedInput,
         actor: { kind: "user", id: "viewer-2", name: "Sam@example.com" },
-        message: { ...input.message, metadata: { ...metadata, scheduledTask: "forged" } },
+        message: { ...recordedInput.message, metadata: { ...metadata, scheduledTask: "forged" } },
       },
       mFallback,
     );
@@ -1480,33 +1487,15 @@ describe("Paddock message metadata", () => {
 });
 
 describe("Paddock facts on the timeline", () => {
-  const [recordedTurn] = recordedClaudeSession.turns;
-  const { items: _items, ...head } = recordedTurn!;
+  const { items: _items, ...head } = recordedTurn;
   const at = head.startedAt;
-  const ref = { threadId: "main", turnId: head.id, at, position: "0000000090" };
-  const textItem = (id: string, edit: Partial<Extract<Item, { kind: "text" }>> = {}): Item => ({
-    ...ref,
-    id,
-    kind: "text",
-    text: id,
-    state: "complete",
-    phase: null,
-    stopReason: null,
-    modelMessageId: null,
-    blockIndex: null,
-    ...edit,
-  });
   const turnOf = (
-    entries: ReadonlyArray<Item | Marker>,
+    items: ReadonlyArray<Item>,
     edit: Partial<TurnHead> = {},
   ): PaddockTimelineNode => ({
     kind: "turn",
     turn: { ...head, ...edit } as TurnHead,
-    entries: entries.map((entry): PaddockTimelineEntry =>
-      "data" in entry
-        ? { kind: "marker", marker: entry as Marker }
-        : { kind: "item", item: entry as Item },
-    ),
+    entries: items.map((item): PaddockTimelineEntry => ({ kind: "item", item })),
   });
   const rows = (nodes: PaddockTimelineNode[], extra: Partial<PaddockTimelineInput> = {}) =>
     paddockVisibleTurnItems({
@@ -1517,6 +1506,19 @@ describe("Paddock facts on the timeline", () => {
       tasks: new Map(),
       ...extra,
     }).map((row) => row.item);
+  const resultOf = (text: string, position = ref.position): TurnHead["results"][number] => ({
+    id: `result ${position}`,
+    at,
+    position,
+    data: {
+      subtype: "success",
+      isError: false,
+      text,
+      usage: null,
+      costUsd: null,
+      durationMs: null,
+    },
+  });
   const phaseOf = (items: ReturnType<typeof rows>) =>
     items.map((item) => (item.type === "assistant_message" ? (item.phase ?? null) : item.type));
 
@@ -1534,29 +1536,24 @@ describe("Paddock facts on the timeline", () => {
     expect(
       phaseOf(
         rows([
-          turnOf([textItem("a", { stopReason: "toolUse" }), textItem("b", { stopReason: "stop" })]),
+          turnOf([textItem("a"), textItem("b")], {
+            modelMessageStops: { a: "toolUse", b: "stop" },
+          }),
         ]),
       ),
     ).toEqual(["commentary", "final_answer"]);
-    const result = { ...head.results[0], text: "answer" } as TurnHead["results"][number];
+    const results = [resultOf("answer")];
     expect(
-      phaseOf(rows([turnOf([textItem("answer"), textItem("sign-off")], { results: [result] })])),
+      phaseOf(rows([turnOf([textItem("answer"), textItem("sign-off")], { results })])),
     ).toEqual(["final_answer", null]);
     expect(phaseOf(rows([turnOf([textItem("a"), textItem("b")])]))).toEqual([null, "final_answer"]);
     expect(
       phaseOf(rows([turnOf([textItem("a"), textItem("b")], { state: "running", endedAt: null })])),
     ).toEqual([null, null]);
-    expect(paddockTextPhases({ ...head, state: "running" } as TurnHead, []).size).toBe(0);
+    expect(paddockTextPhases({ ...head, endedAt: null } as TurnHead, []).size).toBe(0);
   });
 
   it("matches Claude results to completed text in their own position interval", () => {
-    const result = (position: string, text: string) => ({
-      ...head.results[0]!,
-      position,
-      subtype: "success",
-      isError: false,
-      text,
-    });
     const items = [
       textItem("first", { position: "a", text: "Same words" }),
       textItem("progress", { position: "c", text: "Same words" }),
@@ -1566,11 +1563,11 @@ describe("Paddock facts on the timeline", () => {
       textItem("last", { position: "j", phase: "final_answer" }),
     ];
     const results = [
-      result("b", "Same words"),
-      result("e", "Done"),
-      result("g", "partial"),
-      result("i", "comment"),
-      result("k", "last"),
+      resultOf("Same words", "b"),
+      resultOf("Done", "e"),
+      resultOf("partial", "g"),
+      resultOf("comment", "i"),
+      resultOf("last", "k"),
     ];
     expect(phaseOf(rows([turnOf(items, { results })]))).toEqual([
       "final_answer",
@@ -1588,7 +1585,7 @@ describe("Paddock facts on the timeline", () => {
       "commentary",
       "final_answer",
     ]);
-    const unmatched = [result("b", "not loaded"), result("bb", "Same words")];
+    const unmatched = [resultOf("not loaded", "b"), resultOf("Same words", "bb")];
     expect(phaseOf(rows([turnOf(items.slice(0, 3), { results: unmatched })]))).toEqual([
       null,
       null,
@@ -1605,37 +1602,64 @@ describe("Paddock facts on the timeline", () => {
   });
 
   it("shows system inputs as notices and leaves stops and compactions out", () => {
-    const [sent] = recordedTurn!.items.filter((item) => item.kind === "input");
-    const input = sent as Extract<Item, { kind: "input" }>;
-    const system = (reason: Extract<Item, { kind: "input" }>["message"]["reason"]): Item => ({
-      ...input,
-      id: `sys_${reason}`,
-      message: {
-        kind: "system",
-        text: "Your sandbox was recreated.",
-        target: null,
-        reason,
-        metadata: {},
-      },
+    const input = (message: PaddockInputItem["message"]): PaddockTimelineNode => ({
+      kind: "item",
+      item: { ...recordedInput, id: message.id, message },
     });
+    const system = (reason: string) =>
+      input({
+        ...written,
+        id: `sys_${reason}`,
+        kind: "system",
+        text: "What Paddock wrote.",
+        reason: reason as SystemMessage["reason"],
+      });
     const items = rows([
-      { kind: "item", item: system("recreated") },
-      { kind: "item", item: system("interrupted") },
-      {
-        kind: "item",
-        item: { ...input, id: "stop", message: { ...input.message, kind: "user.stop" } },
-      },
+      system("interrupted"),
+      system("rolled_back"),
+      system("recreated"),
+      system("conversation_lost"),
+      system("template_available"),
+      system("change_not_live"),
+      system("version_start_failed"),
+      system("inbox_failed"),
+      system("a_reason_of_a_newer_paddock"),
+      input({
+        ...written,
+        id: "stop",
+        kind: "user.stop",
+        threadId: null,
+        taskId: null,
+        cancelQueued: false,
+      }),
+      input({ ...written, id: "compact", kind: "user.compact" }),
     ]);
-    expect(items).toMatchObject([
-      { type: "system_notice", level: "warning", message: expect.stringContaining("recreated") },
-      { type: "system_notice", level: "info", message: expect.stringContaining("interrupted") },
+    expect(
+      items.map((item) => item.type === "system_notice" && [item.level, item.message]),
+    ).toEqual([
+      ["info", "The previous turn was interrupted; the agent was asked to continue it."],
+      [
+        "warning",
+        "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
+      ],
+      [
+        "warning",
+        "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
+      ],
+      ["warning", "The earlier conversation could not be restored; the agent starts over."],
+      ["info", "The agent's template has a new version; the agent was told."],
+      ["info", "Changes the agent made to itself are not in effect yet; the agent was reminded."],
+      [
+        "warning",
+        "A change the agent made to itself did not start; the agent was asked to fix it.",
+      ],
+      ["warning", "An inbox function of the agent failed; the agent was asked to fix it."],
+      ["warning", "What Paddock wrote."],
     ]);
-    expect(items).toHaveLength(2);
   });
 
   it("identifies the viewer by actor id across the same cached turn and a fresh history page", () => {
-    const input = recordedTurn!.items.find((item) => item.kind === "input") as InputItem;
-    const actors: InputItem["actor"][] = [
+    const actors: Actor[] = [
       { kind: "user", id: "a", name: "Sam" },
       { kind: "user", id: "ab", name: "Sam@example.org" },
       { kind: "user", id: "unnamed", name: " " },
@@ -1643,7 +1667,7 @@ describe("Paddock facts on the timeline", () => {
       { kind: "service", id: "a", name: null },
       { kind: "agent", id: "a", name: "Sam" },
     ];
-    const history = [turnOf(actors.map((actor, index) => ({ ...input, actor, id: `m${index}` })))];
+    const history = [turnOf(actors.map((actor, index) => ({ ...sentInput(`m${index}`), actor })))];
     const project = () =>
       rows(history).map((item) => {
         if (item.type !== "user_message") throw new Error("Expected a user message");
@@ -1662,10 +1686,8 @@ describe("Paddock facts on the timeline", () => {
   });
 
   it("names a guest as the author of the guest's message", () => {
-    const [sent] = recordedTurn!.items.filter((item) => item.kind === "input");
     const guest: Item = {
-      ...(sent as Extract<Item, { kind: "input" }>),
-      id: "msg_guest",
+      ...sentInput("msg_guest"),
       actor: { kind: "user", id: "guest_0123abcd", name: "Ada" },
     };
     const [item] = rows([{ kind: "item", item: guest }]);
@@ -1676,7 +1698,7 @@ describe("Paddock facts on the timeline", () => {
     expect(item?.type === "user_message" && item.context?.guest?.text).toBe(
       item?.type === "user_message" ? item.text : "",
     );
-    const [owner] = rows([{ kind: "item", item: sent! }]);
+    const [owner] = rows([{ kind: "item", item: recordedInput }]);
     expect(owner?.type === "user_message" && owner.context?.guest).toBeUndefined();
   });
 
@@ -1700,6 +1722,12 @@ describe("Paddock facts on the timeline", () => {
           state: "killed",
           reason: "daemon_restart",
         } as Partial<TurnHead>),
+        turnOf([textItem("asked")], {
+          id: "trn_asleep",
+          state: "unknown",
+          reason: "sandbox_asleep",
+          endedAt: null,
+        } as Partial<TurnHead>),
       ],
       { tasks: new Map([[task.id, task]]) },
     );
@@ -1719,166 +1747,114 @@ describe("Paddock facts on the timeline", () => {
         message: expect.stringContaining("restarted"),
         level: "warning",
       },
+      {
+        type: "system_notice",
+        runId: "trn_asleep",
+        message: "Paused: the sandbox is asleep.",
+        level: "info",
+      },
     ]);
     expect(rows([turnOf([textItem("plain")])]).map((item) => item.type)).toEqual([
       "assistant_message",
     ]);
   });
 
-  it("shows sandbox, runtime and settings markers as notices and leaves the rest out", () => {
-    const marker = (id: string, kind: string, data: unknown): Marker =>
-      ({ id, scope: "agent", turnId: null, at, position: null, kind, data }) as Marker;
-    const sandbox = (id: string, transition: string, extra: object = {}) =>
-      marker(id, "sandbox", {
-        transition,
-        trigger: null,
-        reason: null,
-        message: null,
-        snapshotAt: null,
-        ...extra,
-      });
-    const items = rows(
-      [
-        { kind: "marker", marker: sandbox("m1", "slept") },
-        { kind: "marker", marker: sandbox("m2", "woke", { trigger: "message" }) },
-        { kind: "marker", marker: sandbox("m3", "lost") },
-        {
-          kind: "marker",
-          marker: sandbox("m4", "failed", { reason: "refused", message: "quota" }),
-        },
-        {
-          kind: "marker",
-          marker: sandbox("m4b", "failed", { reason: "daemon_hung", message: "3 reboots" }),
-        },
-        { kind: "marker", marker: marker("m5", "daemon_upgraded", { from: "0.1.5", to: "0.1.6" }) },
-        {
-          kind: "marker",
-          marker: marker("m6", "config_applied", {
-            configRevision: 2,
-            changes: [{ change: "model", from: "a", to: "b", action: "changed", error: null }],
-          }),
-        },
-        {
-          kind: "marker",
-          marker: marker("m6b", "config_applied", {
-            configRevision: 3,
-            changes: [
-              { change: "effort", from: "low", to: "max", action: "changed", error: "unsupported" },
-            ],
-          }),
-        },
-        {
-          kind: "marker",
-          marker: marker("m7", "config_updated", {
-            layer: "session",
-            configRevision: 2,
-            changes: { model: { from: "a", to: "b" }, "env.TOKEN": { from: null, to: "secret" } },
-            resetSessions: null,
-          }),
-        },
-        { kind: "marker", marker: marker("m8", "metadata_updated", { changes: {} }) },
-      ],
-      { cwd: "/home/user/workspace/app" },
+  const marker = <Type extends KnownMarker["type"]>(
+    type: Type,
+    data: Extract<KnownMarker, { type: Type }>["data"],
+  ): PaddockTimelineNode => ({
+    kind: "marker",
+    marker: { id: `evt_${type}`, turnId: null, at, position: null, type, data } as Marker,
+  });
+  const notices = (nodes: PaddockTimelineNode[]) =>
+    rows(nodes, { cwd: "/home/user/workspace/app" }).map((item) =>
+      item.type === "system_notice"
+        ? [item.message, item.level, item.routine ?? null]
+        : [item.type, null, null],
     );
-    expect(items.map((item) => item.type === "system_notice" && item.message)).toEqual([
-      "The sandbox went to sleep.",
-      "The sandbox woke up for a new message.",
-      "This thread's workspace sandbox was deleted: /home/user/workspace/app",
-      "The sandbox could not start: quota",
-      "The sandbox was stopped because the agent's runtime stopped responding and restarts did not help. Send a message to try again.",
-      "The agent's runtime was upgraded from 0.1.5 to 0.1.6.",
-      "Some settings did not apply: effort (unsupported).",
-      "Session settings changed: model → b, env.TOKEN.",
+
+  it("says who changed the agent and what changed in the session, and leaves the rest out", () => {
+    const commit = (kind: AgentCommitAcceptedData["author"]["kind"], message: string) =>
+      marker("agent.commit.accepted", {
+        commit: "c2",
+        message,
+        author: { kind, sessionId: null },
+        files: ["paddock.yaml"],
+      });
+    const { config } = recordedClaudeSession;
+    const applied = { commit: "c2", config, had: { effort: "low" } };
+    const layer = (edit: Partial<LayerConfig>): LayerConfig => ({
+      ...config,
+      model: null,
+      effort: null,
+      env: {},
+      mcpServers: [],
+      plugins: [],
+      skills: [],
+      ...edit,
+    });
+    expect(
+      notices([
+        commit("agent", "Answer in French\n\nThe owner asked for it."),
+        commit("developer", "Set the model"),
+        commit("paddock", "Restore the last version that started"),
+        marker("agent.commit.rolled_back", {
+          commit: "c3",
+          from: "c2",
+          error: { type: "harness_failed", message: "no such model", httpStatus: null },
+        }),
+        marker("session.config.applied", { ...applied, refused: {} }),
+        marker("session.config.applied", { ...applied, refused: { effort: "unsupported" } }),
+        marker("session.config.updated", {
+          from: layer({ model: "a", effort: "low" }),
+          to: layer({ model: "b", env: { TOKEN: "secret" } }),
+        }),
+        marker("session.config.updated", { from: layer({}), to: layer({}) }),
+        marker("agent.metadata.updated", { changes: {} }),
+      ]),
+    ).toEqual([
+      ["The agent changed itself: Answer in French", "info", null],
+      ["The agent was changed: Set the model", "info", null],
+      ["A change to the agent did not start and was undone: no such model", "warning", null],
+      ["Some settings did not apply: effort (unsupported).", "warning", null],
+      ["Session settings changed: model → b, effort → default, env.TOKEN.", "info", null],
     ]);
   });
 
   it("marks each routine sandbox and runtime notice with its kind and leaves the rest unmarked", () => {
-    const marker = (id: string, kind: string, data: unknown): Marker =>
-      ({ id, scope: "agent", turnId: null, at, position: null, kind, data }) as Marker;
-    const sandbox = (id: string, transition: string, extra: object = {}) =>
-      marker(id, "sandbox", {
-        transition,
-        trigger: null,
-        reason: null,
-        message: null,
-        snapshotAt: null,
-        ...extra,
-      });
-    const items = rows(
-      [
-        sandbox("s1", "slept"),
-        sandbox("s2", "woke", { trigger: "message" }),
-        sandbox("s3", "woke", { trigger: "file" }),
-        sandbox("s4", "woke", { trigger: "exec" }),
-        sandbox("s5", "woke", { trigger: "pty" }),
-        sandbox("s6", "woke", { trigger: "fork" }),
-        sandbox("s7", "woke"),
-        sandbox("s8", "rebooted", { reason: "cold_boot" }),
-        sandbox("s9", "rebooted", { reason: "daemon_hung" }),
-        sandbox("s10", "lost"),
-        sandbox("s11", "recreated"),
-        sandbox("s12", "rolled_back"),
-        sandbox("s13", "failed", { reason: "refused" }),
-        sandbox("s14", "failed", { reason: "daemon_hung" }),
-        marker("d1", "daemon_upgraded", { from: "0.2.0", to: "0.2.1" }),
-        marker("c1", "config_updated", {
-          layer: "agent",
-          configRevision: 3,
-          changes: { model: { from: "a", to: "b" } },
-          resetSessions: false,
-        }),
-      ].map((entry) => ({ kind: "marker", marker: entry })),
-      { cwd: "/home/user/workspace/app" },
-    );
     expect(
-      items.map((item) =>
-        item.type === "system_notice"
-          ? [item.message, item.level, item.routine ?? null]
-          : [item.type, null, null],
-      ),
+      notices([
+        marker("agent.sandbox.rebooted", { reason: "cold_boot" }),
+        marker("agent.sandbox.rebooted", { reason: "daemon_hung" }),
+        marker("agent.sandbox.lost", { message: "not found" }),
+        marker("agent.sandbox.recreated", {}),
+        marker("agent.sandbox.rolled_back", { snapshotAt: "2026-12-18T09:30:00Z" }),
+        marker("agent.sandbox.failed", { reason: "refused", message: "" }),
+        marker("agent.sandbox.failed", { reason: "refused", message: "quota" }),
+        marker("agent.sandbox.failed", { reason: "daemon_hung", message: "3 reboots" }),
+        marker("agent.daemon.upgraded", { from: "0.2.0", to: "0.2.1" }),
+      ]),
     ).toEqual([
-      ["The sandbox went to sleep.", "info", "sandbox_sleep_wake"],
-      ["The sandbox woke up for a new message.", "info", "sandbox_sleep_wake"],
-      ["The sandbox woke up to read files.", "info", "sandbox_sleep_wake"],
-      ["The sandbox woke up to run a command.", "info", "sandbox_sleep_wake"],
-      ["The sandbox woke up for a terminal.", "info", "sandbox_sleep_wake"],
-      ["The sandbox woke up for the first time after the fork.", "info", "sandbox_sleep_wake"],
-      ["The sandbox woke up.", "info", "sandbox_sleep_wake"],
       ["The sandbox restarted.", "info", "sandbox_restart"],
       ["The sandbox restarted because the agent's runtime stopped responding.", "warning", null],
       ["This thread's workspace sandbox was deleted: /home/user/workspace/app", "error", null],
       ["The sandbox was recreated; the workspace is new and empty.", "warning", null],
-      ["The sandbox was rolled back to an older snapshot.", "warning", null],
+      ["The sandbox was rolled back to its snapshot of 2026-12-18T09:30:00Z.", "warning", null],
       ["The sandbox could not start.", "error", null],
+      ["The sandbox could not start: quota", "error", null],
       [
         "The sandbox was stopped because the agent's runtime stopped responding and restarts did not help. Send a message to try again.",
         "error",
         null,
       ],
       ["The agent's runtime was upgraded from 0.2.0 to 0.2.1.", "info", "runtime_upgrade"],
-      ["Agent settings changed: model → b.", "info", null],
     ]);
   });
 
   it("folds consecutive retries into one row with their count", () => {
-    const error = (id: string, retrying: boolean, attempt: number | null): Item => ({
-      ...ref,
-      id,
-      kind: "error",
-      errorType: "rate_limited",
-      message: "Slow down",
-      retrying,
-      attempt,
-      httpStatus: 429,
-    });
-    const recovered = rows([
-      turnOf([
-        error("e1", true, null),
-        error("e2", true, null),
-        error("e3", true, null),
-        textItem("ok"),
-      ]),
-    ]);
+    const retry = (id: string, attempt: number | null = null) =>
+      errorItem(id, { retrying: true, attempt });
+    const recovered = rows([turnOf([retry("e1"), retry("e2"), retry("e3"), textItem("ok")])]);
     expect(recovered).toHaveLength(2);
     expect(recovered[0]).toMatchObject({
       id: "e1",
@@ -1887,7 +1863,7 @@ describe("Paddock facts on the timeline", () => {
       retry: { attempt: 3, maxAttempts: null, retryDelayMs: null },
     });
     const failed = rows([
-      turnOf([error("e1", true, 1), error("e2", true, 2), error("e3", false, null)], {
+      turnOf([retry("e1", 1), retry("e2", 2), errorItem("e3")], {
         state: "failed",
         reason: "rate_limited",
       } as Partial<TurnHead>),
@@ -1895,15 +1871,23 @@ describe("Paddock facts on the timeline", () => {
     expect(failed).toMatchObject([
       { id: "e1", type: "error", status: "failed", failure: { class: "usage_limit" } },
     ]);
-    const retrying = rows([
-      turnOf([error("e1", true, 1), error("e2", true, 2)], { state: "running", endedAt: null }),
-    ]);
-    expect(retrying).toMatchObject([{ id: "e1", status: "running", retry: { attempt: 2 } }]);
+    const retrying = [retry("e1", 1), retry("e2", 2)];
+    const running = { id: "e1", status: "running", retry: { attempt: 2 } };
+    expect(rows([turnOf(retrying, { state: "running", endedAt: null })])).toMatchObject([running]);
+    expect(
+      rows([
+        turnOf(retrying, {
+          state: "unknown",
+          reason: "daemon_unreachable",
+          endedAt: null,
+        } as Partial<TurnHead>),
+      ]),
+    ).toMatchObject([running, { type: "system_notice", level: "info" }]);
   });
 
   it("titles a Paddock error by its type and HTTP status, never by its text", () => {
-    const title = (errorType: string, httpStatus: number | null = null) =>
-      paddockErrorTitle({ errorType, httpStatus });
+    const title = (type: string, httpStatus: number | null = null) =>
+      paddockErrorTitle({ type, httpStatus });
     expect([
       title("model_unavailable", 503),
       title("model_unavailable"),
@@ -1926,23 +1910,18 @@ describe("Paddock facts on the timeline", () => {
   it("keeps one row for a failed turn's retries, retrying, then recovered or failed", () => {
     const raw =
       'API Error: 503 {"error":{"message":"No available accounts","type":"api_error"},"type":"error"}';
-    const error = (
-      id: string,
-      retrying: boolean,
-      attempt: number | null,
-      httpStatus: number | null,
-    ): Item => ({
-      ...ref,
-      id,
-      kind: "error",
-      errorType: "model_unavailable",
-      message: retrying ? "No available accounts" : raw,
-      retrying,
-      attempt,
-      httpStatus,
-    });
-    const retries = [error("e1", true, 1, 503), error("e2", true, 2, 503)];
-    const final = error("e3", false, null, null);
+    const type = "model_unavailable";
+    const retry = (id: string, attempt: number) =>
+      errorItem(id, {
+        type,
+        message: "No available accounts",
+        retrying: true,
+        attempt,
+        httpStatus: 503,
+      });
+    const retries = [retry("e1", 1), retry("e2", 2)];
+    const ended = { type, message: raw, httpStatus: null } as const;
+    const final = errorItem("e3", ended);
     const running = { state: "running", endedAt: null } as Partial<TurnHead>;
     expect(rows([turnOf(retries, running)])).toMatchObject([
       {
@@ -1960,8 +1939,8 @@ describe("Paddock facts on the timeline", () => {
     const failed = rows([
       turnOf([...retries, final, textItem(raw)], {
         state: "failed",
-        reason: "model_unavailable",
-        error: final,
+        reason: type,
+        error: ended,
       } as Partial<TurnHead>),
     ]);
     expect(failed).toMatchObject([
@@ -1975,25 +1954,18 @@ describe("Paddock facts on the timeline", () => {
       { type: "assistant_message", text: raw },
     ]);
     expect(
-      rows([turnOf([final], { state: "failed", error: final } as Partial<TurnHead>)]),
+      rows([turnOf([final], { state: "failed", error: ended } as Partial<TurnHead>)]),
     ).toMatchObject([
       { id: "e3", status: "failed", title: "Model service temporarily unavailable" },
     ]);
   });
 
   it("names the run a usage limit stopped, for the banner", () => {
-    const limited: Item = {
-      ...ref,
-      id: "e_limit",
-      kind: "error",
-      errorType: "rate_limited",
-      message: "Usage limit",
-      retrying: false,
-      attempt: null,
-      httpStatus: 429,
-    };
     const nodes = [
-      turnOf([limited], { state: "failed", reason: "rate_limited" } as Partial<TurnHead>),
+      turnOf([errorItem("e_limit", { message: "Usage limit" })], {
+        state: "failed",
+        reason: "rate_limited",
+      } as Partial<TurnHead>),
     ];
     const projected = paddockVisibleTurnItems({
       sessionId: recordedClaudeSession.id,
@@ -2019,21 +1991,11 @@ describe("Paddock facts on the timeline", () => {
   });
 
   it("names MCP tool calls by their tool and server", () => {
-    const call: Item = {
-      ...ref,
-      id: "mcp_1",
-      kind: "tool_call",
-      tool: "other",
-      rawName: "mcp__linear_server__create_issue",
-      input: {},
-      state: "done",
-      result: null,
-      progress: null,
-      spawnedThreadId: null,
-      continuedThreadId: null,
-      modelMessageId: null,
-      blockIndex: null,
-    };
+    const call = toolCall(
+      "mcp_1",
+      { tool: "other", rawName: "mcp__linear_server__create_issue", input: {} },
+      { state: "done" },
+    );
     expect(rows([{ kind: "item", item: call }])[0]).toMatchObject({
       type: "dynamic_tool",
       title: "create issue",
@@ -2042,49 +2004,38 @@ describe("Paddock facts on the timeline", () => {
   });
 
   it("shows a running command's live output until its result replaces it", () => {
-    const call: Extract<Item, { kind: "tool_call" }> = {
-      ...ref,
-      id: "sh_1",
-      kind: "tool_call",
-      tool: "shell",
-      rawName: "exec_command",
-      input: { command: "make test" },
-      state: "running",
-      result: null,
-      progress: "ok 1\nok 2\n",
-      spawnedThreadId: null,
-      continuedThreadId: null,
-      modelMessageId: null,
-      blockIndex: null,
-    };
-    expect(rows([{ kind: "item", item: call }])[0]).toMatchObject({
+    const call = { tool: "shell", rawName: "exec_command", input: { command: "make test" } };
+    const running = toolCall("sh_1", call, { progress: "ok 1\nok 2\n" });
+    expect(rows([{ kind: "item", item: running }])[0]).toMatchObject({
       type: "command_execution",
       status: "running",
       output: "ok 1\nok 2\n",
     });
-    const done: Item = {
-      ...call,
+    const done = toolCall("sh_1", call, {
       state: "done",
-      progress: null,
       result: {
-        messageId: "msg_1",
-        output: "ok 1\nok 2\nok 3\n",
-        isError: false,
+        message: {
+          ...written,
+          id: "msg_1",
+          kind: "assistant.tool_result",
+          tool: "shell",
+          output: "ok 1\nok 2\nok 3\n",
+          isError: false,
+        },
         at,
-        modelMessageId: null,
-        blockIndex: null,
       },
-    };
+    });
     expect(rows([{ kind: "item", item: done }])[0]).toMatchObject({
       status: "completed",
       output: "ok 1\nok 2\nok 3\n",
     });
   });
 
+  const subagentCall = recordedItems("assistant.tool_call").find(
+    (item) => item.message.tool === "subagent",
+  )!;
+
   it("opens a subagent's thread, falls back to its call's output, and reads its facts", () => {
-    const [call] = recordedTurn!.items.filter(
-      (item) => item.kind === "tool_call" && item.tool === "subagent",
-    );
     const child = {
       ...recordedClaudeSession.threads[1]!,
       model: "gpt-5-mini",
@@ -2092,15 +2043,18 @@ describe("Paddock facts on the timeline", () => {
       reason: "daemon_restart",
       endedAt: at,
     } as Thread;
-    const spawn = {
-      ...(call as Extract<Item, { kind: "tool_call" }>),
-      input: { ...(call as { input: object }).input, model: "gpt-5" },
-      result: null,
-    };
+    const { result: _result, ...unanswered } = subagentCall;
+    const spawn = (model: string): Item => ({
+      ...unanswered,
+      message: {
+        ...subagentCall.message,
+        input: { ...(subagentCall.message.input as object), model },
+      },
+    });
     const input: PaddockTimelineInput = {
       sessionId: recordedClaudeSession.id,
       harness: recordedClaudeSession.harness,
-      nodes: [{ kind: "item", item: spawn }],
+      nodes: [{ kind: "item", item: spawn("gpt-5") }],
       threads: new Map([[child.id, child]]),
       tasks: new Map(),
     };
@@ -2117,17 +2071,16 @@ describe("Paddock facts on the timeline", () => {
       requestedModel: "gpt-5",
     });
     const aliased = { ...child, model: "claude-sonnet-4-5" } as Thread;
-    const sonnet = { ...spawn, input: { ...(spawn.input as object), model: "sonnet" } };
     expect(
       paddockSubagentFacts({
         ...input,
-        nodes: [{ kind: "item", item: sonnet }],
+        nodes: [{ kind: "item", item: spawn("sonnet") }],
         threads: new Map([[child.id, aliased]]),
       }).get(child.id)?.requestedModel,
     ).toBeNull();
     const [answered] = paddockVisibleTurnItems({
       ...input,
-      nodes: [{ kind: "item", item: call! }],
+      nodes: [{ kind: "item", item: subagentCall }],
       threads: new Map([[child.id, { ...child, state: "idle", reason: null } as Thread]]),
     });
     expect(answered!.item).toMatchObject({
@@ -2137,18 +2090,19 @@ describe("Paddock facts on the timeline", () => {
   });
 
   it("never shows a background subagent's launch receipt as its result", () => {
-    const [call] = recordedTurn!.items.filter(
-      (item) => item.kind === "tool_call" && item.tool === "subagent",
-    );
-    const receipt = {
-      ...(call as Extract<Item, { kind: "tool_call" }>),
+    const launched = subagentCall.result!;
+    const receipt: Item = {
+      ...subagentCall,
       state: "done",
       progress: "Running sleep 240",
       result: {
-        ...(call as Extract<Item, { kind: "tool_call" }>).result!,
-        output: "Async agent launched successfully.\nagentId: a1 (use SendMessage)",
+        ...launched,
+        message: {
+          ...launched.message,
+          output: "Async agent launched successfully.\nagentId: a1 (use SendMessage)",
+        },
       },
-    } as Item;
+    };
     const child = {
       ...recordedClaudeSession.threads[1]!,
       background: true,
@@ -2204,46 +2158,49 @@ describe("Paddock facts on the timeline", () => {
     const sink = new PaddockTimelineSink();
     const marker = {
       id: "evt_1",
-      scope: "agent",
       turnId: null,
       at,
       position: "1",
-      kind: "daemon_upgraded",
+      type: "agent.daemon.upgraded",
       data: { from: "a", to: "b" },
-    } as Marker;
+    } satisfies Marker;
     sink.setView(view([{ kind: "marker", id: "evt_1" }]));
     expect(sink.snapshot().nodes).toEqual([]);
     sink.setMarker("evt_1", marker);
     expect(sink.snapshot().nodes).toEqual([{ kind: "marker", marker }]);
     const nodes = inputOf(recordedClaudeSession).nodes;
     expect(paddockTimelineAttachmentRefs([...nodes, { kind: "marker", marker }])).toEqual([]);
+    const sent = sentInput("msg_f", { attachments: [attachment("a.txt", "text/plain")] });
+    expect(paddockTimelineAttachmentRefs([turnOf([sent])])).toEqual([
+      { id: "msg_f-0", messageId: "msg_f", name: "a.txt", mediaType: "text/plain" },
+    ]);
   });
 });
 
 describe("paddockQueuedInputs", () => {
-  const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
-  const input = (
-    id: string,
-    edit: Partial<InputItem>,
-    kind: InputItem["message"]["kind"] = "user.text",
-  ): InputItem => ({
-    ...(sent as InputItem),
-    id,
-    message: { ...(sent as InputItem).message, kind },
-    ...edit,
+  const input = (id: string, edit: Parameters<typeof sentInput>[2]): PaddockInputItem =>
+    sentInput(id, {}, edit);
+  const compactRequest = (edit: Parameters<typeof sentInput>[2]): PaddockInputItem => ({
+    ...input("compact", edit),
+    message: { ...written, id: "compact", kind: "user.compact" },
   });
-  const queued = (id: string, queuedDuringTurn: string | null): PaddockTimelineNode => ({
+  const held = (queuedDuringTurn?: string) => ({
+    state: "queued" as const,
+    turnId: null,
+    ...(queuedDuringTurn === undefined ? {} : { queuedDuringTurn }),
+  });
+  const queued = (id: string, queuedDuringTurn?: string): PaddockTimelineNode => ({
     kind: "item",
-    item: input(id, { state: "queued", turnId: null, queuedDuringTurn }),
+    item: input(id, held(queuedDuringTurn)),
   });
-  const openTurn = (id: string, first?: InputItem): PaddockTimelineNode => ({
+  const openTurn = (id: string, first?: PaddockInputItem): PaddockTimelineNode => ({
     kind: "turn",
-    turn: { ...recordedClaudeSession.turns[0]!, id, state: "running", endedAt: null } as TurnHead,
+    turn: { ...recordedTurn, id, state: "running", endedAt: null } as TurnHead,
     entries: first === undefined ? [] : [{ kind: "item", item: first }],
   });
   const endedTurn: PaddockTimelineNode = {
     kind: "turn",
-    turn: { ...recordedClaudeSession.turns[0]!, id: "turn_done" } as TurnHead,
+    turn: { ...recordedTurn, id: "turn_done" } as TurnHead,
     entries: [],
   };
   const deliveries = (view: Parameters<typeof paddockQueuedInputs>[0]) =>
@@ -2266,18 +2223,37 @@ describe("paddockQueuedInputs", () => {
     ]);
   });
 
-  it("leaves out an input sent while the thread was idle, which the next turn takes at once", () => {
-    expect(deliveries({ nodes: [endedTurn, queued("idle", null)], openTurnId: null })).toEqual([]);
+  it("never lists what Paddock tells the agent as a message that waits", () => {
+    const told: PaddockInputItem = {
+      ...input("told", held("turn_running")),
+      message: {
+        ...written,
+        id: "told",
+        kind: "system",
+        text: "A new version",
+        reason: "template_available",
+      },
+    };
     expect(
       deliveries({
-        nodes: [endedTurn, openTurn("turn_new"), queued("idle", null)],
+        nodes: [openTurn("turn_running"), { kind: "item", item: told }],
+        openTurnId: "turn_running",
+      }),
+    ).toEqual([]);
+  });
+
+  it("leaves out an input sent while the thread was idle, which the next turn takes at once", () => {
+    expect(deliveries({ nodes: [endedTurn, queued("idle")], openTurnId: null })).toEqual([]);
+    expect(
+      deliveries({
+        nodes: [endedTurn, openTurn("turn_new"), queued("idle")],
         openTurnId: "turn_new",
       }),
     ).toEqual([]);
   });
 
   it("leaves an input queued during a compact turn to the next turn", () => {
-    const compact = input("compact", { state: "accepted", turnId: "turn_compact" }, "user.compact");
+    const compact = compactRequest({ state: "accepted", turnId: "turn_compact" });
     expect(
       deliveries({
         nodes: [openTurn("turn_compact", compact), queued("held", "turn_compact")],
@@ -2287,15 +2263,9 @@ describe("paddockQueuedInputs", () => {
   });
 
   it("holds an input sent while idle behind a compact request until the compact turn ends", () => {
-    const request = (state: Partial<InputItem>) =>
-      input("compact", { queuedDuringTurn: null, ...state }, "user.compact");
     expect(
       deliveries({
-        nodes: [
-          endedTurn,
-          { kind: "item", item: request({ state: "queued", turnId: null }) },
-          queued("behind", null),
-        ],
+        nodes: [endedTurn, { kind: "item", item: compactRequest(held()) }, queued("behind")],
         openTurnId: null,
       }),
     ).toEqual([["behind", "next_turn"]]);
@@ -2303,8 +2273,8 @@ describe("paddockQueuedInputs", () => {
       deliveries({
         nodes: [
           endedTurn,
-          openTurn("turn_compact", request({ state: "accepted", turnId: "turn_compact" })),
-          queued("behind", null),
+          openTurn("turn_compact", compactRequest({ state: "accepted", turnId: "turn_compact" })),
+          queued("behind"),
         ],
         openTurnId: "turn_compact",
       }),
@@ -2320,13 +2290,13 @@ describe("paddockQueuedInputs", () => {
   describe("a message sent to an idle session, frame by frame", () => {
     const previous = inputOf(recordedClaudeSession).nodes[0]!;
     const base = inputOf({ ...recordedClaudeSession, turns: [] });
-    const message = (edit: Partial<InputItem>) =>
-      input("msg_idle", { message: { ...(sent as InputItem).message, text: "hello" }, ...edit });
+    const message = (edit: Parameters<typeof sentInput>[2]) =>
+      sentInput("msg_idle", { text: "hello" }, edit);
     const frame = (nodes: PaddockTimelineNode[], openTurnId: string | null) => ({
       nodes,
       openTurnId,
     });
-    const queuedMessage = message({ state: "queued", turnId: null, queuedDuringTurn: null });
+    const queuedMessage = message(held());
 
     it("stays a sent message at the end of the timeline from queued to accepted", () => {
       const cache = paddockTimelineCache();
@@ -2355,20 +2325,18 @@ describe("paddockQueuedInputs", () => {
 
     it("is a queued turn while a compact request is ahead of it, and sent once that turn ends", () => {
       const cache = paddockTimelineCache();
-      const request = (edit: Partial<InputItem>) =>
-        input("compact", { queuedDuringTurn: null, ...edit }, "user.compact");
-      const accepted = request({ state: "accepted", turnId: "turn_compact" });
+      const accepted = compactRequest({ state: "accepted", turnId: "turn_compact" });
       const compactTurn = openTurn("turn_compact", accepted);
       const ended: PaddockTimelineNode = {
         kind: "turn",
-        turn: { ...recordedClaudeSession.turns[0]!, id: "turn_compact" } as TurnHead,
+        turn: { ...recordedTurn, id: "turn_compact" } as TurnHead,
         entries: [{ kind: "item", item: accepted }],
       };
       const frames = [
         frame(
           [
             previous,
-            { kind: "item", item: request({ state: "queued", turnId: null }) },
+            { kind: "item", item: compactRequest(held()) },
             { kind: "item", item: queuedMessage },
           ],
           null,
@@ -2417,32 +2385,8 @@ describe("paddockSendFailureMessage", () => {
 });
 
 describe("paddockVisibleTurnItems edge cases", () => {
-  const [recordedTurn] = recordedClaudeSession.turns;
-  const { items: _items, ...head } = recordedTurn!;
-  const at = head.startedAt;
-  const ref = { threadId: "main", turnId: head.id, at, position: "0000000090" };
-  const error = (id: string, retrying: boolean): Item => ({
-    ...ref,
-    id,
-    kind: "error",
-    errorType: "rate_limited",
-    message: "Slow down",
-    retrying,
-    attempt: null,
-    httpStatus: 429,
-  });
-  const text = (id: string, edit: Partial<Extract<Item, { kind: "text" }>> = {}): Item => ({
-    ...ref,
-    id,
-    kind: "text",
-    text: id,
-    state: "complete",
-    phase: null,
-    stopReason: null,
-    modelMessageId: null,
-    blockIndex: null,
-    ...edit,
-  });
+  const { items: _items, ...head } = recordedTurn;
+  const retry = (id: string) => errorItem(id, { retrying: true });
   const turn = (id: string, items: Item[], edit: Partial<TurnHead> = {}): PaddockTimelineNode => ({
     kind: "turn",
     turn: { ...head, id, ...edit } as TurnHead,
@@ -2461,10 +2405,10 @@ describe("paddockVisibleTurnItems edge cases", () => {
   it("keeps retries in one row across text a retry superseded", () => {
     const items = rows([
       turn("t1", [
-        error("e1", true),
-        text("partial", { state: "superseded" }),
-        error("e2", true),
-        text("answer"),
+        retry("e1"),
+        textItem("partial", { state: "superseded" }),
+        retry("e2"),
+        textItem("answer"),
       ]),
     ]).map((row) => row.item);
     expect(items).toMatchObject([
@@ -2474,23 +2418,23 @@ describe("paddockVisibleTurnItems edge cases", () => {
   });
 
   it("settles retries where nonempty plan snapshots arrive, even when the list is later cleared", () => {
-    const plan: PlanSnapshotItem = {
-      ...ref,
-      id: "first",
-      kind: "plan",
-      entries: [{ text: "Inspect", status: "pending" }],
-    };
-    const next = { ...plan, id: "next" };
-    const clear = { ...plan, id: "clear", entries: [] };
+    const step: PlanItem = { text: "Inspect", status: "pending" };
     const running = { state: "running", endedAt: null } as const;
-    const entries = [error("a", true), plan, error("b", true), next];
+    const entries = [
+      retry("a"),
+      planSnapshot("first", step),
+      retry("b"),
+      planSnapshot("next", step),
+    ];
     expect(rows([turn(head.id, entries, running)]).map(({ item }) => item)).toMatchObject([
       { id: "a", status: "completed" },
       { id: "first", type: "todo_list" },
       { id: "b", status: "completed" },
     ]);
     expect(
-      rows([turn(head.id, [...entries, error("c", true), clear], running)]).map(({ item }) => item),
+      rows([turn(head.id, [...entries, retry("c"), planSnapshot("clear")], running)]).map(
+        ({ item }) => item,
+      ),
     ).toMatchObject([
       { id: "a", status: "completed" },
       { id: "b", status: "completed" },
@@ -2500,7 +2444,7 @@ describe("paddockVisibleTurnItems edge cases", () => {
 
   it("still says why a turn ended after a recovered retry", () => {
     const items = rows([
-      turn("t1", [error("e1", true), text("ok")], {
+      turn("t1", [retry("e1"), textItem("ok")], {
         state: "killed",
         reason: "daemon_crash",
       } as Partial<TurnHead>),
@@ -2513,8 +2457,8 @@ describe("paddockVisibleTurnItems edge cases", () => {
 
   it("settles each turn's retries in that turn", () => {
     const items = rows([
-      turn("t1", [error("e1", true)], { state: "stopped" }),
-      turn("t2", [error("e2", true)], { state: "running", endedAt: null }),
+      turn("t1", [retry("e1")], { state: "stopped" }),
+      turn("t2", [retry("e2")], { state: "running", endedAt: null }),
     ]).map((row) => row.item);
     expect(items.filter((item) => item.type === "error")).toMatchObject([
       { id: "e1", runId: "t1", status: "interrupted" },
@@ -2524,7 +2468,7 @@ describe("paddockVisibleTurnItems edge cases", () => {
 
   it("rebuilds a cached reply when its turn settles and its phase changes", () => {
     const cache = paddockTimelineCache();
-    const reply = text("answer");
+    const reply = textItem("answer");
     const running = rows([turn("t1", [reply], { state: "running", endedAt: null })], {});
     const first = paddockVisibleTurnItems(
       {
@@ -2553,11 +2497,11 @@ describe("paddockVisibleTurnItems edge cases", () => {
 
   it("names an unnamed guest who stopped a turn and a trigger whose task is gone", () => {
     const items = rows([
-      turn("t1", [text("a")], {
+      turn("t1", [textItem("a")], {
         state: "stopped",
         stoppedBy: { kind: "user", id: "guest_abc", name: null },
       }),
-      turn("t2", [text("b")], {
+      turn("t2", [textItem("b")], {
         origin: "harness",
         triggers: [{ kind: "task", id: "gone", outcome: "failed" }],
       }),
@@ -2590,21 +2534,10 @@ describe("paddockVisibleTurnItems edge cases", () => {
 
     it("updates the cached checklist in place across a reply even when its summary is unchanged", () => {
       const cache = paddockTimelineCache();
-      const first: PlanSnapshotItem = {
-        ...ref,
-        kind: "plan",
-        id: "first",
-        entries: [
-          { text: "Inspect", status: "in_progress" },
-          { text: "Remove", status: "pending" },
-        ],
-      };
-      const reply = text("Checking", { phase: "commentary" });
-      const latest: PlanSnapshotItem = {
-        ...first,
-        id: "latest",
-        entries: [first.entries[0]!, { text: "Verify", status: "pending" }],
-      };
+      const inspect: PlanItem = { text: "Inspect", status: "in_progress" };
+      const first = planSnapshot("first", inspect, { text: "Remove", status: "pending" });
+      const reply = textItem("Checking", { phase: "commentary" });
+      const latest = planSnapshot("latest", inspect, { text: "Verify", status: "pending" });
       const project = (...updates: Item[]) =>
         build(cache, [
           turn(head.id, [first, reply, ...updates], { state: "running", endedAt: null }),
@@ -2623,16 +2556,13 @@ describe("paddockVisibleTurnItems edge cases", () => {
       });
       expect(after[1]).toBe(before[1]);
       expect(project(latest)[0]).toBe(after[0]);
-      expect(
-        project(latest, { ...latest, id: "clear", entries: [] }).map((row) => row.item.id),
-      ).toEqual([reply.id]);
+      expect(project(latest, planSnapshot("clear")).map((row) => row.item.id)).toEqual([reply.id]);
     });
 
     it("rewrites a retry row as its retries settle and keeps it while they do not", () => {
       const cache = paddockTimelineCache();
-      const [e1, e2, reply] = [error("e1", true), error("e2", true), text("answer")];
-      const head = { ...recordedTurn!, items: undefined, state: "running", endedAt: null };
-      const running = { ...head, id: "t1" } as unknown as TurnHead;
+      const [e1, e2, reply] = [retry("e1"), retry("e2"), textItem("answer")];
+      const running = { ...head, id: "t1", state: "running", endedAt: null } as TurnHead;
       const node = (items: Item[], state: TurnHead = running): PaddockTimelineNode => ({
         kind: "turn",
         turn: state,
@@ -2653,10 +2583,9 @@ describe("paddockVisibleTurnItems edge cases", () => {
 
     it("does not infer who started the next turn from a steer accepted before Stop", () => {
       const cache = paddockTimelineCache();
-      const input = recordedTurn!.items.find((item) => item.kind === "input") as InputItem;
       const stopped = turn(
         "t1",
-        [{ ...input, state: "accepted", turnId: "t1", queuedDuringTurn: "t1" }],
+        [{ ...recordedInput, state: "accepted", turnId: "t1", queuedDuringTurn: "t1" }],
         {
           state: "stopped",
           stoppedBy: { kind: "user", id: "user_1", name: "Wen" },
@@ -2675,7 +2604,10 @@ describe("paddockVisibleTurnItems edge cases", () => {
         { type: "system_notice", runId: "t2", message: "A new turn started." },
       ];
       expect(build(cache, [stopped, next]).map((row) => row.item)).toMatchObject(expected);
-      const history = [stopped, turn("t2", [text("reply")], { origin: "harness", triggers: [] })];
+      const history = [
+        stopped,
+        turn("t2", [textItem("reply")], { origin: "harness", triggers: [] }),
+      ];
       expect(rows(history).map((row) => row.item)).toMatchObject([
         ...expected,
         { type: "assistant_message" },
@@ -2686,7 +2618,7 @@ describe("paddockVisibleTurnItems edge cases", () => {
       const cache = paddockTimelineCache();
       const thread = { ...recordedClaudeSession.threads[1]!, description: "Scan" } as Thread;
       const task = recordedClaudeSession.tasks[0]!;
-      const woke = turn("t1", [text("woke")], {
+      const woke = turn("t1", [textItem("woke")], {
         origin: "harness",
         triggers: [
           { kind: "thread", id: thread.id, outcome: "completed" },
@@ -2706,34 +2638,20 @@ describe("paddockVisibleTurnItems edge cases", () => {
       );
     });
 
+    const spawn = (id: string) =>
+      toolCall(id, { tool: "subagent", rawName: "Task", input: {} }, { spawnedThreadId: "child" });
+
     it("drops a thread row once a tool call names its thread, though it was cached", () => {
       const cache = paddockTimelineCache();
       const thread = { ...recordedClaudeSession.threads[1]!, id: "child" } as Thread;
-      const threadRef = {
-        ...ref,
-        id: "r_1",
-        kind: "thread",
-        spawnedThreadId: "child",
-      } as unknown as Item;
-      const spawn = {
-        ...ref,
-        id: "c_1",
-        kind: "tool_call",
-        tool: "subagent",
-        rawName: "Task",
-        state: "running",
-        input: {},
-        progress: null,
-        result: null,
-        spawnedThreadId: "child",
-      } as unknown as Item;
+      const threadRef = childThread("r_1");
       const threads = new Map([[thread.id, thread]]);
       const alone = build(cache, [{ kind: "item", item: threadRef }], { threads });
       expect(alone.map((row) => row.item.id)).toEqual(["r_1"]);
       const spawned = build(
         cache,
         [
-          { kind: "item", item: spawn },
+          { kind: "item", item: spawn("c_1") },
           { kind: "item", item: threadRef },
         ],
         { threads },
@@ -2744,37 +2662,19 @@ describe("paddockVisibleTurnItems edge cases", () => {
     it("rebuilds a cached turn whose thread row a later turn's tool call comes to name", () => {
       const cache = paddockTimelineCache();
       const thread = { ...recordedClaudeSession.threads[1]!, id: "child" } as Thread;
-      const threadRef = {
-        ...ref,
-        id: "r_2",
-        kind: "thread",
-        spawnedThreadId: "child",
-      } as unknown as Item;
-      const spawn = {
-        ...ref,
-        id: "c_2",
-        kind: "tool_call",
-        tool: "subagent",
-        rawName: "Task",
-        state: "running",
-        input: {},
-        progress: null,
-        result: null,
-        spawnedThreadId: "child",
-      } as unknown as Item;
       const threads = new Map([[thread.id, thread]]);
-      const first = turn("t1", [threadRef]);
+      const first = turn("t1", [childThread("r_2")]);
       const alone = build(cache, [first], { threads });
       expect(alone.map((row) => row.item.id)).toContain("r_2");
       expect(build(cache, [first], { threads })).toEqual(alone);
-      const named = build(cache, [first, turn("t2", [spawn])], { threads });
+      const named = build(cache, [first, turn("t2", [spawn("c_2")])], { threads });
       expect(named.map((row) => row.item.id)).not.toContain("r_2");
       expect(named.map((row) => row.item.id)).toContain("c_2");
     });
 
     it("keeps a turn's start and end notices apart and each of them while the turn is unchanged", () => {
       const cache = paddockTimelineCache();
-      const stopped = turn("t1", [text("a")], {
+      const stopped = turn("t1", [textItem("a")], {
         origin: "system",
         state: "stopped",
         stoppedBy: { kind: "user", id: "user_1", name: "Wen" },
@@ -2793,7 +2693,7 @@ describe("paddockVisibleTurnItems edge cases", () => {
 
     it("starts over for another session", () => {
       const cache = paddockTimelineCache();
-      const nodes = [turn("t1", [text("a")], { origin: "system" })];
+      const nodes = [turn("t1", [textItem("a")], { origin: "system" })];
       const [notice] = build(cache, nodes);
       expect(build(cache, nodes)[0]).toBe(notice);
       expect(build(cache, nodes, { sessionId: "ses_other" })[0]).not.toBe(notice);
@@ -2802,8 +2702,7 @@ describe("paddockVisibleTurnItems edge cases", () => {
 });
 
 describe("PaddockTimelineSink", () => {
-  const [recordedTurn] = recordedClaudeSession.turns;
-  const { items, ...head } = recordedTurn!;
+  const { items, ...head } = recordedTurn;
   const session = recordedClaudeSession as unknown as Session;
   const turnEntry = { kind: "turn", id: head.id } as Entry;
   const itemEntries = [...items]

@@ -1,7 +1,3 @@
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
-
 import { expect, type Page, test } from "@playwright/test";
 
 import type { GitExec } from "../../packages/client-runtime/src/paddockGit.ts";
@@ -9,11 +5,9 @@ import {
   readBranchPullRequest,
   resolvePullRequest,
 } from "../../packages/client-runtime/src/paddockGitHub.ts";
-import { readStack } from "./stack.ts";
+import { readStack, runInSandbox } from "./stack.ts";
 
 const stack = readStack();
-const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
-const credential = NodeFS.readFileSync(NodePath.join(keys, "local-secret"), "utf8").trim();
 const agentName = "rb-f8-github";
 
 test.use({ baseURL: stack.webUrl });
@@ -54,15 +48,7 @@ test("runs gh in the agent sandbox and reports a missing GitHub connection", asy
   await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
   const agentId = await seedAgent(page);
 
-  const exec: GitExec = async (request) => {
-    const response = await page.request.post(`${stack.paddockUrl}/v1/agents/${agentId}/exec`, {
-      headers: { authorization: `Bearer ${credential}`, accept: "application/json" },
-      data: request,
-      timeout: 120_000,
-    });
-    expect(response.ok(), await response.text()).toBe(true);
-    return await response.json();
-  };
+  const exec: GitExec = (command) => runInSandbox(page.request, agentId, command);
 
   const parent = (await exec({ command: ["mktemp", "-d", "rb-f8-github-XXXXXX"] })).stdout.trim();
   const cwd = `${parent}/repo`;

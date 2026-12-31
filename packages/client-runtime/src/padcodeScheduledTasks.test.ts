@@ -21,7 +21,9 @@ import {
 } from "./padcodeScheduledTasks.ts";
 import { draftSessionHarness } from "./paddockSessionConfig.ts";
 
-const AGENTS = [{ environmentId: "agt_1", agent: { template: { name: "padcode", version: 2 } } }];
+const AGENTS = [
+  { environmentId: "agt_1", agent: { template: { name: "padcode", version: 2, latest: 2 } } },
+];
 
 const task = (overrides: Partial<ScheduledTask> = {}): ScheduledTask => ({
   id: "sct_1",

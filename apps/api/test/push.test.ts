@@ -118,7 +118,6 @@ const makeFakes = Effect.gen(function* () {
   const fcmReplies = new Map<string, { readonly status: number; readonly body: unknown }>();
   const sessions = new Map<string, Record<string, unknown>>();
   const paddockRequests: Array<string> = [];
-  const building = new Map<string, number>();
   const failing = new Map<string, number>();
   const refused = new Set<string>();
   const beforeView = new Map<string, () => Promise<unknown>>();
@@ -230,20 +229,6 @@ const makeFakes = Effect.gen(function* () {
           error: { code: "not_found", message: "no such session", reason: null, details: {} },
         });
       }
-      const pending = building.get(parts[2] ?? "") ?? 0;
-      if (pending > 0) {
-        building.set(parts[2] ?? "", pending - 1);
-        res.setHeader("retry-after", "0.05");
-        return send(res, 503, {
-          error: {
-            code: "unavailable",
-            message: "the session's view is being built; retry",
-            reason: "view_building",
-            retryable: true,
-            details: {},
-          },
-        });
-      }
       send(res, 200, session);
     }),
   );
@@ -257,7 +242,6 @@ const makeFakes = Effect.gen(function* () {
     fcmReplies,
     sessions,
     paddockRequests,
-    building,
     failing,
     refused,
     beforeView,
@@ -393,14 +377,16 @@ const startSession = (title: string | null, resultText: string | null) =>
     fakes.sessions.set(sessionId, {
       id: sessionId,
       agentId: `agt_${PREFIX}`,
-      key: null,
+      externalId: null,
       harness: "claude",
       cwd: null,
       metadata: title === null ? {} : { title },
       createdAt: "2026-12-09T00:00:00.000Z",
       deleted: false,
       threads: [{ id: "main", kind: "main", state: "idle" }],
-      turns: [{ id: turnId, threadId: "main", results: [{ id: "evt_r", text: resultText }] }],
+      turns: [
+        { id: turnId, threadId: "main", results: [{ id: "evt_r", data: { text: resultText } }] },
+      ],
       tasks: [],
       queue: [],
       markers: [],
@@ -408,7 +394,7 @@ const startSession = (title: string | null, resultText: string | null) =>
         running: false,
         queued: 0,
         pendingQuestions: [],
-        background: { threads: [], tasks: [] },
+        background: [],
         turns: 0,
         turnsDurationMs: 0,
         lastTurn: {
@@ -750,6 +736,41 @@ describe("push", () => {
         assert.strictEqual(second.length, 2);
         assert.strictEqual(second[1]!.headers.authorization, apns.headers.authorization);
         assert.strictEqual(fakes.fcmAssertions.length, 1);
+      }),
+    );
+
+    it.effect("names Paddock's own sessions, and keeps an agent's template updates quiet", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const started = Effect.fnUntraced(function* (externalId: string, origin: string) {
+          const session = yield* startSession(null, null);
+          const snapshot = fakes.sessions.get(session.sessionId)! as Record<string, any>;
+          snapshot.externalId = externalId;
+          snapshot.turns[0].origin = origin;
+          return session;
+        });
+        const inbox = yield* started("inbox-daily", "system");
+        const followed = yield* started("template", "system");
+        const talked = yield* started("template", "user");
+
+        yield* handle(yield* turnEnded(inbox, "completed"), userId);
+        yield* handle(yield* turnEnded(followed, "completed"), userId);
+        yield* handle(yield* turnEnded(followed, "failed", 0, "rate_limited"), userId);
+        yield* handle(yield* questionAsked(followed), userId);
+        yield* handle(yield* turnEnded(talked, "completed"), userId);
+        assert.deepStrictEqual(
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.aps.alert.title, r.body.aps.alert.body]),
+          [
+            ["Inbox: daily", "Finished"],
+            ["Template updates", "Deploy to staging?"],
+            ["Template updates", "Finished"],
+          ],
+        );
       }),
     );
 
@@ -1161,25 +1182,6 @@ describe("push", () => {
           fakes.paddockRequests.some((url) =>
             url.endsWith(`/sessions/${shelled.sessionId}/tasks/tsk_dev`),
           ),
-        );
-      }),
-    );
-
-    it.effect("waits out a view that Paddock is still building, then pushes", () =>
-      Effect.gen(function* () {
-        const fakes = yield* Fakes;
-        const { userId, headers } = yield* signUp;
-        const token = apnsToken();
-        yield* registerIos(headers, token);
-        const session = yield* startSession("Imported", "Built");
-        fakes.building.set(session.sessionId, 3);
-        yield* handle(yield* turnEnded(session, "completed"), userId);
-        assert.strictEqual(fakes.building.get(session.sessionId), 0);
-        assert.deepStrictEqual(
-          fakes.apnsRequests
-            .filter((r) => r.token === token)
-            .map((r) => [r.body.body.kind, r.body.aps.alert.body]),
-          [["turn.completed", "Built"]],
         );
       }),
     );

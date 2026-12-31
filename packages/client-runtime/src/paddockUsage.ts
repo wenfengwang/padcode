@@ -1,9 +1,4 @@
-import type {
-  ModelUsage,
-  PaddockClient,
-  Session,
-  UsageSummary as PaddockUsageSummary,
-} from "@paddockai/client";
+import type { PaddockClient, Session, UsageRow } from "@paddockai/client";
 import {
   USAGE_CONTRACT_VERSION,
   UsageDay,
@@ -30,6 +25,12 @@ import { toPaddockSessionError } from "./paddockThreadCommands.ts";
 const HOUR_MS = 60 * 60 * 1000;
 
 const isoAt = (instantMs: number) => DateTime.formatIso(DateTime.makeUnsafe(instantMs));
+
+/** What one model used in one service mode; Paddock's other rows are sandbox time. */
+type ModelUsage = Pick<UsageRow, "mode" | "requests" | "usage"> & {
+  readonly provider: string;
+  readonly model: string;
+};
 
 export interface PaddockUsagePeriod {
   readonly from: string;
@@ -528,7 +529,7 @@ export function createPaddockUsage<E>(input: {
   readonly priceSettingsAtom: Atom.Atom<UsagePriceSettings>;
   readonly label: string;
 }) {
-  const closedPeriodUsage = new Map<string, PaddockUsageSummary>();
+  const closedPeriodUsage = new Map<string, ReadonlyArray<ModelUsage>>();
   const readQueue: Array<() => void> = [];
   let readsInFlight = 0;
 
@@ -550,18 +551,24 @@ export function createPaddockUsage<E>(input: {
     from: string,
     to: string,
     signal: AbortSignal,
-  ): Promise<PaddockUsageSummary> => {
+  ): Promise<ReadonlyArray<ModelUsage>> => {
     const key = JSON.stringify([agentId, from, to]);
     const cached = closedPeriodUsage.get(key);
     if (cached !== undefined) return cached;
-    const usage = await limited(() => {
+    const { rows } = await limited(() => {
       signal.throwIfAborted();
-      return input.client().agent(agentId).usage({ from, to }, { signal });
+      return input
+        .client()
+        .agent(agentId)
+        .usage({ from, to, group: ["provider", "model", "mode"] }, { signal });
     });
+    const models = rows.flatMap(({ provider, model, ...used }) =>
+      provider === null || model === null ? [] : [{ provider, model, ...used }],
+    );
     if (Date.parse(to) + CLOSED_PERIOD_GRACE_MS <= DateTime.toEpochMillis(DateTime.nowUnsafe())) {
-      closedPeriodUsage.set(key, usage);
+      closedPeriodUsage.set(key, models);
     }
-    return usage;
+    return models;
   };
 
   const readPeriods = async (
@@ -572,14 +579,14 @@ export function createPaddockUsage<E>(input: {
     const first = periods[0];
     const last = periods.at(-1);
     if (first === undefined || last === undefined) return [];
-    const usage = await readRange(agentId, first.from, last.to, signal);
-    if (periods.length === 1) return [{ period: first, models: usage.models }];
-    if (usage.models.every((model) => model.requests === 0)) return [];
+    const models = await readRange(agentId, first.from, last.to, signal);
+    if (periods.length === 1) return [{ period: first, models }];
+    if (models.every((model) => model.requests === 0)) return [];
     if (periods.length <= LEAF_BATCH) {
       return Promise.all(
         periods.map(async (period) => ({
           period,
-          models: (await readRange(agentId, period.from, period.to, signal)).models,
+          models: await readRange(agentId, period.from, period.to, signal),
         })),
       );
     }

@@ -6,7 +6,7 @@ import * as NodePath from "node:path";
 
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
-import { readStack } from "./stack.ts";
+import { readStack, runInSandbox } from "./stack.ts";
 import {
   githubPullRequestKey,
   pullRequestMetadataKey,
@@ -85,19 +85,14 @@ test("a pull request link opens the thread already linked to that pull request",
   const run = NodeCrypto.randomUUID().slice(0, 8);
   const number = Number.parseInt(run, 16) % 100_000;
   const folder = `widgets-${run}`;
-  const made = await paddock<{ exitCode: number; stderr: string }>(
-    request,
-    "POST",
-    `/agents/${agentId}/exec`,
-    {
-      command: [
-        "sh",
-        "-c",
-        `git init --quiet -b main ${folder} && git -C ${folder} remote add origin https://github.com/acme/widgets.git`,
-      ],
-      cwd: "/home/user/workspace",
-    },
-  );
+  const made = await runInSandbox(request, agentId, {
+    command: [
+      "sh",
+      "-c",
+      `git init --quiet -b main ${folder} && git -C ${folder} remote add origin https://github.com/acme/widgets.git`,
+    ],
+    cwd: "/home/user/workspace",
+  });
   expect(made.exitCode, made.stderr).toBe(0);
   const pullRequest = `https://github.com/acme/widgets/pull/${number}`;
   const { session } = await paddock<{ session: { id: string } }>(

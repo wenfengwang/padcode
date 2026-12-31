@@ -1,4 +1,4 @@
-import type { InputItem, Session, SessionSnapshot } from "@paddockai/client";
+import type { Session, SessionSnapshot } from "@paddockai/client";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { expect, it, vi } from "vite-plus/test";
@@ -65,20 +65,15 @@ vi.mock(import("~/state/paddockClient"), async () => {
         sessions: {
           ...agent.sessions,
           follow: () => ({
-            get sessions() {
-              return fake.listed;
-            },
-            loading: false,
-            hasMore: false,
-            loadingMore: false,
-            error: null,
-            loadMore: async () => {},
-            subscribe: (listener: () => void) => {
-              fake.listeners.add(listener);
-              return () => fake.listeners.delete(listener);
-            },
+            state: "open",
             reconnect: () => {},
             close: () => {},
+            async *[Symbol.asyncIterator]() {
+              while (true) {
+                yield { kind: "list", sessions: fake.listed, hasMore: false };
+                await new Promise<void>((resolve) => fake.listeners.add(resolve));
+              }
+            },
           }),
           create: async (request: {
             message: Parameters<typeof createdSession>[0];
@@ -132,18 +127,15 @@ function createdSession(message: {
   readonly metadata?: Record<string, unknown>;
 }): SessionSnapshot {
   const snapshot = sessionWithHistory(SESSION_ID, 0);
-  const input = queuedInput(message.messageId, message.text);
+  const { queuedDuringTurn: _queuedDuringTurn, ...input } = queuedInput(
+    message.messageId,
+    message.text,
+  );
   return {
     ...snapshot,
     metadata: { title: TITLE },
     summary: { ...snapshot.summary, queued: 1 },
-    queue: [
-      {
-        ...input,
-        queuedDuringTurn: null,
-        message: { ...input.message, metadata: message.metadata ?? {} },
-      } as InputItem,
-    ],
+    queue: [{ ...input, message: { ...input.message, metadata: message.metadata ?? {} } }],
   };
 }
 

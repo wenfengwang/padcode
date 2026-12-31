@@ -77,8 +77,7 @@ function session(overrides: Partial<Session> = {}): Session {
       lastTurn: null,
       queued: 0,
       pendingQuestions: [],
-      background: { threads: [], tasks: [] },
-      children: { threads: [], tasks: [] },
+      background: [],
       turns: 0,
       turnsDurationMs: 0,
       lastActivityAt: "2026-12-09T11:00:00.000Z",
@@ -96,30 +95,30 @@ describe("paddockBackgroundWork", () => {
       summary: { ...session().summary, background },
     });
 
-  it("counts the child threads the main thread spawned and preserves task kinds", () => {
-    const work = withBackground({
-      threads: [
-        { kind: "subagent", direct: true, count: 1 },
-        { kind: "workflow_agent", direct: false, count: 1 },
-      ],
-      tasks: [
-        { kind: "shell", count: 1 },
-        { kind: "monitor", count: 1 },
-        { kind: "other", count: 1 },
-      ],
-    });
-    expect(paddockBackgroundWork(work)).toEqual([
-      { taskId: "ses_1:thread:0", kind: "subagent" },
-      { taskId: "ses_1:task:0", kind: "command" },
-      { taskId: "ses_1:task:1", kind: "monitor" },
-      { taskId: "ses_1:task:2", kind: "background_task" },
+  it("counts the running child threads the main thread spawned and preserves task kinds", () => {
+    const work = withBackground([
+      { kind: "subagent", direct: true, running: 1, total: 4 },
+      { kind: "workflow", direct: true, running: 1, total: 1 },
+      { kind: "workflow_agent", direct: false, running: 1, total: 1 },
+      { kind: "shell", direct: true, running: 1, total: 2 },
+      { kind: "monitor", direct: true, running: 1, total: 1 },
+      { kind: "other", direct: true, running: 1, total: 1 },
     ]);
-    expect(paddockBackgroundWork(withBackground({ threads: null, tasks: null }))).toEqual([]);
+    expect(paddockBackgroundWork(work)).toEqual([
+      { taskId: "ses_1:subagent:0", kind: "subagent" },
+      { taskId: "ses_1:workflow:0", kind: "subagent" },
+      { taskId: "ses_1:shell:0", kind: "command" },
+      { taskId: "ses_1:monitor:0", kind: "monitor" },
+      { taskId: "ses_1:other:0", kind: "background_task" },
+    ]);
+    // Nobody can tell what still runs while the sandbox is not there.
+    const unknown = withBackground([{ kind: "subagent", direct: true, running: null, total: 2 }]);
+    expect(paddockBackgroundWork(unknown)).toEqual([]);
   });
 
   it("holds an idle thread while subagents run, as Waiting with their count", () => {
     const shell = paddockThreadShell(
-      withBackground({ threads: [{ kind: "subagent", direct: true, count: 2 }], tasks: [] }),
+      withBackground([{ kind: "subagent", direct: true, running: 2, total: 2 }]),
     );
     expect(shell.status).toBe("idle");
     expect(shell.pendingBackgroundTasks?.filter((task) => task.kind === "subagent")).toHaveLength(
@@ -129,10 +128,10 @@ describe("paddockBackgroundWork", () => {
   });
 
   it("keeps Queue and the archive guard active until the main turn ends, even with a direct child", () => {
-    const work = withBackground({
-      threads: [{ kind: "subagent", direct: true, count: 1 }],
-      tasks: [{ kind: "shell", count: 2 }],
-    });
+    const work = withBackground([
+      { kind: "subagent", direct: true, running: 1, total: 1 },
+      { kind: "shell", direct: true, running: 2, total: 2 },
+    ]);
     const show = () =>
       presentThreadShell(EnvironmentId.make(work.agentId), paddockThreadShell(work));
     const at = { occurredAt: work.createdAt, recordedAt: null };
@@ -161,7 +160,7 @@ describe("paddockBackgroundWork", () => {
 
   it("does not hold a thread for background commands alone", () => {
     const shell = paddockThreadShell(
-      withBackground({ threads: null, tasks: [{ kind: "shell", count: 3 }] }),
+      withBackground([{ kind: "shell", direct: true, running: 3, total: 3 }]),
     );
     expect(shell.pendingBackgroundTasks).toHaveLength(3);
     expect(backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])).toBe(false);
@@ -216,6 +215,15 @@ describe("paddockThreadShell", () => {
     expect(shell.pinnedAt).toBeNull();
     expect(shell.settledOverride).toBeNull();
     expect(shell.tags).toEqual([]);
+  });
+
+  it("names the sessions Paddock starts itself, until they have a title", () => {
+    const title = (externalId: string, metadata = {}) =>
+      paddockThreadShell(session({ externalId, metadata })).title;
+    expect(title("template")).toBe("Template updates");
+    expect(title("inbox-github")).toBe("Inbox: github");
+    expect(title("inbox-github", { title: "Reviews" })).toBe("Reviews");
+    expect(title("msg_01m9dhde9eeyr9fb6es37pwsyh")).toBe("New session");
   });
 
   it("takes status badges from the session summary", () => {

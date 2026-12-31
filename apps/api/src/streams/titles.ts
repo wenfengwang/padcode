@@ -29,20 +29,18 @@ const oneLine = (text: string) => text.replace(/\s+/gu, " ").trim().normalize("N
 const words = (text: string) => oneLine(text).replace(/^[,;:]+\s*/u, "");
 
 export const titleFromMessage = (message: {
-  readonly content: {
-    readonly text: string;
-    readonly attachments?: ReadonlyArray<{ readonly name: string; readonly mediaType: string }>;
-  };
+  readonly text: string;
+  readonly attachments?: ReadonlyArray<{ readonly name: string; readonly mediaType: string }>;
   readonly metadata?: Readonly<Record<string, unknown>> | null;
 }): string | undefined => {
   const written = writtenText(message);
-  const legacy = written === undefined ? legacyMessage(message.content.text) : undefined;
+  const legacy = written === undefined ? legacyMessage(message.text) : undefined;
   const text = words(legacy?.text ?? readableText(written ?? ""));
   if (text !== "") return truncate(text);
   const chippedImages = written === undefined ? 0 : imageChips(written);
   const chippedFiles = written === undefined ? [] : fileChips(written);
   const attachments = [
-    ...(message.content.attachments ?? []),
+    ...(message.attachments ?? []),
     ...(legacy?.files ?? []).map((path) => {
       const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
       return { name, mediaType: IMAGE_NAME.test(name) ? "image/*" : "" };

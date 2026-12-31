@@ -13,20 +13,19 @@ const agentName = "rb-e2e-stopq";
 
 test.use({ baseURL: stack.webUrl });
 
-interface InputItem {
-  readonly kind: "input";
-  readonly state: "queued" | "accepted" | "cancelled" | "refused";
-  readonly message: { readonly text?: string | null };
+interface ViewItem {
+  readonly state: string;
+  readonly message?: { readonly kind: string; readonly text?: string };
 }
 
 interface SessionView {
   readonly summary: { readonly running: boolean };
   readonly turns: ReadonlyArray<{
     readonly id: string;
-    readonly items: ReadonlyArray<{ readonly kind: string; readonly state?: string }>;
+    readonly items: ReadonlyArray<ViewItem>;
   }>;
-  readonly queue: ReadonlyArray<InputItem>;
-  readonly items: ReadonlyArray<unknown>;
+  readonly queue: ReadonlyArray<ViewItem>;
+  readonly items: ReadonlyArray<ViewItem>;
 }
 
 async function view(request: APIRequestContext, sessionId: string): Promise<SessionView> {
@@ -37,16 +36,14 @@ async function view(request: APIRequestContext, sessionId: string): Promise<Sess
   return (await response.json()) as SessionView;
 }
 
-function inputState(session: SessionView, marker: string): InputItem["state"] | null {
+function inputState(session: SessionView, marker: string): string | null {
   const items = [
     ...session.queue,
     ...session.items,
     ...session.turns.flatMap((turn) => turn.items),
   ];
   const input = items.find(
-    (item): item is InputItem =>
-      (item as { kind?: string }).kind === "input" &&
-      ((item as InputItem).message.text ?? "").includes(marker),
+    (item) => item.message?.kind === "user.text" && (item.message.text ?? "").includes(marker),
   );
   return input?.state ?? null;
 }
@@ -97,7 +94,9 @@ test("a stop takes effect during the running tool, shows the queued follow-up as
     .poll(
       async () =>
         (await view(request, session.id)).turns.some((turn) =>
-          turn.items.some((item) => item.kind === "tool_call" && item.state === "running"),
+          turn.items.some(
+            (item) => item.message?.kind === "assistant.tool_call" && item.state === "running",
+          ),
         ),
       { timeout: 180_000 },
     )
@@ -122,10 +121,12 @@ test("a stop takes effect during the running tool, shows the queued follow-up as
     .toBe(false);
   const stopped = await view(request, session.id);
   const toolStates = stopped.turns.flatMap((turn) =>
-    turn.items.flatMap((item) => (item.kind === "tool_call" ? [item.state] : [])),
+    turn.items.flatMap((item) =>
+      item.message?.kind === "assistant.tool_call" ? [item.state] : [],
+    ),
   );
   expect(toolStates.length).toBeGreaterThan(0);
-  expect(toolStates).not.toContain("completed");
+  expect(toolStates).not.toContain("done");
   const first = inputState(stopped, "STOPQ-FIRST");
   expect(["accepted", "cancelled"]).toContain(first);
   expect(inputState(stopped, "STOPQ-SECOND")).toBe("cancelled");

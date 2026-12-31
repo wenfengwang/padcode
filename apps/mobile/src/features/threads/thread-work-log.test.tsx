@@ -1,3 +1,4 @@
+import type { Item } from "@paddockai/client";
 import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { mFallback } from "gt-react-native";
@@ -144,7 +145,10 @@ const turnHead = {
   startedAt: stamp,
   endedAt: stamp,
   position: "0000000001",
+  modelMessageStops: {},
 };
+
+const written = { replyTo: null, metadata: {} };
 
 function paddockToolRow(input: unknown = {}) {
   const items = paddockVisibleTurnItems({
@@ -163,24 +167,30 @@ function paddockToolRow(input: unknown = {}) {
               turnId: "trn_1",
               at: stamp,
               position: "itm_shot",
-              kind: "tool_call",
-              tool: "mcp",
-              rawName: "mcp__playwright__browser_take_screenshot",
-              input,
+              message: {
+                ...written,
+                id: "itm_shot",
+                kind: "assistant.tool_call",
+                tool: "mcp",
+                rawName: "mcp__playwright__browser_take_screenshot",
+                input,
+              },
               state: "done",
               result: {
-                messageId: "itm_shot_out",
-                output: [
-                  { type: "text", text: "Took a screenshot" },
-                  { type: "image", data: png, mimeType: "image/png" },
-                ],
-                isError: false,
+                message: {
+                  ...written,
+                  id: "itm_shot_out",
+                  kind: "assistant.tool_result",
+                  tool: "mcp",
+                  output: [
+                    { type: "text", text: "Took a screenshot" },
+                    { type: "image", data: png, mimeType: "image/png" },
+                  ],
+                  isError: false,
+                },
                 at: stamp,
               },
-              progress: null,
-              spawnedThreadId: null,
-              continuedThreadId: null,
-            } as never,
+            },
           },
         ],
       },
@@ -255,35 +265,30 @@ it("shows a fetching tool row's own images while its full detail loads", () => {
 });
 
 it("draws a warning notice with a warning sign in amber and an error notice in red", () => {
-  const notice = (id: string, data: object) =>
-    ({
-      id,
-      scope: "agent",
-      turnId: null,
-      at: stamp,
-      position: null,
-      kind: "sandbox",
-      data: { trigger: null, reason: null, message: null, snapshotAt: null, ...data },
-    }) as never;
+  const notice = (id: string, type: string, data: object) =>
+    ({ id, turnId: null, at: stamp, position: null, type, data }) as never;
   const items = paddockVisibleTurnItems({
     sessionId: "ses_1",
     harness: "claude-code",
     nodes: [
       {
         kind: "marker",
-        marker: notice("evt_hung", { transition: "rebooted", reason: "daemon_hung" }),
+        marker: notice("evt_hung", "agent.sandbox.rebooted", { reason: "daemon_hung" }),
       },
       {
         kind: "marker",
-        marker: notice("evt_refused", { transition: "failed", reason: "refused" }),
+        marker: notice("evt_refused", "agent.sandbox.failed", { reason: "refused", message: "" }),
       },
       {
         kind: "marker",
-        marker: notice("evt_stopped", { transition: "failed", reason: "daemon_hung" }),
+        marker: notice("evt_stopped", "agent.sandbox.failed", {
+          reason: "daemon_hung",
+          message: "",
+        }),
       },
       {
         kind: "marker",
-        marker: notice("evt_cold", { transition: "rebooted", reason: "cold_boot" }),
+        marker: notice("evt_cold", "agent.sandbox.rebooted", { reason: "cold_boot" }),
       },
     ],
     threads: new Map(),
@@ -339,33 +344,39 @@ describe("Paddock error rows", () => {
     retrying: boolean,
     attempt: number | null,
     httpStatus: number | null,
-  ) => ({
+  ): Item => ({
     id,
     threadId: "main",
     turnId: "trn_1",
     at: stamp,
     position: id,
-    kind: "error",
-    errorType: "model_unavailable",
-    message: retrying ? "No available accounts" : raw,
-    retrying,
-    attempt,
-    httpStatus,
-  });
-  const text = (id: string, value: string) => ({
-    id,
-    threadId: "main",
-    turnId: "trn_1",
-    at: stamp,
-    position: id,
-    kind: "text",
-    text: value,
+    type: "session.error.raised",
     state: "complete",
-    phase: null,
-    stopReason: null,
+    data: {
+      type: "model_unavailable",
+      message: retrying ? "No available accounts" : raw,
+      retrying,
+      attempt,
+      httpStatus,
+    },
+  });
+  const text = (id: string, value: string): Item => ({
+    id,
+    threadId: "main",
+    turnId: "trn_1",
+    at: stamp,
+    position: id,
+    message: {
+      ...written,
+      id,
+      kind: "assistant.text",
+      text: value,
+      phase: null,
+    },
+    state: "complete",
   });
   const retries = [error("e1", true, 1, 503), error("e2", true, 2, 503)];
-  const errorRow = (entries: ReadonlyArray<object>, turn: object = {}) => {
+  const errorRow = (entries: ReadonlyArray<Item>, turn: object = {}) => {
     const items = paddockVisibleTurnItems({
       sessionId: "ses_1",
       harness: "claude-code",
@@ -373,7 +384,7 @@ describe("Paddock error rows", () => {
         {
           kind: "turn",
           turn: { ...turnHead, ...turn } as never,
-          entries: entries.map((item) => ({ kind: "item" as const, item: item as never })),
+          entries: entries.map((item) => ({ kind: "item" as const, item })),
         },
       ],
       threads: new Map(),

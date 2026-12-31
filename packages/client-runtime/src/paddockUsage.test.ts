@@ -1,4 +1,4 @@
-import type { ModelUsage, PaddockClient } from "@paddockai/client";
+import type { PaddockClient, UsageRow } from "@paddockai/client";
 import {
   EnvironmentId,
   USAGE_CONTRACT_VERSION,
@@ -24,8 +24,13 @@ import {
   type UsagePriceSettings,
 } from "./paddockUsage.ts";
 
-function modelUsage(overrides: Partial<ModelUsage> = {}): ModelUsage {
+type ModelRow = UsageRow & { readonly provider: string; readonly model: string };
+
+function modelUsage(overrides: Partial<ModelRow> = {}): ModelRow {
   return {
+    start: null,
+    agent: null,
+    session: null,
     provider: "anthropic",
     scope: "deployment",
     model: "claude-sonnet-4-5",
@@ -34,6 +39,9 @@ function modelUsage(overrides: Partial<ModelUsage> = {}): ModelUsage {
     requests: 3,
     errors: 0,
     durationMs: 1200,
+    seconds: 0,
+    vcpuSeconds: 0,
+    gibSeconds: 0,
     ...overrides,
   };
 }
@@ -256,7 +264,7 @@ describe("paddockUsageSummary prices", () => {
     ],
   };
   const priced = (
-    models: ReadonlyArray<ModelUsage>,
+    models: ReadonlyArray<ModelRow>,
     prices: Partial<PaddockUsagePrices> = {},
     agentId = "agt_1",
   ) =>
@@ -412,18 +420,12 @@ describe("createPaddockUsage", () => {
     await Promise.resolve();
     options.signal.throwIfAborted();
     if (agentId === "agt_b") throw new Error("403 forbidden");
-    return {
+    const model = modelUsage({
       usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4 },
       requests: 1,
-      durationMs: 5,
-      models: [
-        modelUsage({
-          usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4 },
-          requests: 1,
-        }),
-      ],
-      sandboxes: [],
-    };
+    });
+    const sandbox: UsageRow = { ...model, provider: "e2b", model: null, seconds: 60 };
+    return { rows: [model, sandbox] };
   }
 
   function setup(read: typeof usageOf = usageOf, withoutUsage: ReadonlySet<string> = new Set()) {
@@ -493,7 +495,11 @@ describe("createPaddockUsage", () => {
     expect(beta).toMatchObject({ label: "Beta", error: "403 forbidden", summary: null });
     expect(usage).toHaveBeenCalledWith(
       "agt_a",
-      { from: "2026-01-01T00:00:00.000Z", to: "2026-01-02T00:00:00.000Z" },
+      {
+        from: "2026-01-01T00:00:00.000Z",
+        to: "2026-01-02T00:00:00.000Z",
+        group: ["provider", "model", "mode"],
+      },
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(mergeAnsweredUsage([alpha!, beta!]).totalTokens).toBe(20);
@@ -568,7 +574,7 @@ describe("createPaddockUsage", () => {
         const read = await usageOf(agentId, period, options);
         const { from, to } = period as { from: string; to: string };
         const busy = from <= "2026-02-10T00:00:00.000Z" && to > "2026-02-10T00:00:00.000Z";
-        return busy ? read : { ...read, models: [] };
+        return busy ? read : { rows: [] };
       },
     );
     const key = JSON.stringify({ ...window, sinceDay: "2026-02-01", untilDay: "2026-02-28" });

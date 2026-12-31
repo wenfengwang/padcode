@@ -351,10 +351,11 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
     const view = (session: FakeSession) => ({
       id: session.id,
       agentId: session.agentId,
-      key: null,
+      externalId: null,
       harness: "claude-code",
       cwd: null,
       metadata: session.metadata,
+      config: {},
       createdAt: session.createdAt,
       deleted: session.deleted,
       summary: {
@@ -362,12 +363,15 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         lastTurn: null,
         queued: 0,
         pendingQuestions: [],
-        background: { threads: [], tasks: [] },
+        background: [],
         turns: 0,
         turnsDurationMs: 0,
         lastActivityAt: session.lastActivityAt,
       },
     });
+
+    const liveSessions = (agentId: string) =>
+      [...sessions.values()].filter((session) => !session.deleted && session.agentId === agentId);
 
     const emit = (change: FakeChange) => {
       changes.push(change);
@@ -439,13 +443,19 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         watches.push({ agentId, since: since === null ? null : Number(since) });
         signals.signal(`watching:${agentId}:${watches.length}`);
         res.writeHead(200, { "content-type": "text/event-stream" });
-        const start = since === null ? changes.length : Number(since);
-        changes.forEach((change, index) => {
-          if (index + 1 > start && change.agentId === agentId) {
-            res.write(sse(change.kind, index + 1, change.data));
+        if (since === null) {
+          for (const session of liveSessions(agentId)) {
+            res.write(sse("session", 0, { session: view(session) }));
           }
-        });
-        res.write(sse("synced", changes.length, {}));
+          res.write(sse("synced", changes.length, { hasMore: false }));
+        } else {
+          changes.forEach((change, index) => {
+            if (index + 1 > Number(since) && change.agentId === agentId) {
+              res.write(sse(change.kind, index + 1, change.data));
+            }
+          });
+          res.write(sse("synced", changes.length, {}));
+        }
         const watcher = { agentId, res };
         watchers.add(watcher);
         req.on("close", () => {
@@ -459,13 +469,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       if (parts[0] === "agents" && parts[2] === "sessions" && method === "GET") {
         const agentId = parts[1] ?? "";
         if (!projectOf.has(agentId)) return notFound(res, "no such agent");
-        return json(res, 200, {
-          data: [...sessions.values()]
-            .filter((session) => !session.deleted && session.agentId === agentId)
-            .map(view),
-          nextCursor: null,
-          watchCursor: String(changes.length),
-        });
+        return json(res, 200, { data: liveSessions(agentId).map(view), nextCursor: null });
       }
       if (parts[0] !== "sessions") return notFound(res, url.pathname);
       const session = sessions.get(parts[1] ?? "");
@@ -595,10 +599,12 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
           message: {
             id,
             kind,
-            content: kind === "user.text" ? { text } : { text, phase: null, stopReason: null },
+            text,
+            ...(kind === "user.text" ? {} : { phase: null }),
             replyTo: null,
             metadata,
           },
+          ...(kind === "user.text" ? {} : { state: "complete" }),
         },
         threadId,
         recordedAt,
@@ -621,10 +627,13 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
           message: {
             id: callId,
             kind: "assistant.tool_call",
-            content: { tool: "shell", rawName: "Bash", input: { command } },
+            tool: "shell",
+            rawName: "Bash",
+            input: { command },
             replyTo: null,
             metadata: {},
           },
+          state: "complete",
         },
         threadId,
         undefined,
@@ -637,10 +646,13 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
           message: {
             id: `msg_${NodeCrypto.randomBytes(6).toString("hex")}`,
             kind: "assistant.tool_result",
-            content: { tool: "shell", output, isError: false },
-            replyTo: callId,
+            tool: "shell",
+            output,
+            isError: false,
+            replyTo: { turnId: "trn_shell", messageId: callId },
             metadata: {},
           },
+          state: "complete",
         },
         threadId,
         undefined,
@@ -676,7 +688,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
           harness: "claude-code",
           config: {},
           metadata,
-          key: null,
+          externalId: null,
           cwd: null,
         },
         null,

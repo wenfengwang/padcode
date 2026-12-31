@@ -12,6 +12,7 @@ import type { PushKind } from "../contract/push.ts";
 import type { ReadState as SessionReadState } from "../contract/readState.ts";
 import {
   interruptedTurnContinues,
+  paddockSessionName,
   type ThreadAlert,
   threadAlertCopy,
   turnFailureLabel,
@@ -129,8 +130,13 @@ const resultText = (snapshot: SessionSnapshot, turnId: string | null) =>
   nonEmpty(
     snapshot.turns
       .find((turn) => turn.id === turnId)
-      ?.results.findLast((result) => nonEmpty(result.text))?.text,
+      ?.results.findLast((result) => nonEmpty(result.data.text))?.data.text,
   ) ?? null;
+
+// An agent follows its template's new versions by itself, so nobody waits for such a turn.
+const followsTemplate = (snapshot: SessionSnapshot, turnId: string | null | undefined) =>
+  snapshot.externalId === "template" &&
+  snapshot.turns.find((turn) => turn.id === turnId)?.origin === "system";
 
 const makePushes = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -307,7 +313,8 @@ const makePushes = Effect.gen(function* () {
     }
     const copy = threadAlertCopy({
       ...input.alert,
-      threadTitle: nonEmpty(input.snapshot.metadata.title) ?? null,
+      threadTitle:
+        nonEmpty(input.snapshot.metadata.title) ?? paddockSessionName(input.snapshot.externalId),
     });
     const notification: Notification = {
       title: truncate(copy.title, MAX_TITLE),
@@ -380,6 +387,7 @@ const makePushes = Effect.gen(function* () {
     if (!question) {
       if (snapshot.summary.running) return;
       if (mainTurnEnd && lastTurn?.id !== event.turnId) return;
+      if (followsTemplate(snapshot, turnKey)) return;
       const taskEnd = event.type === "session.task.ended" || event.type === "session.task.killed";
       const task = taskEnd ? yield* readTask(paddock, snapshot, event.data.taskId) : undefined;
       if (taskEnd && task?.kind !== "other") return;

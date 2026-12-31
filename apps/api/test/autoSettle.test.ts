@@ -62,7 +62,7 @@ const session = (input: SessionInput = {}) =>
             },
       queued: 0,
       pendingQuestions: [],
-      background: { threads: [], tasks: [] },
+      background: [],
       turns: 1,
       turnsDurationMs: 0,
       lastActivityAt: ago(10),
@@ -186,10 +186,7 @@ describe("autoSettleAt", () => {
           ] as unknown as Session["summary"]["pendingQuestions"],
         },
       },
-      { summary: { background: { threads: [], tasks: [{ kind: "shell", count: 1 }] } } },
-      {
-        summary: { background: { threads: [{ count: 1 }], tasks: [] } },
-      } as unknown as SessionInput,
+      { summary: { background: [{ kind: "shell", direct: true, running: 1, total: 2 }] } },
     ];
     for (const input of left) assert.strictEqual(decide(input), null, JSON.stringify(input));
   });
@@ -420,7 +417,6 @@ const makeFakePaddock = Effect.gen(function* () {
               return send(res, 200, {
                 data: [...sessions.values()].map(view),
                 nextCursor: null,
-                watchCursor: "c",
               });
             }
             if (root === "sessions" && id !== undefined && failing.has(id)) {

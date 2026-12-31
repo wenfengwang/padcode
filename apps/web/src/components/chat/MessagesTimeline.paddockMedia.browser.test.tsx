@@ -132,51 +132,84 @@ function attachment(name: keyof typeof BYTES, mediaType: string) {
     mediaType,
     size: BYTES[name].length,
     sha256: "0".repeat(64),
-    delivery: "file",
   };
 }
 
-const items = [
-  {
+const written = { replyTo: null, metadata: {} };
+
+function screenshotCallOf(id: string, output: Array<Record<string, string>>): Item {
+  return {
     ...base,
-    id: "msg_in",
-    position: "0000000002",
-    kind: "input",
+    id,
+    position: "0000000003",
     message: {
+      ...written,
+      id,
+      kind: "assistant.tool_call",
+      tool: "mcp",
+      rawName: "mcp__playwright__browser_take_screenshot",
+      input: {},
+    },
+    state: "done",
+    result: {
+      message: {
+        ...written,
+        id: `${id}_out`,
+        kind: "assistant.tool_result",
+        tool: "mcp",
+        output,
+        isError: false,
+      },
+      at: stamp,
+    },
+  };
+}
+
+const sentInput: Item = {
+  ...base,
+  id: "msg_in",
+  position: "0000000002",
+  message: {
+    ...written,
+    id: "msg_in",
+    kind: "user.text",
+    text: "Here is the clip and a note",
+    attachments: [attachment("clip.mp4", "video/mp4"), attachment("note.wav", "audio/wav")],
+  },
+  actor: { kind: "user", id: "usr_1", name: null },
+  state: "accepted",
+  deliveries: ["path", "path"],
+};
+const items = [
+  sentInput,
+  screenshotCallOf("msg_tool", [
+    { type: "text", text: "Took the screenshot" },
+    { type: "image", data: PNG, mimeType: "image/png" },
+  ]),
+];
+
+function sentWith(
+  id: string,
+  attached: ReturnType<typeof attachment>,
+  message: { text?: string; metadata?: Record<string, unknown> } = {},
+): Item {
+  return {
+    ...base,
+    id,
+    position: "0000000002",
+    message: {
+      ...written,
+      id,
       kind: "user.text",
-      text: "Here is the clip and a note",
-      target: null,
-      reason: null,
-      metadata: {},
+      text: "Here is a file",
+      ...message,
+      attachments: [attached],
     },
     actor: { kind: "user", id: "usr_1", name: null },
     state: "accepted",
-    queuedDuringTurn: null,
-    attachments: [attachment("clip.mp4", "video/mp4"), attachment("note.wav", "audio/wav")],
-  },
-  {
-    ...base,
-    id: "msg_tool",
-    position: "0000000003",
-    kind: "tool_call",
-    tool: "mcp",
-    rawName: "mcp__playwright__browser_take_screenshot",
-    input: {},
-    state: "done",
-    result: {
-      messageId: "msg_out",
-      output: [
-        { type: "text", text: "Took the screenshot" },
-        { type: "image", data: PNG, mimeType: "image/png" },
-      ],
-      isError: false,
-      at: stamp,
-    },
-    progress: null,
-    spawnedThreadId: null,
-    continuedThreadId: null,
-  },
-] as unknown as Item[];
+    deliveries: ["path"],
+  };
+}
 
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
 
@@ -282,9 +315,8 @@ it("plays the video and audio the user sent, read from the session's input", asy
 it("shows an image the user sent, read by its own row from the session's input", async () => {
   using _directory = await installAgentDirectory();
   reads.length = 0;
-  const [input] = items;
-  const sent = { ...input, id: "msg_shot", attachments: [attachment("shot.png", "image/png")] };
-  await using screen = await renderSession({ timelineEntries: sessionEntries([sent as Item]) });
+  const sent = sentWith("msg_shot", attachment("shot.png", "image/png"));
+  await using screen = await renderSession({ timelineEntries: sessionEntries([sent]) });
   const image = await vi.waitFor(() => {
     const element = screen.container.querySelector<HTMLImageElement>('img[alt="shot.png"]');
     expect(element?.getAttribute("src")).toMatch(/^blob:/);
@@ -297,10 +329,9 @@ it("shows an image the user sent, read by its own row from the session's input",
 it("offers to load an image while its agent sleeps, and reads it only when asked", async () => {
   using _directory = await installAgentDirectory();
   reads.length = 0;
-  const [input] = items;
-  const sent = { ...input, id: "msg_asleep", attachments: [attachment("shot.png", "image/png")] };
+  const sent = sentWith("msg_asleep", attachment("shot.png", "image/png"));
   await using screen = await renderSession({
-    timelineEntries: sessionEntries([sent as Item]),
+    timelineEntries: sessionEntries([sent]),
     environmentId: EnvironmentId.make("agt_asleep"),
   });
   const load = screen.getByRole("button", { name: "Load shot.png" });
@@ -319,10 +350,9 @@ it("reads a guest's images through the guest's own client", async () => {
   reads.length = 0;
   const guestReads: typeof reads = [];
   const guest = createGuestResourceUrls({ session: readerOf(guestReads) } as never);
-  const [input] = items;
-  const sent = { ...input, id: "msg_shot", attachments: [attachment("shot.png", "image/png")] };
+  const sent = sentWith("msg_shot", attachment("shot.png", "image/png"));
   await using screen = await renderSession({
-    timelineEntries: sessionEntries([sent as Item]),
+    timelineEntries: sessionEntries([sent]),
     guest,
   });
   await vi.waitFor(() =>
@@ -337,10 +367,9 @@ it("reads a guest's images through the guest's own client", async () => {
 it("reads an attachment shown under a child thread from the session that holds it", async () => {
   using _directory = await installAgentDirectory();
   reads.length = 0;
-  const [input] = items;
-  const child = { ...input, id: "msg_child", attachments: [attachment("clip.mp4", "video/mp4")] };
+  const child = sentWith("msg_child", attachment("clip.mp4", "video/mp4"));
   await using screen = await renderSession({
-    timelineEntries: sessionEntries([child as Item]),
+    timelineEntries: sessionEntries([child]),
     threadId: "ses_media~thr_child",
   });
   await vi.waitFor(() =>
@@ -362,22 +391,15 @@ it("previews an SVG file the user sent from the session's input", async () => {
     mimeType: "image/svg+xml",
     sizeBytes: BYTES["logo.svg"].length,
   };
-  const [input] = items as unknown as Array<{ message: Record<string, unknown> }>;
-  const svgInput = {
-    ...input,
-    id: "msg_svg",
-    message: {
-      ...input!.message,
-      text: "Use logo.svg as the logo",
-      metadata: {
-        text: `Use ${formatComposerContextReference(record)} as the logo`,
-        context: { version: 1, records: [record] },
-      },
+  const svgInput = sentWith("msg_svg", attachment("logo.svg", "image/svg+xml"), {
+    text: "Use logo.svg as the logo",
+    metadata: {
+      text: `Use ${formatComposerContextReference(record)} as the logo`,
+      context: { version: 1, records: [record] },
     },
-    attachments: [attachment("logo.svg", "image/svg+xml")],
-  };
+  });
   await using screen = await renderSession({
-    timelineEntries: sessionEntries([svgInput as unknown as Item]),
+    timelineEntries: sessionEntries([svgInput]),
   });
   const chip = screen.getByRole("button", { name: /^File attachment, logo\.svg/ });
   await expect.element(chip).toBeVisible();
@@ -401,22 +423,15 @@ it("shows an image the user sent as a file as the file chip it was sent with", a
     mimeType: "image/png",
     sizeBytes: BYTES["shot.png"].length,
   };
-  const [input] = items as unknown as Array<{ message: Record<string, unknown> }>;
-  const fileInput = {
-    ...input,
-    id: "msg_scan",
-    message: {
-      ...input!.message,
-      text: "Read shot.png",
-      metadata: {
-        text: `Read ${formatComposerContextReference(record)}`,
-        context: { version: 1, records: [record] },
-      },
+  const fileInput = sentWith("msg_scan", attachment("shot.png", "image/png"), {
+    text: "Read shot.png",
+    metadata: {
+      text: `Read ${formatComposerContextReference(record)}`,
+      context: { version: 1, records: [record] },
     },
-    attachments: [attachment("shot.png", "image/png")],
-  };
+  });
   await using screen = await renderSession({
-    timelineEntries: sessionEntries([fileInput as unknown as Item]),
+    timelineEntries: sessionEntries([fileInput]),
   });
   await expect
     .element(screen.getByRole("button", { name: /^File attachment, shot\.png/ }))
@@ -442,21 +457,13 @@ it("shows the image a tool returned from the bytes in its Paddock result", async
 
 it("numbers the images of a tool call that returned several", async () => {
   using _directory = await installAgentDirectory();
-  const [input, tool] = items as unknown as Array<{ result: Record<string, unknown> }>;
-  const twoImages = {
-    ...tool,
-    id: "msg_tool_two",
-    result: {
-      ...tool!.result,
-      output: [
-        { type: "image", data: PNG, mimeType: "image/png" },
-        { type: "image", data: PNG, mimeType: "image/jpeg" },
-      ],
-    },
-  };
+  const twoImages = screenshotCallOf("msg_tool_two", [
+    { type: "image", data: PNG, mimeType: "image/png" },
+    { type: "image", data: PNG, mimeType: "image/jpeg" },
+  ]);
   const onImageExpand = vi.fn<TimelineProps["onImageExpand"]>();
   await using screen = await renderSession({
-    timelineEntries: sessionEntries([input as unknown as Item, twoImages as unknown as Item]),
+    timelineEntries: sessionEntries([sentInput, twoImages]),
     threadId: "ses_tools",
     onImageExpand,
   });

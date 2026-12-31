@@ -4003,6 +4003,7 @@ it("opens adjacent subagent previews without repeating the hover delay", async (
 describe("MessagesTimeline on a Paddock session", () => {
   const stamp = { occurredAt: "2026-12-09T13:55:52.000Z", recordedAt: "2026-12-09T13:55:52.000Z" };
   const base = { threadId: "main", turnId: "trn_1", at: stamp };
+  const written = { replyTo: null, metadata: {} };
   const turn = {
     id: "trn_1",
     threadId: "main",
@@ -4027,53 +4028,47 @@ describe("MessagesTimeline on a Paddock session", () => {
       ...base,
       id: "msg_in",
       position: "0000000002",
-      kind: "input",
-      message: {
-        kind: "user.text",
-        text: "List the root",
-        target: null,
-        reason: null,
-        metadata: {},
-      },
+      message: { ...written, id: "msg_in", kind: "user.text", text: "List the root" },
       actor: { kind: "user", id: "usr_1", name: null },
       state: "accepted",
-      queuedDuringTurn: null,
-      attachments: [],
     },
     {
       ...base,
       id: "msg_tool",
       position: "0000000003",
-      kind: "tool_call",
-      tool: "shell",
-      rawName: "Bash",
-      input: { command: "ls /" },
+      message: {
+        ...written,
+        id: "msg_tool",
+        kind: "assistant.tool_call",
+        tool: "shell",
+        rawName: "Bash",
+        input: { command: "ls /" },
+      },
       state: "done",
       result: {
-        messageId: "msg_out",
-        output: "bin\nboot",
-        isError: false,
+        message: {
+          ...written,
+          id: "msg_out",
+          kind: "assistant.tool_result",
+          tool: "shell",
+          output: "bin\nboot",
+          isError: false,
+        },
         at: stamp,
-        modelMessageId: null,
-        blockIndex: null,
       },
-      progress: null,
-      spawnedThreadId: null,
-      continuedThreadId: null,
-      modelMessageId: null,
-      blockIndex: null,
     },
     {
       ...base,
       id: "msg_text",
       position: "0000000004",
-      kind: "text",
-      text: answer,
+      message: {
+        ...written,
+        id: "msg_text",
+        kind: "assistant.text",
+        text: answer,
+        phase: null,
+      },
       state,
-      phase: null,
-      stopReason: null,
-      modelMessageId: null,
-      blockIndex: null,
     },
   ];
   const entriesForItems = (turnItems: Item[]) =>
@@ -4103,13 +4098,10 @@ describe("MessagesTimeline on a Paddock session", () => {
       items("", "streaming")[0]!,
       {
         ...base,
-        kind: "reasoning",
         id: "thought",
         position: "0000000003",
-        text: "",
+        message: { ...written, id: "thought", kind: "assistant.reason", text: "" },
         state: "streaming",
-        modelMessageId: null,
-        blockIndex: null,
       },
     ]);
     await using screen = await renderTimeline(timelineEntries, {
@@ -4201,25 +4193,15 @@ describe("MessagesTimeline on a Paddock session", () => {
 describe("routine sandbox and runtime notices", () => {
   const LOST = "This thread's workspace sandbox was deleted: /home/user/workspace";
   const HUNG = "The sandbox restarted because the agent's runtime stopped responding.";
-  const marker = (id: string, kind: string, data: unknown): Marker =>
+  const marker = (id: string, type: string, data: object = {}): Marker =>
     ({
       id,
-      scope: "agent",
       turnId: null,
       at: { occurredAt: "2026-12-18T00:00:00.000Z", recordedAt: "2026-12-18T00:00:00.000Z" },
       position: null,
-      kind,
+      type,
       data,
     }) as Marker;
-  const sandbox = (id: string, transition: string, extra: object = {}) =>
-    marker(id, "sandbox", {
-      transition,
-      trigger: null,
-      reason: null,
-      message: null,
-      snapshotAt: null,
-      ...extra,
-    });
   const entriesOf = (markers: ReadonlyArray<Marker>) =>
     deriveTimelineEntriesFromVisibleTurnItems({
       visibleTurnItems: paddockVisibleTurnItems({
@@ -4232,12 +4214,10 @@ describe("routine sandbox and runtime notices", () => {
       optimisticMessages: [],
     });
   const markers = [
-    sandbox("evt_slept", "slept"),
-    sandbox("evt_woke", "woke", { trigger: "message" }),
-    sandbox("evt_cold", "rebooted", { reason: "cold_boot" }),
-    marker("evt_upgrade", "daemon_upgraded", { from: "0.2.0", to: "0.2.1" }),
-    sandbox("evt_hung", "rebooted", { reason: "daemon_hung" }),
-    sandbox("evt_lost", "lost"),
+    marker("evt_cold", "agent.sandbox.rebooted", { reason: "cold_boot" }),
+    marker("evt_upgrade", "agent.daemon.upgraded", { from: "0.2.0", to: "0.2.1" }),
+    marker("evt_hung", "agent.sandbox.rebooted", { reason: "daemon_hung" }),
+    marker("evt_lost", "agent.sandbox.lost", { message: "" }),
   ];
   const labelWith = (container: HTMLElement, text: string) =>
     [...container.querySelectorAll<HTMLElement>("span")].findLast(
@@ -4251,32 +4231,24 @@ describe("routine sandbox and runtime notices", () => {
     await using screen = await renderTimeline(entriesOf(markers));
     await vi.waitFor(() => expect(screen.text()).toContain(LOST));
     expect(screen.text()).toContain(HUNG);
-    expect(screen.text()).not.toContain("The sandbox went to sleep.");
-    expect(screen.text()).not.toContain("The sandbox woke up for a new message.");
     expect(screen.text()).not.toContain("The sandbox restarted.");
     expect(screen.text()).not.toContain("The agent's runtime was upgraded");
 
-    await act(async () => __setUserSettingsForTests({ showSandboxSleepWakeNotices: true }));
-    await vi.waitFor(() => expect(screen.text()).toContain("The sandbox went to sleep."));
-    expect(screen.text()).toContain("The sandbox woke up for a new message.");
-    expect(screen.text()).not.toContain("The sandbox restarted.");
-    expect(screen.text()).not.toContain("The agent's runtime was upgraded");
-
-    await act(async () =>
-      __setUserSettingsForTests({
-        showSandboxRestartNotices: true,
-        showRuntimeUpgradeNotices: true,
-      }),
-    );
+    await act(async () => __setUserSettingsForTests({ showSandboxRestartNotices: true }));
     await vi.waitFor(() => expect(screen.text()).toContain("The sandbox restarted."));
-    expect(screen.text()).toContain("The agent's runtime was upgraded from 0.2.0 to 0.2.1.");
     expect(labelWith(screen.container, "The sandbox restarted.")?.className).not.toContain(
       "text-warning",
     );
+    expect(screen.text()).not.toContain("The agent's runtime was upgraded");
 
-    await act(async () => __setUserSettingsForTests({ showSandboxSleepWakeNotices: false }));
-    await vi.waitFor(() => expect(screen.text()).not.toContain("The sandbox went to sleep."));
-    expect(screen.text()).toContain("The sandbox restarted.");
+    await act(async () => __setUserSettingsForTests({ showRuntimeUpgradeNotices: true }));
+    await vi.waitFor(() =>
+      expect(screen.text()).toContain("The agent's runtime was upgraded from 0.2.0 to 0.2.1."),
+    );
+
+    await act(async () => __setUserSettingsForTests({ showSandboxRestartNotices: false }));
+    await vi.waitFor(() => expect(screen.text()).not.toContain("The sandbox restarted."));
+    expect(screen.text()).toContain("The agent's runtime was upgraded from 0.2.0 to 0.2.1.");
   });
 
   it("keeps notices that need the user in zen, errors in red and warnings in amber", async () => {
@@ -4287,7 +4259,7 @@ describe("routine sandbox and runtime notices", () => {
     await using screen = await renderTimeline(entriesOf(markers));
     await vi.waitFor(() => expect(screen.text()).toContain(LOST));
     expect(screen.text()).toContain(HUNG);
-    expect(screen.text()).not.toContain("The sandbox went to sleep.");
+    expect(screen.text()).not.toContain("The sandbox restarted.");
     expect(labelWith(screen.container, LOST)?.className).toContain("text-destructive");
     expect(labelWith(screen.container, HUNG)?.className).toContain("text-warning");
   });
@@ -4318,45 +4290,47 @@ describe("Paddock model errors", () => {
     modelMessageStops: {},
   } as TurnHead;
   const at = { threadId: "main", turnId: "trn_1", at: stamp };
-  const input = {
+  const written = { replyTo: null, metadata: {} };
+  const input: Item = {
     ...at,
     id: "msg_in",
     position: "0000000002",
-    kind: "input",
-    message: { kind: "user.text", text: "List the root", target: null, reason: null, metadata: {} },
+    message: { ...written, id: "msg_in", kind: "user.text", text: "List the root" },
     actor: { kind: "user", id: "usr_1", name: null },
     state: "accepted",
-    queuedDuringTurn: null,
-    attachments: [],
-  } as Item;
+  };
   const error = (
     id: string,
     retrying: boolean,
     attempt: number | null,
     httpStatus: number | null,
-  ) =>
-    ({
-      ...at,
-      id,
-      position: `000000001${id}`,
-      kind: "error",
-      errorType: "model_unavailable",
+  ): Item => ({
+    ...at,
+    id,
+    position: `000000001${id}`,
+    type: "session.error.raised",
+    state: "complete",
+    data: {
+      type: "model_unavailable",
       message: retrying ? "No available accounts" : RAW,
       retrying,
       attempt,
       httpStatus,
-    }) as Item;
-  const text = (id: string, value: string) =>
-    ({
-      ...at,
+    },
+  });
+  const text = (id: string, value: string): Item => ({
+    ...at,
+    id,
+    position: `000000002${id}`,
+    message: {
+      ...written,
       id,
-      position: `000000002${id}`,
-      kind: "text",
+      kind: "assistant.text",
       text: value,
-      state: "complete",
       phase: null,
-      stopReason: null,
-    }) as Item;
+    },
+    state: "complete",
+  });
   const retries = [error("e1", true, 1, 503), error("e2", true, 2, 503)];
   const runId = RunId.make("trn_1");
   const timeline = (
@@ -4421,12 +4395,11 @@ describe("Paddock model errors", () => {
     await using screen = await renderElement(timeline(retries, "running"));
     await vi.waitFor(() => expect(screen.text()).toContain("Retrying provider (2)"));
 
-    const final = error("e3", false, null, null);
     await screen.rerender(
-      timeline([...retries, final, text("t1", RAW)], "failed", {
+      timeline([...retries, error("e3", false, null, null), text("t1", RAW)], "failed", {
         state: "failed",
         reason: "model_unavailable",
-        error: final as TurnHead["error"],
+        error: { type: "model_unavailable", message: RAW, httpStatus: null },
         endedAt: stamp,
       }),
     );

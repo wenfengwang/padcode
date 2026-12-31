@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
-import { readStack } from "./stack.ts";
+import { readStack, runInSandbox } from "./stack.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
@@ -51,11 +51,10 @@ test("shows a turn's changed files and the workspace's git changes in the thread
   await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
   const agentId = await seedAgent(page);
   const sh = async (script: string) => {
-    const result = await paddock<{ exitCode: number; stderr: string }>(
-      request,
-      `/agents/${agentId}/exec`,
-      { command: ["sh", "-c", script], cwd: workspace },
-    );
+    const result = await runInSandbox(request, agentId, {
+      command: ["sh", "-c", script],
+      cwd: workspace,
+    });
     expect(result.exitCode, result.stderr).toBe(0);
   };
   const file = `rb-f7-${NodeCrypto.randomUUID().slice(0, 8)}.txt`;
@@ -80,17 +79,15 @@ test("shows a turn's changed files and the workspace's git changes in the thread
       timeout: 240_000,
     });
     await sh(`grep -qx GIT-UI-OK ${file} && git status --porcelain | grep -q ${file}`);
-    const top = await paddock<{ exitCode: number; stdout: string; stderr: string }>(
-      request,
-      `/agents/${agentId}/exec`,
-      { command: ["git", "rev-parse", "--show-toplevel"], cwd: workspace },
-    );
+    const top = await runInSandbox(request, agentId, {
+      command: ["git", "rev-parse", "--show-toplevel"],
+      cwd: workspace,
+    });
     expect(top.exitCode, top.stderr).toBe(0);
-    const fromTop = await paddock<{ exitCode: number; stdout: string; stderr: string }>(
-      request,
-      `/agents/${agentId}/exec`,
-      { command: ["git", "status", "--porcelain"], cwd: top.stdout.trim() },
-    );
+    const fromTop = await runInSandbox(request, agentId, {
+      command: ["git", "status", "--porcelain"],
+      cwd: top.stdout.trim(),
+    });
     expect(fromTop.exitCode, fromTop.stderr).toBe(0);
     expect(fromTop.stdout).toContain(file);
 

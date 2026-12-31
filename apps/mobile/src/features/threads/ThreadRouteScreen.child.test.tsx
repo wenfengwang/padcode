@@ -227,7 +227,7 @@ const session = {
     lastTurn: null,
     queued: 0,
     pendingQuestions: [],
-    background: { threads: [], tasks: [] },
+    background: [],
     turns: 1,
     turnsDurationMs: 0,
     lastActivityAt: "2026-12-14T10:05:00.000Z",

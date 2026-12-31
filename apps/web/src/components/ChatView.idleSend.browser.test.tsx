@@ -1,6 +1,6 @@
 import { savePaddockModelPick } from "@t3tools/client-runtime/paddock-session-config";
 import { ProviderInstanceId } from "@t3tools/contracts";
-import type { InputItem, PaddockClient, SessionSnapshot } from "@paddockai/client";
+import type { Item, PaddockClient, SessionSnapshot } from "@paddockai/client";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { expect, it, vi } from "vite-plus/test";
@@ -17,6 +17,7 @@ import {
   SIGNED_IN,
   installPaddockApp,
   paddockAgent,
+  queuedInput,
   sessionWithHistory,
 } from "../../test/paddockApp";
 import { render } from "../../test/render";
@@ -109,25 +110,15 @@ function inputFrame(
   turnId: string | null,
   at: string,
 ) {
+  const { queuedDuringTurn: _queuedDuringTurn, ...input } = queuedInput(sent.messageId, sent.text);
   const item = {
-    id: sent.messageId,
-    threadId: "main",
+    ...input,
     turnId,
     at: { occurredAt: at, recordedAt: at },
     position: "90",
-    kind: "input",
-    message: {
-      kind: "user.text",
-      text: sent.text,
-      target: null,
-      reason: null,
-      metadata: sent.metadata ?? {},
-    },
-    actor: { kind: "user", id: SIGNED_IN.userId, name: null },
+    message: { ...input.message, metadata: sent.metadata ?? {} },
     state,
-    queuedDuringTurn: null,
-    attachments: [],
-  } as unknown as InputItem;
+  };
   return { kind: "item", item };
 }
 
@@ -217,8 +208,7 @@ it("a message sent to an idle session stays a sent bubble from queued to accepte
   session.viewer = SIGNED_IN.userId;
   const snapshot = sessionWithHistory(SESSION_ID, 1);
   const peer = { kind: "user" as const, id: "user-two", name: "Robin@example.org" };
-  const first = snapshot.turns[0]!.items[0] as InputItem;
-  snapshot.turns[0]!.items[0] = { ...first, actor: peer };
+  snapshot.turns[0]!.items[0] = { ...snapshot.turns[0]!.items[0]!, actor: peer };
   const sessions = [snapshot];
   using _paddock = installPaddockApp([paddockAgent(AGENT_ID, "render")], sessions);
   __setClientSettingsForTests({
@@ -287,14 +277,16 @@ it("a message sent to an idle session stays a sent bubble from queued to accepte
     turnId: "trn_new",
     at: { occurredAt: "2026-12-09T10:05:02.000Z", recordedAt: "2026-12-09T10:05:02.000Z" },
     position: "92",
-    kind: "text",
-    text: "Answered while idle.",
+    message: {
+      id: "txt_answer",
+      kind: "assistant.text",
+      text: "Answered while idle.",
+      phase: null,
+      replyTo: null,
+      metadata: {},
+    },
     state: "complete",
-    phase: null,
-    stopReason: null,
-    modelMessageId: null,
-    blockIndex: null,
-  } as const;
+  } satisfies Item;
   const completed = turnFrame("completed", "2026-12-09T10:05:03.000Z");
   const idle = mainThreadFrame(null, "2026-12-09T10:05:01.000Z");
   session.push([
@@ -352,7 +344,7 @@ it("a message sent to an idle session stays a sent bubble from queued to accepte
         row.querySelector("h3")?.textContent,
       ]),
     ).toEqual([
-      [first.id, "You"],
+      [snapshot.turns[0]!.items[0]!.id, "You"],
       [sent.messageId, SIGNED_IN.userId],
       [queued.id, "You"],
     ]);

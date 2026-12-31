@@ -75,8 +75,10 @@ async function pasteTwoScreenshots(page: Page) {
 interface SessionView {
   readonly turns: ReadonlyArray<{
     readonly items: ReadonlyArray<{
-      readonly kind: string;
-      readonly attachments?: ReadonlyArray<{ readonly name: string }>;
+      readonly message?: {
+        readonly kind: string;
+        readonly attachments?: ReadonlyArray<{ readonly name: string }>;
+      };
     }>;
   }>;
 }
@@ -85,7 +87,9 @@ async function sentAttachmentNames(request: APIRequestContext, sessionId: string
   const view = await paddock<SessionView>(request, "GET", `/sessions/${sessionId}/view?turns=20`);
   return view.turns.flatMap((turn) =>
     turn.items.flatMap((item) =>
-      item.kind === "input" ? (item.attachments ?? []).map((attachment) => attachment.name) : [],
+      item.message?.kind === "user.text"
+        ? (item.message.attachments ?? []).map((attachment) => attachment.name)
+        : [],
     ),
   );
 }

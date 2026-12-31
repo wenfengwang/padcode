@@ -184,7 +184,6 @@ function DeleteSecretButton({
       <Button
         size="xs"
         variant="ghost-destructive"
-        disabled={secret.declared}
         aria-label={gt`Delete ${{ name: secret.name }}`}
         onClick={() => setOpen(true)}
       >
@@ -253,12 +252,9 @@ function AgentSecretsSection({
             key={secret.name}
             title={<span className="font-mono">{secret.name}</span>}
             description={
-              <>
-                {secret.hosts === null || secret.hosts.length === 0
-                  ? gt`Environment variable`
-                  : secret.hosts.map((host) => host.host).join(", ")}
-                {secret.declared ? ` · ${gt`Required by the template`}` : null}
-              </>
+              secret.hosts === null || secret.hosts.length === 0
+                ? gt`Environment variable`
+                : secret.hosts.map((host) => host.host).join(", ")
             }
             control={
               <div className="flex items-center gap-1">

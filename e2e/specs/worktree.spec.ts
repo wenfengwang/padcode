@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
-import { readStack } from "./stack.ts";
+import { readStack, runInSandbox } from "./stack.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
@@ -62,12 +62,10 @@ async function sessionsOf(request: APIRequestContext, agentId: string) {
 }
 
 async function sh(request: APIRequestContext, agentId: string, script: string) {
-  const result = await paddock<{ exitCode: number; stdout: string; stderr: string }>(
-    request,
-    "POST",
-    `/agents/${agentId}/exec`,
-    { command: ["sh", "-c", script], cwd: workspace },
-  );
+  const result = await runInSandbox(request, agentId, {
+    command: ["sh", "-c", script],
+    cwd: workspace,
+  });
   expect(result.exitCode, result.stderr).toBe(0);
   return result.stdout.trim();
 }

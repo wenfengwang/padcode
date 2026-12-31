@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
-import { readStack, runDir } from "./stack.ts";
+import { readStack, runDir, runInSandbox } from "./stack.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
@@ -215,12 +215,10 @@ test("an agent thread in a git folder offers its branches and a new branch", asy
   const agentId = await signIn(page);
   const folder = `rb-330-git-${NodeCrypto.randomUUID().slice(0, 8)}`;
   const sh = async (dir: string, script: string) => {
-    const result = await paddock<{ exitCode: number; stderr: string }>(
-      request,
-      "POST",
-      `/agents/${agentId}/exec`,
-      { command: ["sh", "-c", script], cwd: dir },
-    );
+    const result = await runInSandbox(request, agentId, {
+      command: ["sh", "-c", script],
+      cwd: dir,
+    });
     expect(result.exitCode, result.stderr).toBe(0);
   };
   await sh(
@@ -308,12 +306,9 @@ test("a background shell task of an agent thread shows its output and stops from
     await shot(page, "21-background-stopped");
   } finally {
     await deleteSession(request, session.id);
-    await request
-      .post(`${stack.paddockUrl}/v1/agents/${agentId}/exec`, {
-        headers: authorization,
-        data: { command: ["sh", "-c", "pkill -f 'tick-' || true"] },
-      })
-      .catch(() => undefined);
+    await runInSandbox(request, agentId, {
+      command: ["sh", "-c", "pkill -f 'tick-' || true"],
+    }).catch(() => undefined);
   }
   expectNoPageErrors(seen);
 });
