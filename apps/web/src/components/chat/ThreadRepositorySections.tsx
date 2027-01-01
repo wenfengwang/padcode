@@ -47,6 +47,7 @@ import { useThreadRepositoryPins, useThreadRepositoryPinsStore } from "~/threadR
 import { GitActionsControl } from "../GitActionsControl";
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { LoadedTurnsNotice } from "./LoadEarlierTurns";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import {
   THREAD_DETAILS_PANEL_CHEVRON_CLASS,
@@ -279,6 +280,9 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
             folders: agentFolders.data?.folders ?? [],
           }),
         );
+  const hasSingleRepository =
+    agentFolders.data !== null &&
+    agentFolders.data.folders.filter((folder) => folder.state === "git").length === 1;
   const sections = threadRepositoryList({
     isAgentThread: props.isAgentThread,
     tracksFolders: props.tracksFolders,
@@ -361,6 +365,13 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
             {showAll ? gt`Show fewer` : gt`Show ${{ count: sections.hidden.length }} more`}
           </span>
         </ThreadDetailsControl>
+      ) : null}
+      {props.isServerThread &&
+      props.worktreePath === null &&
+      !props.folderIsRepo &&
+      (props.isAgentThread || props.tracksFolders) &&
+      !hasSingleRepository ? (
+        <LoadedTurnsNotice className="flex flex-col items-start gap-1 px-2.5 py-2 text-xs/5 text-muted-foreground" />
       ) : null}
       {sections.offersPicker ? (
         <Menu open={isPickerOpen} onOpenChange={setIsPickerOpen}>
