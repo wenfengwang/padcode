@@ -727,6 +727,10 @@
       "types": "./src/agents/threadFind.ts",
       "default": "./src/agents/threadFind.ts"
     },
+    "./read-deadline": {
+      "types": "./src/readDeadline.ts",
+      "default": "./src/readDeadline.ts"
+    },
     "./agents/session-lists": {
       "types": "./src/agents/sessionLists.ts",
       "default": "./src/agents/sessionLists.ts"

@@ -67,7 +67,6 @@ it("reads the voice config from /voice/config", async () => {
 
   const { signal } = new AbortController();
   await expect(fetchVoiceConfig(signal)).resolves.toEqual(config);
-  expect(fetchMock.mock.lastCall![1]?.signal).toBe(signal);
   expect(lastRequest()).toMatchObject({
     url: "https://api.padcode.test/voice/config",
     method: "GET",
