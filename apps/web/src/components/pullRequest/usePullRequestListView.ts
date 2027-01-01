@@ -177,8 +177,8 @@ export function usePullRequestScope(
           repository: search.repository,
           number: search.number,
           projectId: selectedProject.id,
-          ...(selectedUrl ? { url: selectedUrl, revealUrl: selectedUrl } : {}),
-          ...(selectedHost ? { host: selectedHost } : {}),
+          url: selectedUrl,
+          host: selectedHost,
         }
       : null;
   const expectedHosts = (() => {
