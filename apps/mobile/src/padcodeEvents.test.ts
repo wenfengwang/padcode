@@ -120,6 +120,22 @@ describe("subscribePadcodeEvents", () => {
     }
   });
 
+  it("closes the previous account's stream when its next event ends it", async () => {
+    const stream = streamResponse();
+    expoFetch.mockResolvedValue(stream.response);
+    const stop = subscribePadcodeEvents({});
+    try {
+      stream.send('id: 8\ndata: {"type":"ready","cursor":8}\n\n');
+      await flush();
+      setPadcodeBearerToken("another-token");
+      stream.send('id: 9\ndata: {"type":"voice.changed"}\n\n');
+      await flush();
+      expect(expoFetch.mock.calls[0]![1].signal.aborted).toBe(true);
+    } finally {
+      stop();
+    }
+  });
+
   it("resumes from the cursor on a forced reconnect", async () => {
     const first = streamResponse();
     const second = streamResponse();
