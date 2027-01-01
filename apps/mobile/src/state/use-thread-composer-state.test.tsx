@@ -503,6 +503,10 @@ it("a queued message keeps its context and attachments, read from Paddock or fro
   ];
   using composerState = await renderComposerState();
   const [imageOnly, withChip, followUp] = composerState.state().selectedThreadQueuedMessages;
+  expect(composerState.state()).toMatchObject({
+    selectedThreadQueuedCount: 1,
+    selectedThreadSentCount: 2,
+  });
   expect(imageOnly).toMatchObject({
     messageId: "msg_image",
     paddockDelivery: "steer",

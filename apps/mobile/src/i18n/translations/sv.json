@@ -10645,6 +10645,30 @@
   "106be1e8dc6f2be8": "Styr om",
   "c09ec4b564598a2f": "Starta om",
   "1c536540feb64924": "Uppdatera köat meddelande",
+  "283bf576ce89174e": ["I kö: ", ["queuedCount"], ", skickade: ", ["sentCount"]],
+  "7b87ef2851eb7a78": ["Öppna kön, i kö: ", ["queuedCount"], ", skickade: ", ["sentCount"]],
+  "9e3a4a0cd3cbace0": "Öppnar köade meddelanden för att skicka nu, redigera eller ta bort. Redan skickade meddelanden kan inte ändras.",
+  "0a15a5a16d778a42": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Skickade: ", ["count"]],
+        "other": ["Skickade: ", ["count"]]
+      }
+    ]
+  ],
+  "e0e3796d37a05b1b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Öppna kön, skickade: ", ["count"]],
+        "other": ["Öppna kön, skickade: ", ["count"]]
+      }
+    ]
+  ],
+  "a39386789811f91f": "Visar meddelanden som redan har skickats till agenten och inte kan redigeras eller tas bort",
   "3d99040e64e890ed": "Visar hela Pi-statusen",
   "fb9c21fffbf9a7a4": ["Öppna agenter, ", ["agents"]],
   "da53e8b2e6b0f117": "Öppnar omgångens subagenter",

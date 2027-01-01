@@ -11658,6 +11658,28 @@
   "106be1e8dc6f2be8": "Steruj",
   "c09ec4b564598a2f": "Uruchom ponownie",
   "1c536540feb64924": "Zaktualizuj wiadomość w kolejce",
+  "283bf576ce89174e": [["queuedCount"], " w kolejce, wysłane: ", ["sentCount"]],
+  "7b87ef2851eb7a78": ["Otwórz kolejkę, ", ["queuedCount"], " w kolejce, wysłane: ", ["sentCount"]],
+  "9e3a4a0cd3cbace0": "Otwiera wiadomości w kolejce do wysłania teraz, edycji lub usunięcia. Wysłanych już wiadomości nie można zmienić.",
+  "0a15a5a16d778a42": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Wysłane: ", ["count"]]
+      }
+    ]
+  ],
+  "e0e3796d37a05b1b": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Otwórz kolejkę, wysłane: ", ["count"]]
+      }
+    ]
+  ],
+  "a39386789811f91f": "Pokazuje wiadomości już wysłane do agenta, których nie można edytować ani usunąć",
   "3d99040e64e890ed": "Pokazuje pełny status Pi",
   "fb9c21fffbf9a7a4": ["Otwórz agentów, ", ["agents"]],
   "da53e8b2e6b0f117": "Otwiera subagentów tej wymiany",

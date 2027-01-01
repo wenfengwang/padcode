@@ -68,6 +68,7 @@ export function FloatingWorkingControl(props: {
   readonly commandsCount: number;
   readonly onOpenCommands: () => void;
   readonly queuedCount: number;
+  readonly sentCount: number;
   readonly onOpenQueue: () => void;
   readonly lift?: SharedValue<number>;
 }) {
@@ -89,7 +90,38 @@ export function FloatingWorkingControl(props: {
         : [];
   const [agentsWidth, setAgentsWidth] = useState(0);
   const [commandsWidth, setCommandsWidth] = useState(0);
-  const hasQueue = props.queuedCount > 0;
+  const { queuedCount, sentCount } = props;
+  const hasQueue = queuedCount > 0 || sentCount > 0;
+  const queue =
+    queuedCount > 0 && sentCount > 0
+      ? {
+          text: gt`${{ queuedCount }} queued, ${{ sentCount }} sent`,
+          label: gt`Open queue, ${{ queuedCount }} queued, ${{ sentCount }} sent`,
+          hint: gt`Opens queued messages to send now, edit, or remove. Messages already sent can't be changed.`,
+        }
+      : sentCount > 0
+        ? {
+            text: gt`${plural({ count: sentCount }, { other: part`${{ count: sentCount }} sent` })}`,
+            label: gt`${plural(
+              { count: sentCount },
+              { other: part`Open queue, ${{ count: sentCount }} sent` },
+            )}`,
+            hint: gt`Shows messages already sent to the agent, which can't be edited or removed`,
+          }
+        : {
+            text: gt`${plural(
+              { count: queuedCount },
+              { other: part`${{ count: queuedCount }} queued` },
+            )}`,
+            label: gt`${plural(
+              { count: queuedCount },
+              {
+                one: part`Open queue, ${{ count: queuedCount }} message`,
+                other: part`Open queue, ${{ count: queuedCount }} messages`,
+              },
+            )}`,
+            hint: gt`Opens queued messages to send now, edit, or remove`,
+          };
   const agents = props.agents;
   const hasAgents = agents !== null;
   const hasCommands = props.commandsCount > 0;
@@ -280,14 +312,8 @@ export function FloatingWorkingControl(props: {
       {hasQueue ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt`${plural(
-            { count: props.queuedCount },
-            {
-              one: part`Open queue, ${{ count: props.queuedCount }} message`,
-              other: part`Open queue, ${{ count: props.queuedCount }} messages`,
-            },
-          )}`}
-          accessibilityHint={gt`Opens queued messages to send now, edit, or remove`}
+          accessibilityLabel={queue.label}
+          accessibilityHint={queue.hint}
           onPress={props.onOpenQueue}
           onLayout={(event) => setQueueWidth(settleWidth(event.nativeEvent.layout.width))}
           style={{ maxWidth: Math.min(overlayWidth, windowWidth) * 0.45 }}
@@ -298,12 +324,7 @@ export function FloatingWorkingControl(props: {
           ) : null}
           <SymbolView name="list.number" size={13} tintColorClassName="accent-foreground" />
           <Text className="shrink font-t3-medium text-xs tabular-nums" numberOfLines={1}>
-            {gt`${plural(
-              { count: props.queuedCount },
-              {
-                other: part`${{ count: props.queuedCount }} queued`,
-              },
-            )}`}
+            {queue.text}
           </Text>
         </Pressable>
       ) : null}

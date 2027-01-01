@@ -271,7 +271,10 @@ export interface ThreadDetailScreenProps {
   readonly environmentId: EnvironmentId;
   readonly projectWorkspaceRoot: string | null;
   readonly threadCwd: string | null;
-  readonly selectedThreadQueueCount: number;
+  /** Follow-ups Padcode still holds. */
+  readonly selectedThreadQueuedCount: number;
+  /** Messages Paddock has that the agent has not read yet. */
+  readonly selectedThreadSentCount: number;
   readonly queuedMessages: ReadonlyArray<QueuedThreadMessage>;
   readonly dispatchingMessageId: MessageId | null;
   readonly serverConfig: T3ServerConfig | null;
@@ -445,7 +448,7 @@ function ThreadDetailBody(
   const toolCallVisibility = AsyncResult.isSuccess(preferences)
     ? (preferences.value.toolCallVisibility ?? "showAll")
     : "showAll";
-  const queuedCount = props.selectedThreadQueueCount;
+  const waitingCount = props.selectedThreadQueuedCount + props.selectedThreadSentCount;
   const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
   const agentsSegment = resolveSubagentPillSegment(turnSubagents, messages);
   const backgroundCommandCount = props.selectedThread.pendingBackgroundTasks.filter(
@@ -764,7 +767,7 @@ function ThreadDetailBody(
   })();
   const showWorkingControl = floatingStatus !== null;
   const showFloatingStatus =
-    showWorkingControl || queuedCount > 0 || agentsSegment !== null || backgroundCommandCount > 0;
+    showWorkingControl || waitingCount > 0 || agentsSegment !== null || backgroundCommandCount > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
   // A palette message result opens the thread at that message: earlier
   // history loads until the message is in the feed, which then scrolls to it.
@@ -1164,7 +1167,7 @@ function ThreadDetailBody(
       submittedMessageId: messageId,
       hasStartedTurn: props.selectedThread.latestRun !== null,
       hasUserMessage,
-      queuedMessageCount: props.selectedThreadQueueCount,
+      queuedMessageCount: waitingCount,
       deliveryDeferred: props.connectionStateLabel !== "connected",
     });
     setAnchorMessageId(nextAnchorMessageId);
@@ -1514,7 +1517,8 @@ function ThreadDetailBody(
                         tab: "commands",
                       });
                     }}
-                    queuedCount={queuedCount}
+                    queuedCount={props.selectedThreadQueuedCount}
+                    sentCount={props.selectedThreadSentCount}
                     onOpenQueue={() => {
                       Keyboard.dismiss();
                       navigation.navigate("ThreadQueue", {
@@ -1754,7 +1758,7 @@ function ThreadDetailBody(
                           props.activePendingUserInput === null
                         }
                         serverConfig={props.serverConfig}
-                        queueCount={props.selectedThreadQueueCount}
+                        queueCount={waitingCount}
                         activeThreadBusy={props.activeThreadBusy}
                         redirectsApproval={
                           props.activePendingApprovals.length > 0 &&
