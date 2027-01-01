@@ -17,6 +17,9 @@ import {
   type ListedAgent,
 } from "./directory.ts";
 import { createPaddockSandboxActivity } from "../state/paddockSandbox.ts";
+import { paddockShellSnapshot } from "../paddockSessions.ts";
+import { presentThreadShell } from "../state/models.ts";
+import { createInboxReturnTracker, isThreadWorking } from "../state/threadInbox.ts";
 import { createAgentSessionLists } from "./sessionLists.ts";
 
 const ONE = EnvironmentId.make("agt_one");
@@ -27,7 +30,7 @@ function session(index: number, agentId = ONE): Session {
     agentId,
     id: `ses_${String(100_000 - index)}`,
     createdAt: String(100_000 - index).padStart(7, "0"),
-    summary: { lastTurn: null },
+    summary: { lastTurn: null, background: [] },
   } as unknown as Session;
 }
 
@@ -241,7 +244,7 @@ describe("agent session lists", () => {
     const one = fakeAgent(4);
     const two = fakeAgent(2, TWO);
     const open = (state: string, ...pendingQuestions: ReadonlyArray<object>) =>
-      ({ running: true, lastTurn: { state }, pendingQuestions }) as never;
+      ({ running: true, lastTurn: { state }, pendingQuestions, background: [] }) as never;
     one.all[3] = { ...one.all[3]!, summary: open("running") };
     two.all[0] = { ...two.all[0]!, summary: open("unknown") };
     two.all[1] = { ...two.all[1]!, summary: open("running", { id: "question" }) };
@@ -534,5 +537,119 @@ describe("agent session lists", () => {
     await vi.waitFor(() => expect(h.registry.get(h.lists.agentSessionsAtom(ONE))).toEqual(added));
     expect(h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state).toBe("read");
     unmount();
+  });
+
+  describe("background work Paddock cannot tell", () => {
+    type Running = number | null;
+    const at = { occurredAt: "2026-12-09T10:00:00.000Z", recordedAt: null };
+    const working = (subagents: Running, shells: Running = 0, agentId = ONE) =>
+      ({
+        ...session(0, agentId),
+        createdAt: at.occurredAt,
+        cwd: "/home/user/workspace",
+        externalId: null,
+        harness: "claude-code",
+        metadata: {},
+        config: { model: null, effort: null, permissionMode: null },
+        deleted: false,
+        summary: {
+          running: false,
+          lastTurn: {
+            id: "trn_1",
+            state: "completed",
+            reason: null,
+            startedAt: at,
+            endedAt: at,
+          },
+          queued: 0,
+          pendingQuestions: [],
+          background: [
+            { kind: "subagent", direct: true, running: subagents, total: 7 },
+            { kind: "shell", direct: true, running: shells, total: 2 },
+          ],
+          lastActivityAt: at.occurredAt,
+        },
+      }) as unknown as Session;
+
+    async function open() {
+      const one = fakeAgent(0);
+      one.answer = null;
+      const h = harness({ [ONE]: one, [TWO]: fakeAgent(0, TWO) });
+      h.listAgents(ONE);
+      h.registry.mount(h.lists.agentSessionListsAtom);
+      const give = async (...sessions: ReadonlyArray<Session>) => {
+        one.follows.at(-1)!.give(sessions);
+        await vi.advanceTimersByTimeAsync(0);
+      };
+      const row = () => {
+        const sessions = h.registry.get(h.lists.agentSessionsAtom(ONE)) ?? [];
+        const [shell] = paddockShellSnapshot(sessions).threads;
+        return presentThreadShell(ONE, shell!);
+      };
+      const count = (kind = "subagent") =>
+        row().pendingBackgroundTasks.filter((task) => task.kind === kind).length;
+      return { ...h, give, row, count };
+    }
+
+    it("keeps the last known count and the row in Working until a count is told again", async () => {
+      vi.useFakeTimers();
+      const { give, row, count, registry } = await open();
+      const tracker = createInboxReturnTracker();
+      const place = () => tracker.observe([row()]).isWorking(row());
+      await give(working(7));
+      expect([count(), isThreadWorking(row()), place()]).toEqual([7, true, true]);
+      for (let update = 0; update < 3; update += 1) {
+        await give(working(null));
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect([count(), isThreadWorking(row()), place()]).toEqual([7, true, true]);
+      }
+      await give(working(7));
+      expect([count(), place()]).toEqual([7, true]);
+      expect(tracker.returnedAt(row())).toBeUndefined();
+      tracker.observe(null);
+      registry.dispose();
+    });
+
+    it("takes a told count at once, zero included, each kind by itself", async () => {
+      vi.useFakeTimers();
+      const { give, row, count, registry } = await open();
+      await give(working(7, 2));
+      await give(working(null, 1));
+      expect([count(), count("command")]).toEqual([7, 1]);
+      await give(working(3, null));
+      expect([count(), count("command")]).toEqual([3, 1]);
+      await give(working(0, 0));
+      expect([count(), count("command"), isThreadWorking(row())]).toEqual([0, 0, false]);
+      await give(working(null, null));
+      expect([count(), count("command")]).toEqual([0, 0]);
+      registry.dispose();
+    });
+
+    it("shows no count that was never told", async () => {
+      vi.useFakeTimers();
+      const { give, count, registry } = await open();
+      await give(working(null));
+      expect(count()).toBe(0);
+      await give(working(2));
+      expect(count()).toBe(2);
+      registry.dispose();
+    });
+
+    it("forgets the count with its session and with its list", async () => {
+      vi.useFakeTimers();
+      const { give, count, registry, listAgents } = await open();
+      await give(working(7));
+      await give();
+      await give(working(null));
+      expect(count()).toBe(0);
+      await give(working(7));
+      listAgents(TWO);
+      await vi.advanceTimersByTimeAsync(0);
+      listAgents(ONE);
+      await vi.advanceTimersByTimeAsync(0);
+      await give(working(null));
+      expect(count()).toBe(0);
+      registry.dispose();
+    });
   });
 });
