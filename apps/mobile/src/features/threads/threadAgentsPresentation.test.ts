@@ -116,7 +116,7 @@ type WorkflowAgent = OrchestrationV2SubagentWorkflow["agents"][number];
 
 const workflowRailOf = (
   agents: ReadonlyArray<WorkflowAgent>,
-  status: "running" | "completed" = "running",
+  status: "running" | "completed" | "interrupted" = "running",
 ) =>
   workflowRail(
     deriveWorkflowGroups(
@@ -171,6 +171,12 @@ describe("workflowRail", () => {
       ["Report", "queued", 0],
       ["Other", "queued", 1],
     ]);
+  });
+
+  it("shows a stopped agent's phase as stopped", () => {
+    const [phase] = workflowRailOf([agent(1, 0, "interrupted")], "interrupted");
+
+    expect([phase!.tone, phase!.completedCount, phase!.members.length]).toEqual(["stopped", 0, 1]);
   });
 
   it("counts only completed agents toward a failed phase's progress", () => {

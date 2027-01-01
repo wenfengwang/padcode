@@ -2769,6 +2769,21 @@ describe("a Paddock turn's texts once it ends", () => {
       );
     });
 
+  it("adds no duration row to an answer before a steer that hid nothing", () => {
+    const steps: PaddockTestStep[] = [
+      ask,
+      ["think", "", 1],
+      ["text", ANSWER, 20],
+      steer,
+      ["think", "", 131],
+      ["tool", "echo second", 132],
+      ["text", FINAL, 300],
+    ];
+    const settled = [ASK, ANSWER, STEER, "Continued for 2m 50s", FINAL];
+    expect(rows([done(steps)])).toEqual(settled);
+    expect(rows([done(steps), nextTurn]).slice(0, settled.length)).toEqual(settled);
+  });
+
   it.each([
     ["claude-code", {}, {}],
     ["codex", { phase: "commentary" }, { phase: "final_answer" }],

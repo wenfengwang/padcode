@@ -5790,7 +5790,7 @@ describe("a Paddock turn's texts once it ends", () => {
     ["text", T2, 60],
     ["tool", "pnpm vitest run paddockTimeline", 65],
   ];
-  const timeline = (
+  const timelineInput = (
     turns: PaddockTestTurn[],
     toolCallVisibility?: ToolCallVisibility,
     harness?: string,
@@ -5798,7 +5798,7 @@ describe("a Paddock turn's texts once it ends", () => {
   ) => {
     const latestRun = paddockTestLatestRun(turns);
     const input = paddockTestTimeline(turns, harness);
-    return deriveMessagesTimelineRows({
+    return {
       timelineEntries: deriveTimelineEntriesFromVisibleTurnItems({
         visibleTurnItems: paddockVisibleTurnItems(input),
         optimisticMessages: [],
@@ -5812,8 +5812,10 @@ describe("a Paddock turn's texts once it ends", () => {
       turnDiffSummaries: [],
       supportsConversationRollback: false,
       ...(toolCallVisibility === undefined ? {} : { toolCallVisibility }),
-    });
+    };
   };
+  const timeline = (...args: Parameters<typeof timelineInput>) =>
+    deriveMessagesTimelineRows(timelineInput(...args));
   const messageIds = (...args: Parameters<typeof timeline>) =>
     timeline(...args).flatMap((row) => (row.kind === "message" ? [row.message.id] : []));
   const rows = (...args: Parameters<typeof timeline>) =>
@@ -5828,6 +5830,30 @@ describe("a Paddock turn's texts once it ends", () => {
       }
       return row.kind === "work-toggle" || row.kind === "work-live" ? ["work"] : [];
     });
+
+  it("adds no duration row to an answer before a steer that hid nothing", () => {
+    const steps: PaddockTestStep[] = [
+      ask,
+      ["think", "", 1],
+      ["text", ANSWER, 20],
+      steer,
+      ["think", "", 131],
+      ["tool", "echo second", 132],
+      ["text", FINAL, 300],
+    ];
+    const settled = [ASK, ANSWER, STEER, "Continued for 2m 50s", FINAL];
+    expect(rows([done(steps)])).toEqual(settled);
+    expect(rows([done(steps), nextTurn]).slice(0, settled.length)).toEqual(settled);
+
+    const live = deriveMessagesTimelineRowsWithState(
+      timelineInput([{ ...done(steps.slice(0, -1)), state: "running" }]),
+    );
+    expect(live.rows.some((row) => row.kind === "turn-fold")).toBe(false);
+    const ended = timelineInput([done(steps)]);
+    expect(deriveMessagesTimelineRowsWithState(ended, live).rows).toEqual(
+      deriveMessagesTimelineRows(ended),
+    );
+  });
 
   it.each([
     ["claude-code", {}, {}],

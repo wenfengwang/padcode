@@ -6,7 +6,10 @@ import {
   paddockTaskRow,
   type ThreadBackground,
 } from "@t3tools/client-runtime/paddock-background";
-import { promptTitle } from "@t3tools/client-runtime/state/subagentRuntime";
+import {
+  isFinishedSubagentStatus,
+  promptTitle,
+} from "@t3tools/client-runtime/state/subagentRuntime";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
   isOrchestrationV2WorkActive,
@@ -89,13 +92,15 @@ export function workflowPhases(
       index: phase.index,
       title: phase.title,
       agents: members,
-      settled: members.filter((agent) => !isOrchestrationV2WorkActive(agent.status)).length,
+      settled: members.filter((agent) => isFinishedSubagentStatus(agent.status)).length,
     };
   });
   const started = phases.filter((phase) => phase.agents.length > 0);
   const current = isOrchestrationV2WorkActive(subagent.status)
     ? (phases.find((phase) => phase.index === subagent.workflow?.phase) ??
-      started.findLast((phase) => phase.settled < phase.agents.length) ??
+      started.findLast((phase) =>
+        phase.agents.some((agent) => isOrchestrationV2WorkActive(agent.status)),
+      ) ??
       started.at(-1))
     : undefined;
   return {
@@ -119,7 +124,7 @@ function subagentRow(subagent: ThreadStructure["subagents"][number]): Background
       kind: "workflow",
       id: subagent.id,
       name: subagent.workflow.name?.trim() || subagent.agentType || description,
-      settled: agents.filter((agent) => !isOrchestrationV2WorkActive(agent.status)).length,
+      settled: agents.filter((agent) => isFinishedSubagentStatus(agent.status)).length,
       total: agents.length,
     };
   }

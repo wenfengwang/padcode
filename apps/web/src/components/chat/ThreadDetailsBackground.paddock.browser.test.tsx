@@ -178,6 +178,45 @@ it("opens a workflow from Background, follows the live phase and stops only the 
   expect(paddock.stop.mock.calls).toEqual([[{ threadId: "wf" }]]);
 });
 
+it("says a workflow was stopped and counts only the agents that finished", async () => {
+  paddock.session = { id: "ses_1", summary: { background: [] } } as unknown as Session;
+  const workflow = (
+    id: string,
+    state: "completed" | "stopped",
+    members: ReadonlyArray<"completed" | "stopped">,
+  ) =>
+    [
+      { ...subagent, id, kind: "workflow" as const, agentType: id, state },
+      ...members.map((member, n) => ({
+        ...subagent,
+        id: `${id}_${n}`,
+        kind: "workflow_agent" as const,
+        parentThreadId: id,
+        state: member,
+      })),
+    ] as Thread[];
+  paddock.threads = [
+    ...workflow("cut-short", "stopped", ["stopped", "stopped"]),
+    ...workflow("went-through", "completed", ["completed", "completed"]),
+  ];
+  paddock.tasks = [];
+  paddock.tasksMore = false;
+
+  await using _screen = await render(
+    <ThreadDetailsBackground
+      environmentId={EnvironmentId.make("agt_1")}
+      threadId={ThreadId.make("ses_1")}
+    />,
+  );
+  await page.getByRole("button", { name: /Completed/ }).click();
+  await expect
+    .element(page.getByRole("button", { name: /cut-short/ }))
+    .toHaveTextContent("cut-shortStopped: 0/2 agents · 1m");
+  await expect
+    .element(page.getByRole("button", { name: /went-through/ }))
+    .toHaveTextContent("went-through2/2 agents · 1m");
+});
+
 it("counts what ended from the session's summary and loads older pages of it", async () => {
   paddock.session = {
     id: "ses_1",
