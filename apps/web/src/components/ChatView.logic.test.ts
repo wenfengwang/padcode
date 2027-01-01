@@ -48,6 +48,7 @@ import {
   resolveComposerProviderSelection,
   holdWorktreeSetupSnapshot,
   resolveWorktreeSetupProgress,
+  peekRememberedRunWorkMs,
   peekRememberedThreadTimeline,
   rememberReadyThreadTimeline,
   resetHeldThreadTimeline,
@@ -528,6 +529,13 @@ describe("resolveThreadSwitchTimeline", () => {
         nextEntries: [],
       }),
     ).toEqual(["a1", "a2"]);
+  });
+
+  it("remembers how long the runs of a remembered timeline worked", () => {
+    const runWorkMs = new Map([[RunId.make("run-a"), 43_000]]);
+    rememberReadyThreadTimeline({ ...held, runWorkMs });
+    expect(peekRememberedRunWorkMs("env-1:thread-a")).toBe(runWorkMs);
+    expect(peekRememberedRunWorkMs("env-1:thread-b")).toBeUndefined();
   });
 
   it("does not paint the last-viewed thread for a destination with nothing remembered", () => {

@@ -17,6 +17,7 @@ import {
 } from "@t3tools/contracts";
 import { summarizeToolGroup } from "@t3tools/client-runtime/work-log/presentation";
 import {
+  paddockRunWorkMs,
   paddockTimelineRun,
   paddockVisibleTurnItems,
   type PaddockTimelineNode,
@@ -2150,17 +2151,24 @@ describe("subagent continued by a later turn", () => {
     expect(live.filter((entry) => entry.type === "run-fold")).toHaveLength(2);
   });
 
-  it("totals the latest turn from its work start, not from when the provider turn opened", () => {
+  it("totals a turn by its work time, not by its entries", () => {
     const presented = deriveThreadFeedPresentation(
       buildThreadFeed(items.map((entry, index) => projected(entry, index))),
       {
         runId: run2,
         status: "completed",
         startedAt: at(31),
-        workStartedAt: at(30),
         completedAt: at(42),
       },
       new Set(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      new Map([[run2, 12_000]]),
     );
     expect(
       presented.find((entry) => entry.type === "run-fold" && entry.runId === run2),
@@ -2732,8 +2740,9 @@ describe("a Paddock turn's texts once it ends", () => {
     expandedRunIds: ReadonlySet<RunId> = new Set(),
   ) => {
     const latestRun = paddockTestLatestRun(turns);
+    const input = paddockTestTimeline(turns, harness);
     return deriveThreadFeedPresentation(
-      buildThreadFeed(paddockVisibleTurnItems(paddockTestTimeline(turns, harness))),
+      buildThreadFeed(paddockVisibleTurnItems(input)),
       latestRun,
       expandedRunIds,
       new Set(),
@@ -2741,6 +2750,9 @@ describe("a Paddock turn's texts once it ends", () => {
       false,
       undefined,
       { toolCallVisibility, revealedMessageId: null },
+      undefined,
+      undefined,
+      paddockRunWorkMs(input.nodes),
     ).flatMap((row) => {
       if (row.type === "message") return [row.message.text];
       if (row.type === "run-fold") return [row.label];
@@ -2975,6 +2987,52 @@ describe("a Paddock turn's texts once it ends", () => {
       "Worked for 56s",
       NEXT,
     ]);
+  });
+
+  const time = (second: number): PaddockTestTurn["steps"][number] => [
+    "tool",
+    `step ${second}`,
+    second,
+  ];
+  it.each([
+    {
+      name: "work goes on after the last text",
+      turn: { start: 0, end: 43, steps: [["prompt", ASK, 0], time(5), ["text", FINAL, 31]] },
+      labels: ["Worked for 43s"],
+    },
+    {
+      name: "a steer arrives before any output",
+      turn: {
+        start: 0,
+        end: 31,
+        steps: [["prompt", ASK, 0], ["steer", STEER, 12], time(15), ["text", FINAL, 31]],
+      },
+      labels: ["Worked for 31s"],
+    },
+    {
+      name: "the input waited in the queue",
+      turn: { start: 30, end: 61, steps: [["prompt", ASK, 0], time(35), ["text", FINAL, 61]] },
+      labels: ["Worked for 31s"],
+    },
+    {
+      name: "a steer splits the turn",
+      turn: {
+        start: 0,
+        end: 43,
+        steps: [["prompt", ASK, 0], time(5), ["steer", STEER, 12], time(15), ["text", FINAL, 31]],
+      },
+      labels: ["Worked for 43s", "Continued for 19s"],
+    },
+  ] satisfies ReadonlyArray<{
+    name: string;
+    turn: Pick<PaddockTestTurn, "start" | "end" | "steps">;
+    labels: string[];
+  }>)("totals a turn by the server's start and end when $name (#121)", ({ turn, labels }) => {
+    const ended: PaddockTestTurn = { id: "trn_1", state: "completed", ...turn };
+    const shown = (turns: PaddockTestTurn[]) =>
+      rows(turns).filter((row) => /^(Worked|Continued) for /.test(row));
+    expect(shown([ended])).toEqual(labels);
+    expect(shown([ended, nextTurn])).toEqual([...labels, "Worked for 56s"]);
   });
 
   it("shows only final answers in zen while the turn runs and after it ends", () => {

@@ -528,7 +528,7 @@ function maxIsoTimestamp(a: string | null, b: string | null): string | null {
 
 export type TimelineLatestRun = Pick<
   ThreadRunSummary,
-  "runId" | "status" | "startedAt" | "workStartedAt" | "completedAt" | "turnEnded"
+  "runId" | "status" | "startedAt" | "completedAt" | "turnEnded"
 >;
 
 const LIVE_ACTIVITY_ROW_ID = "live-activity-row";
@@ -1236,6 +1236,7 @@ function deriveTurnFolds(input: {
   terminalAssistantMessageIds: ReadonlySet<string>;
   retainedAssistantReplyIds: ReadonlySet<string>;
   latestRun: TimelineLatestRun | null;
+  runWorkMs: ReadonlyMap<RunId, number> | undefined;
   unfoldedRunIds: ReadonlySet<RunId>;
   runlessWorkActive: boolean;
   liveSubagentEntryIds: ReadonlySet<string>;
@@ -1351,17 +1352,14 @@ function deriveTurnFolds(input: {
       group.entries.findLast((entry) => !lateSubagentIds.has(entry.id)) ?? lastEntry;
     const lastEntryEnd = timelineEntryEnd(lastTurnEntry);
     const elapsedMs =
-      input.latestRun?.runId === runId &&
-      input.latestRun.workStartedAt &&
-      input.latestRun.completedAt
-        ? computeElapsedMs(input.latestRun.workStartedAt, input.latestRun.completedAt)
-        : computeElapsedMs(
-            group.startBoundary ?? firstEntry.createdAt,
-            maxIsoTimestamp(
-              maxIsoTimestamp(terminalEntry?.message.updatedAt ?? null, interruptedAt),
-              lastEntryEnd,
-            ) ?? lastEntryEnd,
-          );
+      input.runWorkMs?.get(runId) ??
+      computeElapsedMs(
+        group.startBoundary ?? firstEntry.createdAt,
+        maxIsoTimestamp(
+          maxIsoTimestamp(terminalEntry?.message.updatedAt ?? null, interruptedAt),
+          lastEntryEnd,
+        ) ?? lastEntryEnd,
+      );
     const { resolve } = input;
     const duration = elapsedMs !== null ? formatDuration(elapsedMs, resolve) : null;
     const label = isStoppedTurn
@@ -1704,6 +1702,7 @@ function deriveTimelineTurnFolds(
     MessagesTimelineRowsInput,
     | "timelineEntries"
     | "latestRun"
+    | "runWorkMs"
     | "isWorking"
     | "runlessWorkActive"
     | "runningRunId"
@@ -1726,6 +1725,7 @@ function deriveTimelineTurnFolds(
     terminalAssistantMessageIds: deriveTerminalAssistantMessageIds(timelineEntries),
     retainedAssistantReplyIds: retainedAssistantReplyEntryIds(timelineEntries),
     latestRun: input.latestRun ?? null,
+    runWorkMs: input.runWorkMs,
     unfoldedRunIds: new Set([...activeVisualResponseRunIds, ...failedRunIds]),
     runlessWorkActive: input.isWorking && input.runlessWorkActive === true,
     liveSubagentEntryIds: liveSubagentCardEntryIds(timelineEntries),
@@ -1739,6 +1739,8 @@ export function deriveMessagesTimelineRows(
     timelineEntries: ReadonlyArray<TimelineEntry>;
     pendingApprovalRequestIds?: ReadonlySet<RuntimeRequestId>;
     latestRun?: TimelineLatestRun | null;
+    /** How long each ended run worked, by the server's turn times. */
+    runWorkMs?: ReadonlyMap<RunId, number> | undefined;
     /** The usage-limited run whose failure row the recovery notice replaces. */
     usageLimitRunId?: RunId | null;
     runningRunId?: RunId | null;
@@ -1821,6 +1823,7 @@ export function deriveMessagesTimelineRows(
           terminalAssistantMessageIds,
           retainedAssistantReplyIds,
           latestRun: input.latestRun ?? null,
+          runWorkMs: input.runWorkMs,
           unfoldedRunIds: new Set([...activeVisualResponseRunIds, ...failedRunIds]),
           runlessWorkActive,
           liveSubagentEntryIds,

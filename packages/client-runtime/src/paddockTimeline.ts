@@ -1997,6 +1997,21 @@ export function paddockTurnRun(
   };
 }
 
+/** How long each ended turn of the timeline ran, by the server's own start and end of the turn. */
+export function paddockRunWorkMs(
+  nodes: ReadonlyArray<PaddockTimelineNode>,
+): ReadonlyMap<RunId, number> {
+  const workMs = new Map<RunId, number>();
+  for (const node of nodes) {
+    if (node.kind !== "turn" || node.turn.endedAt === null) continue;
+    const { id, startedAt, endedAt } = node.turn;
+    const elapsed =
+      DateTime.toEpochMillis(stampTime(endedAt)) - DateTime.toEpochMillis(stampTime(startedAt));
+    workMs.set(RunId.make(id), Math.max(0, elapsed));
+  }
+  return workMs;
+}
+
 /** The timeline's thread at work: its open turn, and its latest turn as the timeline's run. */
 export interface PaddockTimelineRun {
   readonly isWorking: boolean;
@@ -2071,6 +2086,8 @@ export interface PaddockTimelineSnapshot {
   readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   /** `visibleTurnItems` by turn, each segment the same object while its rows are. */
   readonly segments: ReadonlyArray<PaddockTimelineSegment>;
+  /** See paddockRunWorkMs; the same object until a duration changes. */
+  readonly runWorkMs: ReadonlyMap<RunId, number>;
   readonly threads: ReadonlyMap<string, Thread>;
   readonly subagents: ReadonlyMap<string, PaddockSubagentFacts>;
   readonly tasks: ReadonlyArray<Task>;
@@ -2086,6 +2103,7 @@ export interface PaddockTimelineSnapshot {
 
 const NO_ROWS: ReadonlyArray<OrchestrationV2ProjectedTurnItem> = Object.freeze([]);
 const NO_SEGMENTS: ReadonlyArray<PaddockTimelineSegment> = Object.freeze([]);
+const NO_RUN_WORK: ReadonlyMap<RunId, number> = new Map();
 const NO_TASKS: ReadonlyArray<Task> = Object.freeze([]);
 const NO_THREADS: ReadonlyMap<string, Thread> = new Map();
 const NO_SUBAGENT_FACTS: ReadonlyMap<string, PaddockSubagentFacts> = new Map();
@@ -2123,6 +2141,7 @@ export class PaddockTimelineSink {
   #cache = paddockTimelineCache();
   #nodes: ReadonlyArray<PaddockTimelineNode> | null = null;
   #built: ReadonlyArray<PaddockTimelineNode> = [];
+  #runWorkMs = NO_RUN_WORK;
   #threadMap: ReadonlyMap<string, Thread> | null = null;
   #taskMap: { readonly from: ReadonlyArray<Task>; readonly map: ReadonlyMap<string, Task> } | null =
     null;
@@ -2298,6 +2317,15 @@ export class PaddockTimelineSink {
     return nodes;
   }
 
+  #runWork(nodes: ReadonlyArray<PaddockTimelineNode>): ReadonlyMap<RunId, number> {
+    const next = paddockRunWorkMs(nodes);
+    const same =
+      next.size === this.#runWorkMs.size &&
+      [...next].every(([runId, workMs]) => this.#runWorkMs.get(runId) === workMs);
+    if (!same) this.#runWorkMs = next;
+    return this.#runWorkMs;
+  }
+
   #tasks(tasks: ReadonlyArray<Task>): ReadonlyMap<string, Task> {
     if (this.#taskMap?.from !== tasks) {
       this.#taskMap = { from: tasks, map: new Map(tasks.map((task) => [task.id, task])) };
@@ -2324,6 +2352,7 @@ export class PaddockTimelineSink {
     const shared = {
       threadId: view?.threadId ?? "main",
       nodes,
+      runWorkMs: this.#runWork(nodes),
       threads,
       tasks: view?.tasks ?? NO_TASKS,
       openTurnId: view?.openTurnId ?? null,

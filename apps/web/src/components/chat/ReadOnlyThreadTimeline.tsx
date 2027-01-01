@@ -91,6 +91,7 @@ export function ReadOnlyThreadTimeline(props: {
               syncing={timeline?.loading ?? true}
               activeTurnStartedAt={run?.activeTurnStartedAt ?? null}
               latestRun={run?.latestRun ?? null}
+              {...(timeline === null ? {} : { runWorkMs: timeline.runWorkMs })}
               runningRunId={run?.runningRunId ?? null}
               turnDiffSummaries={NO_TURN_DIFFS}
               runs={NO_RUNS}

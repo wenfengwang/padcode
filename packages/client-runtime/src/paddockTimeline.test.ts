@@ -2771,6 +2771,20 @@ describe("PaddockTimelineSink", () => {
     expect(sink.snapshot().visibleTurnItems[0]).not.toBe(snapshot.visibleTurnItems[0]);
   });
 
+  it("times ended turns by their own start and end, as one object until a time changes", () => {
+    const sink = new PaddockTimelineSink();
+    for (const item of items) sink.setItem(item.id, item);
+    sink.setTurn(head.id, { ...head, state: "running", endedAt: null } as TurnHead, itemEntries);
+    sink.setView(view({ openTurnId: head.id }));
+    expect(sink.snapshot().runWorkMs.size).toBe(0);
+    sink.setTurn(head.id, head, itemEntries);
+    sink.setView(view());
+    const { runWorkMs } = sink.snapshot();
+    expect([...runWorkMs]).toEqual([[head.id, 16_150]]);
+    sink.setItem(items[0]!.id, { ...items[0]! });
+    expect(sink.snapshot().runWorkMs).toBe(runWorkMs);
+  });
+
   it("retires a completion lookup when a loaded launch supplies the thread", async () => {
     const sink = new PaddockTimelineSink();
     const child = { ...recordedClaudeSession.threads[1]!, description: "Live" } as Thread;

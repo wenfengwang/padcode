@@ -288,7 +288,6 @@ export function paddockTestLatestRun(turns: ReadonlyArray<PaddockTestTurn>) {
     runId: RunId.make(latest.id),
     status: running ? "running" : latest.state === "stopped" ? "interrupted" : "completed",
     startedAt,
-    workStartedAt: startedAt,
     completedAt: running ? null : stamp(latest.end ?? latest.start + 60).occurredAt,
   } as const;
 }
