@@ -183,11 +183,12 @@ import {
 import { MARKDOWN_IMAGE_MAX_WIDTH, resolveMarkdownImageDisplaySize } from "./markdownImageSize";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { inlineFilePreviewKind, isPdfFile } from "../../lib/filePreview";
+import { FeedRowEntrance } from "./FeedRowEntrance";
 import { ThreadInlineFilePreview } from "./ThreadInlineFilePreview";
 import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme";
 import { PresentationSource } from "../../components/ui/NativePresentation";
 import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
-import Animated, { FadeIn, FadeInDown, type SharedValue } from "react-native-reanimated";
+import Animated, { type SharedValue } from "react-native-reanimated";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
@@ -395,6 +396,8 @@ export interface ThreadFeedProps {
   readonly activeWorkStartedAt: string | null;
   readonly runlessWorkActive?: boolean;
   readonly listRef: RefObject<LegendListRef | null>;
+  /** The screen was showing this session's draft, whose message opens the feed. */
+  readonly startedFromDraft: boolean;
   readonly freeze: SharedValue<boolean>;
   readonly anchorMessageId: MessageId | null;
   /** A message to scroll to once it is in the feed; see `onJumpedToMessage`. */
@@ -2087,6 +2090,7 @@ function renderFeedEntry(
     readonly onOpenSetupDetails: () => void;
     readonly pendingFoldMessageId: string | null;
     readonly formatMessageTime: (input: string) => string;
+    readonly carriedMessageId: string | null;
     readonly copiedRowId: string | null;
     readonly expandedWorkRows: Record<string, boolean>;
     readonly workRowSizing: ReturnType<typeof deriveThreadWorkLogSizing>;
@@ -2440,7 +2444,8 @@ function renderFeedEntry(
       );
     }
     if (isUser) {
-      const enterAnimated = isFreshTimestamp(message.createdAt);
+      const enterAnimated =
+        entry.id !== props.carriedMessageId && isFreshTimestamp(message.createdAt);
       const foldRowId = presentation.attribution === "agent" ? `agent:${message.id}` : null;
       // A linked environment's agent sent it from a thread there.
       const senderRef =
@@ -2513,10 +2518,11 @@ function renderFeedEntry(
           presentation.text.trim().length > 0 ||
           visibleAttachments.length + pendingBubbleAttachments.length > 0);
       return (
-        <Animated.View
+        <FeedRowEntrance
+          animated={enterAnimated}
+          rise={25}
           // A prompt sits close to its own response; the answer's margin separates turns.
           className={cn("items-end", props.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2")}
-          {...(enterAnimated ? { entering: FadeInDown.duration(220) } : {})}
         >
           {presentation.attribution === "t3code" ? (
             <Text className="mb-1 pr-1 font-t3-medium text-2xs text-foreground-muted opacity-60">
@@ -2857,7 +2863,7 @@ function renderFeedEntry(
               ) : null}
             </View>
           ) : null}
-        </Animated.View>
+        </FeedRowEntrance>
       );
     }
 
@@ -2867,14 +2873,15 @@ function renderFeedEntry(
 
     const enterAnimated = isFreshTimestamp(message.createdAt);
     return (
-      <Animated.View
+      <FeedRowEntrance
+        animated={enterAnimated}
+        rise={0}
         className={cn(
           showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
             ? "mb-5 px-1"
             : "mb-1 px-1",
           hasWideBlock && "w-full",
         )}
-        {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
       >
         {renderedText.trim().length > 0 ? (
           <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
@@ -2928,7 +2935,7 @@ function renderFeedEntry(
             </Text>
           </View>
         ) : null}
-      </Animated.View>
+      </FeedRowEntrance>
     );
   }
 
@@ -3946,7 +3953,16 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   };
   const feedThreadKey = scopedThreadKey(props.environmentId, props.threadId);
   const [loadedListKey, setLoadedListKey] = useState<string | null>(null);
-  const [landedListKey, setLandedListKey] = useState<string | null>(null);
+  // The message a new session started with was on screen in the composer, so it neither waits for
+  // the list to land nor fades in.
+  const [carriedMessageId] = useState(() =>
+    props.startedFromDraft
+      ? (props.feed.find((entry) => entry.type === "message")?.id ?? null)
+      : null,
+  );
+  const [landedListKey, setLandedListKey] = useState<string | null>(
+    carriedMessageId === null ? null : feedThreadKey,
+  );
   // LegendList reports ready, and shows its rows, while rows measured during its initial scroll can
   // still leave it hundreds of points short of the end; isAtEnd stays true through that.
   const settling = props.feed.length > 0 && landedListKey !== feedThreadKey;
@@ -4478,6 +4494,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             onUseArtifactTemplate: props.onUseArtifactTemplate,
             onCiteAssistantText: props.onCiteAssistantText,
             threadId: props.threadId,
+            carriedMessageId,
             copiedRowId,
             expandedWorkRows,
             workRowSizing,

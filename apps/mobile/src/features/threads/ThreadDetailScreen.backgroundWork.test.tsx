@@ -236,7 +236,7 @@ function renderEndedTurn(
     offersSideChat: false,
     onResumeQueue: null,
   } as unknown as ThreadDetailScreenProps;
-  act(() => root.render(<ThreadDetailScreen {...props} />));
+  act(() => root.render(<ThreadDetailScreen {...props} surfaceKey="agt_1:ses_1" />));
 }
 
 it("keeps the capsule while only background commands run after the turn, and opens them on the Commands tab", () => {

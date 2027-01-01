@@ -25,6 +25,8 @@ import type { ThreadFeedEntry } from "./threadActivity";
 import type { MarkdownImageRenderer } from "../native/SelectableMarkdownText";
 import type { FilePreviewItem, FilePreviewSource } from "../components/ui/FilePreviewModal.types";
 
+const feedList = vi.hoisted(() => ({ style: null as { opacity?: number } | null }));
+const rowEntrance = vi.hoisted(() => ({ animated: null as boolean | null }));
 const audio = vi.hoisted(() => ({
   status: {
     playing: false,
@@ -246,14 +248,23 @@ vi.mock("@legendapp/list/keyboard", () => ({
   KeyboardAwareLegendList: (props: {
     data: ThreadFeedEntry[];
     renderItem(info: { item: ThreadFeedEntry; index: number }): ReactNode;
-  }) =>
-    props.data.map((item, index) =>
+    style: { opacity?: number };
+  }) => {
+    feedList.style = props.style;
+    return props.data.map((item, index) =>
       createElement("div", { key: item.id }, props.renderItem({ item, index })),
-    ),
+    );
+  },
 }));
 vi.mock("@legendapp/list/react-native", () => ({
   useViewabilityAmount: (callback: (token: { sizeVisible: number }) => void) =>
     useEffect(() => callback({ sizeVisible: 1 }), [callback]),
+}));
+vi.mock("../features/threads/FeedRowEntrance", () => ({
+  FeedRowEntrance: (props: { animated: boolean; children?: ReactNode }) => {
+    rowEntrance.animated = props.animated;
+    return props.children;
+  },
 }));
 vi.mock("react-native-reanimated", () => {
   const transition = { delay: () => transition, duration: () => transition };
@@ -509,6 +520,7 @@ describe("ThreadInlineFilePreview playback", () => {
             threadId,
             detailRef: null,
             threadTitle: "preview",
+            startedFromDraft: false,
             workspaceRoot: "/repo",
             feed,
             queuedMessages: [],
@@ -1443,6 +1455,72 @@ describe("inline file previews", () => {
   });
 });
 
+describe("ThreadFeed opening", () => {
+  it.each([
+    { startedFromDraft: true, hidden: false, name: "shows a new session's first message at once" },
+    { startedFromDraft: false, hidden: true, name: "hides an opened thread until its list lands" },
+  ])("$name", async ({ startedFromDraft, hidden }) => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const threadId = ThreadId.make("thread-1");
+    const messageId = MessageId.make("message-1");
+    const createdAt = "2026-10-20T00:00:00.000Z";
+    vi.setSystemTime(createdAt);
+    const root = createRoot(document.createElement("div"));
+    try {
+      await act(async () =>
+        root.render(
+          createElement(ThreadFeed, {
+            environmentId: EnvironmentId.make("environment-1"),
+            threadId,
+            detailRef: null,
+            threadTitle: "opening",
+            startedFromDraft,
+            feed: [
+              {
+                type: "message",
+                id: messageId,
+                createdAt,
+                message: {
+                  id: messageId,
+                  role: "user",
+                  text: "first",
+                  attachments: [],
+                  createdAt,
+                  updatedAt: createdAt,
+                  runId: null,
+                  streaming: false,
+                  visibility: "local",
+                  sourceThreadId: threadId,
+                },
+              },
+            ],
+            queuedMessages: [],
+            dispatchingMessageId: null,
+            onEditPendingMessage: null,
+            onSendNotSentMessage: null,
+            onDiscardNotSentMessage: null,
+            contentPresentation: { kind: "ready" },
+            latestRun: null,
+            activeWorkStartedAt: null,
+            listRef: { current: null },
+            freeze: { value: false } as Parameters<typeof ThreadFeed>[0]["freeze"],
+            contentInsetEndAdjustment: { value: 0 } as Parameters<
+              typeof ThreadFeed
+            >[0]["contentInsetEndAdjustment"],
+            anchorMessageId: null,
+            keyboardOffset: 0,
+          }),
+        ),
+      );
+      expect(feedList.style?.opacity === 0).toBe(hidden);
+      expect(rowEntrance.animated).toBe(hidden);
+    } finally {
+      await act(async () => root.unmount());
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("ThreadFeed previews", () => {
   it("opens a tapped workspace image on its own gallery page, in message order", async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -1459,6 +1537,7 @@ describe("ThreadFeed previews", () => {
             threadId,
             detailRef: null,
             threadTitle: "preview",
+            startedFromDraft: false,
             workspaceRoot: "/repo",
             feed: [
               {
@@ -1567,6 +1646,7 @@ describe("ThreadFeed previews", () => {
           threadId,
           detailRef: null,
           threadTitle: "preview",
+          startedFromDraft: false,
           workspaceRoot: "/repo",
           feed: feedFor(threadId),
           queuedMessages: [],

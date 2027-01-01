@@ -29,7 +29,7 @@ import {
   usePreventRemove,
   useRoute,
 } from "@react-navigation/native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { KeyboardController, KeyboardStickyView } from "react-native-keyboard-controller";
@@ -195,6 +195,19 @@ export function NewTaskDraftScreen(props: {
   const m = useMessages();
   const [creationMetadata] = useState(makeTurnCommandMetadata);
   const submission = useThreadSubmission();
+  const shown = useRef(false);
+  const releaseSentDraft = useRef<(() => void) | null>(null);
+  // The composer shows the sent draft until its session takes the screen over, so the message is
+  // never in neither place, and the lock that keeps new text out of this draft lasts as long.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the sent draft in the commit that replaces this screen with its session
+  useLayoutEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+      releaseSentDraft.current?.();
+      releaseSentDraft.current = null;
+    };
+  }, []);
   const paddock = usePaddock();
   const owner = useAtomValue(composerAccountAtom);
   const projects = useAgentProjects();
@@ -739,6 +752,7 @@ export function NewTaskDraftScreen(props: {
     const scope = appAtomRegistry.get(agentScopeAtom(message.environmentId));
     if (scope === null) return null;
     flow.setSubmitting(true);
+    promptInputRef.current?.blur();
     const attachments = await settlePromise(() => readDraftAttachmentInputs(sent.attachments));
     if (owner !== composerAccount()) return null;
     if (scope.signal.aborted) {
@@ -824,9 +838,12 @@ export function NewTaskDraftScreen(props: {
       : await settleFailedNewTask(message.environmentId, checkout.value, messageId, failure);
     if (owner !== composerAccount()) return null;
     endFreshSessionSend(draftKey, session !== null || paddockSendRefused(failure), checkout.value);
-    flow.setSubmitting(false);
-    if (scope.signal.aborted) return null;
+    if (scope.signal.aborted) {
+      flow.setSubmitting(false);
+      return null;
+    }
     if (session === null || session.agentId !== message.environmentId) {
+      flow.setSubmitting(false);
       Dialog.alert(
         gt`Could not start the session`,
         errorDisplayMessage(failure, m) ?? gt`Try again.`,
@@ -860,19 +877,23 @@ export function NewTaskDraftScreen(props: {
         updatedAt: session.createdAt,
       },
     });
-    promptInputRef.current?.blur();
+    const release = () => {
+      flow.setSubmitting(false);
+      // The composer has moved to the new thread; a pick still converting
+      // would otherwise resurrect this draft.
+      abortComposerDraftOperations(draftKey);
+      const draftSnapshot = getComposerDraftSnapshot(draftKey);
+      clearComposerDraftContent(draftKey, {
+        clearModelSelection: true,
+        clearWorkspaceSelection: true,
+      });
+      scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
+    };
+    if (shown.current) releaseSentDraft.current = release;
+    else release();
     navigation.dispatch(
       CommonActions.setParams(submittedThreadParams(String(message.environmentId), session.id)),
     );
-    // The composer has moved to the new thread; a pick still converting
-    // would otherwise resurrect this draft.
-    abortComposerDraftOperations(draftKey);
-    const draftSnapshot = getComposerDraftSnapshot(draftKey);
-    clearComposerDraftContent(draftKey, {
-      clearModelSelection: true,
-      clearWorkspaceSelection: true,
-    });
-    scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
     return id;
   }
 
