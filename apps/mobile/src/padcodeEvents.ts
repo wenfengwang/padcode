@@ -141,18 +141,13 @@ function connect(): void {
   streamToken = token;
   const controller = new AbortController();
   connection = controller;
-  stream(controller).then(
-    () => {
-      if (connection !== controller) return;
-      connection = null;
-      scheduleRetry();
-    },
-    () => {
-      if (connection !== controller) return;
-      connection = null;
-      scheduleRetry();
-    },
-  );
+  const end = () => {
+    controller.abort();
+    if (connection !== controller) return;
+    connection = null;
+    scheduleRetry();
+  };
+  stream(controller).then(end, end);
 }
 
 /** Drops the current stream and resumes from the cursor right away (the app returned to the foreground). */
