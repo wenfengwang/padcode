@@ -220,7 +220,7 @@ export function LocalModelChoice(props: {
         label={gt`Local model`}
         description={
           !voice.connection
-            ? gt`Not available on this environment`
+            ? gt`Not available on this server`
             : status?.supported === false
               ? status.reason
               : gt`Checking…`

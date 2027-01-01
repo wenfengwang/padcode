@@ -25,18 +25,18 @@ const options: ReadonlyArray<{
   {
     value: "off",
     label: msg({ context: "pull request routing permission" })`Off`,
-    description: msg("Keep source control requests on this environment."),
+    description: msg("Keep source control requests on this server."),
   },
   {
     value: "read",
     label: msg("Read PRs"),
-    description: msg("Share PR data with other enabled environments."),
+    description: msg("Share PR data with other enabled servers."),
   },
   {
     value: "read-write",
     label: msg("Read and act"),
     description: msg(
-      "Actions may use broader source control permissions than the original environment.",
+      "Actions may use broader source control permissions than the original server.",
     ),
   },
 ];
@@ -112,7 +112,7 @@ export function PullRequestRoutingSettings() {
         })}
       </SettingsSection>
       <Text className="px-2 text-sm text-foreground-muted">
-        {gt`Choose environments you trust to share PR data and use each other's source control access. Enable both environments. This applies only to this client.`}
+        {gt`Choose servers you trust to share PR data and use each other's source control access. Enable both servers. This applies only to this client.`}
       </Text>
     </View>
   );

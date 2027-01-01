@@ -7,7 +7,7 @@ const MATCH_HINT_LABELS: Readonly<Record<SearchMatchHintField, string | Msg>> = 
   "pull-request": msg({ context: "abbreviation of pull request" })`PR`,
   branch: msg("Branch"),
   project: msg("Workspace"),
-  environment: msg("Environment"),
+  environment: msg("Server"),
   reference: msg("ID or link"),
 };
 

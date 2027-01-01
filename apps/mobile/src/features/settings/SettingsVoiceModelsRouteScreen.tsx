@@ -21,7 +21,7 @@ export function SettingsVoiceModelsRouteScreen({
   const { environments } = useEnvironments();
   const label =
     environments.find((environment) => environment.environmentId === route.params.environmentId)
-      ?.label ?? gt`This environment`;
+      ?.label ?? gt`This server`;
   const voice = useVoiceModels(route.params.environmentId, label);
   const benchmarks = new Map<string, EnvironmentSpeechModel["benchmark"]>();
   const language = new Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0]!.toLowerCase();

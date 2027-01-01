@@ -164,7 +164,7 @@ function blocked(message = "Authentication required.") {
 function hostRefusal() {
   return new ConnectionBlockedError({
     reason: "authentication",
-    detail: "The environment credential is invalid.",
+    detail: "The server credential is invalid.",
     hop: "server",
   });
 }
@@ -2593,7 +2593,7 @@ describe("EnvironmentSupervisor routes", () => {
         checkRoute: () => Effect.succeed("answered"),
         prepare: (_attempt, target) =>
           target._tag === "BearerConnectionTarget"
-            ? Effect.fail(blocked("The environment credential is invalid."))
+            ? Effect.fail(blocked("The server credential is invalid."))
             : Effect.succeed(preparedFor(target)),
       });
       const supervisor = yield* EnvironmentSupervisor.make(LAN_THEN_RELAY_ENTRY, {

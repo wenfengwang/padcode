@@ -217,7 +217,7 @@ export function mergeUnavailableReason(
         },
       )} before merging.`,
     );
-  if (!connectionAllowsWrites) return resolve(msg("This environment connection is read-only."));
+  if (!connectionAllowsWrites) return resolve(msg("This server connection is read-only."));
   if (!pr.capabilities.actions.includes("merge"))
     return resolve(msg("This provider does not support merging here."));
   if (!pr.viewerPermissions.actions.includes("merge"))

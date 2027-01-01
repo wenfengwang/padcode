@@ -91,7 +91,7 @@ export function resolveLinkPullRequestInput(
     if (!input.hasProject({ ...url, url: parsed })) {
       return {
         error: resolve(
-          msg`No workspace in this environment can read ${{ host: url.host }}/${{ repository: url.repository }}.`,
+          msg`No workspace on this server can read ${{ host: url.host }}/${{ repository: url.repository }}.`,
         ),
       };
     }

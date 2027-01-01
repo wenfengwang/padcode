@@ -368,7 +368,7 @@ function UsageScreen(props: {
                   {merged.duplicateSources.length > 0 ? (
                     <Text className="text-sm text-foreground-muted">
                       <T>
-                        Counted once across environments sharing a transcript directory:{" "}
+                        Counted once across servers sharing a transcript directory:{" "}
                         <Var>{merged.duplicateSources.join(", ")}</Var>
                       </T>
                     </Text>

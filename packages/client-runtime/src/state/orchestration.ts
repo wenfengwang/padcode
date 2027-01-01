@@ -106,7 +106,7 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
         if (Option.isNone(session)) {
           return yield* new EnvironmentRpcUnavailableError({
             environmentId: supervisor.target.environmentId,
-            ...translatableMessage(msg("The environment has no session.")),
+            ...translatableMessage(msg("The server has no session.")),
           });
         }
         const config = yield* session.value.initialConfig;
@@ -132,7 +132,7 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
         if (Option.isNone(prepared)) {
           return yield* new EnvironmentRpcUnavailableError({
             environmentId: supervisor.target.environmentId,
-            ...translatableMessage(msg("The source environment is not connected.")),
+            ...translatableMessage(msg("The source server is not connected.")),
           });
         }
         return yield* fetchEnvironmentThreadTranscript({

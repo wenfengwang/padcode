@@ -57,7 +57,7 @@ describe("usageProgress", () => {
     const waiting = [environment("a", { isPending: true }), environment("b", { isPending: true })];
     expect(usageProgress(waiting, options)).toEqual({
       dimmed: true,
-      label: "Updating 2 environments…",
+      label: "Updating 2 servers…",
     });
     expect(
       usageProgress([environment("a"), ...waiting.slice(1), environment("c")], options),

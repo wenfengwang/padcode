@@ -545,7 +545,7 @@ export function IssuesScreen(
                     : capable.length > 0
                       ? gt`Reconnect to load issues.`
                       : environments.length > 0
-                        ? gt`Update the environment's Padcode server to browse issues.`
+                        ? gt`Update Padcode on the server to browse issues.`
                         : gt`Create a server in Settings to browse its issues.`)
                 }
                 variant="plain"

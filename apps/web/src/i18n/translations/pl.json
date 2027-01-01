@@ -331,8 +331,8 @@
       }
     ]
   ],
-  "69e4bb36d58ceb85": [
-    "Żaden obszar roboczy w tym środowisku nie może odczytać ",
+  "d8a3a619a77f381c": [
+    "Żaden obszar roboczy na tym serwerze nie może odczytać ",
     ["host"],
     "/",
     ["repository"],
@@ -3106,11 +3106,11 @@
     "."
   ],
   "f2364cf2e915fb11": "Nie udało się utworzyć dowodu autoryzacji websocket.",
-  "fa218ed09d743bea": "Twoje logowanie do chmury się zmieniło. Zaloguj się ponownie, aby autoryzować środowisko.",
+  "52e2f23428080ac3": "Twoje logowanie do chmury się zmieniło. Zaloguj się ponownie, aby autoryzować serwer.",
   "b333695edbedd54d": "Oczekiwanie na załadowanie logowania T3 Connect.",
-  "84d2e00915e85ac4": "Nie udało się utworzyć dowodu autoryzacji środowiska.",
-  "bb92b468263bf828": "Nie udało się załadować klucza autoryzacji środowiska.",
-  "10a08bee0ec77b65": "Minął limit czasu podczas odnawiania poświadczenia środowiska.",
+  "3c5caef6d078cb9b": "Nie udało się utworzyć dowodu autoryzacji serwera.",
+  "5bac672466f3dfbd": "Nie udało się wczytać klucza autoryzacji serwera.",
+  "b2df15f45702e08a": "Przekroczono limit czasu odnawiania poświadczenia serwera.",
   "9c707077ee352c90": [
     "Ten klient nie jest obsługiwany przez ten serwer. Zaktualizuj aplikację lub użyj zgodnego wydania, aby połączyć się z ",
     ["host"],
@@ -3237,12 +3237,12 @@
     ["expected"],
     "). Usuń to połączenie i dodaj je ponownie."
   ],
-  "6a7eefcdebd51956": "Poświadczenie środowiska jest nieprawidłowe.",
-  "0a923bdf389555ac": "Poświadczenie środowiska nie przyznaje wymaganego dostępu.",
-  "b554ce38015db36b": "Środowisko odrzuciło żądanie uwierzytelnienia.",
-  "db50d2b507e02eee": "Nie udało się znaleźć punktu końcowego środowiska.",
+  "b0386bc1a55ed5e2": "Poświadczenie serwera jest nieprawidłowe.",
+  "9a629b4f552d775a": "Poświadczenie serwera nie przyznaje wymaganego dostępu.",
+  "c0626d8cf2be3c74": "Serwer odrzucił żądanie uwierzytelnienia.",
+  "6fe93bb2da117f84": "Nie udało się znaleźć punktu końcowego serwera.",
   "4ae4eca99dafb0dc": "To urządzenie czeka na zatwierdzenie na hoście.",
-  "c168c9fffdde7ad8": "Środowisko nie mogło autoryzować połączenia.",
+  "23471524f16c0a08": "Serwer nie mógł autoryzować połączenia.",
   "306dc7a7b3d1ea18": [["host"], " zawiesił się na ", ["seconds"], " s"],
   "3fefb8cc98706b0e": [
     "Jego procesor jest przeciążony (obciążenie ",
@@ -3262,15 +3262,15 @@
   ],
   "0ff33b8f6403fc26": ["Padcode na ", ["host"], " był zbyt zajęty, by odpowiedzieć."],
   "8abbb805af80b2a5": "Dane parowania są nieprawidłowe.",
-  "f0d1a3ad1f6a872f": [
+  "8f33b5e3458a2559": [
     "Ten adres prowadzi do ",
     ["host"],
-    ", innej maszyny. Dodaj go zamiast tego jako osobne środowisko."
+    ", innej maszyny. Dodaj go jako osobny serwer."
   ],
-  "9e0bfb0117e752dd": "Adres URL środowiska jest nieprawidłowy.",
-  "78b74c9039fcde9a": "Edytować można tylko środowiska z zapisanym tokenem bearer.",
+  "c17c8a60edfa6d34": "URL serwera jest nieprawidłowy.",
+  "1af8ecbec4d4c5a9": "Edytować można tylko serwery z zapisanym bearer.",
   "3aebd53b885b54da": "Zapisane poświadczenie bearer jest niedostępne.",
-  "91944040850cf263": "Etykieta środowiska nie może być pusta.",
+  "0e542e0d13932b23": "Etykieta serwera nie może być pusta.",
   "ad70d4930a5d9d73": [
     "Zaktualizuj Padcode na ",
     ["host"],
@@ -3291,10 +3291,11 @@
   "1519e7e4a83d00bb": "Nie udało się połączyć. Ponowne łączenie...",
   "279a88b41264b2ee": "Preferencje routingu pull requestów są niedostępne w tym kliencie.",
   "6321741d2a855181": "To środowisko nie ma zapisanego punktu końcowego połączenia.",
-  "d1e6755c9ba29266": [
+  "683ed5775c705af6": "Ten serwer nie ma zapisanego punktu końcowego połączenia.",
+  "115ff71ab54b50b1": [
     "Ten adres podaje się za ",
     ["host"],
-    ", który jest już zapisany. Dodaj go zamiast tego jako trasę z ustawień tego środowiska."
+    ", który jest już zapisany. Dodaj go jako trasę w ustawieniach tego serwera."
   ],
   "dbd54874f8c4c135": "Kolejność tras musi zawierać każdą zapisaną trasę dokładnie raz.",
   "29c315e16c5b92cc": "Środowisk T3 Connect nie można tutaj zmienić nazwy.",
@@ -3312,8 +3313,8 @@
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Wpisz pełną nazwę właściciel/repozytorium.",
   "96b3169e1d9c0b8f": "Podaj ścieżkę obszaru roboczego.",
-  "4959f93cc44b0b17": "Ścieżki w stylu Windows są obsługiwane tylko w środowiskach Windows.",
-  "cbf38b088f6ec627": "Ścieżki względne wymagają aktywnego obszaru roboczego w tym środowisku.",
+  "10fe7c18ed38798c": "Ścieżki w stylu Windows są obsługiwane tylko na serwerach Windows.",
+  "c8d5cb6e0689cba1": "Ścieżki względne wymagają aktywnego obszaru roboczego na tym serwerze.",
   "52e0f2acd8eefc92": "Załączony obraz",
   "a9406cb603a18154": "Załączone obrazy",
   "d18a37db2d462005": ["Plik: ", ["name"]],
@@ -3427,27 +3428,27 @@
   "33a1468c910c1c59": "Przekroczono limit czasu podczas uzyskiwania tokena sesji T3 Connect.",
   "3d04fa76db44a4c8": ["To połączenie wymaga ", ["scope"], "."],
   "849d98121b8e81c5": [["host"], " nie jest połączony."],
-  "0521142bfed308ba": [
-    "Zdalny punkt końcowy środowiska ",
+  "b061938e306ade0a": [
+    "Zdalny punkt końcowy serwera ",
     ["url"],
     " zwrócił niezadeklarowany status ",
     ["status"],
     "."
   ],
-  "9457c6afcbccb4fb": [
-    "Zdalny punkt końcowy środowiska ",
+  "5711e710b1319edd": [
+    "Zdalny punkt końcowy serwera ",
     ["url"],
     " przekroczył limit czasu po ",
     ["timeoutMs"],
     " ms."
   ],
-  "62111f83eab9de94": [
-    "Zdalny punkt końcowy środowiska zwrócił nieprawidłową odpowiedź z ",
+  "f15ade712ad719c0": [
+    "Zdalny punkt końcowy serwera zwrócił nieprawidłową odpowiedź z ",
     ["url"],
     "."
   ],
-  "35348754fe18ee78": [
-    "Nie udało się pobrać zdalnego punktu końcowego środowiska ",
+  "1694a3489a439e96": [
+    "Nie udało się pobrać zdalnego punktu końcowego serwera ",
     ["url"],
     " (",
     ["cause"],
@@ -3481,12 +3482,12 @@
     ]
   ],
   "5906e2d9c2a37c35": ["'", ["name"], "' przekracza limit załącznika ", ["size"], "."],
-  "eb6ece736b73c30b": "Brak podpisującego DPoP do autoryzacji żądania środowiska.",
-  "1cc3606699b32265": "Nie udało się utworzyć dowodu autoryzacji żądania środowiska.",
-  "b99d23b1147d1483": "Brak usługi autoryzacji relay dla żądania środowiska.",
-  "4e2c7d3a46bfc1a4": "Nie udało się autoryzować żądania środowiska.",
-  "a38602a0ece3f34d": "Środowisko odrzuciło odnowioną autoryzację sesji.",
-  "83297c79d5753217": "To środowisko nie jest połączone.",
+  "1a353de1645c9276": "Brak podpisującego DPoP do autoryzacji żądania serwera.",
+  "a46d47eec85db48b": "Nie udało się utworzyć dowodu autoryzacji żądania serwera.",
+  "f88fe8c85768d200": "Brak usługi autoryzacji relaya dla żądania serwera.",
+  "eb0f6a21fa025bed": "Nie udało się autoryzować żądania serwera.",
+  "d9b3b7fedfa6e9f6": "Serwer odrzucił odnowioną autoryzację sesji.",
+  "d39be26d6bc5ffba": "Ten serwer nie jest połączony.",
   "e97081b544864b59": "Commit",
   "e7b903477a595cf7": "Push",
   "f6a09d428343a9b9": ["Wyświetl ", ["shortLabel"]],
@@ -3720,8 +3721,8 @@
   "a338ec1b5745c745": [["count"], "s"],
   "416268289fa2ef0f": [["count"], "m"],
   "87bf9917a9349f91": [["hours"], "h ", ["minutes"], "m"],
-  "16fdda75ed209332": "Środowisko nie ma sesji.",
-  "73697a9ce78c8797": "Środowisko źródłowe nie jest połączone.",
+  "677bb00e5d015794": "Serwer nie ma sesji.",
+  "7cd654a49e130947": "Serwer źródłowy nie jest połączony.",
   "e22d22e87a363f1a": "Ten plik jest za duży, aby go otworzyć.",
   "45c4a85894790974": "Tego pliku już nie ma.",
   "6c6e3132536d3cb2": "Nie masz dostępu do tego pliku.",
@@ -3740,10 +3741,10 @@
     ["server"],
     "?"
   ],
-  "3679c50be037d307": "Ta sesja środowiska nie jest już ważna (invalid_credential). Odśwież stronę lub zamknij i otwórz ponownie Padcode.",
-  "bc5b3e98befaf0e5": ["Środowisko ", ["environmentId"], " jest offline."],
-  "a73d2c3ed489108b": ["Środowisko ", ["environmentId"], " jest zablokowane."],
-  "c1600e511e771dce": ["Środowisko ", ["environmentId"], " nie jest połączone."],
+  "527baf147a4a6383": "Ta sesja serwera nie jest już ważna (invalid_credential). Odśwież stronę albo wyjdź i otwórz ponownie Padcode.",
+  "21b90cfad3ec32db": ["Serwer ", ["environmentId"], " jest offline."],
+  "a77f1df7b07e2af4": ["Serwer ", ["environmentId"], " jest zablokowany."],
+  "93dd0e5593240c41": ["Serwer ", ["environmentId"], " nie jest połączony."],
   "90164b8a5bf68c9f": [
     "Nie udało się potwierdzić, że serwer wznowił działanie na t3@",
     ["version"],
@@ -3799,7 +3800,7 @@
     "."
   ],
   "bea831d808c58a30": "Aktualizacja serwera nie powiodła się:",
-  "7d58eea9b7b3617b": "Nie udało się zsynchronizować danych środowiska.",
+  "fc69b026259b088e": "Nie udało się zsynchronizować danych serwera.",
   "1f18ce565b54190e": [
     [
       "count",
@@ -4160,7 +4161,7 @@
   "5bf4e4a7d3901fc7": ["Aktualizowanie ", ["count"], " dostawców…"],
   "c0c720add533e30c": "Aktualizowanie…",
   "8f1d27e2eb919df2": ["Aktualizowanie ", ["environment"], "…"],
-  "08450a53b35a1bec": ["Aktualizowanie ", ["count"], " środowisk…"],
+  "cbbcf54e0d9d874a": ["Aktualizowanie ", ["count"], " serwerów…"],
   "e47bff1f4fec4e62": ["Operacja kontroli wersji '", ["operation"], "' jest niedostępna."],
   "a901983e4e48c1a4": [
     "Akcja kontroli wersji '",
@@ -5862,16 +5863,16 @@
   "baeb1c0595509188": "Nieobsługiwany katalog ZIP64.",
   "fd84b9005becf313": "Ten katalog ZIP64 jest za duży lub uszkodzony.",
   "cc563f6e2a0129a4": "Ten katalog ZIP jest uszkodzony.",
-  "0bb31efa69b62247": "Wyświetlanie środowiska",
+  "ff867aa5853a3891": "Wyświetlanie serwera",
   "f79fceddc0490be3": "Czytanie wątków, stanu, checkpointów i konfiguracji.",
   "d4d523fadb7d9297": "Obsługa zadań",
   "380b52407948a23a": "Uruchamianie, aktualizowanie i zatrzymywanie zadań.",
-  "1a1d465c97518165": "Zmienianie ustawień środowiska",
-  "246548713fddbef9": "Edytowanie preferencji środowiska i skrótów klawiszowych.",
+  "a01d8261f5a7b12f": "Zmienianie ustawień serwera",
+  "8ebc67e6effe80cf": "Edytowanie preferencji serwera i skrótów klawiszowych.",
   "50313f4fcf8196cb": "Zarządzanie dostawcami",
   "500858aa642a94f8": "Konfigurowanie, instalowanie, logowanie się i aktualizowanie dostawców oraz źródeł użycia.",
-  "e2a136edc524cf3a": "Utrzymywanie środowiska",
-  "2f203d694df1d443": "Aktualizowanie serwera i sterowanie procesami środowiska.",
+  "0bcb79e3f7002363": "Utrzymywanie serwera",
+  "868744df65fa447a": "Aktualizowanie serwera i kontrolowanie jego procesów.",
   "3784848cc2c6116c": "Sterowanie podglądami",
   "51010804cdb18f40": "Otwieranie podglądów w przeglądarce i hostowanie automatyzacji przeglądarki.",
   "ea63f60d442e9f7b": "Wyświetlanie diagnostyki i użycia",
@@ -5896,8 +5897,8 @@
   "33b60e0f1fb5dd0a": "Aktualizowanie preferencji Relay lub odwiązywanie T3 Connect.",
   "131302c65dab486f": "Konfigurowanie Relay (administrator)",
   "e1b7c11173f4c01a": "Konfigurowanie lub zastępowanie T3 Connect, w tym zaufanego wystawcy poświadczeń parowania.",
-  "b71c623f6b725126": "Połącz się z tym środowiskiem, aby wyświetlić uprawnienia tej sesji.",
-  "e15223b5e89cdd51": "To środowisko nie zaakceptowało Twojej sesji. Połącz się ponownie i spróbuj jeszcze raz.",
+  "43d030ed81d429fc": "Połącz się z tym serwerem, aby wyświetlić uprawnienia tej sesji.",
+  "bc6cdfe6719b9b0e": "Ten serwer nie przyjął Twojej sesji. Połącz się ponownie, aby spróbować jeszcze raz.",
   "599f8a0035749616": "Nie udało się zweryfikować Twoich uprawnień. Ponawianie automatyczne.",
   "1b394c980ee7868d": "Sprawdzanie uprawnień…",
   "25d6c1f546c3d157": "Szablon dokumentu",
@@ -15587,7 +15588,18 @@
   "52105deef609b50b": "Nazwa serwera",
   "16aab78cc330c20f": "Utwórz serwer",
   "92f288851e45f69c": [
-    { "t": "strong", "i": 1, "c": ["Usunąć serwer ", { "i": 2, "v": "v" }, "?"] },
+    {
+      "t": "strong",
+      "i": 1,
+      "c": [
+        "Usunąć serwer ",
+        {
+          "i": 2,
+          "v": "v"
+        },
+        "?"
+      ]
+    },
     " ",
     "Wszyscy stracą dostęp do jego sesji i piaskownicy. Tej operacji nie można cofnąć."
   ],
@@ -17494,10 +17506,17 @@
     " i zostaną usunięte. Sekrety pozostają nietknięte."
   ],
   "f7b0adc17731a013": [
-    { "t": "strong", "i": 1, "c": "Każdy, kto ma link" },
+    {
+      "t": "strong",
+      "i": 1,
+      "c": "Każdy, kto ma link"
+    },
     ", może się zalogować i dołączyć do serwera",
     " ",
-    { "i": 2, "v": "v" },
+    {
+      "i": 2,
+      "v": "v"
+    },
     ", nawet jeśli link przekazano dalej. Przez 24 godziny z linku może korzystać wiele osób."
   ],
   "1c683ad0ce1116f0": "Dozwolone",

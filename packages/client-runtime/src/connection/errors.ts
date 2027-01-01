@@ -233,7 +233,7 @@ export function mapRemoteEnvironmentError(
     case "EnvironmentAuthInvalidError":
       return new ConnectionBlockedError({
         reason: "authentication",
-        ...translatableDetail(msg("The environment credential is invalid.")),
+        ...translatableDetail(msg("The server credential is invalid.")),
         traceId: error.traceId,
         hop: "server",
         via,
@@ -242,9 +242,7 @@ export function mapRemoteEnvironmentError(
     case "EnvironmentOperationForbiddenError":
       return new ConnectionBlockedError({
         reason: "permission",
-        ...translatableDetail(
-          msg("The environment credential does not grant the required access."),
-        ),
+        ...translatableDetail(msg("The server credential does not grant the required access.")),
         traceId: error.traceId,
         hop: "server",
         via,
@@ -252,7 +250,7 @@ export function mapRemoteEnvironmentError(
     case "EnvironmentRequestInvalidError":
       return new ConnectionBlockedError({
         reason: "configuration",
-        ...translatableDetail(msg("The environment rejected the authentication request.")),
+        ...translatableDetail(msg("The server rejected the authentication request.")),
         traceId: error.traceId,
         hop: "server",
         via,
@@ -260,7 +258,7 @@ export function mapRemoteEnvironmentError(
     case "EnvironmentResourceNotFoundError":
       return new ConnectionBlockedError({
         reason: "configuration",
-        ...translatableDetail(msg("The environment endpoint could not be found.")),
+        ...translatableDetail(msg("The server endpoint could not be found.")),
         traceId: error.traceId,
         hop: "server",
         via,
@@ -291,7 +289,7 @@ export function mapRemoteEnvironmentError(
     case "EnvironmentInternalError":
       return new ConnectionTransientError({
         reason: "remote-unavailable",
-        ...translatableDetail(msg("The environment could not authorize the connection.")),
+        ...translatableDetail(msg("The server could not authorize the connection.")),
         traceId: error.traceId,
         hop: "server",
         via,
@@ -320,7 +318,7 @@ export function mapRemoteDpopEnvironmentError(
     return new ConnectionBlockedError({
       reason: "authentication",
       ...translatableDetail(
-        ...dpopFailureText(msg("The environment credential is invalid."), error.dpopFailureReason),
+        ...dpopFailureText(msg("The server credential is invalid."), error.dpopFailureReason),
       ),
       traceId: error.traceId,
       hop: "server",

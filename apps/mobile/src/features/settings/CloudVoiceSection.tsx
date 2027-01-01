@@ -277,7 +277,7 @@ function CloudChoices({ onClose }: { onClose: () => void }) {
                           : gt`API key saved`
                         : canManage
                           ? gt`Add an API key to use this provider`
-                          : gt`Ask an environment administrator to add an API key`
+                          : gt`Ask a server administrator to add an API key`
                 }
                 onPress={() => {
                   if (routed) return edit(provider, !isActive);

@@ -122,7 +122,7 @@ function saveDestination(id: EnvironmentId | null) {
       m(msg("Could not save transcription choice")),
       m(
         msg(
-          "Dictation on an environment is off for this session. Save again before closing the app, or your previous choice may return when it restarts.",
+          "Dictation on a server is off for this session. Save again before closing the app, or your previous choice may return when it restarts.",
         ),
       ),
     );
@@ -149,7 +149,7 @@ function EnvironmentChoice({
           ? gt`Not connected`
           : !usable
             ? gt`Transcription unavailable`
-            : (environment.displayUrl ?? gt`Send finished recordings to this environment.`)
+            : (environment.displayUrl ?? gt`Send finished recordings to this server.`)
       }
       separated
       onPress={() => {
@@ -157,7 +157,7 @@ function EnvironmentChoice({
         Dialog.confirm({
           title: gt`Send microphone audio to ${{ environment: environment.label }}?`,
           message: gt`Finished recordings will be sent to ${{ destination: environment.displayUrl ?? environment.label }} for transcription. You can switch back to ${{ product: "Padcode" }} at any time.`,
-          confirmText: gt`Use environment`,
+          confirmText: gt`Use server`,
           onConfirm: () => saveDestination(environment.environmentId),
         });
       }}
@@ -274,7 +274,7 @@ export function SettingsVoiceRouteScreen() {
             ))}
           {isReady && grant && !grantEnvironment ? (
             <ListChoiceRow
-              label={gt`Previously selected environment`}
+              label={gt`Previously selected server`}
               description={gt`No longer paired`}
               separated
               selected

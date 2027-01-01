@@ -8,7 +8,7 @@ export const SIDEBAR_ROW_ITEMS = [
   { id: "title", label: msg("Thread title") },
   { id: "projectIcon", label: msg("Workspace icon") },
   { id: "projectName", label: msg("Workspace name") },
-  { id: "environment", label: msg("Environment") },
+  { id: "environment", label: msg("Server") },
   { id: "branch", label: msg("Branch and worktree") },
   { id: "terminals", label: msg("Running terminals") },
   { id: "pullRequest", label: msg("Pull request") },

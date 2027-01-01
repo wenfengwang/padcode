@@ -63,7 +63,7 @@ export function useIssueAccess(params: IssueParams, detail: IssueDetail | null |
     blocked: connected
       ? canWrite
         ? access.blocked
-        : messages(msg("This device isn't allowed to change source control on this environment."))
+        : messages(msg("This device isn't allowed to change source control on this server."))
       : messages(msg("Reconnect to make changes.")),
   };
 }

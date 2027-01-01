@@ -50,7 +50,7 @@ export function SettingsClientStorageRouteScreen() {
       environment.environmentId;
     Dialog.confirm({
       title: gt`Clear cache for ${{ environment: label }}?`,
-      message: gt`This removes offline threads, server metadata, and cached branches for this environment. The saved connection and credentials stay intact.`,
+      message: gt`This removes offline threads, server metadata, and cached branches for this server. The saved connection and credentials stay intact.`,
       confirmText: gt`Clear Cache`,
       destructive: true,
       onConfirm: () =>
@@ -61,7 +61,7 @@ export function SettingsClientStorageRouteScreen() {
   const confirmClearAll = () => {
     Dialog.confirm({
       title: gt`Clear all client caches?`,
-      message: gt`This removes offline data for every environment. Connections, credentials, account data, and app preferences stay intact.`,
+      message: gt`This removes offline data for every server. Connections, credentials, account data, and app preferences stay intact.`,
       confirmText: gt`Clear All Caches`,
       destructive: true,
       onConfirm: () => clearCache({ type: "all" }),
@@ -77,7 +77,7 @@ export function SettingsClientStorageRouteScreen() {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        <SettingsSection title={gt`Environment caches`}>
+        <SettingsSection title={gt`Server caches`}>
           {AsyncResult.isFailure(summaryResult) ? (
             <View className="items-center gap-2 px-6 py-8">
               <SymbolView
@@ -131,7 +131,7 @@ export function SettingsClientStorageRouteScreen() {
                 <T>No cached data</T>
               </Text>
               <Text className="text-center text-sm text-foreground-muted">
-                <T>Offline cache records will appear here after environments are used.</T>
+                <T>Offline cache records will appear here after servers are used.</T>
               </Text>
             </View>
           )}
@@ -154,7 +154,7 @@ export function SettingsClientStorageRouteScreen() {
           </SettingsSection>
           <Text className="px-2 text-sm leading-normal text-foreground-muted">
             <T>
-              Clearing caches never removes environment connections, credentials, account data, or
+              Clearing caches never removes server connections, credentials, account data, or
               appearance preferences.
             </T>
           </Text>
