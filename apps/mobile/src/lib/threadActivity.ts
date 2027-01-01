@@ -293,7 +293,6 @@ export interface ThreadFeedLatestRun {
   readonly runId: RunId;
   readonly status: OrchestrationV2RunStatus;
   readonly startedAt: string | null;
-  readonly workStartedAt?: string;
   readonly completedAt: string | null;
   readonly turnEnded?: boolean;
   readonly providerStartingLabel?: string;
@@ -1346,6 +1345,7 @@ function foldReplyEntries(entry: ThreadFeedEntry): TurnFoldReplyEntry[] {
 function deriveThreadFeedRunFolds(
   feed: ReadonlyArray<ThreadFeedEntry>,
   latestRun: ThreadFeedLatestRun | null,
+  runWorkMs: ReadonlyMap<RunId, number>,
   runlessWorkActive: boolean,
   failedRunIds: ReadonlySet<RunId>,
   resolve: MessageResolver,
@@ -1409,15 +1409,14 @@ function deriveThreadFeedRunFolds(
     const lastEntryEnd =
       lastEntry.type === "message" ? lastEntry.message.updatedAt : lastEntry.createdAt;
     const elapsedMs =
-      latestRunMatches && latestRun.workStartedAt && latestRun.completedAt
-        ? computeElapsedMs(latestRun.workStartedAt, latestRun.completedAt)
-        : computeElapsedMs(
-            group.startBoundary ?? firstEntry.createdAt,
-            maxIsoTimestamp(
-              terminalEntry?.type === "message" ? terminalEntry.message.updatedAt : null,
-              lastEntryEnd,
-            ) ?? lastEntryEnd,
-          );
+      runWorkMs.get(runId) ??
+      computeElapsedMs(
+        group.startBoundary ?? firstEntry.createdAt,
+        maxIsoTimestamp(
+          terminalEntry?.type === "message" ? terminalEntry.message.updatedAt : null,
+          lastEntryEnd,
+        ) ?? lastEntryEnd,
+      );
     const duration = elapsedMs === null ? null : formatDuration(elapsedMs, resolve);
     const interrupted =
       stopped ||
@@ -1546,6 +1545,7 @@ interface ThreadFeedPresentationBuild {
   readonly runlessWorkActive: boolean;
   readonly display: ThreadFeedDisplay;
   readonly locale: string | undefined;
+  readonly runWorkMs: ReadonlyMap<RunId, number>;
   readonly rows: ReadonlyArray<ThreadFeedEntry>;
   /** Feed entry `entry` is a user message whose rows start at `rowsLength`. */
   readonly restarts: ReadonlyArray<{ readonly entry: number; readonly rowsLength: number }>;
@@ -1561,7 +1561,6 @@ function latestRunsEqual(left: ThreadFeedLatestRun | null, right: ThreadFeedLate
       left.runId === right.runId &&
       left.status === right.status &&
       left.startedAt === right.startedAt &&
-      left.workStartedAt === right.workStartedAt &&
       left.completedAt === right.completedAt &&
       left.turnEnded === right.turnEnded &&
       // The English label stands for its message, which is a new object on every derivation.
@@ -1615,10 +1614,12 @@ function presentationRestart(
   runlessWorkActive: boolean,
   display: ThreadFeedDisplay,
   locale: string | undefined,
+  runWorkMs: ReadonlyMap<RunId, number>,
 ): { readonly entry: number; readonly rowsLength: number; readonly index: number } | null {
   if (
     previous === null ||
     previous.locale !== locale ||
+    previous.runWorkMs !== runWorkMs ||
     !latestRunsEqual(previous.latestRun, latestRun) ||
     previous.activeWorkStartedAt !== activeWorkStartedAt ||
     previous.runlessWorkActive !== runlessWorkActive ||
@@ -1787,6 +1788,8 @@ const DEFAULT_THREAD_FEED_DISPLAY: ThreadFeedDisplay = {
   revealedMessageId: null,
 };
 
+const NO_RUN_WORK: ReadonlyMap<RunId, number> = new Map();
+
 export function deriveThreadFeedPresentation(
   feed: ReadonlyArray<ThreadFeedEntry>,
   latestRun: ThreadFeedLatestRun | null,
@@ -1798,6 +1801,8 @@ export function deriveThreadFeedPresentation(
   display: ThreadFeedDisplay = DEFAULT_THREAD_FEED_DISPLAY,
   resolve: MessageResolver = m,
   locale?: string,
+  /** How long each ended run worked, by the server's turn times. */
+  runWorkMs: ReadonlyMap<RunId, number> = NO_RUN_WORK,
 ): ThreadFeedEntry[] {
   const previous = cache?.presentation ?? null;
   const restart = presentationRestart(
@@ -1810,6 +1815,7 @@ export function deriveThreadFeedPresentation(
     runlessWorkActive,
     display,
     locale,
+    runWorkMs,
   );
   const start = restart?.entry ?? 0;
   const result: ThreadFeedEntry[] =
@@ -1899,6 +1905,7 @@ export function deriveThreadFeedPresentation(
     : deriveThreadFeedRunFolds(
         sourceFeed,
         latestRun,
+        runWorkMs,
         isWorking && runlessWorkActive,
         failedRunIds,
         resolve,
@@ -2117,6 +2124,7 @@ export function deriveThreadFeedPresentation(
       runlessWorkActive,
       display,
       locale,
+      runWorkMs,
       rows: result,
       restarts: cleanRestarts,
       firstEntryByRun,

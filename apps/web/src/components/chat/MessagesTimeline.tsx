@@ -278,6 +278,7 @@ interface MessagesTimelineProps {
   listRef: React.RefObject<LegendListRef | null>;
   timelineEntries: ReadonlyArray<TimelineEntry>;
   latestRun: TimelineLatestRun | null;
+  runWorkMs?: ReadonlyMap<RunId, number>;
   usageLimitRunId?: RunId | null;
   /** The run the screen reader announcer follows; see announcedRun. */
   announcedRun?: { readonly runId: RunId; readonly status: TimelineLatestRun["status"] } | null;
@@ -410,6 +411,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   activeFindMatch = null,
   findNavigationId = 0,
   latestRun,
+  runWorkMs,
   usageLimitRunId = null,
   announcedRun = null,
   detailBehindShell = false,
@@ -719,6 +721,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     timelineEntries,
     pendingApprovalRequestIds,
     latestRun,
+    runWorkMs,
     usageLimitRunId,
     runningRunId,
     expandedRunIds: visibleExpandedRunIds,

@@ -333,6 +333,7 @@ export function resolveDraftHeroState(input: {
 export type HeldThreadTimeline<T extends readonly unknown[]> = {
   threadKey: string | null;
   entries: T;
+  runWorkMs?: ReadonlyMap<RunId, number> | undefined;
 };
 
 const MAX_REMEMBERED_THREAD_TIMELINES = 16;
@@ -373,6 +374,12 @@ export function peekRememberedThreadTimeline<T extends readonly unknown[]>(
     return null;
   }
   return (rememberedThreadTimelines.get(threadKey)?.entries as T | undefined) ?? null;
+}
+
+export function peekRememberedRunWorkMs(
+  threadKey: string | null,
+): ReadonlyMap<RunId, number> | undefined {
+  return threadKey === null ? undefined : rememberedThreadTimelines.get(threadKey)?.runWorkMs;
 }
 
 export function resetHeldThreadTimeline(): void {

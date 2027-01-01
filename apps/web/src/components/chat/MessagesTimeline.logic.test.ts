@@ -24,7 +24,10 @@ import {
   withStreamedText,
 } from "../../test-fixtures";
 import type { TurnDiffSummary } from "../../types";
-import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  paddockRunWorkMs,
+  paddockVisibleTurnItems,
+} from "@t3tools/client-runtime/paddock-timeline";
 import {
   decisionBeforeSteer,
   importAnswer,
@@ -1495,9 +1498,9 @@ describe("deriveMessagesTimelineRows", () => {
         runId: "turn-1" as never,
         status: "interrupted",
         startedAt: "2026-01-01T00:00:08Z",
-        workStartedAt: "2026-01-01T00:00:00Z",
         completedAt: "2026-01-01T00:00:47Z",
       },
+      runWorkMs: new Map([[RunId.make("turn-1"), 47_000]]),
       isWorking: false,
       activeTurnStartedAt: null,
       turnDiffSummaries: [],
@@ -1514,7 +1517,7 @@ describe("deriveMessagesTimelineRows", () => {
     ]);
   });
 
-  it("totals a turn from its work start, not from when the provider turn opened", () => {
+  it("totals a turn by its work time, not by its entries", () => {
     const rows = deriveMessagesTimelineRows({
       timelineEntries: [
         {
@@ -1534,9 +1537,9 @@ describe("deriveMessagesTimelineRows", () => {
         runId: "turn-1" as never,
         status: "completed",
         startedAt: "2026-01-01T00:00:08Z",
-        workStartedAt: "2026-01-01T00:00:02Z",
         completedAt: "2026-01-01T00:00:30Z",
       },
+      runWorkMs: new Map([[RunId.make("turn-1"), 28_000]]),
       isWorking: false,
       activeTurnStartedAt: null,
       turnDiffSummaries: [],
@@ -5794,12 +5797,14 @@ describe("a Paddock turn's texts once it ends", () => {
     expandedRunIds: ReadonlySet<RunId> = new Set(),
   ) => {
     const latestRun = paddockTestLatestRun(turns);
+    const input = paddockTestTimeline(turns, harness);
     return deriveMessagesTimelineRows({
       timelineEntries: deriveTimelineEntriesFromVisibleTurnItems({
-        visibleTurnItems: paddockVisibleTurnItems(paddockTestTimeline(turns, harness)),
+        visibleTurnItems: paddockVisibleTurnItems(input),
         optimisticMessages: [],
       }),
       latestRun,
+      runWorkMs: paddockRunWorkMs(input.nodes),
       expandedRunIds,
       runningRunId: latestRun.completedAt === null ? latestRun.runId : null,
       isWorking: latestRun.completedAt === null,
@@ -6000,6 +6005,52 @@ describe("a Paddock turn's texts once it ends", () => {
         ]),
       ]),
     ).toEqual([ASK, "Worked for 5m 5s", STEER, "Continued for 2m 50s", FINAL]);
+  });
+
+  const time = (second: number): PaddockTestTurn["steps"][number] => [
+    "tool",
+    `step ${second}`,
+    second,
+  ];
+  it.each([
+    {
+      name: "work goes on after the last text",
+      turn: { start: 0, end: 43, steps: [["prompt", ASK, 0], time(5), ["text", FINAL, 31]] },
+      labels: ["Worked for 43s"],
+    },
+    {
+      name: "a steer arrives before any output",
+      turn: {
+        start: 0,
+        end: 31,
+        steps: [["prompt", ASK, 0], ["steer", STEER, 12], time(15), ["text", FINAL, 31]],
+      },
+      labels: ["Worked for 31s"],
+    },
+    {
+      name: "the input waited in the queue",
+      turn: { start: 30, end: 61, steps: [["prompt", ASK, 0], time(35), ["text", FINAL, 61]] },
+      labels: ["Worked for 31s"],
+    },
+    {
+      name: "a steer splits the turn",
+      turn: {
+        start: 0,
+        end: 43,
+        steps: [["prompt", ASK, 0], time(5), ["steer", STEER, 12], time(15), ["text", FINAL, 31]],
+      },
+      labels: ["Worked for 43s", "Continued for 19s"],
+    },
+  ] satisfies ReadonlyArray<{
+    name: string;
+    turn: Pick<PaddockTestTurn, "start" | "end" | "steps">;
+    labels: string[];
+  }>)("totals a turn by the server's start and end when $name (#121)", ({ turn, labels }) => {
+    const ended: PaddockTestTurn = { id: "trn_1", state: "completed", ...turn };
+    const shown = (turns: PaddockTestTurn[]) =>
+      rows(turns).filter((row) => /^(Worked|Continued) for /.test(row));
+    expect(shown([ended])).toEqual(labels);
+    expect(shown([ended, nextTurn])).toEqual([...labels, "Worked for 56s"]);
   });
 
   it("leaves a stopped turn unfolded until the next turn, then folds it as stopped", () => {

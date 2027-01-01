@@ -391,6 +391,7 @@ export interface ThreadFeedProps {
   readonly footer?: ReactNode;
   readonly contentPresentation: ThreadContentPresentation;
   readonly latestRun: ThreadFeedLatestRun | null;
+  readonly runWorkMs?: ReadonlyMap<RunId, number>;
   readonly activeWorkStartedAt: string | null;
   readonly runlessWorkActive?: boolean;
   readonly listRef: RefObject<LegendListRef | null>;
@@ -3220,6 +3221,7 @@ function useThreadFeedPresentation(
       { toolCallVisibility: props.toolCallVisibility ?? "showAll", revealedMessageId },
       messages,
       locale,
+      props.runWorkMs,
     ),
     props.feed,
     props.queuedMessages,

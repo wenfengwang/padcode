@@ -708,6 +708,7 @@ function ChildThreadRouteContent(
         onDismissFeedback={() => {}}
         selectedThreadFeed={selectedThreadFeed}
         activityRun={selectedThread.latestRun ?? null}
+        runWorkMs={timeline.runWorkMs}
         activeWorkStartedAt={resolveThreadWorkingStartedAt({ runtime })}
         isCompacting={false}
         providerSubagentStatus={props.status}
@@ -1345,6 +1346,7 @@ function ThreadRouteContent(
         attachmentProblem={composer.attachmentProblem}
         pendingHandoff={composer.pendingHandoff}
         activityRun={composer.selectedThreadActivityRun}
+        runWorkMs={timeline.runWorkMs}
         activeWorkStartedAt={composer.activeWorkStartedAt}
         isCompacting={composer.isCompacting}
         compactBeforeSend={composer.compactBeforeSend}

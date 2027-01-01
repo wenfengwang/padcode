@@ -4,6 +4,7 @@ import type { TimelineEntriesInput, TimelineEntry } from "../../session-logic";
 import { type PaddockThreadTimeline, usePaddockThreadTimeline } from "../../state/paddockThread";
 import { PaddockItemTextProvider } from "../../state/paddockTimeline";
 import {
+  peekRememberedRunWorkMs,
   peekRememberedThreadTimeline,
   rememberReadyThreadTimeline,
   resolveThreadSwitchTimeline,
@@ -22,6 +23,7 @@ type ThreadTimelineProps = Omit<ComponentProps<typeof MessagesTimeline>, "timeli
 
 function DisplayedTimeline({
   entries,
+  runWorkMs,
   activeThreadKey,
   syncing,
   detailLoading,
@@ -35,15 +37,22 @@ function DisplayedTimeline({
     nextEntries: entries,
     rememberedForActive: peekRememberedThreadTimeline<typeof entries>(activeThreadKey),
   });
+  const displayedRunWorkMs =
+    displayedEntries === entries ? runWorkMs : peekRememberedRunWorkMs(activeThreadKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stores the committed ready timeline in the module-level cache used during thread switches
   useLayoutEffect(() => {
     if (detailLoading || entries.length === 0 || timelineHasEphemeralPreviewUrls(entries)) {
       return;
     }
-    rememberReadyThreadTimeline({ threadKey: activeThreadKey, entries });
-  }, [activeThreadKey, detailLoading, entries]);
+    rememberReadyThreadTimeline({ threadKey: activeThreadKey, entries, runWorkMs });
+  }, [activeThreadKey, detailLoading, entries, runWorkMs]);
   return (
-    <MessagesTimeline {...timelineProps} syncing={syncing} timelineEntries={displayedEntries} />
+    <MessagesTimeline
+      {...timelineProps}
+      {...(displayedRunWorkMs === undefined ? {} : { runWorkMs: displayedRunWorkMs })}
+      syncing={syncing}
+      timelineEntries={displayedEntries}
+    />
   );
 }
 
@@ -64,6 +73,7 @@ function PaddockTimelineView({
       <DisplayedTimeline
         {...timelineProps}
         entries={entries}
+        runWorkMs={timeline.runWorkMs}
         syncing={syncing || timeline.loading}
         detailLoading={detailLoading || timeline.loading}
         {...(timeline.hasMore || timeline.loadingMore || timeline.error !== null
