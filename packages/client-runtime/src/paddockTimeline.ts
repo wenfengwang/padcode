@@ -705,11 +705,14 @@ export function paddockTextPhases(
     }
   }
   if ([...phases.values()].includes("final_answer")) return phases;
-  const result = turn.results.length === 1 ? text(turn.results[0]?.data.text)?.trim() : undefined;
+  const result = turn.results.length === 1 ? turn.results[0] : undefined;
+  const reported = text(result?.data.text)?.trim();
   const answer =
-    (result === undefined
+    (result === undefined || reported === undefined
       ? undefined
-      : texts.findLast((item) => item.message.text.trim() === result)) ??
+      : texts.findLast(
+          (item) => item.position < result.position && item.message.text.trim() === reported,
+        )) ??
     (turn.state === "completed" ? texts.findLast((item) => !phases.has(item.id)) : undefined);
   if (answer !== undefined) phases.set(answer.id, "final_answer");
   return phases;

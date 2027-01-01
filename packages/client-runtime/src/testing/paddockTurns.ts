@@ -11,7 +11,7 @@ function stamp(second: number) {
   return { occurredAt: iso, recordedAt: iso };
 }
 
-/** An input's or text's id is also its text; `second` counts from the session's start. */
+/** An input's or text's id is also its text unless marked; `second` counts from the session's start. */
 export type PaddockTestStep =
   | readonly [kind: "prompt" | "steer" | "think", id: string, second: number]
   | readonly [
@@ -19,6 +19,7 @@ export type PaddockTestStep =
       id: string,
       second: number,
       marks?: {
+        readonly text?: string;
         readonly phase?: "commentary" | "final_answer";
         readonly stopReason?: string;
         readonly result?: boolean;
@@ -34,7 +35,7 @@ export type PaddockTestStep =
 
 export interface PaddockTestTurn {
   readonly id: string;
-  readonly state: "running" | "completed" | "stopped";
+  readonly state: "running" | "completed" | "stopped" | "failed";
   readonly start: number;
   readonly end?: number;
   readonly steps: ReadonlyArray<PaddockTestStep>;
@@ -174,7 +175,7 @@ function testItem(turnId: string, step: PaddockTestStep, position: string): Item
         message: {
           ...written,
           kind: "assistant.text",
-          text: id,
+          text: step[3]?.text ?? id,
           phase: step[3]?.phase ?? null,
         },
         state: step[3]?.state ?? "complete",
@@ -241,7 +242,7 @@ export function paddockTestTimeline(
             at: stamp(step[2]),
             position: next(),
             data: {
-              text: step[1],
+              text: step[3].text ?? step[1],
               subtype: "success",
               isError: false,
               usage: null,
@@ -264,7 +265,12 @@ export function paddockTestTimeline(
           triggers: null,
           harnessTurnId: null,
           state: spec.state,
-          reason: spec.state === "stopped" ? "stopped" : null,
+          reason:
+            spec.state === "stopped"
+              ? "stopped"
+              : spec.state === "failed"
+                ? "harness_failed"
+                : null,
           error: null,
           stats: null,
           results,
@@ -286,7 +292,7 @@ export function paddockTestLatestRun(turns: ReadonlyArray<PaddockTestTurn>) {
   const running = latest.state === "running";
   return {
     runId: RunId.make(latest.id),
-    status: running ? "running" : latest.state === "stopped" ? "interrupted" : "completed",
+    status: latest.state === "stopped" ? "interrupted" : latest.state,
     startedAt,
     workStartedAt: startedAt,
     completedAt: running ? null : stamp(latest.end ?? latest.start + 60).occurredAt,
