@@ -10748,6 +10748,36 @@
   "106be1e8dc6f2be8": "Umlenken",
   "c09ec4b564598a2f": "Neu starten",
   "1c536540feb64924": "Nachricht in der Warteschlange aktualisieren",
+  "283bf576ce89174e": [["queuedCount"], " eingereiht, ", ["sentCount"], " gesendet"],
+  "7b87ef2851eb7a78": [
+    "Warteschlange öffnen, ",
+    ["queuedCount"],
+    " eingereiht, ",
+    ["sentCount"],
+    " gesendet"
+  ],
+  "9e3a4a0cd3cbace0": "Öffnet eingereihte Nachrichten, um sie jetzt zu senden, zu bearbeiten oder zu entfernen. Bereits gesendete Nachrichten lassen sich nicht ändern.",
+  "0a15a5a16d778a42": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " gesendet"],
+        "other": [["count"], " gesendet"]
+      }
+    ]
+  ],
+  "e0e3796d37a05b1b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Warteschlange öffnen, ", ["count"], " gesendet"],
+        "other": ["Warteschlange öffnen, ", ["count"], " gesendet"]
+      }
+    ]
+  ],
+  "a39386789811f91f": "Zeigt Nachrichten, die bereits an den Agenten gesendet wurden und nicht mehr bearbeitet oder entfernt werden können",
   "3d99040e64e890ed": "Zeigt den vollständigen Pi-Status",
   "fb9c21fffbf9a7a4": ["Agenten öffnen, ", ["agents"]],
   "da53e8b2e6b0f117": "Öffnet die Subagenten dieser Runde",

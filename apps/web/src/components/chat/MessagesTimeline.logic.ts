@@ -1579,6 +1579,10 @@ function workShownAsFinalAnswerOnly(
   );
 }
 
+function isCommentary(row: OrchestrationV2ProjectedTurnItem | undefined): boolean {
+  return row?.item.type === "assistant_message" && row.item.phase === "commentary";
+}
+
 function deriveInFlightSteerAnswerIds(entries: ReadonlyArray<TimelineEntry>): ReadonlySet<string> {
   const ids = new Set<string>();
   let awaitingReply = false;
@@ -1592,7 +1596,7 @@ function deriveInFlightSteerAnswerIds(entries: ReadonlyArray<TimelineEntry>): Re
       awaitingReply = true;
     } else if (entry.kind === "message" && entry.message.role === "user") {
       awaitingReply = false;
-    } else if (reply !== null && awaitingReply) {
+    } else if (reply !== null && awaitingReply && !isCommentary(reply.projectedItem)) {
       candidate = reply.message.id;
       awaitingReply = false;
     }

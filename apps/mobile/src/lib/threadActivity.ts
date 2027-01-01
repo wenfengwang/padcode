@@ -1700,6 +1700,10 @@ function startsResponse(entry: ThreadFeedEntry): boolean {
   );
 }
 
+function isCommentary(row: OrchestrationV2ProjectedTurnItem | undefined): boolean {
+  return row?.item.type === "assistant_message" && row.item.phase === "commentary";
+}
+
 function zenAnswerMessageIds(
   feed: ReadonlyArray<ThreadFeedEntry>,
   start: number,
@@ -1732,7 +1736,7 @@ function zenAnswerMessageIds(
     } else if (reply !== null) {
       replies.push({ message: reply, index });
       lastReplyByResponse.set(reply.runId ?? `runless:${userMessages}`, reply.id);
-      if (awaitingReply) {
+      if (awaitingReply && !isCommentary(reply.projectedItem)) {
         candidate = reply.id;
         awaitingReply = false;
       }

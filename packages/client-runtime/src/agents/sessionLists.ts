@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - The lists wait and retry outside an Effect runtime.
+// @effect-diagnostics globalTimers:off globalDate:off - The lists wait and retry outside an Effect runtime.
 import type { PaddockClient, Session, SessionsFollow } from "@paddockai/client";
 import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
@@ -6,7 +6,7 @@ import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { msg } from "gt-i18n";
 
 import { paddockSessionIdOf } from "../paddockChildThreadRef.ts";
-import { sessionsRetryDelayMs } from "../paddockSessions.ts";
+import { keepKnownBackground, sessionsRetryDelayMs } from "../paddockSessions.ts";
 import type { PaddockSandboxActivity } from "../state/paddockSandbox.ts";
 import type { AgentDirectory } from "./directory.ts";
 
@@ -53,6 +53,10 @@ const READ: AgentSessionListRead = { state: "read" };
 /** More sessions than an agent has: the list is read whole. */
 const EVERY_SESSION = 1_000_000;
 const UNANSWERED_MS = 3_000;
+/** How long a read list may be cut off before it says so: a reconnect is usually done by then. */
+const CUT_OFF_MS = 10_000;
+/** A timer this late did not run while the app was suspended, so it measured nothing. */
+const SUSPENDED_MS = 1_000;
 const NO_CONNECTION = msg("no connection to Paddock");
 
 function sameRead(left: AgentSessionListRead, right: AgentSessionListRead): boolean {
@@ -74,7 +78,8 @@ interface SessionListDriver {
 
 /**
  * Keeps one agent's list, all of its sessions. The SDK connects again by itself; a list the server
- * refuses is opened anew, showing the sessions read before until it is read.
+ * refuses is opened anew, showing the sessions read before until it is read. A list that stays cut
+ * off is failed, its sessions still shown, until the watch is open again.
  */
 function driveSessionList(input: {
   readonly environmentId: EnvironmentId;
@@ -87,6 +92,7 @@ function driveSessionList(input: {
   let closed = false;
   let failures = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let cutOffTimer: ReturnType<typeof setTimeout> | undefined;
 
   const set = (sessions: ReadonlyArray<Session> | null, read: AgentSessionListRead) => {
     if (closed || (sessions === current.sessions && sameRead(read, current.read))) return;
@@ -94,6 +100,7 @@ function driveSessionList(input: {
     if (sessions !== null && sessions.some((session) => session.agentId !== input.environmentId)) {
       sessions = sessions.filter((session) => session.agentId === input.environmentId);
     }
+    if (changed && sessions !== null) sessions = keepKnownBackground(sessions, current.sessions);
     current = { sessions, read };
     input.publish(current);
     if (changed && sessions !== null) input.onSessions(sessions);
@@ -101,20 +108,41 @@ function driveSessionList(input: {
 
   const fail = (error: string) => set(current.sessions, { state: "failed", error });
 
+  const connected = () => {
+    clearTimeout(cutOffTimer);
+    cutOffTimer = undefined;
+  };
+
+  const cutOff = () => {
+    if (cutOffTimer !== undefined) return;
+    const wait = current.sessions === null ? UNANSWERED_MS : CUT_OFF_MS;
+    const due = Date.now() + wait;
+    cutOffTimer = setTimeout(() => {
+      cutOffTimer = undefined;
+      if (Date.now() - due >= SUSPENDED_MS) cutOff();
+      else fail(NO_CONNECTION);
+    }, wait);
+  };
+
   const read = async () => {
     clearTimeout(retryTimer);
-    let unanswered: ReturnType<typeof setInterval> | undefined;
+    let listed = false;
     try {
       const list = input.open();
       follow = list;
-      unanswered = setInterval(() => {
-        if (list.state === "reconnecting") fail(NO_CONNECTION);
-      }, UNANSWERED_MS);
       for await (const update of list) {
-        if (update.kind !== "list") continue;
-        clearInterval(unanswered);
-        failures = 0;
-        set(update.sessions, READ);
+        if (update.kind === "list") {
+          connected();
+          listed = true;
+          failures = 0;
+          set(update.sessions, READ);
+        } else if (update.kind === "connection" && update.state === "reconnecting") {
+          cutOff();
+        } else if (update.kind === "connection" && update.state === "open") {
+          connected();
+          // The watch goes on from its cursor and gives the list again only once it changes.
+          if (listed) set(current.sessions, READ);
+        }
       }
     } catch (cause) {
       follow = null;
@@ -123,7 +151,7 @@ function driveSessionList(input: {
       retryTimer = setTimeout(() => void read(), sessionsRetryDelayMs(failures));
       failures += 1;
     } finally {
-      clearInterval(unanswered);
+      connected();
     }
   };
 
@@ -142,6 +170,7 @@ function driveSessionList(input: {
     close: () => {
       closed = true;
       clearTimeout(retryTimer);
+      connected();
       follow?.close();
     },
   };

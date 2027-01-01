@@ -2733,7 +2733,7 @@ describe("a Paddock turn's texts once it ends", () => {
     ["text", T2, 60],
     ["tool", "pnpm vitest run paddockTimeline", 65],
   ];
-  const rows = (
+  const feed = (
     turns: PaddockTestTurn[],
     toolCallVisibility: ToolCallVisibility = "showAll",
     harness?: string,
@@ -2753,7 +2753,12 @@ describe("a Paddock turn's texts once it ends", () => {
       undefined,
       undefined,
       paddockRunWorkMs(input.nodes),
-    ).flatMap((row) => {
+    );
+  };
+  const messageIds = (...args: Parameters<typeof feed>) =>
+    feed(...args).flatMap((row) => (row.type === "message" ? [row.message.id] : []));
+  const rows = (...args: Parameters<typeof feed>) =>
+    feed(...args).flatMap((row) => {
       if (row.type === "message") return [row.message.text];
       if (row.type === "run-fold") return [row.label];
       if (row.type !== "activity-group") return row.type === "work-toggle" ? ["work"] : [];
@@ -2763,7 +2768,6 @@ describe("a Paddock turn's texts once it ends", () => {
           : (activity.workEntry.command ?? "work"),
       );
     });
-  };
 
   it.each([
     ["claude-code", {}, {}],
@@ -3033,6 +3037,68 @@ describe("a Paddock turn's texts once it ends", () => {
       "Worked for 56s",
       NEXT,
     ]);
+  });
+
+  it("keeps an answer before a steer when later progress repeats its text (#687)", () => {
+    const turn: PaddockTestTurn = {
+      id: "trn_1",
+      state: "failed",
+      start: 0,
+      end: 305,
+      steps: [
+        ask,
+        ["text", "answer", 5, { text: T1, result: true }],
+        steer,
+        ["text", "progress", 140, { text: T1 }],
+        ["tool", "pnpm -r test", 145],
+        ["text", "last", 300, { text: FINAL }],
+      ],
+    };
+    expect(messageIds([turn], "zen")).toEqual([ASK, "answer", STEER, "last"]);
+    const answered: PaddockTestTurn = {
+      ...turn,
+      state: "completed",
+      steps: [...turn.steps.slice(0, -1), ["text", "last", 300, { text: FINAL, result: true }]],
+    };
+    expect(messageIds([answered], "zen")).toEqual([ASK, "answer", STEER, "last"]);
+    expect(messageIds([answered])).toEqual([ASK, "answer", STEER, "last"]);
+  });
+
+  it.each([
+    ["the same text", FINAL],
+    ["different text", T3],
+  ])(
+    "shows marked progress next to the answer to a steer only on expansion: %s (#688)",
+    (_, text) => {
+      const turn = done([
+        ask,
+        ["tool", "ls src", 10],
+        steer,
+        ["text", "progress", 140, { text, phase: "commentary" }],
+        ["text", "answer", 300, { text: FINAL, phase: "final_answer" }],
+      ]);
+      const continued = new Set([RunId.make(`trn_1:steer:${STEER}`)]);
+      expect(messageIds([turn], "zen", "codex")).toEqual([ASK, STEER, "answer"]);
+      expect(messageIds([turn], "showAll", "codex")).toEqual([ASK, STEER, "answer"]);
+      expect(messageIds([turn], "showAll", "codex", continued)).toEqual([
+        ASK,
+        STEER,
+        "progress",
+        "answer",
+      ]);
+    },
+  );
+
+  it("keeps an unmarked answer to a steer in zen, past marked progress (#688)", () => {
+    const turn = done([
+      ask,
+      ["tool", "ls src", 10],
+      steer,
+      ["text", "progress", 140, { text: T3, phase: "commentary" }],
+      ["text", "answer", 150, { text: ANSWER }],
+      ["text", "last", 300, { text: FINAL, phase: "final_answer" }],
+    ]);
+    expect(messageIds([turn], "zen", "codex")).toEqual([ASK, STEER, "answer", "last"]);
   });
 
   it("shows only final answers in zen while the turn runs and after it ends", () => {

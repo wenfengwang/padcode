@@ -336,6 +336,7 @@ import {
   THREAD_FEED_MAINTAIN_SCROLL_AT_END,
   THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD,
 } from "./threadFeedEndFollow";
+import { createLastMessageVisibility } from "./lastMessageVisibility";
 import { useMessageTimeFormatter } from "./useMessageTimeFormatter";
 import { perfProbe, type PerfProbe } from "../development/perf-probe-hooks";
 
@@ -3964,12 +3965,15 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     // user leaving the end; only a scroll away stops end following.
     onIsAtEndChange?.(settling || state.isAtEnd || state.isFollowingEnd);
   };
+  const [lastMessageVisibility] = useState(createLastMessageVisibility);
+  const [footerHeight, setFooterHeight] = useState(0);
   const handleMetricsChange = () => reportMetrics(loadedListKey === feedThreadKey);
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     reportHeaderMaterialVisibility(
       event.nativeEvent.contentOffset.y + (usesNativeAutomaticInsets ? barInset : 0) > 6,
     );
     handleMetricsChange();
+    lastMessageVisibility.scrolled();
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the list's end state to report it to the parent
   useLayoutEffect(() => {
@@ -4059,6 +4063,34 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       ? undefined
       : feedEntryHistoryEndOrdinal(row),
   );
+  const hasFooter =
+    !!props.pendingHandoff ||
+    !!props.statusLines?.length ||
+    gapSeamsByRow.has(null) ||
+    !!props.footer;
+  const lastMessagePositioning = settling || jumpReady;
+  const shownFooterHeight = hasFooter ? footerHeight : 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels the pending position check when the feed unmounts
+  useEffect(() => lastMessageVisibility.dispose, [lastMessageVisibility]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- compares native row positions around the commit that changed the feed's rows
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    lastMessageVisibility.update({
+      list,
+      feed: props.feed,
+      rows: groupedFeed,
+      footerHeight: shownFooterHeight,
+      positioning: lastMessagePositioning,
+    });
+  }, [
+    listRef,
+    lastMessageVisibility,
+    props.feed,
+    groupedFeed,
+    shownFooterHeight,
+    lastMessagePositioning,
+  ]);
   const gapRowsKey = gapSeamsByRow.size === 0 ? "" : JSON.stringify([...gapSeamsByRow]);
   const listExtraData = { appearance: listAppearanceData, gapRowsKey, viewerId };
   const onLoadGap = props.historyControls?.onLoadGap;
@@ -4232,6 +4264,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   };
 
   const handleItemSizeChanged = () => {
+    lastMessageVisibility.contentResized();
     if (disclosureMotionRef.current && !disclosureMotionRef.current.playing) {
       settleDisclosureAfterLayout();
     }
@@ -4591,6 +4624,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             onLayout={handleMetricsChange}
             onItemSizeChanged={handleItemSizeChanged}
             onScroll={handleScroll}
+            onScrollBeginDrag={() => lastMessageVisibility.setUserScrolling(true)}
+            onScrollEndDrag={() => lastMessageVisibility.setUserScrolling(false)}
+            onMomentumScrollBegin={() => lastMessageVisibility.setUserScrolling(true)}
+            onMomentumScrollEnd={() => lastMessageVisibility.setUserScrolling(false)}
             scrollEventThrottle={16}
             ListHeaderComponent={
               <>
@@ -4612,11 +4649,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               </>
             }
             ListFooterComponent={
-              props.pendingHandoff ||
-              props.statusLines?.length ||
-              gapSeamsByRow.has(null) ||
-              props.footer ? (
-                <>
+              hasFooter ? (
+                <View onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
                   {gapControls(null)}
                   {props.pendingHandoff ? (
                     <ThreadHandoffDivider
@@ -4631,7 +4665,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                     <ThreadStatusLine key={line.key} line={line} iconColor={iconSubtleColor} />
                   ))}
                   {props.footer}
-                </>
+                </View>
               ) : null
             }
             contentContainerStyle={{

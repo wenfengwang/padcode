@@ -10717,6 +10717,30 @@
   "106be1e8dc6f2be8": "Redirigir",
   "c09ec4b564598a2f": "Reiniciar",
   "1c536540feb64924": "Actualizar mensaje en cola",
+  "283bf576ce89174e": [["queuedCount"], " en cola, enviados: ", ["sentCount"]],
+  "7b87ef2851eb7a78": ["Abrir la cola, ", ["queuedCount"], " en cola, enviados: ", ["sentCount"]],
+  "9e3a4a0cd3cbace0": "Abre los mensajes en cola para enviarlos ahora, editarlos o quitarlos. Los mensajes ya enviados no se pueden cambiar.",
+  "0a15a5a16d778a42": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Enviados: ", ["count"]],
+        "other": ["Enviados: ", ["count"]]
+      }
+    ]
+  ],
+  "e0e3796d37a05b1b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Abrir la cola, enviados: ", ["count"]],
+        "other": ["Abrir la cola, enviados: ", ["count"]]
+      }
+    ]
+  ],
+  "a39386789811f91f": "Muestra los mensajes ya enviados al agente, que no se pueden editar ni quitar",
   "3d99040e64e890ed": "Muestra el estado completo de Pi",
   "fb9c21fffbf9a7a4": ["Abrir agentes, ", ["agents"]],
   "da53e8b2e6b0f117": "Abre los subagentes de este turno",

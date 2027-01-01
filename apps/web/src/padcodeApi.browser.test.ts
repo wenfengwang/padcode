@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vite-plus/test";
 
 import { EnvironmentId } from "@t3tools/contracts";
-import { fetchFollowUpAttachment, resolveAuthGateState } from "./padcodeApi";
+import { fakeTimers } from "../test/render";
+import { fetchFollowUpAttachment, fetchPaddockToken, resolveAuthGateState } from "./padcodeApi";
 import { activatePadcodeAccount } from "./state/padcodeAuth";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { agentDirectoryAtom, refreshAgentDirectory } from "./state/agents";
@@ -41,4 +42,20 @@ it("does not read agents for an unconfirmed or refused account, even from a sand
   refreshAgentDirectory(appAtomRegistry);
   await Promise.resolve();
   expect(network.mock.calls.map(([input]) => new URL(String(input)).pathname)).toEqual(["/me"]);
+});
+
+it("gives up reading the account and a token when the API never answers", async () => {
+  vi.stubEnv("VITE_PADCODE_API_URL", "https://api.padcode.test");
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => vi.unstubAllEnvs());
+  using _timers = fakeTimers();
+  using network = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(() => new Promise<Response>(() => {}));
+  const token = fetchPaddockToken({ agentIds: ["agt_one"] }).catch((error: unknown) => error);
+  const account = resolveAuthGateState();
+  await vi.advanceTimersByTimeAsync(44_999);
+  expect(await token).toMatchObject({ status: 0, code: "network_error" });
+  expect(await account).toMatchObject({ status: "requires-auth" });
+  expect(network.mock.calls.every(([, init]) => init?.signal?.aborted)).toBe(true);
 });

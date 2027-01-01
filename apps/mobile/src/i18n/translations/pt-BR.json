@@ -10708,6 +10708,30 @@
   "106be1e8dc6f2be8": "Direcionar",
   "c09ec4b564598a2f": "Reiniciar",
   "1c536540feb64924": "Atualizar mensagem na fila",
+  "283bf576ce89174e": [["queuedCount"], " na fila, enviadas: ", ["sentCount"]],
+  "7b87ef2851eb7a78": ["Abrir fila, ", ["queuedCount"], " na fila, enviadas: ", ["sentCount"]],
+  "9e3a4a0cd3cbace0": "Abre as mensagens da fila para enviar agora, editar ou remover. As mensagens já enviadas não podem ser alteradas.",
+  "0a15a5a16d778a42": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Enviadas: ", ["count"]],
+        "other": ["Enviadas: ", ["count"]]
+      }
+    ]
+  ],
+  "e0e3796d37a05b1b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Abrir fila, enviadas: ", ["count"]],
+        "other": ["Abrir fila, enviadas: ", ["count"]]
+      }
+    ]
+  ],
+  "a39386789811f91f": "Mostra as mensagens já enviadas ao agente, que não podem ser editadas nem removidas",
   "3d99040e64e890ed": "Mostra o status completo do Pi",
   "fb9c21fffbf9a7a4": ["Abrir agentes, ", ["agents"]],
   "da53e8b2e6b0f117": "Abre os subagentes deste turno",

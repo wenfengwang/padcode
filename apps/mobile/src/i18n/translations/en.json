@@ -10565,6 +10565,28 @@
   "106be1e8dc6f2be8": "Steer",
   "c09ec4b564598a2f": "Restart",
   "1c536540feb64924": "Update queued message",
+  "283bf576ce89174e": [["queuedCount"], " queued, ", ["sentCount"], " sent"],
+  "7b87ef2851eb7a78": ["Open queue, ", ["queuedCount"], " queued, ", ["sentCount"], " sent"],
+  "9e3a4a0cd3cbace0": "Opens queued messages to send now, edit, or remove. Messages already sent can't be changed.",
+  "0a15a5a16d778a42": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " sent"]
+      }
+    ]
+  ],
+  "e0e3796d37a05b1b": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Open queue, ", ["count"], " sent"]
+      }
+    ]
+  ],
+  "a39386789811f91f": "Shows messages already sent to the agent, which can't be edited or removed",
   "3d99040e64e890ed": "Shows the full Pi status",
   "fb9c21fffbf9a7a4": ["Open agents, ", ["agents"]],
   "da53e8b2e6b0f117": "Opens this turn's subagents",
