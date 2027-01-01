@@ -1370,13 +1370,15 @@ function deriveTurnFolds(input: {
         ? resolve(msg`Worked for ${{ duration }}`)
         : resolve(msg("Worked"));
 
-    // The top row keeps the whole turn's time, steers included. Work after a
-    // steer folds under its own row below that steer, keyed apart from the run
-    // so each segment opens on its own.
+    // The first row that shows keeps the whole turn's label and time, steers
+    // included. Work after a steer folds under its own row below that steer,
+    // keyed apart from the run so each segment opens on its own.
     const segmentHiddenIds = (entries: ReadonlyArray<TimelineEntry>) =>
       new Set(entries.flatMap((entry) => (hiddenEntryIds.has(entry.id) ? [entry.id] : [])));
     const firstSegment = group.entries.slice(0, group.steerSegments[0]?.startIndex);
+    let labelsTurn = true;
     if (hidesNonCompactionWork(firstSegment)) {
+      labelsTurn = false;
       foldsByAnchorEntryId.set(group.anchorEntryId, {
         runId,
         anchorEntryId: group.anchorEntryId,
@@ -1406,11 +1408,13 @@ function deriveTurnFolds(input: {
         createdAt: steer.createdAt,
         hiddenEntryIds: segmentHiddenIds(entries),
         entryIds: new Set(entries.map((entry) => entry.id)),
-        label:
-          segmentMs !== null
+        label: labelsTurn
+          ? label
+          : segmentMs !== null
             ? resolve(msg`Continued for ${{ duration: formatDuration(segmentMs, resolve) }}`)
             : resolve(msg("Continued")),
       });
+      labelsTurn = false;
     }
   }
   return foldsByAnchorEntryId;

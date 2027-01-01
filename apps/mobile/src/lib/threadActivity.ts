@@ -1429,8 +1429,8 @@ function deriveThreadFeedRunFolds(
       : duration
         ? resolve(msg`Worked for ${{ duration }}`)
         : resolve(msg("Worked"));
-    // The top row keeps the whole turn's time. Work after a steer folds under
-    // its own row below that steer, keyed apart so each segment opens alone.
+    // The first row that shows keeps the whole turn's label and time. Work after a steer
+    // folds under its own row below that steer, keyed apart so each segment opens alone.
     const segments = [
       {
         runId,
@@ -1455,6 +1455,7 @@ function deriveThreadFeedRunFolds(
         };
       }),
     ];
+    let labelsTurn = true;
     for (const segment of segments) {
       const anchorEntry = segment.entries.find(
         (entry) => entry.type === "message" || hiddenEntryIds.has(entry.id),
@@ -1478,8 +1479,9 @@ function deriveThreadFeedRunFolds(
         hiddenEntryIds: new Set(
           segment.entries.flatMap((entry) => (hiddenEntryIds.has(entry.id) ? [entry.id] : [])),
         ),
-        label: segment.label,
+        label: labelsTurn ? label : segment.label,
       });
+      labelsTurn = false;
     }
   }
   const covered = new Set(

@@ -5831,28 +5831,63 @@ describe("a Paddock turn's texts once it ends", () => {
       return row.kind === "work-toggle" || row.kind === "work-live" ? ["work"] : [];
     });
 
-  it("adds no duration row to an answer before a steer that hid nothing", () => {
-    const steps: PaddockTestStep[] = [
-      ask,
-      ["think", "", 1],
-      ["text", ANSWER, 20],
+  describe("puts the whole turn's label on the first duration row that shows", () => {
+    const answered: PaddockTestStep[] = [ask, ["think", "", 1], ["text", ANSWER, 20]];
+    const worked: PaddockTestStep[] = [ask, ["tool", "git log", 2], ["text", ANSWER, 20]];
+    const second: PaddockTestStep[] = [
       steer,
       ["think", "", 131],
       ["tool", "echo second", 132],
+      ["text", T3, 200],
+    ];
+    const third: PaddockTestStep[] = [
+      ["steer", FOLLOW_UP, 210],
+      ["tool", "echo third", 212],
       ["text", FINAL, 300],
     ];
-    const settled = [ASK, ANSWER, STEER, "Continued for 2m 50s", FINAL];
-    expect(rows([done(steps)])).toEqual(settled);
-    expect(rows([done(steps), nextTurn]).slice(0, settled.length)).toEqual(settled);
 
-    const live = deriveMessagesTimelineRowsWithState(
-      timelineInput([{ ...done(steps.slice(0, -1)), state: "running" }]),
-    );
-    expect(live.rows.some((row) => row.kind === "turn-fold")).toBe(false);
-    const ended = timelineInput([done(steps)]);
-    expect(deriveMessagesTimelineRowsWithState(ended, live).rows).toEqual(
-      deriveMessagesTimelineRows(ended),
-    );
+    it.each([
+      [
+        "a completed turn whose first segment hides nothing",
+        done([...answered, ...second]),
+        [ASK, ANSWER, STEER, "Worked for 5m 5s", T3],
+      ],
+      [
+        "a stopped turn whose first segment hides nothing",
+        stopped([...answered, ...second]),
+        [ASK, ANSWER, STEER, "You stopped after 6m 8s", T3, STOP],
+      ],
+      [
+        "a turn whose first segment hides work",
+        done([...worked, ...second]),
+        [ASK, "Worked for 5m 5s", ANSWER, STEER, "Continued for 1m 10s", T3],
+      ],
+      [
+        "a turn with two steers whose first segment hides nothing",
+        done([...answered, ...second, ...third]),
+        [ASK, ANSWER, STEER, "Worked for 5m 5s", FOLLOW_UP, "Continued for 1m 30s", FINAL],
+      ],
+    ])("%s", (_name, turn, expected) => {
+      expect(rows([turn, nextTurn]).slice(0, expected.length)).toEqual(expected);
+      if (turn.state === "completed") expect(rows([turn])).toEqual(expected);
+    });
+
+    it("gives a turn that ends live the rows a fresh load gives it", () => {
+      const steps = [...answered, ...second, ...third];
+      const live = deriveMessagesTimelineRowsWithState(
+        timelineInput([{ ...done(steps.slice(0, -1)), state: "running" }]),
+      );
+      expect(live.rows.some((row) => row.kind === "turn-fold")).toBe(false);
+      const ended = timelineInput([done(steps)]);
+      const { rows: settled } = deriveMessagesTimelineRowsWithState(ended, live);
+      expect(settled).toEqual(deriveMessagesTimelineRows(ended));
+      expect(
+        settled.flatMap((row) => (row.kind === "turn-fold" ? [[row.label, row.runId]] : [])),
+      ).toEqual([
+        ["Worked for 5m 5s", expect.stringMatching(/^trn_1:steer:/)],
+        ["Continued for 1m 30s", expect.stringMatching(/^trn_1:steer:/)],
+      ]);
+    });
   });
 
   it.each([
