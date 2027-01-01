@@ -22,6 +22,7 @@ import {
   type VcsStatusResult,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { use } from "react";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -47,6 +48,8 @@ const state = vi.hoisted(() => ({
   status: null as unknown as ResultAtom<VcsStatusResult>,
   statusByCwd: new Map<string, ResultAtom<VcsStatusResult>>(),
   taskFolder: null as ResultAtom<unknown> | null,
+  projection: null as unknown,
+  repositories: null as ResultAtom<unknown> | null,
   localRefs: null as unknown as ResultAtom<VcsListRefsResult>,
   remoteRefs: null as unknown as ResultAtom<VcsListRefsResult>,
   commits: null as unknown as ResultAtom<ReviewBranchCommitsResult>,
@@ -65,6 +68,11 @@ const state = vi.hoisted(() => ({
     items: new Map<string, unknown>(),
   },
 }));
+
+const { TimelineContext } = await vi.hoisted(async () => {
+  const { createContext } = await import("react");
+  return { TimelineContext: createContext<unknown>(null) };
+});
 
 vi.mock("~/state/server", () => ({
   serverEnvironment: { configValueAtom: () => state.config },
@@ -88,7 +96,7 @@ vi.mock("~/state/vcs", () => ({
 }));
 vi.mock("~/state/entities", () => ({
   useProject: () => state.project,
-  useQuietThreadProjection: () => null,
+  useQuietThreadProjection: () => state.projection,
 }));
 vi.mock("~/state/filesystem", () => ({
   useFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
@@ -109,7 +117,7 @@ vi.mock("~/state/queries", () => ({
   useDebouncedValue: <A,>(value: A) => value,
 }));
 vi.mock("~/state/agentFiles", () => ({
-  listAgentRepositories: () => null,
+  listAgentRepositories: () => state.repositories,
   useAgentFilesRevision: () => "files:1",
   useAgentFilesAccess: () => ({
     canReadFiles: true,
@@ -126,7 +134,7 @@ vi.mock("~/state/paddockThread", () => ({
           shell: state.thread,
           session: { cwd: state.thread.worktreePath ?? state.project.workspaceRoot },
         },
-  usePaddockThreadTimeline: () => state.timeline,
+  usePaddockThreadTimeline: () => use(TimelineContext) ?? state.timeline,
   usePaddockTurnChanges: () => ({ ...paddockTurnChanges(state.timeline), ...state.turnChanges }),
 }));
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => async () => {} }));
@@ -227,9 +235,12 @@ function setup(failedBaseRef: string | null) {
   state.project = { workspaceRoot: "/project", repositoryIdentity: null };
   state.statusByCwd.clear();
   state.taskFolder = null;
+  state.projection = null;
+  state.repositories = null;
   state.timeline = {
     ...state.timeline,
     hasMore: false,
+    loadingMore: false,
     error: null,
     loadMore: vi.fn(async () => {}),
   };
@@ -675,9 +686,11 @@ it.each(["found", "missing", "reselected"])(
     const original = selection();
     const panel = () => (
       <RegistryContext.Provider value={context.registry}>
-        <div className="flex h-[600px] flex-col">
-          <DiffPanel composerDraftTarget={context.threadRef} workspaceMutationId={null} visible />
-        </div>
+        <TimelineContext value={{ ...state.timeline }}>
+          <div className="flex h-[600px] flex-col">
+            <DiffPanel composerDraftTarget={context.threadRef} workspaceMutationId={null} visible />
+          </div>
+        </TimelineContext>
       </RegistryContext.Provider>
     );
     await using screen = await render(panel());
@@ -721,6 +734,140 @@ it.each(["found", "missing", "reselected"])(
     if (outcome === "found") expect(selection()).toEqual(original);
   },
 );
+
+/** A plain folder's 45-turn thread, its newest turns loaded, with `edits` naming a turn's file. */
+function setupPlainFolder(input: {
+  readonly edits: Readonly<Record<number, string>>;
+  readonly repositories?: ReadonlyArray<string>;
+  readonly worktreePath?: string;
+}) {
+  const context = setup("origin/orphan");
+  useDiffPanelStore.getState().selectBranchBaseRef(context.threadRef, null);
+  const folder = input.worktreePath ?? "/project";
+  const load = (turns: number) => {
+    state.timeline.hasMore = turns < 45;
+    state.projection = {
+      projection: {
+        checkpoints: [],
+        checkpointScopes: [],
+        visibleTurnItems: Array.from({ length: turns }, (_, index) => 46 - turns + index).flatMap(
+          (turn) => {
+            const path = input.edits[turn];
+            return path === undefined
+              ? []
+              : [{ item: { type: "file_change", status: "completed", changes: [{ path }] } }];
+          },
+        ),
+      },
+    };
+  };
+  state.thread = { ...state.thread!, worktreePath: input.worktreePath ?? null };
+  state.status = Atom.make(
+    AsyncResult.success({
+      ...AsyncResult.getOrThrow(context.registry.get(state.status)),
+      isRepo: false,
+    }),
+  );
+  state.repositories = Atom.make(
+    AsyncResult.success({
+      folders: (input.repositories ?? ["a", "b"]).map((name) => ({
+        path: `${folder}/${name}`,
+        name,
+        state: "git",
+      })),
+    }),
+  );
+  load(20);
+  const panel = () => (
+    <RegistryContext.Provider value={context.registry}>
+      <TimelineContext value={{ ...state.timeline }}>
+        <div className="flex h-[600px] w-[360px] flex-col">
+          <DiffPanel composerDraftTarget={context.threadRef} workspaceMutationId={null} visible />
+        </div>
+      </TimelineContext>
+    </RegistryContext.Provider>
+  );
+  return { ...context, load, panel };
+}
+const loadedTurnsNotice =
+  "Only the loaded part of this conversation was checked for changed repositories.";
+const repositoryPicker = (name: string) =>
+  page.getByRole("button", { name: `Repository: ${name}`, exact: true });
+
+it("asks for a repository until the loaded turns name the one changed", async () => {
+  using context = setupPlainFolder({ edits: { 5: "b/file.ts" } });
+  await using screen = await render(context.panel());
+  await expect.element(repositoryPicker("Select a repository")).toBeVisible();
+  await expect.element(screen.getByText(loadedTurnsNotice)).toBeVisible();
+  await expect
+    .element(screen.getByText("No net changes in this selection."))
+    .not.toBeInTheDocument();
+  expect(state.timeline.loadMore).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole("button", { name: "Load earlier turns" }));
+  expect(state.timeline.loadMore).toHaveBeenCalledOnce();
+  state.timeline.loadingMore = true;
+  await screen.rerender(context.panel());
+  await expect
+    .element(screen.getByRole("button", { name: "Loading earlier turns…" }))
+    .toBeDisabled();
+  state.timeline.loadingMore = false;
+  context.load(40);
+  await screen.rerender(context.panel());
+  await expect.element(repositoryPicker("Select a repository")).toBeVisible();
+
+  context.load(45);
+  await screen.rerender(context.panel());
+  await expect.element(repositoryPicker("b")).toBeVisible();
+  await expect.element(screen.getByText(loadedTurnsNotice)).not.toBeInTheDocument();
+  expect(state.timeline.loadMore).toHaveBeenCalledOnce();
+});
+
+it("says earlier turns were not checked when a loaded one names a repository", async () => {
+  using context = setupPlainFolder({ edits: { 5: "b/file.ts", 41: "a/file.ts" } });
+  await using screen = await render(context.panel());
+  await expect.element(repositoryPicker("a")).toBeVisible();
+  await expect.element(screen.getByText(loadedTurnsNotice)).toBeVisible();
+  context.load(45);
+  await screen.rerender(context.panel());
+  await expect.element(repositoryPicker("a")).toBeVisible();
+  await expect.element(screen.getByText(loadedTurnsNotice)).not.toBeInTheDocument();
+});
+
+it("keeps the repository the user selects over the ones turns changed", async () => {
+  using context = setupPlainFolder({ edits: { 5: "b/file.ts" } });
+  await using screen = await render(context.panel());
+  await userEvent.click(repositoryPicker("Select a repository"));
+  await userEvent.click(page.getByRole("menuitemradio", { name: "a", exact: true }));
+  await expect.element(repositoryPicker("a")).toBeVisible();
+  await expect.element(screen.getByText("No net changes in this selection.")).toBeVisible();
+  context.load(45);
+  await screen.rerender(context.panel());
+  await expect.element(repositoryPicker("a")).toBeVisible();
+});
+
+it("asks for a repository when the whole conversation names none", async () => {
+  using context = setupPlainFolder({ edits: {} });
+  context.load(45);
+  await using screen = await render(context.panel());
+  await expect.element(repositoryPicker("Select a repository")).toBeVisible();
+  await expect
+    .element(screen.getByText(/file edits in this conversation do not show which repository/))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Load earlier turns" }))
+    .not.toBeInTheDocument();
+});
+
+it.each([
+  { label: "a folder with one repository", repositories: ["a"] },
+  { label: "a worktree thread", worktreePath: "/worktree" },
+])("opens the first repository of $label without asking", async ({ label: _label, ...input }) => {
+  using context = setupPlainFolder({ edits: {}, ...input });
+  await using screen = await render(context.panel());
+  await expect.element(repositoryPicker("a")).toBeVisible();
+  await expect.element(screen.getByText(loadedTurnsNotice)).not.toBeInTheDocument();
+});
 
 it("says a turn diff its tool call recorded only in part is incomplete", async () => {
   using context = setup("origin/orphan");

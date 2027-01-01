@@ -74,7 +74,6 @@ import {
 } from "../lib/diffCollapse";
 import { LIVE_REFRESH_MIN_INTERVAL_MS, useLiveRefresh } from "../hooks/useLiveRefresh";
 import { useProject, useQuietThreadProjection } from "../state/entities";
-import { threadErrorText } from "@t3tools/client-runtime/state/threads";
 import {
   usePaddockThread,
   usePaddockThreadTimeline,
@@ -91,6 +90,7 @@ import { DiffFilePathCopyButton } from "./DiffFilePathCopyButton";
 import { DiffPanelLoadingState, DiffPanelShell, type DiffPanelMode } from "./DiffPanelShell";
 import { useDiffWorkerPool, useDiffWorkerPoolReady } from "./DiffWorkerPoolProvider";
 import { DiffStatLabel } from "./chat/DiffStatLabel";
+import { LoadEarlierTurns, LoadedTurnsNotice } from "./chat/LoadEarlierTurns";
 import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
 import { DiffFileTree } from "./diffs/DiffFileTree";
 import { FileExplorerPane } from "./files/FileExplorerPane";
@@ -240,21 +240,6 @@ const DiffFileHeaderSuffix = memo(function DiffFileHeaderSuffix({
   );
 });
 
-function LoadEarlierTurns() {
-  const gt = useGT();
-  const messages = useMessages();
-  const timeline = usePaddockThreadTimeline();
-  if (!timeline) return null;
-  return (
-    <div className="flex flex-col items-center gap-2">
-      {timeline.error ? <p role="status">{threadErrorText(timeline.error, messages)}</p> : null}
-      <InlineButton onClick={() => void timeline.loadMore()}>
-        {timeline.error ? gt`Retry` : gt`Load earlier turns`}
-      </InlineButton>
-    </div>
-  );
-}
-
 interface DiffPanelProps {
   mode?: DiffPanelMode;
   composerDraftTarget: ScopedThreadRef | DraftId;
@@ -369,20 +354,21 @@ export default function DiffPanel({
         })
       : null,
   );
+  const changedRepositories =
+    repositoryStructure === null
+      ? NO_GIT_REPOSITORIES
+      : mergeChangedRepositories(
+          threadChangedRepositories(repositoryStructure.projection),
+          agentChangedRepositories({
+            files: agentEditedFiles(
+              repositoryStructure.projection.visibleTurnItems,
+              activeCwd ?? null,
+            ),
+            folders: agentFoldersQuery.data?.folders ?? [],
+          }),
+        );
   const gitRepositories = threadGitRepositories({
-    changed:
-      repositoryStructure === null
-        ? NO_GIT_REPOSITORIES
-        : mergeChangedRepositories(
-            threadChangedRepositories(repositoryStructure.projection),
-            agentChangedRepositories({
-              files: agentEditedFiles(
-                repositoryStructure.projection.visibleTurnItems,
-                activeCwd ?? null,
-              ),
-              folders: agentFoldersQuery.data?.folders ?? [],
-            }),
-          ),
+    changed: changedRepositories,
     taskFolder: taskFolderQuery.data?.taskFolder ?? null,
     folders: projectFoldersQuery.data?.folders ?? agentFoldersQuery.data?.folders ?? null,
     threadCwd: activeCwd ?? null,
@@ -398,10 +384,21 @@ export default function DiffPanel({
     gitRepositoryPath !== null &&
     savedGitRepository === undefined &&
     (taskFolderQuery.isPending || projectFoldersQuery.isPending || agentFoldersQuery.isPending);
+  // The thread's loaded edits stand in for a choice the user has not made.
+  const infersGitRepository =
+    paddockThread !== null &&
+    threadWorktreePath === null &&
+    !threadFolderIsRepo &&
+    !gitRepositoryResolving &&
+    savedGitRepository === undefined &&
+    gitRepositories.length > 1;
+  const needsGitRepositoryChoice = infersGitRepository && changedRepositories.length === 0;
   const gitRepository =
-    savedGitRepository ?? (threadFolderIsRepo ? null : (gitRepositories[0] ?? null));
-  const gitCwd = gitRepositoryResolving ? null : (gitRepository?.cwd ?? activeCwd);
-  const isGitRepo = threadFolderIsRepo || gitRepository !== null;
+    savedGitRepository ??
+    (threadFolderIsRepo || needsGitRepositoryChoice ? null : (gitRepositories[0] ?? null));
+  const gitCwd =
+    gitRepositoryResolving || needsGitRepositoryChoice ? null : (gitRepository?.cwd ?? activeCwd);
+  const isGitRepo = threadFolderIsRepo || needsGitRepositoryChoice || gitRepository !== null;
   const turnChanges = usePaddockTurnChanges();
   const turnDiffSummaries = turnChanges.summaries;
   const orderedTurnDiffSummaries = turnDiffSummaries.toSorted((left, right) => {
@@ -446,6 +443,8 @@ export default function DiffPanel({
       : (turnChanges.items.get(toolCallKey) ?? childToolCallItem ?? undefined);
 
   const historyComplete = turnChanges.history === "complete";
+  const timeline = usePaddockThreadTimeline();
+  const historyOpening = turnChanges.history === "loading" && timeline?.loadingMore !== true;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only a complete timeline can retire a persisted turn selection
   useEffect(() => {
     if (!routeThreadRef || storedDiffSelection.kind !== "turn" || !historyComplete) return;
@@ -616,6 +615,9 @@ export default function DiffPanel({
   };
 
   const threadFolderName = activeProject?.title ?? gt`Workspace folder`;
+  const gitRepositoryLabel = needsGitRepositoryChoice
+    ? gt`Select a repository`
+    : (gitRepository?.name ?? threadFolderName);
   const preview = branchDiffPreview.data;
   const gitDiff = selectedGitSource?.diff;
 
@@ -1294,6 +1296,8 @@ export default function DiffPanel({
                         ? gt`Checking file access...`
                         : (fileAccess.error ?? gt`This connection cannot read local diffs.`)}
                     </DropdownMenuItem>
+                  ) : needsGitRepositoryChoice ? (
+                    <DropdownMenuItem disabled>{gt`Select a repository`}</DropdownMenuItem>
                   ) : branchCommits === null ? (
                     <DropdownMenuItem disabled>
                       <T>Loading commits...</T>
@@ -1323,14 +1327,16 @@ export default function DiffPanel({
             <DropdownMenuTrigger
               render={<Button size="xs" variant="ghost-muted" />}
               className="min-w-14 max-w-48 shrink"
-              aria-label={gt`Repository: ${{ name: gitRepository?.name ?? threadFolderName }}`}
+              aria-label={gt`Repository: ${{ name: gitRepositoryLabel }}`}
             >
-              <span className="truncate">{gitRepository?.name ?? threadFolderName}</span>
+              <span className="truncate">{gitRepositoryLabel}</span>
               <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="max-h-80 max-w-72">
               <DropdownMenuRadioGroup
-                value={gitRepository?.repositoryPath ?? THREAD_FOLDER}
+                value={
+                  needsGitRepositoryChoice ? "" : (gitRepository?.repositoryPath ?? THREAD_FOLDER)
+                }
                 onValueChange={selectGitRepository}
               >
                 {threadFolderIsRepo ? (
@@ -1695,7 +1701,13 @@ export default function DiffPanel({
         </div>
       ) : selectedRunId !== null && selectedTurn === undefined && !isLoadingSelectedPatch ? (
         <div className="flex flex-1 items-center justify-center px-5 text-center text-xs text-muted-foreground/70">
-          {historyComplete ? <T>No completed turns yet.</T> : <LoadEarlierTurns />}
+          {historyComplete ? (
+            <T>No completed turns yet.</T>
+          ) : (
+            <div className="flex flex-col items-center gap-2">
+              <LoadEarlierTurns />
+            </div>
+          )}
         </div>
       ) : isGitSelection && !canReadFiles ? (
         fileAccess.isPending ? (
@@ -1705,9 +1717,30 @@ export default function DiffPanel({
             {fileAccess.error ?? gt`This connection cannot read local diffs.`}
           </div>
         )
+      ) : isGitSelection && needsGitRepositoryChoice ? (
+        historyOpening ? (
+          <DiffPanelLoadingState label={selectedPatchLoadingLabel} />
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 px-5 text-center text-xs text-muted-foreground/70">
+            <p className="font-medium text-foreground">{gt`Select a repository`}</p>
+            {historyComplete ? (
+              <p>
+                <T>
+                  The file edits in this conversation do not show which repository changed. Select
+                  one to check its changes.
+                </T>
+              </p>
+            ) : (
+              <LoadedTurnsNotice className="flex flex-col items-center gap-2" />
+            )}
+          </div>
+        )
       ) : (
         <>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+            {isGitSelection && infersGitRepository && (
+              <LoadedTurnsNotice className="flex shrink-0 flex-wrap gap-x-2 gap-y-1 border-b border-border/70 bg-muted/40 px-3 py-1.5 text-2xs text-muted-foreground" />
+            )}
             {preview?.incomplete && (selectedPatchError || !isLoadingSelectedPatch) && (
               <p className="shrink-0 border-b border-border/70 bg-muted/40 px-3 py-1.5 text-2xs text-muted-foreground">
                 {selectedPatchError
