@@ -6,7 +6,7 @@ describe("sessionPermissionsUnavailableMessage", () => {
   it("asks to connect when the environment is disconnected", () => {
     expect(
       sessionPermissionsUnavailableMessage({ connected: false, failed: true, rejected: true }),
-    ).toContain("Connect to this environment");
+    ).toContain("Connect to this server");
   });
 
   it("reports rejection before failure since retrying will not help", () => {

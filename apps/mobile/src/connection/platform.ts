@@ -220,7 +220,7 @@ const layerCapabilities = Layer.effectContext(
               new ConnectionBlockedError({
                 reason: "unsupported",
                 detail: m(
-                  msg`${{ feature: "SSH" }} environments are only available in the desktop app.`,
+                  msg`${{ feature: "SSH" }} servers are only available in the desktop app.`,
                 ),
               }),
             ),
@@ -230,7 +230,7 @@ const layerCapabilities = Layer.effectContext(
               new ConnectionBlockedError({
                 reason: "unsupported",
                 detail: m(
-                  msg`${{ feature: "SSH" }} environments are only available in the desktop app.`,
+                  msg`${{ feature: "SSH" }} servers are only available in the desktop app.`,
                 ),
               }),
             ),

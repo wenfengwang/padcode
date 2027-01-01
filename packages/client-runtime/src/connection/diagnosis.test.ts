@@ -180,7 +180,7 @@ describe("presentConnectionDiagnosis", () => {
   it("does not report hops as working when the failure names none", () => {
     const failure = new ConnectionBlockedError({
       reason: "authentication",
-      detail: "Your cloud sign-in changed. Sign in again to authorize the environment.",
+      detail: "Your cloud sign-in changed. Sign in again to authorize the server.",
     });
     expect(results(backoff(failure))).not.toContainEqual(expect.stringMatching(/:ok$/));
   });

@@ -74,9 +74,7 @@ const buildEnvironmentAuthHeaders = Effect.fn("environmentHttpAuth.buildEnvironm
     }
     if (Option.isNone(signer)) {
       return yield* new RemoteEnvironmentAuthFetchError({
-        ...translatableMessage(
-          msg("No DPoP signer is available to authorize the environment request."),
-        ),
+        ...translatableMessage(msg("No DPoP signer is available to authorize the server request.")),
         cause: authorization._tag,
       });
     }
@@ -87,7 +85,7 @@ const buildEnvironmentAuthHeaders = Effect.fn("environmentHttpAuth.buildEnvironm
           (cause) =>
             new RemoteEnvironmentAuthFetchError({
               ...translatableMessage(
-                msg("Could not create the environment request authorization proof."),
+                msg("Could not create the server request authorization proof."),
               ),
               cause,
             }),
@@ -215,14 +213,14 @@ const executeEnvironmentRequest = Effect.fnUntraced(function* <
         if (remote === undefined || Option.isNone(remote)) {
           return yield* new RemoteEnvironmentAuthFetchError({
             ...translatableMessage(
-              msg("No relay authorization service is available for the environment request."),
+              msg("No relay authorization service is available for the server request."),
             ),
             cause: input.prepared.target._tag,
           });
         }
         const authFetchError = (cause: unknown) =>
           new RemoteEnvironmentAuthFetchError({
-            ...translatableMessage(msg("Could not authorize the environment request.")),
+            ...translatableMessage(msg("Could not authorize the server request.")),
             cause,
           });
         const direct = authorization.directConnection;
@@ -290,9 +288,7 @@ const executeEnvironmentRequest = Effect.fnUntraced(function* <
           continue;
         }
         return yield* new RemoteEnvironmentAuthFetchError({
-          ...translatableMessage(
-            msg("The environment rejected the renewed session authorization."),
-          ),
+          ...translatableMessage(msg("The server rejected the renewed session authorization.")),
           cause: result.success,
         });
       }

@@ -79,7 +79,7 @@ export function PullRequestEditScreen({ route }: StaticScreenProps<PullRequestEd
       : !permissions.connected
         ? gt`Reconnect to save changes.`
         : !canWrite
-          ? gt`This device isn't allowed to change source control on this environment.`
+          ? gt`This device isn't allowed to change source control on this server.`
           : params.field === "comment"
             ? gt`You can't edit this comment.`
             : gt`You can't edit this ${select(

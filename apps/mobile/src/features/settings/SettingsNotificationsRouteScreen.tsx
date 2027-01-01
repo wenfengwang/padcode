@@ -219,7 +219,7 @@ function SignedInSettingsNotificationsRouteScreen() {
   const reportPartialEnvironmentUpdate = (updatedEnvironments: ReadonlyArray<string>) => {
     if (updatedEnvironments.length === 0) return false;
     Dialog.alert(
-      gt`Some environments were updated`,
+      gt`Some servers were updated`,
       gt`The device setting was not saved. The new setting was applied to: ${{ environments: updatedEnvironments.join(", ") }}.`,
     );
     return true;
@@ -275,8 +275,8 @@ function SignedInSettingsNotificationsRouteScreen() {
 
     if (updateResult.value.environmentsNeedUpdate) {
       Dialog.alert(
-        gt`Some environments need an update`,
-        gt`The device preference was saved. Update older environment servers to apply the setting there.`,
+        gt`Some servers need an update`,
+        gt`The device preference was saved. Update older servers to apply the setting there.`,
       );
     } else if (getPushRegistrationStatus() === "registered") {
       Dialog.alert(
@@ -305,8 +305,8 @@ function SignedInSettingsNotificationsRouteScreen() {
     }
     if (updateResult.value.environmentsNeedUpdate) {
       Dialog.alert(
-        gt`Some environments need an update`,
-        gt`The device preference was saved. Update older environment servers to apply the setting there.`,
+        gt`Some servers need an update`,
+        gt`The device preference was saved. Update older servers to apply the setting there.`,
       );
     }
   };

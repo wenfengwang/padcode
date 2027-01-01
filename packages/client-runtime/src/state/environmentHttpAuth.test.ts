@@ -590,7 +590,7 @@ describe("authenticated environment HTTP requests", () => {
 
       expect(error).toMatchObject({
         _tag: "RemoteEnvironmentAuthFetchError",
-        message: "The environment rejected the renewed session authorization.",
+        message: "The server rejected the renewed session authorization.",
       });
       expect(harness.calls).toHaveLength(2);
       const rejectedLookup = AsyncResult.failure<AuthSessionState, typeof error>(Cause.fail(error));
@@ -641,7 +641,7 @@ describe("authenticated environment HTTP requests", () => {
 
       expect(error).toMatchObject({
         _tag: "RemoteEnvironmentAuthFetchError",
-        message: "Could not authorize the environment request.",
+        message: "Could not authorize the server request.",
         cause: failure,
       });
       expect(harness.calls).toEqual([]);
@@ -659,7 +659,7 @@ describe("authenticated environment HTTP requests", () => {
 
       expect(error).toMatchObject({
         _tag: "RemoteEnvironmentAuthFetchError",
-        message: "No relay authorization service is available for the environment request.",
+        message: "No relay authorization service is available for the server request.",
       });
       expect(harness.calls).toEqual([]);
     }),

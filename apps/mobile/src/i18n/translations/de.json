@@ -331,8 +331,8 @@
       }
     ]
   ],
-  "69e4bb36d58ceb85": [
-    "Kein Arbeitsbereich in dieser Umgebung kann ",
+  "d8a3a619a77f381c": [
+    "Kein Arbeitsbereich auf diesem Server kann ",
     ["host"],
     "/",
     ["repository"],
@@ -2469,7 +2469,6 @@
   "54c7a415088f5c81": "Thread-Titel",
   "33b07bcd1921d68d": "Arbeitsbereichssymbol",
   "24d18b9255dd3a99": "Arbeitsbereichsname",
-  "276c164b589875ce": "Umgebung",
   "5ddfcfbf50681002": "Branch und Worktree",
   "5f4b5c713e83e97f": "Laufende Terminals",
   "cf8ae88059c0f90f": "Pull Request",
@@ -2512,11 +2511,11 @@
     " angezeigt."
   ],
   "f2364cf2e915fb11": "Der Autorisierungsnachweis für die WebSocket-Verbindung konnte nicht erstellt werden.",
-  "fa218ed09d743bea": "Deine Cloud-Anmeldung hat sich geändert. Melde dich erneut an, um die Umgebung zu autorisieren.",
+  "52e2f23428080ac3": "Deine Cloud-Anmeldung hat sich geändert. Melde dich erneut an, um den Server zu autorisieren.",
   "b333695edbedd54d": "Warte, bis die Anmeldung bei T3 Connect geladen ist.",
-  "84d2e00915e85ac4": "Der Autorisierungsnachweis für die Umgebung konnte nicht erstellt werden.",
-  "bb92b468263bf828": "Der Autorisierungsschlüssel der Umgebung konnte nicht geladen werden.",
-  "10a08bee0ec77b65": "Zeitüberschreitung beim Erneuern der Zugangsdaten der Umgebung.",
+  "3c5caef6d078cb9b": "Der Autorisierungsnachweis für den Server konnte nicht erstellt werden.",
+  "5bac672466f3dfbd": "Der Autorisierungsschlüssel des Servers konnte nicht geladen werden.",
+  "b2df15f45702e08a": "Zeitüberschreitung beim Erneuern der Zugangsdaten des Servers.",
   "9c707077ee352c90": [
     "Dieser Client wird von diesem Server nicht unterstützt. Aktualisiere deine App oder verwende eine kompatible Version, um dich mit ",
     ["host"],
@@ -2647,12 +2646,12 @@
     ["expected"],
     "). Entferne diese Verbindung und füge sie erneut hinzu."
   ],
-  "6a7eefcdebd51956": "Die Zugangsdaten der Umgebung sind ungültig.",
-  "0a923bdf389555ac": "Die Zugangsdaten der Umgebung gewähren nicht den erforderlichen Zugriff.",
-  "b554ce38015db36b": "Die Umgebung hat die Authentifizierungsanfrage abgelehnt.",
-  "db50d2b507e02eee": "Der Endpunkt der Umgebung wurde nicht gefunden.",
+  "b0386bc1a55ed5e2": "Die Zugangsdaten des Servers sind ungültig.",
+  "9a629b4f552d775a": "Die Zugangsdaten des Servers gewähren nicht den erforderlichen Zugriff.",
+  "c0626d8cf2be3c74": "Der Server hat die Authentifizierungsanfrage abgelehnt.",
+  "6fe93bb2da117f84": "Der Endpunkt des Servers wurde nicht gefunden.",
   "4ae4eca99dafb0dc": "Dieses Gerät wartet auf die Genehmigung auf dem Host.",
-  "c168c9fffdde7ad8": "Die Umgebung konnte die Verbindung nicht autorisieren.",
+  "23471524f16c0a08": "Der Server konnte die Verbindung nicht autorisieren.",
   "306dc7a7b3d1ea18": [["host"], " war ", ["seconds"], " s lang eingefroren"],
   "3fefb8cc98706b0e": [
     "Die CPU ist überlastet (Last ",
@@ -2670,15 +2669,15 @@
   ],
   "0ff33b8f6403fc26": ["Padcode auf ", ["host"], " war zu beschäftigt, um zu antworten."],
   "8abbb805af80b2a5": "Die Kopplungsdaten sind ungültig.",
-  "f0d1a3ad1f6a872f": [
+  "8f33b5e3458a2559": [
     "Diese Adresse führt zu ",
     ["host"],
-    ", einem anderen Rechner. Füge sie stattdessen als eigene Umgebung hinzu."
+    ", einem anderen Rechner. Füge sie stattdessen als eigenen Server hinzu."
   ],
-  "9e0bfb0117e752dd": "Die URL der Umgebung ist ungültig.",
-  "78b74c9039fcde9a": "Nur gespeicherte Bearer-Umgebungen können bearbeitet werden.",
+  "c17c8a60edfa6d34": "Die URL des Servers ist ungültig.",
+  "1af8ecbec4d4c5a9": "Nur gespeicherte Bearer-Server können bearbeitet werden.",
   "3aebd53b885b54da": "Die gespeicherten Bearer-Zugangsdaten sind nicht verfügbar.",
-  "91944040850cf263": "Die Bezeichnung der Umgebung darf nicht leer sein.",
+  "0e542e0d13932b23": "Die Bezeichnung des Servers darf nicht leer sein.",
   "ad70d4930a5d9d73": [
     "Aktualisiere Padcode auf ",
     ["host"],
@@ -2701,11 +2700,11 @@
   "d6cc08524015978e": "Wartet auf Genehmigung",
   "1519e7e4a83d00bb": "Verbindung fehlgeschlagen. Verbinde neu...",
   "279a88b41264b2ee": "Einstellungen für das Pull-Request-Routing sind auf diesem Client nicht verfügbar.",
-  "6321741d2a855181": "Diese Umgebung hat keinen gespeicherten Verbindungsendpunkt.",
-  "d1e6755c9ba29266": [
+  "683ed5775c705af6": "Dieser Server hat keinen gespeicherten Verbindungsendpunkt.",
+  "115ff71ab54b50b1": [
     "Diese Adresse gibt sich als ",
     ["host"],
-    " aus, das bereits gespeichert ist. Füge sie stattdessen in den Einstellungen dieser Umgebung als Route hinzu."
+    " aus, das bereits gespeichert ist. Füge sie stattdessen in den Einstellungen dieses Servers als Route hinzu."
   ],
   "dbd54874f8c4c135": "Die Routenreihenfolge muss jede gespeicherte Route genau einmal enthalten.",
   "29c315e16c5b92cc": "T3 Connect-Umgebungen können hier nicht umbenannt werden.",
@@ -2723,8 +2722,8 @@
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Gib den vollständigen Namen im Format Besitzer/Repository ein.",
   "96b3169e1d9c0b8f": "Gib einen Arbeitsbereichspfad ein.",
-  "4959f93cc44b0b17": "Windows-Pfade werden nur in Windows-Umgebungen unterstützt.",
-  "cbf38b088f6ec627": "Relative Pfade erfordern einen aktiven Arbeitsbereich in dieser Umgebung.",
+  "10fe7c18ed38798c": "Windows-Pfade werden nur auf Windows-Servern unterstützt.",
+  "c8d5cb6e0689cba1": "Relative Pfade erfordern einen aktiven Arbeitsbereich auf diesem Server.",
   "52e0f2acd8eefc92": "Angehängtes Bild",
   "a9406cb603a18154": "Angehängte Bilder",
   "d18a37db2d462005": ["Datei: ", ["name"]],
@@ -2851,27 +2850,27 @@
   "33a1468c910c1c59": "Zeitüberschreitung beim Abrufen des Sitzungstokens für T3 Connect.",
   "3d04fa76db44a4c8": ["Diese Verbindung erfordert ", ["scope"], "."],
   "849d98121b8e81c5": [["host"], " ist nicht verbunden."],
-  "0521142bfed308ba": [
-    "Der Endpunkt der Remote-Umgebung ",
+  "b061938e306ade0a": [
+    "Der Endpunkt des Remote-Servers ",
     ["url"],
     " hat den nicht deklarierten Status ",
     ["status"],
     " zurückgegeben."
   ],
-  "9457c6afcbccb4fb": [
-    "Zeitüberschreitung beim Endpunkt der Remote-Umgebung ",
+  "5711e710b1319edd": [
+    "Zeitüberschreitung beim Endpunkt des Remote-Servers ",
     ["url"],
     " nach ",
     ["timeoutMs"],
     " ms."
   ],
-  "62111f83eab9de94": [
-    "Der Endpunkt der Remote-Umgebung hat eine ungültige Antwort von ",
+  "f15ade712ad719c0": [
+    "Der Endpunkt des Remote-Servers hat eine ungültige Antwort von ",
     ["url"],
     " zurückgegeben."
   ],
-  "35348754fe18ee78": [
-    "Der Endpunkt der Remote-Umgebung ",
+  "1694a3489a439e96": [
+    "Der Endpunkt des Remote-Servers ",
     ["url"],
     " konnte nicht abgerufen werden (",
     ["cause"],
@@ -2903,12 +2902,12 @@
     ]
   ],
   "5906e2d9c2a37c35": ["„", ["name"], "“ überschreitet das Anhanglimit von ", ["size"], "."],
-  "eb6ece736b73c30b": "Kein DPoP-Signierer verfügbar, um die Anfrage an die Umgebung zu autorisieren.",
-  "1cc3606699b32265": "Der Autorisierungsnachweis für die Anfrage an die Umgebung konnte nicht erstellt werden.",
-  "b99d23b1147d1483": "Kein Relay-Autorisierungsdienst für die Anfrage an die Umgebung verfügbar.",
-  "4e2c7d3a46bfc1a4": "Die Anfrage an die Umgebung konnte nicht autorisiert werden.",
-  "a38602a0ece3f34d": "Die Umgebung hat die erneuerte Sitzungsautorisierung abgelehnt.",
-  "83297c79d5753217": "Diese Umgebung ist nicht verbunden.",
+  "1a353de1645c9276": "Kein DPoP-Signierer verfügbar, um die Anfrage an den Server zu autorisieren.",
+  "a46d47eec85db48b": "Der Autorisierungsnachweis für die Anfrage an den Server konnte nicht erstellt werden.",
+  "f88fe8c85768d200": "Kein Relay-Autorisierungsdienst für die Anfrage an den Server verfügbar.",
+  "eb0f6a21fa025bed": "Die Anfrage an den Server konnte nicht autorisiert werden.",
+  "d9b3b7fedfa6e9f6": "Der Server hat die erneuerte Sitzungsautorisierung abgelehnt.",
+  "d39be26d6bc5ffba": "Dieser Server ist nicht verbunden.",
   "e97081b544864b59": "Committen",
   "e7b903477a595cf7": "Pushen",
   "f6a09d428343a9b9": [["shortLabel"], " anzeigen"],
@@ -3128,8 +3127,8 @@
   "a338ec1b5745c745": [["count"], " s"],
   "416268289fa2ef0f": [["count"], " Min."],
   "87bf9917a9349f91": [["hours"], " Std. ", ["minutes"], " Min."],
-  "16fdda75ed209332": "Die Umgebung hat keine Sitzung.",
-  "73697a9ce78c8797": "Die Quellumgebung ist nicht verbunden.",
+  "677bb00e5d015794": "Der Server hat keine Sitzung.",
+  "7cd654a49e130947": "Der Quellserver ist nicht verbunden.",
   "e22d22e87a363f1a": "Diese Datei ist zu groß zum Öffnen.",
   "45c4a85894790974": "Diese Datei ist nicht mehr vorhanden.",
   "6c6e3132536d3cb2": "Du hast keinen Zugriff auf diese Datei.",
@@ -3148,10 +3147,10 @@
     ["server"],
     " entfernen?"
   ],
-  "3679c50be037d307": "Diese Umgebungssitzung ist nicht mehr gültig (invalid_credential). Lade die Seite neu oder beende Padcode und öffne es erneut.",
-  "bc5b3e98befaf0e5": ["Umgebung ", ["environmentId"], " ist offline."],
-  "a73d2c3ed489108b": ["Umgebung ", ["environmentId"], " ist blockiert."],
-  "c1600e511e771dce": ["Umgebung ", ["environmentId"], " ist nicht verbunden."],
+  "527baf147a4a6383": "Diese Serversitzung ist nicht mehr gültig (invalid_credential). Lade die Seite neu oder beende Padcode und öffne es erneut.",
+  "21b90cfad3ec32db": ["Server ", ["environmentId"], " ist offline."],
+  "a77f1df7b07e2af4": ["Server ", ["environmentId"], " ist blockiert."],
+  "93dd0e5593240c41": ["Server ", ["environmentId"], " ist nicht verbunden."],
   "90164b8a5bf68c9f": [
     "Es konnte nicht bestätigt werden, dass der Server mit t3@",
     ["version"],
@@ -3207,7 +3206,7 @@
     " erneut zu versuchen."
   ],
   "bea831d808c58a30": "Server-Update fehlgeschlagen:",
-  "7d58eea9b7b3617b": "Die Umgebungsdaten konnten nicht synchronisiert werden.",
+  "fc69b026259b088e": "Die Serverdaten konnten nicht synchronisiert werden.",
   "1f18ce565b54190e": [
     [
       "count",
@@ -3537,7 +3536,7 @@
   "5bf4e4a7d3901fc7": [["count"], " Anbieter werden aktualisiert…"],
   "c0c720add533e30c": "Wird aktualisiert…",
   "8f1d27e2eb919df2": [["environment"], " wird aktualisiert…"],
-  "08450a53b35a1bec": [["count"], " Umgebungen werden aktualisiert…"],
+  "cbbcf54e0d9d874a": [["count"], " Server werden aktualisiert…"],
   "e47bff1f4fec4e62": ["Der Versionskontrollvorgang „", ["operation"], "“ ist nicht verfügbar."],
   "a901983e4e48c1a4": [
     "Die Versionskontrollaktion „",
@@ -5240,16 +5239,16 @@
   "baeb1c0595509188": "Nicht unterstütztes ZIP64-Verzeichnis.",
   "fd84b9005becf313": "Dieses ZIP64-Verzeichnis ist zu groß oder beschädigt.",
   "cc563f6e2a0129a4": "Dieses ZIP-Verzeichnis ist beschädigt.",
-  "0bb31efa69b62247": "Umgebung ansehen",
+  "ff867aa5853a3891": "Server ansehen",
   "f79fceddc0490be3": "Threads, Status, Checkpoints und Konfiguration lesen.",
   "d4d523fadb7d9297": "Aufgaben steuern",
   "380b52407948a23a": "Aufgaben starten, aktualisieren und stoppen.",
-  "1a1d465c97518165": "Umgebungseinstellungen ändern",
-  "246548713fddbef9": "Umgebungseinstellungen und Tastenkürzel bearbeiten.",
+  "a01d8261f5a7b12f": "Servereinstellungen ändern",
+  "8ebc67e6effe80cf": "Servereinstellungen und Tastenkürzel bearbeiten.",
   "50313f4fcf8196cb": "Anbieter verwalten",
   "500858aa642a94f8": "Anbieter und Nutzungsquellen konfigurieren, installieren, anmelden und aktualisieren.",
-  "e2a136edc524cf3a": "Umgebung warten",
-  "2f203d694df1d443": "Den Server aktualisieren und Umgebungsprozesse steuern.",
+  "0bcb79e3f7002363": "Server warten",
+  "868744df65fa447a": "Den Server aktualisieren und seine Prozesse steuern.",
   "3784848cc2c6116c": "Vorschauen steuern",
   "51010804cdb18f40": "Browservorschauen öffnen und die Browserautomatisierung des Hosts nutzen.",
   "ea63f60d442e9f7b": "Diagnose und Nutzung ansehen",
@@ -5274,8 +5273,8 @@
   "33b60e0f1fb5dd0a": "Relay-Einstellungen ändern oder T3 Connect trennen.",
   "131302c65dab486f": "Relay konfigurieren (Admin)",
   "e1b7c11173f4c01a": "T3 Connect einrichten oder ersetzen, einschließlich der vertrauenswürdigen Stelle, die Kopplungsdaten ausstellt.",
-  "b71c623f6b725126": "Verbinde dich mit dieser Umgebung, um die Berechtigungen dieser Sitzung zu sehen.",
-  "e15223b5e89cdd51": "Diese Umgebung hat deine Sitzung nicht akzeptiert. Verbinde dich erneut, um es noch einmal zu versuchen.",
+  "43d030ed81d429fc": "Verbinde dich mit diesem Server, um die Berechtigungen dieser Sitzung zu sehen.",
+  "bc6cdfe6719b9b0e": "Dieser Server hat deine Sitzung nicht akzeptiert. Verbinde dich erneut, um es noch einmal zu versuchen.",
   "599f8a0035749616": "Deine Berechtigungen konnten nicht überprüft werden. Wird automatisch erneut versucht.",
   "1b394c980ee7868d": "Berechtigungen werden geprüft…",
   "25d6c1f546c3d157": "Dokumentvorlage",
@@ -5739,7 +5738,7 @@
   "1c044052eb832c83": ["Melde dich bei ", ["product"], " an, um diese Umgebung zu verbinden."],
   "7869c8cfc8bfe524": ["Die ", ["product"], "-Sitzung ist nicht verfügbar."],
   "fae7a198c6fa085d": ["Die Identität des Mobilgeräts konnte nicht geladen werden: ", ["cause"]],
-  "4a7775ae5fe46d1b": [["feature"], "-Umgebungen sind nur in der Desktop-App verfügbar."],
+  "7aaa9b9498e4234c": [["feature"], "-Server sind nur in der Desktop-App verfügbar."],
   "083d5ea0ddfdc86c": "Diese Datei konnte nicht gelesen werden.",
   "5cc512fd5cc02f57": "Die lokale Datei ist nicht verfügbar.",
   "42c2b330d1501e1d": "Der Anhang ist nicht verfügbar.",
@@ -6472,8 +6471,8 @@
   "2e3cb40f8f455dcd": "Verbinde dich erneut und versuche es noch einmal. Die Datei wurde möglicherweise verschoben oder gelöscht.",
   "13cfc0f405e9b0cf": ["Die Datei wurde unter ", ["path"], " nicht gefunden."],
   "57a3351e8b33d2a4": "Hänge die Datei erneut an und versuch es noch einmal.",
-  "adb036f0d403a9a7": [["label"], " für ausgewählte Umgebungen ausschalten"],
-  "263ba5964fbd81ec": [["label"], " für ausgewählte Umgebungen einschalten"],
+  "d029db057d7ba729": [["label"], " für ausgewählte Server ausschalten"],
+  "47acdaf233b47b3b": [["label"], " für ausgewählte Server einschalten"],
   "53207498f814efe0": "Gemischt · Ausschalten",
   "fd569def3acc6750": "Gemischt · Einschalten",
   "8068c7a69e78a089": "Nachricht schließen",
@@ -6523,7 +6522,7 @@
   "f85063dff043ecce": ["Adresse ", ["url"], ". Browser-Steuerelemente anzeigen"],
   "3e2baa73d40b4fe6": "Diese Adresse konnte nicht geöffnet werden",
   "c51251c6922d0597": "Gib eine http- oder https-URL ein.",
-  "3551bb2834c95a71": "die Umgebung",
+  "3d80dd5fc3455843": "der Server",
   "b55a46e7bc8068f6": [["environment"], " teilt seinen localhost nicht"],
   "82bcca755b3375da": "Der Vorschau-Tunnel ist dort ausgeschaltet, daher öffnen sich seine lokalen Server nur im gestreamten Browser.",
   "02149a5e94cf92b9": "Dieses Gerät kann keine localhost-Seiten öffnen",
@@ -6724,16 +6723,16 @@
   "87f675585aa3c65e": "Servername",
   "343bb0a43eb29020": "Namen eingeben",
   "b745d481a18e6108": "Aus",
-  "c0c0088eed04bdaa": "Versionskontrollanfragen in dieser Umgebung behalten.",
+  "8a730d3e4623bf91": "Versionskontrollanfragen auf diesem Server behalten.",
   "66767f7dc1521327": "PRs lesen",
-  "ee277fa06d5b661e": "PR-Daten mit anderen aktivierten Umgebungen teilen.",
+  "aba5c11cb273aaf8": "PR-Daten mit anderen aktivierten Servern teilen.",
   "37db37a785bc7fb1": "Lesen und handeln",
-  "50b9cb99643f1b8c": "Aktionen können weitergehende Versionskontrollberechtigungen nutzen als die ursprüngliche Umgebung.",
+  "8c6b2d94cb8419b7": "Aktionen können weitergehende Versionskontrollberechtigungen nutzen als der ursprüngliche Server.",
   "0598695e3535662b": "Pull-Request-Routing",
   "e91d7f236678f00d": ["Pull-Request-Routing für ", ["environment"]],
   "db1e3734340dd332": "Berechtigung für Pull-Request-Routing konnte nicht gespeichert werden",
   "f7b7925a1f069786": "Versuch es erneut, bevor du diese Ansicht verlässt.",
-  "126e9cbfa92cec84": "Wähle Umgebungen, denen du vertraust, um PR-Daten zu teilen und den Versionskontrollzugriff der jeweils anderen zu nutzen. Aktiviere es in beiden Umgebungen. Gilt nur für diesen Client.",
+  "74a7d95fec3d6c2e": "Wähle Server, denen du vertraust, um PR-Daten zu teilen und den Versionskontrollzugriff der jeweils anderen zu nutzen. Aktiviere es auf beiden Servern. Gilt nur für diesen Client.",
   "f33d5f086f4c0d05": "Anderen Server verwenden",
   "0a31a239fe10e81b": "Willkommen bei Padcode",
   "bd16f3bf35d754ed": "Melde dich an, um deine Server und Sitzungen anzuzeigen.",
@@ -7204,9 +7203,9 @@
   "9d4dd7d1d3c2c1bf": "Issues nicht verfügbar",
   "72ec41a566d2999e": "Issues aus deinen Ordnern erscheinen hier.",
   "d499607681259951": "Verbinde dich erneut, um Issues zu laden.",
-  "8bb75c2868b9e770": "Aktualisiere den T3-Code-Server der Umgebung, um Issues zu durchsuchen.",
+  "641324cd692d07ec": "Aktualisiere Padcode auf dem Server, um Issues zu durchsuchen.",
   "17c0427a33676a9d": "Erstelle in den Einstellungen einen Server, um seine Issues zu durchsuchen.",
-  "fc6d5dcb13f10325": "Dieses Gerät darf die Versionskontrolle in dieser Umgebung nicht ändern.",
+  "3bd6d03d060f6dc6": "Dieses Gerät darf die Versionskontrolle auf diesem Server nicht ändern.",
   "e3637d4c1e914b96": "Verbinde dich erneut, um Änderungen vorzunehmen.",
   "c0a2d58ea50122a3": "Der Tracker hat es abgelehnt.",
   "6c6f3fe0e66aed59": "Nutzung",
@@ -7676,7 +7675,7 @@
   "786ba7fdc0d8c3cb": "Doppeltippen zum Öffnen. Gedrückt halten für Schnellaktionen.",
   "66f3d1a4e9616bf6": ["Anhang ansehen: ", ["caption"]],
   "6121a350c9f27859": "Verbinde dich erneut, um zu mergen.",
-  "07f72dac46253206": "Diese Umgebung kann Stacks anzeigen, aber nicht mergen.",
+  "083fecc6ad980dd7": "Dieser Server kann Stacks anzeigen, aber nicht mergen.",
   "4933250bfa58a326": "Aktualisiere den Stack vor dem Mergen.",
   "39a66c878b4e7a04": "Stack-Zugehörigkeit konnte nicht geprüft werden. Aktualisiere vor dem Mergen.",
   "6b9d2b7e175ebfa0": "Zugehörigkeit zum Stack wird geprüft…",
@@ -8306,7 +8305,7 @@
       }
     ]
   ],
-  "f2ee07b8f2afa61f": "Diese Umgebungsverbindung ist schreibgeschützt.",
+  "bd43194466a6fe66": "Diese Serververbindung ist schreibgeschützt.",
   "b96cead693434224": "Dieser Anbieter unterstützt das Mergen hier nicht.",
   "1a8f0bc03dd8f2cc": [
     [
@@ -8740,7 +8739,7 @@
   "c253539749f18683": "API-Schlüssel gespeichert · wähle ein Modell, um ihn zu nutzen",
   "820c3ac983ea2d1f": "API-Schlüssel gespeichert",
   "2dbaf558b9e083e2": "Füge einen API-Schlüssel hinzu, um diesen Anbieter zu nutzen",
-  "0941e2e6db428d44": "Bitte einen Administrator der Umgebung, einen API-Schlüssel hinzuzufügen",
+  "1bfe2ba0ac0d7d34": "Bitte einen Administrator des Servers, einen API-Schlüssel hinzuzufügen",
   "dd2d80a21f7be086": [["provider"], " zum Diktieren verwenden?"],
   "e5f06e14a8030fcd": [["disclosure"], " Wähle „Dieses Gerät“, um das Teilen zu beenden."],
   "357ace21164fa023": [["provider"], " verwenden"],
@@ -8854,12 +8853,12 @@
   "2db0c95613f59c24": "App",
   "18040c4f55f3b533": "Version",
   "89607fc089432360": ["Cache für ", ["environment"], " leeren?"],
-  "439396cf73bd66d6": "Dadurch werden Offline-Threads, Server-Metadaten und zwischengespeicherte Branches dieser Umgebung entfernt. Die gespeicherte Verbindung und die Anmeldedaten bleiben erhalten.",
+  "42b0e458da6e4254": "Dadurch werden Offline-Threads, Server-Metadaten und zwischengespeicherte Branches dieses Servers entfernt. Die gespeicherte Verbindung und die Anmeldedaten bleiben erhalten.",
   "8c213eeb0e2cd68e": "Cache leeren",
   "2c12a2c23d8a9c52": "Alle Client-Caches leeren?",
-  "e1a3b3c72fc2b1b5": "Dadurch werden Offline-Daten aller Umgebungen entfernt. Verbindungen, Anmeldedaten, Kontodaten und App-Einstellungen bleiben erhalten.",
+  "804e63ffcc5ddb27": "Dadurch werden Offline-Daten aller Server entfernt. Verbindungen, Anmeldedaten, Kontodaten und App-Einstellungen bleiben erhalten.",
   "8edd95f4b3296668": "Alle Caches leeren",
-  "e71312b4146fa272": "Umgebungs-Caches",
+  "109130be10b9b65f": "Server-Caches",
   "07c08d8848b6b769": [["size"], " leeren"],
   "3a006fac1ccf309d": "Caches leeren",
   "990fbcf67ee6866e": [["size"], " zwischengespeicherte Daten leeren"],
@@ -8867,8 +8866,8 @@
   "ee234513269da311": "Starte die App neu und versuch es erneut.",
   "5b5ace0d962333ba": "Zwischengespeicherte Daten werden untersucht…",
   "256409632e6de6bb": "Keine zwischengespeicherten Daten",
-  "e29224da859cdcd9": "Offline-Cache-Einträge erscheinen hier, sobald Umgebungen genutzt werden.",
-  "0f8f21eb6c71c604": "Das Leeren von Caches entfernt nie Umgebungsverbindungen, Anmeldedaten, Kontodaten oder Darstellungseinstellungen.",
+  "0eab9ed3566eb1e8": "Offline-Cache-Einträge erscheinen hier, sobald Server genutzt werden.",
+  "217eb79e55795626": "Das Leeren von Caches entfernt nie Serververbindungen, Anmeldedaten, Kontodaten oder Darstellungseinstellungen.",
   "66c6b478f21bc67a": "Der Client-Speicher ist vorübergehend nicht verfügbar. Versuch es nach einem Neustart der App erneut.",
   "3bc87e304318762a": "Die Aktion konnte nicht abgeschlossen werden. Versuch es erneut.",
   "e0046919d945cd56": "Server aktualisieren?",
@@ -9005,7 +9004,7 @@
     ["product"],
     ", damit Updates an dieses Gerät zugestellt werden."
   ],
-  "dfcfe85561376db5": "Einige Umgebungen wurden aktualisiert",
+  "398da15afd55a3e7": "Einige Server wurden aktualisiert",
   "7b645ac406ceafe3": [
     "Die Geräteeinstellung wurde nicht gespeichert. Die neue Einstellung gilt für: ",
     ["environments"],
@@ -9017,8 +9016,8 @@
   "83ed1551f2c3d1be": "Aktiviere Benachrichtigungen in den Systemeinstellungen, um laufende Agentenaktivität anzuzeigen.",
   "63b1d0d5fac389c6": "Live-Aktivitäten nicht verfügbar",
   "afe11ecd36dac56f": "Updates zur Agentenaktivität konnten nicht aktiviert werden.",
-  "015efd07ad28c06c": "Einige Umgebungen benötigen ein Update",
-  "fffee9da1a1944db": "Die Geräteeinstellung wurde gespeichert. Aktualisiere ältere Umgebungsserver, um die Einstellung auch dort anzuwenden.",
+  "44a75cc714920ae9": "Einige Server benötigen ein Update",
+  "afaaabe7043bac10": "Die Geräteeinstellung wurde gespeichert. Aktualisiere ältere Server, um die Einstellung auch dort anzuwenden.",
   "f37342ee0afd686a": "Laufende Aktivität aktiviert",
   "efdbea5c2d108c35": "Live-Aktivitäten aktiviert",
   "c5946bf073db7407": "Updates zur Agentenaktivität sind aktiviert. Füge einen Agenten hinzu, um Updates zu erhalten.",
@@ -9361,7 +9360,7 @@
   "c47dc3908b63dd1e": "Auf zwei Zeilen umbrechen",
   "e829707b333ba513": [["item"], " anzeigen als"],
   "7eb7d22f232d5a47": [["item"], " ausblenden"],
-  "51193c00b6c7443c": "Diese Umgebung",
+  "e20885dc695e4aa6": "Dieser Server",
   "fe315230bfb476ef": "Transkriptionsmodelle",
   "8fad9df87dfc16db": "Modelle oder Sprachen suchen",
   "840f960ceb691cbb": "Transkriptionsmodelle schließen",
@@ -9400,9 +9399,9 @@
     "-Konto. Das Diktieren deiner Tastatur ist davon unabhängig."
   ],
   "ab84e06c3d6e6343": "Transkriptionswahl konnte nicht gespeichert werden",
-  "f4b94267b8a4b59d": "Diktieren in einer Umgebung ist für diese Sitzung aus. Speichere erneut, bevor du die App schließt, sonst kehrt deine vorherige Wahl beim Neustart eventuell zurück.",
+  "22fdc12284cff0a5": "Diktieren auf einem Server ist für diese Sitzung aus. Speichere erneut, bevor du die App schließt, sonst kehrt deine vorherige Wahl beim Neustart eventuell zurück.",
   "165f1cc0e76420b5": "Transkription nicht verfügbar",
-  "5f6a1e43c1257d01": "Fertige Aufnahmen an diese Umgebung senden.",
+  "4c772f4aec89cfc4": "Fertige Aufnahmen an diesen Server senden.",
   "5a1f61c9b646f88c": ["Mikrofon-Audio an ", ["environment"], " senden?"],
   "8b4ce29855712121": [
     "Fertige Aufnahmen werden zur Transkription an ",
@@ -9411,7 +9410,7 @@
     ["product"],
     " wechseln."
   ],
-  "1409add0e5c69e07": "Umgebung verwenden",
+  "83569155833a5f09": "Server verwenden",
   "4c038f36c3acf7ca": ["Methode auf ", ["environment"]],
   "f524249a7d244eac": "Transkribieren auf",
   "9153208a1f90d889": [
@@ -9419,7 +9418,7 @@
     ["product"],
     " hochgeladen und von dort zur Transkription an deinen Sprachanbieter gesendet."
   ],
-  "c632156df451dfc8": "Zuvor ausgewählte Umgebung",
+  "a7c869479b568567": "Zuvor ausgewählter Server",
   "cf7b299d62d7e728": "Nicht mehr gekoppelt",
   "52b49895273b823e": "Mikrofonzugriff",
   "71ed2e273170fb9a": "Mikrofonzugriff erlauben",
@@ -9484,7 +9483,7 @@
   "97e8846a95676d83": [["percent"], " % heruntergeladen · Zum Abbrechen tippen"],
   "ad4b2266be8e33a7": ["Downloadfortschritt von ", ["model"]],
   "a135458db20815f8": "Lokales Modell",
-  "89761ede903fb92e": "In dieser Umgebung nicht verfügbar",
+  "489ad2620663935d": "Auf diesem Server nicht verfügbar",
   "7e5e2d5fb7782e28": [["model"], " wird verifiziert…"],
   "b08c65636c1e0169": [["model"], " wird heruntergeladen · ", ["percent"], " %"],
   "d43bc620c41b02e2": ["Lokales Modell · ", ["size"]],
@@ -10002,18 +10001,18 @@
     },
     " wurde geschlossen"
   ],
-  "7989f0baf0758d24": [
+  "d240696f67b15b27": [
     "Die App ",
     {
       "i": 1,
       "v": "v"
     },
-    " benötigt einen neueren ",
+    " benötigt eine neuere Version von ",
     {
       "i": 2,
       "v": "v"
     },
-    "-Server in dieser Umgebung. Aktualisiere den Server, um sie zu nutzen."
+    " auf diesem Server. Aktualisiere den Server, um sie zu nutzen."
   ],
   "d71d9f0421ae5254": [
     "Die App ",
@@ -11396,8 +11395,8 @@
     ]
   ],
   "2f3938b87c64406c": "Ohne Preis",
-  "6ae2efb2b48d3ff6": [
-    "Einmal gezählt über Umgebungen mit gemeinsamem Transkriptverzeichnis:",
+  "9da3c0b1f8c44c1c": [
+    "Einmal gezählt über Server mit gemeinsamem Transkriptverzeichnis:",
     " ",
     {
       "i": 1,
@@ -11602,7 +11601,7 @@
   ],
   "2bc57a197d6e6d26": "Anweisungen an den Prompt für die Namensgebung anhängen.",
   "e476c7992bc7bd3e": "Datenbankspeicher zurückgewinnen",
-  "60edca873aeab5aa": "Diese Datenbanken belegen noch Speicher, der durch die Verlaufsbereinigung frei wurde. Führe den Befehl auf jedem Rechner aus, um ihn zurückzugewinnen. Dabei wird der Hintergrunddienst neu gestartet. Beende zuerst die Desktop-App, falls sie die Umgebung hostet.",
+  "5b7ca000ce762383": "Diese Datenbanken belegen noch Speicher, der durch die Verlaufsbereinigung frei wurde. Führe den Befehl auf jedem Rechner aus, um ihn zurückzugewinnen. Dabei wird der Hintergrunddienst neu gestartet. Beende zuerst die Desktop-App, falls sie den Server hostet.",
   "4bc26e3e2f357d11": [["size"], " GiB"],
   "288deff2475e5b17": ["Issue-Tracker · ", ["environment"]],
   "a7c420e54506ca34": "Issue-Tracker",

@@ -126,7 +126,7 @@ function differentMachineError(label: string) {
   return new ConnectionBlockedError({
     reason: "configuration",
     ...translatableDetail(
-      msg`That address reaches ${{ host: label }}, a different machine. Add it as its own environment instead.`,
+      msg`That address reaches ${{ host: label }}, a different machine. Add it as its own server instead.`,
     ),
   });
 }
@@ -247,7 +247,7 @@ const prepareBearerRegistration = Effect.fn(
         reason: "configuration",
         ...(cause instanceof Error
           ? detailFromError(cause)
-          : translatableDetail(msg("The environment URL is invalid."))),
+          : translatableDetail(msg("The server URL is invalid."))),
       }),
   });
   const descriptor = yield* fetchRemoteEnvironmentDescriptor({
@@ -301,7 +301,7 @@ const reachesEnvironment = Effect.fn("clientRuntime.connection.onboarding.reache
       catch: () =>
         new ConnectionBlockedError({
           reason: "configuration",
-          ...translatableDetail(msg("The environment URL is invalid.")),
+          ...translatableDetail(msg("The server URL is invalid.")),
         }),
     });
     const descriptor = yield* fetchRemoteEnvironmentDescriptor({
@@ -357,7 +357,7 @@ export const prepareBearerConnectionUpdate = Effect.fn(
   ) {
     return yield* new ConnectionBlockedError({
       reason: "configuration",
-      ...translatableDetail(msg("Only saved bearer environments can be edited.")),
+      ...translatableDetail(msg("Only saved bearer servers can be edited.")),
     });
   }
 
@@ -373,7 +373,7 @@ export const prepareBearerConnectionUpdate = Effect.fn(
   if (label === "") {
     return yield* new ConnectionBlockedError({
       reason: "configuration",
-      ...translatableDetail(msg("Environment label cannot be empty.")),
+      ...translatableDetail(msg("Server label cannot be empty.")),
     });
   }
   const httpBaseUrl = yield* Effect.try({
@@ -383,7 +383,7 @@ export const prepareBearerConnectionUpdate = Effect.fn(
         reason: "configuration",
         ...(cause instanceof Error
           ? detailFromError(cause)
-          : translatableDetail(msg("The environment URL is invalid."))),
+          : translatableDetail(msg("The server URL is invalid."))),
       }),
   });
   const connectionId = entry.target.connectionId;

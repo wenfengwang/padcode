@@ -322,8 +322,8 @@
       }
     ]
   ],
-  "69e4bb36d58ceb85": [
-    "Ningún espacio de trabajo de este entorno puede leer ",
+  "d8a3a619a77f381c": [
+    "Ningún espacio de trabajo de este servidor puede leer ",
     ["host"],
     "/",
     ["repository"],
@@ -2493,11 +2493,11 @@
     "."
   ],
   "f2364cf2e915fb11": "No se pudo crear la prueba de autorización del websocket.",
-  "fa218ed09d743bea": "Tu inicio de sesión en la nube cambió. Vuelve a iniciar sesión para autorizar el entorno.",
+  "52e2f23428080ac3": "Tu inicio de sesión en la nube cambió. Vuelve a iniciar sesión para autorizar el servidor.",
   "b333695edbedd54d": "Esperando a que cargue el inicio de sesión de T3 Connect.",
-  "84d2e00915e85ac4": "No se pudo crear la prueba de autorización del entorno.",
-  "bb92b468263bf828": "No se pudo cargar la clave de autorización del entorno.",
-  "10a08bee0ec77b65": "Se agotó el tiempo al renovar la credencial del entorno.",
+  "3c5caef6d078cb9b": "No se pudo crear la prueba de autorización del servidor.",
+  "5bac672466f3dfbd": "No se pudo cargar la clave de autorización del servidor.",
+  "b2df15f45702e08a": "Se agotó el tiempo al renovar la credencial del servidor.",
   "9c707077ee352c90": [
     "Este servidor no admite este cliente. Actualiza la app o usa una versión compatible para conectarte a ",
     ["host"],
@@ -2624,12 +2624,12 @@
     ["expected"],
     "). Elimina esta conexión y vuelve a añadirla."
   ],
-  "6a7eefcdebd51956": "La credencial del entorno no es válida.",
-  "0a923bdf389555ac": "La credencial del entorno no concede el acceso necesario.",
-  "b554ce38015db36b": "El entorno rechazó la solicitud de autenticación.",
-  "db50d2b507e02eee": "No se encontró el endpoint del entorno.",
+  "b0386bc1a55ed5e2": "La credencial del servidor no es válida.",
+  "9a629b4f552d775a": "La credencial del servidor no concede el acceso necesario.",
+  "c0626d8cf2be3c74": "El servidor rechazó la solicitud de autenticación.",
+  "6fe93bb2da117f84": "No se encontró el endpoint del servidor.",
   "4ae4eca99dafb0dc": "Este dispositivo está esperando aprobación en el host.",
-  "c168c9fffdde7ad8": "El entorno no pudo autorizar la conexión.",
+  "23471524f16c0a08": "El servidor no pudo autorizar la conexión.",
   "306dc7a7b3d1ea18": [["host"], " se bloqueó durante ", ["seconds"], " s"],
   "3fefb8cc98706b0e": [
     "Su CPU está sobrecargada (carga ",
@@ -2647,15 +2647,15 @@
   ],
   "0ff33b8f6403fc26": ["Padcode en ", ["host"], " estaba demasiado ocupado para responder."],
   "8abbb805af80b2a5": "Los datos de emparejamiento no son válidos.",
-  "f0d1a3ad1f6a872f": [
+  "8f33b5e3458a2559": [
     "Esa dirección lleva a ",
     ["host"],
-    ", otra máquina. Añádela como un entorno propio."
+    ", otra máquina. Añádela como un servidor propio."
   ],
-  "9e0bfb0117e752dd": "La URL del entorno no es válida.",
-  "78b74c9039fcde9a": "Solo se pueden editar los entornos bearer guardados.",
+  "c17c8a60edfa6d34": "La URL del servidor no es válida.",
+  "1af8ecbec4d4c5a9": "Solo se pueden editar los servidores bearer guardados.",
   "3aebd53b885b54da": "La credencial bearer guardada no está disponible.",
-  "91944040850cf263": "La etiqueta del entorno no puede estar vacía.",
+  "0e542e0d13932b23": "La etiqueta del servidor no puede estar vacía.",
   "ad70d4930a5d9d73": [
     "Actualiza Padcode en ",
     ["host"],
@@ -2676,10 +2676,11 @@
   "1519e7e4a83d00bb": "No se pudo conectar. Reconectando...",
   "279a88b41264b2ee": "Las preferencias de enrutamiento de pull requests no están disponibles en este cliente.",
   "6321741d2a855181": "Este entorno no tiene un endpoint de conexión guardado.",
-  "d1e6755c9ba29266": [
+  "683ed5775c705af6": "Este servidor no tiene un endpoint de conexión guardado.",
+  "115ff71ab54b50b1": [
     "Esa dirección dice ser ",
     ["host"],
-    ", que ya está guardado. Añádela como ruta desde los ajustes de ese entorno."
+    ", que ya está guardado. Añádela como ruta desde los ajustes de ese servidor."
   ],
   "dbd54874f8c4c135": "El orden de rutas debe incluir cada ruta guardada una vez.",
   "29c315e16c5b92cc": "No se puede cambiar el nombre de los entornos de T3 Connect aquí.",
@@ -2697,8 +2698,8 @@
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Introduce el nombre completo propietario/repositorio.",
   "96b3169e1d9c0b8f": "Introduce la ruta de un espacio de trabajo.",
-  "4959f93cc44b0b17": "Las rutas de estilo Windows solo son compatibles en entornos Windows.",
-  "cbf38b088f6ec627": "Las rutas relativas requieren un espacio de trabajo activo en este entorno.",
+  "10fe7c18ed38798c": "Las rutas de estilo Windows solo son compatibles en servidores Windows.",
+  "c8d5cb6e0689cba1": "Las rutas relativas requieren un espacio de trabajo activo en este servidor.",
   "52e0f2acd8eefc92": "Imagen adjunta",
   "a9406cb603a18154": "Imágenes adjuntas",
   "d18a37db2d462005": ["Archivo: ", ["name"]],
@@ -2808,27 +2809,27 @@
   "33a1468c910c1c59": "Se agotó el tiempo al obtener el token de sesión de T3 Connect.",
   "3d04fa76db44a4c8": ["Esta conexión requiere ", ["scope"], "."],
   "849d98121b8e81c5": [["host"], " no está conectado."],
-  "0521142bfed308ba": [
-    "El endpoint del entorno remoto ",
+  "b061938e306ade0a": [
+    "El endpoint del servidor remoto ",
     ["url"],
     " devolvió un estado no declarado: ",
     ["status"],
     "."
   ],
-  "9457c6afcbccb4fb": [
-    "Se agotó el tiempo del endpoint del entorno remoto ",
+  "5711e710b1319edd": [
+    "Se agotó el tiempo del endpoint del servidor remoto ",
     ["url"],
     " tras ",
     ["timeoutMs"],
     " ms."
   ],
-  "62111f83eab9de94": [
-    "El endpoint del entorno remoto devolvió una respuesta no válida desde ",
+  "f15ade712ad719c0": [
+    "El endpoint del servidor remoto devolvió una respuesta no válida desde ",
     ["url"],
     "."
   ],
-  "35348754fe18ee78": [
-    "No se pudo obtener el endpoint del entorno remoto ",
+  "1694a3489a439e96": [
+    "No se pudo obtener el endpoint del servidor remoto ",
     ["url"],
     " (",
     ["cause"],
@@ -2860,12 +2861,12 @@
     ]
   ],
   "5906e2d9c2a37c35": ["'", ["name"], "' supera el límite de adjuntos de ", ["size"], "."],
-  "eb6ece736b73c30b": "No hay ningún firmante DPoP disponible para autorizar la solicitud al entorno.",
-  "1cc3606699b32265": "No se pudo crear la prueba de autorización de la solicitud al entorno.",
-  "b99d23b1147d1483": "No hay ningún servicio de autorización del relay disponible para la solicitud al entorno.",
-  "4e2c7d3a46bfc1a4": "No se pudo autorizar la solicitud al entorno.",
-  "a38602a0ece3f34d": "El entorno rechazó la autorización de sesión renovada.",
-  "83297c79d5753217": "Este entorno no está conectado.",
+  "1a353de1645c9276": "No hay ningún firmante DPoP disponible para autorizar la solicitud al servidor.",
+  "a46d47eec85db48b": "No se pudo crear la prueba de autorización de la solicitud al servidor.",
+  "f88fe8c85768d200": "No hay ningún servicio de autorización del relay disponible para la solicitud al servidor.",
+  "eb0f6a21fa025bed": "No se pudo autorizar la solicitud al servidor.",
+  "d9b3b7fedfa6e9f6": "El servidor rechazó la autorización de sesión renovada.",
+  "d39be26d6bc5ffba": "Este servidor no está conectado.",
   "e97081b544864b59": "Hacer commit",
   "e7b903477a595cf7": "Hacer push",
   "f6a09d428343a9b9": ["Ver ", ["shortLabel"]],
@@ -3091,8 +3092,8 @@
   "a338ec1b5745c745": [["count"], " s"],
   "416268289fa2ef0f": [["count"], " min"],
   "87bf9917a9349f91": [["hours"], " h ", ["minutes"], " min"],
-  "16fdda75ed209332": "El entorno no tiene sesión.",
-  "73697a9ce78c8797": "El entorno de origen no está conectado.",
+  "677bb00e5d015794": "El servidor no tiene sesión.",
+  "7cd654a49e130947": "El servidor de origen no está conectado.",
   "e22d22e87a363f1a": "Este archivo es demasiado grande para abrirlo.",
   "45c4a85894790974": "Este archivo ya no existe.",
   "6c6e3132536d3cb2": "No tienes acceso a este archivo.",
@@ -3105,10 +3106,10 @@
   "01f9718741406bdb": "Quita los checkouts guardados de uno en uno en la sección anterior.",
   "70bb868287c945f0": "Se conservan las sesiones, los archivos y los ajustes de la carpeta. Las carpetas con sesiones siguen visibles.",
   "7a3739017039c68a": ["¿Quitar «", ["path"], "» de las carpetas guardadas en ", ["server"], "?"],
-  "3679c50be037d307": "Esta sesión del entorno ya no es válida (invalid_credential). Actualiza la página o cierra y vuelve a abrir Padcode.",
-  "bc5b3e98befaf0e5": ["El entorno ", ["environmentId"], " está sin conexión."],
-  "a73d2c3ed489108b": ["El entorno ", ["environmentId"], " está bloqueado."],
-  "c1600e511e771dce": ["El entorno ", ["environmentId"], " no está conectado."],
+  "527baf147a4a6383": "Esta sesión del servidor ya no es válida (invalid_credential). Actualiza la página o cierra y vuelve a abrir Padcode.",
+  "21b90cfad3ec32db": ["El servidor ", ["environmentId"], " está sin conexión."],
+  "a77f1df7b07e2af4": ["El servidor ", ["environmentId"], " está bloqueado."],
+  "93dd0e5593240c41": ["El servidor ", ["environmentId"], " no está conectado."],
   "90164b8a5bf68c9f": [
     "No se pudo confirmar que el servidor se reanudara en t3@",
     ["version"],
@@ -3164,7 +3165,7 @@
     "."
   ],
   "bea831d808c58a30": "Falló la actualización del servidor:",
-  "7d58eea9b7b3617b": "No se pudieron sincronizar los datos del entorno.",
+  "fc69b026259b088e": "No se pudieron sincronizar los datos del servidor.",
   "1f18ce565b54190e": [
     [
       "count",
@@ -3494,7 +3495,7 @@
   "5bf4e4a7d3901fc7": ["Actualizando ", ["count"], " proveedores…"],
   "c0c720add533e30c": "Actualizando…",
   "8f1d27e2eb919df2": ["Actualizando ", ["environment"], "…"],
-  "08450a53b35a1bec": ["Actualizando ", ["count"], " entornos…"],
+  "cbbcf54e0d9d874a": ["Actualizando ", ["count"], " servidores…"],
   "e47bff1f4fec4e62": [
     "La operación de control de versiones '",
     ["operation"],
@@ -5177,16 +5178,16 @@
   "baeb1c0595509188": "Directorio ZIP64 no compatible.",
   "fd84b9005becf313": "Este directorio ZIP64 es demasiado grande o está dañado.",
   "cc563f6e2a0129a4": "Este directorio ZIP está dañado.",
-  "0bb31efa69b62247": "Ver entorno",
+  "ff867aa5853a3891": "Ver servidor",
   "f79fceddc0490be3": "Leer hilos, estado, puntos de control y configuración.",
   "d4d523fadb7d9297": "Operar tareas",
   "380b52407948a23a": "Iniciar, actualizar y detener tareas.",
-  "1a1d465c97518165": "Cambiar ajustes del entorno",
-  "246548713fddbef9": "Editar las preferencias y los atajos de teclado del entorno.",
+  "a01d8261f5a7b12f": "Cambiar ajustes del servidor",
+  "8ebc67e6effe80cf": "Editar las preferencias y los atajos de teclado del servidor.",
   "50313f4fcf8196cb": "Gestionar proveedores",
   "500858aa642a94f8": "Configurar, instalar, iniciar sesión y actualizar proveedores y fuentes de uso.",
-  "e2a136edc524cf3a": "Mantener el entorno",
-  "2f203d694df1d443": "Actualizar el servidor y controlar los procesos del entorno.",
+  "0bcb79e3f7002363": "Mantener el servidor",
+  "868744df65fa447a": "Actualizar el servidor y controlar sus procesos.",
   "3784848cc2c6116c": "Controlar vistas previas",
   "51010804cdb18f40": "Abrir vistas previas en el navegador y automatizar el navegador del host.",
   "ea63f60d442e9f7b": "Ver diagnóstico y uso",
@@ -5211,8 +5212,8 @@
   "33b60e0f1fb5dd0a": "Cambia las preferencias del relé o desvincula T3 Connect.",
   "131302c65dab486f": "Configurar relé (administrador)",
   "e1b7c11173f4c01a": "Configura o reemplaza T3 Connect, incluido el emisor de confianza de credenciales de emparejamiento.",
-  "b71c623f6b725126": "Conéctate a este entorno para ver los permisos de esta sesión.",
-  "e15223b5e89cdd51": "Este entorno no aceptó tu sesión. Vuelve a conectar para intentarlo de nuevo.",
+  "43d030ed81d429fc": "Conéctate a este servidor para ver los permisos de esta sesión.",
+  "bc6cdfe6719b9b0e": "Este servidor no aceptó tu sesión. Vuelve a conectar para intentarlo de nuevo.",
   "599f8a0035749616": "No se pudieron verificar tus permisos. Reintentando automáticamente.",
   "1b394c980ee7868d": "Comprobando permisos…",
   "25d6c1f546c3d157": "Plantilla de documento",
@@ -14269,7 +14270,14 @@
   "42ef97be60f9bf25": "No se pudo crear el servidor",
   "41060c2ebf0465ac": "No se pudo eliminar el servidor",
   "e9476900a798567a": [
-    ["count", "plural", { "one": [["count"], " miembro"], "other": [["count"], " miembros"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " miembro"],
+        "other": [["count"], " miembros"]
+      }
+    ]
   ],
   "343bb0a43eb29020": "Introduce un nombre",
   "580f247564af08a4": "No se pudo renombrar el servidor",
@@ -14286,7 +14294,18 @@
   "52105deef609b50b": "Nombre del servidor",
   "16aab78cc330c20f": "Crear servidor",
   "92f288851e45f69c": [
-    { "t": "strong", "i": 1, "c": ["¿Eliminar ", { "i": 2, "v": "v" }, "?"] },
+    {
+      "t": "strong",
+      "i": 1,
+      "c": [
+        "¿Eliminar ",
+        {
+          "i": 2,
+          "v": "v"
+        },
+        "?"
+      ]
+    },
     " ",
     "Nadie podrá acceder a las sesiones ni al entorno aislado de este servidor. Esta acción no se puede deshacer."
   ],
@@ -16147,10 +16166,17 @@
     " y quedarán sin definir. Los secretos en sí no se tocan."
   ],
   "f7b0adc17731a013": [
-    { "t": "strong", "i": 1, "c": "Cualquiera que tenga el enlace" },
+    {
+      "t": "strong",
+      "i": 1,
+      "c": "Cualquiera que tenga el enlace"
+    },
     " puede iniciar sesión y unirse a",
     " ",
-    { "i": 2, "v": "v" },
+    {
+      "i": 2,
+      "v": "v"
+    },
     ", aunque se lo hayan reenviado. Varias personas pueden usarlo durante 24 horas."
   ],
   "1c683ad0ce1116f0": "Permitido",

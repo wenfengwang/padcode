@@ -95,7 +95,7 @@ describe("mapManagedRelayError", () => {
 describe("mapRemoteDpopEnvironmentError", () => {
   it.each([
     new RemoteEnvironmentAuthFetchError({
-      message: "Failed to fetch remote environment endpoint.",
+      message: "Failed to fetch remote server endpoint.",
       cause: new TypeError("Failed to fetch"),
     }),
     new RemoteEnvironmentAuthTimeoutError({

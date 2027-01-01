@@ -860,10 +860,10 @@ export function createEnvironmentQueryAtomFamily<R, ER, Input, A, E>(
                   environmentId: target.environmentId,
                   ...translatableMessage(
                     connectionState.phase === "offline"
-                      ? msg`Environment ${{ environmentId: target.environmentId }} is offline.`
+                      ? msg`Server ${{ environmentId: target.environmentId }} is offline.`
                       : connectionState.phase === "blocked"
-                        ? msg`Environment ${{ environmentId: target.environmentId }} is blocked.`
-                        : msg`Environment ${{ environmentId: target.environmentId }} is not connected.`,
+                        ? msg`Server ${{ environmentId: target.environmentId }} is blocked.`
+                        : msg`Server ${{ environmentId: target.environmentId }} is not connected.`,
                   ),
                 }),
               );

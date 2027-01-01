@@ -70,7 +70,7 @@ export function usageProgress(
           ? resolve(msg("Updating…"))
           : waiting.length === 1
             ? resolve(msg`Updating ${{ environment: waiting[0]!.label }}…`)
-            : resolve(msg`Updating ${{ count: waiting.length }} environments…`),
+            : resolve(msg`Updating ${{ count: waiting.length }} servers…`),
   };
 }
 
