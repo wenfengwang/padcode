@@ -10,9 +10,14 @@ vi.mock("react-native", () => ({
   Pressable: (props: {
     children: ReactNode;
     accessibilityLabel?: string;
+    accessibilityHint?: string;
     onPress?: () => void;
   }) => (
-    <button aria-label={props.accessibilityLabel} onClick={props.onPress}>
+    <button
+      aria-label={props.accessibilityLabel}
+      aria-description={props.accessibilityHint}
+      onClick={props.onPress}
+    >
       {props.children}
     </button>
   ),
@@ -76,7 +81,8 @@ const renderControl = (
     commandsCount: 0,
     onOpenCommands: vi.fn(),
     queuedCount: 0,
-    onOpenQueue: () => {},
+    sentCount: 0,
+    onOpenQueue: vi.fn(),
     ...props,
   };
   act(() => root.render(<FloatingWorkingControl {...all} />));
@@ -114,4 +120,45 @@ it("puts the commands segment beside the agents segment, each opening its own ta
 it("hides the capsule once nothing runs", () => {
   renderControl();
   expect(container.innerHTML).toBe("");
+});
+
+it.each([
+  {
+    counts: { queuedCount: 2, sentCount: 0 },
+    text: "2 queued",
+    label: "Open queue, 2 messages",
+    hint: "Opens queued messages to send now, edit, or remove",
+  },
+  {
+    counts: { queuedCount: 0, sentCount: 1 },
+    text: "1 sent",
+    label: "Open queue, 1 sent",
+    hint: "Shows messages already sent to the agent, which can't be edited or removed",
+  },
+  {
+    counts: { queuedCount: 1, sentCount: 2 },
+    text: "1 queued, 2 sent",
+    label: "Open queue, 1 queued, 2 sent",
+    hint: "Opens queued messages to send now, edit, or remove. Messages already sent can't be changed.",
+  },
+])("says $text and offers only what those messages allow", ({ counts, text, label, hint }) => {
+  const props = renderControl(counts);
+  const queue = container.querySelector("button")!;
+  expect(queue.textContent).toBe(text);
+  expect(queue.getAttribute("aria-label")).toBe(label);
+  expect(queue.getAttribute("aria-description")).toBe(hint);
+  act(() => queue.click());
+  expect(props.onOpenQueue).toHaveBeenCalledOnce();
+});
+
+it("keeps one queue button while messages move from queued to sent to read", () => {
+  const text = () => Array.from(container.querySelectorAll("button"), (b) => b.textContent);
+  renderControl({ queuedCount: 1, sentCount: 1 });
+  expect(text()).toEqual(["1 queued, 1 sent"]);
+  renderControl({ queuedCount: 0, sentCount: 2 });
+  expect(text()).toEqual(["2 sent"]);
+  renderControl({ queuedCount: 0, sentCount: 1 });
+  expect(text()).toEqual(["1 sent"]);
+  renderControl();
+  expect(text()).toEqual([]);
 });

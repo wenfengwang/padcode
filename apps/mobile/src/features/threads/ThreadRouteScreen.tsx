@@ -734,7 +734,8 @@ function ChildThreadRouteContent(
         environmentId={selectedThread.environmentId}
         projectWorkspaceRoot={null}
         threadCwd={null}
-        selectedThreadQueueCount={0}
+        selectedThreadQueuedCount={0}
+        selectedThreadSentCount={0}
         queuedMessages={[]}
         dispatchingMessageId={null}
         layoutVariant={layout.variant}
@@ -1373,7 +1374,8 @@ function ThreadRouteContent(
         environmentId={selectedThread.environmentId}
         projectWorkspaceRoot={selectedThreadProject?.workspaceRoot ?? null}
         threadCwd={selectedThreadCwd}
-        selectedThreadQueueCount={composer.selectedThreadQueueCount}
+        selectedThreadQueuedCount={composer.selectedThreadQueuedCount}
+        selectedThreadSentCount={composer.selectedThreadSentCount}
         queuedMessages={composer.selectedThreadQueuedMessages}
         dispatchingMessageId={composer.dispatchingQueuedMessageId}
         layoutVariant={layout.variant}

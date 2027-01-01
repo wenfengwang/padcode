@@ -648,7 +648,8 @@ export function useThreadComposerState(input: {
     selectedThreadActivityRun: thread.latestRun ?? null,
     selectedThreadAnnouncedRun: thread.latestRun ?? null,
     selectedThreadDetailBehindShell: false,
-    selectedThreadQueueCount: selectedThreadQueuedMessages.length,
+    selectedThreadQueuedCount: followUpQueue.messages.length,
+    selectedThreadSentCount: timeline.queue.length,
     selectedThreadQueuedMessages,
     dispatchingQueuedMessageId:
       dispatchingQueuedMessageId === null ? null : MessageId.make(dispatchingQueuedMessageId),
