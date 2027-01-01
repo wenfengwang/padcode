@@ -691,6 +691,10 @@
       "types": "./src/paddockChildThreads.ts",
       "default": "./src/paddockChildThreads.ts"
     },
+    "./paddock-workflow-roster": {
+      "types": "./src/paddockWorkflowRoster.ts",
+      "default": "./src/paddockWorkflowRoster.ts"
+    },
     "./paddock-background": {
       "types": "./src/paddockBackground.ts",
       "default": "./src/paddockBackground.ts"

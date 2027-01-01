@@ -1,12 +1,21 @@
 import { useAtomValue } from "@effect/atom-react";
-import { usePaddock } from "@paddockai/react";
+import type { Thread } from "@paddockai/client";
+import { SessionScope, usePaddock } from "@paddockai/react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   paddockPendingBackgroundWork,
   usePaddockBackgroundStops,
   type BackgroundStopAction,
 } from "@t3tools/client-runtime/paddock-background";
-import { paddockSessionIdOf } from "@t3tools/client-runtime/paddock-child-threads";
+import {
+  paddockLineage,
+  paddockSessionIdOf,
+  parsePaddockChildThreadId,
+} from "@t3tools/client-runtime/paddock-child-threads";
+import {
+  type PaddockWorkflowRoster,
+  usePaddockWorkflowRoster,
+} from "@t3tools/client-runtime/paddock-workflow-roster";
 import { stopPaddockSession } from "@t3tools/client-runtime/paddock-sessions";
 import {
   deriveWorkflowGroups,
@@ -30,7 +39,7 @@ import { useNavigation, type StaticScreenProps } from "@react-navigation/native"
 import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import { msg, T, useGT, useMessages } from "gt-react-native";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -131,7 +140,12 @@ export function ThreadAgentsSheet({
 
   const openChildThread = useOpenSubagentThread(target);
 
-  const agentsContent =
+  const parentThreadId = parsePaddockChildThreadId(target.threadId)?.threadId;
+  const lineage = facts === null ? null : paddockLineage(facts.threads.values(), parentThreadId);
+  const showsPaddockWorkflow =
+    lineage !== null &&
+    [...lineage.running, ...lineage.previous].some((thread) => thread.kind === "workflow");
+  const agentRows = (roster: PaddockWorkflowRoster | null) =>
     subagents.length === 0 ? (
       <Text className="pt-6 text-center text-sm text-foreground-muted">
         <T>No agents in this turn.</T>
@@ -159,6 +173,7 @@ export function ThreadAgentsSheet({
             environmentId={target.environmentId}
             subagent={subagent}
             group={group}
+            roster={roster}
             backgroundStop={backgroundStop}
             onOpen={(threadId) =>
               openChildThread({ environmentId: target.environmentId, threadId })
@@ -166,6 +181,15 @@ export function ThreadAgentsSheet({
           />
         );
       })
+    );
+
+  const agentsContent = () =>
+    facts !== null && showsPaddockWorkflow ? (
+      <SessionScope key={sessionId} sessionId={sessionId}>
+        <PaddockWorkflowRosterScope threads={facts.threads}>{agentRows}</PaddockWorkflowRosterScope>
+      </SessionScope>
+    ) : (
+      agentRows(null)
     );
 
   const commandsContent =
@@ -226,7 +250,7 @@ export function ThreadAgentsSheet({
           />
         )}
       </View>
-      {tab === "agents" ? agentsContent : commandsContent}
+      {tab === "agents" ? agentsContent() : commandsContent}
     </ScrollView>
   );
 
@@ -236,6 +260,13 @@ export function ThreadAgentsSheet({
       <ScreenContent>{content}</ScreenContent>
     </View>
   );
+}
+
+function PaddockWorkflowRosterScope(props: {
+  readonly threads: ReadonlyMap<string, Thread>;
+  readonly children: (roster: PaddockWorkflowRoster) => ReactNode;
+}) {
+  return props.children(usePaddockWorkflowRoster(props.threads));
 }
 
 function CommandRow(props: {

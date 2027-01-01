@@ -11841,5 +11841,7 @@
   "19d063a308e9e36d": "Inga andra medlemmar än",
   "3d82e47755a19e14": ["Ta bort ", ["name"], "?"],
   "5c9f42e61e834f2e": "Ta bort medlem",
-  "91d4bb5c268624f3": "Uppdatera"
+  "91d4bb5c268624f3": "Uppdatera",
+  "d67993df4fa2ce8c": ["Läser in agenter, ", ["count"], " hittills"],
+  "62360bf265fe9c58": ["Det gick inte att läsa in alla agenter, ", ["count"], " hittills"]
 }

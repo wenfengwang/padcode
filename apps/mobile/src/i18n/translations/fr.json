@@ -12024,5 +12024,7 @@
   "19d063a308e9e36d": "Aucun autre membre pour le moment",
   "3d82e47755a19e14": ["Retirer ", ["name"], " ?"],
   "5c9f42e61e834f2e": "Retirer le membre",
-  "91d4bb5c268624f3": "Actualiser"
+  "91d4bb5c268624f3": "Actualiser",
+  "d67993df4fa2ce8c": ["Chargement des agents, ", ["count"], " jusqu’à présent"],
+  "62360bf265fe9c58": ["Impossible de charger tous les agents, ", ["count"], " jusqu’à présent"]
 }

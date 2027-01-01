@@ -10,7 +10,7 @@ import { PaddockProvider } from "@paddockai/react";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import { StrictMode } from "react";
+import { type ReactNode, StrictMode } from "react";
 import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
@@ -649,41 +649,99 @@ it("gives up a page whose view leaves before it lands", async () => {
   await expect(page).resolves.toEqual({ _tag: "noop" });
 });
 
-it("keeps known workflow members outside the list page alongside its historical members", async () => {
+it("counts a workflow's members over every page, in Background and in its pane", async () => {
+  const threadId = ThreadId.make("ses_w");
+  const panelRef = { environmentId, threadId };
+  const place = (n: number) => String(n).padStart(7, "0");
+  const workflow = (id: string, position: number) => ({
+    ...childThread(id, "running"),
+    kind: "workflow",
+    agentType: id,
+    position: place(position),
+  });
+  const members = (of: string, from: number, count: number, done: number) =>
+    Array.from({ length: count }, (_, n) => ({
+      ...childThread(`${of}_${n}`, n < done ? "completed" : "running"),
+      kind: "workflow_agent",
+      parentThreadId: of,
+      position: place(from + n),
+    }));
+  const children = [
+    workflow("large", 1),
+    ...members("large", 2, 60, 30),
+    workflow("small", 70),
+    ...members("small", 71, 12, 6),
+    ...Array.from({ length: 50 }, (_, n) => ({
+      ...childThread(`other_${n}`),
+      position: place(100 + n),
+    })),
+  ];
   const turn = turnOf("main", "trn_w", 1, "launch");
-  turn.items = [spawnItem("trn_w_launch", "main", "trn_w", "wf")];
-  const done = turnOf("main", "trn_w_done", 2, "done", [
-    { kind: "thread", id: "wf", outcome: "completed" },
-  ]);
-  const snapshot = sessionSnapshot("ses_w", [turn, done], null, [
-    { ...childThread("wf"), kind: "workflow" },
-    { ...childThread("early", "running"), kind: "workflow_agent", parentThreadId: "wf" },
-  ]);
-  const member = {
-    ...childThread("planner"),
-    kind: "workflow_agent",
-    parentThreadId: "wf",
-    phase: 1,
-    position: "0000042",
-  } as Thread;
-  const client = fakeClient({ ses_w: { snapshot } });
-  const threads = vi.fn(async () => ({ data: [member], nextCursor: "earlier" }));
-  const session = Object.assign(client.session("ses_w"), { threads });
-  const history = vi.spyOn(session, "history");
-  client.session = () => session;
-  await using _screen = await render(
-    <PaddockProvider client={client}>
-      <PaddockThreadScope environmentId={environmentId} threadId="ses_w" missing={null}>
-        <TimelineRows />
-      </PaddockThreadScope>
-    </PaddockProvider>,
+  turn.items = [spawnItem("trn_w_launch", "main", "trn_w", "large")];
+  const snapshot = sessionSnapshot(
+    threadId,
+    [turn],
+    null,
+    children.filter((child) => child.state === "running"),
   );
-  const atom = paddockThreadFacts.factsAtom(keyOf("ses_w"));
-  await expect.poll(() => appAtomRegistry.get(atom)?.threads.get("planner")?.phase).toBe(1);
-  expect(appAtomRegistry.get(atom)?.threads.get("early")?.state).toBe("running");
+  let online = false;
+  const threads = vi.fn(async ({ cursor }: { cursor?: string }) => {
+    if (cursor !== undefined && !online) {
+      throw new PaddockError({
+        status: 503,
+        code: "unavailable",
+        message: "internal failure",
+        retryable: true,
+      });
+    }
+    const older = children
+      .filter((child) => cursor === undefined || child.position < cursor)
+      .sort((left, right) => right.position.localeCompare(left.position));
+    const data = older.slice(0, 50);
+    return { data, nextCursor: older.length > 50 ? data.at(-1)!.position : null };
+  });
+  const client = fakeClient({ [threadId]: { snapshot } });
+  const session = Object.assign(client.session(threadId), {
+    threads,
+    tasks: async () => ({ data: [], nextCursor: null }),
+  });
+  client.session = () => session;
+  const view = (panel: ReactNode) => (
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId={threadId} missing={null}>
+        {panel}
+      </PaddockThreadScope>
+    </PaddockProvider>
+  );
+  await using screen = await render(view(<ThreadDetailsBackground {...panelRef} />));
+  const row = (name: RegExp) => screen.getByRole("button", { name });
+  await expect.element(row(/^Workflows/)).toHaveTextContent("Workflows2");
   expect(threads).toHaveBeenCalledOnce();
-  expect(history).not.toHaveBeenCalled();
-  expect(client.getThread).not.toHaveBeenCalled();
+
+  await row(/^Workflows/).click();
+  await expect.element(row(/large.*Could not load all agents, 30 so far/)).toBeVisible();
+  await expect.element(row(/small.*Could not load all agents, 6 so far/)).toBeVisible();
+  expect(threads).toHaveBeenCalledTimes(2);
+
+  await row(/large/).click();
+  const [surface] = selectThreadRightPanelState(
+    useRightPanelStore.getState().byThreadKey,
+    panelRef,
+  ).surfaces;
+  if (surface?.kind !== "background-task") throw new Error("Missing workflow tab");
+  await screen.rerender(view(<BackgroundTaskPane panelRef={panelRef} surface={surface} />));
+  await expect.element(screen.getByText("Could not load all agents, 30 so far")).toBeVisible();
+  expect(threads).toHaveBeenCalledTimes(2);
+  online = true;
+  await row(/^Retry$/).click();
+  await expect.element(screen.getByText("30/60 agents")).toBeVisible();
+  expect(threads).toHaveBeenCalledTimes(4);
+
+  await screen.rerender(view(<ThreadDetailsBackground {...panelRef} />));
+  await row(/^Workflows/).click();
+  await expect.element(row(/large.*30\/60 agents/)).toBeVisible();
+  await expect.element(row(/small.*6\/12 agents/)).toBeVisible();
+  expect(threads).toHaveBeenCalledTimes(4);
 });
 
 it("keeps early work in Background and Lineage across partial pages and retries the failed cursors", async () => {

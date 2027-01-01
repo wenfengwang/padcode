@@ -19223,5 +19223,7 @@
   "82e51b23022c7c0d": "Owner",
   "657813e2d07ddac2": ["Manage ", ["name"]],
   "795f6b613f378165": "Remove",
-  "3d82e47755a19e14": ["Remove ", ["name"], "?"]
+  "3d82e47755a19e14": ["Remove ", ["name"], "?"],
+  "d67993df4fa2ce8c": ["Loading agents, ", ["count"], " so far"],
+  "62360bf265fe9c58": ["Could not load all agents, ", ["count"], " so far"]
 }

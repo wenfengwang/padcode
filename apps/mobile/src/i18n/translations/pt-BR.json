@@ -11939,5 +11939,7 @@
   "19d063a308e9e36d": "Ainda não há outros membros",
   "3d82e47755a19e14": ["Remover ", ["name"], "?"],
   "5c9f42e61e834f2e": "Remover membro",
-  "91d4bb5c268624f3": "Atualizar"
+  "91d4bb5c268624f3": "Atualizar",
+  "d67993df4fa2ce8c": ["Carregando agentes, ", ["count"], " até agora"],
+  "62360bf265fe9c58": ["Não foi possível carregar todos os agentes, ", ["count"], " até agora"]
 }

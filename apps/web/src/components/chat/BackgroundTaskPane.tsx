@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useTask, useThread } from "@paddockai/react";
+import type { Session, Thread } from "@paddockai/client";
+import { useTask, useThread, useThreads } from "@paddockai/react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   type BackgroundRow,
@@ -12,6 +13,11 @@ import {
   paddockWorkflowMembers,
   paddockWorkflowSubagent,
 } from "@t3tools/client-runtime/paddock-child-threads";
+import {
+  type PaddockWorkflowRoster,
+  paddockWorkflowRosterNote,
+  usePaddockWorkflowRoster,
+} from "@t3tools/client-runtime/paddock-workflow-roster";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { isOrchestrationV2WorkActive, NodeId, type ScopedThreadRef } from "@t3tools/contracts";
 import { formatTokens } from "@t3tools/shared/usageFormat";
@@ -24,7 +30,7 @@ import { cn } from "~/lib/utils";
 import { type BackgroundTaskSurface } from "../../rightPanelStore";
 import { agentAccessAtom } from "../../state/agents";
 import { useQuietThreadProjection } from "../../state/entities";
-import { usePaddockChildTasks, usePaddockChildThreads } from "../../state/paddockChildThreads";
+import { usePaddockChildTasks } from "../../state/paddockChildThreads";
 import { usePaddockThread } from "../../state/paddockThread";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -126,22 +132,38 @@ function PaddockCommandDetail(props: PaddockDetailProps) {
 
 function PaddockWorkflowDetail(props: PaddockDetailProps & { readonly panelRef: ScopedThreadRef }) {
   const { thread, canStop } = useThread(props.itemId);
-  const { threads } = usePaddockChildThreads();
-  const paddock = usePaddockThread();
-  if (thread?.kind !== "workflow" || !paddock) return <UnavailableTask />;
-  const members = paddockWorkflowMembers(threads).get(thread.id) ?? [];
+  const session = usePaddockThread()?.session;
+  return thread?.kind === "workflow" && session ? (
+    <PaddockWorkflowMembers
+      panelRef={props.panelRef}
+      threadRef={props.threadRef}
+      session={session}
+      thread={thread}
+      stop={canStop ? props.stop : null}
+    />
+  ) : (
+    <UnavailableTask />
+  );
+}
+
+function PaddockWorkflowMembers(props: {
+  readonly panelRef: ScopedThreadRef;
+  readonly threadRef: ScopedThreadRef;
+  readonly session: Pick<Session, "id" | "harness">;
+  readonly thread: Thread;
+  readonly stop: (() => Promise<boolean>) | null;
+}) {
+  const { session, thread } = props;
+  const members = paddockWorkflowMembers(useThreads()).get(thread.id) ?? [];
+  const roster = usePaddockWorkflowRoster();
   return (
     <WorkflowDetail
       panelRef={props.panelRef}
       threadRef={props.threadRef}
       row={paddockWorkflowRow(thread, members)}
-      subagent={paddockWorkflowSubagent(
-        paddock.session.id,
-        paddock.session.harness,
-        thread,
-        members,
-      )}
-      stop={canStop ? props.stop : null}
+      subagent={paddockWorkflowSubagent(session.id, session.harness, thread, members)}
+      roster={roster}
+      stop={props.stop}
     />
   );
 }
@@ -312,9 +334,12 @@ function WorkflowDetail(props: {
   readonly panelRef: ScopedThreadRef;
   readonly row: BackgroundWorkflowRow;
   readonly subagent: ThreadStructure["subagents"][number] | undefined;
+  /** Absent when `subagent` always lists every agent. */
+  readonly roster?: PaddockWorkflowRoster;
   readonly stop?: (() => Promise<boolean>) | null;
 }) {
-  const { row, threadRef } = props;
+  const { row, threadRef, roster } = props;
+  const partial = roster === undefined || roster.state === "complete" ? null : roster.state;
   const gt = useGT();
   const m = useMessages();
   const trigger = useSideThreadTrigger();
@@ -430,7 +455,9 @@ function WorkflowDetail(props: {
                     </span>
                   ) : null}
                   <span className="text-2xs text-muted-foreground tabular-nums">
-                    {phase.settled}/{phase.agents.length}
+                    {partial === null
+                      ? `${phase.settled}/${phase.agents.length}`
+                      : `${phase.agents.length}+`}
                   </span>
                 </ThreadDetailsControl>
               </li>
@@ -439,14 +466,21 @@ function WorkflowDetail(props: {
         </>
       )}
       <h3 className="mb-1 text-2xs font-medium text-muted-foreground">
-        {selected === undefined
-          ? gt({ context: "workflow agents that finished, of all its agents" })`${{
-              settled: row.settled,
-            }}/${{ total: row.total }} agents`
-          : gt({ context: "a workflow phase's agents that finished, of all of them" })`${{
-              title: selected.title,
-            }}: ${{ settled: selected.settled }}/${{ total: selected.agents.length }} agents`}
+        {partial !== null
+          ? paddockWorkflowRosterNote(partial, row.total, m)
+          : selected === undefined
+            ? gt({ context: "workflow agents that finished, of all its agents" })`${{
+                settled: row.settled,
+              }}/${{ total: row.total }} agents`
+            : gt({ context: "a workflow phase's agents that finished, of all of them" })`${{
+                title: selected.title,
+              }}: ${{ settled: selected.settled }}/${{ total: selected.agents.length }} agents`}
       </h3>
+      {partial === "failed" ? (
+        <ThreadDetailsControl part="meta" tone="primary" onClick={roster?.retry}>
+          <T>Retry</T>
+        </ThreadDetailsControl>
+      ) : null}
       {/* A workflow stops as a whole; its agents have no Stop of their own. */}
       <ul className="m-0 list-none p-0">
         {shown.map((agent) => {

@@ -19439,5 +19439,7 @@
   "82e51b23022c7c0d": "Propietario",
   "657813e2d07ddac2": ["Gestionar a ", ["name"]],
   "795f6b613f378165": "Quitar",
-  "3d82e47755a19e14": ["¿Quitar a ", ["name"], "?"]
+  "3d82e47755a19e14": ["¿Quitar a ", ["name"], "?"],
+  "d67993df4fa2ce8c": ["Cargando agentes, ", ["count"], " hasta ahora"],
+  "62360bf265fe9c58": ["No se pudieron cargar todos los agentes, ", ["count"], " hasta ahora"]
 }

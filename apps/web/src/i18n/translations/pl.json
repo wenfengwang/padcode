@@ -20922,5 +20922,7 @@
   "82e51b23022c7c0d": "Właściciel",
   "657813e2d07ddac2": ["Zarządzaj dostępem użytkownika ", ["name"]],
   "795f6b613f378165": "Usuń",
-  "3d82e47755a19e14": ["Usunąć użytkownika ", ["name"], "?"]
+  "3d82e47755a19e14": ["Usunąć użytkownika ", ["name"], "?"],
+  "d67993df4fa2ce8c": ["Wczytywanie agentów, na razie ", ["count"]],
+  "62360bf265fe9c58": ["Nie udało się wczytać wszystkich agentów, na razie ", ["count"]]
 }

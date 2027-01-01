@@ -121,7 +121,7 @@ export function resolveSubagentRowPresentation(
   };
 }
 
-export type WorkflowRailTone = SubagentRowTone | "queued";
+export type WorkflowRailTone = SubagentRowTone | "queued" | "partial";
 
 export interface WorkflowRailItem {
   readonly key: string;
@@ -143,6 +143,8 @@ function railTone(members: ReadonlyArray<RuntimeSubagent>): WorkflowRailTone {
 export function workflowRail(
   group: SubagentWorkflowGroup,
   resolve: MessageResolver = m,
+  /** Whether the group holds every member. What runs is always known, what ended may be missing. */
+  complete = true,
 ): ReadonlyArray<WorkflowRailItem> {
   const items = group.phases.map((phase) => ({
     key: String(phase.index),
@@ -159,11 +161,14 @@ export function workflowRail(
       members: group.unphasedMembers,
     });
   }
-  return items.map((item) => ({
-    ...item,
-    completedCount: item.members.filter((member) => member.status === "completed").length,
-    tone: railTone(item.members),
-  }));
+  return items.map((item) => {
+    const tone = railTone(item.members);
+    return {
+      ...item,
+      completedCount: item.members.filter((member) => member.status === "completed").length,
+      tone: complete || tone === "working" || tone === "failed" ? tone : "partial",
+    };
+  });
 }
 
 export function nextWorkflowSelection(
