@@ -23,6 +23,7 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2Subagent,
 } from "@t3tools/contracts";
+import { deriveWorkflowGroups, projectedSubagentsToRuntime } from "./state/subagentRuntime.ts";
 import { resolveSubagentPillSegment } from "./state/threadSubagents.ts";
 import { sideThreadComposer, sideThreadKindOf } from "./sideThread.ts";
 import { pullRequestMetadataKey } from "@t3tools/padcode-api/contract/github";
@@ -253,6 +254,37 @@ describe("paddockThreadAgents", () => {
     ]);
     expect(agents?.subagents[0]?.workflow?.agents[1]?.phaseIndex).toBeUndefined();
     expect(agents?.subagents[0]?.workflow?.agents[1]?.result).toBeUndefined();
+  });
+
+  it("keeps a stopped workflow's stopped members apart from the failed and the finished", () => {
+    const member = (id: string, position: string, state: Thread["state"]) =>
+      thread({ id, kind: "workflow_agent", parentThreadId: "wf", position, phase: 1, state });
+    const agents = paddockThreadAgents(
+      "ses_01m9",
+      CLAUDE_CODE,
+      [
+        thread({
+          id: "wf",
+          kind: "workflow",
+          state: "stopped",
+          phases: [{ index: 1, title: "Build" }],
+        }),
+        member("done", "0002", "completed"),
+        member("broken", "0003", "failed"),
+        member("cut", "0004", "stopped"),
+        member("killed", "0005", "killed"),
+      ],
+      { runs: [], subagents: [] },
+    );
+    const [group] = deriveWorkflowGroups(projectedSubagentsToRuntime(agents?.subagents ?? []));
+    expect(group?.workflow.status).toBe("interrupted");
+    expect(group?.phases[0]?.members.map((agent) => agent.status)).toEqual([
+      "completed",
+      "failed",
+      "interrupted",
+      "interrupted",
+    ]);
+    expect(group?.phases[0]).toMatchObject({ state: "done", settledCount: 2 });
   });
 
   it("nests a workflow under its parent but lists the members only in the workflow's own scope", () => {

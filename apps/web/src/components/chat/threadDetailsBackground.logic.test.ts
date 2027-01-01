@@ -281,7 +281,7 @@ describe("workflowAgents", () => {
       ["cancelled", "2026-12-06T10:04:00.000Z"],
     ]);
     expect(deriveThreadBackground(projection({ subagents: [workflow] })).completed).toEqual([
-      expect.objectContaining({ id: "workflow", settled: 3, total: 3 }),
+      expect.objectContaining({ id: "workflow", settled: 1, total: 3 }),
     ]);
   });
 
@@ -303,6 +303,29 @@ describe("workflowAgents", () => {
 });
 
 describe("workflowPhases", () => {
+  it("does not count a stopped agent as finished, nor its phase as the one still running", () => {
+    const agents = [
+      { index: 0, label: "finder", state: "interrupted", phaseIndex: 1 },
+      { index: 1, label: "critic", state: "completed", phaseIndex: 2 },
+    ] as const;
+    const view = workflowPhases(
+      subagent({
+        id: "workflow",
+        workflow: {
+          name: "review",
+          phases: [
+            { index: 1, title: "Find" },
+            { index: 2, title: "Review" },
+          ],
+          agents,
+        },
+      }),
+    );
+
+    expect(view.phases.map((phase) => phase.settled)).toEqual([0, 1]);
+    expect(view.current).toBe(2);
+  });
+
   const phases = [
     { index: 1, title: "Find" },
     { index: 2, title: "Review" },

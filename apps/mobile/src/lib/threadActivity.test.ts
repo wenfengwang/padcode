@@ -18,8 +18,10 @@ import {
 import { summarizeToolGroup } from "@t3tools/client-runtime/work-log/presentation";
 import {
   paddockRunWorkMs,
+  paddockTimelineCache,
   paddockTimelineRun,
   paddockVisibleTurnItems,
+  type PaddockTimelineCache,
   type PaddockTimelineNode,
 } from "@t3tools/client-runtime/paddock-timeline";
 import {
@@ -2738,11 +2740,12 @@ describe("a Paddock turn's texts once it ends", () => {
     toolCallVisibility: ToolCallVisibility = "showAll",
     harness?: string,
     expandedRunIds: ReadonlySet<RunId> = new Set(),
+    cache?: PaddockTimelineCache,
   ) => {
     const latestRun = paddockTestLatestRun(turns);
     const input = paddockTestTimeline(turns, harness);
     return deriveThreadFeedPresentation(
-      buildThreadFeed(paddockVisibleTurnItems(input)),
+      buildThreadFeed(paddockVisibleTurnItems(input, cache)),
       latestRun,
       expandedRunIds,
       new Set(),
@@ -2768,6 +2771,66 @@ describe("a Paddock turn's texts once it ends", () => {
           : (activity.workEntry.command ?? "work"),
       );
     });
+
+  describe("puts the whole turn's label on the first duration row that shows", () => {
+    const answered: PaddockTestStep[] = [ask, ["think", "", 1], ["text", ANSWER, 20]];
+    const worked: PaddockTestStep[] = [ask, ["tool", "git log", 2], ["text", ANSWER, 20]];
+    const second: PaddockTestStep[] = [
+      steer,
+      ["think", "", 131],
+      ["tool", "echo second", 132],
+      ["text", T3, 200],
+    ];
+    const third: PaddockTestStep[] = [
+      ["steer", FOLLOW_UP, 210],
+      ["tool", "echo third", 212],
+      ["text", FINAL, 300],
+    ];
+
+    it.each([
+      [
+        "a completed turn whose first segment hides nothing",
+        done([...answered, ...second]),
+        [ASK, ANSWER, STEER, "Worked for 5m 5s", T3],
+      ],
+      [
+        "a stopped turn whose first segment hides nothing",
+        stopped([...answered, ...second]),
+        [ASK, ANSWER, STEER, "You stopped after 6m 8s", T3, STOP],
+      ],
+      [
+        "a turn whose first segment hides work",
+        done([...worked, ...second]),
+        [ASK, "Worked for 5m 5s", ANSWER, STEER, "Continued for 1m 10s", T3],
+      ],
+      [
+        "a turn with two steers whose first segment hides nothing",
+        done([...answered, ...second, ...third]),
+        [ASK, ANSWER, STEER, "Worked for 5m 5s", FOLLOW_UP, "Continued for 1m 30s", FINAL],
+      ],
+    ])("%s", (_name, turn, expected) => {
+      expect(rows([turn, nextTurn]).slice(0, expected.length)).toEqual(expected);
+      if (turn.state === "completed") expect(rows([turn])).toEqual(expected);
+    });
+
+    it("gives a turn that ends live the rows a fresh load gives it", () => {
+      const steps = [...answered, ...second, ...third];
+      const cache = paddockTimelineCache();
+      const shown = (turn: PaddockTestTurn) => feed([turn], undefined, undefined, undefined, cache);
+      const live = shown({ ...done(steps.slice(0, -1)), state: "running" });
+      expect(live.flatMap((row) => (row.type === "run-fold" ? [row.label] : []))).toEqual([
+        "Working",
+      ]);
+      const settled = shown(done(steps));
+      expect(settled).toEqual(feed([done(steps)]));
+      expect(
+        settled.flatMap((row) => (row.type === "run-fold" ? [[row.label, row.runId]] : [])),
+      ).toEqual([
+        ["Worked for 5m 5s", expect.stringMatching(/^trn_1:steer:/)],
+        ["Continued for 1m 30s", expect.stringMatching(/^trn_1:steer:/)],
+      ]);
+    });
+  });
 
   it.each([
     ["claude-code", {}, {}],

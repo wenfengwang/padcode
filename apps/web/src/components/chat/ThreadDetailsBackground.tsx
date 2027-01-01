@@ -12,7 +12,12 @@ import {
   paddockWorkflowRosterNote,
   usePaddockWorkflowRoster,
 } from "@t3tools/client-runtime/paddock-workflow-roster";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import {
+  isOrchestrationV2WorkActive,
+  type EnvironmentId,
+  type ScopedThreadRef,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { useSession, useTaskList, useTasks } from "@paddockai/react";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
@@ -367,7 +372,7 @@ function PaddockWorkflowProgress({ row }: WorkflowProgressProps) {
   );
 }
 
-/** State or agent progress, then elapsed time. */
+/** State or agent progress, then elapsed time. A workflow that was cut short says both. */
 function BackgroundRowMeta(props: {
   readonly row: BackgroundRow;
   readonly WorkflowProgress: ComponentType<WorkflowProgressProps>;
@@ -376,7 +381,12 @@ function BackgroundRowMeta(props: {
   const m = useMessages();
   const lead: ReactNode =
     row.kind === "workflow" ? (
-      <WorkflowProgress row={row} />
+      <>
+        {isOrchestrationV2WorkActive(row.status) || row.status === "completed"
+          ? null
+          : `${threadRelationshipStatusLabel(row.status, m)}: `}
+        <WorkflowProgress row={row} />
+      </>
     ) : (
       threadRelationshipStatusLabel(row.status, m)
     );

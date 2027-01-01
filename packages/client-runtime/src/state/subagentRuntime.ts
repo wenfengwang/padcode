@@ -91,6 +91,11 @@ export function isTerminalSubagentStatus(status: RuntimeSubagentStatus): boolean
   return TERMINAL_STATUSES.has(status);
 }
 
+/** Whether an agent ended by itself, so a finished count holds it: one that was stopped did not. */
+export function isFinishedSubagentStatus(status: RuntimeSubagentStatus): boolean {
+  return status === "completed" || status === "failed";
+}
+
 export function isActiveSubagentStatus(status: RuntimeSubagentStatus): boolean {
   return isOrchestrationV2WorkActive(status);
 }
@@ -316,7 +321,7 @@ export function deriveWorkflowGroups(
         (member) => isActiveSubagentStatus(member.status) || member.status === "idle",
       );
       const settledCount = phaseMembers.filter((member) =>
-        isTerminalSubagentStatus(member.status),
+        isFinishedSubagentStatus(member.status),
       ).length;
       const state: "pending" | "running" | "done" =
         phaseMembers.length === 0 ? "pending" : hasActiveMember ? "running" : "done";

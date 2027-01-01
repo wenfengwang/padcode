@@ -89,7 +89,10 @@ function paddockWorkflow(
         index,
         label: paddockChildThreadTitle(member),
         childThreadId: paddockChildThreadId({ sessionId, threadId: member.id }),
-        state: status === "completed" || status === "running" ? status : "failed",
+        state:
+          status === "completed" || status === "running" || status === "interrupted"
+            ? status
+            : "failed",
         ...(phase ? { phaseIndex: phase.index, phaseTitle: phase.title } : {}),
         ...(member.model ? { model: member.model } : {}),
         ...(member.totalTokens === null ? {} : { totalTokens: member.totalTokens }),

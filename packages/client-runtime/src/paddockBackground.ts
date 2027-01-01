@@ -22,7 +22,7 @@ import {
   paddockThreadStatus,
   stampTime,
 } from "./paddockTimeline.ts";
-import { promptTitle } from "./state/subagentRuntime.ts";
+import { isFinishedSubagentStatus, promptTitle } from "./state/subagentRuntime.ts";
 import { deadlineAfter, deadlineStore } from "./clock.ts";
 import {
   BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
@@ -142,10 +142,11 @@ export function paddockWorkflowRow(
     startedAt: stamp(thread.startedAt),
     completedAt: stamp(thread.endedAt),
     total: members.length,
-    settled: isOrchestrationV2WorkActive(status)
-      ? members.filter((member) => !isOrchestrationV2WorkActive(paddockThreadStatus(member.state)))
-          .length
-      : members.length,
+    // A member still open when the workflow ends ends with it.
+    settled: members.filter((member) => {
+      const own = paddockThreadStatus(member.state);
+      return isFinishedSubagentStatus(isOrchestrationV2WorkActive(own) ? status : own);
+    }).length,
   };
 }
 

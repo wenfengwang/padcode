@@ -1042,7 +1042,7 @@ export const OrchestrationV2WorkflowAgent = Schema.Struct({
   label: TrimmedNonEmptyString,
   agentId: Schema.optional(TrimmedNonEmptyString),
   childThreadId: Schema.optional(ThreadId),
-  state: Schema.Literals(["queued", "running", "completed", "failed"]),
+  state: Schema.Literals(["queued", "running", "completed", "failed", "interrupted"]),
   phaseIndex: Schema.optional(NonNegativeInt),
   phaseTitle: Schema.optional(TrimmedNonEmptyString),
   model: Schema.optional(TrimmedNonEmptyString),

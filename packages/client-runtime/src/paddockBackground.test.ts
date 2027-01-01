@@ -6,6 +6,7 @@ import {
   paddockBackgroundTotals,
   paddockPendingBackgroundWork,
   paddockTaskRow,
+  paddockWorkflowRow,
   createPaddockBackgroundStops,
 } from "./paddockBackground.ts";
 
@@ -131,7 +132,7 @@ describe("derivePaddockThreadBackground", () => {
       { id: "wf", name: "Release", settled: 1, total: 2 },
     ]);
     expect(background.completed).toMatchObject([
-      { kind: "workflow", id: "old", status: "interrupted", settled: 1, total: 1 },
+      { kind: "workflow", id: "old", status: "interrupted", settled: 0, total: 1 },
     ]);
     expect(background.agents.map((row) => row.id)).toEqual(["ordinary"]);
     expect(paddockPendingBackgroundWork("ses_1", threads, [])).toEqual(
@@ -140,6 +141,24 @@ describe("derivePaddockThreadBackground", () => {
       ]),
     );
   });
+
+  it.each([
+    ["running", "running", ["completed", "stopped", "running"], 1],
+    ["stopped", "interrupted", ["stopped", "killed"], 0],
+    ["stopped", "interrupted", ["completed", "failed", "stopped", "running"], 2],
+    ["completed", "completed", ["completed", "idle", "running"], 3],
+  ] as const)(
+    "a %s workflow is %s and counts only the members that finished: %j",
+    (state, status, members, settled) => {
+      const row = paddockWorkflowRow(
+        thread({ id: "wf", kind: "workflow", state }),
+        members.map((member, n) =>
+          thread({ id: `m${n}`, kind: "workflow_agent", parentThreadId: "wf", state: member }),
+        ),
+      );
+      expect(row).toMatchObject({ status, settled, total: members.length });
+    },
+  );
 
   it("carries the end of what each task wrote", () => {
     const output = { text: "tick 3\n", totalBytes: 2048, truncated: true };
