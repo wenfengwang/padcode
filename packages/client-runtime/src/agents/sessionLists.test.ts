@@ -360,11 +360,77 @@ describe("agent session lists", () => {
     one.follows[0]!.give(one.all);
     await vi.advanceTimersByTimeAsync(0);
     expect(read()).toEqual({ state: "read" });
-    // What is in view stays current by itself, so a later cut is not worth a word.
-    one.follows[0]!.connect("reconnecting");
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(read()).toEqual({ state: "read" });
+    unmount();
+  });
+
+  it("says when a read list stays cut off, keeping its sessions, until the watch is open again", async () => {
+    vi.useFakeTimers();
+    const one = fakeAgent(2);
+    const h = harness({ [ONE]: one });
+    h.listAgents(ONE);
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    await vi.advanceTimersByTimeAsync(0);
+    const follow = one.follows[0]!;
+    const list = () => h.registry.get(h.lists.agentSessionListAtom(ONE));
+    const read = { sessions: one.all, read: { state: "read" } };
+    follow.connect("reconnecting");
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await vi.advanceTimersByTimeAsync(2_000);
+      follow.connect("connecting");
+      await vi.advanceTimersByTimeAsync(400);
+      expect(list()).toEqual(read);
+      follow.connect("reconnecting");
+    }
+    await vi.advanceTimersByTimeAsync(400);
+    expect(list()).toEqual({
+      sessions: one.all,
+      read: { state: "failed", error: "no connection to Paddock" },
+    });
+    expect(h.registry.get(h.lists.failedAgentSessionListsAtom)).toHaveLength(1);
+    h.lists.retryFailedAgentSessionLists();
+    expect(follow.reconnects).toBe(1);
+    follow.connect("open");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(list()).toEqual(read);
+    expect(h.registry.get(h.lists.failedAgentSessionListsAtom)).toEqual([]);
     expect(one.follows).toHaveLength(1);
+    unmount();
+  });
+
+  it("says nothing of a reconnect that is soon done, however often", async () => {
+    vi.useFakeTimers();
+    const one = fakeAgent(1);
+    const h = harness({ [ONE]: one });
+    h.listAgents(ONE);
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    const failed = vi.fn();
+    h.registry.subscribe(h.lists.failedAgentSessionListsAtom, failed);
+    await vi.advanceTimersByTimeAsync(0);
+    for (let foreground = 0; foreground < 5; foreground += 1) {
+      one.follows[0]!.connect("reconnecting");
+      await vi.advanceTimersByTimeAsync(6_000);
+      one.follows[0]!.connect("open");
+      await vi.advanceTimersByTimeAsync(6_000);
+    }
+    expect(failed).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it("does not count the time the app was suspended as time without a connection", async () => {
+    vi.useFakeTimers();
+    const one = fakeAgent(1);
+    const h = harness({ [ONE]: one });
+    h.listAgents(ONE);
+    const unmount = h.registry.mount(h.lists.agentSessionListsAtom);
+    await vi.advanceTimersByTimeAsync(0);
+    const read = () => h.registry.get(h.lists.agentSessionListAtom(ONE)).read.state;
+    one.follows[0]!.connect("reconnecting");
+    await vi.advanceTimersByTimeAsync(5_000);
+    vi.setSystemTime(vi.getMockedSystemTime()!.getTime() + 3_600_000);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(read()).toBe("read");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(read()).toBe("failed");
     unmount();
   });
 

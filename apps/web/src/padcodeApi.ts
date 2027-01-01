@@ -33,6 +33,7 @@ import {
   type WorkspacesPatch,
 } from "@t3tools/padcode-api/contract/settings";
 import { UsagePrices } from "@t3tools/padcode-api/contract/usagePrices";
+import { withReadDeadline } from "@t3tools/client-runtime/read-deadline";
 import { parseSettingsCursor, type SettingsAt } from "@t3tools/client-runtime/user-settings";
 import {
   VOICE_REVISION_HEADER,
@@ -124,8 +125,36 @@ async function readJson<A>(path: string, response: Response): Promise<A> {
   })) as A;
 }
 
+interface Answer<A> {
+  readonly body: A;
+  readonly headers: Headers;
+}
+
+function exchange<A>(path: string, init?: RequestInit, reads?: boolean): Promise<Answer<A>> {
+  return withReadDeadline(
+    init,
+    async (init) => {
+      const response = await send(path, init);
+      return { body: await readJson<A>(path, response), headers: response.headers };
+    },
+    reads,
+  ).catch((cause: unknown) => {
+    throw toPadcodeApiError(cause);
+  });
+}
+
 async function request<A>(path: string, init?: RequestInit): Promise<A> {
-  return readJson<A>(path, await send(path, init));
+  return (await exchange<A>(path, init)).body;
+}
+
+/** A POST that changes nothing the user keeps, so it is given up and sent again like a GET. */
+async function readByPost<A>(path: string, body: unknown): Promise<A> {
+  const init = {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  };
+  return (await exchange<A>(path, init, true)).body;
 }
 
 let authGate: Promise<AuthGateState> | null = null;
@@ -178,11 +207,7 @@ export async function signOutOfDesktop(
 }
 
 export function fetchPaddockToken(scope: TokenScope): Promise<ClientToken> {
-  return request<ClientToken>("/paddock/token", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(scope),
-  });
+  return readByPost<ClientToken>("/paddock/token", scope);
 }
 
 export async function fetchAgents() {
@@ -229,12 +254,12 @@ const decodeSettings = Schema.decodeUnknownSync(Settings);
 export type { SettingsAt };
 
 async function requestSettings(init?: RequestInit, path = "/settings"): Promise<SettingsAt> {
-  const response = await send(path, init);
-  const settings = decodeSettings(await readJson<unknown>(path, response));
-  const cursor = parseSettingsCursor(response.headers.get(SETTINGS_CURSOR_HEADER));
+  const { body, headers } = await exchange<unknown>(path, init);
+  const settings = decodeSettings(body);
+  const cursor = parseSettingsCursor(headers.get(SETTINGS_CURSOR_HEADER));
   if (cursor === null) {
     throw new PadcodeApiError({
-      status: response.status,
+      status: 200,
       code: "invalid_response",
       message: `${path} answered without its events cursor`,
     });
@@ -490,12 +515,12 @@ export function signAgentFileUrl(
   agentId: string,
   request: AgentFileUrlRequest,
 ): Promise<SignedUrl> {
-  return sendJson(`/paddock/agents/${encodeURIComponent(agentId)}/files/url`, "POST", request);
+  return readByPost(`/paddock/agents/${encodeURIComponent(agentId)}/files/url`, request);
 }
 
 /** A URL that loads GitHub media with the user's GitHub connection. */
 export function signGitHubMediaUrl(request: GitHubMediaUrlRequest): Promise<SignedUrl> {
-  return sendJson("/github/media/url", "POST", request);
+  return readByPost("/github/media/url", request);
 }
 
 function sendJson<A>(path: string, method: string, body: unknown): Promise<A> {
@@ -673,9 +698,8 @@ export function fetchGuestToken(
   shareId: string,
   guest: { readonly name: string; readonly guestId: string },
 ): Promise<GuestToken> {
-  return request<GuestToken>(`/shares/${encodeURIComponent(shareId)}/token`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: guest.name, guestId: guest.guestId }),
+  return readByPost<GuestToken>(`/shares/${encodeURIComponent(shareId)}/token`, {
+    name: guest.name,
+    guestId: guest.guestId,
   });
 }
