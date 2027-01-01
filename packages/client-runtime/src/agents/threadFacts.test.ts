@@ -194,6 +194,7 @@ const paged: PaddockThreadFacts = {
   nodes: pagedTurns.map((head) => ({ kind: "turn" as const, turn: head, entries: [] })),
   visibleTurnItems: pagedSegments.flatMap((segment) => segment.rows),
   segments: pagedSegments,
+  runWorkMs: new Map(),
   threads: new Map([[child.id, child]]),
   subagents: new Map([
     [child.id, { agentType: "Explore", model: "haiku", requestedModel: "opus" }],
