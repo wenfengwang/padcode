@@ -515,7 +515,8 @@ describe("signed agent file URLs", () => {
         const url = body.url as string;
         const [, signature = ""] = /\/paddock\/files\/([^/]+)\//.exec(url) ?? [];
 
-        const forged = yield* read(url.replace(signature, `${signature.slice(0, -2)}AA`));
+        const flipped = `${signature.startsWith("A") ? "B" : "A"}${signature.slice(1)}`;
+        const forged = yield* read(url.replace(signature, flipped));
         assert.strictEqual(forged.status, 403);
 
         const grant = { u: userId, a: agentId, p: PAGE };
