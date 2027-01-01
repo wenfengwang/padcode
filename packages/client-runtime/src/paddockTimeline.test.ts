@@ -1506,7 +1506,7 @@ describe("Paddock facts on the timeline", () => {
       tasks: new Map(),
       ...extra,
     }).map((row) => row.item);
-  const resultOf = (text: string, position = ref.position): TurnHead["results"][number] => ({
+  const resultOf = (text: string, position: string): TurnHead["results"][number] => ({
     id: `result ${position}`,
     at,
     position,
@@ -1542,9 +1542,15 @@ describe("Paddock facts on the timeline", () => {
         ]),
       ),
     ).toEqual(["commentary", "final_answer"]);
-    const results = [resultOf("answer")];
+    const results = [resultOf("answer", "c")];
     expect(
-      phaseOf(rows([turnOf([textItem("answer"), textItem("sign-off")], { results })])),
+      phaseOf(
+        rows([
+          turnOf([textItem("answer", { position: "a" }), textItem("sign-off", { position: "b" })], {
+            results,
+          }),
+        ]),
+      ),
     ).toEqual(["final_answer", null]);
     expect(phaseOf(rows([turnOf([textItem("a"), textItem("b")])]))).toEqual([null, "final_answer"]);
     expect(
@@ -1591,6 +1597,47 @@ describe("Paddock facts on the timeline", () => {
       null,
       "final_answer",
     ]);
+  });
+
+  it("never matches a turn's only result to text written after it", () => {
+    const items = [
+      textItem("answer", { position: "a", text: "Same words" }),
+      textItem("progress", { position: "c", text: "Same words" }),
+      textItem("last", { position: "d", text: "Done" }),
+    ];
+    const success = resultOf("Same words", "b");
+    const failure = { ...success, data: { ...success.data, subtype: "error", isError: true } };
+    for (const result of [success, failure]) {
+      for (const state of ["failed", "stopped", "completed"] as const) {
+        const edit = { results: [result], state, reason: "harness_failed" } as Partial<TurnHead>;
+        expect(phaseOf(rows([turnOf(items, edit)])).slice(0, 3)).toEqual([
+          "final_answer",
+          null,
+          null,
+        ]);
+      }
+    }
+    const unmatched = { results: [resultOf("Done", "b")] };
+    expect(
+      phaseOf(
+        rows([turnOf(items, { ...unmatched, state: "failed", reason: "harness_failed" })]),
+      ).slice(0, 3),
+    ).toEqual([null, null, null]);
+    expect(phaseOf(rows([turnOf(items, unmatched)]))).toEqual([null, null, "final_answer"]);
+  });
+
+  it("matches a retried answer to its complete text, not the superseded one", () => {
+    const items = [
+      textItem("cut", { position: "a", text: "Same words", state: "superseded" }),
+      textItem("retried", { position: "b", text: "Same words" }),
+      textItem("progress", { position: "d", text: "Same words" }),
+    ];
+    const turn = turnOf(items, {
+      results: [resultOf("Same words", "c")],
+      state: "failed",
+      reason: "harness_failed",
+    });
+    expect(phaseOf(rows([turn])).slice(0, 2)).toEqual(["final_answer", null]);
   });
 
   it("shows an unfinished reply as interrupted, not complete", () => {
