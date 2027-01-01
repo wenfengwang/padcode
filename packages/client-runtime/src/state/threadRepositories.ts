@@ -548,6 +548,26 @@ export function threadGitRepositories(input: {
 }
 
 /**
+ * Whether the diff panel has anything to offer a thread. What was not read yet counts as
+ * something: only the open panel lists repositories, and it says so when there are none.
+ */
+export function threadOffersDiff(input: {
+  /** Undefined until the thread folder's Git status is read. */
+  readonly folderIsRepo: boolean | undefined;
+  /** A draft whose project tracks no folders has no workspace to list. */
+  readonly listsRepositories: boolean;
+  /** Null until they are listed. */
+  readonly repositoryCount: number | null;
+  readonly turnsNameRepositories: boolean;
+}): boolean {
+  return (
+    input.folderIsRepo !== false ||
+    input.turnsNameRepositories ||
+    (input.repositoryCount === null ? input.listsRepositories : input.repositoryCount > 0)
+  );
+}
+
+/**
  * A task folder's repositories, each bound to its worktree: changed ones first, then the rest.
  * A changed repository inside one of those worktrees, such as a submodule, follows them.
  */

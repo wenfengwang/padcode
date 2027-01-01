@@ -143,6 +143,7 @@ import {
   mergeChangedRepositories,
   threadChangedRepositories,
   threadGitRepositories,
+  threadOffersDiff,
   type TurnDiffSection,
 } from "@t3tools/client-runtime/state/thread-repositories";
 import { useOpenLink } from "../browser/useOpenLink";
@@ -245,6 +246,8 @@ interface DiffPanelProps {
   composerDraftTarget: ScopedThreadRef | DraftId;
   workspaceMutationId: string | null;
   visible: boolean;
+  /** Called each time the thread's repositories are read, with how many there are. */
+  onRepositoriesListed?: ((count: number) => void) | undefined;
 }
 
 export default function DiffPanel({
@@ -252,6 +255,7 @@ export default function DiffPanel({
   composerDraftTarget,
   workspaceMutationId,
   visible,
+  onRepositoriesListed,
 }: DiffPanelProps) {
   const gt = useGT();
   const messages = useMessages();
@@ -373,6 +377,26 @@ export default function DiffPanel({
     folders: projectFoldersQuery.data?.folders ?? agentFoldersQuery.data?.folders ?? null,
     threadCwd: activeCwd ?? null,
   });
+  const repositoryListing = !tracksFolders
+    ? agentFoldersQuery
+    : threadWorktreePath === null
+      ? projectFoldersQuery
+      : taskFolderQuery;
+  const repositoriesListedAt =
+    repositoryListing.isSuccess && !repositoryListing.isPending && repositoryListing.data !== null
+      ? repositoryListing.dataUpdatedAt
+      : null;
+  const repositoryCount = gitRepositories.length;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the panel's own sandbox read tells the chat whether Diff can open again
+  useEffect(() => {
+    if (repositoriesListedAt !== null) onRepositoriesListed?.(repositoryCount);
+  }, [repositoriesListedAt, repositoryCount, onRepositoriesListed]);
+  const listsRepositories = tracksFolders || draftThread === null;
+  const repositoriesUnread =
+    !threadFolderIsRepo &&
+    listsRepositories &&
+    repositoryListing.data === null &&
+    repositoryCount === 0;
   const gitRepositoryPath = useDiffPanelStore((state) =>
     selectThreadGitRepositoryPath(state, panelThreadRef),
   );
@@ -397,7 +421,9 @@ export default function DiffPanel({
     savedGitRepository ??
     (threadFolderIsRepo || needsGitRepositoryChoice ? null : (gitRepositories[0] ?? null));
   const gitCwd =
-    gitRepositoryResolving || needsGitRepositoryChoice ? null : (gitRepository?.cwd ?? activeCwd);
+    gitRepositoryResolving || needsGitRepositoryChoice || repositoriesUnread
+      ? null
+      : (gitRepository?.cwd ?? activeCwd);
   const isGitRepo = threadFolderIsRepo || needsGitRepositoryChoice || gitRepository !== null;
   const turnChanges = usePaddockTurnChanges();
   const turnDiffSummaries = turnChanges.summaries;
@@ -411,6 +437,12 @@ export default function DiffPanel({
   const hasRepositoryChanges = turnDiffSummaries.some(
     (summary) => summary.repositories !== undefined,
   );
+  const offersDiff = threadOffersDiff({
+    folderIsRepo: gitStatusQuery.data?.isRepo,
+    listsRepositories,
+    repositoryCount: repositoriesUnread ? null : repositoryCount,
+    turnsNameRepositories: hasRepositoryChanges,
+  });
   // A plain folder holding tracked repositories has no branch or working tree of its own; every
   // way into the panel lands on its latest turn.
   const turnDiffsOnly = !isGitRepo && hasRepositoryChanges;
@@ -1695,7 +1727,7 @@ export default function DiffPanel({
         <div className="flex flex-1 items-center justify-center px-5 text-center text-xs text-muted-foreground/70">
           <T>Select a thread to inspect turn diffs.</T>
         </div>
-      ) : !isGitRepo && !hasRepositoryChanges && !toolCallSelection ? (
+      ) : !offersDiff && !toolCallSelection ? (
         <div className="flex flex-1 items-center justify-center px-5 text-center text-xs text-muted-foreground/70">
           <T>Turn diffs are unavailable because this workspace is not a git repository.</T>
         </div>
@@ -1715,6 +1747,14 @@ export default function DiffPanel({
         ) : (
           <div className="flex flex-1 items-center justify-center px-5 text-center text-xs text-muted-foreground/70">
             {fileAccess.error ?? gt`This connection cannot read local diffs.`}
+          </div>
+        )
+      ) : isGitSelection && repositoriesUnread ? (
+        repositoryListing.error === null || repositoryListing.isPending ? (
+          <DiffPanelLoadingState label={selectedPatchLoadingLabel} />
+        ) : (
+          <div className="flex flex-1 items-center justify-center px-5 text-center text-xs text-muted-foreground/70">
+            {repositoryListing.error}
           </div>
         )
       ) : isGitSelection && needsGitRepositoryChoice ? (

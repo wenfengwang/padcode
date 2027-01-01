@@ -45,6 +45,7 @@ import { recallCheckoutIsRepo, rememberCheckoutIsRepo } from "./ChatView.logic";
 import { loadBalancingAvailable } from "../hooks/useLoadBalancedEnvironment";
 import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
 import { useStableCallback } from "../hooks/useStableCallback";
+import { threadOffersDiff } from "@t3tools/client-runtime/state/thread-repositories";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
 import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
@@ -1994,11 +1995,29 @@ export default function ChatView(props: ChatViewProps) {
   }, [environmentId, gitStatusCwd, liveIsGitRepo]);
   const knownIsGitRepo = liveIsGitRepo ?? recallCheckoutIsRepo(environmentId, gitStatusCwd);
   const isGitRepo = knownIsGitRepo ?? true;
-  // A plain folder holding tracked repositories has turn diffs without being a Git repository.
-  const diffAvailable =
-    isGitRepo ||
-    (activeProject?.trackedFolders?.length ?? 0) > 0 ||
-    turnDiffSummaries.some((summary) => summary.repositories !== undefined);
+  const [repositoryListing, setRepositoryListing] = useState<{
+    readonly threadKey: string | null;
+    readonly revision: string | null;
+    readonly count: number;
+  } | null>(null);
+  const handleRepositoriesListed = useStableCallback((count: number) =>
+    setRepositoryListing({
+      threadKey: activeThreadKey,
+      revision: workspaceRevision.revision,
+      count,
+    }),
+  );
+  const diffAvailable = threadOffersDiff({
+    folderIsRepo: knownIsGitRepo,
+    listsRepositories: routeKind === "server" || (activeProject?.trackedFolders?.length ?? 0) > 0,
+    // A turn since the panel's read may have added a repository.
+    repositoryCount:
+      repositoryListing?.threadKey === activeThreadKey &&
+      repositoryListing.revision === workspaceRevision.revision
+        ? repositoryListing.count
+        : null,
+    turnsNameRepositories: turnDiffSummaries.some((summary) => summary.repositories !== undefined),
+  });
   // Provider-native subagents cannot take messages; approvals and questions go to the top-level parent.
   const showProviderSubagentBar = isProviderSubagent;
   const composerMounted = !showProviderSubagentBar;
@@ -3423,6 +3442,7 @@ export default function ChatView(props: ChatViewProps) {
       composerDraftTarget={composerDraftTarget}
       previewScripts={activeProject ? activeProjectScripts : undefined}
       workspaceRevision={workspaceRevision.revision}
+      onRepositoriesListed={handleRepositoriesListed}
       getShortcutContext={getShortcutContextStable}
       onSendAnnotation={sendPreviewAnnotationStable}
       onCloseSurface={closeRightPanelSurface}
