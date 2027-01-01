@@ -1609,11 +1609,12 @@ describe("Paddock facts on the timeline", () => {
     const failure = { ...success, data: { ...success.data, subtype: "error", isError: true } };
     for (const result of [success, failure]) {
       for (const state of ["failed", "stopped", "completed"] as const) {
-        expect(
-          phaseOf(
-            rows([turnOf(items, { results: [result], state, reason: "harness_failed" })]),
-          ).slice(0, 3),
-        ).toEqual(["final_answer", null, null]);
+        const edit = { results: [result], state, reason: "harness_failed" } as Partial<TurnHead>;
+        expect(phaseOf(rows([turnOf(items, edit)])).slice(0, 3)).toEqual([
+          "final_answer",
+          null,
+          null,
+        ]);
       }
     }
     const unmatched = { results: [resultOf("Done", "b")] };
