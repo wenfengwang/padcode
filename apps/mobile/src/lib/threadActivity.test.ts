@@ -2938,6 +2938,52 @@ describe("a Paddock turn's texts once it ends", () => {
     ).toEqual([ASK, "Worked for 5m 5s", STEER, "Continued for 2m 50s", FINAL]);
   });
 
+  const time = (second: number): PaddockTestTurn["steps"][number] => [
+    "tool",
+    `step ${second}`,
+    second,
+  ];
+  it.each([
+    {
+      name: "work goes on after the last text",
+      turn: { start: 0, end: 43, steps: [["prompt", ASK, 0], time(5), ["text", FINAL, 31]] },
+      labels: ["Worked for 43s"],
+    },
+    {
+      name: "a steer arrives before any output",
+      turn: {
+        start: 0,
+        end: 31,
+        steps: [["prompt", ASK, 0], ["steer", STEER, 12], time(15), ["text", FINAL, 31]],
+      },
+      labels: ["Worked for 31s"],
+    },
+    {
+      name: "the input waited in the queue",
+      turn: { start: 30, end: 61, steps: [["prompt", ASK, 0], time(35), ["text", FINAL, 61]] },
+      labels: ["Worked for 31s"],
+    },
+    {
+      name: "a steer splits the turn",
+      turn: {
+        start: 0,
+        end: 43,
+        steps: [["prompt", ASK, 0], time(5), ["steer", STEER, 12], time(15), ["text", FINAL, 31]],
+      },
+      labels: ["Worked for 43s", "Continued for 19s"],
+    },
+  ] satisfies ReadonlyArray<{
+    name: string;
+    turn: Pick<PaddockTestTurn, "start" | "end" | "steps">;
+    labels: string[];
+  }>)("totals a turn by the server's start and end when $name (#121)", ({ turn, labels }) => {
+    const ended: PaddockTestTurn = { id: "trn_1", state: "completed", ...turn };
+    const shown = (turns: PaddockTestTurn[]) =>
+      rows(turns).filter((row) => /^(Worked|Continued) for /.test(row));
+    expect(shown([ended])).toEqual(labels);
+    expect(shown([ended, nextTurn])).toEqual([...labels, "Worked for 56s"]);
+  });
+
   it("leaves a stopped turn unfolded until the next turn, then folds it as stopped", () => {
     const turn = stopped([
       ...beforeSteer,
@@ -2987,52 +3033,6 @@ describe("a Paddock turn's texts once it ends", () => {
       "Worked for 56s",
       NEXT,
     ]);
-  });
-
-  const time = (second: number): PaddockTestTurn["steps"][number] => [
-    "tool",
-    `step ${second}`,
-    second,
-  ];
-  it.each([
-    {
-      name: "work goes on after the last text",
-      turn: { start: 0, end: 43, steps: [["prompt", ASK, 0], time(5), ["text", FINAL, 31]] },
-      labels: ["Worked for 43s"],
-    },
-    {
-      name: "a steer arrives before any output",
-      turn: {
-        start: 0,
-        end: 31,
-        steps: [["prompt", ASK, 0], ["steer", STEER, 12], time(15), ["text", FINAL, 31]],
-      },
-      labels: ["Worked for 31s"],
-    },
-    {
-      name: "the input waited in the queue",
-      turn: { start: 30, end: 61, steps: [["prompt", ASK, 0], time(35), ["text", FINAL, 61]] },
-      labels: ["Worked for 31s"],
-    },
-    {
-      name: "a steer splits the turn",
-      turn: {
-        start: 0,
-        end: 43,
-        steps: [["prompt", ASK, 0], time(5), ["steer", STEER, 12], time(15), ["text", FINAL, 31]],
-      },
-      labels: ["Worked for 43s", "Continued for 19s"],
-    },
-  ] satisfies ReadonlyArray<{
-    name: string;
-    turn: Pick<PaddockTestTurn, "start" | "end" | "steps">;
-    labels: string[];
-  }>)("totals a turn by the server's start and end when $name (#121)", ({ turn, labels }) => {
-    const ended: PaddockTestTurn = { id: "trn_1", state: "completed", ...turn };
-    const shown = (turns: PaddockTestTurn[]) =>
-      rows(turns).filter((row) => /^(Worked|Continued) for /.test(row));
-    expect(shown([ended])).toEqual(labels);
-    expect(shown([ended, nextTurn])).toEqual([...labels, "Worked for 56s"]);
   });
 
   it("shows only final answers in zen while the turn runs and after it ends", () => {
