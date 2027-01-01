@@ -6,7 +6,7 @@ import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { msg } from "gt-i18n";
 
 import { paddockSessionIdOf } from "../paddockChildThreadRef.ts";
-import { sessionsRetryDelayMs } from "../paddockSessions.ts";
+import { keepKnownBackground, sessionsRetryDelayMs } from "../paddockSessions.ts";
 import type { PaddockSandboxActivity } from "../state/paddockSandbox.ts";
 import type { AgentDirectory } from "./directory.ts";
 
@@ -94,6 +94,7 @@ function driveSessionList(input: {
     if (sessions !== null && sessions.some((session) => session.agentId !== input.environmentId)) {
       sessions = sessions.filter((session) => session.agentId === input.environmentId);
     }
+    if (changed && sessions !== null) sessions = keepKnownBackground(sessions, current.sessions);
     current = { sessions, read };
     input.publish(current);
     if (changed && sessions !== null) input.onSessions(sessions);

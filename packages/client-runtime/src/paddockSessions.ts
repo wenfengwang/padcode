@@ -472,7 +472,35 @@ const BACKGROUND_WORK_KIND = {
   OrchestrationV2PendingBackgroundTask["kind"]
 >;
 
-/** The sidebar tracks the running child threads the main thread spawned and the running tasks. */
+/**
+ * A list's sessions, where a count of running background work that Paddock cannot tell now (null,
+ * while it does not hear the sandbox) stays what the list before it said. A count it never told
+ * stays null.
+ */
+export function keepKnownBackground(
+  sessions: ReadonlyArray<Session>,
+  before: ReadonlyArray<Session> | null,
+): ReadonlyArray<Session> {
+  const untold = (session: Session) =>
+    session.summary.background.some((work) => work.running === null);
+  if (before === null || !sessions.some(untold)) return sessions;
+  const known = new Map(before.map((session) => [session.id, session.summary.background]));
+  return sessions.map((session) => {
+    const last = known.get(session.id);
+    if (last === undefined || !untold(session)) return session;
+    const background = session.summary.background.map((work) => {
+      if (work.running !== null) return work;
+      const same = last.find(({ kind, direct }) => kind === work.kind && direct === work.direct);
+      return { ...work, running: same?.running ?? null };
+    });
+    return { ...session, summary: { ...session.summary, background } };
+  });
+}
+
+/**
+ * The sidebar tracks the running child threads the main thread spawned and the running tasks. A
+ * count nobody knows shows none.
+ */
 export function paddockBackgroundWork(
   session: Session,
 ): ReadonlyArray<OrchestrationV2PendingBackgroundTask> {
