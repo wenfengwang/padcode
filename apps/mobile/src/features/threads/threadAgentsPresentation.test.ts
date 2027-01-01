@@ -101,6 +101,10 @@ describe("resolveSubagentRowPresentation", () => {
     expect(row.statusLabel).toBe("Working");
   });
 
+  it.each(["interrupted", "cancelled"] as const)("calls an agent that was %s stopped", (status) => {
+    expect(resolveSubagentRowPresentation({ ...base, status }).statusLabel).toBe("Stopped");
+  });
+
   it("bounds long result previews without dropping the agent's status", () => {
     const row = resolveSubagentRowPresentation({
       ...base,

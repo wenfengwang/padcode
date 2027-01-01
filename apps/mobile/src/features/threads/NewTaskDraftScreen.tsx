@@ -1,7 +1,6 @@
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { DraftEnvironmentControl } from "./DraftEnvironmentControl";
-import { NativeScrollEdgeEffectsContext } from "../../native/NativeScrollViewMarker";
 import { DraftThreadHeader } from "./DraftThreadHeader";
 import { useComposerAttachmentActions } from "../../state/use-composer-attachment-actions";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
@@ -30,8 +29,7 @@ import {
   useRoute,
 } from "@react-navigation/native";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Platform, Pressable, View } from "react-native";
-import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 import { KeyboardController, KeyboardStickyView } from "react-native-keyboard-controller";
 
 import {
@@ -1019,38 +1017,35 @@ export function NewTaskDraftScreen(props: {
   // The nested hero scroll view does not receive UIKit's automatic navigation inset in split columns.
   const heroViewport = (headerInset: number, bottomInset: number, viewportHeight: number) =>
     viewportHeight < SHORT_DRAFT_VIEWPORT_HEIGHT ? null : (
-      <NativeScrollEdgeEffectsContext
-        value={{ top: "hidden", bottom: "hidden", left: "hidden", right: "hidden" }}
+      <View
+        collapsable={false}
+        style={{
+          position: "absolute",
+          top: headerInset,
+          bottom: bottomInset,
+          left: 0,
+          right: 0,
+          overflow: "hidden",
+        }}
       >
-        <View
-          collapsable={false}
-          style={{
-            position: "absolute",
-            top: headerInset,
-            bottom: bottomInset,
-            left: 0,
-            right: 0,
-            overflow: "hidden",
-          }}
+        {/* The header follows the feed below, which the session keeps, not this scroll view. */}
+        <ScrollView
+          alwaysBounceVertical={false}
+          className="flex-1"
+          contentInsetAdjustmentBehavior="never"
+          contentContainerClassName="grow items-center android:w-full android:max-w-[720px] android:self-center"
+          contentContainerStyle={{ paddingVertical: 24 }}
+          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          style={{ flex: 1 }}
+          testID="new-task-hero-scroll"
         >
-          <ScrollView
-            alwaysBounceVertical={false}
-            className="flex-1"
-            contentInsetAdjustmentBehavior="never"
-            contentContainerClassName="grow items-center"
-            contentContainerStyle={{ paddingVertical: 24 }}
-            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            style={{ flex: 1 }}
-            testID="new-task-hero-scroll"
-          >
-            <View style={{ flexGrow: 1 }} />
-            {hero}
-            <View style={{ flexGrow: 2 }} />
-          </ScrollView>
-        </View>
-      </NativeScrollEdgeEffectsContext>
+          <View style={{ flexGrow: 1 }} />
+          {hero}
+          <View style={{ flexGrow: 2 }} />
+        </ScrollView>
+      </View>
     );
 
   const contextProjectLabel = flow.isScratchDraft

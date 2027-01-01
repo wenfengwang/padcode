@@ -5,6 +5,8 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  type ComponentProps,
+  type ComponentType,
   type ReactNode,
 } from "react";
 import { createRoot } from "react-dom/client";
@@ -20,12 +22,18 @@ import { AudioFilePreview } from "../features/files/AudioFilePreview";
 import { MediaVideoPlayer } from "../components/MediaVideoPlayer";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { acquireAudioSession, activateAudioSession, releaseAudioSession } from "./audioSession";
+import type { LegendListRef } from "@legendapp/list/react-native";
+import { LIST_VIEWPORT, loadNativeLegendList } from "../testing/nativeLegendList";
 import { ThreadFeed } from "../features/threads/ThreadFeed";
 import type { ThreadFeedEntry } from "./threadActivity";
 import type { MarkdownImageRenderer } from "../native/SelectableMarkdownText";
 import type { FilePreviewItem, FilePreviewSource } from "../components/ui/FilePreviewModal.types";
 
-const feedList = vi.hoisted(() => ({ style: null as { opacity?: number } | null }));
+const feedList = vi.hoisted(() => ({
+  style: null as { opacity?: number } | null,
+  /** The list's native build, for the cases that depend on when it shows its rows. */
+  native: null as ComponentType<Record<string, unknown>> | null,
+}));
 const rowEntrance = vi.hoisted(() => ({ animated: null as boolean | null }));
 const audio = vi.hoisted(() => ({
   status: {
@@ -251,6 +259,12 @@ vi.mock("@legendapp/list/keyboard", () => ({
     style: { opacity?: number };
   }) => {
     feedList.style = props.style;
+    if (feedList.native)
+      return createElement(feedList.native, {
+        ...props,
+        renderItem: (info: { item: ThreadFeedEntry; index: number }) =>
+          createElement("div", { "data-row-height": 90 }, props.renderItem(info)),
+      });
     return props.data.map((item, index) =>
       createElement("div", { key: item.id }, props.renderItem({ item, index })),
     );
@@ -520,7 +534,7 @@ describe("ThreadInlineFilePreview playback", () => {
             threadId,
             detailRef: null,
             threadTitle: "preview",
-            startedFromDraft: false,
+            isDraft: false,
             workspaceRoot: "/repo",
             feed,
             queuedMessages: [],
@@ -1456,69 +1470,126 @@ describe("inline file previews", () => {
 });
 
 describe("ThreadFeed opening", () => {
-  it.each([
-    { startedFromDraft: true, hidden: false, name: "shows a new session's first message at once" },
-    { startedFromDraft: false, hidden: true, name: "hides an opened thread until its list lands" },
-  ])("$name", async ({ startedFromDraft, hidden }) => {
-    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    const threadId = ThreadId.make("thread-1");
-    const messageId = MessageId.make("message-1");
-    const createdAt = "2026-10-20T00:00:00.000Z";
-    vi.setSystemTime(createdAt);
-    const root = createRoot(document.createElement("div"));
-    try {
-      await act(async () =>
-        root.render(
-          createElement(ThreadFeed, {
-            environmentId: EnvironmentId.make("environment-1"),
-            threadId,
-            detailRef: null,
-            threadTitle: "opening",
-            startedFromDraft,
-            feed: [
-              {
-                type: "message",
-                id: messageId,
-                createdAt,
-                message: {
-                  id: messageId,
-                  role: "user",
-                  text: "first",
-                  attachments: [],
-                  createdAt,
-                  updatedAt: createdAt,
-                  runId: null,
-                  streaming: false,
-                  visibility: "local",
-                  sourceThreadId: threadId,
-                },
-              },
-            ],
-            queuedMessages: [],
-            dispatchingMessageId: null,
-            onEditPendingMessage: null,
-            onSendNotSentMessage: null,
-            onDiscardNotSentMessage: null,
-            contentPresentation: { kind: "ready" },
-            latestRun: null,
-            activeWorkStartedAt: null,
-            listRef: { current: null },
-            freeze: { value: false } as Parameters<typeof ThreadFeed>[0]["freeze"],
-            contentInsetEndAdjustment: { value: 0 } as Parameters<
-              typeof ThreadFeed
-            >[0]["contentInsetEndAdjustment"],
-            anchorMessageId: null,
-            keyboardOffset: 0,
-          }),
-        ),
-      );
-      expect(feedList.style?.opacity === 0).toBe(hidden);
-      expect(rowEntrance.animated).toBe(hidden);
-    } finally {
-      await act(async () => root.unmount());
-      vi.useRealTimers();
-    }
+  const createdAt = "2026-10-20T00:00:00.000Z";
+  const messageId = MessageId.make("message-1");
+  const message = (threadId: ThreadId): ThreadFeedEntry => ({
+    type: "message",
+    id: messageId,
+    createdAt,
+    message: {
+      id: messageId,
+      role: "user",
+      text: "first",
+      attachments: [],
+      createdAt,
+      updatedAt: createdAt,
+      runId: null,
+      streaming: false,
+      visibility: "local",
+      sourceThreadId: threadId,
+    },
   });
+  const END_INSET = 104;
+  const listRef: { current: LegendListRef | null } = { current: null };
+  const contentInsetEndAdjustment = { value: END_INSET, get: () => END_INSET };
+  const feed = (props: Pick<Parameters<typeof ThreadFeed>[0], "threadId" | "isDraft" | "feed">) =>
+    createElement(ThreadFeed, {
+      ...props,
+      environmentId: EnvironmentId.make("environment-1"),
+      detailRef: null,
+      threadTitle: "opening",
+      queuedMessages: [],
+      dispatchingMessageId: null,
+      onEditPendingMessage: null,
+      onSendNotSentMessage: null,
+      onDiscardNotSentMessage: null,
+      contentPresentation: { kind: "ready" },
+      latestRun: null,
+      activeWorkStartedAt: null,
+      listRef,
+      freeze: { value: false } as Parameters<typeof ThreadFeed>[0]["freeze"],
+      contentInsetEndAdjustment: contentInsetEndAdjustment as Parameters<
+        typeof ThreadFeed
+      >[0]["contentInsetEndAdjustment"],
+      anchorMessageId: null,
+      keyboardOffset: 0,
+    });
+  const container = document.createElement("div");
+  let root: ReturnType<typeof createRoot>;
+  const show = (...[props]: Parameters<typeof feed>) => act(async () => root.render(feed(props)));
+  const draft = { threadId: ThreadId.make("draft"), isDraft: true, feed: [] };
+  const threadId = ThreadId.make("session");
+  const session = { threadId, isDraft: false, feed: [message(threadId)] };
+
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    vi.useFakeTimers({
+      now: new Date(createdAt),
+      toFake: [
+        "Date",
+        "setTimeout",
+        "clearTimeout",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+      ],
+    });
+    root = createRoot(container);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    feedList.native = null;
+    vi.useRealTimers();
+  });
+
+  it("shows a new session's first message at once", async () => {
+    await show(draft);
+    expect(container.textContent).toBe("");
+    await show(session);
+    expect(feedList.style?.opacity).toBeUndefined();
+    expect(rowEntrance.animated).toBe(false);
+  });
+
+  it("hides an opened thread until its list lands", async () => {
+    await show(session);
+    expect(feedList.style?.opacity).toBe(0);
+    expect(rowEntrance.animated).toBe(true);
+  });
+
+  it.each(["ios", "android"] as const)(
+    "draws the first message in place from the commit that leaves the draft (%s)",
+    async (os) => {
+      const list = loadNativeLegendList(os, import.meta.url);
+      const headerInset = os === "ios" ? { contentInset: { top: 116 } } : {};
+      feedList.native = (props) =>
+        createElement(list.LegendList, {
+          ...props,
+          ...headerInset,
+        } as unknown as ComponentProps<typeof list.LegendList>);
+      // The keyboard scroll view reports no inset until its own layout event.
+      const reportEndInset = (bottom: number) =>
+        act(async () => {
+          list.setEndInset(bottom);
+          listRef.current!.reportContentInset({ ...headerInset.contentInset, bottom });
+        });
+      const nextFrame = () => act(async () => vi.advanceTimersToNextFrame());
+      await show(draft);
+      await reportEndInset(0);
+      await nextFrame();
+      await reportEndInset(END_INSET);
+      for (let frame = 0; frame < 10; frame++) await nextFrame();
+
+      await show(session);
+      const shown = [list.rowBottoms(container)];
+      for (let frame = 0; frame < 60; frame++) {
+        await nextFrame();
+        shown.push(list.rowBottoms(container));
+      }
+
+      expect(new Set(shown.map((rows) => rows.join()))).toEqual(
+        new Set([String(LIST_VIEWPORT.height - END_INSET)]),
+      );
+    },
+  );
 });
 
 describe("ThreadFeed previews", () => {
@@ -1537,7 +1608,7 @@ describe("ThreadFeed previews", () => {
             threadId,
             detailRef: null,
             threadTitle: "preview",
-            startedFromDraft: false,
+            isDraft: false,
             workspaceRoot: "/repo",
             feed: [
               {
@@ -1646,7 +1717,7 @@ describe("ThreadFeed previews", () => {
           threadId,
           detailRef: null,
           threadTitle: "preview",
-          startedFromDraft: false,
+          isDraft: false,
           workspaceRoot: "/repo",
           feed: feedFor(threadId),
           queuedMessages: [],

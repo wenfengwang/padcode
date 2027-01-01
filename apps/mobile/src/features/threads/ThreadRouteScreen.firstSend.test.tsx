@@ -405,8 +405,12 @@ vi.mock("./useOpenLinkedThread", () => ({ useOpenLinkedThread: () => () => {} })
 vi.mock("./ThreadFeed", () => ({
   ThreadFeed: (props: ComponentProps<typeof ThreadFeed>) => {
     fake.feed = props;
-    return props.feed.map((row) =>
-      row.type === "message" ? <p key={row.id}>{row.message.text}</p> : null,
+    return (
+      <section>
+        {props.feed.map((row) =>
+          row.type === "message" ? <p key={row.id}>{row.message.text}</p> : null,
+        )}
+      </section>
     );
   },
 }));
@@ -667,6 +671,9 @@ it("turns the draft into its session on one surface, with the message shown in e
   using _attached = { [Symbol.dispose]: () => screen.container.remove() };
   fake.create.mockReturnValueOnce(screen.created.promise);
   const editor = screen.container.querySelector("input")!;
+  const feed = screen.container.querySelector("section");
+  expect(feed).not.toBeNull();
+  expect(fake.feed!.isDraft).toBe(true);
   // What each commit shows: the message in the composer, in the feed, or nowhere.
   const shown: string[] = [];
   const record = () =>
@@ -706,7 +713,8 @@ it("turns the draft into its session on one surface, with the message shown in e
   expect(editor.readOnly).toBe(false);
   expect(editor.value).toBe("");
   expect(screen.container.querySelector("p")?.textContent).toBe("first");
-  expect(fake.feed!.startedFromDraft).toBe(true);
+  expect(screen.container.querySelector("section")).toBe(feed);
+  expect(fake.feed!.isDraft).toBe(false);
   expect(new Set(shown)).toEqual(new Set(["first"]));
   expect(getComposerDraftSnapshot("draft").text).toBe("");
 
