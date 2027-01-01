@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { createLastMessageVisibility, LAST_MESSAGE_CLEARANCE } from "./lastMessageVisibility";
+import { createLastMessageVisibility } from "./lastMessageVisibility";
 import type { GroupedThreadFeedRow } from "./pending-thread-feed";
 
 const VIEWPORT = 800;
@@ -127,14 +127,14 @@ describe("a divider inserted above the last message", () => {
     expect(feed.lastRowBelowRest()).toBe(0);
   });
 
-  it("scrolls by the covered part when the last status was visible slightly off the end", () => {
+  it("returns the last message to its resting place when its status was visible slightly off the end", () => {
     const feed = openFeed({ fromEnd: 10 });
     const before = feed.scroll();
     feed.update(withDivider);
     expect(feed.lastRowBelowRest()).toBe(10 + DIVIDER);
     runFrames();
-    expect(feed.lastRowBelowRest()).toBe(LAST_MESSAGE_CLEARANCE);
-    expect(feed.scroll() - before).toBe(10 + DIVIDER - LAST_MESSAGE_CLEARANCE);
+    expect(feed.lastRowBelowRest()).toBe(0);
+    expect(feed.scroll() - before).toBe(10 + DIVIDER);
   });
 
   it("keeps the status in view through a second insertion and one accepted steer", () => {
@@ -143,7 +143,7 @@ describe("a divider inserted above the last message", () => {
     runFrames();
     feed.update([...HISTORY, divider, STEERS[0]!, { id: "tool", height: 40 }, STEERS[1]!]);
     runFrames();
-    expect(feed.lastRowBelowRest()).toBe(LAST_MESSAGE_CLEARANCE);
+    expect(feed.lastRowBelowRest()).toBe(0);
   });
 
   it("waits for the divider's measured height", () => {
@@ -152,7 +152,7 @@ describe("a divider inserted above the last message", () => {
     feed.update(withDivider);
     feed.visibility.contentResized();
     runFrames();
-    expect(feed.lastRowBelowRest()).toBe(LAST_MESSAGE_CLEARANCE);
+    expect(feed.lastRowBelowRest()).toBe(0);
   });
 
   it.each([40, 400, 1500])("never moves a reader %i points up in older messages", (fromEnd) => {
@@ -184,7 +184,7 @@ describe("a divider inserted above the last message", () => {
     const feed = openFeed({ fromEnd: 45, footerHeight: 40 });
     feed.update(withDivider);
     runFrames();
-    expect(feed.lastRowBelowRest()).toBe(LAST_MESSAGE_CLEARANCE);
+    expect(feed.lastRowBelowRest()).toBe(0);
   });
 
   it("keeps the status above an open keyboard that lifted the feed, and after it closes", () => {
@@ -192,11 +192,11 @@ describe("a divider inserted above the last message", () => {
     feed.setKeyboard(true, true);
     feed.update(withDivider);
     runFrames();
-    expect(feed.lastRowBelowRest()).toBe(LAST_MESSAGE_CLEARANCE);
+    expect(feed.lastRowBelowRest()).toBe(0);
     feed.setKeyboard(false, true);
     feed.update([...withDivider.slice(0, -1), { id: "tool", height: 40 }, withDivider.at(-1)!]);
     runFrames();
-    expect(feed.lastRowBelowRest()).toBe(LAST_MESSAGE_CLEARANCE);
+    expect(feed.lastRowBelowRest()).toBe(0);
   });
 
   it("does not scroll when an open keyboard already covered the status", () => {

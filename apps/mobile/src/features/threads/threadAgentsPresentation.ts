@@ -96,9 +96,8 @@ function rowStatusLabel(
     case "failed":
       return resolve(msg({ context: "agent status" })`Failed`);
     case "cancelled":
-      return resolve(msg({ context: "agent status" })`Cancelled`);
     case "interrupted":
-      return resolve(msg({ context: "agent status" })`Interrupted`);
+      return resolve(msg({ context: "agent status" })`Stopped`);
   }
 }
 

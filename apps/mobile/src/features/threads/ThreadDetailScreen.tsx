@@ -469,7 +469,6 @@ function ThreadDetailBody(
     const frame = requestAnimationFrame(() => composerEditorRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [editingRunId, composerEditorRef]);
-  const [startedFromDraft] = useState(props.draftMode !== undefined);
   const listRef = useRef<LegendListRef>(null);
   const feedTouchStartRef = useRef<{ pageX: number; pageY: number } | null>(null);
   // Aborted when this thread's body unmounts, so async work started for it
@@ -916,6 +915,11 @@ function ThreadDetailBody(
     },
     [contentInsetEndAdjustment],
   );
+  // The controls leave with the draft, so the feed below it already rests where the session's will.
+  const draftControlsHeight = useSharedValue(0);
+  const handleDraftControlsLayout = (event: LayoutChangeEvent) => {
+    draftControlsHeight.set(event.nativeEvent.layout.height);
+  };
   // Android lays the screen out below its opaque header and reports a zero
   // header height, so the window height overstates the room by the header.
   const [screenHeight, setScreenHeight] = useState<number | null>(null);
@@ -967,6 +971,7 @@ function ThreadDetailBody(
   const [usageLimitsLayout, setUsageLimitsLayout] = useState({ overlay: 0, panel: 0 });
   const handleComposerOverlayLayout = (event: LayoutChangeEvent) => {
     if (!questionInFlow) onComposerLayout(event);
+    if (!props.draftMode) draftControlsHeight.set(0);
     if (!usageLimitsOpen) return;
     const overlay = event.nativeEvent.layout.height;
     setUsageLimitsLayout((current) =>
@@ -1032,7 +1037,8 @@ function ThreadDetailBody(
     () =>
       questionInFlow
         ? 0
-        : contentInsetEndAdjustment.value +
+        : contentInsetEndAdjustment.value -
+          draftControlsHeight.value +
           // The feed's last row keeps a gap above the composer; the status row grows from it.
           Math.max(FEED_END_GAP, floatingControlCoverage.value) +
           (userInputCoverageApplies
@@ -1333,14 +1339,9 @@ function ThreadDetailBody(
     <View className="flex-1" onLayout={handleScreenLayout}>
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
-      {props.draftMode ? (
-        props.draftMode.content(
-          navigationHeaderHeight,
-          liveKeyboardHeight + estimatedOverlayHeight + 24,
-          draftViewportHeight,
-        )
-      ) : showContent ? (
+      {showContent ? (
         <View
+          pointerEvents={props.draftMode ? "none" : "auto"}
           style={{ flex: 1 }}
           onTouchStart={handleFeedTouchStart}
           onTouchMove={handleFeedTouchMove}
@@ -1356,8 +1357,7 @@ function ThreadDetailBody(
             }
           />
           <RenderErrorBoundary
-            key={selectedThreadKey}
-            resetKeys={[props.threadCwd]}
+            resetKeys={[selectedThreadKey, props.threadCwd]}
             renderFallback={(fallback) => (
               <RenderFailureView
                 {...fallback}
@@ -1409,7 +1409,7 @@ function ThreadDetailBody(
                   activeWorkStartedAt={props.activeWorkStartedAt}
                   runlessWorkActive={props.runlessWorkActive ?? false}
                   listRef={listRef}
-                  startedFromDraft={startedFromDraft}
+                  isDraft={props.draftMode !== undefined}
                   freeze={freeze}
                   anchorMessageId={anchorMessageId}
                   jumpToMessageId={jumpMessageLoaded ? jumpMessageId : null}
@@ -1441,6 +1441,11 @@ function ThreadDetailBody(
         </View>
       ) : (
         <View className="flex-1" />
+      )}
+      {props.draftMode?.content(
+        navigationHeaderHeight,
+        liveKeyboardHeight + estimatedOverlayHeight + 24,
+        draftViewportHeight,
       )}
 
       {showContent ? (
@@ -1751,7 +1756,13 @@ function ThreadDetailBody(
                             : gt`Ask anything`
                         }
                         contentMaxWidth={contentMaxWidth}
-                        draftControls={props.draftMode?.controls(draftViewportHeight)}
+                        draftControls={
+                          props.draftMode ? (
+                            <View onLayout={handleDraftControlsLayout}>
+                              {props.draftMode.controls(draftViewportHeight)}
+                            </View>
+                          ) : undefined
+                        }
                         connectionState={props.connectionStateLabel}
                         environmentLabel={props.environmentLabel}
                         selectedThread={props.selectedThread}

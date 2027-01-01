@@ -31,12 +31,12 @@ interface LastMessagePosition {
  * How far past its resting place a last message can sit with its status line still in view: the
  * row's own bottom margin, and the gap the feed's end inset leaves under the floating control.
  */
-export const LAST_MESSAGE_CLEARANCE = 16;
+const LAST_MESSAGE_CLEARANCE = 16;
 
 /**
  * Short of the end the list holds the rows at the top of the viewport, so a row inserted above the
- * last message pushes that message's status under the floating control. This scrolls by the part
- * that got covered, and only if the status was in view before the insertion.
+ * last message pushes that message's status under the floating control. This scrolls the message back
+ * to its resting place, and only if the status was in view before the insertion.
  */
 export function createLastMessageVisibility() {
   let current: FeedSnapshot | null = null;
@@ -64,10 +64,11 @@ export function createLastMessageVisibility() {
     const state = list.getState();
     if (state.isAtEnd || state.isFollowingEnd) return;
     const pushed = after.top - before.top;
-    const covered = state.distanceFromEnd - footerHeight - LAST_MESSAGE_CLEARANCE;
+    const belowRest = state.distanceFromEnd - footerHeight;
+    const covered = belowRest - LAST_MESSAGE_CLEARANCE;
     if (covered <= 0 || covered > pushed) return;
-    previous = { ...after, top: after.top - covered };
-    void list.scrollToOffset({ offset: state.scroll + covered, animated: false });
+    previous = { ...after, top: after.top - belowRest };
+    void list.scrollToOffset({ offset: state.scroll + belowRest, animated: false });
   };
 
   // Rows measure and the list restores its own position in the frame after a change.
