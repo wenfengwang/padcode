@@ -10,8 +10,8 @@ import {
 import { PaddockProvider } from "@paddockai/react";
 import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
-import { EnvironmentId } from "@t3tools/contracts";
-import { act, type ReactNode, useState } from "react";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { act, type ComponentProps, type ReactNode, useImperativeHandle, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -19,10 +19,30 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import {
   getComposerDraftSnapshot,
   setComposerDraftText,
+  useComposerDraft,
   waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
+import type { ThreadComposer } from "./ThreadComposer";
 import type { ThreadDetailScreenProps } from "./ThreadDetailScreen";
+import type { ThreadFeed } from "./ThreadFeed";
 import { ThreadRouteScreen } from "./ThreadRouteScreen";
+import { ThreadScreenBinding, ThreadScreenHost } from "./ThreadScreenHost";
+
+const { stub } = vi.hoisted(() => {
+  const Component = (props?: { readonly children?: ReactNode }) => props?.children ?? null;
+  // Unlisted exports render their children, so the real thread screen mounts without native views.
+  const stub = (exports: Record<string, unknown> = {}) =>
+    new Proxy(exports, {
+      has: () => true,
+      get: (target, key) =>
+        key in target
+          ? target[key as string]
+          : typeof key === "symbol" || key === "then"
+            ? undefined
+            : Component,
+    });
+  return { stub };
+});
 
 const fake = vi.hoisted(() => ({
   project: { environmentId: "agt_1", id: "project", title: "Project", workspaceRoot: "/repo" },
@@ -40,19 +60,49 @@ const fake = vi.hoisted(() => ({
   setParams: (_params: object) => {},
   listed: null as ReturnType<typeof presentThreadShell> | null,
   detail: null as ThreadDetailScreenProps | null,
+  composer: null as ComponentProps<typeof ThreadComposer> | null,
+  feed: null as ComponentProps<typeof ThreadFeed> | null,
+  control: null as Record<string, unknown> | null,
+  blur: vi.fn(),
 }));
 
-vi.mock("react-native", () => ({
-  AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) },
-  Platform: { OS: "ios" },
-  Pressable: () => null,
-  View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+vi.mock("react-native", () =>
+  stub({
+    AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) },
+    Keyboard: { dismiss: () => {} },
+    Platform: { OS: "ios" },
+    Pressable: () => null,
+    View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    useWindowDimensions: () => ({ width: 400, height: 800 }),
+  }),
+);
+vi.mock("react-native-reanimated", () => {
+  const animation = { duration: () => animation };
+  const shared = (value: unknown) => ({ value, get: () => value, set: () => {} });
+  return stub({
+    default: stub(),
+    Easing: { out: () => () => 0, cubic: () => 0 },
+    FadeInDown: animation,
+    FadeOut: animation,
+    ReduceMotion: { System: "system" },
+    useAnimatedReaction: () => {},
+    useAnimatedStyle: () => ({}),
+    useDerivedValue: () => shared(0),
+    useReducedMotion: () => true,
+    useSharedValue: shared,
+    withTiming: (value: unknown) => value,
+  });
+});
+vi.mock("@legendapp/list/keyboard", () => ({
+  useKeyboardScrollToEnd: () => ({ freeze: { set: () => {} }, scrollMessageToEnd: async () => {} }),
 }));
+vi.mock("expo-haptics", () => ({ selectionAsync: async () => {} }));
 vi.mock("@react-navigation/native", () => ({
   CommonActions: { setParams: (params: object) => params },
-  useNavigation: () => ({ dispatch: fake.setParams }),
+  useNavigation: () => ({ dispatch: (params: object) => fake.setParams(params) }),
   useRoute: () => ({ name: "Thread", key: "route" }),
   useIsFocused: () => true,
+  useFocusEffect: () => {},
   usePreventRemove: () => {},
   usePreventRemoveContext: () => ({ preventedRoutes: {} }),
   createNavigationContainerRef: () => ({ current: null }),
@@ -60,7 +110,14 @@ vi.mock("@react-navigation/native", () => ({
 vi.mock("@react-navigation/elements", async () => ({
   HeaderHeightContext: (await import("react")).createContext<number | undefined>(undefined),
 }));
-vi.mock("react-native-keyboard-controller", () => ({ KeyboardStickyView: () => null }));
+vi.mock("react-native-keyboard-controller", () =>
+  stub({
+    KeyboardController: { isVisible: () => false, dismiss: async () => {} },
+    useKeyboardState: (select: (state: { isVisible: boolean; height: number }) => unknown) =>
+      select({ isVisible: false, height: 0 }),
+    useReanimatedKeyboardAnimation: () => ({ height: { value: 0 }, progress: { value: 0 } }),
+  }),
+);
 vi.mock("expo-file-system", () => ({
   Directory: class {
     create() {}
@@ -127,7 +184,10 @@ vi.mock("../../state/agentFiles", () => ({ useAgentAccess: () => ({}) }));
 vi.mock("../../state/github", async () => ({
   pullRequestStatusesAtom: (await import("effect/reactivity")).Atom.make(new Map()),
 }));
-vi.mock("../../state/threads", () => ({ paddockThreadFacts: {} }));
+vi.mock("../../state/threads", async () => {
+  const none = (await import("effect/reactivity")).Atom.make(null);
+  return { paddockThreadFacts: {}, environmentThreadDetails: { runStopAtom: () => none } };
+});
 vi.mock("../../state/readState", () => ({ useSessionReadState: () => null }));
 vi.mock("../../state/paddockThread", async (original) => ({
   ...(await original<object>()),
@@ -153,7 +213,10 @@ vi.mock("../../state/projects", () => ({
 }));
 vi.mock("../../state/projectClones", () => ({ useProjectClone: () => null }));
 vi.mock("../../state/sourceControl", () => ({ sourceControlEnvironment: {} }));
-vi.mock("../../state/entities", () => ({ useEnvironmentServerConfig: () => null }));
+vi.mock("../../state/entities", () => ({
+  useEnvironmentServerConfig: () => null,
+  useThreadReportedModelSelection: () => null,
+}));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => () => {} }));
 vi.mock("../../state/environmentCapabilities", () => ({ useEnvironmentCapability: () => false }));
 vi.mock("../../state/use-composer-attachment-actions", () => ({
@@ -178,7 +241,11 @@ vi.mock("../../state/use-selected-thread-git-state", () => ({
   useSelectedThreadGitState: () => ({}),
 }));
 vi.mock("../../state/use-selected-thread-requests", () => ({
-  useSelectedThreadRequests: () => ({}),
+  useSelectedThreadRequests: () => ({
+    activePendingApproval: null,
+    activePendingApprovals: [],
+    activePendingUserInput: null,
+  }),
 }));
 vi.mock("../../state/use-selected-thread-worktree", () => ({
   useSelectedThreadWorktree: () => ({ selectedThreadCwd: null }),
@@ -268,25 +335,111 @@ vi.mock("./new-task-flow-provider", () => ({
     };
   },
 }));
-vi.mock("./ThreadDetailScreen", () => ({
-  ThreadDetailScreen: (props: ThreadDetailScreenProps) => {
-    fake.detail = props;
-    if (!props.draftMode)
-      fake.frames.push(
-        props.selectedThreadFeed.flatMap((row) =>
-          row.type === "message" ? [row.message.text] : [],
-        ),
-      );
-    return (
-      <>
-        <input />
-        {props.selectedThreadFeed.map((row) =>
-          row.type === "message" ? <p key={row.id}>{row.message.text}</p> : null,
-        )}
-      </>
+vi.mock("../../state/thread-composer-error", async () =>
+  stub({
+    threadComposerErrorsAtom: (await import("effect/reactivity")).Atom.make({}),
+  }),
+);
+vi.mock("../../state/paddockThreadCommands", () => ({ paddockThreadCommands: {} }));
+vi.mock("../../state/orchestration", async () => {
+  const denied = (await import("effect/reactivity")).Atom.make(false);
+  return { orchestrationEnvironment: { forceStopThread: { permissionAtom: () => denied } } };
+});
+vi.mock("../../state/session", () => ({ useEnvironmentScopeDenied: () => false }));
+vi.mock("../../state/not-sent-thread-message", () => stub());
+vi.mock("../../native/NativeLayoutObserver", () => stub());
+vi.mock("../../native/NativeWorkspaceColumns", () => ({
+  useNativeWorkspaceColumnsSupported: () => false,
+}));
+vi.mock("../../native/native-layout-metrics", () => ({
+  useDeviceType: () => "phone",
+  useNativeColumnLayoutMetrics: () => null,
+}));
+vi.mock("../../components/ComposerSurface", () => ({ useComposerBottomInset: () => 0 }));
+vi.mock("../../components/RenderErrorBoundary", () => stub());
+vi.mock("../../components/ui/useBarInset", () => ({ useBarOverlap: () => 0 }));
+vi.mock("../layout/workspace-content-width", () =>
+  stub({ useWorkspaceContentWidth: () => null, useWorkspaceSettledContentWidth: () => null }),
+);
+vi.mock("../layout/workspace/WorkspaceTabsContext", () => ({ useWorkspaceTabs: () => null }));
+vi.mock("../layout/workspace/useSystemWorkspaceTabBar", () => ({
+  useSidebarWorkspaceTabs: () => "none",
+}));
+vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
+  useAppearancePreferences: () => ({ themeAppearance: "light" }),
+}));
+vi.mock("../voice-input/VoiceInputProvider", () => ({
+  useGlobalVoiceInput: () => ({ session: { ownerKey: null, controller: {} } }),
+}));
+vi.mock("./ChildThreadApprovals", () => stub());
+vi.mock("./ComposerErrorNotice", () => stub());
+vi.mock("./ComposerFeedback", () => stub());
+vi.mock("./ComposerPopoverHost", () => stub());
+vi.mock("./ComposerQueuedEdit", () => stub());
+vi.mock("./ComposerUsageLimits", () => stub());
+vi.mock("./FreshSessionNotice", () => stub());
+vi.mock("./ManagedRuntimeModeNotice", () => stub());
+vi.mock("./PendingApprovalCard", () => stub());
+vi.mock("./PendingUserInputCard", () => stub());
+vi.mock("./ProviderSubagentBar", () => stub());
+vi.mock("./ThreadAgentsSheet", () => ({ useThreadTurnSubagents: () => null }));
+vi.mock("./ThreadCreationFailedCard", () => stub());
+vi.mock("./ThreadGuestShareBar", () => stub());
+vi.mock("./ThreadSideChatsRow", () => stub());
+vi.mock("./ThreadWorkspaceSheet", () => stub());
+vi.mock("./WorkspaceMutationIdProvider", () => stub());
+vi.mock("./floating-working-control", () =>
+  stub({
+    FLOATING_WORKING_CONTROL_COVERAGE: 50,
+    FloatingWorkingControl: (props: Record<string, unknown>) => {
+      fake.control = props;
+      return null;
+    },
+  }),
+);
+vi.mock("./threadStreamHaptics", async () => {
+  const none = (await import("effect/reactivity")).Atom.make(null);
+  return { threadStreamHaptics: () => none };
+});
+vi.mock("./useOpenLinkedThread", () => ({ useOpenLinkedThread: () => () => {} }));
+vi.mock("./ThreadFeed", () => ({
+  ThreadFeed: (props: ComponentProps<typeof ThreadFeed>) => {
+    fake.feed = props;
+    return props.feed.map((row) =>
+      row.type === "message" ? <p key={row.id}>{row.message.text}</p> : null,
     );
   },
 }));
+vi.mock("./ThreadComposer", () => ({
+  COMPOSER_COLLAPSED_CHROME: 60,
+  ThreadComposer: (props: ComponentProps<typeof ThreadComposer>) => {
+    fake.composer = props;
+    const { text } = useComposerDraft(props.draftKey ?? null);
+    useImperativeHandle(props.editorRef, () => ({
+      focus: () => {},
+      blur: fake.blur,
+      setSelection: () => {},
+      flushPendingInput: async () => {},
+    }));
+    return <input value={text} readOnly={props.interactionLocked === true} onChange={() => {}} />;
+  },
+}));
+// The real screen, with the props the route hands it recorded on the way in.
+vi.mock("./ThreadDetailScreen", async (original) => {
+  const { ThreadDetailScreen } = await original<typeof import("./ThreadDetailScreen")>();
+  return {
+    ThreadDetailScreen: (props: ComponentProps<typeof ThreadDetailScreen>) => {
+      fake.detail = props;
+      if (!props.draftMode)
+        fake.frames.push(
+          props.selectedThreadFeed.flatMap((row) =>
+            row.type === "message" ? [row.message.text] : [],
+          ),
+        );
+      return <ThreadDetailScreen {...props} />;
+    },
+  };
+});
 
 const at = "2026-12-14T10:00:00.000Z";
 const session = {
@@ -329,6 +482,7 @@ async function mountDraft(before: ReadonlyArray<ConnectionUpdate> = []) {
   fake.listed = null;
   fake.create.mockReset();
   fake.opening.mockReset();
+  fake.blur.mockReset();
   fake.queue.mockReset();
   fake.send.mockReset();
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -505,6 +659,109 @@ it("keeps the composer and first bubble through create, a faster list update, a 
   });
   expect(fake.queue).toHaveBeenCalledExactlyOnceWith(session.id, "wait", [], { text: "wait" });
   expect(fake.send).toHaveBeenCalledTimes(2);
+});
+
+it("turns the draft into its session on one surface, with the message shown in every commit", async () => {
+  using screen = await mountDraft();
+  document.body.append(screen.container);
+  using _attached = { [Symbol.dispose]: () => screen.container.remove() };
+  fake.create.mockReturnValueOnce(screen.created.promise);
+  const editor = screen.container.querySelector("input")!;
+  // What each commit shows: the message in the composer, in the feed, or nowhere.
+  const shown: string[] = [];
+  const record = () =>
+    shown.push(
+      screen.container.querySelector("p")?.textContent ??
+        (screen.container.querySelector("input")?.value || "nothing"),
+    );
+  const observer = new MutationObserver(record);
+  observer.observe(screen.container, { childList: true, subtree: true, attributes: true });
+  using _observer = { [Symbol.dispose]: () => observer.disconnect() };
+  let sent: Promise<unknown> = Promise.resolve();
+  await act(async () => {
+    sent = fake.composer!.onSendMessage();
+  });
+  expect(editor.readOnly).toBe(true);
+  const blursWhenSent = fake.blur.mock.calls.length;
+  // Tapped again while the session is being created.
+  editor.focus();
+  const messageId = fake.create.mock.calls[0]![0].message.messageId;
+  // The navigator may show the session some frames after the send asked for it.
+  const switchRoute = fake.setParams;
+  let params: object = {};
+  fake.setParams = (next) => {
+    params = next;
+  };
+  await act(async () => screen.created.resolve({ session, created: true, messageId }));
+  await act(async () => void (await sent));
+  expect(editor.value).toBe("first");
+  expect(editor.readOnly).toBe(true);
+  await act(async () => switchRoute(params));
+
+  expect(screen.container.querySelector("input")).toBe(editor);
+  expect(document.activeElement).toBe(editor);
+  // The keyboard closes as the message is sent, never under text typed since.
+  expect(blursWhenSent).toBe(1);
+  expect(fake.blur).toHaveBeenCalledTimes(1);
+  expect(editor.readOnly).toBe(false);
+  expect(editor.value).toBe("");
+  expect(screen.container.querySelector("p")?.textContent).toBe("first");
+  expect(fake.feed!.startedFromDraft).toBe(true);
+  expect(new Set(shown)).toEqual(new Set(["first"]));
+  expect(getComposerDraftSnapshot("draft").text).toBe("");
+
+  await act(async () => fake.composer!.onChangeDraftMessage("typed early"));
+  await act(async () =>
+    screen.snapshot.resolve({
+      ...session,
+      threads: [{ id: "main", kind: "main", openTurnId: null, position: "09" }],
+      turns: [],
+      nextCursor: null,
+      items: [],
+      tasks: [],
+      markers: [],
+      cursor: "c",
+      live: null,
+      queue: [],
+    } as unknown as SessionSnapshot),
+  );
+  expect(screen.container.querySelector("input")).toBe(editor);
+  expect(editor.value).toBe("typed early");
+});
+
+it("starts a fresh surface when the host goes straight to another session", async () => {
+  using _screen = await mountDraft();
+  fake.create.mockImplementationOnce(async ({ message }) => ({
+    session,
+    created: true,
+    messageId: message.messageId,
+  }));
+  await act(async () => void (await fake.composer!.onSendMessage()));
+  const live = fake.detail!;
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
+  const show = (id: string) =>
+    act(async () =>
+      root.render(
+        <RegistryContext.Provider value={appAtomRegistry}>
+          <ThreadScreenHost>
+            <ThreadScreenBinding
+              {...live}
+              contentPresentation={{ kind: "ready" }}
+              selectedThread={{ ...live.selectedThread, id: ThreadId.make(id) }}
+            />
+          </ThreadScreenHost>
+        </RegistryContext.Provider>,
+      ),
+    );
+  await show("ses_a");
+  const editor = container.querySelector("input");
+  act(() => fake.feed!.onIsAtEndChange!(false));
+  expect(fake.control!.showScrollToEnd).toBe(true);
+  await show("ses_b");
+  expect(container.querySelector("input")).not.toBe(editor);
+  expect(fake.control!.showScrollToEnd).toBe(false);
 });
 
 it("keeps a failed draft and reuses its message id on retry, without replaying it if the watch fails", async () => {

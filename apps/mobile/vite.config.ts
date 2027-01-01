@@ -71,6 +71,7 @@ const reactTests = [
   "src/features/threads/use-composer-command-menu.select.test.tsx",
   "src/features/threads/useSidebarRowThreadKey.test.tsx",
   "src/features/threads/ThreadScreenHost.test.tsx",
+  "src/features/threads/FeedRowEntrance.test.tsx",
   "src/features/threads/ThreadRouteScreen.child.test.tsx",
   "src/features/threads/ThreadRouteScreen.firstSend.test.tsx",
   "src/features/threads/SubagentRow.test.tsx",

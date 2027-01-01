@@ -14,6 +14,15 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { ThreadDetailScreen, type ThreadDetailScreenProps } from "./ThreadDetailScreen";
 
 type ThreadScreenContent =
+  | {
+      readonly props: ThreadDetailScreenProps;
+      /** The screen keeps its state while this stays the same. */
+      readonly surfaceKey: string;
+      readonly header?: ReactNode;
+    }
+  | { readonly fallback: ReactNode; readonly header?: ReactNode };
+
+type PublishedContent =
   | { readonly props: ThreadDetailScreenProps; readonly header?: ReactNode }
   | { readonly fallback: ReactNode; readonly header?: ReactNode };
 
@@ -59,15 +68,23 @@ function createThreadScreenStore() {
         listeners.delete(listener);
       };
     },
-    publish: (content: ThreadScreenContent) => {
+    publish: (content: PublishedContent) => {
+      const created = submission?.session;
       if (!("props" in content) || !content.props.draftMode) submission = null;
-      let next = content;
+      let next: ThreadScreenContent;
       if ("props" in content) {
         const latest = content.props as unknown as Record<string, unknown>;
         const thread = threadKey(content.props);
         if (thread !== handlers.thread) handlers = { thread, latest, stable: new Map() };
         else handlers.latest = latest;
         const shown = current !== null && "props" in current ? current : null;
+        // A draft and the session created from it are one surface; any other thread is a new one.
+        const continues =
+          shown !== null &&
+          (threadKey(shown.props) === thread ||
+            (shown.props.draftMode !== undefined &&
+              created !== undefined &&
+              thread === `${created.agentId}:${created.id}`));
         const shownProps = (shown?.props ?? {}) as Record<string, unknown>;
         // Controllers rebuild arrays and records with the same contents on most renders; the
         // screen keeps the ones it has, so its memoized feed and composer skip the update.
@@ -84,7 +101,13 @@ function createThreadScreenStore() {
         const sameProps = shown !== null && shallowEqual(shown.props, props);
         // Unchanged props keep their identity, so only the header re-renders when it alone changed.
         if (sameProps && shown.header === content.header) return;
-        next = { props: sameProps ? shown.props : props, header: content.header };
+        next = {
+          props: sameProps ? shown.props : props,
+          surfaceKey: continues ? shown.surfaceKey : thread,
+          header: content.header,
+        };
+      } else {
+        next = content;
       }
       current = next;
       for (const listener of listeners) listener();
@@ -92,9 +115,8 @@ function createThreadScreenStore() {
   };
 }
 
-function threadKey(props: ThreadDetailScreenProps): string | null {
-  const thread = props.selectedThread as ThreadDetailScreenProps["selectedThread"] | undefined;
-  return thread === undefined ? null : `${thread.environmentId}:${thread.id}`;
+function threadKey({ selectedThread }: ThreadDetailScreenProps): string {
+  return `${selectedThread.environmentId}:${selectedThread.id}`;
 }
 
 function sameContents(previous: unknown, next: unknown): boolean {
@@ -134,13 +156,19 @@ function ThreadScreenOutlet() {
   const store = useContext(ThreadScreenContext)!;
   const content = useSyncExternalStore(store.subscribe, store.getSnapshot);
   if (content === null) return null;
+  // Read apart from the header, so a header-only update leaves the screen's element as it is.
   const screenProps = "props" in content ? content.props : null;
+  const surfaceKey = "surfaceKey" in content ? content.surfaceKey : "";
   const fallback = "fallback" in content ? content.fallback : null;
   return (
     <>
       {content.header}
       <ScreenContent surface="canvas">
-        {screenProps === null ? fallback : <ThreadDetailScreen {...screenProps} />}
+        {screenProps === null ? (
+          fallback
+        ) : (
+          <ThreadDetailScreen {...screenProps} surfaceKey={surfaceKey} />
+        )}
       </ScreenContent>
     </>
   );

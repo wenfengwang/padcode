@@ -365,14 +365,18 @@ const ignoreApprovalResponse = async () => {};
 type StatusRequest = { readonly threadKey: string };
 
 // Anchors, the submitted message, follow state and pending scrolls belong to
-// one thread, so the body remounts when the thread changes.
-export function ThreadDetailScreen(props: ThreadDetailScreenProps) {
+// one thread, so the body remounts when the thread changes. A draft and the
+// session created from it share a surface, so the composer carries over.
+export function ThreadDetailScreen({
+  surfaceKey,
+  ...props
+}: ThreadDetailScreenProps & { readonly surfaceKey: string }) {
   const [statusRequests, setStatusRequests] = useState<Record<string, StatusRequest | undefined>>(
     {},
   );
   return (
     <ThreadDetailBody
-      key={scopedThreadKey(props.environmentId, props.selectedThread.id)}
+      key={surfaceKey}
       {...props}
       statusRequests={statusRequests}
       setStatusRequests={setStatusRequests}
@@ -465,6 +469,7 @@ function ThreadDetailBody(
     const frame = requestAnimationFrame(() => composerEditorRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [editingRunId, composerEditorRef]);
+  const [startedFromDraft] = useState(props.draftMode !== undefined);
   const listRef = useRef<LegendListRef>(null);
   const feedTouchStartRef = useRef<{ pageX: number; pageY: number } | null>(null);
   // Aborted when this thread's body unmounts, so async work started for it
@@ -1057,16 +1062,22 @@ function ThreadDetailBody(
     [userInputCoverageApplies],
   );
   // A jump this thread never reached lets go when it closes.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- aborts the thread scope, clears its timers and ends a pending message jump when the thread changes
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- aborts the thread scope and ends a pending message jump when the thread changes
   useEffect(() => {
     if (threadScope.current.signal.aborted) threadScope.current = new AbortController();
     const scope = threadScope.current;
     return () => {
       scope.abort();
-      if (composerHeightSettle.current !== null) clearTimeout(composerHeightSettle.current);
       finishThreadMessageJump(selectedThreadKey);
     };
   }, [selectedThreadKey]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the composer height timer when the screen hides or unmounts
+  useEffect(
+    () => () => {
+      if (composerHeightSettle.current !== null) clearTimeout(composerHeightSettle.current);
+    },
+    [],
+  );
   const handleToggleUserInputCollapsed = () => {
     if (activeUserInputRequestId === null) {
       return;
@@ -1157,7 +1168,8 @@ function ThreadDetailBody(
       freshSessionAvailable,
       () => !scope.aborted && (stillSendable?.() ?? true),
     );
-    if (messageId === null || scope.aborted) {
+    // A draft's send ends on its session, which owns the composer and the feed from then on.
+    if (messageId === null || scope.aborted || props.draftMode) {
       return messageId;
     }
 
@@ -1397,6 +1409,7 @@ function ThreadDetailBody(
                   activeWorkStartedAt={props.activeWorkStartedAt}
                   runlessWorkActive={props.runlessWorkActive ?? false}
                   listRef={listRef}
+                  startedFromDraft={startedFromDraft}
                   freeze={freeze}
                   anchorMessageId={anchorMessageId}
                   jumpToMessageId={jumpMessageLoaded ? jumpMessageId : null}
