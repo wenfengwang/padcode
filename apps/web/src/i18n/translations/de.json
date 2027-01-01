@@ -14281,7 +14281,9 @@
   "041d853f677b10b6": "Could not load secrets",
   "f341bfa4bdb0cc80": "Loading secrets…",
   "3d775313eb3a1555": "No secrets",
-  "ad698429983f614f": "Geheimnisse gelangen als Umgebungsvariablen in die Sandbox des Servers oder bei Hostbindung nur in Anfragen an diese Hosts.",
+  "51453797480726fe": "Für nicht vertrauliche Einstellungen. Die Werte bleiben hier sichtbar, und der Agent kann sie lesen. Hinterlege Schlüssel und Tokens unter „Geheimnisse“.",
+  "f171c1cb137e641d": "Ohne Hosts kann der Agent diesen Wert lesen. Mit Hosts zeigen E2B-Sandboxes dem Agenten nur einen Platzhalter. In anderen Sandboxes kann der Agent ihn weiterhin lesen.",
+  "31a85c207f296fc9": "Werte werden nach dem Speichern nie wieder angezeigt. Der Agent kann ein Geheimnis lesen, es sei denn, es ist an Hosts gebunden und der Sandbox-Anbieter hält es außerhalb der Sandbox.",
   "d3b1929de06feffd": "Environment variable",
   "e28108c4f642f26f": "Servergeheimnisse",
   "112818f619d9086e": "Server konnten nicht geladen werden",
@@ -14292,7 +14294,6 @@
   "7279583614f2458a": "Keine Umgebungsvariablen.",
   "cabc718fa1a5c436": "Value",
   "6ddbea5ba7588ad1": "Hosts (optional)",
-  "72422d0ac949754a": "Bound to hosts, the value is sent only in requests to them. Without hosts it is an environment variable.",
   "f52d85dc91ae72dd": "Save secret",
   "aba29e77e52bca46": "Delete",
   "5c46a49040e096a0": [

@@ -884,10 +884,24 @@ it("lists an agent's secrets and sets one write-only with its hosts", async () =
   };
   await withApi(api, <AgentSecretsSettings />, async () => {
     await expect.element(page.getByText("GITHUB_TOKEN")).toBeVisible();
+    await expect
+      .element(
+        page.getByText(
+          "Values are never shown again after you save them. The agent can read a secret unless it is bound to hosts and the sandbox provider keeps it outside the sandbox.",
+        ),
+      )
+      .toBeVisible();
     await expect.element(page.getByText("github.com", { exact: true })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Delete GITHUB_TOKEN" })).toBeEnabled();
 
     await userEvent.click(page.getByRole("button", { name: "Add secret" }));
+    await expect
+      .element(
+        page.getByText(
+          "Without hosts, the agent can read this value. With hosts, E2B sandboxes show the agent only a placeholder. In other sandboxes, the agent can still read it.",
+        ),
+      )
+      .toBeVisible();
     await userEvent.fill(page.getByLabelText("Name"), "API_TOKEN");
     await userEvent.fill(page.getByLabelText("Value"), "s3cret");
     await userEvent.fill(
@@ -1072,6 +1086,13 @@ it("edits an agent's MCP servers, environment and rules", async () => {
     );
     await userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
     await userEvent.click(page.getByRole("button", { name: /Environment variables/ }));
+    await expect
+      .element(
+        page.getByText(
+          "For settings that aren't sensitive. Values stay visible here, and the agent can read them. Put keys and tokens in Secrets.",
+        ),
+      )
+      .toBeVisible();
     await click("Add variable");
     await userEvent.fill(page.getByLabelText("Variable name 2"), "NEW");
     await userEvent.fill(page.getByLabelText("Variable value 2"), "two=2");

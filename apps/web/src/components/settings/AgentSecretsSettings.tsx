@@ -134,8 +134,8 @@ function SetSecretDialog({
                 />
                 <p className="text-xs text-muted-foreground">
                   <T>
-                    Bound to hosts, the value is sent only in requests to them. Without hosts it is
-                    an environment variable.
+                    Without hosts, the agent can read this value. With hosts, E2B sandboxes show the
+                    agent only a placeholder. In other sandboxes, the agent can still read it.
                   </T>
                 </p>
               </div>
@@ -242,10 +242,7 @@ function AgentSecretsSection({
       ) : !AsyncResult.isSuccess(result) ? (
         <SettingsRow title={gt`Loading secrets…`} />
       ) : result.value.length === 0 ? (
-        <SettingsRow
-          title={gt`No secrets`}
-          description={gt`Secrets reach the server's sandbox as environment variables or, bound to hosts, only in requests to those hosts.`}
-        />
+        <SettingsRow title={gt`No secrets`} />
       ) : (
         result.value.map((secret) => (
           <SettingsRow
@@ -324,7 +321,18 @@ export function AgentSecretsSettings({ agentId }: { readonly agentId?: string } 
       </SettingsSection>
     );
   }
-  return owned.map(({ agent, displayName }) => (
-    <AgentSecretsSection key={agent.id} agentId={agent.id} label={displayName} />
-  ));
+  if (owned.length === 0) return null;
+  return (
+    <>
+      <p className="px-3 text-sm text-muted-foreground sm:px-4">
+        <T>
+          Values are never shown again after you save them. The agent can read a secret unless it is
+          bound to hosts and the sandbox provider keeps it outside the sandbox.
+        </T>
+      </p>
+      {owned.map(({ agent, displayName }) => (
+        <AgentSecretsSection key={agent.id} agentId={agent.id} label={displayName} />
+      ))}
+    </>
+  );
 }

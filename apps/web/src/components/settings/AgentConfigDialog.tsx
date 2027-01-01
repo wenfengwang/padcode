@@ -182,6 +182,12 @@ function EnvironmentVariables({
           void submit();
         }}
       >
+        <p className="pt-1.5 pb-2 text-xs text-muted-foreground">
+          <T>
+            For settings that aren't sensitive. Values stay visible here, and the agent can read
+            them. Put keys and tokens in Secrets.
+          </T>
+        </p>
         <div className="grid gap-1.75">
           {rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">
