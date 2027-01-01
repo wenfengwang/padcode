@@ -180,11 +180,9 @@ export function loadNativeLegendList(os: "ios" | "android", importer: string) {
     },
   };
 
-  const require = NodeModule.createRequire(importer);
-  const bundle = NodePath.join(
-    NodePath.dirname(require.resolve("@legendapp/list/react-native")),
-    "react-native.js",
-  );
+  const entry = NodeModule.createRequire(importer).resolve("@legendapp/list/react-native");
+  const bundle = NodePath.join(NodePath.dirname(entry), "react-native.js");
+  const require = NodeModule.createRequire(bundle);
   const module = { exports: {} as { LegendList: typeof NativeLegendList } };
   NodeVM.compileFunction(
     NodeFS.readFileSync(bundle, "utf8"),
