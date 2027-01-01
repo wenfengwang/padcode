@@ -1175,12 +1175,43 @@ export function PullRequestsPage() {
   const onGuideShown = () => setMaximized(true);
   // updateSearch leaves selectedUrl out, so a reload does not reveal the link again.
   const consumeLinkedUrl = useEffectEvent(() => updateSearch({}));
+  // `linkedSelection` is a new object on every render, so the effect follows what it names.
+  const linkedEnvironmentId = linkedSelection?.environmentId;
+  const linkedProjectId = linkedSelection?.projectId;
+  const linkedRepository = linkedSelection?.repository;
+  const linkedNumber = linkedSelection?.number;
+  const linkedHost = linkedSelection?.host;
+  const linkedUrl = linkedSelection?.url;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the URL-linked pull request in the right panel store
   useEffect(() => {
-    if (!pullRequestsSupported || rightPanelRef === null || linkedSelection === null) return;
-    useRightPanelStore.getState().openPullRequest(rightPanelRef, linkedSelection);
-    if (linkedSelection.revealUrl !== undefined) consumeLinkedUrl();
-  }, [linkedSelection, pullRequestsSupported, rightPanelRef]);
+    if (
+      !pullRequestsSupported ||
+      rightPanelRef === null ||
+      linkedEnvironmentId === undefined ||
+      linkedProjectId === undefined ||
+      linkedRepository === undefined ||
+      linkedNumber === undefined
+    )
+      return;
+    useRightPanelStore.getState().openPullRequest(rightPanelRef, {
+      environmentId: linkedEnvironmentId,
+      projectId: linkedProjectId,
+      repository: linkedRepository,
+      number: linkedNumber,
+      ...(linkedHost ? { host: linkedHost } : {}),
+      ...(linkedUrl ? { url: linkedUrl, revealUrl: linkedUrl } : {}),
+    });
+    if (linkedUrl) consumeLinkedUrl();
+  }, [
+    pullRequestsSupported,
+    rightPanelRef,
+    linkedEnvironmentId,
+    linkedProjectId,
+    linkedRepository,
+    linkedNumber,
+    linkedHost,
+    linkedUrl,
+  ]);
 
   const selected =
     rightPanelState.isOpen && activePullRequestSurface !== null
