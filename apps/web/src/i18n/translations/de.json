@@ -19501,5 +19501,7 @@
   "82e51b23022c7c0d": "Inhaber",
   "657813e2d07ddac2": [["name"], " verwalten"],
   "795f6b613f378165": "Entfernen",
-  "3d82e47755a19e14": [["name"], " entfernen?"]
+  "3d82e47755a19e14": [["name"], " entfernen?"],
+  "d67993df4fa2ce8c": ["Agenten werden geladen, bisher ", ["count"]],
+  "62360bf265fe9c58": ["Nicht alle Agenten konnten geladen werden, bisher ", ["count"]]
 }

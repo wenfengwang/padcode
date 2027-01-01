@@ -53,6 +53,15 @@ vi.mock("@effect/atom-react", () => ({
   },
 }));
 vi.mock("@paddockai/react", () => ({
+  SessionScope: Slot,
+  useThreadList: () => ({
+    items: [],
+    loading: false,
+    loadingMore: false,
+    hasMore: false,
+    error: null,
+    loadMore: async () => {},
+  }),
   usePaddock: () => ({
     session: (sessionId: string) => {
       harness.sessions.push(sessionId);

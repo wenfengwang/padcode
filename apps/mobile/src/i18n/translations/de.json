@@ -12014,5 +12014,7 @@
   "19d063a308e9e36d": "Noch keine weiteren Mitglieder",
   "3d82e47755a19e14": [["name"], " entfernen?"],
   "5c9f42e61e834f2e": "Mitglied entfernen",
-  "91d4bb5c268624f3": "Aktualisieren"
+  "91d4bb5c268624f3": "Aktualisieren",
+  "d67993df4fa2ce8c": ["Agenten werden geladen, bisher ", ["count"]],
+  "62360bf265fe9c58": ["Nicht alle Agenten konnten geladen werden, bisher ", ["count"]]
 }

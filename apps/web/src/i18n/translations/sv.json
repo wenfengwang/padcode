@@ -19345,5 +19345,7 @@
   "82e51b23022c7c0d": "Ägare",
   "657813e2d07ddac2": ["Hantera ", ["name"]],
   "795f6b613f378165": "Ta bort",
-  "3d82e47755a19e14": ["Ta bort ", ["name"], "?"]
+  "3d82e47755a19e14": ["Ta bort ", ["name"], "?"],
+  "d67993df4fa2ce8c": ["Läser in agenter, ", ["count"], " hittills"],
+  "62360bf265fe9c58": ["Det gick inte att läsa in alla agenter, ", ["count"], " hittills"]
 }

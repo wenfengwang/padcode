@@ -1,12 +1,17 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   type BackgroundRow,
+  type BackgroundWorkflowRow,
   derivePaddockThreadBackground,
   hasThreadBackground,
   paddockBackgroundTotals,
   type ThreadBackground,
   type ThreadBackgroundTotals,
 } from "@t3tools/client-runtime/paddock-background";
+import {
+  paddockWorkflowRosterNote,
+  usePaddockWorkflowRoster,
+} from "@t3tools/client-runtime/paddock-workflow-roster";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useSession, useTaskList, useTasks } from "@paddockai/react";
 import { useNavigate } from "@tanstack/react-router";
@@ -18,7 +23,7 @@ import {
   TerminalSquareIcon,
   WorkflowIcon,
 } from "lucide-react";
-import { useState, useTransition, type ReactNode } from "react";
+import { useState, useTransition, type ComponentType, type ReactNode } from "react";
 
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { openSideThread } from "../../lib/sideChatPane";
@@ -146,6 +151,7 @@ function PaddockThreadBackground({ threadRef }: { readonly threadRef: ScopedThre
             }
       }
       retry={failed.length > 0 || retrying ? { loading: retrying, load: retry } : null}
+      WorkflowProgress={PaddockWorkflowProgress}
       onOpen={open}
     />
   );
@@ -162,6 +168,7 @@ function ThreadBackgroundList(props: {
   readonly totals?: ThreadBackgroundTotals | null;
   readonly older?: BackgroundListAction | null;
   readonly retry?: BackgroundListAction | null;
+  readonly WorkflowProgress?: ComponentType<WorkflowProgressProps>;
   readonly onOpen: ReturnType<typeof useOpenBackgroundRow>;
 }) {
   const gt = useGT();
@@ -254,7 +261,12 @@ function ThreadBackgroundList(props: {
                     className="m-0 max-h-48 list-none overflow-y-auto p-0"
                   >
                     {category.rows.map((row) => (
-                      <BackgroundRowItem key={`${row.kind}:${row.id}`} row={row} onOpen={open} />
+                      <BackgroundRowItem
+                        key={`${row.kind}:${row.id}`}
+                        row={row}
+                        WorkflowProgress={props.WorkflowProgress ?? WorkflowProgress}
+                        onOpen={open}
+                      />
                     ))}
                     {category.id === "completed" && older !== null ? (
                       <li>
@@ -299,6 +311,7 @@ function ThreadBackgroundList(props: {
 
 function BackgroundRowItem(props: {
   readonly row: BackgroundRow;
+  readonly WorkflowProgress: ComponentType<WorkflowProgressProps>;
   readonly onOpen: ReturnType<typeof useOpenBackgroundRow>;
 }) {
   const { row } = props;
@@ -324,7 +337,7 @@ function BackgroundRowItem(props: {
             {backgroundRowTitle(row)}
           </span>
           <span className="truncate text-2xs font-normal leading-4 text-muted-foreground">
-            <BackgroundRowMeta row={row} />
+            <BackgroundRowMeta row={row} WorkflowProgress={props.WorkflowProgress} />
           </span>
         </span>
       </ThreadDetailsControl>
@@ -332,16 +345,41 @@ function BackgroundRowItem(props: {
   );
 }
 
-/** State or agent progress, then elapsed time. */
-function BackgroundRowMeta({ row }: { readonly row: BackgroundRow }) {
+interface WorkflowProgressProps {
+  readonly row: BackgroundWorkflowRow;
+}
+
+function WorkflowProgress({ row }: WorkflowProgressProps) {
   const gt = useGT();
+  return gt({ context: "workflow agents that finished, of all its agents" })`${{
+    settled: row.settled,
+  }}/${{ total: row.total }} agents`;
+}
+
+/** Its members load while the row shows. */
+function PaddockWorkflowProgress({ row }: WorkflowProgressProps) {
+  const m = useMessages();
+  const { state } = usePaddockWorkflowRoster();
+  return state === "complete" ? (
+    <WorkflowProgress row={row} />
+  ) : (
+    paddockWorkflowRosterNote(state, row.total, m)
+  );
+}
+
+/** State or agent progress, then elapsed time. */
+function BackgroundRowMeta(props: {
+  readonly row: BackgroundRow;
+  readonly WorkflowProgress: ComponentType<WorkflowProgressProps>;
+}) {
+  const { row, WorkflowProgress } = props;
   const m = useMessages();
   const lead: ReactNode =
-    row.kind === "workflow"
-      ? gt({ context: "workflow agents that finished, of all its agents" })`${{
-          settled: row.settled,
-        }}/${{ total: row.total }} agents`
-      : threadRelationshipStatusLabel(row.status, m);
+    row.kind === "workflow" ? (
+      <WorkflowProgress row={row} />
+    ) : (
+      threadRelationshipStatusLabel(row.status, m)
+    );
   return (
     <>
       {lead}

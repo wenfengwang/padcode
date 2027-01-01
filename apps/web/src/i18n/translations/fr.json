@@ -19579,5 +19579,7 @@
   "82e51b23022c7c0d": "Propriétaire",
   "657813e2d07ddac2": ["Gérer ", ["name"]],
   "795f6b613f378165": "Retirer",
-  "3d82e47755a19e14": ["Retirer ", ["name"], " ?"]
+  "3d82e47755a19e14": ["Retirer ", ["name"], " ?"],
+  "d67993df4fa2ce8c": ["Chargement des agents, ", ["count"], " jusqu’à présent"],
+  "62360bf265fe9c58": ["Impossible de charger tous les agents, ", ["count"], " jusqu’à présent"]
 }

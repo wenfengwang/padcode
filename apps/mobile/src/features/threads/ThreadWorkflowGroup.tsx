@@ -5,6 +5,10 @@ import {
   paddockSessionIdOf,
   parsePaddockChildThreadId,
 } from "@t3tools/client-runtime/paddock-child-threads";
+import {
+  type PaddockWorkflowRoster,
+  paddockWorkflowRosterNote,
+} from "@t3tools/client-runtime/paddock-workflow-roster";
 import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
 import {
   isActiveSubagentStatus,
@@ -26,6 +30,7 @@ import { ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
+import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { ListSection } from "../../components/ui/ListSection";
@@ -53,16 +58,20 @@ const RAIL_ICON = {
   failed: "xmark.circle.fill",
   stopped: "circle",
   queued: "circle.dashed",
+  partial: "circle.dashed",
 } as const satisfies Record<WorkflowRailTone, AppSymbolName>;
 
 export function ThreadWorkflowGroup(props: {
   readonly environmentId: EnvironmentId;
   readonly subagent: OrchestrationV2Subagent;
   readonly group: SubagentWorkflowGroup;
+  /** Null when `group` always lists every agent. */
+  readonly roster: PaddockWorkflowRoster | null;
   readonly backgroundStop: BackgroundStopAction | null;
   readonly onOpen: (threadId: ThreadId) => void;
 }) {
-  const { group } = props;
+  const { group, roster } = props;
+  const partial = roster === null || roster.state === "complete" ? null : roster.state;
   const gt = useGT();
   const m = useMessages();
   const provider = useEnvironmentServerConfig(props.environmentId)?.providers.find(
@@ -74,7 +83,8 @@ export function ThreadWorkflowGroup(props: {
     sessionId === null ? NO_SESSION_TARGET : agentSessionTargetAtom(props.environmentId, sessionId),
   );
   const [selected, setSelected] = useState<string | null>(null);
-  const rail = workflowRail(group, m);
+  const rail = workflowRail(group, m, partial === null);
+  const known = rail.reduce((sum, item) => sum + item.members.length, 0);
   const open = rail.find((item) => item.key === selected);
   const label = group.workflow.workflowName ?? group.workflow.title;
   const statusLabel = resolveSubagentRowPresentation(props.subagent, m).statusLabel;
@@ -114,6 +124,16 @@ export function ThreadWorkflowGroup(props: {
             className="mr-2"
           />
         </View>
+        {partial === null ? null : (
+          <View className="flex-row items-center gap-3 px-4 pb-3">
+            <Text textRole="footnote" className="min-w-0 flex-1 text-foreground-muted">
+              {paddockWorkflowRosterNote(partial, known, m)}
+            </Text>
+            {roster !== null && partial === "failed" ? (
+              <Button size="compact" tone="text" label={gt`Retry`} onPress={roster.retry} />
+            ) : null}
+          </View>
+        )}
         {rail.length > 0 ? (
           <ScrollView
             horizontal
@@ -122,9 +142,11 @@ export function ThreadWorkflowGroup(props: {
           >
             {rail.map((item) => {
               const count =
-                item.tone === "working" || item.tone === "failed"
-                  ? `${item.completedCount}/${item.members.length}`
-                  : null;
+                partial !== null
+                  ? `${item.members.length}+`
+                  : item.tone === "working" || item.tone === "failed"
+                    ? `${item.completedCount}/${item.members.length}`
+                    : null;
               return (
                 <Chip
                   key={item.key}
@@ -132,27 +154,29 @@ export function ThreadWorkflowGroup(props: {
                   label={count ? `${count} ${item.title}` : item.title}
                   selected={item.key === selected}
                   accessibilityLabel={
-                    count
-                      ? gt`${{ title: item.title }} phase, ${select(
-                          { tone: item.tone },
-                          {
-                            working: "working",
-                            completed: "completed",
-                            failed: "failed",
-                            stopped: "stopped",
-                            other: "queued",
-                          },
-                        )}, ${{ count }} completed`
-                      : gt`${{ title: item.title }} phase, ${select(
-                          { tone: item.tone },
-                          {
-                            working: "working",
-                            completed: "completed",
-                            failed: "failed",
-                            stopped: "stopped",
-                            other: "queued",
-                          },
-                        )}`
+                    partial !== null
+                      ? item.title
+                      : count
+                        ? gt`${{ title: item.title }} phase, ${select(
+                            { tone: item.tone },
+                            {
+                              working: "working",
+                              completed: "completed",
+                              failed: "failed",
+                              stopped: "stopped",
+                              other: "queued",
+                            },
+                          )}, ${{ count }} completed`
+                        : gt`${{ title: item.title }} phase, ${select(
+                            { tone: item.tone },
+                            {
+                              working: "working",
+                              completed: "completed",
+                              failed: "failed",
+                              stopped: "stopped",
+                              other: "queued",
+                            },
+                          )}`
                   }
                   onPress={() => setSelected(nextWorkflowSelection(rail, selected, item.key))}
                 />
@@ -161,12 +185,14 @@ export function ThreadWorkflowGroup(props: {
           </ScrollView>
         ) : null}
         {open === undefined ? null : open.members.length === 0 ? (
-          <Text
-            textRole="footnote"
-            className="border-t border-border-subtle px-4 py-3 text-foreground-muted"
-          >
-            <T>No agents yet</T>
-          </Text>
+          partial !== null ? null : (
+            <Text
+              textRole="footnote"
+              className="border-t border-border-subtle px-4 py-3 text-foreground-muted"
+            >
+              <T>No agents yet</T>
+            </Text>
+          )
         ) : (
           open.members.map((member) => (
             <WorkflowMemberRow

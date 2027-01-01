@@ -8,7 +8,6 @@ import {
   useTask,
   useTasks,
   useThread,
-  useThreadList,
   useThreads,
   useTimeline,
   useTurn,
@@ -39,12 +38,6 @@ interface TimelineProps extends SinkProps {
   readonly threads: ReadonlyMap<string, Thread>;
 }
 
-/** A visible workflow also gets the members on the session's child-list pages via useThreads. */
-function WorkflowMembersSource() {
-  useThreadList();
-  return null;
-}
-
 /**
  * Reads a task the session's store may not hold: a task is on the main thread's page where it
  * started, so a child thread's task or a trigger's earlier task can be on a page not loaded.
@@ -65,9 +58,9 @@ function ItemSource({ sink, itemId, threads }: TimelineProps & { readonly itemId
     return createElement(TaskSource, { taskId: item.data.taskId });
   const threadId = item?.spawnedThreadId;
   if (!threadId) return null;
-  const thread = threads.get(threadId);
-  if (!thread) return createElement(ThreadLookupSource, { sink, threadId, kind: "launch" });
-  return thread.kind === "workflow" ? createElement(WorkflowMembersSource) : null;
+  return threads.has(threadId)
+    ? null
+    : createElement(ThreadLookupSource, { sink, threadId, kind: "launch" });
 }
 
 function MarkerSource({ sink, markerId }: SinkProps & { readonly markerId: string }) {
