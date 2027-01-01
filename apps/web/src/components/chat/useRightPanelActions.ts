@@ -11,7 +11,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { readThreadShell } from "../../state/entities";
 import { useEffect } from "react";
-import { useDiffPanelStore } from "../../diffPanelStore";
+import { selectThreadDiffPanelSelection, useDiffPanelStore } from "../../diffPanelStore";
 import { type ThreadPanelPresentation } from "../../rightPanelLayout";
 import {
   selectThreadPanelOpen,
@@ -42,7 +42,7 @@ interface RightPanelActionsInput {
   readonly isServerThread: boolean;
   /** A side chat pane; the main view already answers preview bus actions. */
   readonly embedded: boolean;
-  /** The thread has a diff to show: a Git folder, or turns that changed tracked repositories. */
+  /** See `threadOffersDiff`. */
   readonly diffAvailable: boolean;
   readonly browserAvailable: boolean;
   readonly canOperatePreview: boolean;
@@ -89,6 +89,12 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
 
   const onToggleDiff = () => {
     if (!diffOpen) {
+      // A tool call's recorded diff shows without a repository.
+      const selection = selectThreadDiffPanelSelection(
+        useDiffPanelStore.getState().byThreadKey,
+        activeThreadRef,
+      );
+      if (!diffAvailable && selection.kind !== "tool-call") return;
       if (activeThreadRef) sandboxActivity.userAction(activeThreadRef.environmentId);
       onDiffPanelOpen?.();
     }

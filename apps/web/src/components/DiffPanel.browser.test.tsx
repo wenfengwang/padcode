@@ -869,6 +869,29 @@ it.each([
   await expect.element(screen.getByText(loadedTurnsNotice)).not.toBeInTheDocument();
 });
 
+it("does not call a plain folder unusable before its repositories are read", async () => {
+  using context = setupPlainFolder({ edits: {} });
+  const listed = state.repositories!;
+  const notRepository = /this workspace is not a git repository/;
+  state.repositories = Atom.make(AsyncResult.initial(true));
+  await using screen = await render(context.panel());
+  await expect.element(screen.getByText("Loading changes...")).toBeInTheDocument();
+  await expect.element(screen.getByText(notRepository)).not.toBeInTheDocument();
+
+  state.repositories = Atom.make(AsyncResult.fail(new Error("find exited with 1")));
+  await screen.rerender(context.panel());
+  await expect.element(screen.getByText("find exited with 1")).toBeVisible();
+  await expect.element(screen.getByText(notRepository)).not.toBeInTheDocument();
+
+  state.repositories = Atom.make(AsyncResult.success({ folders: [] }));
+  await screen.rerender(context.panel());
+  await expect.element(screen.getByText(notRepository)).toBeVisible();
+
+  state.repositories = listed;
+  await screen.rerender(context.panel());
+  await expect.element(repositoryPicker("Select a repository")).toBeVisible();
+});
+
 it("says a turn diff its tool call recorded only in part is incomplete", async () => {
   using context = setup("origin/orphan");
   state.turnChanges = {

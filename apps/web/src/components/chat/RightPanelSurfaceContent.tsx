@@ -69,6 +69,7 @@ export function RightPanelSurfaceContent(props: {
   readonly previewScripts: ReadonlyArray<ProjectScript> | undefined;
   /** What the diff is read under, as the Changes totals are; see `useWorkspaceRevision`. */
   readonly workspaceRevision: string | null;
+  readonly onRepositoriesListed: (count: number) => void;
   readonly getShortcutContext: () => ShortcutMatchContext;
   readonly onSendAnnotation: (
     annotation: PreviewAnnotationPayload,
@@ -116,6 +117,7 @@ export function RightPanelSurfaceContent(props: {
             composerDraftTarget={props.composerDraftTarget}
             workspaceMutationId={props.workspaceRevision}
             visible={visible}
+            onRepositoriesListed={props.onRepositoriesListed}
           />
         </Suspense>
       );

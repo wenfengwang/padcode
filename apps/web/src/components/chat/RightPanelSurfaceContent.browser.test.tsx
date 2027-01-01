@@ -33,6 +33,7 @@ function panel(issueSupport: "unknown" | "served" | "unavailable") {
       composerDraftTarget={threadRef}
       previewScripts={undefined}
       workspaceRevision={null}
+      onRepositoriesListed={() => {}}
       getShortcutContext={() => ({}) as never}
       onSendAnnotation={() => {}}
       onCloseSurface={() => {}}

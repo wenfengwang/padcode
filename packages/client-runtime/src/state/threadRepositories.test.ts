@@ -27,6 +27,7 @@ import {
   isRelativePathInsideFolder,
   threadChangedRepositories,
   threadGitRepositories,
+  threadOffersDiff,
   threadRepositoryChoices,
   threadRepositoryList,
   threadRepositoryScopes,
@@ -859,5 +860,31 @@ describe("agent changed repositories", () => {
       { repositoryPath: "/w/api", name: "api", cwd: "/w/api" },
       { repositoryPath: "/w/app", name: "app", cwd: "/w/app" },
     ]);
+  });
+});
+
+describe("threadOffersDiff", () => {
+  const plainFolder = {
+    folderIsRepo: false,
+    listsRepositories: true,
+    repositoryCount: 0,
+    turnsNameRepositories: false,
+  };
+  it.each([
+    { label: "a Git folder", folderIsRepo: true, offers: true },
+    { label: "a folder not read yet", folderIsRepo: undefined, offers: true },
+    { label: "repositories not listed yet", repositoryCount: null, offers: true },
+    { label: "several repositories", repositoryCount: 2, offers: true },
+    { label: "one repository", repositoryCount: 1, offers: true },
+    { label: "turns that name repositories", turnsNameRepositories: true, offers: true },
+    { label: "no repository", offers: false },
+    {
+      label: "a draft in a plain folder",
+      listsRepositories: false,
+      repositoryCount: null,
+      offers: false,
+    },
+  ])("$label: $offers", ({ label: _label, offers, ...input }) => {
+    expect(threadOffersDiff({ ...plainFolder, ...input })).toBe(offers);
   });
 });
