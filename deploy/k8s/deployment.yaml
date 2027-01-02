@@ -8,6 +8,9 @@ metadata:
   namespace: padcode
 spec:
   replicas: 2
+  # GKE can call a pod ready before the load balancer sends it traffic, above all in a zone that had
+  # no pod, so the old pod stays a minute longer.
+  minReadySeconds: 60
   strategy:
     type: RollingUpdate
     rollingUpdate:
