@@ -8,7 +8,6 @@ import { type ReactNode, useState } from "react";
 import {
   createModelProvider,
   deleteModelProvider,
-  type ModelProviderKind,
   testModelProvider,
   updateModelProvider,
 } from "../../padcodeApi";
@@ -41,22 +40,27 @@ import { apiFailureMessage, toastApiError } from "./apiFeedback";
 import { SecretInput } from "./SecretInput";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
-const PROVIDER_KINDS = [
-  { kind: "anthropic", label: msg("Anthropic"), baseUrl: "https://api.anthropic.com" },
-  { kind: "openai", label: msg("OpenAI"), baseUrl: "https://api.openai.com" },
-  { kind: "gemini", label: msg("Gemini"), baseUrl: "https://generativelanguage.googleapis.com" },
-] as const satisfies ReadonlyArray<{
-  readonly kind: ModelProviderKind;
-  readonly label: string;
-  readonly baseUrl: string;
-}>;
+type Protocols = ModelProvider["protocols"];
+type Protocol = Protocols[number];
 
-function useKindLabel() {
-  const m = useMessages();
-  return (kind: ModelProviderKind) => {
-    const entry = PROVIDER_KINDS.find((candidate) => candidate.kind === kind);
-    return entry === undefined ? kind : m(entry.label);
+const PROTOCOLS: Readonly<Record<Protocol, { readonly label: string; readonly baseUrl: string }>> =
+  {
+    anthropic: { label: msg("Anthropic"), baseUrl: "https://api.anthropic.com" },
+    openai: { label: msg("OpenAI"), baseUrl: "https://api.openai.com" },
   };
+
+const PROTOCOL_CHOICES = ["anthropic", "openai", "both"] as const;
+type ProtocolChoice = (typeof PROTOCOL_CHOICES)[number];
+
+/** The first protocol is the preferred one, so an existing provider's order is kept. */
+function chosenProtocols(choice: ProtocolChoice, existing: ModelProvider | null): Protocols {
+  return choice === "both"
+    ? [...new Set<Protocol>([...(existing?.protocols ?? []), "anthropic", "openai"])]
+    : [choice];
+}
+
+function protocolChoice(protocols: Protocols): ProtocolChoice {
+  return protocols.length > 1 ? "both" : (protocols[0] ?? "anthropic");
 }
 
 function modelList(text: string): string[] {
@@ -93,9 +97,11 @@ function ProviderDialog({
   readonly onSaved: () => void;
 }) {
   const gt = useGT();
-  const kindLabel = useKindLabel();
+  const m = useMessages();
+  const choiceLabel = (value: ProtocolChoice) =>
+    value === "both" ? gt`Anthropic and OpenAI` : m(PROTOCOLS[value].label);
   const [name, setName] = useState(existing?.name ?? "");
-  const [kind, setKind] = useState<ModelProviderKind>(existing?.kind ?? "anthropic");
+  const [choice, setChoice] = useState(() => protocolChoice(existing?.protocols ?? []));
   const [baseUrl, setBaseUrl] = useState(existing?.baseUrl ?? "");
   const [apiKey, setApiKey] = useState("");
   const [models, setModels] = useState(() =>
@@ -107,18 +113,20 @@ function ProviderDialog({
     !saving &&
     name.trim() !== "" &&
     (existing !== null || apiKey !== "") &&
+    (choice !== "both" || baseUrl.trim() !== "") &&
     modelList(models).length > 0;
 
   const save = async () => {
     if (!canSave) return;
     setSaving(true);
+    const protocols = chosenProtocols(choice, existing);
     const trimmedBaseUrl = baseUrl.trim();
     const trimmedTestModel = testModel.trim();
     try {
       if (existing === null) {
         await createModelProvider({
           name: name.trim(),
-          kind,
+          protocols,
           apiKey,
           models: modelList(models),
           ...(trimmedBaseUrl !== "" ? { baseUrl: trimmedBaseUrl } : {}),
@@ -127,6 +135,7 @@ function ProviderDialog({
       } else {
         await updateModelProvider(existing.name, {
           models: modelList(models),
+          ...(choice !== protocolChoice(existing.protocols) ? { protocols } : {}),
           ...(trimmedBaseUrl !== "" && trimmedBaseUrl !== existing.baseUrl
             ? { baseUrl: trimmedBaseUrl }
             : {}),
@@ -169,34 +178,37 @@ function ProviderDialog({
                   autoFocus={existing === null}
                 />
               </Field>
-              <Field id="model-provider-kind" label={gt`Kind`}>
+              <Field id="model-provider-protocol" label={gt`Protocol`}>
                 <Select
-                  value={kind}
-                  disabled={existing !== null || saving}
+                  value={choice}
+                  disabled={saving}
                   onValueChange={(value) => {
-                    const match = PROVIDER_KINDS.find((entry) => entry.kind === value);
-                    if (match) setKind(match.kind);
+                    if (value !== null) setChoice(value);
                   }}
                 >
-                  <SelectTrigger id="model-provider-kind" size="sm" aria-label={gt`Kind`}>
-                    <SelectValue>{kindLabel(kind)}</SelectValue>
+                  <SelectTrigger id="model-provider-protocol" size="sm" aria-label={gt`Protocol`}>
+                    <SelectValue>{choiceLabel(choice)}</SelectValue>
                   </SelectTrigger>
                   <SelectPopup>
-                    {PROVIDER_KINDS.map((entry) => (
-                      <SelectItem key={entry.kind} value={entry.kind}>
-                        {kindLabel(entry.kind)}
+                    {PROTOCOL_CHOICES.map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {choiceLabel(value)}
                       </SelectItem>
                     ))}
                   </SelectPopup>
                 </Select>
               </Field>
-              <Field id="model-provider-base-url" label={gt`Base URL (optional)`}>
+              <Field
+                id="model-provider-base-url"
+                label={choice === "both" ? gt`Base URL` : gt`Base URL (optional)`}
+              >
                 <Input
                   id="model-provider-base-url"
                   value={baseUrl}
                   disabled={saving}
                   onChange={(event) => setBaseUrl(event.target.value)}
-                  placeholder={PROVIDER_KINDS.find((entry) => entry.kind === kind)?.baseUrl}
+                  placeholder={choice === "both" ? undefined : PROTOCOLS[choice].baseUrl}
+                  required={choice === "both"}
                 />
               </Field>
               <Field id="model-provider-api-key" label={gt`API key`}>
@@ -309,7 +321,7 @@ function ProviderRow({
   readonly onChanged: () => void;
 }) {
   const gt = useGT();
-  const kindLabel = useKindLabel();
+  const m = useMessages();
   const [testing, setTesting] = useState(false);
   const test = async () => {
     setTesting(true);
@@ -322,7 +334,14 @@ function ProviderRow({
             : {
                 type: "error",
                 title: gt`${{ name: provider.name }} failed its test`,
-                description: outcome.error ?? gt`The provider rejected the request.`,
+                description: outcome.protocols
+                  .filter((result) => !result.ok)
+                  .map((result) => {
+                    const protocol = m(PROTOCOLS[result.protocol].label);
+                    const error = result.error ?? gt`The provider rejected the request.`;
+                    return gt`${{ protocol }}: ${{ error }}`;
+                  })
+                  .join("\n"),
               },
         ),
       );
@@ -338,7 +357,7 @@ function ProviderRow({
       title={provider.name}
       description={
         <span className="block truncate">
-          {kindLabel(provider.kind)}
+          {provider.protocols.map((protocol) => m(PROTOCOLS[protocol].label)).join(", ")}
           {" · "}
           <span className="font-mono">{provider.keyPreview}</span>
           {" · "}
@@ -402,7 +421,7 @@ export function ModelProvidersSettings() {
       ) : result.value.length === 0 ? (
         <SettingsRow
           title={gt`No model providers`}
-          description={gt`Add an API key for Anthropic, OpenAI, Gemini or another vendor of their APIs to use its models in threads.`}
+          description={gt`Add an API key for Anthropic, OpenAI or another vendor of their APIs to use its models in threads.`}
         />
       ) : (
         result.value.map((provider) => (

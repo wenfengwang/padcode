@@ -381,7 +381,7 @@ describe("paddockProvider", () => {
     expect(paddockUnlistedEffortStatus([], selection, null)).toBeNull();
   });
 
-  it("lists what the harness runs, models of other harnesses included", () => {
+  it("lists the models it is given, whatever vendor they are from", () => {
     const pi = paddockProvider({
       harness: "pi",
       models: [...models, paddockTestModel("gpt-5.5", "openai")],

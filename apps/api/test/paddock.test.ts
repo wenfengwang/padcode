@@ -131,6 +131,7 @@ const makeFakePaddock = Effect.gen(function* () {
   const writes: Array<string> = [];
   const created: Array<Record<string, unknown>> = [];
   const sandboxProviders = new Map<string, Array<{ readonly id: string }>>();
+  const providerWrites: Array<unknown> = [];
   const state = {
     uploads: 0,
     version: 1,
@@ -226,6 +227,11 @@ const makeFakePaddock = Effect.gen(function* () {
         };
         agents.set(agent.id, agent);
         return send(res, 200, agent);
+      }
+      if (sub === "model-providers" && (method === "POST" || method === "PATCH")) {
+        const input = json();
+        providerWrites.push(input);
+        return send(res, 200, { name, ...input });
       }
       if (sub === "sandbox-providers" && method === "GET") {
         return send(res, 200, page(sandboxProviders.get(project) ?? [], url));
@@ -442,6 +448,7 @@ const makeFakePaddock = Effect.gen(function* () {
     writes,
     created,
     sandboxProviders,
+    providerWrites,
     state,
     addAgent,
     addSession,
@@ -1305,6 +1312,37 @@ exit "$code"\n`,
           author: { type: "user" },
         });
         assert.deepStrictEqual([bad.status, extra.status], [400, 400]);
+      }),
+    );
+
+    it.effect("sends a model provider's protocols in their order, and refuses any other", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const app = yield* signIn(USER, PROJECT);
+        const path = "/paddock/model-providers";
+        const relay = {
+          name: "relay",
+          protocols: ["openai", "anthropic"],
+          baseUrl: "https://llm.example.com",
+          apiKey: "sk-relay",
+          models: ["gpt-a"],
+        };
+        fake.providerWrites.length = 0;
+        const created = yield* request(app, "POST", path, relay);
+        assert.deepStrictEqual([created.status, created.body], [200, relay]);
+        const change = { protocols: ["anthropic"] };
+        const updated = yield* request(app, "PATCH", `${path}/relay`, change);
+        assert.deepStrictEqual([updated.status, updated.body], [200, { name: "relay", ...change }]);
+        assert.deepStrictEqual(fake.providerWrites, [relay, change]);
+
+        const { protocols: _, ...rest } = relay;
+        for (const refused of [
+          yield* request(app, "POST", path, { ...rest, kind: "openai" }),
+          yield* request(app, "POST", path, { ...rest, protocols: ["gemini"] }),
+          yield* request(app, "PATCH", `${path}/relay`, { protocols: ["gemini"] }),
+        ])
+          assert.strictEqual(refused.status, 400);
+        assert.strictEqual(fake.providerWrites.length, 2);
       }),
     );
 

@@ -522,19 +522,23 @@ describe("mobile model options", () => {
       ).toEqual({ instanceId: "claude-code", model: "claude-opus-5-5" });
     });
 
-    function catalogConfig(harness: string, catalog: ReadonlyArray<Model> = models): ServerConfig {
+    function catalogConfig(
+      harness: string,
+      catalog: ReadonlyArray<Model> = models,
+      sessionModel: string | null = null,
+    ): ServerConfig {
       return {
         providers: agentSessionProviders(
           {
             harnesses: ["claude-code", "codex", "pi"].map((name) => ({
               harness: name,
               probe: null,
-              models: catalog,
             })),
+            models: catalog,
             defaultModel: "claude-opus-5-5",
             failingProviders: [],
           },
-          { harness, live: null, sessionModel: null },
+          { harness, live: null, sessionModel },
         ),
         settings: DEFAULT_SERVER_SETTINGS,
       } as unknown as ServerConfig;
@@ -555,7 +559,33 @@ describe("mobile model options", () => {
       ]);
     });
 
-    it("offers a new task every harness, each with the whole catalog", () => {
+    it("offers a model only under the harnesses that run it, and keeps a session's own", () => {
+      const catalog = [
+        { ...models[0]!, harnesses: ["claude-code", "pi"] },
+        { ...models[2]!, harnesses: ["codex", "pi"] },
+      ];
+      const listed = (config: ServerConfig) =>
+        groupByProvider(buildModelOptions(config, null, undefined)).map((group) => [
+          group.providerKey,
+          group.models.map((option) => option.selection.model),
+        ]);
+      expect(listed(catalogConfig("claude-code", catalog))).toEqual([
+        ["claude-code", ["claude-opus-5-5"]],
+        ["codex", ["gpt-5.5"]],
+        ["pi", ["claude-opus-5-5", "gpt-5.5"]],
+      ]);
+
+      const started = catalogConfig("codex", catalog, "claude-opus-5-5");
+      const selection = {
+        instanceId: ProviderInstanceId.make("codex"),
+        model: "claude-opus-5-5",
+      };
+      expect(isModelSelectionUnavailable(started, selection)).toBe(false);
+      expect(resolveSelectableModelSelection(started, selection)).toBe(selection);
+      expect(listed(started)[1]).toEqual(["codex", ["claude-opus-5-5", "gpt-5.5"]]);
+    });
+
+    it("offers a new task every harness, each with the models it runs", () => {
       const config = catalogConfig("claude-code");
       const groups = withUnavailableProviders(
         groupByProvider(buildModelOptions(config, null, undefined)),

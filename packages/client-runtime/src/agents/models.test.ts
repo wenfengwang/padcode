@@ -1,6 +1,7 @@
 import {
   type AgentHarness,
   type ConfigLayers,
+  type LiveFacts,
   type Model,
   PaddockClient,
   PaddockError,
@@ -116,7 +117,7 @@ describe("agent model catalog", () => {
     const draft = catalog.agentModelCatalogAtom(AGENT);
     for (const atom of [session, draft]) {
       const result = AsyncResult.getOrThrow(await settled(registry, atom));
-      expect(result.harnesses[0]?.models).toEqual(CATALOG);
+      expect(result.models).toEqual(CATALOG);
       expect(result).toMatchObject({ defaultModel: null, failingProviders: [] });
     }
     const refreshed = await runAtomCommand(registry, catalog.refreshAgentModels, {
@@ -187,7 +188,7 @@ describe("agent model catalog", () => {
     registry.dispose();
   });
 
-  it("lists each harness of the agent with the whole catalog, read once", async () => {
+  it("lists each harness of the agent with the models it runs, read once", async () => {
     const { catalog, models, agentIds } = fixture();
     const registry = AtomRegistry.make();
     const result = await settled(registry, catalog.agentModelCatalogAtom(AGENT));
@@ -490,7 +491,7 @@ describe("agent model catalog", () => {
     registry.dispose();
   });
 
-  it("settles a session's harness with the whole catalog, its harness listed or not", async () => {
+  it("settles a session's harness with the agent's models, its harness listed or not", async () => {
     const { catalog, models } = fixture();
     const registry = AtomRegistry.make();
     const atom = catalog.agentSessionCatalogAtom(AGENT, "pi");
@@ -498,16 +499,13 @@ describe("agent model catalog", () => {
     expect(AsyncResult.isSuccess(result)).toBe(true);
     if (AsyncResult.isSuccess(result)) {
       expect(
-        result.value.harnesses.map((entry) => [
-          entry.harness,
-          entry.probe?.harness ?? null,
-          entry.models?.map((model) => model.name),
-        ]),
+        result.value.harnesses.map((entry) => [entry.harness, entry.probe?.harness ?? null]),
       ).toEqual([
-        ["claude-code", "claude-code", CATALOG_NAMES],
-        ["codex", "codex", CATALOG_NAMES],
-        ["pi", null, CATALOG_NAMES],
+        ["claude-code", "claude-code"],
+        ["codex", "codex"],
+        ["pi", null],
       ]);
+      expect(result.value.models).toEqual(CATALOG);
       const providers = agentSessionProviders(result.value, {
         harness: "pi",
         live: null,
@@ -574,12 +572,14 @@ describe("agent model catalog", () => {
 });
 
 describe("agentSessionProviders", () => {
+  const runBy = (harnesses: string[], models: ReadonlyArray<Model>) =>
+    models.map((model) => ({ ...model, harnesses }));
   const catalog = {
-    harnesses: [
-      { harness: "claude-code", probe: harness("claude-code"), models: CLAUDE_MODELS },
-      { harness: "codex", probe: harness("codex"), models: CODEX_MODELS },
-      { harness: "pi", probe: harness("pi"), models: [] },
-    ],
+    harnesses: ["claude-code", "codex", "pi"].map((name) => ({
+      harness: name,
+      probe: harness(name),
+    })),
+    models: [...runBy(["claude-code"], CLAUDE_MODELS), ...runBy(["codex"], CODEX_MODELS)],
     defaultModel: "claude-opus-5-5",
     failingProviders: [],
   };
@@ -601,6 +601,35 @@ describe("agentSessionProviders", () => {
     ]);
   });
 
+  it("keeps showing the model a session runs when its harness no longer can, with its provider's failure", () => {
+    const project = "acme/claude-sonnet-5-5";
+    const failing = {
+      ...catalog,
+      failingProviders: [{ name: "acme", error: "401 invalid key" }],
+    };
+    const live = { model: project, effort: null } as LiveFacts;
+    for (const session of [
+      { harness: "codex", live: null, sessionModel: project },
+      { harness: "codex", live, sessionModel: null },
+      { harness: "codex", live, sessionModel: "gpt-5.5" },
+    ]) {
+      const codex = agentSessionProviders(failing, session)[1];
+      expect(codex?.models.map((model) => [model.slug, model.subProvider])).toEqual([
+        [project, "acme"],
+        ["gpt-5.5", undefined],
+      ]);
+      expect(codex?.models.find((model) => model.isDefault)?.slug).toBe(project);
+      expect([codex?.status, codex?.message]).toEqual([
+        "warning",
+        expect.stringContaining("401 invalid key"),
+      ]);
+    }
+    const idle = { harness: "claude-code", live: null, sessionModel: null };
+    expect(agentSessionProviders(failing, idle)[1]?.models.map((model) => model.slug)).toEqual([
+      "gpt-5.5",
+    ]);
+  });
+
   it("puts each harness in its own continuation group", () => {
     expect(
       agentSessionProviders(catalog, { harness: "codex", live: null, sessionModel: null }).map(
@@ -610,18 +639,21 @@ describe("agentSessionProviders", () => {
   });
 
   it("shows a harness with no models as unavailable, with why", () => {
-    const providers = agentSessionProviders(
-      {
-        ...catalog,
-        harnesses: [...catalog.harnesses, { harness: "x", probe: null, models: null }],
-      },
-      { harness: "claude-code", live: null, sessionModel: null },
-    );
-    expect(providers.slice(2).map((provider) => [provider.status, provider.message])).toEqual([
+    const draft = { harness: "claude-code", live: null, sessionModel: null };
+    const states = (models: ReadonlyArray<Model> | null) =>
+      agentSessionProviders({ ...catalog, models }, draft).map((provider) => [
+        provider.status,
+        provider.message,
+      ]);
+    expect(states(catalog.models)).toEqual([
+      ["ready", undefined],
+      ["ready", undefined],
       ["error", "Paddock offers no models for this harness."],
+    ]);
+    expect(states(null).slice(1)).toEqual([
+      ["error", "Could not read this harness's models."],
       ["error", "Could not read this harness's models."],
     ]);
-    expect(providers[0]?.status).toBe("ready");
   });
 
   it("puts what a session runs on its own harness only", () => {

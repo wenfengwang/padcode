@@ -27,11 +27,12 @@ import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 
 const models: ReadonlyArray<Model> = [
   { ...paddockTestModel("claude-opus-5-5", "anthropic"), efforts: ["low", "max"] },
-  paddockTestModel("claude-sonnet-5-5", "anthropic"),
+  { ...paddockTestModel("claude-sonnet-5-5", "anthropic"), harnesses: ["claude-code", "pi"] },
   paddockTestModel("gpt-5.5", "openai"),
   paddockTestModel("model-a", "vendor"),
 ];
 const projectModel = paddockTestModel("team/model-a", "team", "project");
+const unfitModel = { ...projectModel, harnesses: ["claude-code", "pi"] };
 const listCatalog = () => ({ all: async () => [...models, projectModel] });
 
 const listModels = vi.hoisted(() =>
@@ -194,7 +195,7 @@ function HarnessPicker(props: { readonly started: boolean; readonly agentId?: En
   );
 }
 
-it("a new thread picks from every harness, each running the whole catalog", async () => {
+it("a new thread picks from every harness, each with the models it runs", async () => {
   using _directory = await installAgentDirectory();
   listModels.mockImplementation(listCatalog);
   await using screen = await render(
@@ -208,7 +209,9 @@ it("a new thread picks from every harness, each running the whole catalog", asyn
     .toBeEnabled();
   await page.getByRole("button", { name: "Codex", exact: true }).click();
   await expect.element(page.getByRole("option", { name: /gpt-5\.5/ })).toBeVisible();
-  await expect.element(page.getByRole("option", { name: /claude-sonnet-5-5/ })).toBeVisible();
+  await expect
+    .element(page.getByRole("option", { name: /claude-sonnet-5-5/ }))
+    .not.toBeInTheDocument();
   await page.getByRole("button", { name: "Pi", exact: true }).click();
   await expect.element(page.getByRole("option", { name: /team/ })).toBeVisible();
   await expect.element(page.getByRole("option", { name: /gpt-5\.5/ })).toBeVisible();
@@ -233,9 +236,9 @@ it("a new thread says why a harness is out while the catalog is empty", async ()
     .toBeDisabled();
 });
 
-it("a started thread keeps to its own harness, with every model of the catalog", async () => {
+it("a started thread keeps to its own harness, and shows its model when the harness no longer runs it", async () => {
   using _directory = await installAgentDirectory();
-  listModels.mockImplementation(listCatalog);
+  listModels.mockImplementation(() => ({ all: async () => [...models, unfitModel] }));
   await using screen = await render(
     <AppAtomRegistryProvider>
       <HarnessPicker started />
