@@ -224,12 +224,10 @@ import {
   type SideChatParentPanel,
 } from "~/lib/sideChatPane";
 import {
-  deriveProviderInstanceEntries,
   NO_PROVIDER_MODEL_SELECTION,
   resolveProjectDefaultProviderModelSelection,
   shouldShowInstanceBadge,
 } from "../providerInstances";
-import { resolveAppModelSelectionForInstance } from "../modelSelection";
 import {
   useClientSettings,
   useClientSettingsHydrated,
@@ -243,6 +241,7 @@ import { useOpenPanelPullRequestUrl } from "../hooks/useOpenPanelPullRequestUrl"
 import { isPreviewFocused } from "../lib/previewFocus";
 import { getTerminalFocusOwner } from "../lib/terminalFocus";
 import { draftModelSelectionApplies, threadHasStarted } from "../lib/chatThreadActions";
+import { useComposerProviderModel } from "./chat/useComposerProviderModel";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
   isSameSidebarThreadRef,
@@ -404,7 +403,6 @@ import {
   dismissBranchMismatchForSession,
   shouldRenderPreviewMiniPlayer,
   deriveLockedProvider,
-  resolveComposerProviderSelection,
   resolveSendEnvMode,
   startNewThreadForProject,
   codexArtifactTemplatePromptToAppend,
@@ -1485,27 +1483,30 @@ export default function ChatView(props: ChatViewProps) {
     automaticEnvironment,
     autoUpdateEnvironments,
   });
-  const providerInstanceEntries = deriveProviderInstanceEntries(providerStatuses);
-  const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
-  const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
-    entries: providerInstanceEntries,
+  const activeThreadModelSelection = composerModel?.selection ?? activeThread?.modelSelection;
+  const composerProviderModel = useComposerProviderModel({
+    providerStatuses,
+    settings,
+    threadRef: composerDraftTarget,
+    threadModelSelection: activeThreadModelSelection,
+    projectModelSelection: activeProjectDefaultModelSelection,
+    threadStarted: threadHasStarted(activeThread),
     candidateInstanceIds: [
-      selectedProviderByThreadId,
       activeRuntime?.providerInstanceId,
-      activeThreadModelInstanceId,
+      activeThreadModelSelection?.instanceId,
       activeProjectDefaultModelSelection?.instanceId,
     ],
-    lockedProvider,
-    lockedInstanceId: activeRuntime?.providerInstanceId ?? activeThreadModelInstanceId,
+    lockedProvider: modelPickerLockedProvider,
+    lockedInstanceId: activeRuntime?.providerInstanceId ?? activeThreadModelSelection?.instanceId,
   });
-  const selectedProvider = selectedProviderEntry?.driverKind ?? requestedDriverKind;
+  const { providerInstanceEntries, selectedProviderEntry, selectedProvider, pickedModelSelection } =
+    composerProviderModel;
   const activeProviderInstanceId = selectedProviderEntry?.instanceId ?? null;
   const activeProviderStatus = selectedProviderEntry?.snapshot ?? null;
   const activeUsageModel =
-    [
-      composerModelSelectionApplies ? composerSelectedModelSelection : null,
-      activeThread?.modelSelection,
-    ].find((selection) => selection?.instanceId === activeProviderInstanceId)?.model ?? null;
+    [pickedModelSelection, activeThread?.modelSelection].find(
+      (selection) => selection?.instanceId === activeProviderInstanceId,
+    )?.model ?? null;
   const conversationProviderStatus =
     providerStatuses.find((status) => status.instanceId === activeRuntime?.providerInstanceId) ??
     activeProviderStatus;
@@ -1569,19 +1570,11 @@ export default function ChatView(props: ChatViewProps) {
   // Without a pick the composer shows the first ready harness; the template's leaves the model to
   // the agent config, and any other is sent with the model the composer shows for it.
   const draftModelSelection =
-    composerSelectedModelSelection ??
+    pickedModelSelection ??
     paddockDefaultModelSelection(providerStatuses, activeProjectDefaultModelSelection) ??
     (activeProviderInstanceId === null || activeProviderInstanceId === PADCODE_HARNESS
       ? null
-      : createModelSelection(
-          activeProviderInstanceId,
-          resolveAppModelSelectionForInstance(
-            activeProviderInstanceId,
-            settings,
-            providerStatuses,
-            null,
-          ) ?? "",
-        ));
+      : createModelSelection(activeProviderInstanceId, composerProviderModel.selectedModel));
   const modelStatus =
     composerModel?.status ??
     paddockUnlistedEffortStatus(
@@ -3945,13 +3938,9 @@ export default function ChatView(props: ChatViewProps) {
                                 defaultRuntimeMode={defaultRuntimeMode}
                                 lockedProvider={modelPickerLockedProvider}
                                 providerStatuses={providerStatuses as ServerProvider[]}
+                                providerModel={composerProviderModel}
                                 providerCatalogKnown={providerCatalogKnown}
-                                activeProjectDefaultModelSelection={
-                                  activeProjectDefaultModelSelection
-                                }
-                                activeThreadModelSelection={
-                                  composerModel?.selection ?? activeThread?.modelSelection
-                                }
+                                activeThreadModelSelection={activeThreadModelSelection}
                                 modelStatus={modelStatus}
                                 activeProjectId={activeProject?.id ?? null}
                                 projectName={activeProject?.title}

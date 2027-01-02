@@ -551,13 +551,13 @@ const deleteSecret = Effect.gen(function* () {
   return noContent;
 });
 
-const ProviderKind = Schema.Literals(["anthropic", "openai", "gemini"] satisfies ReadonlyArray<
-  CreateModelProviderRequest["kind"]
->);
+const ProviderProtocols = Schema.Array(
+  Schema.Literals(["anthropic", "openai"] satisfies CreateModelProviderRequest["protocols"]),
+);
 
 const CreateProviderBody = Schema.Struct({
   name: Schema.String,
-  kind: ProviderKind,
+  protocols: ProviderProtocols,
   baseUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
   apiKey: Schema.String,
   models: Schema.Array(Schema.String),
@@ -565,6 +565,7 @@ const CreateProviderBody = Schema.Struct({
 });
 
 const UpdateProviderBody = Schema.Struct({
+  protocols: Schema.optionalKey(ProviderProtocols),
   baseUrl: Schema.optionalKey(Schema.String),
   apiKey: Schema.optionalKey(Schema.String),
   models: Schema.optionalKey(Schema.Array(Schema.String)),
@@ -587,14 +588,17 @@ const createProvider = Effect.gen(function* () {
   const input = yield* body(CreateProviderBody, "The body must be a model provider");
   const user = yield* userPaddock;
   const provider = yield* call((signal) =>
-    user.project.modelProviders.create({ ...input, models: [...input.models] }, { signal }),
+    user.project.modelProviders.create(
+      { ...input, protocols: [...input.protocols], models: [...input.models] },
+      { signal },
+    ),
   );
   return json(provider);
 });
 
 const updateProvider = Effect.gen(function* () {
   const name = yield* pathParam("name");
-  const { models, ...input } = yield* body(
+  const { protocols, models, ...input } = yield* body(
     UpdateProviderBody,
     "The body must be a model provider change",
   );
@@ -602,7 +606,11 @@ const updateProvider = Effect.gen(function* () {
   const provider = yield* call((signal) =>
     user.project.modelProviders.update(
       name,
-      { ...input, ...(models !== undefined ? { models: [...models] } : {}) },
+      {
+        ...input,
+        ...(protocols !== undefined ? { protocols: [...protocols] } : {}),
+        ...(models !== undefined ? { models: [...models] } : {}),
+      },
       { signal },
     ),
   );

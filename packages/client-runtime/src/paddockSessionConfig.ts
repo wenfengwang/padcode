@@ -294,7 +294,7 @@ function harnessModels(
 export function paddockProvider(
   input: {
     readonly harness: string;
-    /** The agent's model catalog, `agent.models()`: every harness runs every model. */
+    /** The models to list, the harness's share of `agent.models()`. */
     readonly models: ReadonlyArray<Model>;
     readonly live: LiveFacts | null;
     readonly sessionModel?: string | null;
@@ -360,6 +360,22 @@ export function isPaddockProviderAvailable(
 ): boolean {
   const provider = providers.find((candidate) => candidate.instanceId === instanceId);
   return provider !== undefined && provider.enabled && isProviderAvailable(provider);
+}
+
+/**
+ * A new session's pick where the agent can run it, otherwise null: an unfit pick counts as none.
+ * It stands while the agent's models are unread, since nothing says it does not fit.
+ */
+export function paddockDraftModelSelection(
+  providers: ReadonlyArray<ServerProvider>,
+  selection: ModelSelection | null | undefined,
+): ModelSelection | null {
+  if (!selection || providers.length === 0) return selection ?? null;
+  const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
+  return provider?.modelsIncomplete === true ||
+    provider?.models.some((model) => model.slug === selection.model)
+    ? selection
+    : null;
 }
 
 /**

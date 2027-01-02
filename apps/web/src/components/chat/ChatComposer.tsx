@@ -95,7 +95,6 @@ import {
 } from "../../composer-logic";
 import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
 import { deriveComposerSendState } from "../ChatView.logic";
-import { threadHasStarted } from "../../lib/chatThreadActions";
 import {
   dataTransferHasComposerMention,
   makeComposerMentionDragHandlers,
@@ -232,7 +231,11 @@ import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
-import { getComposerPromptInjectionState, getComposerReasoningStep } from "./composerProviderState";
+import {
+  getComposerPromptInjectionState,
+  getComposerProviderState,
+  getComposerReasoningStep,
+} from "./composerProviderState";
 import { readPromptUltrathink } from "./TraitsPicker";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import {
@@ -295,7 +298,7 @@ import {
   DeferredComposerCommandMenuLayer,
 } from "./ComposerCommandMenuLayer";
 import { useRestingComposerControlsLayout } from "./useRestingComposerControlsLayout";
-import { useComposerProviderModel } from "./useComposerProviderModel";
+import type { ComposerProviderModel } from "./useComposerProviderModel";
 import { useComposerImageGroups } from "./useComposerImageGroups";
 import { type QueuedMessageStashMove, useComposerStash } from "./useComposerStash";
 import { useComposerContextImport } from "./useComposerContextImport";
@@ -449,8 +452,8 @@ export interface ChatComposerProps {
 
   lockedProvider: ProviderDriverKind | null;
   providerStatuses: ServerProvider[];
+  providerModel: ComposerProviderModel;
   providerCatalogKnown: boolean;
-  activeProjectDefaultModelSelection: ModelSelection | null | undefined;
   activeThreadModelSelection: ModelSelection | null | undefined;
   modelStatus?: string | null;
   reportedModelSelection?: ModelSelection | null;
@@ -591,8 +594,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     runtimeMode,
     lockedProvider,
     providerStatuses,
+    providerModel,
     providerCatalogKnown,
-    activeProjectDefaultModelSelection,
     activeThreadModelSelection,
     reportedModelSelection,
     activeProjectId,
@@ -1001,23 +1004,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     selectedProviderModels,
     composerModelOptions,
     selectedModel,
-    composerProviderState,
-  } = useComposerProviderModel({
-    providerStatuses,
-    settings,
-    threadRef: composerDraftTarget,
-    threadModelSelection: activeThreadModelSelection,
-    projectModelSelection: activeProjectDefaultModelSelection,
+  } = providerModel;
+  const composerProviderState = getComposerProviderState({
+    provider: selectedProvider,
+    model: selectedModel,
+    models: selectedProviderModels,
     promptInjectionState: getComposerPromptInjectionState(prompt),
-    threadStarted: threadHasStarted(activeThread),
-    candidateInstanceIds: [
-      activeThread?.runtime?.providerInstanceId,
-      activeThreadModelSelection?.instanceId,
-      activeProjectDefaultModelSelection?.instanceId,
-    ],
-    lockedProvider,
-    lockedInstanceId:
-      activeThread?.runtime?.providerInstanceId ?? activeThreadModelSelection?.instanceId,
+    modelOptions: composerModelOptions?.[selectedInstanceId],
   });
   const noProviderAvailable =
     selectedProviderEntry === undefined && multipleModelSelections === null;

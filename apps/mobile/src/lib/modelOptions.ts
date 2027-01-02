@@ -18,7 +18,10 @@ import {
   buildExplicitProviderOptionSelectionsFromDescriptors,
   getProviderOptionDescriptors,
 } from "@t3tools/shared/model";
-import { isPaddockProviderAvailable } from "@t3tools/client-runtime/paddock-session-config";
+import {
+  isPaddockProviderAvailable,
+  paddockDraftModelSelection,
+} from "@t3tools/client-runtime/paddock-session-config";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 
@@ -180,7 +183,7 @@ export function resolveSelectableModelSelection(
     isPaddockProviderAvailable(config.providers, provider.instanceId) &&
     provider.installed &&
     provider.auth.status !== "unauthenticated"
-    ? selection
+    ? paddockDraftModelSelection(config.providers, selection)
     : null;
 }
 

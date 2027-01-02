@@ -15,5 +15,6 @@ export function paddockTestModel(
     efforts: null,
     defaultEffort: null,
     speeds: null,
+    harnesses: ["claude-code", "codex", "pi", "native"],
   };
 }

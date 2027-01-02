@@ -444,7 +444,7 @@ export function scheduledTaskDefaultModel(
       available.some(
         (entry) =>
           entry.instanceId === selection.instanceId &&
-          entry.models.find((model) => model.slug === selection.model)?.isLegacy !== true,
+          entry.models.some((model) => model.slug === selection.model && !model.isLegacy),
       )
     )
       return selection;

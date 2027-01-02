@@ -16,7 +16,10 @@ const harnessEntry = (name: string): AgentHarness => ({
   subagents: null,
   checkedAt: null,
 });
-const model = (name: string) => paddockTestModel(name, "anthropic");
+const model = (name: string, harnesses: string[]) => ({
+  ...paddockTestModel(name, "anthropic"),
+  harnesses,
+});
 
 const catalogAtom = Atom.make<AsyncResult.AsyncResult<AgentModelCatalog, never>>(
   AsyncResult.initial(true),
@@ -50,13 +53,10 @@ it("lists each harness of the agent with its name, icon provider and model count
     catalogAtom,
     AsyncResult.success({
       harnesses: [
-        {
-          harness: "claude-code",
-          probe: harnessEntry("claude-code"),
-          models: Array.from({ length: 12 }, (_, i) => model(`m${i}`)),
-        },
-        { harness: "codex", probe: harnessEntry("codex"), models: null },
+        { harness: "claude-code", probe: harnessEntry("claude-code") },
+        { harness: "codex", probe: harnessEntry("codex") },
       ],
+      models: [model("both", ["claude-code", "codex"]), model("one", ["claude-code"])],
       defaultModel: null,
       failingProviders: [],
     }),
@@ -66,8 +66,24 @@ it("lists each harness of the agent with its name, icon provider and model count
   expect(
     rows.map((row) => [row.provider.displayName, row.provider.iconDriverKind, row.modelCount]),
   ).toEqual([
-    ["Claude Code", "claudeAgent", 12],
-    ["Codex", "codex", null],
+    ["Claude Code", "claudeAgent", 2],
+    ["Codex", "codex", 1],
+  ]);
+});
+
+it("has no model count when the models could not be read", () => {
+  harness.registry.set(
+    catalogAtom,
+    AsyncResult.success({
+      harnesses: [{ harness: "codex", probe: harnessEntry("codex") }],
+      models: null,
+      defaultModel: null,
+      failingProviders: [],
+    }),
+  );
+  const result = harness.registry.get(agentHarnessRowsAtom(agentId));
+  expect(AsyncResult.isSuccess(result) && result.value.map((row) => row.modelCount)).toEqual([
+    null,
   ]);
 });
 

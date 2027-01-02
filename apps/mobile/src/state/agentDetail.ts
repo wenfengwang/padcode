@@ -28,9 +28,9 @@ export const agentHarnessRowsAtom = Atom.family((agentId: EnvironmentId | null) 
       ? AsyncResult.success<ReadonlyArray<AgentHarnessRow>>([])
       : AsyncResult.map(get(agentModelCatalogAtom(agentId)), (catalog) => {
           const providers = agentCatalogProviders(catalog, m);
-          return catalog.harnesses.map((entry, index): AgentHarnessRow => ({
-            provider: providers[index]!,
-            modelCount: entry.models?.length ?? null,
+          return providers.map((provider): AgentHarnessRow => ({
+            provider,
+            modelCount: catalog.models === null ? null : provider.models.length,
           }));
         }),
   ).pipe(Atom.withLabel(`mobile-agent-harness-rows:${agentId}`)),

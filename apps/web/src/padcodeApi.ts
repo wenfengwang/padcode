@@ -12,7 +12,12 @@ import type {
   TemplateRef,
   TokenScope,
 } from "@paddockai/client";
-import type { ModelProvider, ProviderTest } from "@paddockai/server";
+import type {
+  CreateModelProviderRequest,
+  ModelProvider,
+  ProviderTest,
+  UpdateModelProviderRequest,
+} from "@paddockai/server";
 import { agentReports, type AgentListing } from "@t3tools/client-runtime/agents/directory";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import {
@@ -634,8 +639,6 @@ export function deleteAgentSecret(agentId: string, name: string): Promise<void> 
   return request<void>(secretPath(agentId, name), { method: "DELETE" });
 }
 
-export type ModelProviderKind = ModelProvider["kind"];
-
 const providerPath = (name: string) => `/paddock/model-providers/${encodeURIComponent(name)}`;
 
 export async function fetchModelProviders(): Promise<ReadonlyArray<ModelProvider>> {
@@ -644,25 +647,13 @@ export async function fetchModelProviders(): Promise<ReadonlyArray<ModelProvider
   ).data;
 }
 
-export function createModelProvider(input: {
-  readonly name: string;
-  readonly kind: ModelProviderKind;
-  readonly baseUrl?: string;
-  readonly apiKey: string;
-  readonly models: ReadonlyArray<string>;
-  readonly testModel?: string;
-}): Promise<ModelProvider> {
+export function createModelProvider(input: CreateModelProviderRequest): Promise<ModelProvider> {
   return sendJson<ModelProvider>("/paddock/model-providers", "POST", input);
 }
 
 export function updateModelProvider(
   name: string,
-  input: {
-    readonly baseUrl?: string;
-    readonly apiKey?: string;
-    readonly models?: ReadonlyArray<string>;
-    readonly testModel?: string;
-  },
+  input: UpdateModelProviderRequest,
 ): Promise<ModelProvider> {
   return sendJson<ModelProvider>(providerPath(name), "PATCH", input);
 }

@@ -4,7 +4,12 @@ import { activatePadcodeAccount } from "~/state/padcodeAuth";
 import { padcodeServers } from "~/padcodeApi";
 import { installPadcodeAccount, SIGNED_IN } from "../../../test/paddockApp";
 import type { Agent, SecretInfo } from "@paddockai/client";
-import type { ModelProvider } from "@paddockai/server";
+import type {
+  CreateModelProviderRequest,
+  ModelProvider,
+  ProviderTest,
+  UpdateModelProviderRequest,
+} from "@paddockai/server";
 import type { SandboxProviderOption } from "@t3tools/padcode-api/contract/agents";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vite-plus/test";
@@ -16,6 +21,7 @@ import { render, type Screen } from "../../../test/render";
 import { AppRouteModal } from "../AppRouteModal";
 import { HostedEmptyState } from "../HostedEmptyState";
 import { SidebarProvider } from "../ui/sidebar";
+import { ToastProvider } from "../ui/toast";
 import { ServerConfiguration } from "./AgentConfigDialog";
 import { AgentSecretsSettings } from "./AgentSecretsSettings";
 import { ServerSettings } from "./AgentSettings";
@@ -221,11 +227,11 @@ async function withApi(
     if (path === "/paddock/model-providers" && request.method === "GET")
       return Response.json({ data: api.providers });
     if (path === "/paddock/model-providers" && request.method === "POST") {
-      const input = payload as { name: string; kind: ModelProvider["kind"]; models: string[] };
+      const input = payload as CreateModelProviderRequest;
       const created = {
         name: input.name,
-        kind: input.kind,
-        baseUrl: null,
+        protocols: input.protocols,
+        baseUrl: input.baseUrl ?? null,
         keyPreview: "sk-…1234",
         models: input.models.map((model) => ({ id: model })),
         status: "ok",
@@ -241,16 +247,28 @@ async function withApi(
     if (provider) {
       const name = decodeURIComponent(provider[1]!);
       if (provider[2] === "/test")
-        return Response.json({ ok: false, models: null, error: "bad key" });
+        return Response.json({
+          ok: false,
+          models: null,
+          protocols: [
+            { protocol: "openai", ok: false, error: "the tool call: 404 no such route" },
+            { protocol: "anthropic", ok: true, error: null },
+          ],
+        } satisfies ProviderTest);
       if (request.method === "DELETE") {
         api.providers = api.providers.filter((entry) => entry.name !== name);
         return new Response(null, { status: 204 });
       }
       if (request.method === "PATCH") {
-        const input = payload as { models?: string[] };
+        const { models, protocols, baseUrl } = payload as UpdateModelProviderRequest;
         api.providers = api.providers.map((entry) =>
-          entry.name === name && input.models
-            ? { ...entry, models: input.models.map((model) => ({ id: model })) }
+          entry.name === name
+            ? {
+                ...entry,
+                ...(models ? { models: models.map((id) => ({ id })) } : {}),
+                ...(protocols ? { protocols } : {}),
+                ...(baseUrl ? { baseUrl } : {}),
+              }
             : entry,
         );
         return Response.json(api.providers.find((entry) => entry.name === name));
@@ -950,88 +968,162 @@ it("shows only the selected agent's secrets", async () => {
 
 it("adds, tests and deletes a model provider", async () => {
   const api: FakeApi = { agents: [], secrets: new Map(), providers: [], writes: [] };
-  await withApi(api, <ModelProvidersSettings />, async () => {
-    await expect.element(page.getByText("No model providers")).toBeVisible();
-    await userEvent.click(page.getByRole("button", { name: "Add provider" }));
-    await userEvent.fill(page.getByLabelText("Name"), "work");
-    await userEvent.fill(page.getByLabelText("API key"), "sk-live-1234");
-    await userEvent.fill(page.getByLabelText("Models"), "claude-a, claude-b");
-    await userEvent.click(page.getByRole("button", { name: "Save provider" }));
-    await expect.element(page.getByText("work", { exact: true })).toBeVisible();
-    await expect.element(page.getByText("2 models", { exact: false })).toBeVisible();
-    expect(api.writes).toContainEqual({
-      method: "POST",
-      path: "/paddock/model-providers",
-      body: {
-        name: "work",
-        kind: "anthropic",
-        apiKey: "sk-live-1234",
-        models: ["claude-a", "claude-b"],
-      },
-    });
+  await withApi(
+    api,
+    <ToastProvider>
+      <ModelProvidersSettings />
+    </ToastProvider>,
+    async () => {
+      await expect.element(page.getByText("No model providers")).toBeVisible();
+      await userEvent.click(page.getByRole("button", { name: "Add provider" }));
+      await userEvent.fill(page.getByLabelText("Name"), "work");
+      await userEvent.fill(page.getByLabelText("API key"), "sk-live-1234");
+      await userEvent.fill(page.getByLabelText("Models"), "claude-a, claude-b");
+      await userEvent.click(page.getByRole("button", { name: "Save provider" }));
+      await expect.element(page.getByText("work", { exact: true })).toBeVisible();
+      await expect.element(page.getByText("2 models", { exact: false })).toBeVisible();
+      expect(api.writes).toContainEqual({
+        method: "POST",
+        path: "/paddock/model-providers",
+        body: {
+          name: "work",
+          protocols: ["anthropic"],
+          apiKey: "sk-live-1234",
+          models: ["claude-a", "claude-b"],
+        },
+      });
 
-    await userEvent.click(page.getByRole("button", { name: "Edit work" }));
-    await expect
-      .element(page.getByLabelText("Base URL (optional)"))
-      .toHaveAttribute("placeholder", "https://api.anthropic.com");
-    await userEvent.fill(page.getByLabelText("Models"), "claude-a, claude-b, claude-c");
-    await userEvent.click(page.getByRole("button", { name: "Save provider" }));
-    await expect.element(page.getByText("3 models", { exact: false })).toBeVisible();
-    expect(api.writes).toContainEqual({
-      method: "PATCH",
-      path: "/paddock/model-providers/work",
-      body: { models: ["claude-a", "claude-b", "claude-c"] },
-    });
+      await userEvent.click(page.getByRole("button", { name: "Edit work" }));
+      await expect
+        .element(page.getByLabelText("Base URL (optional)"))
+        .toHaveAttribute("placeholder", "https://api.anthropic.com");
+      await userEvent.fill(page.getByLabelText("Models"), "claude-a, claude-b, claude-c");
+      await userEvent.click(page.getByRole("button", { name: "Save provider" }));
+      await expect.element(page.getByText("3 models", { exact: false })).toBeVisible();
+      expect(api.writes).toContainEqual({
+        method: "PATCH",
+        path: "/paddock/model-providers/work",
+        body: { models: ["claude-a", "claude-b", "claude-c"] },
+      });
 
-    await userEvent.click(page.getByRole("button", { name: "Test work" }));
-    await expect
-      .poll(() => api.writes.some((write) => write.path === "/paddock/model-providers/work/test"))
-      .toBe(true);
+      await userEvent.click(page.getByRole("button", { name: "Test work" }));
+      await expect
+        .poll(() => api.writes.some((write) => write.path === "/paddock/model-providers/work/test"))
+        .toBe(true);
+      await expect
+        .element(page.getByText("OpenAI: the tool call: 404 no such route", { exact: true }))
+        .toBeVisible();
 
-    await userEvent.click(page.getByRole("button", { name: "Delete work" }));
-    await userEvent.click(page.getByRole("button", { name: "Delete provider" }));
-    await expect.element(page.getByText("No model providers")).toBeVisible();
-  });
+      await userEvent.click(page.getByRole("button", { name: "Delete work" }));
+      await userEvent.click(page.getByRole("button", { name: "Delete provider" }));
+      await expect.element(page.getByText("No model providers")).toBeVisible();
+    },
+  );
 });
 
-it("adds a Gemini provider on the official address, or on another vendor's", async () => {
+const chooseProtocol = async (name: string) => {
+  await userEvent.click(page.getByRole("combobox", { name: "Protocol" }));
+  await userEvent.click(page.getByRole("option", { name, exact: true }));
+};
+
+it("adds a provider of OpenAI's protocol, and one of both only with a base URL", async () => {
   const api: FakeApi = { agents: [], secrets: new Map(), providers: [], writes: [] };
   await withApi(api, <ModelProvidersSettings />, async () => {
-    await userEvent.click(page.getByRole("button", { name: "Add provider" }));
-    await userEvent.click(page.getByRole("combobox", { name: "Kind" }));
-    await userEvent.click(page.getByRole("option", { name: "Gemini" }));
+    await click("Add provider");
+    await userEvent.click(page.getByRole("combobox", { name: "Protocol" }));
+    expect(
+      page
+        .getByRole("option")
+        .all()
+        .map((option) => option.element().textContent),
+    ).toEqual(["Anthropic", "OpenAI", "Anthropic and OpenAI"]);
+    await userEvent.click(page.getByRole("option", { name: "OpenAI", exact: true }));
     await expect
       .element(page.getByLabelText("Base URL (optional)"))
-      .toHaveAttribute("placeholder", "https://generativelanguage.googleapis.com");
-    await userEvent.fill(page.getByLabelText("Name"), "google");
-    await userEvent.fill(page.getByLabelText("API key"), "AIza-1234");
-    await userEvent.fill(page.getByLabelText("Models"), "gemini-4-neon");
-    await userEvent.click(page.getByRole("button", { name: "Save provider" }));
-    await expect.element(page.getByText("google", { exact: true })).toBeVisible();
-    expect(api.writes).toContainEqual({
-      method: "POST",
-      path: "/paddock/model-providers",
-      body: { name: "google", kind: "gemini", apiKey: "AIza-1234", models: ["gemini-4-neon"] },
-    });
+      .toHaveAttribute("placeholder", "https://api.openai.com");
+    await userEvent.fill(page.getByLabelText("Name"), "direct");
+    await userEvent.fill(page.getByLabelText("API key"), "sk-direct");
+    await userEvent.fill(page.getByLabelText("Models"), "gpt-a");
+    await click("Save provider");
+    await expect.element(page.getByText("direct", { exact: true })).toBeVisible();
 
-    await userEvent.click(page.getByRole("button", { name: "Add provider" }));
+    await click("Add provider");
+    await chooseProtocol("Anthropic and OpenAI");
     await userEvent.fill(page.getByLabelText("Name"), "relay");
-    await userEvent.fill(page.getByLabelText("Base URL (optional)"), " https://llm.example.com ");
     await userEvent.fill(page.getByLabelText("API key"), "sk-relay");
     await userEvent.fill(page.getByLabelText("Models"), "claude-a");
-    await userEvent.click(page.getByRole("button", { name: "Save provider" }));
+    await expect.element(button("Save provider")).toBeDisabled();
+    await userEvent.fill(
+      page.getByLabelText("Base URL", { exact: true }),
+      " https://llm.example.com ",
+    );
+    await click("Save provider");
     await expect.element(page.getByText("relay", { exact: true })).toBeVisible();
-    expect(api.writes).toContainEqual({
-      method: "POST",
-      path: "/paddock/model-providers",
-      body: {
+    expect(api.writes.map((write) => write.body)).toEqual([
+      { name: "direct", protocols: ["openai"], apiKey: "sk-direct", models: ["gpt-a"] },
+      {
         name: "relay",
-        kind: "anthropic",
+        protocols: ["anthropic", "openai"],
         apiKey: "sk-relay",
         models: ["claude-a"],
         baseUrl: "https://llm.example.com",
       },
-    });
+    ]);
+  });
+});
+
+it("changes an existing provider's protocols and keeps the preferred one first", async () => {
+  const provider = (name: string, protocols: ModelProvider["protocols"]): ModelProvider => ({
+    name,
+    protocols,
+    baseUrl: "https://llm.example.com",
+    keyPreview: "sk-…1234",
+    models: [{ id: "gpt-a" }],
+    status: "ok",
+    lastError: null,
+    statusChangedAt: "2026-12-09T12:00:00.000Z",
+    createdAt: "2026-12-09T12:00:00.000Z",
+    updatedAt: "2026-12-09T12:00:00.000Z",
+  });
+  const api: FakeApi = {
+    agents: [],
+    secrets: new Map(),
+    providers: [provider("both", ["openai", "anthropic"]), provider("single", ["openai"])],
+    writes: [],
+  };
+  const save = async () => {
+    await click("Save provider");
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  };
+  await withApi(api, <ModelProvidersSettings />, async () => {
+    await expect.element(page.getByText("OpenAI, Anthropic", { exact: false })).toBeVisible();
+    await click("Edit both");
+    await chooseProtocol("Anthropic");
+    await chooseProtocol("Anthropic and OpenAI");
+    await userEvent.fill(page.getByLabelText("Models"), "gpt-b");
+    await save();
+
+    await click("Edit single");
+    await chooseProtocol("Anthropic and OpenAI");
+    await save();
+
+    await click("Edit both");
+    await chooseProtocol("Anthropic");
+    await save();
+
+    expect(api.writes).toEqual([
+      { method: "PATCH", path: "/paddock/model-providers/both", body: { models: ["gpt-b"] } },
+      {
+        method: "PATCH",
+        path: "/paddock/model-providers/single",
+        body: { models: ["gpt-a"], protocols: ["openai", "anthropic"] },
+      },
+      {
+        method: "PATCH",
+        path: "/paddock/model-providers/both",
+        body: { models: ["gpt-b"], protocols: ["anthropic"] },
+      },
+    ]);
   });
 });
 
