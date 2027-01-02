@@ -1,6 +1,8 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
+import { paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
+import { paddockTestModel } from "@t3tools/client-runtime/testing/paddock-model";
 import { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
 import { createEnvironmentSubscriptionAtomFamily } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -8,6 +10,7 @@ import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   ProjectId,
+  ProviderInstanceId,
   type VcsListRefsResult,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -637,4 +640,40 @@ it("saves the effort chosen in the picker over the previously remembered effort"
     creation: { projectId: home.id, projectCwd: AGENT_WORKSPACE_PATH },
     modelSelection: { ...selection, options },
   });
+});
+
+it.each([
+  ["another model when its harness cannot run it", {}, "claude-opus-5-5"],
+  ["while the agent's models cannot be read", { modelsIncomplete: true }, "gpt-5.5"],
+])("shows and sends a draft's pick: %s", async (_name, provider, model) => {
+  using screen = setup();
+  mocks.serverConfig.mockReturnValue({
+    settings: DEFAULT_SERVER_SETTINGS,
+    providers: [
+      {
+        ...paddockProvider({
+          harness: "claude-code",
+          models: [paddockTestModel("claude-opus-5-5", "anthropic")],
+          live: null,
+          checkedAt: "2026-12-09T00:00:00.000Z",
+        }),
+        ...provider,
+      },
+    ],
+  });
+  await screen.render(true, screen.projects[0]);
+  const pick = { instanceId: ProviderInstanceId.make("claude-code"), model: "gpt-5.5" };
+  const key = screen.current.draftKey!;
+  act(() => screen.seedDraft(key, { text: "run tests", modelSelection: pick }));
+
+  expect(screen.current.selectedModel?.model).toBe(model);
+  expect(
+    screen.current.buildPendingTaskMessage({
+      threadId: "t",
+      messageId: "m",
+      commandId: "c",
+      createdAt: "2026-10-26T00:00:00Z",
+    })?.modelSelection,
+  ).toEqual(screen.current.selectedModel);
+  expect(screen.snapshot(key).modelSelection).toEqual(pick);
 });

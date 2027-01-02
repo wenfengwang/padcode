@@ -428,6 +428,12 @@ describe("scheduled task model defaults", () => {
       }),
     ).toEqual(environmentSelection);
   });
+  it("skips a default whose provider does not list the model", () => {
+    const defaultModelSelection = { instanceId, model: "unlisted" };
+    expect(
+      resolve({ ...config, settings: { ...config.settings, defaultModelSelection } }, null),
+    ).toEqual({ instanceId, model: "catalog-default" });
+  });
 });
 
 it("rejects dedupe templates without a request placeholder", () => {

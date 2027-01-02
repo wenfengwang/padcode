@@ -83,7 +83,7 @@ function harnessProvider(
   const entry = catalog.harnesses.find((candidate) => candidate.harness === harness);
   const defaultModel = harness === PADCODE_HARNESS ? catalog.defaultModel : null;
   const own = [session.live?.model, session.sessionModel ?? defaultModel];
-  const provider = paddockProvider(
+  const listed = paddockProvider(
     {
       harness,
       models: (catalog.models ?? []).filter(
@@ -97,6 +97,7 @@ function harnessProvider(
     },
     resolve,
   );
+  const provider = catalog.models === null ? { ...listed, modelsIncomplete: true } : listed;
   const running = session.live?.model ?? session.sessionModel ?? defaultModel;
   const model = catalog.models?.find((candidate) => candidate.name === running);
   const failing =

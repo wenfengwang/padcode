@@ -363,6 +363,22 @@ export function isPaddockProviderAvailable(
 }
 
 /**
+ * A new session's pick where the agent can run it, otherwise null: an unfit pick counts as none.
+ * It stands while the agent's models are unread, since nothing says it does not fit.
+ */
+export function paddockDraftModelSelection(
+  providers: ReadonlyArray<ServerProvider>,
+  selection: ModelSelection | null | undefined,
+): ModelSelection | null {
+  if (!selection || providers.length === 0) return selection ?? null;
+  const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
+  return provider?.modelsIncomplete === true ||
+    provider?.models.some((model) => model.slug === selection.model)
+    ? selection
+    : null;
+}
+
+/**
  * The user's default model where the agent can run it: on an available harness that lists the
  * model. Otherwise null, and a new session runs on the agent config's model.
  */

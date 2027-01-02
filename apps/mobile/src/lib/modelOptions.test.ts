@@ -352,7 +352,9 @@ describe("mobile model options", () => {
           enabled: true,
           installed: true,
           auth: { status: "authenticated" },
-          models: [],
+          models: [
+            { slug: "gpt-5.6-sol", name: "GPT-5.6 Sol", isCustom: false, capabilities: null },
+          ],
         },
         {
           instanceId: "claudeAgent",
@@ -484,7 +486,6 @@ describe("mobile model options", () => {
 
     it.each([
       ["claude-code", "claude-opus-5-5"],
-      ["claude-code", "claude-code"],
       ["codex", "gpt-5.5"],
       ["codex", "claude-opus-5-5"],
       ["pi", "kimi-k2"],
@@ -493,6 +494,14 @@ describe("mobile model options", () => {
 
       expect(isModelSelectionUnavailable(agentConfig(harness), selection)).toBe(false);
       expect(resolveSelectableModelSelection(agentConfig(harness), selection)).toBe(selection);
+    });
+
+    it("lets a thread on its harness's default send, and leaves that default to a new task", () => {
+      const instanceId = ProviderInstanceId.make("claude-code");
+      const selection = { instanceId, model: "claude-code" };
+
+      expect(isModelSelectionUnavailable(agentConfig("claude-code"), selection)).toBe(false);
+      expect(resolveSelectableModelSelection(agentConfig("claude-code"), selection)).toBeNull();
     });
 
     it("lists the whole catalog in the settings sheet and lets another be picked", () => {
@@ -582,6 +591,9 @@ describe("mobile model options", () => {
       };
       expect(isModelSelectionUnavailable(started, selection)).toBe(false);
       expect(resolveSelectableModelSelection(started, selection)).toBe(selection);
+      expect(
+        resolveSelectableModelSelection(catalogConfig("claude-code", catalog), selection),
+      ).toBeNull();
       expect(listed(started)[1]).toEqual(["codex", ["claude-opus-5-5", "gpt-5.5"]]);
     });
 

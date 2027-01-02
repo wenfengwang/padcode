@@ -6,10 +6,11 @@ import {
   PaddockClient,
   PaddockError,
 } from "@paddockai/client";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { paddockDraftModelSelection } from "../paddockSessionConfig.ts";
 import { runAtomCommand } from "../state/runtime.ts";
 import { paddockTestModel } from "../testing/paddockModel.ts";
 import {
@@ -654,6 +655,19 @@ describe("agentSessionProviders", () => {
       ["error", "Could not read this harness's models."],
       ["error", "Could not read this harness's models."],
     ]);
+  });
+
+  it("keeps a draft's pick only on a harness that runs it, or while the models are unread", () => {
+    const draft = { harness: "claude-code", live: null, sessionModel: null };
+    const keeps = (models: ReadonlyArray<Model> | null, harnessName: string, model: string) =>
+      paddockDraftModelSelection(agentSessionProviders({ ...catalog, models }, draft), {
+        instanceId: ProviderInstanceId.make(harnessName),
+        model,
+      }) !== null;
+    expect(keeps(catalog.models, "codex", "gpt-5.5")).toBe(true);
+    expect(keeps(catalog.models, "claude-code", "gpt-5.5")).toBe(false);
+    expect(keeps(catalog.models, "opencode", "gpt-5.5")).toBe(false);
+    expect(keeps(null, "claude-code", "gpt-5.5")).toBe(true);
   });
 
   it("puts what a session runs on its own harness only", () => {

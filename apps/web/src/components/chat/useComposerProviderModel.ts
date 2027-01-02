@@ -1,5 +1,8 @@
+import { paddockDraftModelSelection } from "@t3tools/client-runtime/paddock-session-config";
+
 import {
   type DraftId,
+  EMPTY_COMPOSER_DRAFT_MODEL_STATE,
   deriveEffectiveComposerModelState,
   useComposerDraftModelState,
 } from "../../composerDraftStore";
@@ -16,15 +19,15 @@ import {
   type ProviderInstanceEntry,
 } from "../../providerInstances";
 import { type UnifiedSettings } from "@t3tools/contracts/settings";
-import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
+import { createModelSelection } from "@t3tools/shared/model";
 import { resolveComposerProviderSelection } from "../ChatView.logic";
 
 const NO_PROVIDER_MODELS: ServerProvider["models"] = [];
 
 /**
  * The provider instances the composer offers, which one is selected, and the model and options
- * the draft resolves to on it. The draft store is read first so every derivation follows the only
- * hook here; in the composer body they would straddle its later hooks and lose their cache.
+ * the draft resolves to on it. ChatView resolves them once: the composer shows what a new session
+ * is created with. An unstarted thread's pick that the agent cannot run counts as no pick.
  */
 export function useComposerProviderModel(
   input: Omit<Parameters<typeof resolveComposerProviderSelection>[0], "entries"> & {
@@ -33,7 +36,6 @@ export function useComposerProviderModel(
     readonly threadRef: ScopedThreadRef | DraftId;
     readonly threadModelSelection: ModelSelection | null | undefined;
     readonly projectModelSelection: ModelSelection | null | undefined;
-    readonly promptInjectionState: ReturnType<typeof getComposerPromptInjectionState>;
     readonly threadStarted: boolean;
   },
 ) {
@@ -43,13 +45,19 @@ export function useComposerProviderModel(
     threadRef,
     threadModelSelection,
     projectModelSelection,
-    promptInjectionState,
     candidateInstanceIds,
     lockedProvider,
     lockedInstanceId,
     threadStarted,
   } = input;
-  const draftModelState = useComposerDraftModelState(threadRef);
+  const storedModelState = useComposerDraftModelState(threadRef);
+  const storedPick = storedModelState.activeProvider
+    ? storedModelState.modelSelectionByProvider[storedModelState.activeProvider]
+    : undefined;
+  const draftModelState =
+    threadStarted || paddockDraftModelSelection(providerStatuses, storedPick)
+      ? storedModelState
+      : EMPTY_COMPOSER_DRAFT_MODEL_STATE;
   const providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry> =
     deriveProviderInstanceEntries(providerStatuses);
   const selection = resolveComposerProviderSelection({
@@ -79,13 +87,10 @@ export function useComposerProviderModel(
     settings,
   });
   const selectedProviderModels = selection.selectedProviderEntry?.models ?? NO_PROVIDER_MODELS;
-  const composerProviderState = getComposerProviderState({
-    provider: selectedProvider,
-    model: modelState.selectedModel,
-    models: selectedProviderModels,
-    promptInjectionState,
-    modelOptions: modelState.modelOptions?.[selectedInstanceId],
-  });
+  const picked =
+    storedPick !== undefined &&
+    draftModelState === storedModelState &&
+    draftModelSelectionApplies(draftModelState, threadStarted);
   return {
     providerInstanceEntries,
     ...selection,
@@ -94,6 +99,17 @@ export function useComposerProviderModel(
     selectedProviderModels,
     composerModelOptions: modelState.modelOptions,
     selectedModel: modelState.selectedModel,
-    composerProviderState,
+    /** The draft's pick as the composer shows it; null without one. */
+    pickedModelSelection: !picked
+      ? null
+      : selection.selectedProviderEntry === undefined
+        ? storedPick
+        : createModelSelection(
+            selectedInstanceId,
+            modelState.selectedModel,
+            modelState.modelOptions?.[selectedInstanceId],
+          ),
   };
 }
+
+export type ComposerProviderModel = ReturnType<typeof useComposerProviderModel>;
