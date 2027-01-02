@@ -396,8 +396,8 @@ export interface ThreadFeedProps {
   readonly activeWorkStartedAt: string | null;
   readonly runlessWorkActive?: boolean;
   readonly listRef: RefObject<LegendListRef | null>;
-  /** The screen shows a draft above this feed; the session created from it keeps the feed. */
-  readonly isDraft: boolean;
+  /** The screen was showing this session's draft, whose message opens the feed. */
+  readonly startedFromDraft: boolean;
   readonly freeze: SharedValue<boolean>;
   readonly anchorMessageId: MessageId | null;
   /** A message to scroll to once it is in the feed; see `onJumpedToMessage`. */
@@ -3953,24 +3953,19 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   };
   const feedThreadKey = scopedThreadKey(props.environmentId, props.threadId);
   const [loadedListKey, setLoadedListKey] = useState<string | null>(null);
-  // The feed mounts under a draft and keeps one list for the session created from it, so the list
-  // is laid out before the first message arrives.
-  const [draftListKey] = useState(props.isDraft ? feedThreadKey : null);
-  const listKey = draftListKey ?? feedThreadKey;
-  // That message was on screen in the composer, so it neither waits for the list to land nor fades in.
-  const [carriedMessageId, setCarriedMessageId] = useState<string | null>(null);
-  if (draftListKey !== null && carriedMessageId === null) {
-    const first = props.feed.find((entry) => entry.type === "message");
-    if (first) setCarriedMessageId(first.id);
-  }
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ends the native list's initial scroll, which hides its rows, in the commit that adds the first message
-  useLayoutEffect(() => {
-    if (carriedMessageId !== null) void listRef.current?.scrollToEnd({ animated: false });
-  }, [listRef, carriedMessageId]);
-  const [landedListKey, setLandedListKey] = useState<string | null>(draftListKey);
+  // The message a new session started with was on screen in the composer, so it neither waits for
+  // the list to land nor fades in.
+  const [carriedMessageId] = useState(() =>
+    props.startedFromDraft
+      ? (props.feed.find((entry) => entry.type === "message")?.id ?? null)
+      : null,
+  );
+  const [landedListKey, setLandedListKey] = useState<string | null>(
+    carriedMessageId === null ? null : feedThreadKey,
+  );
   // LegendList reports ready, and shows its rows, while rows measured during its initial scroll can
   // still leave it hundreds of points short of the end; isAtEnd stays true through that.
-  const settling = props.feed.length > 0 && landedListKey !== listKey;
+  const settling = props.feed.length > 0 && landedListKey !== feedThreadKey;
   const landingFallback = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reportMetrics = (ready: boolean) => {
     const state = listRef.current?.getState();
@@ -3980,7 +3975,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       ready &&
       (state.distanceFromEnd <= 2 || !state.isFollowingEnd || props.jumpToMessageId)
     ) {
-      setLandedListKey(listKey);
+      setLandedListKey(feedThreadKey);
     }
     // Offset 0 before the first positioning, and the gaps while rows measure in, are not the
     // user leaving the end; only a scroll away stops end following.
@@ -3988,7 +3983,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   };
   const [lastMessageVisibility] = useState(createLastMessageVisibility);
   const [footerHeight, setFooterHeight] = useState(0);
-  const handleMetricsChange = () => reportMetrics(loadedListKey === listKey);
+  const handleMetricsChange = () => reportMetrics(loadedListKey === feedThreadKey);
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     reportHeaderMaterialVisibility(
       event.nativeEvent.contentOffset.y + (usesNativeAutomaticInsets ? barInset : 0) > 6,
@@ -4027,7 +4022,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   // the jump unfolds a run hiding the message and stops following the end, so
   // the committed list holds the target row with end maintenance off.
   const { jumpToMessageId } = props;
-  const jumpReady = !!jumpToMessageId && loadedListKey === listKey;
+  const jumpReady = !!jumpToMessageId && loadedListKey === feedThreadKey;
   if (jumpReady && revealedMessageId !== jumpToMessageId) {
     setInteractionState((current) => ({ ...current, revealedMessageId: jumpToMessageId }));
   }
@@ -4583,7 +4578,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- ThreadFeedScrollView is passed through the iOS-only spread below; the prop rejects undefined. */}
           <KeyboardAwareLegendList
             ref={attachList}
-            dataKey={listKey}
+            dataKey={feedThreadKey}
             style={settling ? { flex: 1, opacity: 0 } : { flex: 1 }}
             // RN 0.81+ drops inset-area touches (facebook/react-native#54123), making blank post-send space unscrollable.
             applyWorkaroundForContentInsetHitTestBug
@@ -4638,10 +4633,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             alignItemsAtEnd
             initialScrollAtEnd
             onReady={() => {
-              setLoadedListKey(listKey);
+              setLoadedListKey(feedThreadKey);
               reportMetrics(true);
               // Never leave the feed hidden if end following stalls short of the end.
-              landingFallback.current = setTimeout(() => setLandedListKey(listKey), 1000);
+              landingFallback.current = setTimeout(() => setLandedListKey(feedThreadKey), 1000);
             }}
             onLayout={handleMetricsChange}
             onItemSizeChanged={handleItemSizeChanged}
@@ -4699,7 +4694,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           />
         </View>
         {presentedFeed.length === 0 &&
-        !props.isDraft &&
         !props.worktreeSetup &&
         props.activeWorkStartedAt === null &&
         props.contentPresentation.kind === "ready" ? (
